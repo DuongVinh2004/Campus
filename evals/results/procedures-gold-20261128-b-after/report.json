@@ -1,0 +1,46 @@
+{
+  "set": "b",
+  "seed": 20261129,
+  "per_procedure": {
+    "student-certificate": {
+      "cases": 50,
+      "recognised": 50,
+      "filled": 68,
+      "wrong": 0,
+      "gold_values": 68,
+      "complete": 68
+    },
+    "grade-appeal": {
+      "cases": 50,
+      "recognised": 50,
+      "filled": 63,
+      "wrong": 0,
+      "gold_values": 63,
+      "complete": 63
+    },
+    "leave-of-absence": {
+      "cases": 50,
+      "recognised": 50,
+      "filled": 34,
+      "wrong": 0,
+      "gold_values": 34,
+      "complete": 34
+    }
+  },
+  "total": {
+    "cases": 150,
+    "recognised": 150,
+    "filled": 165,
+    "wrong": 0,
+    "gold_values": 165,
+    "complete": 165
+  },
+  "recognition": 1.0,
+  "wrong_fill_rate": 0.0,
+  "complete_fill_rate": 1.0,
+  "thresholds": {
+    "recognition": ">= 0.95",
+    "wrong_fill_rate": "<= 0.01",
+    "complete_fill_rate": ">= 0.85"
+  }
+}

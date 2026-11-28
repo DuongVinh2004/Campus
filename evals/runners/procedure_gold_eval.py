@@ -69,7 +69,29 @@ LEAVE_B = {
     "reasons": ["vì được gọi nhập ngũ", "vì phải điều trị bệnh dài ngày", "vì hoàn cảnh gia đình khó khăn", "để tham dự giải đấu quốc tế", ""],
     "durations": [("", None), (", nghỉ 1 học kỳ", 1), (", xin nghỉ 2 học kỳ", 2)],
 }
-SETS = {"a": (SEED, OPENERS, CERTIFICATE, APPEAL, LEAVE), "b": (SEED_B, OPENERS_B, CERTIFICATE_B, APPEAL_B, LEAVE_B)}
+# Set C, written after the change as a stress check: wording chosen to differ from the playbook phrases.
+SEED_C = 20261130
+OPENERS_C = ["", "Cho mình hỏi, ", "Em năm 2, ", "Ad ơi, ", "Mong nhà trường hỗ trợ: ", "Bạn ơi, ", "Dạ cho em hỏi "]
+CERTIFICATE_C = {
+    "cores": ["em cần giấy chứng minh mình là sinh viên của trường", "xin cấp giấy xác nhận học tập", "em cần tờ giấy trường đóng dấu xác nhận em đang đi học",
+              "làm giấy xác nhận sinh viên mất bao lâu", "em muốn xin bản xác nhận sinh viên"],
+    "purposes": [("để làm thủ tục vay vốn", "Vay vốn"), ("vì em đang xin visa", "Xin visa"), ("để làm đơn hoãn nghĩa vụ quân sự", "Hoãn nghĩa vụ quân sự"),
+                 ("theo yêu cầu hồ sơ cơ quan", "Hồ sơ cơ quan"), ("", None)],
+    "copies": [("", None), (", em cần 2 bản", 2), (", 5 bản ạ", 5)],
+}
+APPEAL_C = {
+    "cores": ["em muốn khiếu nại kết quả thi môn {code}", "điểm môn {code} sai rồi, em xin xem lại bài", "em xin chấm lại môn {code}",
+              "thủ tục phúc khảo điểm học phần {code} thế nào", "em nghĩ bài thi {code} của em bị cộng điểm nhầm, muốn phúc khảo"],
+    "codes": ["CS3101", "MA2003", "KT1204", "XD4402", "TH2210", "VL2001", "QT1105", "IT4080", "CT3050", "NN2203"],
+    "semesters": [("", None), (" (học kỳ 1 năm học 2026-2027)", "học kỳ 1 năm học 2026-2027"), (" kỳ này", None)],
+}
+LEAVE_C = {
+    "cores": ["em muốn xin dừng học một kỳ", "em xin tạm nghỉ để đi làm", "em muốn bảo lưu", "cho em hỏi về việc nghỉ học tạm thời",
+              "em phải nghỉ học tạm thời"],
+    "reasons": ["vì đi nghĩa vụ", "vì ốm", "vì lý do riêng", "vì đi thi đấu ở nước ngoài", ""],
+    "durations": [("", None), (", nghỉ 1 kỳ", 1), (", em định nghỉ 3 học kỳ", 3)],
+}
+SETS = {"c": (SEED_C, OPENERS_C, CERTIFICATE_C, APPEAL_C, LEAVE_C), "a": (SEED, OPENERS, CERTIFICATE, APPEAL, LEAVE), "b": (SEED_B, OPENERS_B, CERTIFICATE_B, APPEAL_B, LEAVE_B)}
 
 
 def fold(text: str) -> str:
@@ -102,7 +124,7 @@ def build_cases(name: str = "a") -> list[dict]:
 
     combos = []
     for opener, core, reason, (dur_text, duration) in itertools.product(OPENERS, LEAVE["cores"], LEAVE["reasons"], LEAVE["durations"]):
-        gold = {"duration_semesters": duration} if duration is not None and name == "b" else {}
+        gold = {"duration_semesters": duration} if duration is not None and name in ("b", "c") else {}
         combos.append(((opener + core + (" " + reason if reason else "") + dur_text + ".").strip(), gold))
     add("leave-of-absence", combos)
     return cases

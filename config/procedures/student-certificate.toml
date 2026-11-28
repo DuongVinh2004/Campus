@@ -4,6 +4,8 @@ title = "Giấy xác nhận sinh viên đang học"
 service_kind = "STUDENT_CERTIFICATE"
 description = "Xin giấy xác nhận đang học để nộp cho cơ quan, ngân hàng hoặc làm thủ tục khác."
 roles = ["STUDENT"]
+# Phrases that name this procedure in a request (matched without diacritics, whole words).
+keywords = ["giấy xác nhận", "xác nhận sinh viên", "xác nhận đang học", "chứng nhận", "giấy chứng minh", "đóng dấu xác nhận", "đang theo học"]
 checks = []
 
 [[fields]]
@@ -12,6 +14,7 @@ label = "Mục đích sử dụng"
 type = "enum"
 values = ["Xin visa", "Vay vốn", "Hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan", "Khác"]
 required = true
+extract = true
 
 [[fields]]
 key = "copies"
@@ -20,6 +23,8 @@ type = "integer"
 min = 1
 max = 5
 default = 1
+extract = true
+extract_pattern = '(?<![\w.,])(\d+) ban(?!\w)'
 
 [[fields]]
 key = "note"

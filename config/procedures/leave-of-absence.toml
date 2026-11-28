@@ -4,6 +4,8 @@ title = "Nghỉ học tạm thời"
 service_kind = "GENERAL_SUPPORT"
 description = "Xin nghỉ học tạm thời và bảo lưu kết quả đã học."
 roles = ["STUDENT"]
+# Phrases that name this procedure in a request (matched without diacritics, whole words).
+keywords = ["nghỉ học", "bảo lưu", "dừng học", "tạm nghỉ", "nghỉ tạm thời", "tạm hoãn học"]
 sources = ["ca7e7f59750a2242", "3390e777f53ee429", "23782cea3a79cbd5", "42ef05f36314f96d"]
 
 [[fields]]
@@ -20,6 +22,8 @@ type = "integer"
 min = 0
 max = 20
 required = true
+extract = true
+extract_pattern = '(?:da hoc|hoc duoc) (\d+) (?:hoc )?ky'
 
 [[fields]]
 key = "duration_semesters"
@@ -28,6 +32,8 @@ type = "integer"
 min = 1
 max = 4
 required = true
+extract = true
+extract_pattern = 'nghi (\d+) (?:hoc )?ky'
 
 [[fields]]
 key = "detail"
