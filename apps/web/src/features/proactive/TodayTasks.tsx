@@ -14,7 +14,7 @@ const KIND_LABEL: Record<string, string> = {
 const PREFERENCE_KINDS = ["EXAM", "TICKET_NEED_INFO", "ANNOUNCEMENT_ACK", "ANNOUNCEMENT_URGENT_UNREAD", "EXIT_TICKET_CLOSING", "PRACTICE_DUE", "PROCEDURE_DRAFT"];
 
 /** "Tùy chọn nhắc": which kinds of reminders reach this person, and the weekly digest when that feature is on. Saved per switch. */
-export function NudgePreferences() {
+export function NudgePreferences({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const digestOn = useFeature("proactive.digest");
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function NudgePreferences() {
   };
   const kinds = [...PREFERENCE_KINDS, ...(digestOn ? ["DIGEST"] : [])];
   return (
-    <details className="campus-card">
+    <details className="campus-card" open={defaultOpen || undefined}>
       <summary>Tùy chọn nhắc</summary>
       {error && <p role="alert">{error}</p>}
       {!prefs ? (!error && <p role="status">Đang tải tùy chọn…</p>) : (
@@ -55,8 +55,9 @@ export function NudgePreferences() {
   );
 }
 
-/** "Việc cần làm hôm nay": computed live from the person's own signals; done and snooze act on one item at a time. */
-export function TodayTasks() {
+/** "Việc cần làm hôm nay": computed live from the person's own signals; done and snooze act on one item at a time.
+ *  `quiet` (the chat welcome screen): nothing at all while loading, on failure or when there is nothing to do. */
+export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
   const [items, setItems] = useState<NudgeItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,12 +70,13 @@ export function TodayTasks() {
     try { await action(); load(); } catch (e) { setError(e instanceof Error ? e.message : "Không thực hiện được."); }
   };
 
+  if (quiet && (error || !items || items.length === 0)) return null;
   if (error) return <section aria-label="Việc cần làm"><p role="alert">{error}</p></section>;
   if (!items) return <section aria-label="Việc cần làm"><p role="status">Đang tải việc cần làm…</p></section>;
   return (
     <section aria-labelledby="today-tasks-title" className="campus-card space-y-2">
       <h2 id="today-tasks-title">Việc cần làm</h2>
-      <NudgePreferences />
+      {!quiet && <NudgePreferences />}
       {items.length === 0 ? <p>Hôm nay bạn không có việc nào cần xử lý.</p> : (
         <ul>
           {items.map(item => (

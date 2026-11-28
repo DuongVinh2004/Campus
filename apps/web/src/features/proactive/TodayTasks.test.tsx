@@ -59,4 +59,21 @@ describe("TodayTasks", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Không lưu được");
     expect((screen.getByRole("checkbox", { name: "Lịch thi" }) as HTMLInputElement).checked).toBe(true);
   });
+
+  it("quiet (chat welcome) shows nothing without tasks or on failure, and the list when there are tasks", async () => {
+    api.today.mockResolvedValueOnce({ items: [] });
+    const { container } = render(<TodayTasks quiet />);
+    await waitFor(() => expect(api.today).toHaveBeenCalled());
+    expect(container.textContent).toBe("");
+    cleanup();
+    api.today.mockRejectedValueOnce(new Error("Bạn cần đăng nhập."));
+    const second = render(<TodayTasks quiet />);
+    await waitFor(() => expect(api.today).toHaveBeenCalledTimes(2));
+    expect(second.container.textContent).toBe("");
+    cleanup();
+    api.today.mockResolvedValueOnce({ items: [item] });
+    render(<TodayTasks quiet />);
+    expect(await screen.findByText("Gấp")).toBeTruthy();
+    expect(screen.queryByText("Tùy chọn nhắc")).toBeNull();
+  });
 });

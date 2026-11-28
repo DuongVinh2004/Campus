@@ -8,7 +8,7 @@ const PRIORITY_WORD: Record<string, string> = { URGENT: "Khẩn", IMPORTANT: "Qu
 const SHOWN = 3;
 
 /** Home page card (F1.7): the newest unread official announcements of the signed-in person, at most three. */
-export function AnnouncementsHomeCard() {
+export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
   const [items, setItems] = useState<AnnouncementSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -18,6 +18,7 @@ export function AnnouncementsHomeCard() {
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được thông báo."); });
     return () => { alive = false; };
   }, []);
+  if (quiet && (error || !items || items.length === 0)) return null;  // the chat welcome shows it only when there is news
   return (
     <section aria-labelledby="home-announcements-title" className="campus-card space-y-2">
       <h2 id="home-announcements-title">Thông báo mới</h2>
