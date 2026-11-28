@@ -5,7 +5,8 @@ not from the recogniser's vocabulary. Every gold value is checked by code to be 
 Measures: recognition (procedure_id == gold), wrong fills (filled value != gold, over all filled values) and
 complete fills (gold values filled correctly, over all gold values). No model is called.
 
-    python -B evals/runners/procedure_gold_eval.py --out evals/results/procedures-gold-20261128
+    python -B evals/runners/procedure_gold_eval.py --set a --out evals/results/procedures-gold-20261128
+    python -B evals/runners/procedure_gold_eval.py --set b --out evals/results/procedures-gold-20261128-b
 """
 from __future__ import annotations
 
@@ -45,13 +46,39 @@ LEAVE = {
     "durations": [("", None), (" trong 1 học kỳ", None), (" khoảng 2 học kỳ", None)],
 }
 
+# Set B, written before any change to the recogniser (2026-11-28), with other wording, other codes, some text without
+# diacritics, and the leave duration as a gold field. Used as the held-out check for that change.
+SEED_B = 20261129
+OPENERS_B = ["", "Xin chào, ", "Anh chị cho em hỏi ", "Em là K68, ", "Hello, ", "Phiền trợ lý giúp em: ", "Chào bạn, "]
+CERTIFICATE_B = {
+    "cores": ["trường cấp giấy chứng nhận đang là sinh viên ở đâu", "em cần một tờ xác nhận sinh viên", "em muon xin giay xac nhan sinh vien",
+              "làm thủ tục xác nhận sinh viên đang học thế nào", "nhờ trường xác nhận giúp em là sinh viên đang theo học"],
+    "purposes": [("để làm hồ sơ vay vốn sinh viên", "Vay vốn"), ("cho hồ sơ xin visa du học", "Xin visa"), ("nộp cho địa phương để hoãn nghĩa vụ quân sự", "Hoãn nghĩa vụ quân sự"),
+                 ("để bổ sung hồ sơ cơ quan của mẹ", "Hồ sơ cơ quan"), ("", None)],
+    "copies": [("", None), (", in giúp em 4 bản", 4), (" (1 bản)", 1)],
+}
+APPEAL_B = {
+    "cores": ["bài cuối kỳ môn {code} em nghĩ bị chấm sai, em muốn chấm lại", "xin phuc khao mon {code}", "em không đồng ý với điểm thi {code}, muốn phúc khảo",
+              "nộp đơn phúc khảo cho học phần {code} ở đâu", "em đề nghị chấm lại bài thi học phần {code}"],
+    "codes": ["GT1103", "KC3010", "DT2207", "HH1050", "CK2301", "MT3105", "TC2002", "KS4015", "XH1001", "AV2033"],
+    "semesters": [("", None), (", học kỳ 2 năm 2025-2026", "học kỳ 2 năm 2025-2026"), (" vừa rồi", None)],
+}
+LEAVE_B = {
+    "cores": ["em muốn tạm dừng học một thời gian", "cho em bảo lưu kết quả học tập", "em muon nghi hoc tam thoi",
+              "thủ tục xin nghỉ học tạm thời gồm những gì", "em định nghỉ học tạm thời rồi quay lại học tiếp"],
+    "reasons": ["vì được gọi nhập ngũ", "vì phải điều trị bệnh dài ngày", "vì hoàn cảnh gia đình khó khăn", "để tham dự giải đấu quốc tế", ""],
+    "durations": [("", None), (", nghỉ 1 học kỳ", 1), (", xin nghỉ 2 học kỳ", 2)],
+}
+SETS = {"a": (SEED, OPENERS, CERTIFICATE, APPEAL, LEAVE), "b": (SEED_B, OPENERS_B, CERTIFICATE_B, APPEAL_B, LEAVE_B)}
+
 
 def fold(text: str) -> str:
     return unicodedata.normalize("NFC", text).casefold()
 
 
-def build_cases() -> list[dict]:
-    rng = random.Random(SEED)
+def build_cases(name: str = "a") -> list[dict]:
+    seed, OPENERS, CERTIFICATE, APPEAL, LEAVE = SETS[name]  # noqa: N806 -- the set's phrase lists
+    rng = random.Random(seed)
     cases: list[dict] = []
 
     def add(pid: str, combos: list[tuple[str, dict]]):
@@ -74,13 +101,14 @@ def build_cases() -> list[dict]:
     add("grade-appeal", combos)
 
     combos = []
-    for opener, core, reason, (dur_text, _) in itertools.product(OPENERS, LEAVE["cores"], LEAVE["reasons"], LEAVE["durations"]):
-        combos.append(((opener + core + (" " + reason if reason else "") + dur_text + ".").strip(), {}))
+    for opener, core, reason, (dur_text, duration) in itertools.product(OPENERS, LEAVE["cores"], LEAVE["reasons"], LEAVE["durations"]):
+        gold = {"duration_semesters": duration} if duration is not None and name == "b" else {}
+        combos.append(((opener + core + (" " + reason if reason else "") + dur_text + ".").strip(), gold))
     add("leave-of-absence", combos)
     return cases
 
 
-def run(out: Path) -> dict:
+def run(out: Path, name: str = "a") -> dict:
     from campus247.application.campus_ops.service import SERVICE_KINDS, CampusOpsService
     from campus247.application.procedures.service import ProcedureService
     from campus247.domain.procedures import load_procedures
@@ -93,7 +121,7 @@ def run(out: Path) -> dict:
     now = datetime.now(timezone.utc)
     student = IdentityContext(subject_id="01900000-0000-7000-8000-000000000001", external_subject="x", issuer="local", roles=(IdentityRole.STUDENT,),
                               display_name="x", auth_time=now, expires_at=now + timedelta(hours=1), student_code="S1")
-    cases = build_cases()
+    cases = build_cases(name)
     rows, per = [], {}
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         store = CampusOpsStore(Path(tmp) / "ops.sqlite3")
@@ -114,7 +142,7 @@ def run(out: Path) -> dict:
             s["gold_values"] += len(case["fields"])
             s["complete"] += len(complete)
     total = {k: sum(s[k] for s in per.values()) for k in ("cases", "recognised", "filled", "wrong", "gold_values", "complete")}
-    report = {"seed": SEED, "per_procedure": per, "total": total,
+    report = {"set": name, "seed": SETS[name][0], "per_procedure": per, "total": total,
               "recognition": round(total["recognised"] / total["cases"], 4),
               "wrong_fill_rate": round(total["wrong"] / total["filled"], 4) if total["filled"] else 0.0,
               "complete_fill_rate": round(total["complete"] / total["gold_values"], 4) if total["gold_values"] else None,
@@ -127,9 +155,10 @@ def run(out: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
+    parser.add_argument("--set", choices=sorted(SETS), default="a")
     args = parser.parse_args()
     target = (ROOT / args.out).resolve()
     if ROOT not in target.parents:
         raise SystemExit("--out must stay inside the repository")
     target.mkdir(parents=True, exist_ok=True)
-    print(json.dumps(run(target), ensure_ascii=False, indent=2))
+    print(json.dumps(run(target, args.set), ensure_ascii=False, indent=2))
