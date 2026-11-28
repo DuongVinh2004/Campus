@@ -17,6 +17,57 @@ def fold(text: str) -> str:
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").split())
 
 
+_DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5, "sáu": 6,
+           "bảy": 7, "bẩy": 7, "tám": 8, "chín": 9}
+_SCALE_WORDS = {"mười", "mươi", "trăm", "nghìn", "ngàn", "triệu", "linh", "lẻ"}
+
+
+def spelled_numbers(text: str) -> set[int]:
+    """Numbers written in Vietnamese words ("một trăm tám mươi" -> 180, "hai mươi lăm" -> 25).
+
+    Only runs of two or more number words, or with mười/mươi/trăm/nghìn/triệu, are read: a lone "một" ("một số") or
+    "năm" (a year) is an ordinary word. A run that is not really a number ("hai năm") may give a stray value; that can only
+    block a hint, the safe side."""
+    words = re.findall(r"\w+|[^\w\s]", unicodedata.normalize("NFC", text.casefold()))  # punctuation ends a run
+    found, run = set(), []
+
+    def flush():
+        if run and (len(run) >= 2 or any(w in _SCALE_WORDS for w in run)) and any(w not in {"linh", "lẻ"} for w in run):
+            total = group = last = 0
+            for w in run:
+                if w in _DIGITS:
+                    last = _DIGITS[w]
+                    group += last
+                elif w == "mười":
+                    group += 10
+                    last = 0
+                elif w == "mươi":
+                    group += last * 9
+                    last = 0
+                elif w == "trăm":
+                    group += (last or 1) * 99 if last else 100
+                    last = 0
+                elif w in {"nghìn", "ngàn"}:
+                    total += (group or 1) * 1000
+                    group = last = 0
+                elif w == "triệu":
+                    total += (group or 1) * 1_000_000
+                    group = last = 0
+            found.add(total + group)
+        run.clear()
+
+    previous = ""
+    for w in words:
+        is_percent = w == "trăm" and previous == "phần"  # "phần trăm" is "percent", not a hundred
+        previous = w
+        if (w in _DIGITS or w in _SCALE_WORDS) and not is_percent:
+            run.append(w)
+        else:
+            flush()
+    flush()
+    return found
+
+
 def leaks(text: str, answers, *, page_no: int | None = None) -> bool:
     """Whether the text gives away an answer.
 
@@ -38,6 +89,8 @@ def leaks(text: str, answers, *, page_no: int | None = None) -> bool:
             for token in re.findall(r"\d+(?:[.,]\d+)*", blob) + grouped:
                 if (token.lstrip("0") or "0") in wanted or (re.sub(r"[.,]", "", token).lstrip("0") or "0") in wanted:
                     return True
+            if any(str(n) in wanted for n in spelled_numbers(text)):  # written in words: "một trăm tám mươi"
+                return True
             continue
         elif a in blob if len(a) >= 4 else re.search(rf"(?<!\w){re.escape(a)}(?!\w)", blob):
             return True
