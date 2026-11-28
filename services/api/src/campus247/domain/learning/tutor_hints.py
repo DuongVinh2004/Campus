@@ -33,7 +33,9 @@ def leaks(text: str, answers, *, page_no: int | None = None) -> bool:
         if re.fullmatch(r"[\d.,]+", a):
             # Compared by value with every number of the text: "01" is 1, "180TC" holds 180; "1.2" (a section) is not 2.
             wanted = {a.lstrip("0") or "0", re.sub(r"[.,]", "", a).lstrip("0") or "0"}
-            for token in re.findall(r"\d+(?:[.,]\d+)*", blob):
+            # Thousands may also be grouped with a space ("180 000"); such groups are read as one number too.
+            grouped = [re.sub(r"\s", "", g) for g in re.findall(r"(?<![\d.,])\d{1,3}(?:\s\d{3})+(?![\d])", blob)]
+            for token in re.findall(r"\d+(?:[.,]\d+)*", blob) + grouped:
                 if (token.lstrip("0") or "0") in wanted or (re.sub(r"[.,]", "", token).lstrip("0") or "0") in wanted:
                     return True
             continue

@@ -118,3 +118,11 @@ def test_numbers_are_compared_by_value_and_the_quotable_sentences_never_give_the
     assert not leaks("đọc mục 1.2 ở trang 3", ["2"])            # a section number is not the answer 2
     page = "Tổng: 180TC (Không tính GDTC). Chương trình đào tạo gồm các khối kiến thức chung. Xem bảng ở cuối trang."
     assert all("180" not in s for s in quotable(page, ["180"])) and quotable(page, ["180"])
+
+
+def test_a_number_grouped_with_spaces_still_counts_as_the_answer():
+    from campus247.domain.learning.tutor_hints import leaks
+    assert leaks("Học phí là 180 000 đồng", ["180000"])
+    assert leaks("Học phí là 180 000 đồng", ["180000"])
+    assert leaks("tổng 1 250 000", ["1250000"])
+    assert not leaks("Xem trang 12, mục 3 000", ["12000"])  # groups that do not read as the answer stay allowed
