@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ApiClient } from "../../lib/api/client";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
-import { FeatureGate } from "../../lib/features";
+import { FeatureGate, useFeature } from "../../lib/features";
+import Link from "next/link";
 
 interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM" | "LOW"; renumbered: boolean; family: string; path: string; similarity: number | null;
+  old_unit_id?: string | null; new_unit_id?: string | null;
   numeric: { old: string | null; new: string | null }[] }
 interface Report { old_release: string | null; new_release: string; status: "ANALYZED" | "BASELINE_ONLY"; summary: { by_status?: Record<string, number>; by_severity?: Record<string, number> };
   truncated?: boolean; items: Change[]; dependencies: { rules?: { rule_id: string; version?: number }[]; eval_cases?: unknown[] } }
@@ -26,7 +28,13 @@ function numbersText(numeric: Change["numeric"]): string {
   return (numeric ?? []).map(n => `${n.old ?? "—"} → ${n.new ?? "—"}`).join("; ");
 }
 
+const MAX_DRAFT = 10;
+const changeId = (c: Change) => c.new_unit_id || c.old_unit_id || "";
+
 function ImpactReport() {
+  const canDraft = useFeature("policy.impact_announcements");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [drafted, setDrafted] = useState<string | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +45,16 @@ function ImpactReport() {
   async function snapshot() {
     setBusy(true);
     try { await client().post("/v1/policy-impact/snapshot", {}); await load(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+  }
+  const toggle = (id: string, on: boolean) => setChosen(now => on ? [...now, id].slice(0, MAX_DRAFT) : now.filter(x => x !== id));
+  async function draft() {
+    if (!report) return;
+    setBusy(true); setDrafted(null);
+    try {
+      await client().post("/v1/policy-impact/announcement-draft", { release: report.new_release, unit_ids: chosen });
+      setDrafted("Đã tạo bản nháp thông báo (chưa gửi). Đối tượng đang để là toàn bộ sinh viên: hãy sửa đối tượng và nội dung rồi gửi theo luồng thông báo.");
+      setChosen([]); setError(null);
+    } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
   return (
     <section aria-labelledby="impact-title" className="campus-card space-y-2">
@@ -55,13 +73,23 @@ function ImpactReport() {
             {report.items.length > 0 && (
               <table>
                 <caption>Các đoạn thay đổi{report.truncated ? " (chỉ hiện phần đầu)" : ""}</caption>
-                <thead><tr><th scope="col">Mức</th><th scope="col">Loại</th><th scope="col">Vị trí</th><th scope="col">Nội dung đổi</th><th scope="col">Số liệu</th></tr></thead>
+                <thead><tr>{canDraft && <th scope="col">Chọn</th>}<th scope="col">Mức</th><th scope="col">Loại</th><th scope="col">Vị trí</th><th scope="col">Nội dung đổi</th><th scope="col">Số liệu</th></tr></thead>
                 <tbody>{report.items.map((c, i) => (
-                  <tr key={i}><td>{SEVERITY[c.severity] ?? c.severity}</td><td>{STATUS[c.status] ?? c.status}{c.renumbered ? " (đánh số lại)" : ""}</td>
+                  <tr key={i}>{canDraft && <td><input type="checkbox" aria-label={`Chọn thay đổi ${c.path}`} disabled={!changeId(c) || (!chosen.includes(changeId(c)) && chosen.length >= MAX_DRAFT)}
+                    checked={chosen.includes(changeId(c))} onChange={e => toggle(changeId(c), e.target.checked)} /></td>}<td>{SEVERITY[c.severity] ?? c.severity}</td><td>{STATUS[c.status] ?? c.status}{c.renumbered ? " (đánh số lại)" : ""}</td>
                     <td>{c.path}</td><td>{c.labels.map(l => LABEL[l] ?? l).join(", ") || "—"}</td><td>{numbersText(c.numeric)}</td></tr>
                 ))}</tbody>
               </table>
             )}
+            {canDraft && report.items.length > 0 && (
+              <div className="space-y-1">
+                <button type="button" disabled={busy || chosen.length === 0} onClick={() => void draft()}>
+                  Soạn nháp thông báo từ {chosen.length} thay đổi đã chọn
+                </button>
+                <p><small>Tối đa {MAX_DRAFT} thay đổi; bản nháp trích nguyên văn nội dung mới và không tự gửi.</small></p>
+              </div>
+            )}
+            {drafted && <p role="status">{drafted} <Link href="/announcements/manage">Mở trang quản lý thông báo</Link></p>}
           </>
         ))}
     </section>

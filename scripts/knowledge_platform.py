@@ -633,7 +633,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         SnapshotStore(checked_path(STATE / "release-units", ROOT)), rag_units.rows, lambda: rag_units.release()["release_id"],
         report_dir=checked_path(STATE / "release-impact", ROOT), rules_citing=policy_rules.rules_citing,
         eval_dir=ROOT / "evals" / "datasets", facts=index_facts)
-    app.include_router(create_policy_impact_router(impact_service))
+    app.include_router(create_policy_impact_router(impact_service, announcement_service))
     app.state.policy_impact = impact_service
 
     # Proactive assistant (F6): signals of one person -> "things to do today" and inbox nudges. No model calls.
