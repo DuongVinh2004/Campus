@@ -74,11 +74,12 @@ Bằng chứng là các ca do máy sinh có đáp án kiểm bằng code; khả 
 
 ## Kiểm định lại 28/11/2026
 
-Báo cáo đầy đủ: `docs/08-quality/F_SERIES_AUDIT_20261128.md` (nhánh `chore/audit-fseries-20261128`). Tóm tắt các điểm làm đổi bảng trên:
+Báo cáo đầy đủ: `docs/08-quality/F_SERIES_AUDIT_20261128.md` (nhánh `chore/audit-fseries-20261128`). Những điểm làm đổi bảng trên:
 
-- Sửa: worker ingest dừng tick theo cờ (`ff749a4`); xem trước thông báo không hứa đồng bộ kho tri thức khi chưa có adapter (`c4b54cd`); bộ lọc gợi ý F7 chặn số phân nhóm nghìn và số viết bằng chữ (`cbe44b5`, `60f7d82`); lỗi không phải JSON hiện câu tiếng Việt (`808723e`); F5 nhận diện bằng cụm từ của playbook và tách thêm trường (`b3ec147`); F8 chỉnh nghiêng ảnh trước OCR (`930fd15`).
-- Đo (gold do máy dựng, kiểm bằng code): F7 BKT AUC 0,778, ECE 0,006 (đạt). F5 trước sửa nhận diện 62,7 %, điền đủ 18,6 %; sau sửa ba bộ câu (một bộ viết trước khi sửa) 100 % / điền sai 0 % / điền đủ 100 %, thẻ thủ tục bật cho 49/2.062 câu hỏi thông tin (trước 642). F8 OCR 120 ảnh: sạch 0,23 %, nghiêng/nhiễu 29,8 % → 2,2 % (≤ 12 %), phối cảnh 3,8 %.
-- Giao diện trên 8015 chưa đo lại: máy không đủ RAM để khởi động runtime (cần 3.082–3.952 MB, trống 1.857–2.208 MB).
+- Sửa: worker ingest dừng tick theo cờ; F5 nhận diện bằng cụm từ playbook, tách thêm trường, hiện lý do bị chặn kèm căn cứ, không tạo phiên mới khi tải lại, nhãn thay mã; F6.5 tùy chọn nhắc và khối "Việc cần làm" trên màn hình chào chat (trên 8015 `/` mở chat nên khối trang chủ cũ không ai thấy); F1.7 thẻ thông báo mới; F3.8 soạn nháp thông báo từ thay đổi; F7.4 chặn số nhóm nghìn và số viết bằng chữ; F8.1 chỉnh nghiêng ảnh; F0.7 trang cờ ghi rõ cờ chưa có cài đặt, không còn mã thô; F0.8 kịch bản tắt `rooms` (`scripts/qa/flag_off_check.mjs`).
+- Đo (gold do máy dựng, kiểm bằng code): F7 BKT AUC 0,778, ECE 0,006. F5 trước sửa nhận diện 62,7 % / điền đủ 18,6 %; sau sửa ba bộ câu 100 % / điền sai 0 % / điền đủ 100 % (câu do người kiểm định viết, lạc quan). F8 OCR 120 ảnh: nghiêng/nhiễu 29,8 % → 2,2 %.
+- 8015 (giao diện của nhánh, provider giả): `web_acceptance` 477/478 (câu chat ngoài phạm vi cần provider thật), `f_series_check` 13/14 (giọng nói 503 do cổng RAM; chạy riêng khi đủ RAM thì 200), tắt `rooms` 7/7. Cổng RAG chưa chạy lại (trả phí, chưa duyệt).
+- Còn chưa làm, cần chủ dự án: F1.6, F1.8, tool thủ tục cho model, F3.6, xu hướng 14 ngày F7 (migration), G-PG.2/3, OIDC.
 
 ## Lượt 5 (27/11): kiểm định lại chất lượng RAG, tính năng cốt lõi và giao diện
 
