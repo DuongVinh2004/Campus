@@ -290,3 +290,25 @@ def test_a_sent_notice_stays_readable_when_the_publish_flag_is_off(tmp_path):
     svc, _, _ = make_service(tmp_path, enabled=lambda key: key != "announcements.publish")
     ann, _ = send(svc, OFFICER, draft())
     assert svc.get(student(1), ann)["status"] == "PUBLISHED"
+
+
+def test_preview_promises_a_knowledge_copy_only_when_an_adapter_is_wired(tmp_path):
+    # The 8015 runtime builds the service without a knowledge adapter (F1.6 not wired); turning the flag on must not
+    # make the preview say the announcement will reach the knowledge base.
+    open_to_all = draft(audience={"groups": [{}], "include_guests": True})
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    unwired, _, _ = make_service(tmp_path / "a")
+    first = unwired.create_draft(OFFICER, open_to_all)
+    assert unwired.publish_preview(OFFICER, first["id"])["summary"]["knowledge_sync"] is False
+
+    class Adapter:
+        def publish(self, public, row):
+            return "ver"
+
+        def revoke(self, version, reason):
+            pass
+
+    wired, _, _ = make_service(tmp_path / "b", knowledge_sync=Adapter())
+    second = wired.create_draft(OFFICER, open_to_all)
+    assert wired.publish_preview(OFFICER, second["id"])["summary"]["knowledge_sync"] is True

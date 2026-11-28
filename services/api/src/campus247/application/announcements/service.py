@@ -298,7 +298,8 @@ class AnnouncementService:
         if stats["total"] == 0 and not spec.include_guests:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Đối tượng không có người nhận.", [{"field": "audience", "code": "AUDIENCE_EMPTY"}])
         approval = dom.needs_second_approval(flag_on=self.enabled("announcements.second_approval"), spec=spec, estimated=stats["total"], priority=row["priority"])
-        sync = bool(self.enabled("announcements.knowledge_sync") and dom.is_public(spec) and not row["injection_flagged"])
+        # Only true when an adapter is wired: the flag alone must not promise a sync that the runtime cannot do.
+        sync = bool(self.knowledge_sync is not None and self.enabled("announcements.knowledge_sync") and dom.is_public(spec) and not row["injection_flagged"])
         warnings = list(stats["warnings"]) + (["INJECTION_FLAGGED_NO_KNOWLEDGE_SYNC"] if row["injection_flagged"] else [])
         preview_id, token, expires = self._save_preview(actor, row, "publish", self._payload_hash(row, "publish"))
         return {"preview_id": preview_id, "confirmation_token": token, "expires_at": expires,
