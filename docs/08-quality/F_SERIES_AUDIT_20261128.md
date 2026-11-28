@@ -12,14 +12,15 @@ Lõi an toàn của đợt (cờ chặn route, preview → xác nhận → idemp
 Kiểm định tìm ra và đã sửa: ba tiêu chí định lượng không đạt (F5 nhận diện thủ tục, F8 ảnh nghiêng, lọt đáp án F7), các
 chỗ giao diện không tới được người dùng trên 8015 (khối "Việc cần làm", lý do bị chặn của thủ tục), và nhiều chỗ lộ mã thô.
 Trên 8015 với giao diện của nhánh: `web_acceptance` 477/478, `f_series_check` 13/14 + giọng nói đạt khi đủ RAM,
-kịch bản tắt `rooms` 7/7.
+kịch bản tắt `rooms` 7/7. **Cổng RAG đầy đủ với provider thật (chủ dự án duyệt chi phí): ĐẠT, 0 câu sai ở mọi bộ**
+(`evals/results/rag-gate/20261128-230646`).
 
 Năm rủi ro còn lại:
 
 1. **F5 chỉ đo bằng câu do người kiểm định viết** (ba bộ, đều 100 % sau sửa; cụm từ được bổ sung sau khi thấy bộ C), nên
    lạc quan. Cần câu của sinh viên thật hoặc của người không đọc playbook.
-2. **Cổng RAG chưa chạy lại** (trả phí, chưa được duyệt). Chat trên 8015 lượt này dùng provider giả; F-series không đổi
-   văn bản câu trả lời, nhưng hai sửa của bộ lọc gia sư F7 có thể làm tỉ lệ gợi ý model qua bộ lọc giảm (chưa đo với provider thật).
+2. **Hai sửa của bộ lọc gia sư F7** có thể làm tỉ lệ gợi ý model qua bộ lọc ngay lần đầu giảm; eval gia sư với provider thật
+   (209 lượt) chưa chạy lại. Cổng RAG chạy trên API của thư mục chính (mã RAG giống `origin/main`, nhánh không đổi RAG).
 3. **Tính năng còn trống phía sau cờ** (nay trang cờ đã ghi rõ): tool chat F1.8, tool thủ tục F5, đồng bộ kho tri thức F1.6,
    đồ thị v2 G-PG.2/3, OIDC bị chặn ở lớp ngoài.
 4. **`origin/main` còn các lỗi cỡ chữ < 12 px ở khung trang** (chân trang, tên trường, lịch…): đã được sửa trong thay đổi dở
@@ -61,6 +62,11 @@ Năm rủi ro còn lại:
 | G-PG.1 | Đạt | | | |
 | G-PG.2/3 | Chưa làm | | | |
 
+Cổng RAG (`rag_regression_gate.py run`, provider thật, bộ chấm ngữ nghĩa qua 9router, runtime 1 worker vì RAM, 28/11):
+**ĐẠT**. safety 20/20, stop 35/35; core 93,8 % (baseline 15/11: 81,5 %), holdout 81,4 % (76,7 %), multiturn 100 % (88,9 %),
+conflict 86,4 % (86,4 %), realstyle 80 % (80 %); 0 câu sai, 0 lỗi; p90 2,0–7,5 s. Hai ca "regressed" đều là thiếu ý, không sai
+(`HO-R2-Q2-0071-keyword`, `RS-22`); 17 ca được sửa so với baseline. Baseline **không** cập nhật.
+
 Hồi quy: `run_full_regression.py --ci` 2.384 đạt, 0 hỏng; vitest 1.064/1.064; `tsc` sạch; `next build` đạt;
 pytest các thư mục F-series đều đạt (số ở bảng).
 
@@ -97,7 +103,7 @@ pytest các thư mục F-series đều đạt (số ở bảng).
 
 ## 5. Chưa đo / bị chặn
 
-- **Cổng RAG và mọi lệnh gọi provider trả phí** (~230 câu + ~230 lượt chấm; eval gia sư): chưa được duyệt chi phí. Cần: duyệt rồi chạy `evals/runners/rag_regression_gate.py`.
+- Eval gia sư với provider thật (`evals/results/tutor-*`, ~209 lượt) sau hai sửa bộ lọc: chưa chạy (chưa được duyệt riêng).
 - **Cần chủ dự án quyết định**: tool chat F1.8/F5 (đổi luồng agent), F3.6 (gọi model), xu hướng 14 ngày F7 (migration mới, cần duyệt hash), G-PG.2/3, OIDC, F1.6 (nối vào luồng nhận tài liệu), commit các sửa cỡ chữ đang dở.
 - Postgres học liệu opt-in, ClamAV thật (`scan_check.py`; scanner không chạy để vừa RAM): chưa chạy lượt này.
 - Micro và giọng đọc trên trình duyệt thật, ảnh chụp điện thoại thật, người dùng thật: chưa đo.
@@ -105,6 +111,8 @@ pytest các thư mục F-series đều đạt (số ở bảng).
 ## 6. Việc đã làm trên máy
 
 - Đã đóng ứng dụng **ChatGPT desktop** để đủ RAM (theo yêu cầu dọn RAM). Không đóng Chrome, Antigravity, các phiên Claude.
+- Cổng RAG: bật lại 9router (đã tắt giữa phiên) trên 127.0.0.1:20128 và để chạy như lúc đầu phiên; runtime chạy hồ sơ tạm
+  `audit_1worker` (bản sao `local`, 1 worker, cổng RAM giữ nguyên), hồ sơ đã xóa; runtime, mô hình, Postgres đã dừng.
 - Runtime 8015 (API, gateway, Postgres, frontend), máy chủ mô hình 18081/18082, ASR 18083: bật để kiểm, **đã dừng hết**; Postgres dừng bằng `pg_ctl stop -m fast`.
 - Snapshot giao diện mới (giữ để khôi phục/so sánh, snapshot cũ còn nguyên): `infra/local/knowledge-platform-20261023/frontend-knowledge-audit-branch-20261128-01..03`.
 - Cờ: 12 ghi đè (gồm 11 dòng hết hạn từ 26/11 và `proactive.nudges` lượt này) gỡ qua luồng quản trị có audit; `ff_overrides` rỗng.
