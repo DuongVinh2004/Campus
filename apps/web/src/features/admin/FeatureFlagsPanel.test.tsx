@@ -51,4 +51,26 @@ describe("FeatureFlagsPanel", () => {
     render(<FeatureFlagsPanel />);
     expect(await screen.findByText("Chỉ quản trị viên")).toBeTruthy();
   });
+
+  it("explains off reasons and missing parts in words, and the dialog closes with Escape", async () => {
+    api.adminList.mockResolvedValue({ version: 1, profile: "local", store_error: false, items: [
+      item({ key: "chat.assistant", title: "Trợ lý", effective_for_all: false, off_reasons: ["CONFIGURED_OFF"] }),
+      item({ key: "policy.graph_v2", title: "Đồ thị v2", effective_for_all: false, off_reasons: ["DEPENDENCY_OFF:chat.assistant", "NOT_WIRED_RESTART_REQUIRED"],
+             limitation: "Đồ thị quy chế trên chỉ mục v2 chưa làm.", configured: { value: false, source: "override" } }),
+    ] });
+    render(<FeatureFlagsPanel />);
+    await screen.findByText("Đồ thị v2");
+    expect(screen.getByText(/phụ thuộc "Trợ lý" đang tắt; cần khởi động lại/)).toBeTruthy();
+    expect(screen.queryByText(/DEPENDENCY_OFF|NOT_WIRED|CONFIGURED_OFF/)).toBeNull();
+    expect(screen.getByText(/Chưa có cài đặt đầy đủ: Đồ thị quy chế/)).toBeTruthy();
+    expect(screen.getByText("Quản trị đặt")).toBeTruthy();
+    const open = screen.getByRole("button", { name: "Đổi Đồ thị v2" });
+    open.focus();
+    fireEvent.click(open);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
 });

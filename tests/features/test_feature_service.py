@@ -215,3 +215,13 @@ def test_a_real_second_process_sees_the_change_within_three_seconds(tmp_path):
         assert float(line[1]) - started <= 3.0
     finally:
         watcher.kill()
+
+
+def test_switches_without_an_implementation_say_so_on_the_admin_page(tmp_path):
+    svc = make(tmp_path)
+    items = {i["key"]: i for i in svc.admin_items()["items"]}
+    for key in ("announcements.chat_tool", "announcements.knowledge_sync", "policy.graph_v2", "identity.oidc"):
+        assert items[key]["limitation"], key
+    assert items["rooms.booking"]["limitation"] is None
+    preview = svc.preview_change(person(), "policy.graph_v2", value=False, reason="Kiểm tra ghi chú hạn chế", expected_version=svc.version())
+    assert "chưa làm" in preview["impact"]["limitation"]

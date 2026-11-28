@@ -21,6 +21,7 @@ export interface FeatureItem {
   off_reasons: string[];
   entry_points: { api: string[]; pages: string[]; jobs: string[]; tools: string[] };
   cost: string;
+  limitation?: string | null;
 }
 
 export interface FeatureAdminList {
@@ -35,7 +36,7 @@ export interface FeaturePreview {
   confirmation_token: string;
   expires_at: string;
   change: { key: string; from: boolean | string; to: boolean | string | null; remove: boolean };
-  impact: { also_off: string[]; api_prefixes: string[]; pages: string[]; jobs: string[]; restart_required: boolean; data_kept: boolean };
+  impact: { also_off: string[]; api_prefixes: string[]; pages: string[]; jobs: string[]; restart_required: boolean; data_kept: boolean; limitation?: string | null };
 }
 
 export interface FeatureAuditRow {
