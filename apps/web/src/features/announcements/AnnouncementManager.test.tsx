@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn() }));
 vi.mock("../../lib/announcements-api", () => ({ announcementsApi: api }));
+const flags = vi.hoisted(() => ({ secondApproval: true }));
+vi.mock("../../lib/features", () => ({ useFeature: () => flags.secondApproval }));
 import { AnnouncementManager } from "./AnnouncementManager";
 
 const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch thi cuối kỳ", category: "EXAM", priority: "NORMAL", issuer_unit: "Phòng Đào tạo",
@@ -11,6 +13,7 @@ const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch 
 
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
+  flags.secondApproval = true;
   api.approvals.mockRejectedValue(new Error("403"));
   api.stats.mockResolvedValue({ delivered: 120, read: 90, acked: 0, read_rate: 0.75,
     by_faculty: [{ key: "CNTT", delivered: 100, read: 80, acked: 0 }, { key: "khác", delivered: 20, read: 10, acked: 0 }], by_cohort: [], timeline: [] });
@@ -69,5 +72,13 @@ describe("AnnouncementManager", () => {
     expect(api.revisionPreview).toHaveBeenCalledWith("a1", { change_note: "Đổi phòng thi", material: true });
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận sửa" }));
     await waitFor(() => expect(api.revisionConfirm).toHaveBeenCalledWith("p", "t"));
+  });
+
+  it("does not ask for the approval queue while second approval is off", async () => {
+    flags.secondApproval = false;
+    api.authored.mockResolvedValue({ items: [] });
+    render(<AnnouncementManager />);
+    await waitFor(() => expect(api.authored).toHaveBeenCalled());
+    expect(api.approvals).not.toHaveBeenCalled();
   });
 });

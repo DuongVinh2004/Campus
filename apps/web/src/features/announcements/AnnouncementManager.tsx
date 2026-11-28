@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { announcementsApi, type AnnouncementStats, type AnnouncementSummary, type WithdrawPreview } from "../../lib/announcements-api";
+import { useFeature } from "../../lib/features";
 
 const STATUS: Record<string, string> = {
   DRAFT: "Bản nháp", PENDING_APPROVAL: "Chờ duyệt", SCHEDULED: "Đã hẹn giờ", PUBLISHING: "Đang phát", PUBLISHED: "Đã phát hành",
@@ -115,14 +116,17 @@ function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
 
 /** For announcement authors and approvers: what they sent with reach numbers, withdraw with a confirm step, and the approval queue. */
 export function AnnouncementManager() {
+  const secondApproval = useFeature("announcements.second_approval");
   const [authored, setAuthored] = useState<AnnouncementSummary[] | null>(null);
   const [approvals, setApprovals] = useState<AnnouncementSummary[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
     announcementsApi.authored().then(r => setAuthored(r.items)).catch(e => setError(message(e)));
-    announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));   // 403 for authors who do not approve
-  }, []);
+    // The queue exists only while second approval is on (otherwise the route is closed, 404); 403 for authors who do not approve.
+    if (secondApproval) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
+    else setApprovals([]);
+  }, [secondApproval]);
   useEffect(() => { load(); }, [load]);
   return (
     <div className="space-y-6">
