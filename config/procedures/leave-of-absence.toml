@@ -13,6 +13,7 @@ key = "reason_kind"
 label = "Lý do"
 type = "enum"
 values = ["MILITARY", "INTERNATIONAL_EVENT", "MEDICAL", "PERSONAL"]
+value_labels = { MILITARY = "Đi nghĩa vụ quân sự", INTERNATIONAL_EVENT = "Tham gia sự kiện, giải đấu quốc tế", MEDICAL = "Ốm đau, điều trị dài ngày", PERSONAL = "Lý do cá nhân khác" }
 required = true
 
 [[fields]]

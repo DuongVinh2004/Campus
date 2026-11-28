@@ -42,6 +42,10 @@ class Field:
     default: object = None
     # Deterministic extraction from the student's sentence (matched on the folded text, one capture group).
     extract_pattern: str | None = None
+    value_labels: tuple[tuple[str, str], ...] = ()  # enum value -> words shown to people (the value itself stays the stored code)
+
+    def shown(self, value) -> str:
+        return dict(self.value_labels).get(str(value), str(value))
 
 
 @dataclass(frozen=True)
@@ -72,7 +76,8 @@ class Procedure:
 
     def catalog(self) -> dict:
         return {"id": self.id, "title": self.title, "description": self.description,
-                "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max} for f in self.fields],
+                "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max,
+                            "value_labels": dict(f.value_labels)} for f in self.fields],
                 "sources": list(self.sources)}
 
 
@@ -93,8 +98,12 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                 re.compile(f["pattern"])
             if f.get("extract_pattern") and re.compile(f["extract_pattern"]).groups != 1:
                 raise ValueError(f"{pid}.{f['key']}: extract_pattern needs exactly one capture group")
+            labels = f.get("value_labels", {})
+            if set(labels) - set(f.get("values", ())):
+                raise ValueError(f"{pid}.{f['key']}: value_labels name a value that is not in values")
             fields.append(Field(f["key"], f["label"], f["type"], f.get("required", False), f.get("extract", False), f.get("pattern"),
-                tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default"), f.get("extract_pattern")))
+                tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default"), f.get("extract_pattern"),
+                tuple(labels.items())))
         keys = [f.key for f in fields]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{pid}: duplicate field key")
@@ -280,9 +289,10 @@ def decide_state(proc: Procedure, values: dict) -> tuple[str, list[dict]]:
 
 def render_ticket(proc: Procedure, values: dict) -> dict:
     vals = with_defaults(proc, values)
-    safe = {k: str(v) for k, v in vals.items()}
+    # People read the title and summary: enum codes appear in words; `fields` keeps the stored values.
+    safe = {k: (proc.field(k).shown(v) if proc.field(k) else str(v)) for k, v in vals.items()}
     title = proc.title_template.format_map(_Safe(safe))[:150]
-    lines = [f"{proc.field(k).label}: {vals[k]}" for k in proc.summary_fields if k in vals and proc.field(k)]
+    lines = [f"{proc.field(k).label}: {safe[k]}" for k in proc.summary_fields if k in vals and proc.field(k)]
     summary = "\n".join(lines) or proc.title
     if len(summary) < 10:
         summary = summary + " — " + proc.title

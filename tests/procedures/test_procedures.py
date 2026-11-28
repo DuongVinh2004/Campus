@@ -193,3 +193,13 @@ def test_recognition_by_playbook_phrases_and_extraction_without_guessing():
     assert extract_candidates("Phúc khảo XD2210 học kỳ 1 năm 2026-2027", PROCS["grade-appeal"])["semester"] == "học kỳ 1 năm 2026-2027"
     leave = extract_candidates("Em đã học 3 học kỳ, xin nghỉ 2 học kỳ", PROCS["leave-of-absence"])
     assert leave == {"completed_semesters": "3", "duration_semesters": "2"}
+
+
+def test_enum_codes_appear_in_words_for_people_and_stay_codes_in_the_data():
+    from campus247.domain.procedures import render_ticket
+    p = PROCS["leave-of-absence"]
+    ticket = render_ticket(p, {"reason_kind": "MILITARY", "completed_semesters": 2, "duration_semesters": 1, "detail": "Có giấy gọi nhập ngũ tháng 2."})
+    assert ticket["title"] == "Nghỉ học tạm thời — Đi nghĩa vụ quân sự" and "Lý do: Đi nghĩa vụ quân sự" in ticket["summary"]
+    assert ticket["fields"]["reason_kind"] == "MILITARY" and "MILITARY" not in ticket["title"] + ticket["summary"]
+    field = next(f for f in p.catalog()["fields"] if f["key"] == "reason_kind")
+    assert field["value_labels"]["PERSONAL"] == "Lý do cá nhân khác"

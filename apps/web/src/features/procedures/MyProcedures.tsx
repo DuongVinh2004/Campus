@@ -13,6 +13,7 @@ const OPEN = new Set(["STARTED", "COLLECTING", "BLOCKED", "READY_FOR_PREVIEW", "
 export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
   const [runs, setRuns] = useState<ProcedureRun[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showEnded, setShowEnded] = useState(false);
   useEffect(() => {
     let alive = true;
     proceduresApi.list().then(r => { if (alive) setRuns(r.items ?? []); })
@@ -21,11 +22,19 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
   }, []);
   if (error) return <p role="alert">{error}</p>;
   if (!runs) return <p role="status">Đang tải thủ tục của bạn…</p>;
-  const ordered = [...runs].sort((a, b) => Number(OPEN.has(b.state)) - Number(OPEN.has(a.state)));
+  // Cancelled and expired runs are history: hidden unless asked for, so open and sent ones stay visible.
+  const ended = runs.filter(r => r.state === "CANCELLED" || r.state === "EXPIRED").length;
+  const ordered = [...runs].filter(r => showEnded || !(r.state === "CANCELLED" || r.state === "EXPIRED"))
+    .sort((a, b) => Number(OPEN.has(b.state)) - Number(OPEN.has(a.state)));
   return (
     <section aria-labelledby="my-procedures" className="campus-card space-y-2">
       <h2 id="my-procedures">Thủ tục của tôi</h2>
-      {ordered.length === 0 ? <p>Bạn chưa bắt đầu thủ tục nào.</p> : (
+      {ended > 0 && (
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={showEnded} onChange={e => setShowEnded(e.target.checked)} /> Hiện cả {ended} thủ tục đã hủy hoặc hết hạn
+        </label>
+      )}
+      {ordered.length === 0 ? <p>{runs.length === 0 ? "Bạn chưa bắt đầu thủ tục nào." : "Không có thủ tục đang làm hoặc đã gửi."}</p> : (
         <ul>
           {ordered.map(run => (
             <li key={run.id} aria-current={run.id === currentRunId ? "true" : undefined}>
