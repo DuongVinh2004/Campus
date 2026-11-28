@@ -10,7 +10,14 @@ function errorText(error: unknown): string {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  default: "Mặc định", profile: "Hồ sơ cấu hình", env: "Biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp",
+  default: "Mặc định", profile: "Hồ sơ cấu hình", env: "Biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Lõi, luôn bật",
+};
+// The registry's areas (campus247/features/registry.py AREAS) as section titles.
+const AREA_LABEL: Record<string, string> = {
+  core: "Lõi hệ thống", chat: "Trò chuyện", assistant: "Trợ lý cá nhân", services: "Dịch vụ học vụ", campus: "Khuôn viên", learning: "Học liệu",
+  knowledge: "Kho tri thức", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
+  agent: "Trợ lý làm thủ tục", proactive: "Nhắc việc", input: "Nhập liệu", output: "Đầu ra", identity: "Danh tính", notifications: "Hộp thư",
+  tickets: "Yêu cầu hỗ trợ", rooms: "Phòng học", schedule: "Lịch học", reminders: "Nhắc lịch", ops: "Vận hành",
 };
 
 /** The server's reason codes ("DEPENDENCY_OFF:chat.assistant") in words; a code we do not know stays readable, never raw. */
@@ -106,8 +113,8 @@ export function FeatureFlagsPanel() {
       {notice && <p role="status">{notice}</p>}
       {data.store_error && <p role="alert">Không đọc được kho cờ; đang dùng giá trị đã biết cuối cùng.</p>}
       <div role="tablist" className="flex gap-2">
-        <button role="tab" aria-selected={tab === "flags"} onClick={() => setTab("flags")}>Tính năng</button>
-        <button role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Lịch sử</button>
+        <button className="fluent-btn-secondary" role="tab" aria-selected={tab === "flags"} onClick={() => setTab("flags")}>Tính năng</button>
+        <button className="fluent-btn-secondary" role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Lịch sử</button>
       </div>
       {tab === "history" ? (
         audit.length === 0 ? <p>Chưa có thay đổi nào.</p> : (
@@ -126,7 +133,7 @@ export function FeatureFlagsPanel() {
           {items.length === 0 && <p>Không có tính năng nào khớp bộ lọc.</p>}
           {areas.map(area => (
             <div key={area}>
-              <h3>{area}</h3>
+              <h3>{AREA_LABEL[area] ?? "Khác"}</h3>
               <table className="campus-table">
                 <thead><tr><th>Tính năng</th><th>Trạng thái</th><th>Nguồn</th><th>Lối vào</th><th /></tr></thead>
                 <tbody>{items.filter(i => i.area === area).map(item => (
@@ -137,7 +144,7 @@ export function FeatureFlagsPanel() {
                     <td>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}</td>
                     <td>{[...item.entry_points.pages.map(p => "/" + p), ...item.entry_points.jobs].join(", ") || "—"}</td>
                     <td>{item.locked ? null : (
-                      <button aria-label={`Đổi ${item.title}`} onClick={e => { opener.current = e.currentTarget; setEditing(item); setPreview(null); setTarget(item.variants.length ? item.variants[0] : String(!item.effective_for_all)); }}>Đổi</button>
+                      <button className="fluent-btn-secondary" aria-label={`Đổi ${item.title}`} onClick={e => { opener.current = e.currentTarget; setEditing(item); setPreview(null); setTarget(item.variants.length ? item.variants[0] : String(!item.effective_for_all)); }}>Đổi</button>
                     )}</td>
                   </tr>
                 ))}</tbody>
@@ -167,10 +174,10 @@ export function FeatureFlagsPanel() {
             </div>
           )}
           <div className="flex gap-2">
-            {!preview && <button disabled={busy || reason.trim().length < 10} onClick={() => void startPreview()}>Xem trước</button>}
-            {!preview && editing.configured.source === "override" && <button disabled={busy || reason.trim().length < 10} onClick={() => void startPreview(true)}>Gỡ ghi đè</button>}
-            {preview && <button disabled={busy} onClick={() => void confirm()}>Xác nhận</button>}
-            <button onClick={close}>Hủy</button>
+            {!preview && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview()}>Xem trước</button>}
+            {!preview && editing.configured.source === "override" && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview(true)}>Gỡ ghi đè</button>}
+            {preview && <button className="fluent-btn-secondary" disabled={busy} onClick={() => void confirm()}>Xác nhận</button>}
+            <button className="fluent-btn-secondary" onClick={close}>Hủy</button>
           </div>
         </div>
       )}

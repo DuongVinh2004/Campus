@@ -59,7 +59,7 @@ function ImpactReport() {
   return (
     <section aria-labelledby="impact-title" className="campus-card space-y-2">
       <h2 id="impact-title">Thay đổi so với bản phát hành trước</h2>
-      <button type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Chụp và phân tích bản phát hành hiện tại"}</button>
+      <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Chụp và phân tích bản phát hành hiện tại"}</button>
       {error && <p role="status">{error}</p>}
       {report && (report.status === "BASELINE_ONLY"
         ? <p>Đây là ảnh chụp đầu tiên: lần phát hành sau sẽ được so với bản này.</p>
@@ -83,7 +83,7 @@ function ImpactReport() {
             )}
             {canDraft && report.items.length > 0 && (
               <div className="space-y-1">
-                <button type="button" disabled={busy || chosen.length === 0} onClick={() => void draft()}>
+                <button className="fluent-btn-secondary" type="button" disabled={busy || chosen.length === 0} onClick={() => void draft()}>
                   Soạn nháp thông báo từ {chosen.length} thay đổi đã chọn
                 </button>
                 <p><small>Tối đa {MAX_DRAFT} thay đổi; bản nháp trích nguyên văn nội dung mới và không tự gửi.</small></p>
