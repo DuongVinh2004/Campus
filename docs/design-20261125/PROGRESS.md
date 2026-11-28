@@ -76,8 +76,8 @@ Bằng chứng là các ca do máy sinh có đáp án kiểm bằng code; khả 
 
 Báo cáo đầy đủ: `docs/08-quality/F_SERIES_AUDIT_20261128.md` (nhánh `chore/audit-fseries-20261128`). Tóm tắt các điểm làm đổi bảng trên:
 
-- Sửa: worker ingest dừng tick theo cờ (`ff749a4`); xem trước thông báo không hứa đồng bộ kho tri thức khi chưa có adapter (`c4b54cd`); bộ lọc gợi ý F7 chặn số phân nhóm nghìn bằng dấu cách (`cbe44b5`); lỗi không phải JSON hiện câu tiếng Việt thay cho "Internal Server Error".
-- Đo mới (gold do máy dựng, kiểm bằng code): F7 BKT AUC 0,778, ECE 0,006 (đạt); F5 nhận diện thủ tục 62,7 % (cần ≥ 95 %), điền đủ 18,6 % (cần ≥ 85 %), điền sai 0 % (đạt); F8 OCR 120 ảnh: sạch CER 0,23 % (đạt), nghiêng/nhiễu 29,8 % (cần ≤ 12 %, do không chỉnh nghiêng), phối cảnh 3,7 %.
+- Sửa: worker ingest dừng tick theo cờ (`ff749a4`); xem trước thông báo không hứa đồng bộ kho tri thức khi chưa có adapter (`c4b54cd`); bộ lọc gợi ý F7 chặn số phân nhóm nghìn và số viết bằng chữ (`cbe44b5`, `60f7d82`); lỗi không phải JSON hiện câu tiếng Việt (`808723e`); F5 nhận diện bằng cụm từ của playbook và tách thêm trường (`b3ec147`); F8 chỉnh nghiêng ảnh trước OCR (`930fd15`).
+- Đo (gold do máy dựng, kiểm bằng code): F7 BKT AUC 0,778, ECE 0,006 (đạt). F5 trước sửa nhận diện 62,7 %, điền đủ 18,6 %; sau sửa ba bộ câu (một bộ viết trước khi sửa) 100 % / điền sai 0 % / điền đủ 100 %, thẻ thủ tục bật cho 49/2.062 câu hỏi thông tin (trước 642). F8 OCR 120 ảnh: sạch 0,23 %, nghiêng/nhiễu 29,8 % → 2,2 % (≤ 12 %), phối cảnh 3,8 %.
 - Giao diện trên 8015 chưa đo lại: máy không đủ RAM để khởi động runtime (cần 3.082–3.952 MB, trống 1.857–2.208 MB).
 
 ## Lượt 5 (27/11): kiểm định lại chất lượng RAG, tính năng cốt lõi và giao diện

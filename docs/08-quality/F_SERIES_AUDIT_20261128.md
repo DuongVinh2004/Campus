@@ -8,13 +8,13 @@ không dùng phần cài đặt đang chấm để chọn câu), và kiểm giao
 ## 1. Kết luận chung
 
 Phần lõi an toàn của đợt (cờ chặn route, preview → xác nhận → idempotency, IDOR 404, k ≥ 5, bộ lọc gợi ý, không lưu ảnh)
-**đạt** trên test. Ba tiêu chí định lượng trong tài liệu chưa từng được đo nay đã đo: **F7 BKT đạt**, **F5 nhận diện
-thủ tục không đạt**, **F8 OCR ảnh nghiêng không đạt**. Giao diện trên runtime 8015 **chưa đo được** lượt này vì máy thiếu RAM.
+**đạt** trên test. Ba tiêu chí định lượng trong tài liệu chưa từng được đo nay đã đo: F7 BKT đạt ngay; F5 nhận diện
+thủ tục và F8 OCR ảnh nghiêng lúc đầu không đạt, **đã sửa trong lượt này và nay đạt** (mục 3). Giao diện trên runtime 8015 **chưa đo được** lượt này vì máy thiếu RAM.
 
 Năm rủi ro lớn nhất:
 
-1. **F5 nhận diện thủ tục 62,7 %** (cần ≥ 95 %), điền đủ 18,6 % (cần ≥ 85 %). An toàn (điền sai 0 %, không chọn khi mơ hồ) nhưng sinh viên thường phải tự chọn thủ tục và tự điền.
-2. **F8 ảnh chụp nghiêng ±7°: CER 29,8 %** (cần ≤ 12 %); 7/40 ảnh trả về rỗng. Nguyên nhân: không có bước chỉnh nghiêng trước Tesseract.
+1. **F5 chỉ được đo bằng câu do tôi viết.** Sau sửa: ba bộ (A, B viết trước khi sửa, C viết sau khi sửa) đều nhận diện 100 %, điền sai 0 %, điền đủ 100 %. Cụm từ nhận diện được bổ sung sau khi đã thấy bộ C, nên con số này lạc quan; cần một bộ câu do người không đọc playbook viết, hoặc câu của sinh viên thật.
+2. **Bước chỉnh nghiêng F8 mới chạy trên ảnh dựng**, chưa chạy với ảnh chụp điện thoại thật. Ảnh chụp phối cảnh CER 3,8 % (chưa có ngưỡng).
 3. **Giao diện F-series chưa kiểm trên 8015 trong lượt này** (mọi vai, luồng thật, cờ bật/tắt, a11y). Bằng chứng giao diện mới nhất là của lượt 27/11.
 4. **Cờ "hứa" tính năng chưa có cài đặt**: `announcements.chat_tool` (tool `announcements_lookup`), `policy.impact_announcements`, `policy.graph_v2`, tool `procedure_check`/`procedure_draft` của `agent.procedures`, `identity.oidc` (route vẫn bị chặn ở lớp ngoài). Bật được trên trang quản trị nhưng không làm gì, và trang không nói điều đó.
 5. **Trang `/admin` hiện số liệu cứng** (1.248 hồ sơ, 98,5 % đúng hạn, 4,85/5 từ 412 lượt) như số thật, có từ `ac4f760`, không thuộc F-series nhưng nằm cùng trang với ô cờ tính năng.
@@ -46,20 +46,20 @@ Ký hiệu test: số là kết quả chạy lượt này trên worktree. "Giao 
 | F3.8 soạn thông báo từ thay đổi | Chưa làm | cờ `policy.impact_announcements` rỗng | — | — |
 | F4.1–F4.4 | Đạt (F4.0 thay bằng cách khác, F4.3 tô theo nguồn) | `rag_v2/outcome`, `answer_evidence` | `test_answer_receipts.py` đạt; `tests/rag_v2` 751 đạt, 2 hỏng + 23 lỗi đều do thiếu dữ liệu không theo dõi trong git | — |
 | F5.1–F5.5 | Đạt | không có đường tạo phiếu thiếu preview + token gắn người và nội dung; phiếu idempotent theo `procedure-run:<id>` | `tests/procedures` 9 đạt | — |
-| F5 tiêu chí gold | **Không đạt** | `ProcedureService.from_text` | `evals/runners/procedure_gold_eval.py`: 150 câu, nhận diện 62,7 %, điền sai 0 %, điền đủ 18,6 % | — |
+| F5 tiêu chí gold | **Đạt sau sửa** (`b3ec147`) | `domain/procedures.py` `recognise`, `extract_candidates`; `keywords`, `extract_pattern` trong playbook | `procedure_gold_eval.py` 3 bộ × 150 câu: trước sửa A 62,7/0/18,6 %, B 53,3/4,8/12,1 % (nhận diện/điền sai/điền đủ); sau sửa A, B, C đều 100/0/100 %. Thẻ thủ tục trên chat: 49/2.062 câu hỏi thông tin (trước 642) | — |
 | F5.6/F5.7 | Đạt một phần | thẻ chat, trang thủ tục; không có tool cho model | vitest đạt | Lỗi máy chủ hiện "Internal Server Error" → **đã sửa** (mục 3) |
 | F6.1–F6.4 | Đạt | `application/proactive/engine.py` | `tests/proactive` 20 đạt (mô phỏng 14 ngày khớp oracle, khởi động lại mỗi phút không trùng, trần 3/ngày, giờ yên lặng, nhắc thi cũ dừng khi bật và chạy lại khi tắt) | — |
 | F6.5 web | Đạt một phần | `TodayTasks.tsx` | vitest đạt | Không có giao diện tùy chọn nhắc (API `setPreferences` không được dùng); thiếu TRACKED_ITEM, POLICY_CHANGE |
 | F7.1 BKT | **Đạt** (đo mới) | `domain/learning/mastery.py` | `test_bkt_measurement.py`: 50 chuỗi khớp phân số chính xác < 1e-9; 2.000 SV mô phỏng (24.916 lượt): AUC 0,778, ECE 0,006 | — |
-| F7.4 bộ lọc gợi ý | **Đạt sau sửa** (còn hạn chế) | `tutor_hints.leaks` | 13 đạt; "180 000" lọt → sửa `cbe44b5`. Còn lọt: số viết bằng chữ ("một trăm tám mươi") | — |
+| F7.4 bộ lọc gợi ý | **Đạt sau sửa** | `tutor_hints.leaks`, `spelled_numbers` | 14 đạt; "180 000" lọt → `cbe44b5`; số viết bằng chữ ("một trăm tám mươi") lọt → `60f7d82` | Tỉ lệ gợi ý model qua bộ lọc ngay lần đầu chưa đo lại với provider thật sau hai sửa (có thể chặn nhiều hơn) |
 | F7.2/7.3/7.5/7.6 | Đạt một phần | migration 0033 | `tests/learning_entry` 77 đạt, 10 bỏ qua (Postgres opt-in không chạy lượt này) | Chưa có xu hướng 14 ngày |
-| F8.1 ảnh | **Không đạt** nhóm nghiêng | `input_media/image_ocr.py` | `image_ocr_cer_eval.py` (engine thật, WSL + bubblewrap): sạch 0,23 % (≤ 5 % đạt), nghiêng/nhiễu/sáng 29,8 % (≤ 12 % không đạt), phối cảnh 3,7 %; 0 tệp tạm còn lại sau 120 lượt | — |
+| F8.1 ảnh | **Đạt sau sửa** (`930fd15`) | `input_media/deskew.py` (tiến trình riêng), `image_ocr.py` | `image_ocr_cer_eval.py` (engine thật, WSL + bubblewrap), 120 ảnh: sạch 0,23 % (≤ 5 %), nghiêng/nhiễu/sáng 29,8 % → 2,2 % (≤ 12 %), phối cảnh 3,8 %; 0 tệp tạm; `test_deskew.py` 6 đạt | Chưa thử ảnh chụp điện thoại thật |
 | F8.2/F8.3 | Đạt một phần | chữ chỉ gửi sau khi bấm Gửi (vitest) | đạt | Giọng đọc `localService` chưa đo trên trình duyệt thật |
 | F8.4–F8.6 giọng nói | Chưa đo lại | | `tests/input_media` 16 đạt, 2 bỏ qua (native) | Micro thật chưa đo |
 | G-PG.1 | Đạt | `rag_v2_units.py` | qua test F2/F3 | — |
 | G-PG.2/3 | Chưa làm | F2/F3 không phụ thuộc đồ thị (cờ phụ thuộc `knowledge.sources`) | — | Liên kết tới đồ thị ẩn khi API không trả lời; còn liên kết cứng ở `SourceOperations.tsx:54` (component không trang nào dùng) và chuyển hướng đăng nhập chế độ `CERTIFICATE_DEMO` |
 
-Hồi quy chung: `run_full_regression.py --ci` 2.380 đạt, 2 bỏ qua, 0 hỏng; `verify_dependencies.py` đạt;
+Hồi quy chung: `run_full_regression.py --ci` 2.380 đạt, 2 bỏ qua, 0 hỏng (sau mọi sửa: 2.384 đạt, 0 hỏng); `verify_dependencies.py` đạt;
 `tests/architecture` 3, `tests/test_runtime_routes.py` 9 đạt; `tsc --noEmit` sạch; vitest 1.053/1.053 trước sửa
 client và 1.054/1.054 sau sửa; `next build` đạt. Sau các sửa đã chạy lại: `tests/features` 82, `tests/announcements` 33,
 `tests/unit/learning_tutor` 13, `tests/learning_entry` 77 (+10 bỏ qua), `tests/architecture` 3, `test_runtime_routes` 9: đều đạt.
@@ -70,20 +70,22 @@ Bản build sau sửa, không có API, 14 trang × 2 khổ: 0 trang hiện "Inte
 
 | Mức | Phát hiện | Tái hiện / nguyên nhân gốc | Trạng thái |
 |---|---|---|---|
-| Cao | F5 nhận diện thủ tục 62,7 % | `from_text` đếm từ chung với tiêu đề + mô tả; "kết quả", "học" có ở cả phúc khảo và nghỉ học tạm thời nên điểm sát nhau → không chọn (`application/procedures/service.py:116-125`). Trường `semester`, `purpose`, `copies` không có `extract`/pattern nên không điền | Đề xuất: trọng số theo độ đặc trưng của từ (IDF giữa các thủ tục) và từ khóa riêng trong playbook, đo lại bằng bộ gold mới viết độc lập; không sửa theo gold do chính lượt này dựng |
-| Cao | F8 OCR ảnh nghiêng | `evals/runners/image_ocr_skew_diag.py`: xoay 2–4° CER 0, 7° 0,72, −7° 1,0 (rỗng); nhiễu ≤ 1 % và độ sáng không ảnh hưởng | Đề xuất: bước chỉnh nghiêng (tìm góc theo hình chiếu ngang) trước Tesseract; đổi pipeline nên chưa sửa |
+| Cao | F5 nhận diện thủ tục 62,7 %, điền đủ 18,6 % | `from_text` đếm từ chung với tiêu đề + mô tả; "kết quả", "học" có ở cả phúc khảo và nghỉ học tạm thời → hòa → không chọn; trường `semester`, `purpose`, `copies` không được tách | **Đã sửa** `b3ec147`: cụm từ riêng trong playbook (so không dấu, nguyên từ), tách enum và trường có `extract_pattern`, nhiều giá trị khác nhau thì không điền |
+| Cao | F5 điền sai 4,8 % (bộ B) | pattern mã học phần `^[A-Za-z0-9]{4,12}$` khớp "Hello" | **Đã sửa** `b3ec147`: mã phải có cả chữ và số |
+| Trung bình | Thẻ thủ tục bật cho 31 % câu hỏi thông tin | chọn thủ tục theo từ chung, câu có "sinh viên" bị gắn "giấy xác nhận" (389/2.062 câu eval RAG) | **Đã sửa** `b3ec147`: từ chung chỉ còn để gợi ý; nay 49/2.062 (`evals/results/procedures-card-rate-20261128`) |
+| Cao | F8 OCR ảnh nghiêng | `evals/runners/image_ocr_skew_diag.py`: xoay 2–4° CER 0, 7° 0,72, −7° 1,0 (rỗng); nhiễu ≤ 1 % và độ sáng không ảnh hưởng | **Đã sửa** `930fd15`: chỉnh nghiêng trong tiến trình con riêng (API không giải mã ảnh), lỗi thì giữ ảnh gốc |
 | Trung bình | Worker ingest chạy `crawl`, `auto_publication` khi cờ tắt | worker là tiến trình riêng, không đọc kho cờ | **Đã sửa** `ff749a4` |
 | Trung bình | Cờ bật được nhưng chưa có cài đặt (rủi ro 4) | registry khai báo tool/cờ chưa có code | Đề xuất: đánh dấu "chưa có cài đặt" trong registry và trang cờ, hoặc gỡ khỏi registry |
 | Trung bình | Lỗi không phải JSON hiện "Internal Server Error" | `lib/api/client.ts` dùng `response.statusText`; thấy ở `/policy/simulator`, `/services/procedures`, `/admin/features` khi API không trả lời | **Đã sửa** (`plainStatusDetail`, test `client.test.ts`) |
 | Trung bình | `/admin` hiện số KPI cứng | `app/admin/page.tsx:189-241` | Chỉ báo cáo: tệp đang có thay đổi dở của chủ dự án |
 | Thấp | Xem trước thông báo báo `knowledge_sync=true` khi không có adapter | `service.py:301` | **Đã sửa** `c4b54cd` |
-| Thấp | Gợi ý gia sư lọt số phân nhóm nghìn bằng dấu cách | `tutor_hints.leaks` | **Đã sửa** `cbe44b5`; số viết bằng chữ còn lọt (đề xuất) |
+| Thấp | Gợi ý gia sư lọt số phân nhóm nghìn bằng dấu cách và số viết bằng chữ | `tutor_hints.leaks` | **Đã sửa** `cbe44b5`, `60f7d82` |
 | Thấp | Test lan truyền cờ chỉ dùng hai đối tượng cùng tiến trình | tài liệu đòi hai tiến trình | **Đã thêm** test tiến trình OS thật |
 | Thấp | Test phụ thuộc tệp không theo dõi trong git | `tests/rag_v2/test_discipline_replay.py` (`evals/results/rag-judge-20261028/runs/a9-disc-replay.json`), `facts/test_extract.py`, `ingest/test_units.py` (`evals/corpus/served-chunks.jsonl`); `tests/learning_entry` cần `PYTHONPATH` gồm `services/worker/src` | Chỉ báo cáo |
 | Thấp | Test ghi đè bằng chứng đã commit | `evals/results/{announcements,proactive}-20261126/perf.json` bị viết lại mỗi lần chạy test | Chỉ báo cáo; đã khôi phục trong worktree |
 
-Commit trên nhánh: `ff749a4`, `c4b54cd`, `4161638` (đo F5/F7), phép đo hai tiến trình, `cbe44b5`, `2d241f5` (đo F8),
-và commit sửa client + tài liệu này.
+Commit trên nhánh: `ff749a4`, `c4b54cd`, `4161638` (đo F5/F7), `61d07bb` (hai tiến trình), `cbe44b5`, `2d241f5` (đo F8),
+`808723e` (client), `f8c04a9` (gold F5 bộ B viết trước khi sửa), `b3ec147` (F5), `60f7d82` (F7), `930fd15` (F8) và tài liệu.
 
 ## 4. Sai lệch tài liệu – code
 
