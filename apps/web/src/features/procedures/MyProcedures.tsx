@@ -40,8 +40,8 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
             <li key={run.id} aria-current={run.id === currentRunId ? "true" : undefined}>
               <strong>{run.title || run.procedure_id}</strong> · {STATE[run.state] ?? run.state}
               {run.ticket?.code && <> · mã hồ sơ {run.ticket.code}</>}
-              {OPEN.has(run.state) && run.id !== currentRunId && <> · <a href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>Làm tiếp</a></>}
-              {run.state === "SUBMITTED" && <> · <a href="/tickets">Xem hồ sơ</a></>}
+              {OPEN.has(run.state) && run.id !== currentRunId && <> · <a className="inline-flex min-h-6 items-center" href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>Làm tiếp</a></>}
+              {run.state === "SUBMITTED" && <> · <a className="inline-flex min-h-6 items-center" href="/tickets">Xem hồ sơ</a></>}
               {OPEN.has(run.state) && run.expires_at && <small> (hết hạn {new Date(run.expires_at).toLocaleDateString("vi-VN")})</small>}
             </li>
           ))}
