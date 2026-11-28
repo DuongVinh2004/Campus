@@ -187,3 +187,31 @@ def test_summary_lists_overrides_that_end_within_a_day(tmp_path):
     change(svc, person(), "notifications.inbox", False, expires_at=later, idem="k2")
     ending = svc.summary()["expiring_soon"]
     assert [e["key"] for e in ending] == ["rooms.booking"]
+
+
+def test_a_real_second_process_sees_the_change_within_three_seconds(tmp_path):
+    """Same check as above with two OS processes and the real clock (F0 §1.4 asks for a two-process test)."""
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+    store = tmp_path / "ff.sqlite3"
+    a = FeatureService(store=FeatureStore(store))
+    assert a.enabled("rooms.booking")
+    src = str(Path(__file__).resolve().parents[2] / "services" / "api" / "src")
+    watcher = subprocess.Popen([sys.executable, "-B", "-c", (
+        "import sys, time; sys.path.insert(0, sys.argv[1])\n"
+        "from campus247.application.features.service import FeatureService\n"
+        "from campus247.infrastructure.repositories.sqlite_feature_flags import FeatureStore\n"
+        "svc = FeatureService(store=FeatureStore(sys.argv[2])); assert svc.enabled('rooms.booking'); print('ready', flush=True)\n"
+        "while svc.enabled('rooms.booking'): time.sleep(0.05)\n"
+        "print('off', time.time(), flush=True)"), src, str(store)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert watcher.stdout.readline().strip() == "ready"
+        started = time.time()
+        change(a, person(), "rooms.booking", False)
+        line = watcher.stdout.readline().split()
+        assert line and line[0] == "off"
+        assert float(line[1]) - started <= 3.0
+    finally:
+        watcher.kill()
