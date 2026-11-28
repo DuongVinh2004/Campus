@@ -137,6 +137,10 @@ function LegacyAdminDashboardPage() {
 
   return (
     <div className="campus-page flex flex-col gap-6">
+        {/* Without the operations API every figure below is fixed sample data; say so instead of passing it off as real. */}
+        <p role="note" data-testid="admin-demo-note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          Bản trình diễn: số liệu và cấu hình trên trang này là dữ liệu minh họa, không lấy từ hệ thống.
+        </p>
         {/* Header */}
         <header className="campus-page-heading">
           <div>
