@@ -272,6 +272,14 @@ class RagV2Node:
             injection_check=self._chunk_injection(detector)), len(units), drops
 
     async def __call__(self, state, *, context=None):
+        from campus247.rag_v2.observability import turn
+        token = turn.begin(getattr(state.request, "turn_id", None))
+        try:
+            return await self._answer_turn(state, context=context)
+        finally:
+            turn.end(token)
+
+    async def _answer_turn(self, state, *, context=None):
         started = monotonic()
         try:
             _validate_retrieval_context(state, context)
@@ -302,6 +310,8 @@ class RagV2Node:
 
             class GuardedGateway:
                 async def generate(self, request):
+                    from campus247.rag_v2.observability.turn import stamp
+                    request = stamp(request)
                     guard()
                     if request.request_id == "rag_v2_rewrite":
                         await revalidate(())
