@@ -7,6 +7,7 @@ locals {
     "monitoring.googleapis.com",
     "storage.googleapis.com",
     "billingbudgets.googleapis.com",
+    "cloudresourcemanager.googleapis.com", # Terraform reads the project through it (plan fails with 403 without it)
   ]
   labels = { app = "campus247", phase = "2" }
 }

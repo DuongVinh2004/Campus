@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First-boot and every-boot setup for the Campus 24/7 VM. Rendered by Terraform (templatefile): "$${x}" is a literal "${x}".
+# First-boot and every-boot setup for the Campus 24/7 VM. Rendered by Terraform (templatefile): a doubled dollar before a brace renders as one literal dollar.
 # It installs nothing of the application: the owner's release bundle and infra/cloud/install.sh do that (see README).
 # It only (1) installs the Ops Agent once, (2) installs a secret fetcher that writes the provider key and the restic
 # password from Secret Manager into owner-only files, and (3) orders the gateway after it. No secret is ever printed.
