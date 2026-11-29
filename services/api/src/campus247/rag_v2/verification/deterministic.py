@@ -54,7 +54,10 @@ def _polarity_fold(text: str) -> str:
         folded = _fold(word)
         negator = _POLARITY_WORDS.get(folded)
         return folded + "_" if negator and word not in (folded, negator) else match.group()
-    return _fold(re.sub(r"\w+", keep_apart, unicodedata.normalize("NFC", text)))
+    # Line breaks are kept: in a table cell or row ("941781 – 7 / ĐA tốt nghiệp / Tổng: 130TC (Không tính ...)") each line is its
+    # own sentence, so a statement about one line is not held to the negator of a neighbouring line (_supporting_sentences).
+    return "\n".join(_fold(re.sub(r"\w+", keep_apart, unicodedata.normalize("NFC", line)))
+                     for line in text.splitlines() if line.strip())
 
 
 def _number(value: str) -> str:

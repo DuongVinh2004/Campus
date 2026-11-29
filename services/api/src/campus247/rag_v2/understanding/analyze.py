@@ -68,6 +68,8 @@ _NOT_A_CLASS_CODE = frozenset({"tc", "tin", "tiet", "sv", "sinh", "mon", "hp", "
 def _cohorts(text: str) -> list[str]:
     """Cohort numbers named as "K71", "K71CD" or by a class code such as "71CS" / "66XD1" (a number then letters)."""
     found = [m[1] for m in re.finditer(r"\bk\s*(\d{2,3})(?=[a-z]|\b)", text)]
+    # "khóa 67" (folded "khoa 67") names cohort K67, as the source snapshot reads it.
+    found += [m[1] for m in re.finditer(r"\bkhoa\s+(\d{2})\b", text)]
     for m in re.finditer(r"\b(\d{2})([a-z]{2,})\d?\b", text):
         if 55 <= int(m[1]) <= 80 and m[2] not in _NOT_A_CLASS_CODE:
             found.append(m[1])
@@ -85,7 +87,7 @@ def _many(text: str, vocabulary=None):
     """Whether the question names more than one cohort, year or programme ("so sánh K70 và K71")."""
     cohorts = set(_cohorts(text))
     # "K70 trở xuống" / "từ K69 trở đi" name a range, not one cohort: it must not filter to that single cohort.
-    ranged = bool(re.search(r"\bk\s*\d{2,3}\s*(?:tro xuong|tro ve truoc|ve truoc|va truoc|tro len|tro di|tro ve sau|va sau)\b", text))
+    ranged = bool(re.search(r"\b(?:k\s*|khoa\s+)\d{2,3}\s*(?:tro xuong|tro ve truoc|ve truoc|va truoc|tro len|tro di|tro ve sau|va sau)\b", text))
     years = set(re.findall(r"\b20\d{2}-20\d{2}\b", text))
     programs = {code for code, names in _PROGRAMS if any(contains(text, name) for name in names)}
     programs |= set(re.findall(r"\b7\d{6}\b", text))
