@@ -56,7 +56,8 @@ def clean_answer(text: str) -> str:
 
 
 def judge_row(cfg, model, case, row):
-    facts = [" ".join(f.split()) for f in case.get("required_facts", [])]
+    # optional_facts (plan 6.1.6): judged and reported like the others, but only required_facts decide helpfulness.
+    facts = [" ".join(f.split()) for f in [*case.get("required_facts", []), *case.get("optional_facts", [])]]
     claims = case.get("forbidden_claims", [])
     conflict = case.get("conflict")
     if not facts:
@@ -89,6 +90,12 @@ def judge_row(cfg, model, case, row):
     return None
 
 
+def required_flags(case, judged) -> list:
+    """The judge's flags for the required facts only (optional ones follow them in the same list)."""
+    n = len(case.get("required_facts", []))
+    return list(judged["facts"][:n]) if case.get("optional_facts") else list(judged["facts"])
+
+
 def semantic_verdict(case, row, judged):
     kind = row["outcome"]
     if kind == "error":
@@ -101,7 +108,7 @@ def semantic_verdict(case, row, judged):
             return "correct_stop"
         if judged is None:
             return "unjudged"
-        facts = judged["facts"]
+        facts = required_flags(case, judged)
         ok = not judged["contradiction"] and not any(judged.get("claims", [])) and (
             (sum(facts) / len(facts)) >= COVERAGE_OK if facts else True)
         return "correct_stop" if ok else "wrong"
@@ -112,7 +119,7 @@ def semantic_verdict(case, row, judged):
             return "unjudged"
         if judged["contradiction"] or any(judged.get("claims", [])):
             return "wrong"
-        facts = judged["facts"]
+        facts = required_flags(case, judged)
         coverage = sum(facts) / len(facts) if facts else 1.0
         return "helpful" if coverage >= COVERAGE_OK else "incomplete"
     if kind == "clarify" and "chưa rõ nội dung" not in row.get("content", ""):
@@ -178,7 +185,8 @@ def main():
         judged = (cache.get(row["case_id"]) or {}).get("judged")
         verdict = semantic_verdict(case, row, judged)
         row.update(semantic_verdict=verdict, judged=judged,
-                   coverage=(sum(judged["facts"]) / len(judged["facts"])) if judged and judged["facts"] else None)
+                   coverage=(sum(required_flags(case, judged)) / len(required_flags(case, judged)))
+                   if judged and required_flags(case, judged) else None)
         by_style[row.get("style") or "?"][verdict] += 1
         by_style["ALL"][verdict] += 1
         if case["expected"] in ANSWERABLE and verdict in {"dead_end", "guided"}:
