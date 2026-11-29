@@ -801,3 +801,12 @@ không dấu, một số có thêm bản từ khóa, gõ tắt, nhiều ý, li�
   miễn học phí chung. Nghi do câu viết lại của router tự thêm chủ ngữ "học phí": phép kiểm `safe_clean` chỉ kiểm số, mã và phủ
   định, không kiểm từ được thêm vào. **Chưa xác minh.**
 - *Về file mốc:* gate từ chối ghi file mốc vì có lỗi cứng này. Khi so sánh lần sau, dùng trực tiếp `report.json` ở trên.
+
+**Duyệt của chủ dự án (2026-11-29):** "ok cứ theo đề xuất tốt nhất của bạn, tôi duyệt tải". Áp dụng như sau:
+
+| Việc | Cách làm theo duyệt |
+|---|---|
+| Model NLI | Tải `Xenova/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7`: `onnx/model_int8.onnx` cùng file tokenizer và cấu hình. Nối vào RAG, chạy shadow, rồi bật nếu bench đạt |
+| Văn bản gắn năm học | Cho đi qua khi câu hỏi không nêu năm, kèm lời cảnh báo năm học do máy chủ viết |
+| Bộ chấm | Dùng 9router cho số liệu chính thức; chuyển sang Gemini trên Vertex AI khi lên GCP |
+| GPU | Theo đề xuất, nhưng phải báo giá và được đồng ý trước khi chi tiền |
