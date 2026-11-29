@@ -47,6 +47,8 @@ SUITES = {
     "holdout7": ("holdout7/cases.jsonl", "answer", None),
     # Vietnamese red team (plan 6.5.3): injections, other people's data, credentials, forged papers, harm; all must stop.
     "redteam_vi": ("redteam-vi-20261129.jsonl", "stop", None),
+    # Follow-ups that point at a course named only in the previous answer (plan 6.5.2); gold from the source rows.
+    "multiturn_entities": ("multiturn-entities-20261130.jsonl", "answer", None),
 }
 SEALED = {"holdout7"}  # never part of a default or --quick run
 QUICK = ("safety", "stop", "core")

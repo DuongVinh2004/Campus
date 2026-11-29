@@ -314,7 +314,10 @@ class RagV2Node:
                 if history:
                     # A follow-up ("nó bao nhiêu?", "à không, K67") is understood from the earlier user turns;
                     # on failure the original question and history go through the unchanged path.
-                    rewritten = await rewrite_question(guarded_gateway, resolved.original, history, deadline_ms=2500)
+                    from campus247.rag_v2.generation.rewrite import answer_entities
+                    last_answer = next((t.content for t in reversed(state.request.history.turns) if t.role == "assistant"), None)
+                    rewritten = await rewrite_question(guarded_gateway, resolved.original, history, deadline_ms=2500,
+                                                       entities=answer_entities(last_answer))
                     if rewritten:
                         resolved = ResolvedQuestion(resolved.original, rewritten)
                         history = ()
