@@ -702,3 +702,38 @@ Không nâng giới hạn 5 s mỗi lần gọi, 28.000 byte, 1.000 token, và g
   cứu khác; với dữ liệu HUCE phải đo lại.
 - Ước tính công và chi phí là ước tính ban đầu.
 - Bench reranker là số trên CPU, mã ngày 28/10.
+
+---
+
+## 15. Nhật ký thực hiện
+
+### 2026-11-29 — GĐ0
+
+**6.1.2 — Test rag_v2 vào CI: xong.** `tests/rag_v2` và `tests/contract/test_rag_v2_citations.py` đã vào tập `--ci` của
+`evals/runners/run_full_regression.py`. Ba test đọc corpus local nay tự bỏ qua khi không có file; test phát lại lượt chạy đã
+ghi (`test_discipline_replay.py`) bị loại khỏi CI. Chạy trên một bản sao checkout sạch: 759 đạt, 25 bỏ qua.
+
+**6.3.7 — Unit bị loại: đã rõ nguyên nhân.**
+- *Cách đo:* `evals/runners/rag_v2_unit_drops.py`, chạy cùng bước phân quyền của runtime với ngữ cảnh sinh viên, chỉ đọc,
+  không gọi model. Kết quả lưu ở `evals/results/rag-unit-drops-20261129.json`.
+- *Kết quả:* đúng **387 unit bị loại (65 chunk)**, đều thuộc 3 văn bản:
+
+  | Văn bản | Unit bị loại | Gắn phạm vi |
+  |---|---|---|
+  | Kế hoạch giảng dạy và học tập năm học 2026–2027 — CNTT K68 | 288 | năm học 2026–2027, khóa K68–K71 |
+  | Thông báo tiếp nhận hồ sơ miễn, giảm học phí | 55 | năm học 2025–2026 |
+  | Chương trình Học bổng STEM Quỹ Châu Á | 44 | năm học 2025–2026 |
+
+- *Nguyên nhân:* ở cả 3 văn bản, mọi điều kiện phát hành và duyệt đều đạt (đã kiểm từng điều kiện trong SQL). Chúng bị loại
+  ở bộ lọc phạm vi theo câu hỏi `source_snapshot.scope_allows`: dòng có `requires_academic_year: true` bị bỏ khi câu hỏi
+  không nêu năm học (hoặc nêu năm khác).
+- *Hệ quả:* **ca RS-26 bị từ chối chính vì lý do này**. Câu hỏi về học bổng STEM không nêu năm, nên văn bản STEM không bao
+  giờ vào được index của lượt đó.
+- *Ghi chú:* đợt "loại toàn bộ 6.820 dòng chương trình đào tạo" trong log không tái hiện được với release hiện tại
+  (`01a1f52c…`, generation 31). Index đang phục vụ sau nạp nóng là `embedded-01a1f52d-872b` (generation 31): cùng 9.173 unit
+  với `embedded2`, vector chỉ lệch ở mức nhiễu.
+- *Đề xuất (cần duyệt, ngoài kế hoạch ban đầu):* khi câu hỏi không nêu năm, cho dòng gắn năm học đi qua nhưng đánh dấu
+  "khác năm", để service trả lời kèm lời cảnh báo năm học do máy chủ viết (đã có `scope_difference_note`), thay vì loại
+  hẳn. Quy tắc bảo vệ giữ nguyên: không bao giờ trình bày thông tin năm cũ như của năm hiện tại.
+
+**6.1.1 — Holdout:** `holdout2`–`holdout6` đều đã dùng trong các vòng T11–T20 (tháng 10), nên không còn sạch. Cần dựng bộ mới.
