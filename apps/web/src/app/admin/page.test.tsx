@@ -20,6 +20,8 @@ describe("AdminDashboardPage Component", () => {
 
     // Specific KPI numbers
     expect(screen.getByText("98.5%")).toBeDefined();
+    // ... which are fixed sample data in this build, and the page says so
+    expect(screen.getByTestId("admin-demo-note").textContent).toMatch(/dữ liệu minh họa/);
   });
 
   it("supports configuring SLA turnaround times per document category", () => {

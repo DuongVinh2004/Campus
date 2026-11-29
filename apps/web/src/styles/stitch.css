@@ -274,6 +274,9 @@ html.dark { --color-border: #243050; --border-color: #243050; --text-secondary: 
 [data-campus-ui] .campus-composer form { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 64px; border: 1px solid var(--border-color); border-radius: 34px; background: var(--surface-card); box-shadow: 0 2px 14px #00000008; padding: 8px 10px; }
 [data-campus-ui] .campus-composer textarea { display: block; flex: 1; width: 0; min-width: 0; height: 28px; min-height: 28px; max-height: 140px; padding: 2px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font-size: 16px; line-height: 24px; resize: none; }
 [data-campus-ui] .campus-composer button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
+/* Text buttons inside the composer (voice and photo input) keep the secondary/primary look; the rule above is for icon buttons. */
+[data-campus-ui] .campus-composer button:is(.fluent-btn-secondary, .fluent-btn-primary) { width: auto; height: auto; min-width: 0; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-card); font-size: 13px; }
+[data-campus-ui] .campus-composer button.fluent-btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 [data-campus-ui] .campus-composer button:hover { background: var(--surface-subtle); }
 [data-campus-ui] .campus-composer .campus-composer-settings { gap: 6px; border-radius: 12px; padding: 0 8px; color: var(--text-secondary); font-size: 14px; }
 [data-campus-ui] .campus-composer .campus-composer-send { width: 44px; background: var(--color-primary); color: var(--color-on-primary); }

@@ -76,7 +76,7 @@ def test_extraction_keeps_only_values_found_in_the_sentence():
     text = "Em muốn phúc khảo môn MAT101 vì điểm thi thấp bất thường"
     kept, dropped = verbatim_extraction(text, {"course_code": "MAT101", "reason": "điểm thi bị sai hoàn toàn", "semester": "HK1"}, p)
     assert list(kept) == ["course_code"] and kept["course_code"]["span"] == [text.casefold().find("mat101"), text.casefold().find("mat101") + 6]
-    assert {d["field"]: d["code"] for d in dropped} == {"reason": "NOT_IN_TEXT", "semester": "NOT_EXTRACTABLE"}
+    assert {d["field"]: d["code"] for d in dropped} == {"reason": "NOT_IN_TEXT", "semester": "NOT_IN_TEXT"}  # semester is extractable since the audit
     clean, errors = validate_fields(p, {"course_code": "!!", "reason": "ngắn"})
     assert {(e["field"], e["code"]) for e in errors} == {("course_code", "BAD_FORMAT"), ("reason", "TOO_SHORT")}
 
@@ -178,3 +178,28 @@ def test_http_flow_and_text_recognition(svc):
     assert missing_key.status_code == 422
     done = c.post("/v1/procedures/runs:submit-confirm", json={"preview_id": pv["preview_id"], "confirmation_token": pv["confirmation_token"]}, headers={"Idempotency-Key": "abc"})
     assert done.status_code == 200 and done.json()["state"] == "SUBMITTED"
+
+
+def test_recognition_by_playbook_phrases_and_extraction_without_guessing():
+    from campus247.domain.procedures import extract_candidates, recognise
+    assert recognise(PROCS, "em xin phuc khao mon CS2045")[0][1].id == "grade-appeal"
+    assert recognise(PROCS, "Em muốn bảo lưu kết quả học tập để nghỉ học")[0][1].id == "leave-of-absence"
+    assert recognise(PROCS, "hôm nay trời đẹp") == []
+    # a plain word is not a course code; two different codes are not guessed between
+    assert "course_code" not in extract_candidates("Hello, em muốn phúc khảo", PROCS["grade-appeal"])
+    assert "course_code" not in extract_candidates("phúc khảo CS2045 hay MA1012", PROCS["grade-appeal"])
+    got = extract_candidates("Em xin giấy xác nhận để vay vốn, lấy 2 bản", PROCS["student-certificate"])
+    assert got == {"purpose": "Vay vốn", "copies": "2"}
+    assert extract_candidates("Phúc khảo XD2210 học kỳ 1 năm 2026-2027", PROCS["grade-appeal"])["semester"] == "học kỳ 1 năm 2026-2027"
+    leave = extract_candidates("Em đã học 3 học kỳ, xin nghỉ 2 học kỳ", PROCS["leave-of-absence"])
+    assert leave == {"completed_semesters": "3", "duration_semesters": "2"}
+
+
+def test_enum_codes_appear_in_words_for_people_and_stay_codes_in_the_data():
+    from campus247.domain.procedures import render_ticket
+    p = PROCS["leave-of-absence"]
+    ticket = render_ticket(p, {"reason_kind": "MILITARY", "completed_semesters": 2, "duration_semesters": 1, "detail": "Có giấy gọi nhập ngũ tháng 2."})
+    assert ticket["title"] == "Nghỉ học tạm thời — Đi nghĩa vụ quân sự" and "Lý do: Đi nghĩa vụ quân sự" in ticket["summary"]
+    assert ticket["fields"]["reason_kind"] == "MILITARY" and "MILITARY" not in ticket["title"] + ticket["summary"]
+    field = next(f for f in p.catalog()["fields"] if f["key"] == "reason_kind")
+    assert field["value_labels"]["PERSONAL"] == "Lý do cá nhân khác"

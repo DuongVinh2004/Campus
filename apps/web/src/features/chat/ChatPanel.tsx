@@ -35,6 +35,7 @@ import { FeatureGate } from "../../lib/features";
 import { ThemeToggle } from "../../components/ThemeToggle";
 
 import { FAILED_GUIDANCE, type AgentProgress } from "./sse";
+import { ChatHomeCards } from "../home/ChatHomeCards";
 
 /** An answer can only be rated once the server has stored it; until then its id is a local placeholder. */
 const SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -717,6 +718,7 @@ export function ChatPanel({
                 <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md leading-relaxed mb-6">
                   {t("chat.33")}
                 </p>
+                {operational && <ChatHomeCards />}
 
                 {operational ? (
                   <div className="campus-starters">

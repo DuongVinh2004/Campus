@@ -39,6 +39,15 @@ export interface ApiClientConfig {
   defaultHeaders?: Record<string, string>;
 }
 
+/** What to show when an error response carries no problem body (a proxy page, a plain-text error). */
+export function plainStatusDetail(status: number): string {
+  if (status === 404) return "Không tìm thấy nội dung yêu cầu hoặc tính năng đang tắt.";
+  if (status === 429) return "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
+  if (status === 502 || status === 503 || status === 504) return "Máy chủ tạm thời không sẵn sàng. Vui lòng thử lại sau.";
+  if (status >= 500) return "Máy chủ gặp lỗi. Vui lòng thử lại sau.";
+  return "Máy chủ phản hồi lỗi không xác định.";
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly defaultHeaders: Record<string, string>;
@@ -127,7 +136,8 @@ export class ApiClient {
           type: "https://campus247.example/problems/http-error",
           title: `Lỗi HTTP ${response.status}`,
           status: response.status,
-          detail: response.statusText || "Máy chủ phản hồi lỗi không xác định.",
+          // statusText is the server's English reason phrase ("Internal Server Error"); people see a Vietnamese sentence.
+          detail: plainStatusDetail(response.status),
           code: "HTTP_ERROR",
           request_id: requestId,
           retryable: response.status >= 500,

@@ -317,6 +317,16 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
     return pool, settings, platform, runtime
 
 
+def worker_feature_service(state=None):
+    """Read-only view of the API's feature flags for the ingestion worker (no admin actions run here)."""
+    from campus247.application.features.service import FeatureService
+    from campus247.infrastructure.feature_profile import load_feature_profile
+    from campus247.infrastructure.repositories.sqlite_feature_flags import FeatureStore
+    profile = os.environ.get("CAMPUS247_PROFILE", "local")
+    return FeatureService(store=FeatureStore(checked_path((state or STATE) / "feature-flags.sqlite3", ROOT)),
+        profile_values=load_feature_profile(profile, ROOT / "infra/profiles"), env=dict(os.environ), profile=profile)
+
+
 async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247_worker.knowledge import KnowledgeIngestionWorker
     from campus247_worker.knowledge_ocr import LocalOcrAdapter
@@ -345,13 +355,17 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
     crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher())
+    features = worker_feature_service()
 
     class Ticks:
-        """One entry for everything the ingestion loop does between jobs; a failing part never stops the others."""
+        """One entry for everything the ingestion loop does between jobs; a failing part never stops the others.
+        Each part runs only while its feature (knowledge.auto_publication, knowledge.crawl) is on, read from the same
+        flag store as the API, so switching a feature off on the admin page stops it here too."""
         async def tick(self):
-            for part in (auto, crawl):
+            for job, part in (("auto_publication", auto), ("crawl", crawl)):
                 try:
-                    await part.tick()
+                    if features.job_enabled(job):
+                        await part.tick()
                 except Exception:  # noqa: BLE001
                     pass
     try:
@@ -619,7 +633,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         SnapshotStore(checked_path(STATE / "release-units", ROOT)), rag_units.rows, lambda: rag_units.release()["release_id"],
         report_dir=checked_path(STATE / "release-impact", ROOT), rules_citing=policy_rules.rules_citing,
         eval_dir=ROOT / "evals" / "datasets", facts=index_facts)
-    app.include_router(create_policy_impact_router(impact_service))
+    app.include_router(create_policy_impact_router(impact_service, announcement_service))
     app.state.policy_impact = impact_service
 
     # Proactive assistant (F6): signals of one person -> "things to do today" and inbox nudges. No model calls.

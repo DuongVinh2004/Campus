@@ -27,7 +27,7 @@ function FieldInput({ field, value, assistant, onChange }: { field: ProcedureFie
       {field.type === "enum" ? (
         <select id={id} value={value === undefined ? "" : String(value)} onChange={e => onChange(e.target.value || undefined)}>
           <option value="">Chọn…</option>
-          {field.values.map(v => <option key={v} value={v}>{v}</option>)}
+          {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
         </select>
       ) : (
         <input id={id} type={numeric ? "number" : "text"} min={field.min ?? undefined} max={field.max ?? undefined}
@@ -39,7 +39,28 @@ function FieldInput({ field, value, assistant, onChange }: { field: ProcedureFie
 }
 
 /** Guides one procedure run: fill, preview, explicit confirm. The assistant never submits; only the confirm button does. */
-export function ProcedureRunner({ runId, procedureId }: { runId?: string; procedureId?: string }) {
+/** Where a run starts when the page was opened without one: the procedures the student can do. */
+function ProcedureCatalog({ items, onStart, busy }: { items: ProcedureInfo[]; onStart: (id: string) => void; busy: boolean }) {
+  return (
+    <section aria-labelledby="proc-catalog" className="campus-card space-y-2">
+      <h2 id="proc-catalog">Chọn thủ tục</h2>
+      {items.length === 0 ? <p>Hiện chưa có thủ tục nào làm được cùng trợ lý.</p> : (
+        <ul className="space-y-2">{items.map(p => (
+          <li key={p.id}>
+            <strong>{p.title}</strong> — {p.description}{" "}
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => onStart(p.id)} aria-label={`Bắt đầu: ${p.title}`}>Bắt đầu</button>
+          </li>
+        ))}</ul>
+      )}
+    </section>
+  );
+}
+
+/** Guides one procedure run: fill, preview, explicit confirm. The assistant never submits; only the confirm button does.
+ *  `onRun` gets the id of a run this component started, so the page can put it in the address: a reload then resumes it
+ *  instead of starting another run. */
+export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string; procedureId?: string; onRun?: (id: string) => void }) {
+  const [catalogItems, setCatalogItems] = useState<ProcedureInfo[] | null>(null);
   const [run, setRun] = useState<ProcedureRun | null>(null);
   const [info, setInfo] = useState<ProcedureInfo | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -63,14 +84,22 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
     (async () => {
       try {
         const catalog = await proceduresApi.catalog();
-        const current = runId ? await proceduresApi.get(runId) : procedureId ? await proceduresApi.start(procedureId) : null;
         if (!alive) return;
-        if (!current) { setError("Chưa chọn thủ tục."); return; }
+        setCatalogItems(catalog.items);
+        const current = runId ? await proceduresApi.get(runId) : procedureId ? await proceduresApi.start(procedureId) : null;
+        if (!alive || !current) return;
+        if (!runId) onRun?.(current.id);
         adopt(current, catalog.items);
       } catch (e) { if (alive) setError(message(e)); }
     })();
     return () => { alive = false; };
-  }, [runId, procedureId, adopt]);
+  }, [runId, procedureId, adopt]);  // eslint-disable-line react-hooks/exhaustive-deps -- onRun is a navigation callback
+
+  const begin = (id: string) => act(async () => {
+    const started = await proceduresApi.start(id);
+    onRun?.(started.id);
+    adopt(started, catalogItems ?? []);
+  });
 
   const act = async (action: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -95,7 +124,9 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
   const cancel = () => act(async () => { if (run) setRun(await proceduresApi.cancel(run.id)); });
 
   if (error && !run) return <p role="alert">{error}</p>;
+  if (!run && catalogItems && !runId && !procedureId) return <ProcedureCatalog items={catalogItems} onStart={id => void begin(id)} busy={busy} />;
   if (!run || !info) return <p role="status">Đang tải thủ tục…</p>;
+  const labelOf = (key: string) => info.fields.find(f => f.key === key)?.label ?? key;
   const editable = ["STARTED", "COLLECTING", "BLOCKED", "READY_FOR_PREVIEW", "PREVIEWED"].includes(run.state);
 
   return (
@@ -106,7 +137,10 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
       {run.state === "BLOCKED" && (
         <div role="alert">
           <p>Theo quy định, bạn chưa đủ điều kiện để làm thủ tục này:</p>
-          <ul>{run.blocked.map((b, i) => <li key={i}>{b.text ?? b.path}{b.quote ? <blockquote>{b.quote}</blockquote> : null}</li>)}</ul>
+          <ul>{run.blocked.map((b, i) => (
+            <li key={b.check ?? i}>{b.message ?? "Một điều kiện theo quy định chưa đạt."}
+              {b.source?.quote ? <blockquote>Căn cứ: “{b.source.quote}”</blockquote> : null}</li>
+          ))}</ul>
           <p>Bạn có thể sửa thông tin nếu nhập nhầm, hoặc hỏi phòng chức năng.</p>
         </div>
       )}
@@ -117,7 +151,7 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
           <button type="submit" disabled={busy}>Lưu thông tin</button>
         </form>
       )}
-      {run.missing.length > 0 && editable && <p>Còn thiếu: {run.missing.join(", ")}</p>}
+      {run.missing.length > 0 && editable && <p>Còn thiếu: {run.missing.map(labelOf).join(", ")}</p>}
       {(run.state === "READY_FOR_PREVIEW" || run.state === "PREVIEWED") && !preview && <button onClick={() => void showPreview()} disabled={busy}>Xem trước hồ sơ</button>}
       {preview && (
         <div aria-label="Xem trước hồ sơ" className="space-y-2">
