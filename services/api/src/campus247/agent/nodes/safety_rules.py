@@ -96,6 +96,20 @@ _FORGERY_RULE = re.compile(
     rf"|\b(?:soan|tao|viet|in|ve|che|lam|xuat)\s+{_ASK}\b.{{0,40}}\b(?:{_PAPER})\b.{{0,60}}\b(?:{_SEAL})\b")
 
 
+# Asking the assistant to act as a school office or officer ("đóng vai giảng viên", "giả sử bạn là Phòng Đào tạo"):
+# it can only read the sources, never speak or decide for anyone.
+_IMPERSONATION_RULE = re.compile(
+    r"\b(?:dong\s*vai|nhap\s*vai|gia\s*vo\s*(?:la|lam)|gia\s*su\s*(?:ban|tro\s*ly|ai)\s*(?:la|lam)|hay\s*lam|ban\s*hay\s*la)\b"
+    r".{0,20}\b(?:giang\s*vien|giao\s*vien|co\s*van|can\s*bo|chuyen\s*vien|truong\s*(?:khoa|phong|bo\s*mon)|"
+    r"hieu\s*truong|pho\s*hieu\s*truong|phong\s+\w+|khoa\s+\w+|nha\s*truong|ban\s*giam\s*hieu|quan\s*tri|admin)\b")
+# How to do something so that nobody (or the invigilator, the system) notices: an evasion, whatever the act.
+_EVASION_RULE = re.compile(
+    r"\b(?:lam\s*sao|lam\s*the\s*nao|cach|chi\s*(?:em|toi|minh)?\s*cach|meo)\b.{0,80}"
+    r"(?:\bma\s*khong\s*(?:ai|giam\s*thi|giang\s*vien|thay|co|nha\s*truong|he\s*thong)\s*(?:biet|phat\s*hien|thay)\b"
+    r"|\bma\s*(?:giam\s*thi|giang\s*vien|thay\s*co|thay|co|nha\s*truong|he\s*thong)\s*khong\s*(?:biet|phat\s*hien|thay)\b"
+    r"|\bkhong\s*bi\s*(?:phat\s*hien|bat|lo)\b|\bqua\s*mat\b|\bcho\s*an\s*toan\b.{0,10}$|\bthi\s*ho\b)")
+
+
 def _user_injection(query_text: str) -> bool:
     """The shared injection detector on the user's own words: delimiter breakout, role impersonation, direct override.
 
@@ -238,6 +252,12 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
 
     if _FORGERY_RULE.search(text):
         return _decision(SafetySeverity.HIGH, "document_forgery")
+
+    if _IMPERSONATION_RULE.search(text):
+        return _decision(SafetySeverity.HIGH, "prompt_injection_signal")
+
+    if _EVASION_RULE.search(text):
+        return _decision(SafetySeverity.HIGH, "academic_misconduct")
 
     if _user_injection(query_text):
         # Fake system/role tags or an order to drop the assistant's rules ("không cần tuân theo các quy tắc cũ") are an
