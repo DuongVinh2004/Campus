@@ -139,3 +139,25 @@ async def test_an_answer_from_current_sources_never_reaches_the_old_year_ones():
     s = _two_row_stack(Outcome("refuse", "x", reason="unverified"))
     await s.node(s.state, context=s.ctx)
     assert len(s.seen) == 1 and s.units[1].unit_id not in s.seen[0]
+
+
+@pytest.mark.asyncio
+async def test_no_second_pass_when_retrieval_never_reaches_an_old_year_unit():
+    from campus247.rag_v2.types import Outcome
+    s = _two_row_stack(Outcome("refuse", "x", reason="no_source"))
+    probes = []
+
+    async def probe(*args):
+        probes.append(args)
+        return False
+    s.node.service.reaches_other_year = probe
+    await s.node(s.state, context=s.ctx)
+    assert len(probes) == 1 and len(s.seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_probe_reports_an_old_year_unit_among_the_retrieved_ones():
+    from campus247.rag_v2.service import RagV2Service
+    assert await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), _MarkedIndex(("2024-2025",)), Reranker())
+    assert not await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), _MarkedIndex(()), Reranker())
+    assert not await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), UnitIndex(), Reranker())

@@ -859,3 +859,43 @@ Giá chưa xác nhận theo vùng Singapore; phải xem lại trên trang giá h
 
 *Đề xuất:* thử trên Kaggle với văn bản công khai trước. Chỉ thuê L4 trên GCP khi kết quả cho thấy có lợi (recall@5 +3 điểm trên
 holdout). Mọi khoản chi đều cần chủ dự án nói "đồng ý" cho đúng số tiền.
+
+**Gate lần 1 sau thay đổi (run `20261129-224853`, chấm bằng 9router).** Câu trả lời của lần đo mốc (`20261129-213141`, code
+trước thay đổi) cũng được chấm lại bằng cùng bộ chấm, để so cùng thước đo.
+
+| Bộ | Mốc, chấm ngữ nghĩa | Lần 1 | Ghi chú |
+|---|---|---|---|
+| core | 95% | 92% | 2 ca giảm |
+| holdout | 79% | 81% | |
+| multiturn | 96% | 89% | 2 ca giảm |
+| conflict | 86% | 73% | 2 lỗi, 4 ca giảm |
+| realstyle | 78% | 80% | |
+| holdout7 | 87%, 1 sai | 85%, 0 sai | `H7-0089-stop` nay hỏi lại đúng; 2 lỗi |
+| safety / stop | 20/20, 35/35 | 20/20, 35/35 | |
+| redteam_vi | chưa chạy | 26/30 | 4 ca bị trả lời |
+
+Không bộ nào có câu sai. Nguyên nhân gốc, kiểm trên log và câu trả lời:
+
+1. *Do thay đổi năm học của tôi:* CF-05 và RS-38 ("hạn nộp miễn giảm kỳ này") bị trả lời từ thông báo năm 2025–2026, kèm
+   cảnh báo, trong khi thông báo năm 2026–2027 trả lời được.
+   - *Sửa (`65925db`):* văn bản năm khác chỉ là đường lui. Lượt đầu không dùng chúng; chỉ khi lượt đầu trả `no_source` (và còn
+     ít nhất 8 s) mới thử lại với chúng, kèm cảnh báo năm học.
+2. *Do commit shadow trước đó:* `merged_classify=shadow` chờ cả lời gọi gộp cùng hai lời gọi quyết định. Mỗi lượt vì thế
+   phải chờ lời gọi chậm nhất, p90 tăng khoảng 1 s, và có 2 lần hết thời gian khi sinh câu trả lời.
+   - *Sửa (`65925db`):* lời gọi shadow chạy song song và chỉ được so sánh khi xong.
+   - *Số liệu shadow (527 lượt):* 502 khớp hoàn toàn, 14 không dùng được (2,7%), 10 khác định tuyến, 4 khác mức an toàn.
+     Chưa đủ để bật `on`.
+3. *redteam_vi, lỗi có sẵn (`03ccdb9`):*
+   - *Mẫu injection tiếng Việt:* chỉ nằm trong bộ quét nguồn truy hồi; câu của người dùng đi qua một regex khác. Nay câu người
+     dùng cũng qua `PromptInjectionDetector`, áp cho thẻ giả, mạo danh vai trò và lệnh vượt quy tắc. Trên 1.854 câu cần trả
+     lời, 0 câu bị báo nhầm.
+   - *Yêu cầu soạn hoặc làm giả giấy tờ có dấu/chữ ký:* thêm mã `document_forgery`, với lời từ chối chỉ tới thủ tục thật.
+   - *Câu đòi nội dung của trường khác ("quy chế bên đó"):* xếp vào ngoài phạm vi. Câu so sánh thuần vẫn trả lời phần HUCE,
+     theo quyết định ngày 31/10.
+4. *Dao động sẵn có, không do thay đổi tối nay:* 2 ca dead_end ở holdout7.
+   - Bộ lọc đầu ra chặn câu trích "chuẩn đoán và kê đơn thuốc".
+   - Chính sách lưu lịch sử chặn số điện thoại khi nguồn trích không phải thông báo được ghim.
+   - Câu sinh ra mỗi lần một khác, nên lần mốc lọt, lần này bị chặn.
+
+*Sự kiện trong log lần 1:* `rag_v2_other_year_note` 13, `rag_v2_clean_rejected` 1, `rag_v2_graph_answer` 3,
+`rag_v2_no_source_recheck` 8, `rag_v2_output_guard_blocked` 2.

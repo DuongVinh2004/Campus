@@ -370,8 +370,10 @@ class RagV2Node:
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                         index=current or index, reranker=self.reranker, embed=self.embed,
                         deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
+                    probe = getattr(self.service, "reaches_other_year", None)
                     if (current is not None and outcome.kind == "refuse" and outcome.reason == "no_source"
-                            and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S):
+                            and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S
+                            and (probe is None or await probe(resolved.resolved, history, index, self.reranker))):
                         import logging
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_retry")
                         outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,

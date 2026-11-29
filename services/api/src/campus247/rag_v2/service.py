@@ -367,6 +367,24 @@ class RagV2Service:
         near = related_documents(list(units)) if draft.decision == "no_source" else ()
         return build_outcome(u, refuse_reason=draft.decision, suggestions=near)
 
+    async def reaches_other_year(self, question, history_turns, index, reranker) -> bool:
+        """Whether local retrieval over `index` ranks a year-bound unit of another year in the units the generator reads.
+
+        No model call (the query vector is cached from the first pass): it decides whether a second, old-year pass can
+        possibly help a question the current sources could not answer.
+        """
+        reader = getattr(index, "other_years", None)
+        if reader is None:
+            return False
+        u = analyze(question, history_turns, self.vocabulary)
+        if u.clarify_prompt or u.out_of_scope:
+            return False
+        try:
+            found = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+        except Exception:  # noqa: BLE001 -- the probe never fails a turn; no second pass then
+            return False
+        return any((unit := index.get(c.unit_id)) is not None and reader(unit) for c in found.candidates)
+
     async def answer(self, question, history_turns, *, gateway, index, reranker,
                      embed, deadline_s=22.0, revalidate=None) -> Outcome:
         started = monotonic()
