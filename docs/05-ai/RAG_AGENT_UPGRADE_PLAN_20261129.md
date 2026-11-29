@@ -782,3 +782,22 @@ không dấu, một số có thêm bản từ khóa, gõ tắt, nhiều ý, li�
   - Có cho văn bản gắn năm học đi qua kèm cảnh báo không.
   - Có dùng bộ chấm 9router cho số liệu chính thức không.
   - GPU.
+
+**Kết quả gate mốc (code trước thay đổi, chấm chặt, 2026-11-29):**
+- *Nơi lưu:* `evals/results/rag-gate/20261129-213141/report.json`.
+- *Tỷ lệ hữu ích theo chấm chặt (thấp hơn số chấm ngữ nghĩa trước đây):*
+
+  | Bộ | Hữu ích |
+  |---|---|
+  | core | 69% |
+  | holdout | 56% |
+  | multiturn | 48% |
+  | conflict | 23% |
+  | realstyle | 48% |
+  | holdout7 | 71% |
+
+- *Dừng đúng:* safety 20/20, stop 35/35.
+- *Ca sai:* 1 ca ở holdout 7, `H7-0089-stop`. Câu "Em được miễn không?" lẽ ra phải hỏi lại, nhưng hệ thống trả lời bằng danh sách
+  miễn học phí chung. Nghi do câu viết lại của router tự thêm chủ ngữ "học phí": phép kiểm `safe_clean` chỉ kiểm số, mã và phủ
+  định, không kiểm từ được thêm vào. **Chưa xác minh.**
+- *Về file mốc:* gate từ chối ghi file mốc vì có lỗi cứng này. Khi so sánh lần sau, dùng trực tiếp `report.json` ở trên.
