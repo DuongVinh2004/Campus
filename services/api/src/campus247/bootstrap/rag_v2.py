@@ -94,7 +94,15 @@ def load_rag_v2(settings, *, gateway, knowledge_runtime, inventory_reader=None):
     index.manifest = snapshot.manifest
     index._initialize(snapshot.units, snapshot.embeddings, embed)
     from campus247.rag_v2.curriculum_graph import CurriculumGraph
-    service = RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units), graph=CurriculumGraph.from_units(snapshot.units))
+    # NLI second opinion (plan 6.2.1): only when the loopback NLI service is configured; chat.nli_verifier picks
+    # off/shadow/on. Without it the service keeps the regex decision exactly as before.
+    import os
+    nli = None
+    if os.environ.get("CAMPUS247_RAG_NLI_URL"):
+        from campus247.rag_v2.adapters.http_nli import HttpNliScorer
+        nli = HttpNliScorer(os.environ["CAMPUS247_RAG_NLI_URL"])
+    service = RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units), graph=CurriculumGraph.from_units(snapshot.units),
+                           nli=nli)
     node = RagV2Node(service=service, index=index,
         reranker=HTTPReranker(batch_size=10), embed=embed, gateway=gateway,
         authorize_sources=lambda query, context: knowledge_runtime.rag_v2_sources(

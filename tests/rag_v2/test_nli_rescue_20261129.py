@@ -63,3 +63,37 @@ def test_build_outcome_keeps_a_rescued_statement_on_its_recheck():
     outcome = build_outcome(analyze("Quy định đến muộn khi vào phòng máy thực hành là gì?", ()), [rechecked], UNITS,
                             semantic_results=[True], polarity_ok=keys)
     assert outcome.kind in {"answer", "partial"} and outcome.statements
+
+
+def test_http_scorer_reads_one_pair_and_rejects_bad_responses():
+    import io
+    import json
+
+    import pytest
+    from campus247.rag_v2.adapters.http_nli import HttpNliScorer
+
+    class Response(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    sent = []
+
+    def opener(payload):
+        def open_(request, timeout):
+            sent.append((request.full_url, json.loads(request.data), timeout))
+            return Response(json.dumps(payload).encode())
+        return open_
+
+    scorer = HttpNliScorer(opener=opener({"scores": [{"entailment": 0.93, "neutral": 0.05, "contradiction": 0.02}]}))
+    assert scorer.score("tiền đề", "giả thuyết") == (0.93, 0.02)
+    assert sent[0][0] == "http://127.0.0.1:18083/nli" and sent[0][1]["pairs"] == [{"premise": "tiền đề", "hypothesis": "giả thuyết"}]
+    for bad in ({"scores": []}, {"scores": [{"entailment": 2.0, "contradiction": 0.0}]}, {"x": 1}):
+        with pytest.raises(ValueError):
+            HttpNliScorer(opener=opener(bad)).score("a", "b")
+    with pytest.raises(ValueError):
+        HttpNliScorer("http://example.com:18083")
