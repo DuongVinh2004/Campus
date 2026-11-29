@@ -41,7 +41,7 @@ def build_outcome(
     coverage: float = 1.0, infra_error: bool = False,
     refuse_reason: RefuseReason | None = None, suggestions: Sequence[str] = (),
     missing_parts: Sequence[str] = (), scope_note: str | None = None,
-    facets: Sequence[tuple[str, str]] = (), facet_of: Sequence[str] = (),
+    facets: Sequence[tuple[str, str]] = (), facet_of: Sequence[str] = (), polarity_ok: frozenset = frozenset(),
 ) -> Outcome:
     """Semantic results align with *all* verdicts; unavailable means fail closed.
 
@@ -67,7 +67,7 @@ def build_outcome(
     accepted, citations, accepted_facets, checks = [], {}, [], []
     rejected: dict[str, int] = {}
     for index, verdict in enumerate(verdicts):
-        rechecked = check_statement(verdict.statement, units_by_id) if verdict.passed else verdict
+        rechecked = check_statement(verdict.statement, units_by_id, polarity_ok=polarity_ok) if verdict.passed else verdict
         if not verdict.passed or not rechecked.passed:
             for code in (verdict.reasons if not verdict.passed else rechecked.reasons) or ("UNVERIFIED",):
                 rejected[code] = rejected.get(code, 0) + 1

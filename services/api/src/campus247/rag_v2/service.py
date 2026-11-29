@@ -24,7 +24,8 @@ from campus247.rag_v2.verification.venue import venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
-from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, program_mismatch
+from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch
+from campus247.rag_v2.verification.nli import rescue as nli_rescue
 from campus247.rag_v2.verification.semantic import verify_semantic
 from campus247.rag_v2.verification.verbatim import all_verbatim, mode as verbatim_mode
 
@@ -292,8 +293,9 @@ class RagV2Service:
     monotonic end time. The retained generation gateway permits at most 5 s/call.
     """
 
-    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None, graph=None):
+    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None, graph=None, nli=None):
         self._cohort_cache = None
+        self.nli = nli       # NliScorer for the negation second opinion (plan 6.2.1); None until a model is configured
         self.facts = tuple(facts)
         self.graph = graph   # CurriculumGraph of the loaded index (prerequisites, semesters), used behind chat.curriculum_graph
         # Scope names (majors and their initialisms) read from the documents of the loaded index.
@@ -499,6 +501,7 @@ class RagV2Service:
                 malformed = False
                 verdicts, facet_of, facets = [], [], ()
                 carry, focus, repair, subject_named, entity_terms = None, (), False, False, ()
+                polarity_ok = frozenset()   # statements whose negation the NLI checker found entailed (plan 6.2.1)
                 for attempt in range(2):
                     verdicts = []  # An unavailable attempt cannot reuse an earlier rejection.
                     trace.statement_rejections.clear()
@@ -554,7 +557,15 @@ class RagV2Service:
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_generation_retry reason=malformed")
                         repair = True
                         continue
-                    verdicts = [check_statement(stmt, units) for stmt in statements]
+                    verdicts = [check_statement(stmt, units, polarity_ok=polarity_ok) for stmt in statements]
+                    if self.nli is not None and any(tuple(v.reasons) == ("NEGATION_MISMATCH",) for v in verdicts):
+                        # Plan 6.2.1: a local NLI model rereads the supporting sentences of statements that only the
+                        # negation regex rejected (off, shadow or on; numbers, dates, codes and scope stay checked by code).
+                        rescued = await asyncio.to_thread(nli_rescue, verdicts, units, self.nli)
+                        if rescued:
+                            polarity_ok = polarity_ok | rescued
+                            verdicts = [check_statement(v.statement, units, polarity_ok=polarity_ok)
+                                        if polarity_key(v.statement) in rescued else v for v in verdicts]
                     facets = draft.facets
                     facet_of = (list(draft.statement_facets) + [""] * len(verdicts))[:len(verdicts)]
                     if carry is not None:
@@ -657,7 +668,7 @@ class RagV2Service:
                         units = {**units, **extra_units}
                         verdicts = [*verdicts, *(check_statement(sentence, units) for _, sentence in extra)]
                         aligned = [*aligned, *(True for _ in extra)]
-                return await done(build_outcome(u, verdicts, units, semantic_results=aligned,
+                return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
                     scope_note=note, facets=facets, facet_of=facet_of), units)
         except Exception as exc:  # noqa: BLE001 -- port failures must become content-free typed outcomes

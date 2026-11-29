@@ -314,7 +314,14 @@ def _polarity_mismatch(statement: str, source: str) -> bool:
     return False
 
 
-def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit]) -> StatementVerdict:
+def polarity_key(stmt: Statement) -> tuple[str, tuple[str, ...]]:
+    return stmt.text, tuple(stmt.unit_ids)
+
+
+def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit], *,
+                    polarity_ok: frozenset = frozenset()) -> StatementVerdict:
+    """``polarity_ok`` holds statements (``polarity_key``) whose negation the NLI checker found entailed by the supporting
+    sentences (plan 6.2.1): for them, and only them, NEGATION_MISMATCH is not raised. Every other check still applies."""
     if (not stmt.unit_ids or any(ref not in units_by_id for ref in stmt.unit_ids)):
         return StatementVerdict(stmt, False, ("UNIT_NOT_CITED",))
     units = [units_by_id[ref] for ref in stmt.unit_ids]
@@ -355,7 +362,8 @@ def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit]) -> Stateme
     # must not count as a negator of every sentence taken from the document.
     polarity_source = "\n".join(unit.text.replace(unit.doc_title, " ", 1) if unit.doc_title else unit.text for unit in units)
     # Never stricter than before: a statement fails only when it fails against the full text and also without the title.
-    if (_polarity_mismatch(_polarity_fold(text), _polarity_fold(source))
+    if (polarity_key(stmt) not in polarity_ok
+            and _polarity_mismatch(_polarity_fold(text), _polarity_fold(source))
             and _polarity_mismatch(_polarity_fold(text), _polarity_fold(polarity_source))):
         reasons.append("NEGATION_MISMATCH")
     if _scope_mismatch(text, units):
