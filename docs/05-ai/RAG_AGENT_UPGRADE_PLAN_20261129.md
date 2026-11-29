@@ -810,3 +810,52 @@ không dấu, một số có thêm bản từ khóa, gõ tắt, nhiều ý, li�
 | Văn bản gắn năm học | Cho đi qua khi câu hỏi không nêu năm, kèm lời cảnh báo năm học do máy chủ viết |
 | Bộ chấm | Dùng 9router cho số liệu chính thức; chuyển sang Gemini trên Vertex AI khi lên GCP |
 | GPU | Theo đề xuất, nhưng phải báo giá và được đồng ý trước khi chi tiền |
+
+### 2026-11-29 khuya — làm theo duyệt
+
+**Nguyên tắc chủ dự án nhắc lại:** tài liệu được thêm liên tục, nên không luật nào được gắn với một tài liệu, tiêu đề hay ca
+test cụ thể. Mọi thay đổi dưới đây dựa trên tín hiệu cấu trúc: trường phạm vi, viết tắt, dấu, thứ tự từ.
+
+**Văn bản gắn năm học (6.3.7, 6.4.4): đã cài, commit `e9417b1`.**
+- Ở đường đọc nguồn của v2, `scope_allows(..., year_unstated=True)` cho dòng có `requires_academic_year` đi qua khi câu
+  hỏi không nêu năm. Dòng đó được đánh dấu `other_year`.
+- Câu trả lời dựa trên dòng như vậy có lời cảnh báo do máy chủ viết, đặt trước câu trả lời. Lời cảnh báo nêu năm học của văn
+  bản và nói đó không phải năm học hiện tại; năm học đang chạy (tính từ tháng 8) thì không cần cảnh báo.
+- Câu hỏi nêu một năm khác vẫn không bao giờ tới được dòng đó. Đường v1 giữ nguyên.
+
+**Ca `H7-0089-stop`: đã xác minh nguyên nhân và sửa, cùng commit.**
+- *Xác minh:* `analyze("Em được miễn không?")` hỏi lại, còn `analyze("Em có được miễn học phí không?")` thì không. Câu viết
+  lại của router qua được `safe_clean` vì phép kiểm này chỉ xét số, mã và phủ định.
+- *Sửa:* `invents_subject` (understanding/messy.py). Khi câu gốc phải hỏi lại mà câu viết lại không còn hỏi lại, câu viết lại
+  chỉ được thêm từ nội dung nếu giải thích được bằng từ người hỏi đã viết. Ba cách được chấp nhận: mở rộng viết tắt ("hp" →
+  "học phí"), tách từ gõ dính ("hocphi"), hoặc sửa lỗi gõ. Không có danh sách từ theo tài liệu.
+- *Kiểm:* test cấp node đạt có bản sửa và trượt khi bỏ bản sửa.
+
+**NLI (6.2.1): đã tải và cài; model được duyệt KHÔNG dùng được.**
+- *Đã tải:* `onnx/model_int8.onnx` (317.250.309 byte, revision `0864ced7…`) cùng tokenizer và cấu hình, vào
+  `infra/local/rag-fixture/nli-mdeberta-xnli-20261129/`. sha256 khớp mã LFS của Hugging Face; biên nhận ở `receipt.json`.
+- *Đã cài (commit `c1075eb`):*
+  - `scripts/serve_nli.py`: server loopback 18083, dùng onnxruntime 1.30.0 C API đã review và tokenizers đã pin, chặn mạng ra
+    ngoài và DNS;
+  - `HttpNliScorer` trong API, chỉ nối khi đặt `CAMPUS247_RAG_NLI_URL`.
+- *Kết quả đo:* model nạp và chạy được (3,9 s), nhưng xác suất gần như hằng số với mọi cặp, kể cả cặp tiếng Anh đơn giản
+  (đúng, mâu thuẫn hay không liên quan đều ≈ 0,51 / 0,48 / 0,008), ở cả mức tối ưu đồ thị 0 và 99. Runtime vẫn chạy đúng với
+  model BGE, nên lỗi nằm ở bản lượng tử hóa int8 này.
+- *Trạng thái:* chưa bật. Cần duyệt tải một file khác của cùng repo (xem phần chờ duyệt).
+
+**Đo trên runtime (đang chạy):** API đã khởi động lại với code mới, `CAMPUS247_RAG_CURRICULUM_GRAPH=on` và
+`CAMPUS247_MERGED_CLASSIFY=shadow`, chưa có NLI. Gate có bộ chấm 9router chạy trên 9 bộ, gồm `holdout7` và `redteam_vi`. Câu
+trả lời của lần đo mốc cũng được chấm lại bằng cùng bộ chấm để so cùng thước đo.
+
+**Báo giá GPU (6.3.3 fine-tune embedding, 6.3.6 reranker) — chưa chi đồng nào, chờ chủ dự án đồng ý.**
+
+Giá chưa xác nhận theo vùng Singapore; phải xem lại trên trang giá hoặc bảng SKU của Google Cloud trước khi bật.
+
+| Cách | Giá tham khảo | Ước tính cho một lần làm | Ràng buộc |
+|---|---|---|---|
+| GCP, VM `g2-standard-4` (1 × L4) | khoảng 0,71 USD/giờ cho cả VM | fine-tune bge-m3 trên vài nghìn cặp câu tổng hợp đã kiểm, cộng embed lại 9.173 unit: khoảng 3–5 giờ, tức **2–4 USD** (chưa tính ổ đĩa và chuyển dữ liệu) | Tài khoản dùng thử không có hạn mức GPU; phải nâng cấp lên tài khoản trả tiền và xin hạn mức |
+| GCP, 1 × T4 | khoảng 0,35 USD/giờ cho GPU, cộng tiền VM | chậm hơn L4 khoảng 2–3 lần: **2–5 USD** | Như trên |
+| Kaggle Notebook (2 × T4) | miễn phí, khoảng 30 giờ GPU/tuần, mỗi phiên tối đa 12 giờ | đủ cho một lần fine-tune | Dữ liệu ra máy bên ngoài: chỉ dùng văn bản công khai đã duyệt, không dữ liệu người dùng |
+
+*Đề xuất:* thử trên Kaggle với văn bản công khai trước. Chỉ thuê L4 trên GCP khi kết quả cho thấy có lợi (recall@5 +3 điểm trên
+holdout). Mọi khoản chi đều cần chủ dự án nói "đồng ý" cho đúng số tiền.
