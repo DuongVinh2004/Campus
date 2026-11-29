@@ -84,3 +84,58 @@ async def test_answer_from_an_old_year_source_carries_the_server_caveat_before_i
 async def test_question_naming_a_year_gets_no_other_year_caveat():
     result = await answer(index=_MarkedIndex(("2024-2025",)), question="Điều kiện bảo lưu năm học 2024-2025 là gì?")
     assert not (result.preface or "").startswith("Câu hỏi chưa nêu năm học")
+
+
+def _two_row_stack(first_outcome):
+    """One current row and one year-bound row of another year; a stub service records which units each pass saw."""
+    from dataclasses import replace
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    from campus247.agent.nodes import rag_v2 as nodes
+    from campus247.agent.state import AgentState, NormalizedTurn
+    from campus247.domain.shared.values import generate_uuid7
+    from campus247.rag_v2.types import Outcome
+
+    from tests.rag_v2.test_graph_integration import ACTOR, context
+    from tests.rag_v2.test_service import QUESTION, TEXT
+
+    units, rows = [], {}
+    for year in (None, ["2024-2025"]):
+        chunk = generate_uuid7()
+        u = replace(unit(uid=generate_uuid7()), chunk_ids=(chunk,))
+        original = "Đoạn mở đầu.\n" + TEXT
+        rows[chunk] = {"chunk_id": chunk, "source_id": u.document_id, "document_version_id": u.version_id,
+                       "title": u.doc_title, "section_path": u.path, "content_text": original,
+                       "evidence_sha256": sha256(original.encode()).hexdigest(), **({"other_year": year} if year else {})}
+        units.append(u)
+    seen = []
+
+    async def answer(*args, index, **kwargs):
+        seen.append(set(index.all_ids()))
+        return first_outcome if len(seen) == 1 else Outcome("refuse", "x", reason="no_source")
+
+    async def authorize(*args):
+        return rows
+    node = nodes.RagV2Node(service=SimpleNamespace(answer=answer), index=UnitIndex(units), reranker=None, embed=None,
+                           gateway=FakeGateway(), authorize_sources=authorize)
+    state = AgentState(NormalizedTurn(generate_uuid7(), generate_uuid7(), ACTOR, QUESTION), trusted_context_ref=context().trace_id)
+    return SimpleNamespace(node=node, units=units, seen=seen, state=state, ctx=context())
+
+
+@pytest.mark.asyncio
+async def test_old_year_sources_are_only_a_fallback_after_no_source():
+    from campus247.rag_v2.types import Outcome
+    s = _two_row_stack(Outcome("refuse", "x", reason="no_source"))
+    await s.node(s.state, context=s.ctx)
+    current, old = s.units[0].unit_id, s.units[1].unit_id
+    assert len(s.seen) == 2 and current in s.seen[0] and old not in s.seen[0]
+    assert {current, old} <= s.seen[1]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_from_current_sources_never_reaches_the_old_year_ones():
+    from campus247.rag_v2.types import Outcome
+    s = _two_row_stack(Outcome("refuse", "x", reason="unverified"))
+    await s.node(s.state, context=s.ctx)
+    assert len(s.seen) == 1 and s.units[1].unit_id not in s.seen[0]

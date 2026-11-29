@@ -256,6 +256,9 @@ async def _combined(gateway: LlmGateway, state: AgentState):
         return None
 
 
+_SHADOW_TASKS: set = set()  # strong references: a pending shadow call must not be garbage-collected mid-flight
+
+
 def _log_shadow(state: AgentState, classified, routed, combined) -> None:
     """Agreement of the combined call with the two calls that decided (counts only, never text)."""
     try:
@@ -302,13 +305,21 @@ async def classify_and_route(state: AgentState, gateway: LlmGateway | None = Non
             after = nodes.merge_safety_node(nodes.sensitive_classifier_node(state, _response=classified))
             return after if handover(after) else nodes.route_intent_node(after, _response=routed)
         # The combined answer was unusable: the two calls of the default path decide, exactly as before.
-    calls = [_generate(gateway, nodes.classifier_request(state)), _generate(gateway, nodes.intent_request(state))]
-    if mode == "shadow":
-        calls.append(_combined(gateway, state))
-    outcomes = await asyncio.gather(*calls, return_exceptions=True)
+    # Shadow: the combined call runs beside the turn and is compared when it lands; the turn never waits for it.
+    # (Awaiting it with the two deciding calls made every turn wait for the slowest of three and cut the time left for
+    # generation and verification: gate 2026-11-29, p90 +1 s and two generation timeouts.)
+    shadow = asyncio.ensure_future(_combined(gateway, state)) if mode == "shadow" else None
+    if shadow is not None:
+        _SHADOW_TASKS.add(shadow)
+        shadow.add_done_callback(_SHADOW_TASKS.discard)
+    outcomes = await asyncio.gather(_generate(gateway, nodes.classifier_request(state)),
+                                    _generate(gateway, nodes.intent_request(state)), return_exceptions=True)
     classified, routed = outcomes[0], outcomes[1]
-    if mode == "shadow":
-        _log_shadow(state, classified, routed, outcomes[2])
+    if shadow is not None:
+        def compare(done, classified=classified, routed=routed):
+            combined = None if done.cancelled() else (done.exception() or done.result())
+            _log_shadow(state, classified, routed, combined)
+        shadow.add_done_callback(compare)
     for outcome in (classified, routed):
         if isinstance(outcome, BaseException) and not isinstance(outcome, Exception):
             raise outcome

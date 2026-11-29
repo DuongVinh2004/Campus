@@ -23,6 +23,25 @@ class AuthorizedIndex:
     def all_ids(self):
         return tuple(self.units)
 
+    def without_other_years(self):
+        """This view minus the units resting on year-bound rows of another year (None when there are none).
+
+        Those rows are a fallback: a question that names no year is first answered from the sources that apply now,
+        and reaches an old-year notice only when nothing else answers it (see RagV2Node).
+        """
+        if "_current_view" in self.__dict__:  # the view is a pure function of this (cached) authorized index
+            return self._current_view
+        marked = {chunk for chunk, row in self._rows.items() if (row or {}).get("other_year")}
+        view = None
+        if marked:
+            import copy
+            view = copy.copy(self)  # shares the per-chunk unit and injection caches
+            view.units = {uid: unit for uid, unit in self.units.items() if not marked.intersection(unit.chunk_ids)}
+            view._rows = {chunk: row for chunk, row in self._rows.items() if chunk not in marked}
+            view._current_view = None
+        self._current_view = view
+        return view
+
     def other_years(self, unit) -> tuple[str, ...]:
         """Academic years of the year-bound rows behind `unit` that a question naming no year reached (else empty)."""
         return tuple(sorted({str(year) for chunk in unit.chunk_ids

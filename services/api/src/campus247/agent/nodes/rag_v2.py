@@ -32,6 +32,7 @@ from campus247.rag_v2.service import vague_reference
 # generation attempts or a slow provider were cut at the old 12 s. Every call keeps its own cap (5 s generation, 3.5 s
 # check) and the workflow budget is 30 s, so a longer ceiling only rescues the slow tail; no verification step changes.
 TURN_BUDGET_S = 22.0
+OTHER_YEAR_RETRY_MIN_S = 8.0  # a second pass needs room for one generation and one verification
 
 GUARD_BLOCKED_MESSAGE = ("Nội dung này liên quan đến quy định cần được xác nhận trực tiếp. "
     "Bạn vui lòng mở tài liệu chính thức được trích dẫn hoặc liên hệ Phòng Đào tạo.")
@@ -363,9 +364,19 @@ class RagV2Node:
                     import logging
                     logging.getLogger("campus247.rag_v2").warning("rag_v2_answer_cache hit=1")
                 else:
+                    # Year-bound sources of another year are a fallback: answer first from what applies now, and reach an
+                    # old-year notice (with the server's year caveat) only when nothing else answers.
+                    current = index.without_other_years() if hasattr(index, "without_other_years") else None
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
-                        index=index, reranker=self.reranker, embed=self.embed,
+                        index=current or index, reranker=self.reranker, embed=self.embed,
                         deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
+                    if (current is not None and outcome.kind == "refuse" and outcome.reason == "no_source"
+                            and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S):
+                        import logging
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_retry")
+                        outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
+                            index=index, reranker=self.reranker, embed=self.embed,
+                            deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
                     if cache_key:
                         self._answers.put(cache_key, outcome)
                 guard()  # Recheck after all model awaits.

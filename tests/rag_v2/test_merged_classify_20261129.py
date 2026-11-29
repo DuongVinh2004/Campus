@@ -67,3 +67,21 @@ async def test_shadow_decides_with_the_two_calls_and_logs_agreement(monkeypatch,
     assert sorted(routes(stack)) == ["classify_route", "route_intent", "sensitive_classifier"]
     assert state.safety.severity.value == "normal"      # the separate classifier decided
     assert any("merged_classify_shadow usable=1 severity_same=0" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_shadow_never_makes_the_turn_wait_for_the_combined_call(monkeypatch, caplog):
+    class Slow(CombinedGateway):
+        async def generate(self, request):
+            if getattr(request, "route_id", "") == "classify_route":
+                await asyncio.sleep(1.5)
+            return await super().generate(request)
+
+    monkeypatch.setenv("CAMPUS247_MERGED_CLASSIFY", "shadow")
+    stack = build(Slow(), True)
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    state = await stack.workflow.arun(stack.turn, retrieval_context=context())
+    assert loop.time() - began < 1.2 and prepare_chat_result(state).response_class
+    await asyncio.sleep(1.6)  # the comparison is still logged once the shadow call lands
+    assert any("merged_classify_shadow" in r.getMessage() for r in caplog.records)
