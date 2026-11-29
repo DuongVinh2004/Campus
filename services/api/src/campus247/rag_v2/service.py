@@ -16,7 +16,7 @@ from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
-from campus247.rag_v2.retrieval.hybrid import retrieve, scope_allows
+from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, retrieve, scope_allows
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
@@ -386,7 +386,7 @@ class RagV2Service:
         return any((unit := index.get(c.unit_id)) is not None and reader(unit) for c in found.candidates)
 
     async def answer(self, question, history_turns, *, gateway, index, reranker,
-                     embed, deadline_s=22.0, revalidate=None) -> Outcome:
+                     embed, deadline_s=22.0, revalidate=None, restored=None) -> Outcome:
         started = monotonic()
         trace = TurnTrace()
         u = analyze(question, history_turns, self.vocabulary)
@@ -482,6 +482,14 @@ class RagV2Service:
                 # to 83% at top 8 and 60% above a -1 logit floor. The generator reads 12 units, so
                 # reranking is left out of the request path.
                 retrieval = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+                if restored:
+                    # Plan 6.3.1: a question typed without diacritics is also searched in its restored form (the router's
+                    # search_question, accepted only when it folds back to the same words) and the two rankings are fused.
+                    wording = analyze(restored, history_turns, self.vocabulary).search_query
+                    if wording != u.search_query:
+                        second = await retrieve(replace(u, search_query=wording), index, reranker, rerank_deadline_s=0,
+                                                final_limit=12)
+                        retrieval = fuse_retrievals(retrieval, second, limit=12)
                 relaxed = None
                 if not retrieval.candidates and (u.academic_year or u.cohort):
                     # Nothing applies to the exact year or cohort asked. Look again without it so the user still

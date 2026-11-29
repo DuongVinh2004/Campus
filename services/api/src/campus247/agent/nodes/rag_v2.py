@@ -367,9 +367,18 @@ class RagV2Node:
                     # Year-bound sources of another year are a fallback: answer first from what applies now, and reach an
                     # old-year notice (with the server's year caveat) only when nothing else answers.
                     current = index.without_other_years() if hasattr(index, "without_other_years") else None
+                    # Plan 6.3.1: the router's diacritic restoration of a question typed without diacritics is searched
+                    # beside the person's own wording (only when it folds back to exactly the same words).
+                    extra = {}
+                    if not history and resolved.resolved == resolved.original:
+                        from campus247.application.knowledge.question_scope import restored_search_question
+                        restored = restored_search_question(
+                            resolved.original, state.tool_flow.search_question if state.tool_flow else None)
+                        if restored:
+                            extra["restored"] = restored
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                         index=current or index, reranker=self.reranker, embed=self.embed,
-                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
+                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
                     probe = getattr(self.service, "reaches_other_year", None)
                     if (current is not None and outcome.kind == "refuse" and outcome.reason == "no_source"
                             and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S
@@ -378,7 +387,7 @@ class RagV2Node:
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_retry")
                         outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                             index=index, reranker=self.reranker, embed=self.embed,
-                            deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
+                            deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
                     if cache_key:
                         self._answers.put(cache_key, outcome)
                 guard()  # Recheck after all model awaits.
