@@ -98,7 +98,14 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
                            for c in outcome.citations if c.unit_id in statement.unit_ids for chunk in c.chunk_ids)
         # Check each sentence: a generic first sentence cannot license a later
         # personal accusation, even when both were quoted from a source.
+        carried = False   # the conditional frame of the previous clause, carried only across ";" to a clause that continues it
         for sentence in re.split(r"(?<=[.!?;])\s+|\n+", statement.text):
+            folded_clause = " ".join(sentence.casefold().split())
+            # "... giảm đi một mức nếu: học lại vượt quá 5%; hoặc đã bị kỷ luật từ mức cảnh cáo trở lên" lists conditions:
+            # the clause after ";" that opens with "hoặc"/"hay"/"và" is still governed by the "nếu" before it.
+            framed = bool(CONDITIONAL_FRAME.search(folded_clause)) or (
+                carried and bool(re.match(r"(?:hoặc|hay|và)\b", folded_clause)))
+            carried = framed and sentence.rstrip().endswith(";")
             if not re.search(r"kỷ luật", sentence, re.I):
                 continue
             discipline_sentences.append(sentence)
@@ -110,7 +117,7 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
                 return "personal"
             accusation = (re.search(r"sinh viên (?:đã |sẽ |phải )?bị kỷ luật", text)
                           or re.search(r"\b(?:đã|sẽ|phải) (?:bị|chịu)(?: xử lý)? kỷ luật", text))
-            if accusation and not CONDITIONAL_FRAME.search(text):
+            if accusation and not framed:
                 return "accusation"
         sources = []
         for ref in statement.unit_ids:
