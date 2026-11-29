@@ -73,9 +73,20 @@ def walk(relative: str) -> list[Path]:
             continue
         if path.is_symlink():
             raise SystemExit(f"SYMLINK_REFUSED: {path.relative_to(ROOT).as_posix()}")
-        if path.is_file():
+        try:
+            regular = path.is_file()
+        except OSError:
+            # A WSL/Linux symlink (e.g. libonnxruntime.so -> .so.1.30.0) that Windows cannot open: Python does not see it as a
+            # link, and stat fails. Nothing loads through those names (the pinned record names the real file), so it is left
+            # out and listed in the manifest instead of stopping the bundle.
+            UNREADABLE_LINKS.append(path.relative_to(ROOT).as_posix())
+            continue
+        if regular:
             files.append(path)
     return files
+
+
+UNREADABLE_LINKS: list[str] = []
 
 
 def newest_models_state() -> str:
@@ -116,6 +127,9 @@ def main(argv=None) -> int:
         print(f"{name:55s} {len(files):7d} files {size / 2**20:10.1f} MB")
     print(f"{'TOTAL':55s} {sum(len(f) for f in groups.values()):7d} files {total / 2**20:10.1f} MB")
     print(f"refused as secrets: {len(refused)}")
+    print(f"unreadable links left out: {len(UNREADABLE_LINKS)}")
+    for path in UNREADABLE_LINKS:
+        print("  -", path)
     for path in refused:
         print("  -", path)
     if args.dry_run:
@@ -142,7 +156,7 @@ def main(argv=None) -> int:
                 tar.add(path, arcname=relative, recursive=False)
     manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "git_commit": commit, "code_has_uncommitted_changes": dirty,
                 "index": args.index, "file_count": len(entries), "bytes": sum(e["size"] for e in entries),
-                "refused_secret_paths": refused, "files": entries}
+                "refused_secret_paths": refused, "unreadable_links_left_out": UNREADABLE_LINKS, "files": entries}
     (out / "MANIFEST.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in manifest.items() if k != "files"}, ensure_ascii=False, indent=1))
     return 0
