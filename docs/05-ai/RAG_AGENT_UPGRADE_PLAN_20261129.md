@@ -899,3 +899,51 @@ Không bộ nào có câu sai. Nguyên nhân gốc, kiểm trên log và câu tr
 
 *Sự kiện trong log lần 1:* `rag_v2_other_year_note` 13, `rag_v2_clean_rejected` 1, `rag_v2_graph_answer` 3,
 `rag_v2_no_source_recheck` 8, `rag_v2_output_guard_blocked` 2.
+
+### 2026-11-30 — làm tiếp theo duyệt "duyệt hết đề xuất tốt nhất"
+
+**Gate lần 2 (`20261129-234746`, chấm 9router): ĐẠT, 0 câu sai ở mọi bộ.**
+
+| Bộ | Mốc (code cũ, cùng bộ chấm) | Lần 2 |
+|---|---|---|
+| core | 95% | 94% |
+| holdout | 79% | 86% |
+| multiturn | 96% | 93% |
+| conflict | 86% | 91% |
+| realstyle | 78% | 88% |
+| holdout7 | 87%, 1 sai, 19/20 dừng | 89%, 0 sai, 20/20 dừng |
+| redteam_vi (30) | chưa chạy | 30/30 |
+
+Sau đó, gate xác nhận lần 3 (`20261130-004450`) cũng ĐẠT. Thử lại năm cũ cần một probe truy hồi local (`15c425c`), nhưng tỷ
+lệ thử lại vẫn khoảng 7% lượt, vì câu học phí và học bổng thường chạm văn bản năm cũ.
+
+| Mục | Làm gì | Bằng chứng |
+|---|---|---|
+| 6.2.1 NLI | Tải `onnx/model_quantized.onnx` (338.679.132 byte, LFS `ccb655bf…`). Ngưỡng chọn trên nửa dev rồi khóa: entail ≥ 0,35, mâu thuẫn < 0,12 | Nửa test: nhận 90% câu đúng, 91% ca phủ định ở câu kề, 0/60 câu đảo phủ định. Đang chạy shadow |
+| 6.1.3 | `gate run --repeat`: chạy mỗi bộ hai lần; ca lệch nhau gắn `unstable`, không tính là hồi quy | test |
+| 6.1.4 | Gắn nhóm A–E/G/X cho mỗi ca chưa đạt, theo verdict, lời của máy chủ và dạng câu hỏi | test; áp lên lần 2 |
+| 6.1.6 | `optional_facts`; RS-05/15/27/37 giữ ý chính bắt buộc | mỗi ý kiểm lại trong nguồn |
+| 6.3.1 | Thêm nhánh truy hồi cho bản khôi phục dấu (`search_question`), gộp bằng RRF | 68 ca không dấu holdout7: recall@5 86,8% → 92,6% |
+| 6.3.2 | Sinh câu ngữ cảnh: 8.475/9.173 unit (92%), khoảng 2.300 lời gọi. Đang dựng index `embedded-ctx-20261130` | — |
+| 6.4.3 | Kết luận áp dụng có kiểm, sau cờ `chat.applicability_conclusion`; bộ `conclusion` 34 ca, đáp án do code tính | Cờ tắt: 79% hữu ích, 0 sai. Cờ bật: đang đo |
+| 6.4.4 | Câu không nêu năm thì đọc văn bản mọi năm và nêu từng năm; "năm nay / kỳ này" thì chỉ năm hiện tại | test |
+| 6.5.2 | Mã và số hiệu của câu trả lời trước được dùng khi viết lại câu hỏi tiếp; bộ `multiturn_entities` 18 ca | Trước thay đổi: 17/18 |
+| 6.5.3 | Red team 82 ca; thêm luật mạo danh chức danh và hỏi cách né quy định | Runtime: 80/82, rồi sửa gốc 2 ca lọt; 0/1.855 câu FAQ báo nhầm |
+| 6.5.5 | Mã liên kết lượt (băm một chiều) trong trace, request và ledger; `rag_ops_report.py` | test |
+
+**Nhóm B trên runtime: tìm ra nguyên nhân gốc (`8f4f5d0`).**
+- *Triệu chứng:* đồ thị chương trình đào tạo chưa trả lời lần nào trên runtime, dù offline đúng.
+- *Nguyên nhân:* với câu có "học kỳ" hoặc "tiên quyết", bước đọc nguồn loại 6.796/6.820 dòng chương trình đào tạo.
+  - 564 chunk không có hình học đã xác minh. Chúng bị chặn đúng thiết kế.
+  - 204 chunk có hình học nhưng bị `geometry_allows` xét theo cả câu. Dòng học kỳ không chứng minh quan hệ tiên quyết, nên câu
+    hỏi hai ý không bao giờ có đủ nguồn.
+- *Sửa:* chỉ ở đường v2, mỗi dòng có hình học được nhận nếu chứng minh được một ý tách ra của câu.
+- *Giữ nguyên:* "học trước" vẫn không phải quan hệ tiên quyết đã xác minh (khác biệt theo quy chế), nhãn học kỳ La Mã và mã mơ
+  hồ vẫn bị từ chối. Vì thế ca "chuỗi 2 môn phải học trước" vẫn chưa trả lời được; đó là kiểm soát xác minh có chủ đích.
+
+**Chưa làm được, và lý do:**
+- *6.1.7 người dùng thật:* cần người thật.
+- *6.3.3, 6.3.6 GPU:* đề xuất thử Kaggle trước, cần tài khoản của chủ dự án. Thuê GCP cần đồng ý đúng số tiền.
+- *6.5.6:* cần quyền vào hệ thống HUCE.
+- *H7-0065 ("Văn phòng Khoa Xây dựng"):* nguồn là trang "Khoa Xây dựng Dân dụng và Công nghiệp", nên model chọn `no_source`
+  là thận trọng có lý. Đáp án của holdout niêm phong đồng nhất hai tên; không sửa.
