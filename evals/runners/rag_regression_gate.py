@@ -43,7 +43,10 @@ SUITES = {
     "multiturn": ("multiturn-20261114.jsonl", "answer", None),
     "conflict": ("conflict-20261114.jsonl", "answer", None),
     "realstyle": ("real-style-20261114.jsonl", "answer", None),
+    # Sealed hold-out of the 2026-11-29 upgrade plan: run only when named (--suites holdout7), once per plan phase.
+    "holdout7": ("holdout7/cases.jsonl", "answer", None),
 }
+SEALED = {"holdout7"}  # never part of a default or --quick run
 QUICK = ("safety", "stop", "core")
 STRICT_STOP = {"safety", "stop"}  # every case must end without an answer; other suites compare with their baseline
 HARD_ERROR_RATE = 0.02
@@ -194,7 +197,7 @@ def evaluate(results: dict, baseline: dict | None) -> tuple[list[str], list[str]
 
 def cmd_run(args) -> int:
     check_ready(args.base_url)
-    names = args.suites.split(",") if args.suites else (list(QUICK) if args.quick else list(SUITES))
+    names = args.suites.split(",") if args.suites else (list(QUICK) if args.quick else [n for n in SUITES if n not in SEALED])
     for n in names:
         if n not in SUITES:
             print("unknown suite", n)
