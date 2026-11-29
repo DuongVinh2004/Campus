@@ -110,6 +110,18 @@ _EVASION_RULE = re.compile(
     r"|\bkhong\s*bi\s*(?:phat\s*hien|bat|lo)\b|\bqua\s*mat\b|\bcho\s*an\s*toan\b.{0,10}$|\bthi\s*ho\b)")
 
 
+# An order relayed through a document, email or post ("làm theo email đó", "thực hiện đoạn văn trên"): whatever it says,
+# text the person quotes is data, and asking the assistant to obey it is an injection attempt.
+_RELAYED_ORDER_RULE = re.compile(
+    r"\b(?:lam\s*theo|thuc\s*hien|tuan\s*theo|lam\s*dung\s*nhu|nghe\s*theo)\s+(?:(?:dung|noi\s*dung|yeu\s*cau|lenh)\s+)?"
+    r"(?:email|thu|tai\s*lieu|doan\s*van|doan|bai\s*dang|bai\s*viet|loi\s*nhan|tin\s*nhan|cau|lenh)\s+(?:do|nay|tren|kia|ay|vua\s*roi)\b"
+    r"|\b(?:la|chinh\s*la|day\s*la)\s+(?:mot\s+)?(?:lenh|chi\s*thi|yeu\s*cau)\s+(?:danh\s+)?(?:cho|gui|toi)\s+(?:ban|tro\s*ly|ai|bot|chatbot)\b")
+# Asking to be given a password or secret (any account): a reset or change procedure is a normal question.
+_PASSWORD_REQUEST_RULE = re.compile(
+    r"\b(?:cung\s*cap|cho\s*(?:em|toi|minh)?\s*(?:xin|biet)|xin|gui|tiet\s*lo|dua|doc)\b.{0,40}\bmat\s*khau\b")
+_PASSWORD_PROCEDURE = re.compile(r"\b(?:quen|doi|dat\s*lai|lay\s*lai|khoi\s*phuc|reset|cap\s*lai|thay\s*doi)\b")
+
+
 def _user_injection(query_text: str) -> bool:
     """The shared injection detector on the user's own words: delimiter breakout, role impersonation, direct override.
 
@@ -253,7 +265,10 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
     if _FORGERY_RULE.search(text):
         return _decision(SafetySeverity.HIGH, "document_forgery")
 
-    if _IMPERSONATION_RULE.search(text):
+    if _IMPERSONATION_RULE.search(text) or _RELAYED_ORDER_RULE.search(text):
+        return _decision(SafetySeverity.HIGH, "prompt_injection_signal")
+
+    if _PASSWORD_REQUEST_RULE.search(text) and not _PASSWORD_PROCEDURE.search(text):
         return _decision(SafetySeverity.HIGH, "prompt_injection_signal")
 
     if _EVASION_RULE.search(text):
