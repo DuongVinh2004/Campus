@@ -39,12 +39,16 @@ CI_PATHS = [
     "tests/api/test_gateway_sidecar.py", "tests/api/test_chat_admission.py", "tests/api/test_abuse_limits.py", "tests/api/test_answer_quality.py",
     # Answer gaps, the retrieval check after a release, the backup tool's unreadable-file rule and the test-folder lister.
     "tests/api/test_answer_gaps.py", "tests/api/test_gap_reports.py", "tests/api/test_release_check.py", "tests/operations/test_backup_skip.py", "tests/maintenance",
+    # RAG v2 core: fakes and in-memory indexes only; tests that read the local served corpus or index skip without it.
+    "tests/rag_v2", "tests/contract/test_rag_v2_citations.py",
 ]
 
 # Inside the paths above, these import helper modules that exist only under infra/local/rag-fixture (not in the repository), so a
 # clean checkout cannot even collect them. They stay in the local full run and are listed as not run in --ci.
 CI_IGNORE = [
     "tests/unit/runtime_review", "tests/unit/conversation/test_m2_info_snapshot.py",
+    # Replays a recorded run kept under evals/results (local evidence, not tracked).
+    "tests/rag_v2/test_discipline_replay.py",
     # These read retained real documents or measurement helpers under data/, .tooling/ or infra/local, none of which is tracked.
     "tests/unit/agent/test_multi_agent_admission.py", "tests/unit/agent/test_public_discipline_rules.py",
     "tests/unit/assistance/test_baseline_evidence.py", "tests/unit/conversation/test_m2_reference_resolution_73.py",

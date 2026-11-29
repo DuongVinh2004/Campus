@@ -22,7 +22,10 @@ def chunk(text, **kwargs):
 
 @pytest.fixture(scope="module")
 def corpus():
-    rows = [json.loads(line) for line in (ROOT / "evals/corpus/served-chunks.jsonl").read_text(encoding="utf8").splitlines()]
+    path = ROOT / "evals/corpus/served-chunks.jsonl"
+    if not path.exists():  # the exported corpus is local data, not in git (CI checkout)
+        pytest.skip("local served corpus absent")
+    rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
     return rows, build_units(rows)
 
 
