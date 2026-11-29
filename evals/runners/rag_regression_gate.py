@@ -203,7 +203,9 @@ def cmd_run(args) -> int:
             print("unknown suite", n)
             return 2
     judged = not args.no_judge
-    baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else None
+    # A second baseline file lets a strict (no-judge) series be compared with itself without touching the semantic one.
+    baseline_path = Path(args.baseline) if getattr(args, "baseline", None) else BASELINE
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else None
     mode = "semantic" if judged else "strict"
     if baseline and baseline.get("judge") != mode and not args.update_baseline:
         print(f"NOT MEASURABLE: baseline was scored '{baseline.get('judge')}', this run is '{mode}'.", file=sys.stderr)
@@ -236,9 +238,9 @@ def cmd_run(args) -> int:
         merged = dict((baseline or {}).get("suites", {}))
         merged.update(results)
         GATE_DIR.mkdir(parents=True, exist_ok=True)
-        BASELINE.write_text(json.dumps({"judge": mode, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "suites": merged},
-                                       ensure_ascii=False, indent=1), encoding="utf-8")
-        print("baseline written:", BASELINE)
+        baseline_path.write_text(json.dumps({"judge": mode, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "suites": merged},
+                                            ensure_ascii=False, indent=1), encoding="utf-8")
+        print("baseline written:", baseline_path)
         return 0
     return finish(hard, soft, baseline)
 
@@ -353,6 +355,7 @@ def main() -> None:
     r.add_argument("--base-url", default="http://127.0.0.1:8015")
     r.add_argument("--no-judge", action="store_true", help="strict phrase matching only (no model judge)")
     r.add_argument("--update-baseline", action="store_true")
+    r.add_argument("--baseline", help="baseline file to compare with and update (default evals/gate/rag-gate-baseline.json)")
     c = sub.add_parser("compare")
     c.add_argument("--run-dir", required=True)
     a = sub.add_parser("adopt", help="write baseline entries from existing results, without calling the API")
