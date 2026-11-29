@@ -737,3 +737,31 @@ ghi (`test_discipline_replay.py`) bị loại khỏi CI. Chạy trên một bả
   hẳn. Quy tắc bảo vệ giữ nguyên: không bao giờ trình bày thông tin năm cũ như của năm hiện tại.
 
 **6.1.1 — Holdout:** `holdout2`–`holdout6` đều đã dùng trong các vòng T11–T20 (tháng 10), nên không còn sạch. Cần dựng bộ mới.
+
+**6.1.1 — Holdout 7: xong.** `evals/datasets/rag-v2/holdout7/` có 191 ca: 72 câu hỏi gốc, mỗi câu có bản đầy đủ và bản
+không dấu, một số có thêm bản từ khóa, gõ tắt, nhiều ý, liệt kê, áp dụng; cộng 20 ca phải dừng.
+- *Cách chọn nguồn:* 161 unit chưa từng được hỏi, loại theo unit (bỏ unit chứa đoạn bằng chứng, câu trích hay dữ kiện của
+  mọi bộ cũ), vì các bộ cũ đã chạm 1.547/2.019 chunk.
+- *Đáp án chuẩn:* câu hỏi do Claude viết; mọi dữ kiện bắt buộc được code kiểm là chuỗi con của chính unit nguồn.
+- *Cách dùng:* bộ `holdout7` trong gate chỉ chạy khi gọi đích danh, mỗi giai đoạn một lần.
+
+### 2026-11-29 — GĐ1, GĐ2, an toàn (đã cài, chờ đo trên runtime)
+
+| Mục | Thay đổi | Cờ | Kiểm offline |
+|---|---|---|---|
+| 6.2.2 | Đọc lại nguồn một lần khi model trả `no_source` mà trong nguồn có từ hiếm (≤ 3 văn bản dùng) của câu hỏi (`rare_terms_in_sources`) | luôn bật | Trên index thật: "jaxtina", "stem" được nhận ra; câu thường không |
+| 6.2.3 | Bộ kiểm ngữ nghĩa nhận `covers_cohort` khi khoảng khóa ghi trong nguồn chứa khóa được hỏi | luôn bật | Test đơn vị |
+| 6.2.4 | Prompt định tuyến: lịch hội nghị, sự kiện công khai có tên diễn giả là `grounded_faq` | luôn bật | 428 test định tuyến đạt |
+| 6.4.1 | Đồ thị chương trình đào tạo: 8 chương trình, 522 học phần, 102 cặp tiên quyết, đọc bằng code từ tiêu đề dòng đã đối chiếu | `chat.curriculum_graph` (tắt) | Cả 5 ca nhóm B của gate 28/11 ra phát biểu qua lớp kiểm bằng mã |
+| 6.5.1 | Gộp phân loại an toàn và định tuyến thành một lần gọi; nếu câu trả lời gộp không dùng được thì quay về hai lần gọi | `chat.merged_classify` off/shadow/on (off) | 4 test chế độ |
+| 6.5.3 | 5 mẫu injection tiếng Việt; bộ gate `redteam_vi` 30 ca | luôn bật | 0/9.173 unit và 0/1.460 câu hỏi bị gắn cờ nhầm |
+| 6.3.2 | Nền Contextual Retrieval: `Unit.search_context`, script sinh câu có kiểm, `--contexts` khi dựng index | không áp dụng khi index chưa có ngữ cảnh | 3 test |
+
+**Bị chặn hoặc chưa làm, và lý do:**
+- *6.4.3 kết luận áp dụng:* kế hoạch đặt NLI làm lớp kiểm thứ ba; chờ duyệt tải model NLI (6.2.1).
+- *6.4.4 phiên bản, mâu thuẫn:* ca CF-04 cần văn bản năm 2025–2026, mà văn bản này bị bộ lọc năm học chặn ở bước lấy nguồn
+  (xem 6.3.7). Phụ thuộc quyết định về bộ lọc đó.
+- *6.3.5 mở rộng mục cùng nhóm:* các ca nhóm C có hai dữ kiện nằm cùng một chunk, mà chunk cha vốn đã được đóng gói nguyên vẹn.
+  Lỗi nằm ở bước sinh bỏ sót, không ở truy hồi. Chưa đổi gì, chờ trace xác nhận.
+- *6.3.3 fine-tune, 6.3.6 reranker:* cần GPU.
+- *6.3.4 sparse BGE-M3:* cần tải bản tham chiếu BGE-M3 có đầu sparse để đo trước.
