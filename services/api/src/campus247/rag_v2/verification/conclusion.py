@@ -51,13 +51,19 @@ async def accept(gateway, candidates: Sequence[Statement], units: Mapping[str, U
                  deadline_ms: int, nli=None) -> list[Statement]:
     """The conclusions that passed every layer, labelled, in order (at most one is proposed)."""
     from campus247.rag_v2.verification.semantic import verify_semantic
+    import logging
+    log = logging.getLogger("campus247.rag_v2")
     passed = [c for c in candidates[:1] if code_check(c, units, question, used)]
     if not passed:
+        log.warning("rag_v2_conclusion_layer refused_by=code")
         return []
     verdicts = await verify_semantic(gateway, passed, units, question, deadline_ms=deadline_ms, conclusion=True)
     if not verdicts:
+        log.warning("rag_v2_conclusion_layer refused_by=model_unavailable")
         return []
     kept = [c for c, ok in zip(passed, verdicts) if ok]
+    if not kept:
+        log.warning("rag_v2_conclusion_layer refused_by=model")
     if nli is not None and kept:
         from campus247.rag_v2.verification.deterministic import _supporting_sentences
         from campus247.rag_v2.verification.nli import CONTRADICT, ENTAIL
@@ -74,5 +80,7 @@ async def accept(gateway, candidates: Sequence[Statement], units: Mapping[str, U
                 continue
             if entail >= ENTAIL and contradict < CONTRADICT:
                 checked.append(c)
+        if not checked:
+            log.warning("rag_v2_conclusion_layer refused_by=nli")
         kept = checked
     return [Statement(LABEL + c.text, c.unit_ids) for c in kept]
