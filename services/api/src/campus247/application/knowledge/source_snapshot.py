@@ -111,18 +111,38 @@ def _query_facts(query: str):
     return text, years, flat_layout_question, frozenset(requested), codes
 
 
-def scope_allows(query, scope, *, any_requested=False):
+def names_academic_year(query) -> bool:
+    """Whether the question itself names an academic year ("2025-2026")."""
+    return bool(_query_facts(query)[1])
+
+
+def other_year_scope(query, scope):
+    """The academic years of a year-bound row reached by a question that names no year, else None.
+
+    Such a row is let through only by `scope_allows(..., year_unstated=True)`; the caller marks it so that the answer
+    carries a server-written year caveat and old-year information is never presented as current.
+    """
+    if scope and scope.get("requires_academic_year") and not names_academic_year(query):
+        return tuple(scope.get("academic_years", []))
+    return None
+
+
+def scope_allows(query, scope, *, any_requested=False, year_unstated=False):
     """Whether a snapshot row's scope fits the question.
 
     By default every cohort and programme code the question names must belong to the row. With
     `any_requested` the row is kept when it belongs to at least one of them, so a question that
     compares two programmes can reach the rows of each; rows of a programme that was not asked
     about are still excluded.
+
+    A row bound to an academic year (`requires_academic_year`) is excluded when the question names no
+    year, unless `year_unstated` is set: the caller then marks the row (`other_year_scope`) and states the
+    year in the answer. A question that names another year still never reaches it.
     """
     text, years, flat_layout_question, requested_cohorts, codes = _query_facts(query)
     allowed_years = {re.sub(r"\D", "", year) for year in scope.get("academic_years", [])}
     if allowed_years and ((years and not years.intersection(allowed_years))
-            or (scope.get("requires_academic_year") and not years)):
+            or (scope.get("requires_academic_year") and not years and not year_unstated)):
         return False
     if scope["kind"] != "COHORT_SNAPSHOT":
         return True

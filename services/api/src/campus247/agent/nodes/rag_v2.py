@@ -23,7 +23,7 @@ from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
 from campus247.rag_v2.types import Outcome
 from campus247.rag_v2.understanding.normalize import fold
 from campus247.rag_v2.generation.rewrite import ResolvedQuestion, clean_question, rewrite_question
-from campus247.rag_v2.understanding.messy import looks_messy
+from campus247.rag_v2.understanding.messy import invents_subject, looks_messy
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.service import vague_reference
 
@@ -134,7 +134,7 @@ def _binding_failure(unit, rows):
 
 
 _FINGERPRINT_FIELDS = ("chunk_id", "evidence_sha256", "source_id", "document_version_id", "title", "section_path",
-                       "effective_from", "effective_until")
+                       "effective_from", "effective_until", "other_year")
 # One digest per (text object, chunk), remembered while the text is the same object and the other fields are equal.
 # The bulk read of the authorized rows is cached for minutes and every turn builds its per-turn row dicts from the same
 # cached templates, so the text string objects are the same on every turn. A string cannot change in place, so
@@ -332,8 +332,16 @@ class RagV2Node:
                     # A question that leans on "cái này" names nothing; a restatement ("Quy định áp dụng cho sinh viên khóa
                     # nào?") would invent a subject and get answered instead of asked what "cái này" is.
                     if cleaned and not vague_reference(resolved.original):
-                        resolved = ResolvedQuestion(resolved.original, cleaned)
-                        understanding = analyze(cleaned, ())
+                        candidate = analyze(cleaned, ())
+                        if (understanding.clarify_prompt and not candidate.clarify_prompt
+                                and invents_subject(resolved.original, cleaned)):
+                            # The server must ask what the question leaves open ("Em được miễn không?"); a restatement that
+                            # fills the gap with a subject of its own would get answered instead.
+                            import logging
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_clean_rejected reason=invented_subject")
+                        else:
+                            resolved = ResolvedQuestion(resolved.original, cleaned)
+                            understanding = candidate
                 if understanding.clarify_prompt or understanding.out_of_scope:
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                         index=self.index, reranker=self.reranker, embed=self.embed, revalidate=revalidate)

@@ -678,10 +678,11 @@ class KnowledgeReleaseRuntime:
                 "hit" if entry["at"] != now else "miss", len(rows), (time.monotonic() - entry["at"]) * 1000)
         else:
             rows = await read_rows()
-        from campus247.application.knowledge.source_snapshot import scope_allows
+        from campus247.application.knowledge.source_snapshot import other_year_scope, scope_allows
         output = {}
         for row in rows:
-            if row.get("snapshot_scope") and not scope_allows(query, row["snapshot_scope"], any_requested=True):
+            if row.get("snapshot_scope") and not scope_allows(query, row["snapshot_scope"], any_requested=True,
+                                                               year_unstated=True):
                 continue
             until = row["effective_until"]
             if until is not None:
@@ -710,6 +711,10 @@ class KnowledgeReleaseRuntime:
                 if bulk:
                     row["_v2_item"] = template
             output[str(row["id"])] = dict(template)
+            other_year = other_year_scope(query, row.get("snapshot_scope"))
+            if other_year is not None:
+                # Year-bound row reached by a question that names no year: the answer must state the year (server text).
+                output[str(row["id"])]["other_year"] = list(other_year)
             if attest:
                 item = output[str(row["id"])]
                 from campus247.infrastructure.knowledge.publication import verified_attachment

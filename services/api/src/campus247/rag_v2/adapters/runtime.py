@@ -23,6 +23,11 @@ class AuthorizedIndex:
     def all_ids(self):
         return tuple(self.units)
 
+    def other_years(self, unit) -> tuple[str, ...]:
+        """Academic years of the year-bound rows behind `unit` that a question naming no year reached (else empty)."""
+        return tuple(sorted({str(year) for chunk in unit.chunk_ids
+                             for year in (self._rows.get(chunk) or {}).get("other_year") or ()}))
+
     def chunk_unit(self, chunk_id):
         """The whole authorized source row as one unit (text comes from the database row, not the index file).
 

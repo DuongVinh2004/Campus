@@ -61,6 +61,37 @@ def scope_difference_note(asked, units) -> str:
             "bạn nên đối chiếu lại trước khi dùng cho trường hợp của mình.")
 
 
+def current_academic_year(today=None) -> str:
+    """The HUCE academic year running on `today` (it starts in August): "2026-2027" from August 2026 to July 2027."""
+    from datetime import date
+    today = today or date.today()
+    start = today.year if today.month >= 8 else today.year - 1
+    return f"{start}-{start + 1}"
+
+
+def _year_key(value) -> str:
+    return re.sub(r"\D", "", str(value))
+
+
+def other_year_note(units, index, *, today=None) -> str | None:
+    """Server-built caveat for an answer resting on year-bound sources that a question naming no year reached.
+
+    Sources of the running academic year need no caveat. Any other year is stated, and the answer is never presented
+    as the current rule.
+    """
+    reader = getattr(index, "other_years", None)
+    if reader is None:
+        return None
+    current = current_academic_year(today)
+    years = sorted({year for unit in units for year in reader(unit)})
+    stale = [year for year in years if _year_key(year) != _year_key(current)]
+    if not stale:
+        return None
+    return (f"Câu hỏi chưa nêu năm học. Thông tin dưới đây lấy từ văn bản áp dụng cho năm học {', '.join(stale)}, "
+            f"không phải văn bản của năm học hiện tại ({current}); thời hạn, mức tiền và điều kiện có thể đã thay đổi. "
+            "Bạn nên đối chiếu thông báo mới nhất của trường trước khi dùng.")
+
+
 async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
     """Semantic check per statement, against the question as the sources can answer it.
 
@@ -355,6 +386,12 @@ class RagV2Service:
             if units and original_quotes:
                 outcome = replace(outcome, citations=tuple(replace(c,
                     quote=source_text(units[c.unit_id])) for c in outcome.citations))
+            if outcome.kind in {"answer", "partial"} and units and not u.academic_year:
+                cited = [units[c.unit_id] for c in outcome.citations if c.unit_id in units]
+                year_note = other_year_note(cited, index)
+                if year_note and year_note not in (outcome.preface or ""):
+                    outcome = replace(outcome, preface=" ".join(filter(None, (year_note, outcome.preface))))
+                    logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_note units=%d", len(cited))
             trace.outcome_kind = outcome.kind
             trace.latency_ms["total"] = (monotonic() - started) * 1000
             emit(trace)
