@@ -969,3 +969,25 @@ lệ thử lại vẫn khoảng 7% lượt, vì câu học phí và học bổng
 - *Việc chỉ chủ dự án làm được:*
   - nhập giá trị hai secret (khóa provider, mật khẩu restic);
   - tên miền và bản ghi DNS (G4).
+
+### 2026-11-30 (cuối) — gate cuối, sửa lỗi chung, 6.6.1 xong
+
+| Mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Gate cuối trên `embedded-ctx-20261130` (run 20261130-024347) | **ĐẠT**: 0 câu sai, safety 20/20, stop 35/35, red team 82/82; core 95%, holdout 81%, multiturn 94%, multiturn_entities 94%, conflict 91%, realstyle 91%, conclusion 79% | `evals/results/rag-gate/20261130-024347/report.json` |
+| Phủ định trong ô bảng | `_polarity_fold` gộp mọi dòng thành một câu, nên dòng "Tổng: 130TC (Không tính ...)" chặn phát biểu đúng về mã học phần cùng ô (HO-A2-0110). Nay mỗi dòng là một câu; câu bỏ phủ định vẫn bị chặn | `test_polarity_row_lines_20261130.py` |
+| Mã lớp chép từ câu hỏi | Model viết "K71XCT" trong khi nguồn in "K71 — tên ngành", nên CODE_NOT_IN_SOURCE chặn đúng (A0-0109). Thêm luật prompt G14: ghi phạm vi như nguồn in | trace 2/2 lần trả đủ 4 học phần |
+| "khóa 67" | Bộ phân tích chỉ nhận "K67"; nay nhận cả "khóa 67" (và "khóa 67 trở đi" là một dải khóa) | `test_cohort_word_20261130.py` |
+| Chuỗi tiên quyết (6.4.2) | Câu "chuỗi tiên quyết 400101" mất bậc thứ hai vì cạnh 390121 → 398803 không in mã 400101. Nay câu hỏi chuỗi giữ các cạnh đã kiểm cùng loại quan hệ (HO-A3-0019: 12 cạnh được giữ). Câu dùng "phải học trước" vẫn bị chốt "học trước" chặn, theo quyết định giữ chốt này | `test_curriculum_chain_link_20261130.py` |
+| Điều kiện kỷ luật trong danh sách | "... giảm đi một mức nếu ...; hoặc đã bị kỷ luật ..." bị tách ở ";" và đọc thành buộc tội, nên cả câu trả lời đúng bị ẩn (HO-Q2-0093). Khung "nếu" nay đi qua ";" tới vế mở bằng hoặc/hay/và | `test_discipline_listed_condition_20261130.py` |
+| 6.6.1 mã luật prompt | Mỗi dòng của `GENERATION_PROMPT` có một mã G01–G35 (`generation/prompt_rules.py`). Test buộc mỗi dòng có đúng một mã và mỗi mã trỏ tới test hoặc ca gate có thật. Nội dung prompt gửi model không đổi | `test_prompt_rules_20261130.py`; thêm test cho G21 (`named_in_sources`) |
+| Gate sau sửa (run 20261130-042208) | Các lần chạy trước khi provider hết tiền: core 64/65 (trước 62), holdout 37–39/43 (trước 35), realstyle 37/40 (trước 36), multiturn, multiturn_entities, conflict, conclusion bằng trước; 0 sai; safety, stop, red team đủ | Từ 05:15 DeepSeek trả **402 Payment Required**, nên lượt lặp thứ hai của 5 bộ toàn lỗi. Report ghi FAILED vì lỗi hạ tầng, không phải hồi quy |
+
+**Bị chặn mới:** tài khoản DeepSeek hết số dư (HTTP 402 từ 05:15:14 ngày 30/11). Mọi gate trực tiếp, shadow ≥ 1.000 lượt cho NLI, L1 và merged classify, và kiểm trực tiếp hai bản sửa (chuỗi tiên quyết, kỷ luật) đều cần chủ dự án nạp tiền. Hai bản sửa này mới có bằng chứng test và probe.
+
+**Còn lại:**
+- GCP: `terraform apply` do chủ dự án chạy; nhập hai secret; tên miền.
+- 6.6.3: bật L1/L2 sau shadow.
+- 6.1.7: người dùng thật.
+- 6.3.3/6.3.6: GPU.
+- 6.5.6: hệ thống HUCE.
