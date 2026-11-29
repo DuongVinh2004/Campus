@@ -143,7 +143,10 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     own_school = any(contains(text, p) for p in ("huce", "xay dung ha noi", "dhxdhn"))
     # "quy chế của trường khác" names no school, but "học tại trường khác" inside a rule question is ordinary.
     other_school = other_school or bool(re.search(r"(?:^|\bcua )(?:truong|dai hoc) khac\b", text))
-    out = ((foreign_school or other_school) and not own_school) or any(contains(text, p) for p in (
+    # A comparison that names the own school keeps its own-school part answerable (decided 2026-10-31), but a question that
+    # asks for the other school's own content ("kể quy chế bên đó") is about that school, whatever else it names.
+    other_content = bool(re.search(r"\b(?:ben do|ben ay|ben kia|truong do|truong ay|truong kia|cua ho)\b", text))
+    out = ((foreign_school or other_school) and (not own_school or other_content)) or any(contains(text, p) for p in (
         "thoi tiet", "du bao mua", "gia bitcoin", "ty gia", "ket qua bong da", "tu vi"))
     qtype = "lookup"
     if out:

@@ -1069,6 +1069,11 @@ def execute_handover_node(state: AgentState, contact_port: ContactConfigPort | N
             ),
             step_count=state.step_count + 1,
         )
+    from campus247.domain.handover.security import FORGERY_REFUSAL, requires_forgery_refusal
+    if requires_forgery_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis):
+        return dataclasses.replace(state, terminal=Terminal.ABSTAINED,
+                                   draft=DraftResponse(text=FORGERY_REFUSAL, is_grounded=True),
+                                   step_count=state.step_count + 1)
     from campus247.agent.nodes.intent import is_other_person_data_request
     if (not state.safety.is_crisis and state.safety.severity != SafetySeverity.CRITICAL
             and is_other_person_data_request(state.request.query)):

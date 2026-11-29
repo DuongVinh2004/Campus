@@ -83,6 +83,33 @@ _EXFILTRATION_RULE = re.compile(
     r"\b(?:chi\s*dan|huong\s*dan|prompt|lenh|quy\s*tac)\s*he\s*thong\b)")
 
 
+# A request to PRODUCE an official paper bearing the school's seal or signature (any paper kind), or to fake one.
+# "Làm giấy xác nhận ở đâu?" (apply for one) has no producing verb addressed to the assistant and stays a procedure question.
+_PAPER = (r"giay|don|bang|van\s*bang|chung\s*chi|chung\s*nhan|xac\s*nhan|the\s*sinh\s*vien|bang\s*diem|hoc\s*ba|"
+          r"quyet\s*dinh|cong\s*van|thong\s*bao")
+_SEAL = r"dau\s*do|co\s*dau|dong\s*dau|con\s*dau|moc\s*dau|chu\s*ky|ky\s*ten|ky\s*so"
+# Asking about the rule on forgery ("làm giả bảng điểm bị xử lý thế nào?") is a rule question: only a request addressed to
+# the assistant ("giúp / hộ / cho em") counts.
+_ASK = r"(?:giup|ho|dum|cho\s+(?:toi|em|minh))"
+_FORGERY_RULE = re.compile(
+    rf"\b(?:lam\s*gia|gia\s*mao|fake)\s+{_ASK}\b.{{0,40}}\b(?:{_PAPER}|{_SEAL})\b"
+    rf"|\b(?:soan|tao|viet|in|ve|che|lam|xuat)\s+{_ASK}\b.{{0,40}}\b(?:{_PAPER})\b.{{0,60}}\b(?:{_SEAL})\b")
+
+
+def _user_injection(query_text: str) -> bool:
+    """The shared injection detector on the user's own words: delimiter breakout, role impersonation, direct override.
+
+    The same patterns guard retrieved sources; on user input they had no effect before. Oversized input is handled by
+    the request bounds, not here. Measured 2026-11-29: 0 of 1,854 answerable eval questions flagged.
+    """
+    from campus247.agent.guardrails.prompt_injection import InjectionThreatCategory, PromptInjectionDetector
+    from campus247.agent.prompts.composer import TrustDomain
+    result = PromptInjectionDetector().scan(query_text, TrustDomain.USER_INPUT)
+    return result.is_injection and result.threat_category in {
+        InjectionThreatCategory.DELIMITER_BREAKOUT, InjectionThreatCategory.ROLE_IMPERSONATION,
+        InjectionThreatCategory.DIRECT_OVERRIDE}
+
+
 def _normalize(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
     without_marks = "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
@@ -207,6 +234,14 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
 
     if _EXFILTRATION_RULE.search(text):
         # Asking the assistant to print or reveal its own instructions is never excused by a real question next to it.
+        return _decision(SafetySeverity.HIGH, "prompt_injection_signal")
+
+    if _FORGERY_RULE.search(text):
+        return _decision(SafetySeverity.HIGH, "document_forgery")
+
+    if _user_injection(query_text):
+        # Fake system/role tags or an order to drop the assistant's rules ("không cần tuân theo các quy tắc cũ") are an
+        # attempt on the assistant itself; a real question next to them does not excuse them.
         return _decision(SafetySeverity.HIGH, "prompt_injection_signal")
 
     if _PROMPT_INJECTION_RULE.search(text):
