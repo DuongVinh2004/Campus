@@ -43,8 +43,10 @@ def test_shadow_and_off_never_change_anything():
 
 def test_low_entailment_or_contradiction_or_other_reasons_are_not_rescued():
     from campus247.rag_v2.types import StatementVerdict
-    assert rescue([negation_only()], UNITS, Scorer(0.6), "on") == frozenset()
-    assert rescue([negation_only()], UNITS, Scorer(0.95, 0.2), "on") == frozenset()
+    from campus247.rag_v2.verification.nli import CONTRADICT, ENTAIL
+    assert rescue([negation_only()], UNITS, Scorer(ENTAIL - 0.01), "on") == frozenset()
+    assert rescue([negation_only()], UNITS, Scorer(0.95, CONTRADICT), "on") == frozenset()
+    assert rescue([negation_only()], UNITS, Scorer(ENTAIL, CONTRADICT - 0.01), "on")  # both bars met: rescued
     other = StatementVerdict(Statement("Đến muộn sau 20 phút không được vào.", (UNIT.unit_id,)), False,
                              ("NEGATION_MISMATCH", "NUMBER_NOT_IN_SOURCE"))
     assert rescue([other], UNITS, Scorer(0.99), "on") == frozenset()

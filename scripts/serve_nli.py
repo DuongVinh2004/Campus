@@ -1,6 +1,6 @@
 """Loopback NLI service for the RAG v2 negation second opinion (upgrade plan 6.2.1, flag chat.nli_verifier).
 
-Model: Xenova/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7, onnx/model_int8.onnx (MIT, multilingual incl. Vietnamese),
+Model: Xenova/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7, onnx/model_quantized.onnx by default (MIT, multilingual incl. Vietnamese),
 downloaded with the owner's approval on 2026-11-29. Every file is pinned by sha256 (the Hugging Face LFS ids for the
 weights and tokenizer). It reuses the reviewed onnxruntime 1.30.0 C API engine and the pinned `tokenizers` install of the
 BGE servers; no network beyond binding 127.0.0.1:<port>; request text is never logged.
@@ -27,11 +27,16 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "infra/local/rag-fixture"
 MODEL_DIR = FIXTURE / "nli-mdeberta-xnli-20261129"
 MODEL_ID = "Xenova/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
-PINNED = {  # sha256 of each file; the two large ones are the publisher's LFS object ids
-    "onnx/model_int8.onnx": "0e00534691cac71d2a9a0319bce19df9d7c6f003acea00bef9967560584c1a77",
+PINNED = {  # sha256 of each shared file; tokenizer.json is the publisher's LFS object id
     "tokenizer.json": "e23095eb61ba944c7be3a5d3e8ec19e37ce7ced0daa03550bde03e83c21b3f8a",
     "config.json": "6fa26b4513097fd276f824ee3eedb695eff1f96b992d2df5fcff85b6a33990a0",
 }
+MODELS = {  # selectable weights, each pinned to the publisher's LFS object id
+    # Fails the NLI bench (near-constant output): kept only for the record of that measurement.
+    "onnx/model_int8.onnx": "0e00534691cac71d2a9a0319bce19df9d7c6f003acea00bef9967560584c1a77",
+    "onnx/model_quantized.onnx": "ccb655bf617edf1d3b0ccdc5b4576a4322e28cee5ce9ab8cd21af4b1f13e6836",
+}
+DEFAULT_MODEL = "onnx/model_quantized.onnx"
 REVISION = "0864ced79bf1ef851bfaf9dd9de0aa54d735d9d0"
 MAX_PAIRS, MAX_CHARS, MAX_TOKENS, MAX_BODY = 16, 4000, 512, 256 * 1024
 RUN_DEADLINE_S = 4.0
@@ -191,8 +196,8 @@ def softmax(row):
 
 
 class Nli:
-    def __init__(self, threads=2):
-        for relative, expected in PINNED.items():
+    def __init__(self, threads=2, model=DEFAULT_MODEL):
+        for relative, expected in {**PINNED, model: MODELS[model]}.items():
             if sha256(inside(MODEL_DIR / relative)) != expected:
                 raise ValueError(f"NLI artifact mismatch: {relative}")
         config = json.loads((MODEL_DIR / "config.json").read_text(encoding="utf-8"))
@@ -211,7 +216,7 @@ class Nli:
         # (3;5;7), which belong to them. NLI runs its own small thread count without affinity.
         from onnx_capi_20261011_30 import CPU
         self.engine = CPU()
-        self.session = NliSession(self.engine, inside(MODEL_DIR / "onnx/model_int8.onnx"), threads)
+        self.session = NliSession(self.engine, inside(MODEL_DIR / model), threads)
         self.lock = threading.Lock()
 
     def score(self, pairs):
@@ -221,7 +226,7 @@ class Nli:
         return [dict(zip(self.labels, softmax(row))) for row in logits]
 
 
-def serve(port: int, threads: int):
+def serve(port: int, threads: int, model: str = DEFAULT_MODEL):
     def protect(event, args):
         if event == "socket.connect":
             raise RuntimeError("outbound network denied")
@@ -232,9 +237,9 @@ def serve(port: int, threads: int):
             raise RuntimeError("DNS denied")
     sys.addaudithook(protect)
     started = time.monotonic()
-    nli = Nli(threads)
+    nli = Nli(threads, model)
     info = {"model_id": MODEL_ID, "revision": REVISION,
-            "file": "onnx/model_int8.onnx", "labels": nli.labels, "max_pairs": MAX_PAIRS, "max_tokens": MAX_TOKENS}
+            "file": model, "labels": nli.labels, "max_pairs": MAX_PAIRS, "max_tokens": MAX_TOKENS}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # never log request lines or bodies
@@ -293,6 +298,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18083)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--model", choices=sorted(MODELS), default=DEFAULT_MODEL)
     arguments = parser.parse_args()
     sys.path[:0] = [str(FIXTURE)]
-    serve(arguments.port, arguments.threads)
+    serve(arguments.port, arguments.threads, arguments.model)

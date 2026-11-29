@@ -24,8 +24,12 @@ from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.types import StatementVerdict, Unit
 from campus247.rag_v2.verification.deterministic import _supporting_sentences, polarity_key
 
-ENTAIL = 0.90
-CONTRADICT = 0.05
+# Chosen on the dev half of evals/runners/nli_bench.py with onnx/model_quantized.onnx (2026-11-30), with a margin below the
+# dev optimum (0.20 / 0.16), then locked. Test half: 90% of entailed statements accepted, 91% of neighbour-negator cases
+# (the production false rejection), 0 of 60 flipped negations accepted. The quantized model scores entailment low even for
+# identical text (median 0.53), so the absolute bar is low and the contradiction bar carries the safety.
+ENTAIL = 0.35
+CONTRADICT = 0.12
 
 
 class NliScorer(Protocol):
