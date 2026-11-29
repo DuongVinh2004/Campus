@@ -161,3 +161,40 @@ async def test_probe_reports_an_old_year_unit_among_the_retrieved_ones():
     assert await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), _MarkedIndex(("2024-2025",)), Reranker())
     assert not await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), _MarkedIndex(()), Reranker())
     assert not await RagV2Service().reaches_other_year("Điều kiện bảo lưu là gì?", (), UnitIndex(), Reranker())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("question,sees_old", [
+    ("Hạn nộp hồ sơ học kỳ 1 là ngày nào?", True),          # names no year: both years, each stated
+    ("Hạn nộp hồ sơ học kỳ 1 năm nay là ngày nào?", False),  # asks for the running period only
+])
+async def test_question_without_any_year_reads_both_years_when_an_old_one_is_reached(question, sees_old):
+    from dataclasses import replace
+
+    from campus247.rag_v2.types import Outcome
+    s = _two_row_stack(Outcome("answer", "x"))
+
+    async def probe(*args):
+        return True
+    s.node.service.reaches_other_year = probe
+    state = replace(s.state, request=replace(s.state.request, query=question))
+    await s.node(state, context=s.ctx)
+    assert (s.units[1].unit_id in s.seen[0]) is sees_old and len(s.seen) == 1
+
+
+def test_note_for_mixed_years_names_the_old_one_and_the_running_one():
+    today = date(2026, 11, 29)
+
+    class Mixed:
+        def other_years(self, unit):
+            return ("2025-2026",) if unit.unit_id == "o" * 16 else ()
+    old, now = unit(uid="o" * 16), unit(uid="n" * 16)
+    note = other_year_note([now, old], Mixed(), today=today)
+    assert "nhiều năm học" in note and "2025-2026" in note and "2026-2027" in note
+    assert other_year_note([old], Mixed(), today=today).startswith("Câu hỏi chưa nêu năm học")
+
+
+def test_current_period_words_count_as_naming_the_running_year():
+    from campus247.rag_v2.service import names_current_period
+    assert names_current_period("hạn nộp kỳ này là hôm nào") and names_current_period("học phí hiện nay")
+    assert not names_current_period("hạn nộp học kỳ 1 là ngày nào") and not names_current_period("hôm nay ăn gì")

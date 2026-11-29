@@ -61,6 +61,14 @@ def scope_difference_note(asked, units) -> str:
             "bạn nên đối chiếu lại trước khi dùng cho trường hợp của mình.")
 
 
+_NOW_PERIOD = re.compile(r"\b(?:nam nay|nam hoc nay|ky nay|hoc ky nay|dot nay|hien nay|hien tai|bay gio|sap toi)\b")
+
+
+def names_current_period(question: str) -> bool:
+    """Whether the question asks about the period running now ("năm nay", "kỳ này", "hiện nay"), as if it named the year."""
+    return bool(_NOW_PERIOD.search(fold(question)))
+
+
 def current_academic_year(today=None) -> str:
     """The HUCE academic year running on `today` (it starts in August): "2026-2027" from August 2026 to July 2027."""
     from datetime import date
@@ -87,6 +95,10 @@ def other_year_note(units, index, *, today=None) -> str | None:
     stale = [year for year in years if _year_key(year) != _year_key(current)]
     if not stale:
         return None
+    if any(not reader(unit) for unit in units):
+        # Plan 6.4.4: current sources and an older year's notice both answer; each statement names its own year.
+        return (f"Nguồn gồm văn bản của nhiều năm học. Thông tin ghi năm học {', '.join(stale)} thuộc văn bản cũ, không phải "
+                f"văn bản của năm học hiện tại ({current}); mình nêu riêng để bạn đối chiếu.")
     return (f"Câu hỏi chưa nêu năm học. Thông tin dưới đây lấy từ văn bản áp dụng cho năm học {', '.join(stale)}, "
             f"không phải văn bản của năm học hiện tại ({current}); thời hạn, mức tiền và điều kiện có thể đã thay đổi. "
             "Bạn nên đối chiếu thông báo mới nhất của trường trước khi dùng.")

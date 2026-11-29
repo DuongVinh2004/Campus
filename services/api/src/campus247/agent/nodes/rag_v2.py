@@ -379,13 +379,31 @@ class RagV2Node:
                             resolved.original, state.tool_flow.search_question if state.tool_flow else None)
                         if restored:
                             extra["restored"] = restored
-                    outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
-                        index=current or index, reranker=self.reranker, embed=self.embed,
-                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
                     probe = getattr(self.service, "reaches_other_year", None)
-                    if (current is not None and outcome.kind == "refuse" and outcome.reason == "no_source"
+                    reached = None   # whether local retrieval over all sources reaches an older year's unit (asked once)
+
+                    async def reaches():
+                        nonlocal reached
+                        if reached is None:
+                            reached = probe is None or await probe(resolved.resolved, history, index, self.reranker)
+                        return reached
+                    versioned = False
+                    if current is not None and probe is not None:
+                        from campus247.rag_v2.service import names_current_period
+                        if not names_current_period(resolved.resolved):
+                            # Plan 6.4.4: a question that names no year at all ("hạn nộp học kỳ 1?") and reaches an older
+                            # year's notice is answered from both, each statement with its own year, under the server's
+                            # note on which one applies now. "năm nay / kỳ này" asks for the current one only.
+                            versioned = await reaches()
+                            if versioned:
+                                import logging
+                                logging.getLogger("campus247.rag_v2").warning("rag_v2_versioned_sources")
+                    outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
+                        index=index if versioned else (current or index), reranker=self.reranker, embed=self.embed,
+                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
+                    if (current is not None and not versioned and outcome.kind == "refuse" and outcome.reason == "no_source"
                             and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S
-                            and (probe is None or await probe(resolved.resolved, history, index, self.reranker))):
+                            and await reaches()):
                         import logging
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_retry")
                         outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,

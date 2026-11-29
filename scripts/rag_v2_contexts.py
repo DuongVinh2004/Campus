@@ -73,6 +73,7 @@ async def main(argv=None) -> int:
     parser.add_argument("--gateway", default="http://127.0.0.1:8025")
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--limit-chunks", type=int)
+    parser.add_argument("--batch", type=int, default=BATCH, help="units per call (<= 12); smaller batches lose fewer sentences")
     args = parser.parse_args(argv)
     from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
     from campus247.ports.llm import LlmRequest, LlmResponseStatus
@@ -98,8 +99,9 @@ async def main(argv=None) -> int:
         chunk = chunks[chunk_id]
         text = chunk.get("text", "")[:CHUNK_CHARS]
         todo = [u for u in members if key(chunk["doc_title"], text, source_text(u)) not in done]
-        for start in range(0, len(todo), BATCH):
-            work.append((chunk, text, todo[start:start + BATCH]))
+        size = max(1, min(BATCH, args.batch))
+        for start in range(0, len(todo), size):
+            work.append((chunk, text, todo[start:start + size]))
     if args.limit_chunks:
         work = work[:args.limit_chunks]
     gateway = RemoteGateway(args.gateway, read_token(str(TOKEN)))
