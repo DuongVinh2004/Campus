@@ -64,6 +64,8 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("chat.gap_report", "Báo thiếu thông tin", "chat", depends_on=("chat.assistant",), api_prefixes=("/v1/answer-gap-reports",)),
     _f("chat.parallel_classify", "Phân loại song song", "chat", depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_PARALLEL_CLASSIFY"),
     _f("chat.answer_cache", "Bộ nhớ đệm câu trả lời", "chat", default=False, depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_RAG_ANSWER_CACHE"),
+    _f("chat.merged_classify", "Gộp phân loại an toàn và định tuyến thành một lần gọi", "chat", depends_on=("chat.assistant",),
+       client_visible=False, env_alias="CAMPUS247_MERGED_CLASSIFY", variants=("off", "shadow", "on"), default_value="off"),
     _f("chat.curriculum_graph", "Trả lời tiên quyết, học kỳ từ đồ thị chương trình đào tạo", "chat", default=False,
        depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_RAG_CURRICULUM_GRAPH"),
     _f("chat.verbatim_skip", "Bỏ qua kiểm ngữ nghĩa khi trích nguyên văn", "chat", depends_on=("chat.assistant",), client_visible=False,

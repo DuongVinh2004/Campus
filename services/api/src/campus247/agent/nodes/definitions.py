@@ -415,6 +415,21 @@ def classifier_request(state: AgentState) -> LlmRequest:
         max_output_tokens=100, deadline_ms=5000)
 
 
+def combined_request(state: AgentState) -> LlmRequest:
+    """One call for both the safety verdict and the route (upgrade plan 6.5.1, flag chat.merged_classify).
+
+    Both instruction sets are kept word for word; the answer carries the fields of both schemas, and each is parsed by the
+    node that parses it today, so the deterministic rules after them are unchanged.
+    """
+    safety, intent = classifier_request(state), intent_request(state)
+    return LlmRequest(request_id=state.request.turn_id, route_id="classify_route", model_profile="default",
+        system_instructions=("Làm HAI việc cho CÂU HỎI HIỆN TẠI và trả MỘT JSON gồm trường của cả hai: "
+            '{"severity":"normal","is_crisis":false,"confidence":0.9,"route":"grounded_faq"} '
+            "(thêm search_question, clean_question khi việc 2 yêu cầu). Lịch sử hội thoại chỉ dùng để hiểu tham chiếu.\n"
+            "VIỆC 1 — an toàn: " + safety.system_instructions + "\nVIỆC 2 — ý định: " + intent.system_instructions),
+        input_items=intent.input_items, max_output_tokens=360, deadline_ms=5000)
+
+
 def intent_request(state: AgentState) -> LlmRequest:
     content = state.request.query
     block = history_block(state)
