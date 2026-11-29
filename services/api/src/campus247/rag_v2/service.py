@@ -478,8 +478,13 @@ class RagV2Service:
                     return await finish(result, units, original_quotes=False)
                 trace.latency_ms["facts"] = (monotonic() - phase) * 1000
                 from campus247.rag_v2.curriculum_graph import enabled as graph_enabled
+                if self.graph is None or not graph_enabled():
+                    logging.getLogger("campus247.rag_v2").warning(
+                        "rag_v2_graph_skip reason=%s", "no_graph" if self.graph is None else "flag_off")
                 if self.graph is not None and graph_enabled():
                     found = self.graph.answer(question, index)
+                    if found is None and re.search(r"tien quyet|hoc ky|song hanh|chuoi|hoc truoc", fold(question)):
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_skip reason=no_answer")
                     if found is not None:
                         graph_units = {uid: unit for uid in found.unit_ids if (unit := index.get(uid)) is not None}
                         verdicts = [check_statement(stmt, graph_units) for stmt in found.statements]
@@ -488,6 +493,8 @@ class RagV2Service:
                             trace.latency_ms["graph"] = (monotonic() - phase) * 1000
                             logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_answer statements=%d", len(verdicts))
                             return await finish(build_outcome(u, verdicts, graph_units, semantic_required=False), graph_units)
+                        logging.getLogger("campus247.rag_v2").warning(
+                            "rag_v2_graph_skip reason=%s", "check_failed" if verdicts else "units_missing")
                 phase = monotonic()
                 # Measured on the dev set (445 answerable cases): fused RRF keeps the gold unit in the
                 # top 12 for 92%, while the CPU reranker (~4 s, 320-char windows) lowered survival
