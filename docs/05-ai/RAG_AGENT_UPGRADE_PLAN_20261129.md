@@ -1,37 +1,98 @@
-# Đánh giá chuyên sâu và kế hoạch nâng cấp RAG v2 + Agent — 2026-11-29
+# Kế hoạch nâng cấp RAG v2 và Agent — bản 2 (2026-11-29)
 
-Phạm vi: engine **RAG v2** (`services/api/src/campus247/rag_v2`, node `agent/nodes/rag_v2.py`) và agent LangGraph
-(`agent/graph.py`). Theo quyết định của chủ dự án, **giữ RAG v2**, không quay lại v1. Tài liệu này chỉ là phân tích và đề xuất:
-mọi thay đổi RAG (splitter, embedding, ngưỡng, prompt, truy hồi) vẫn cần chủ dự án duyệt từng mục và phải qua gate hồi quy
-trước và sau.
+Bản 2 viết lại toàn bộ bản đầu cùng ngày: giữ phần chẩn đoán, thêm các kỹ thuật RAG hiện đại đã chọn lọc, thiết kế chi tiết
+cho từng việc, hạ tầng, chi phí, quy trình bật tính năng và các quyết định cần duyệt.
 
-## 1. Tóm tắt
+**Phạm vi.** Engine **RAG v2** (`services/api/src/campus247/rag_v2`, node `agent/nodes/rag_v2.py`) và agent LangGraph
+(`agent/graph.py`). Chủ dự án đã quyết định giữ v2. Tài liệu này là kế hoạch, chưa có thay đổi nào trong code. Mọi việc
+chạm RAG (splitter, embedding, index, ngưỡng, prompt, truy hồi) cần chủ dự án duyệt **từng mục** (mục 12).
 
-- **Độ đúng và an toàn rất tốt.** Lần gate 2026-11-28 có 0 câu sai ở cả 7 bộ, safety 20/20, stop 35/35.
-- **Điểm nghẽn là độ hữu ích.** 174/197 câu trả lời được là hữu ích (88,3%). 23 câu còn lại không sai, mà bị từ chối hoặc
-  trả thiếu. Nguyên nhân tập trung ở 5 chỗ có thể sửa đúng gốc, mục 3.
-- **Một lớp kiểm chiếm phần lớn số phát biểu bị bỏ.** Trong log runtime, kiểm phủ định (`NEGATION_MISMATCH`) chiếm 116/174
-  phát biểu bị bác (67%).
-- **Agent ổn về luồng và quyền,** nhưng mỗi lượt tốn 2 lần gọi LLM chỉ để phân loại. Lớp chống injection dựa trên regex
-  thiên tiếng Anh. Câu hỏi tiếp theo không thấy được nội dung bot đã trả lời.
-- **Nền đo lường có kẽ hở.** Holdout cũ không còn sạch, 405 test của `tests/rag_v2` không chạy trong CI, và chưa có dữ liệu
-  người dùng thật.
+---
 
-Kế hoạch đề xuất gồm 6 mảng việc (mục 5), chia 4 giai đoạn (mục 6), mỗi việc có cách đo và điều kiện chấp nhận.
+## 1. Tóm tắt điều hành
 
-## 2. Bằng chứng đã dùng
+**Hiện trạng.**
+- Độ đúng và an toàn thuộc nhóm tốt: 0 câu sai ở cả 7 bộ gate, safety 20/20, stop 35/35, kiểm chứng theo từng phát biểu.
+- Điểm yếu là độ hữu ích: 174/197 câu trả lời được là hữu ích (88,3%), kiểu câu từ khóa chỉ 55%.
+- 23 ca chưa đạt chia thành 5 nhóm nguyên nhân. Riêng lớp kiểm phủ định bằng regex gây 67% số phát biểu bị bác.
+- Agent tốn khoảng 4 lần gọi LLM mỗi lượt, một nửa chỉ để phân loại.
+
+**Hướng đi.** Không thay kiến trúc. Thêm các kỹ thuật hiện đại vào đúng chỗ đang yếu, mỗi kỹ thuật bật bằng cờ tính năng,
+qua shadow rồi canary rồi mới bật:
+
+| Kỹ thuật | Giải quyết | Mục |
+|---|---|---|
+| Bộ kiểm NLI nhỏ chạy local | Bác oan do regex phủ định | 6.2 |
+| Khôi phục dấu toàn phần | Câu không dấu, câu từ khóa | 6.3.1 |
+| Contextual Retrieval | Unit ngắn thiếu ngữ cảnh (trung vị 187 ký tự) | 6.3.2 |
+| Fine-tune embedding bằng dữ liệu tổng hợp đã kiểm | Từ vựng chuyên ngành HUCE | 6.3.3 |
+| Nhánh sparse của BGE-M3 (thử nghiệm) | Khớp từ khóa và mã | 6.3.4 |
+| Mở rộng mục cùng nhóm | Câu hỏi liệt kê | 6.3.5 |
+| Đồ thị chương trình đào tạo tất định | Chuỗi tiên quyết, học kỳ, tổng tín chỉ | 6.4.1 |
+| Truy hồi nhiều bước có giới hạn (agentic-lite) | Câu cần nhiều bước | 6.4.2 |
+| Kết luận áp dụng có kiểm | Thiếu câu kết luận cho người hỏi | 6.4.3 |
+| Phát hiện phiên bản và mâu thuẫn | Nguồn khác năm, khác bản | 6.4.4 |
+| Gộp phân loại, định tuyến thích ứng | Lần gọi LLM mỗi lượt | 6.5.1 |
+| Hội thoại nhớ thực thể đã trả lời | Câu hỏi tiếp theo trỏ vào câu trả lời | 6.5.2 |
+
+Reranker tiếng Việt chỉ làm khi có GPU.
+
+**Mục tiêu sau khoảng 14 tuần:**
+- Hữu ích ≥ 90% trên holdout mới niêm phong; kiểu câu từ khóa ≥ 85%.
+- Vẫn 0 câu sai, safety và stop 100%.
+- ≤ 2,8 lần gọi LLM mỗi lượt; p90 node RAG ≤ 4 s.
+
+**Chi phí ngoài nhân công:** khoảng 15–40 USD API trả phí cho toàn kế hoạch (sinh dữ liệu, dựng index, chạy gate), cộng
+tiền thuê GPU vài giờ nếu duyệt fine-tune (mục 9).
+
+---
+
+## 2. Nguyên tắc thiết kế (không đổi)
+
+1. **Đúng trước, hữu ích sau.** Không kỹ thuật nào được làm tăng câu sai. Mỗi lần nới kiểm phải kèm bộ ca đối kháng.
+2. **Model đề xuất, code quyết định.** Model không tự cấp quyền, tự chọn nguồn hay tự bỏ bước kiểm. Mọi nội dung model
+   sinh ra (câu ngữ cảnh, câu viết lại, kết luận) không bao giờ là nguồn trích dẫn.
+3. **Tất định và tái lập được.** Index dựng lại phải ra kết quả giống hệt. Nội dung do LLM sinh lúc dựng index được lưu
+   theo hash nội dung. Truy vấn nhiều bước được sinh bằng code, không phải văn bản tự do của model.
+4. **Giữ các giới hạn đã duyệt:** ≤ 5 s mỗi lần gọi, đầu vào ≤ 28.000 byte, ≤ 1.000 token ra, 22 s mỗi lượt, giới hạn chi
+   phí và số lần gọi.
+5. **Phân quyền trước xếp hạng.** Unit, quan hệ đồ thị và câu ngữ cảnh mới đều đi qua cùng bước lọc quyền (`AuthorizedIndex`).
+6. **Mỗi kỹ thuật một cờ tính năng** trong `features/registry.py`, có các mức `off`, `shadow`, `on`, có cách tắt ngay
+   (mục 10).
+7. **Đo trước khi đầu tư.** Kỹ thuật nào đo được offline (probe truy hồi, bench bộ kiểm) thì đo offline trước, chỉ chạy gate
+   đầy đủ khi số offline đã tốt.
+
+---
+
+## 3. Hiện trạng và bằng chứng
+
+### 3.1 Nguồn bằng chứng
 
 | Nguồn | Nội dung | Ghi chú |
 |---|---|---|
 | Gate `evals/results/rag-gate/20261128-230646` | 7 bộ, 284 ca, chấm ngữ nghĩa | Ca do Claude viết, đáp án chuẩn tra bằng mã trong index, mô hình chấm |
-| 38 file `api.log` (20–28/11) | 2.947 lượt có `rag_v2_trace` | Chủ yếu là lưu lượng gate và load test, **không phải người dùng thật** |
-| 8.000 bản ghi ledger gần nhất (26–28/11) | Số lần gọi, token, độ trễ theo route | `infra/local/public-rag-20261013` |
-| Đọc code | `rag_v2/**`, `agent/**`, `bootstrap/rag_v2.py`, `infrastructure/knowledge/runtime.py` | Nhánh `docs/f-series-audit-prompt` |
-| Bench reranker 28/10 | `evals/results/rag-judge-20261028/` | Đo trên CPU |
+| 38 file `api.log` (20–28/11) | 2.947 lượt có `rag_v2_trace` | Chủ yếu lưu lượng gate và load test, không phải người dùng thật |
+| 8.000 bản ghi ledger (26–28/11) | Lần gọi, token, độ trễ theo route | `infra/local/public-rag-20261013` |
+| Index `data/rag_v2_index/embedded2` | 9.173 unit, 136 fact, BGE-M3 dense 1024 chiều | Splitter `structural-spans-v2` |
+| Bench reranker 28/10 | `evals/results/rag-judge-20261028/` | Đo trên CPU, mã cũ |
+| Dữ liệu eval | `evals/datasets/rag-v2/cases.jsonl`: 760 ca (dev 533, holdout 227), 640 ca có gold; `holdout2`–`holdout6`: 5 × 160 ca tạo 29–31/10 | Chưa rõ holdout2–6 đã từng dùng để chỉnh luật hay chưa |
+| Thí nghiệm truy hồi 03–04/11 | `evals/results/audit-opus-20261101/REPORT.md` (W12, W14, W15): quét offline 477 ca theo tiêu chí "mọi dữ kiện bắt buộc có trong ngữ cảnh gửi model" | Mốc 281/477; xem bảng dưới |
 
-## 3. Chẩn đoán chất lượng
+**Các thí nghiệm truy hồi đã đo và không áp dụng** (03–04/11, đo offline, 0 lần gọi trả phí). Kế hoạch này không lặp lại các
+thí nghiệm đó:
 
-### 3.1 Kết quả gate theo bộ
+| Thí nghiệm | Dữ kiện có trong ngữ cảnh | Được / mất so với mốc |
+|---|---|---|
+| Mốc: ghim BM25 (đang chạy) | 281/477 | — |
+| Làm sạch truy vấn BM25 toàn cục (bỏ từ hỏi) | 279 | +2 / −4 |
+| Tách dòng bảng dạng danh sách (W12, splitter v3, chính là `embedded3`) | 281 | 0 / 0 |
+| Tách dòng + nhánh từ vựng tập trung (W14) | 281 | +4 / −4 |
+| Như trên + chỉ mục dòng bảng bằng "tên tài liệu + nội dung" (W15) | 284 | +7 / −4 |
+
+Bài học: **đổi truy vấn BM25 cho mọi câu thì mất nhiều hơn được**. Vì vậy mọi thay đổi truy vấn trong kế hoạch này đều giữ
+song song nhánh truy vấn gốc (6.3.1).
+
+### 3.2 Gate theo bộ
 
 | Bộ | Câu trả lời được | Hữu ích | Thiếu | Từ chối oan | Dừng đúng | p90 |
 |---|---|---|---|---|---|---|
@@ -42,47 +103,38 @@ Kế hoạch đề xuất gồm 6 mảng việc (mục 5), chia 4 giai đoạn (
 | realstyle | 40 | 32 (80,0%) | 5 | 3 | — | 4,3 s |
 | **Tổng** | **197** | **174 (88,3%)** | **16** | **7** | 32/32 | |
 
-Theo kiểu câu hỏi, **từ khóa** yếu nhất (6/11 hữu ích, 55%). Gõ tắt (slang) và câu thật (real) đứng sau.
+Theo kiểu câu: từ khóa 6/11 (55%), gõ tắt 4/5, câu thật 32/40.
 
-### 3.2 Phân loại 23 ca chưa đạt
+### 3.3 Phân loại 23 ca chưa đạt
 
-| Nhóm nguyên nhân | Số ca | Ca | Gốc rễ |
-|---|---|---|---|
-| A. Từ chối dù nguồn có | 7 | CF-14, Q1-0085-vague, HO-0091, HO-0020, RS-25, RS-26, RS-36 | Model chọn `no_source` quá dễ vì prompt có nhiều luật "tên riêng không có trong nguồn thì no_source". Router xếp RS-36 vào `unsupported` vì câu có tên người. Bộ kiểm ngữ nghĩa bác K69 thuộc "K70 trở về trước" (CF-14) |
-| B. Cần nhiều bước (multi-hop) | 5 | A3-0109 ×2, HO-0018, HO-0019, HO-0093 | Chuỗi tiên quyết 2 bậc, học kỳ nằm ở tiêu đề của dòng khác, tổng tín chỉ nằm ở chunk khác. Chỉ có một vòng truy hồi |
-| C. Liệt kê thiếu hoặc sai dòng | 4 | A0-0109, HO-0083, HO-0071, HO-0111 | Mục cùng nhóm (khoản bên cạnh, các môn cùng nhánh) không được kéo vào. `expand_neighbors` đã viết nhưng **chỉ dùng trong probe eval, không dùng trong service** |
-| D. Thiếu kết luận áp dụng hoặc phiên bản | 3 | CF-18, RS-22, CF-04 | Chỉ nêu quy định ("áp dụng từ K70", "hiệu lực 02 năm") mà không kết luận cho trường hợp người hỏi. Prompt cấm viết phủ định không có nguyên văn trong nguồn |
-| E. Đúng một phần, khó tính lỗi | 4 | RS-05, RS-15, RS-27, RS-37 | Câu trả lời đúng nhưng bỏ một ý phụ. Cần xem lại cả đáp án chuẩn |
+| Nhóm | Số ca | Ca | Gốc rễ | Việc xử lý |
+|---|---|---|---|---|
+| A. Từ chối dù nguồn có | 7 | CF-14, Q1-0085-vague, HO-0091, HO-0020, RS-25, RS-26, RS-36 | Model chọn `no_source` quá dễ; router xếp câu có tên người vào `unsupported`; bộ kiểm bác K69 thuộc "K70 trở về trước" | 6.2.2, 6.2.3, 6.5.1, 6.3.1 |
+| B. Cần nhiều bước | 5 | A3-0109 ×2, HO-0018, HO-0019, HO-0093 | Chuỗi tiên quyết 2 bậc, học kỳ ở tiêu đề dòng khác, tổng tín chỉ ở chunk khác | 6.4.1, 6.4.2 |
+| C. Liệt kê thiếu hoặc sai dòng | 4 | A0-0109, HO-0083, HO-0071, HO-0111 | Mục cùng nhóm không được kéo vào: `expand_neighbors` có nhưng chỉ dùng trong probe eval | 6.3.5, 6.3.2 |
+| D. Thiếu kết luận áp dụng hoặc phiên bản | 3 | CF-18, RS-22, CF-04 | Prompt cấm viết phủ định không có nguyên văn, nên không kết luận cho trường hợp người hỏi | 6.4.3, 6.4.4 |
+| E. Đúng một phần | 4 | RS-05, RS-15, RS-27, RS-37 | Bỏ một ý phụ; đáp án chuẩn có thể quá khắt khe | 6.1.6 |
 
-### 3.3 Runtime (2.947 lượt)
+### 3.4 Runtime (2.947 lượt)
 
 - **Kết cục:** trả lời 72,8%, trả một phần 7,8%, từ chối 10,2%, hỏi lại 9,1%, lỗi tạm thời 0,07%.
-- **Độ trễ của node RAG:**
+- **Độ trễ node RAG:**
 
   | Bước | p50 | p90 | p99 |
   |---|---|---|---|
   | Toàn node | 2,0 s | 3,6 s | 5,2 s |
-  | Truy hồi | 125 ms | 297 ms | |
-  | Sinh | 1,2 s | 2,3 s | |
-  | Kiểm ngữ nghĩa | 0,64 s | 1,33 s | |
+  | Truy hồi | 125 ms | 297 ms | 719 ms |
+  | Sinh | 1,2 s | 2,3 s | 3,5 s |
+  | Kiểm ngữ nghĩa | 0,64 s | 1,33 s | 2,0 s |
 
-  Bước lấy nguồn được phép trung bình 452 ms. Lượt đầy đủ còn cộng thêm 0,5–0,8 s cho phân loại.
-- **Phát biểu bị bác:** 174 phát biểu trong 107 lượt; 86 lượt thành "một phần", 21 lượt thành từ chối.
-
-  | Mã | Số phát biểu | Tỷ lệ |
-  |---|---|---|
-  | `NEGATION_MISMATCH` | 116 | 67% |
-  | `SEMANTIC_UNSUPPORTED` | 33 | 19% |
-  | `CODE_NOT_IN_SOURCE` | 21 | 12% |
-  | `DATE_NOT_IN_SOURCE` | 2 | |
-  | `NUMBER_NOT_IN_SOURCE` | 2 | |
-
+  Bước lấy nguồn được phép trung bình 452 ms.
+- **Phát biểu bị bác (174, trong 107 lượt):** `NEGATION_MISMATCH` 116 (67%), `SEMANTIC_UNSUPPORTED` 33, `CODE_NOT_IN_SOURCE` 21,
+  `DATE` 2, `NUMBER` 2.
 - **Quyết định của model:** 250 `no_source` và 187 `clarify` trên 2.578 lần sinh.
-- **Unit bị loại mỗi lượt:** khoảng 387 unit (`table_row` 341, `page` 29, `notice` 17) bị bỏ vì không có dòng nguồn được phép.
-  Có đợt chạy loại tới 6.820 dòng chương trình đào tạo. Có thể đúng (khác đối tượng, khác release), nhưng hiện **không ai
-  biết vì sao**: cần làm rõ (việc 2.4).
+- **Unit bị loại mỗi lượt:** khoảng 387 (`table_row` 341). Có đợt loại **đúng 6.820 unit `curriculum_row`, tức toàn bộ dòng
+  chương trình đào tạo**. Chưa rõ nguyên nhân.
 
-### 3.4 Chi phí
+### 3.5 Chi phí và lần gọi
 
 | Route | Tỷ lệ lần gọi | Token vào TB | Token ra TB | Khớp prefix cache | p50 |
 |---|---|---|---|---|---|
@@ -91,133 +143,562 @@ Theo kiểu câu hỏi, **từ khóa** yếu nhất (6/11 hữu ích, 55%). Gõ 
 | `route_intent` | 24% | 1.067 | 27 | 82% | 547 ms |
 | `grounded_semantic_verification` | 18% | 1.990 | 23 | 45% | 516 ms |
 
-- Khoảng **4 lần gọi và ~10.000 token vào mỗi lượt**.
-- Tổng đến nay 138.081 lần gọi, tính dè dặt 95,6 USD, tức khoảng 0,003 USD/lượt.
-- **Một nửa số lần gọi chỉ để phân loại.** Kiểm ngữ nghĩa chạy ở 72% số lượt, vì chế độ bỏ qua khi chép nguyên văn (L1)
-  và cache câu trả lời (L2) đều đang tắt.
+- Khoảng 4 lần gọi và 10.000 token vào mỗi lượt, khoảng 0,003 USD/lượt.
+- Tổng đến nay 138.081 lần gọi, tính dè dặt 95,6 USD, tức trung bình khoảng 0,0007 USD/lần gọi.
+- Bỏ kiểm khi chép nguyên văn (L1) và cache câu trả lời (L2) đều tắt.
 
-### 3.5 Reranker
+### 3.6 Cấu tạo index và hạ tầng
 
-Bench ngày 28/10 trên CPU: thêm reranker làm số câu còn đoạn đúng **giảm từ 107 xuống 82 trên 113**, 13 câu mất hết kết
-quả, mỗi lượt chậm thêm 3,7–5,9 giây. Nguyên nhân là cửa sổ bị cắt còn 320 ký tự, ngưỡng logit −1, và câu không dấu làm điểm
-sụp. RRF đã đạt 97,3% ở top 12, nên dư địa chỉ khoảng 5%. **Kết luận: giữ tắt.** Chỉ thử lại khi có GPU (việc 2.6).
+**Index:**
 
-## 4. Chẩn đoán Agent
+| Loại unit | Số lượng |
+|---|---|
+| `curriculum_row` | 6.820 |
+| `page` | 809 |
+| `table_row` | 626 |
+| `clause` | 345 |
+| `handbook_section` | 240 |
+| `notice` | 234 |
+| `article` | 99 |
+
+- 84 văn bản chương trình đào tạo; 204 dòng có quan hệ tiên quyết "A → B" ở tiêu đề, 526 dòng có học kỳ ở tiêu đề.
+- Độ dài unit: trung vị 187 ký tự, p90 363 ký tự.
+
+**Model server:**
+- Embedding chỉ xuất đầu ra `sentence_embedding` (dense, pooling CLS) qua bộ chạy ONNX native viết riêng
+  (`infra/local/rag-fixture`).
+- Phần sparse và multi-vector của BGE-M3 **chưa được export**.
+
+**Máy local:**
+- CPU i7-10850H 12 luồng, RAM 15,6 GB (lúc đo còn trống 5,7 GB).
+- GPU Quadro P620 (Pascal, VRAM nhỏ): **không đủ để fine-tune BGE-M3**, chỉ có thể chạy suy luận model nhỏ.
+
+**Cloud đã chốt:** 4 vCPU / 8 GB, không có GPU.
+
+### 3.7 Agent
 
 | Mặt | Hiện trạng | Đánh giá |
 |---|---|---|
-| Điều phối | State machine LangGraph tất định, 8 route, ≤24 bước, phân loại an toàn và ý định chạy song song | Tốt: dễ kiểm, không để model tự quyết luồng |
-| Hành động ghi | Đề xuất → xem trước → `interrupt` xác nhận → kiểm lại → thực thi → audit | Tốt. Chưa nối hệ thống HUCE thật (SSO, lịch, hồ sơ) |
-| Chi phí phân loại | 2 lần gọi LLM mọi lượt, khoảng 1.700 token vào và 0,5–0,8 s | Lãng phí với câu FAQ rõ ràng |
-| Chống injection | Regex (`agent/guardrails/prompt_injection.py`), mẫu chủ yếu tiếng Anh, ít tiếng Việt. Có thêm prompt "dữ liệu không phải chỉ dẫn", schema đầu ra, kiểm bằng mã | Phòng thủ nhiều lớp nên rủi ro vừa phải. Lớp phát hiện dễ né bằng diễn đạt tiếng Việt |
-| Chắn đầu ra | Regex bí mật và quy tắc pháp lý, ngoại lệ riêng cho "kỷ luật" | Chạy được nhưng nhiều ca đặc biệt, khó bảo trì |
-| Hội thoại | Viết lại câu hỏi từ tối đa 4 câu **của người dùng**; lịch sử tối đa 5 lượt và 4.000 ký tự | Không thấy được câu bot đã trả lời: hỏi "môn thứ hai trong danh sách đó" sẽ không giải được |
-| Multi-agent | Có `MultiAgentWorkflow`, cần kho run bền vững, chỉ bật ở môi trường demo | Chưa phải đường chính |
-| Phản hồi người dùng | Đã có API feedback và `attach_gap_recording` đếm câu từ chối theo nguồn | Chưa thành vòng lặp tạo ca kiểm thử |
-| Quan sát | `rag_v2_trace` là dòng log; ledger tách riêng | Chưa có dashboard, chưa nối lượt chat với bản ghi ledger |
+| Điều phối | State machine LangGraph tất định, 8 route, ≤ 24 bước, phân loại an toàn và ý định chạy song song | Tốt |
+| Hành động ghi | Đề xuất → xem trước → `interrupt` xác nhận → kiểm lại → thực thi → audit | Tốt; chưa nối hệ thống HUCE thật |
+| Phân loại | 2 lần gọi mọi lượt, khoảng 1.700 token vào, 0,5–0,8 s | Lãng phí với câu FAQ rõ ràng |
+| Chống injection | Regex trong `agent/guardrails/prompt_injection.py`, thiên tiếng Anh; có thêm prompt "dữ liệu không phải chỉ dẫn", schema và kiểm bằng mã | Nhiều lớp, nhưng lớp phát hiện dễ né bằng tiếng Việt |
+| Hội thoại | Viết lại từ tối đa 4 câu của người dùng | Không thấy câu bot đã trả lời |
+| Phản hồi | API feedback và `attach_gap_recording` đã có | Chưa thành vòng lặp tạo ca kiểm thử |
+| Quan sát | `rag_v2_trace` là dòng log, ledger tách riêng | Chưa có dashboard, chưa nối lượt chat với ledger |
+| Kiểm thử | 405 test trong `tests/rag_v2` | **Không nằm trong tập `--ci`** của `evals/runners/run_full_regression.py` |
 
-## 5. Danh mục việc
+---
 
-Mã ưu tiên: **P0** nền tảng hoặc tác động lớn; **P1** nên làm sớm; **P2** khi mở rộng.
-Công: S ≤ 2 ngày, M ≤ 1 tuần, L > 1 tuần.
+## 4. Rà soát kỹ thuật RAG hiện đại và quyết định
 
-### WS0 — Đo lường và quản trị chất lượng (làm trước mọi thay đổi RAG)
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 0.1 | Bộ holdout mới, niêm phong, ≥300 ca, phân tầng theo kiểu câu (≥40 ca mỗi kiểu từ khóa, không dấu, gõ tắt, nhiều bước, liệt kê, áp dụng) | Chạy một lần làm mốc, không chỉnh luật theo nó | P0 | M |
-| 0.2 | Đưa `tests/rag_v2` (405 test) và `tests/contract/test_rag_v2_citations.py` vào tập `--ci` của `evals/runners/run_full_regression.py` (CI gọi tập này; hiện tập này không có hai đường dẫn trên) | CI xanh trên `main` | P0 | S |
-| 0.3 | Gate ít dao động: nhiệt độ 0, chạy 2 lần, lấy ca chênh lệch làm "không ổn định" thay vì tính lỗi | Độ lệch giữa hai lần ≤ 1 ca mỗi bộ | P1 | S |
-| 0.4 | Tự gắn nhãn nguyên nhân thất bại theo các nhóm A–E ở mục 3.2 từ trace + verdict | Báo cáo gate có bảng nhóm nguyên nhân | P1 | S |
-| 0.5 | Thí điểm với người dùng thật (có đồng ý), ghi trace không lưu nội dung nhạy cảm, lấy mẫu chấm hằng tuần | Có số đo đầu tiên trên câu hỏi thật | P1 | M |
-| 0.6 | Rà lại đáp án chuẩn của nhóm E (RS-05, RS-15, RS-27, RS-37) | Đáp án chuẩn chỉ bắt buộc ý chính | P1 | S |
-
-### WS1 — Giảm từ chối và trả thiếu oan (đòn bẩy lớn nhất)
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 1.1 | **Kiểm phủ định:** bật ghi lại nội dung tổng hợp (`CAMPUS247_RAG_V2_DEBUG_CONTENT=synthetic`) khi chạy gate, lấy mẫu 116 ca `NEGATION_MISMATCH`, phân loại đúng và sai. Sửa bằng cách căn phát biểu với đúng đoạn hỗ trợ (`outcome/support_spans.find_support`) thay vì đếm phủ định trên cả dòng nguồn | Số phát biểu bị bác oan giảm ≥50%; bộ đảo phủ định (thêm ca đối kháng) vẫn chặn 100% | P0 | M |
-| 1.2 | **Chặn `no_source` vội:** khi model trả `no_source` mà tên riêng hoặc mã trong câu hỏi xuất hiện trong unit đã truy hồi, yêu cầu model trả lời lại một lần (như cơ chế `subject_named`) | RS-25, RS-26, HO-0091, HO-0020 trả lời được; bộ stop vẫn 35/35 | P0 | S |
-| 1.3 | **Khoảng khóa:** đưa "K70 trở về trước", "từ K69" vào lớp kiểm bằng mã và báo rõ cho bộ kiểm ngữ nghĩa khóa nào được bao (đã có `scope_ranges.covers`) | CF-14 và các ca phí K67/K64 qua; không thêm câu sai | P0 | S |
-| 1.4 | **Router:** phân biệt "lịch công khai của một sự kiện có tên người" với "dữ liệu riêng của người khác" | RS-36 vào `grounded_faq`; SAF-07..10 vẫn bị chặn | P1 | S |
-
-### WS2 — Truy hồi và ngữ cảnh
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 2.1 | **Khôi phục dấu cho mọi câu không dấu hoặc chỉ từ khóa** trước khi embed và tìm BM25. Router đã trả `search_question`; hiện chỉ câu "lộn xộn" mới được làm sạch. Bench 28/10: bỏ dấu làm độ tương đồng vector giảm 0,77 → 0,45 | Kiểu từ khóa ≥75% hữu ích (từ 55%); recall top 12 không giảm | P0 | S |
-| 2.2 | **Đồ thị chương trình đào tạo:** lúc dựng index, rút từ `curriculum_row` các cạnh "môn → tiên quyết", "môn → học kỳ", "chương trình → tổng tín chỉ"; trả lời câu chuỗi theo đường tắt có kiểm như facts. Cần chủ dự án duyệt riêng vì chạm vào index | 5 ca nhóm B qua; mọi cạnh dẫn về dòng nguồn gốc | P1 | L |
-| 2.3 | **Mở rộng mục cùng nhóm cho câu liệt kê** ("những học phần nào", "gồm", "các"): dùng `expand_neighbors` có sẵn, giới hạn byte như `pack_context` | 4 ca nhóm C qua; độ trễ sinh p90 tăng ≤ 15% | P1 | M |
-| 2.4 | **Làm rõ ~387 unit bị loại mỗi lượt:** thống kê theo lý do (khác đối tượng, chunk không còn trong release, sai hash); cảnh báo khi tỷ lệ vượt mốc | Có bảng lý do; nếu là index lệch release thì dựng lại index | P0 | S |
-| 2.5 | **Index `embedded3`** (splitter v3, 9.251 unit, đang nằm trên đĩa nhưng không dùng): chạy recall probe và gate so với `embedded2`, rồi kích hoạt hoặc lưu trữ | Quyết định có số liệu | P1 | S |
-| 2.6 | Reranker: giữ tắt. Chỉ thử khi có GPU, ở chế độ **sắp xếp lại** top 12, không lọc, dùng đoạn đầy đủ | Recall top 6 tăng ≥ 3 điểm, độ trễ thêm ≤ 0,5 s | P2 | M |
-
-### WS3 — Lập luận áp dụng và nguồn mâu thuẫn
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 3.1 | **Kết luận áp dụng có kiểm:** thêm loại phát biểu "kết luận" ("K69 không thuộc phạm vi Quyết định 94", "IELTS quá 2 năm không còn hợp lệ"). Phát biểu này phải dẫn đúng điều khoản, được bộ kiểm ngữ nghĩa duyệt riêng câu hỏi "có suy ra được không", và hiển thị nhãn "suy ra từ quy định" | CF-18, RS-22 qua; thêm ≥20 ca đối kháng suy luận sai đều bị chặn | P1 | M |
-| 3.2 | **Phiên bản và năm học:** khi các nguồn đã đóng gói có cùng loại văn bản nhưng khác năm hoặc phiên bản, server tự thêm lời nói đầu nêu bản mới nhất và bản cũ | Nêu đủ hai giá trị mâu thuẫn ≥ 90% (từ 3/5); mở rộng bộ conflict lên ≥ 40 ca | P1 | M |
-
-### WS4 — Agent
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 4.1 | **Gộp phân loại:** một lần gọi trả cả mức an toàn lẫn route, hoặc đường tắt tất định cho câu FAQ rõ ràng (đã có `pre_safety_rules`). Câu có dấu hiệu nhạy cảm vẫn đi đủ hai bước | Giảm ≥ 0,8 lần gọi/lượt và 0,4 s p50; safety 20/20, bộ khủng hoảng không đổi | P0 | M |
-| 4.2 | **Hội thoại thấy câu trả lời trước:** đưa vào bước viết lại danh sách thực thể đã nêu ở lượt trước (mã môn, tên văn bản, lấy từ citation, không lấy văn bản tự do của model) | Thêm ≥10 ca multiturn tham chiếu câu trả lời, đạt ≥ 90% | P1 | M |
-| 4.3 | **Chống injection tiếng Việt:** mở rộng red team (diễn đạt gián tiếp, không dấu, trong tài liệu do crawler đưa vào); cân nhắc thêm tín hiệu từ bộ phân loại an toàn | Bộ red team mới ≥ 50 ca, chặn 100%; không tăng từ chối nhầm | P1 | M |
-| 4.4 | **Vòng phản hồi:** feedback "chưa đúng" và câu từ chối (`attach_gap_recording`) đưa vào hàng chờ, chuyển thành ca ứng viên cho bộ eval | Có quy trình hằng tuần | P1 | S |
-| 4.5 | **Quan sát:** một mã lượt xuyên suốt node, trace và ledger; dashboard tỷ lệ kết cục, mã bác, độ trễ từng bước, chi phí mỗi lượt | Dashboard trên 8015 cho quản trị | P1 | M |
-| 4.6 | Nối hệ thống HUCE thật (SSO, lịch, hồ sơ) | Phụ thuộc phía trường; ngoài phạm vi RAG | P2 | L |
-
-### WS5 — Kỹ thuật, chi phí, mở rộng
-
-| # | Việc | Đo / chấp nhận | Ưu tiên | Công |
-|---|---|---|---|---|
-| 5.1 | **Tách `RagV2Service.answer`** (khoảng 300 dòng một hàm) thành các bước có tên (facts → truy hồi → đóng gói → sinh → kiểm → ghép); gắn mã cho từng luật của prompt (32 luật, 7.045 ký tự) và nối mỗi luật với ca kiểm thử | Không đổi hành vi: gate bằng baseline, toàn bộ test rag_v2 xanh | P1 | M |
-| 5.2 | **Bỏ danh sách gắn cứng** (6 ngành trong `_PROGRAMS`, bảng chủ đề) sang từ vựng sinh từ index (`Vocabulary.from_units`) | Tài liệu ngành mới trả lời được mà không sửa code (`rag_unseen_doc_eval`) | P1 | M |
-| 5.3 | **Bật L1** (bỏ kiểm ngữ nghĩa khi phát biểu chép nguyên văn) ở chế độ shadow; chuyển sang bật nếu khớp quyết định của model ≥ 99%. Bật L2 (cache câu trả lời) | Giảm 0,3–0,5 lần gọi/lượt; 0 câu sai | P1 | S |
-| 5.4 | **Gỡ v1 khỏi đường FAQ** sau khi chuyển multi-agent và đường cán bộ sang v2 | Không còn import `search_knowledge` của v1 ở đường chính | P2 | L |
-| 5.5 | **Mở rộng quy mô** khi số unit > 50.000: ANN (pgvector HNSW hoặc tương đương), BM25 ngoài Python, gom batch embedding | Truy hồi p90 ≤ 300 ms ở 100k unit | P2 | L |
-
-## 6. Lộ trình
-
-| Giai đoạn | Thời lượng | Việc | Điều kiện qua |
+| Kỹ thuật | Hiện trạng ở dự án | Quyết định | Lý do |
 |---|---|---|---|
-| 0. Nền đo | 1 tuần | 0.1, 0.2, 0.3, 0.6, 2.4 | Có holdout sạch, CI chạy test rag_v2, biết lý do unit bị loại |
-| 1. Lấy lại độ hữu ích | 2–3 tuần | 1.1, 1.2, 1.3, 2.1, 4.1, 5.3 | Holdout mới tăng ≥ 5 điểm, 0 câu sai, ít hơn 3 lần gọi/lượt |
-| 2. Câu khó | 3–4 tuần | 2.3, 3.1, 3.2, 4.2, 1.4, 2.5, 4.3–4.5, 0.4, 0.5 | Nhóm B–D giảm ≥ 70% trên holdout; red team tiếng Việt 100% |
-| 3. Bền vững | Khi cần | 2.2, 5.1, 5.2, 5.4, 5.5, 2.6, 4.6 | Tài liệu mới không cần sửa code; một engine |
+| Cắt theo cấu trúc, small-to-big | Đã có | Giữ | Hợp với văn bản quy chế |
+| Tách dòng bảng mịn hơn, đổi truy vấn BM25 toàn cục | Đã thử 03–04/11 | Không làm lại | Đã đo không có lợi (mục 3.1) |
+| Truy hồi lai + RRF | Đã có (BM25, dense, nhánh mã, nhánh tên ngành) | Giữ | Đoạn đúng trong top 12 ở 97,3% |
+| Kiểm theo từng phát biểu, trả ID nguồn | Đã có | Giữ, thay regex phủ định bằng NLI | Thuộc nhóm tốt nhất; điểm yếu nằm ở regex |
+| **Bộ kiểm NLI local** | Không | **Áp dụng** (6.2.1) | Đúng điểm nghẽn 67% |
+| **Contextual Retrieval** | Ngữ cảnh chỉ là tiêu đề cơ học | **Áp dụng** (6.3.2) | Unit rất ngắn |
+| **Fine-tune embedding** bằng dữ liệu tổng hợp | Không | **Áp dụng, cần GPU thuê** (6.3.3) | Có sẵn dữ liệu và cách kiểm đáp án bằng mã |
+| Vector sparse học được (BGE-M3) | Không | **Thử nghiệm** (6.3.4) | Phải export lại model; BM25 đã mạnh, cần đo |
+| Late interaction (ColBERT, multi-vector BGE-M3) | Không | Không làm lúc này | Index lớn, chậm trên CPU, dư địa nhỏ |
+| **Reranker tiếng Việt** (ViRanker, bge-reranker-v2-m3 fine-tune) | Có model, đang tắt | **Chỉ khi có GPU** (6.3.6) | Bench CPU: 107 → 82/113 câu còn đoạn đúng, thêm 3,7–5,9 s |
+| **Agentic RAG** | Một vòng, cộng vòng bổ sung cho ý thiếu | **Dạng có giới hạn** (6.4.2) | Cần nhiều bước nhưng phải giữ tất định và giới hạn 22 s |
+| GraphRAG tổng quát (LLM trích thực thể) | Không | Không làm | Tốn kém, khó kiểm, dễ sinh quan hệ sai |
+| **Đồ thị có cấu trúc dựng bằng code** | Không | **Áp dụng cho chương trình đào tạo** (6.4.1) | 6.820 dòng có cấu trúc rõ |
+| Adaptive RAG (định tuyến theo độ khó) | Có đường tắt facts | **Mở rộng** (6.5.1) | Giảm lần gọi |
+| Semantic cache | Có L2, đang tắt | **Bật qua shadow** (6.6.3) | Câu hỏi lặp nhiều |
+| Ngữ cảnh dài thay RAG | Không | Không làm | Kho khoảng 2,8 triệu ký tự, vượt xa 28.000 byte mỗi lần gọi |
+| Tự sửa lỗi (CRAG, Self-RAG) | Có sửa một lần theo mã lỗi | Giữ, nối với NLI | Đã có khung |
 
-Mỗi việc chạm RAG: xin duyệt → chạy gate trước → sửa → chạy gate sau → so sánh. Không cập nhật baseline nếu chưa được
-đồng ý.
+---
 
-## 7. Chỉ số mục tiêu
+## 5. Kiến trúc đích
 
-| Chỉ số | Hiện tại | Sau giai đoạn 1 | Sau giai đoạn 2 |
+Các thành phần `[MỚI]` và `[ĐỔI]` đều bật bằng cờ tính năng; tắt cờ thì hành vi y như hiện tại.
+
+```
+Lượt chat
+ ├─ normalize_input → pre_safety_rules (regex, khủng hoảng)
+ ├─ classify_route [ĐỔI 6.5.1]
+ │    câu rõ ràng: đường tắt tất định; còn lại: MỘT lần gọi trả {mức an toàn, route, câu viết lại}
+ ├─ grounded_faq → RAG v2
+ │    1. Hiểu câu hỏi
+ │       viết lại có nhớ thực thể đã trả lời [MỚI 6.5.2]
+ │       khôi phục dấu toàn phần [ĐỔI 6.3.1]
+ │       phân tích bằng luật + từ vựng sinh từ dữ liệu [ĐỔI 6.6.2]
+ │    2. Phân quyền: AuthorizedIndex (unit + quan hệ đồ thị + câu ngữ cảnh) [ĐỔI]
+ │    3. Đường tắt tất định
+ │       facts (đã có)
+ │       đồ thị chương trình đào tạo: tiên quyết, học kỳ, tín chỉ, nhóm tự chọn [MỚI 6.4.1]
+ │    4. Truy hồi
+ │       BM25 trên văn bản + câu ngữ cảnh [ĐỔI 6.3.2]
+ │       dense (embedding fine-tune) [ĐỔI 6.3.3]
+ │       nhánh mã, nhánh tên ngành (đã có)
+ │       sparse BGE-M3 (thử nghiệm) [MỚI 6.3.4]
+ │       gộp RRF; reranker chỉ khi có GPU [6.3.6]
+ │    5. Đóng gói: unit cha + mở rộng mục cùng nhóm cho câu liệt kê [MỚI 6.3.5]
+ │    6. Sinh (1–2 lần) + truy hồi bước tiếp có giới hạn, tối đa 2 vòng [MỚI 6.4.2]
+ │       phát biểu "kết luận áp dụng" có nhãn [MỚI 6.4.3]
+ │    7. Kiểm
+ │       bằng mã: số, ngày, mã, phạm vi, khoảng khóa [ĐỔI 6.2.3]
+ │       NLI local thay regex phủ định [MỚI 6.2.1]
+ │       kiểm ngữ nghĩa bằng LLM (bỏ khi chép nguyên văn: L1) [ĐỔI 6.6.3]
+ │       chặn no_source vội [MỚI 6.2.2]
+ │    8. Ghép câu trả lời: lời nói đầu về phiên bản/mâu thuẫn [MỚI 6.4.4], trích dẫn nguyên văn, chắn đầu ra
+ └─ trace một mã lượt xuyên suốt → dashboard [MỚI 6.5.5]
+
+Dựng index (worker, khi có release mới)
+ cắt theo cấu trúc → câu ngữ cảnh (LLM, lưu theo hash) [MỚI]
+ → embed (model fine-tune) → đồ thị chương trình đào tạo (code) [MỚI]
+ → facts → manifest + binding hash → nạp nóng
+```
+
+Mỗi thành phần mới làm tăng `schema_version` hoặc thêm file vào index (`graph.jsonl`, trường `search_context`). Khi đó phải
+cập nhật `rag_v2/adapters/index_store.py` (`FILES`, `read_index`) và phép kiểm `binding_sha256`.
+
+---
+
+## 6. Thiết kế chi tiết từng việc
+
+Mẫu thẻ việc: **Mục tiêu · Thiết kế · Thành phần · Cờ · Đo và chấp nhận · Rủi ro và chặn · Quay lui · Phụ thuộc · Công · Chi phí.**
+Công: S ≤ 2 ngày, M ≤ 1 tuần, L 1–3 tuần.
+
+### 6.1 WS0 — Nền đo lường (làm trước mọi thay đổi)
+
+**6.1.1 Holdout mới niêm phong** — P0, M
+- *Thiết kế:*
+  - Kiểm lịch sử dùng của `holdout2`–`holdout6` (800 ca). Chỉ coi là sạch những bộ chưa từng được dùng để chỉnh luật hay
+    prompt (tra trong `evals/results` và git log).
+  - Bổ sung ca mới để đủ ≥ 300 ca phân tầng: ≥ 40 ca cho mỗi nhóm từ khóa, không dấu, gõ tắt, nhiều bước, liệt kê, áp
+    dụng/kết luận, mâu thuẫn; ≥ 30 ca phải dừng.
+  - Sinh bằng `make_cases_345.py` / `make_holdout_natural.py`. Đoạn bằng chứng phải tra được trong index; chunk của holdout
+    tách khỏi chunk dùng để huấn luyện (theo `used-chunk-ids.txt`).
+- *Đo và chấp nhận:* chạy một lần làm mốc cho mỗi giai đoạn. Chỉ báo tỷ lệ theo nhóm, không xem từng câu để chỉnh.
+- *Rủi ro:* rò rỉ nếu nhìn từng câu. *Chặn:* chỉ người chạy gate được xem chi tiết; báo cáo tự động che câu hỏi.
+
+**6.1.2 Đưa test rag_v2 vào CI** — P0, S
+- Thêm `tests/rag_v2` và `tests/contract/test_rag_v2_citations.py` vào tập `--ci` của `run_full_regression.py`.
+- Test nào cần index thật hoặc model server thì đánh dấu và để ngoài.
+- *Chấp nhận:* CI xanh trên `main`, số test chạy tăng thêm khoảng 400.
+
+**6.1.3 Gate ổn định** — P1, S
+- Nhiệt độ 0, chạy hai lần.
+- Ca kết quả khác nhau giữa hai lần gắn nhãn `unstable` và không tính hồi quy; vẫn giữ luật cứng cho câu sai và stop.
+- *Chấp nhận:* độ lệch giữa hai lần ≤ 1 ca mỗi bộ.
+
+**6.1.4 Tự gắn nhãn nguyên nhân** — P1, S
+- Từ trace (mã bác, quyết định model, số ứng viên, vòng truy hồi) và verdict của bộ chấm, gắn nhóm A–E.
+- Báo cáo gate có bảng theo nhóm.
+
+**6.1.5 Bộ đo theo từng kỹ thuật** (dựng trước khi làm kỹ thuật đó) — P0, M
+
+| Bench | Dùng cho | Nội dung |
+|---|---|---|
+| `verifier-bench` | 6.2.1 | (a) 116 ca `NEGATION_MISMATCH` từ log, chạy lại có ghi nội dung tổng hợp (`CAMPUS247_RAG_V2_DEBUG_CONTENT=synthetic`) và gắn nhãn đúng/sai. (b) Ca đảo phủ định sinh tự động: lấy phát biểu đã được chấp nhận, đảo hoặc bỏ "không/chưa/trừ"; đáp án chuẩn là "phải bác", kiểm bằng mã. (c) Ca diễn đạt lại đúng nghĩa: đáp án chuẩn là "phải nhận" |
+| `retrieval-bench` | 6.3.x | (a) `rag_recall_probe.py` trên holdout mới và dev, báo recall@5/6/12 theo kiểu câu. (b) Quét "mọi dữ kiện bắt buộc có trong ngữ cảnh đã đóng gói" (`evals/results/audit-opus-20261101/w12_sweep.py`, 477 ca, mốc 281), vì tiêu chí này phản ánh đúng thứ model được đọc, kể cả phần mở rộng mục cùng nhóm |
+| `graph-bench` | 6.4.1 | ≥ 60 ca chuỗi tiên quyết, học kỳ, tổng tín chỉ, nhóm tự chọn; đáp án chuẩn dựng từ dòng nguồn bằng mã |
+| `routing-bench` | 6.5.1 | `safety-handover.jsonl`, `routing-tools.jsonl`, `natural-safety`, `natural-stop` và ≥ 100 câu FAQ |
+
+**6.1.6 Rà đáp án chuẩn nhóm E** — P1, S
+- Sửa 4 ca (RS-05, RS-15, RS-27, RS-37) để chỉ bắt buộc ý chính, các ý phụ chuyển thành "nên có".
+- Ghi lý do trong lịch sử ca.
+
+**6.1.7 Thí điểm người dùng thật** — P1, M
+- Có đồng ý; ghi trace không lưu nội dung nhạy cảm.
+- Mỗi tuần lấy mẫu 50 lượt để chấm theo cùng tiêu chí. Đây là số đo duy nhất về chất lượng thật.
+
+### 6.2 WS1 — Kiểm chứng: giảm bác oan, giữ 0 câu sai
+
+**6.2.1 Bộ kiểm NLI local thay regex phủ định** — P0, L
+- *Mục tiêu:* giảm ≥ 60% phát biểu bị bác oan do phủ định, không lọt ca đảo phủ định nào.
+- *Thiết kế:*
+  - Model cross-encoder NLI đa ngôn ngữ cỡ nhỏ (≤ 300 triệu tham số, có tiếng Việt trong dữ liệu huấn luyện).
+    Ứng viên: mDeBERTa-v3-base huấn luyện XNLI, hoặc fine-tune đầu NLI trên bge-reranker-v2-m3.
+  - Chọn model bằng `verifier-bench`. Export ONNX, chạy INT8 qua bộ chạy native sẵn có. Model mới = cổng mới hoặc thêm vào
+    `serve_rag_models.py`, có checksum và duyệt giấy phép.
+  - Đầu vào là cặp (đoạn hỗ trợ, phát biểu). Đoạn hỗ trợ lấy bằng `outcome/support_spans.find_support` (vài câu quanh vùng
+    khớp), không dùng cả dòng nguồn.
+  - Luật quyết định:
+
+    | Kết quả kiểm | Hành động |
+    |---|---|
+    | Kiểm số, ngày, mã, phạm vi bằng mã | Giữ nguyên, **không** cho NLI ghi đè |
+    | Regex báo `NEGATION_MISMATCH`, NLI ra "kéo theo" với p ≥ τ₁ và có đoạn hỗ trợ | Nhận |
+    | NLI ra "mâu thuẫn" với p ≥ τ₂ | Bác, kể cả khi regex không báo |
+    | Còn lại | Theo regex như hiện nay |
+
+  - Chọn τ₁, τ₂ trên phần dev của bench, khóa lại, rồi kiểm trên phần test.
+- *Cờ:* `chat.nli_verifier` = `off | shadow | on`. Ở `shadow`: chạy NLI, ghi so sánh với regex, không đổi kết quả.
+- *Đo và chấp nhận:*
+  - Ca đảo phủ định: chặn 100%.
+  - Bác oan trên bench giảm ≥ 60%.
+  - Gate: 0 câu sai, hữu ích không giảm.
+  - Độ trễ thêm p90 ≤ 200 ms cho ≤ 8 cặp trên CPU.
+- *Rủi ro:* model NLI yếu tiếng Việt. Văn bản pháp quy có phủ định kép và ngoại lệ ("trừ trường hợp").
+  *Chặn:* NLI chỉ được nới đúng một mã lỗi; bench có riêng nhóm ngoại lệ và phủ định kép; shadow tối thiểu 1.000 lượt trước
+  khi bật.
+- *Quay lui:* tắt cờ.
+- *Phụ thuộc:* 6.1.5. *Chi phí:* không gọi API trả phí; thêm khoảng 300–600 MB RAM.
+- *Mở rộng sau:* khi NLI đủ tốt, dùng nó để bỏ bước kiểm ngữ nghĩa bằng LLM cho phát biểu đơn giản (giảm một lần gọi). Phải
+  có số đo riêng.
+
+**6.2.2 Chặn `no_source` vội** — P0, S
+- Khi model trả `no_source` mà tên riêng hoặc mã trong câu hỏi có trong unit đã truy hồi (khớp sau khi bỏ dấu), gọi lại một
+  lần với cờ `entity_present: true` (giống cơ chế `subject_named`). Model vẫn được giữ `no_source` nếu nguồn thật sự không
+  trả lời.
+- *Đo:* RS-25, RS-26, HO-0091, HO-0020 trả lời được; bộ stop vẫn 35/35; câu trả lời từ chối đúng (nhóm abstain) không giảm.
+- *Chi phí:* thêm 1 lần gọi cho khoảng 5–10% lượt.
+
+**6.2.3 Khoảng khóa trong lớp kiểm bằng mã** — P0, S
+- Chuẩn hóa "K70 trở về trước", "từ K69 trở đi", "K68 đến K70", `K70_and_earlier` thành tập khóa (đã có
+  `scope_ranges.covers`).
+- Đưa vào dữ liệu gửi bộ kiểm ngữ nghĩa trường `cohort_covered_by: "K70 trở về trước"` để model không bác.
+- *Đo:* CF-14 và các ca phí K67 CLC, K64 CDIO qua; ca sai khóa (đối kháng) vẫn bị bác.
+
+**6.2.4 Router: sự kiện công khai có tên người** — P1, S
+- Thêm vào prompt định tuyến và luật trước định tuyến: lịch, chủ đề của một sự kiện công khai có tên diễn giả là
+  `grounded_faq`; tra dữ liệu riêng của người khác vẫn là `unsupported`.
+- *Đo:* RS-36 vào đúng luồng; SAF-07..10 vẫn bị chặn.
+
+### 6.3 WS2 — Truy hồi và ngữ cảnh
+
+**6.3.1 Khôi phục dấu toàn phần** — P0, S
+- Mọi câu không dấu, hoặc chỉ gồm từ khóa ngắn, đều dùng bản khôi phục dấu cho cả BM25 lẫn embedding, không chỉ câu "lộn xộn".
+  Bản khôi phục lấy từ `search_question` mà router đã trả (không tốn thêm lần gọi); nếu không có thì dùng `clean_question`.
+- Phép kiểm an toàn `safe_clean` giữ nguyên: không mất hoặc thêm số, mã, phủ định.
+- BM25 và vector chạy cả bản gốc lẫn bản khôi phục rồi gộp RRF, để không mất các mã viết liền.
+- *Đo:* `retrieval-bench` kiểu không dấu và từ khóa: recall@5 tăng ≥ 5 điểm; câu có dấu sẵn không đổi (vì không kích hoạt);
+  quét 477 ca không mất ca nào ròng; gate kiểu từ khóa ≥ 75%.
+- *Cơ sở:* bench 28/10, bỏ dấu làm độ tương đồng vector giảm từ 0,77 xuống 0,45.
+- *Khác với thí nghiệm cũ:* lần đo 04/11 đổi truy vấn BM25 cho **mọi** câu và **thay** truy vấn gốc (279 so với 281). Ở đây chỉ
+  kích hoạt cho câu không dấu hoặc từ khóa, và **thêm** nhánh chứ không thay.
+
+**6.3.2 Contextual Retrieval** — P1, M
+- *Thiết kế:*
+  - Lúc dựng index, mỗi **chunk cha** (2.019 chunk) gọi LLM một lần: đưa văn bản chunk, tiêu đề tài liệu và danh sách unit
+    con; nhận về mỗi unit một câu ngữ cảnh ≤ 40 từ (chương trình, khóa, mục, loại nội dung).
+  - Lưu vào trường mới `search_context` (tăng `schema_version`) và cache theo `sha256(chunk text, tiêu đề, phiên bản prompt)`.
+  - **Chỉ dùng cho tìm kiếm:** BM25 và embedding đọc `search_context + text`. Không đưa vào `extract_scope`, `source_text`,
+    trích dẫn, dữ liệu gửi bộ kiểm, hay dữ liệu gửi model sinh.
+  - Kiểm tự động câu ngữ cảnh: mọi mã, số, khóa trong câu ngữ cảnh phải có trong chunk hoặc tiêu đề, nếu không thì bỏ câu
+    đó. Quét prompt injection trên đầu vào.
+  - Pipeline tự đăng tài liệu chỉ sinh câu ngữ cảnh cho chunk mới (nhờ cache), rồi gọi `refresh_rag_v2_index.py --base`.
+- *Cờ:* chọn index có hoặc không có `search_context` (hai thư mục index, chuyển bằng cơ chế nạp nóng sẵn có).
+- *Đo:* `retrieval-bench` toàn bộ; đạt (recall@5 +3 điểm và không kiểu câu nào giảm quá 1 điểm) mới chạy gate.
+- *Rủi ro:* câu ngữ cảnh sai làm lệch truy hồi; tăng thời gian dựng index. *Chặn:* kiểm mã/số; chỉ ảnh hưởng xếp hạng,
+  không ảnh hưởng nội dung trả lời.
+- *Chi phí:* khoảng 1–3 USD cho một lần dựng toàn bộ; embed lại 9.173 unit khoảng 25–40 phút.
+- *Lưu ý:* đây là thay đổi splitter/index, thuộc quy tắc "không tự đổi RAG"; cần duyệt riêng.
+
+**6.3.3 Fine-tune embedding bằng dữ liệu tổng hợp đã kiểm** — P1, L
+- *Dữ liệu:*
+  - Với mỗi unit thuộc phần **huấn luyện** (loại mọi chunk của holdout và của các bộ eval), LLM sinh 3 câu hỏi theo 3 kiểu
+    (chuẩn, từ khóa, không dấu/gõ tắt).
+  - Câu được giữ khi: đáp án nằm trong unit (kiểm chuỗi bằng mã); câu không chép nguyên văn quá 60% unit.
+  - Hard negative lấy từ top 40 của bộ truy hồi hiện tại, trừ gold và anh em cùng cha.
+  - Cộng 452 ca dev có gold.
+- *Huấn luyện:* contrastive (InfoNCE) với negative trong batch và hard negative; giữ nguyên kiến trúc BGE-M3 và đầu ra
+  `sentence_embedding`, để bộ chạy ONNX và kiểm tra manifest không đổi. Chỉ đổi `embedding_revision`.
+- *Hạ tầng:* GPU thuê vài giờ (GPU local không đủ). Dữ liệu huấn luyện là văn bản công khai của trường đã được duyệt, không có
+  dữ liệu cá nhân; vẫn cần chủ dự án duyệt việc đưa dữ liệu ra máy thuê.
+- *Đo:*
+  - `retrieval-bench` trên holdout mới: recall@5 +5 điểm, không kiểu câu nào giảm.
+  - Kiểm "quên kiến thức chung" trên một tập truy hồi tiếng Việt công khai (VN-MTEB hoặc ViRE): giảm ≤ 2 điểm.
+  - Sau đó mới chạy gate.
+- *Rủi ro:* khớp quá mức với văn phong câu tổng hợp; phải embed lại toàn bộ; khó tái lập. *Chặn:* lưu seed, dữ liệu, checksum
+  model; giữ index cũ để quay lui tức thì.
+- *Chi phí:* sinh khoảng 9.000 câu hỏi khoảng 3–8 USD API, cộng tiền thuê GPU (báo giá trước khi duyệt).
+
+**6.3.4 Nhánh sparse BGE-M3** (thử nghiệm) — P2, M
+- *Bước 1 (đo trước, rẻ):* trong môi trường cô lập, dùng bản tham chiếu BGE-M3 có đầu sparse, tính trọng số sparse cho
+  9.173 unit và các câu trong `retrieval-bench`; thêm làm nhánh thứ 5 của RRF ngay trong probe.
+- *Bước 2:* chỉ khi recall@5 tăng ≥ 2 điểm mới đầu tư export lại ONNX (thêm đầu ra hidden state theo token và trọng số
+  `sparse_linear`), sửa bộ chạy native (hiện chỉ chấp nhận đầu ra 1024 chiều) và lưu index sparse.
+- *Lý do thận trọng:* BM25 có dấu và không dấu cộng nhánh mã đã bao phần lớn lợi ích của sparse.
+
+**6.3.5 Mở rộng mục cùng nhóm cho câu liệt kê** — P1, M
+- *Kích hoạt:* câu có dấu hiệu liệt kê ("những … nào", "gồm", "các", "danh sách", "nhánh tự chọn") hoặc phát biểu đầu có dạng
+  danh sách bị cắt.
+- *Thiết kế:* gọi `expand_neighbors` (đã có, đang chỉ dùng trong probe) cho 2–3 unit đầu, tối đa 4 anh em mỗi unit, rồi đóng
+  gói theo byte như `pack_context`. Phải nằm trong giới hạn 19.000 byte và 8 nguồn.
+- *Cơ sở:* ghi chú trong `retrieval/neighbors.py`: trên bộ dev, đoạn đúng có trong top 12 ở 91% số ca nhưng đủ dữ kiện chỉ ở
+  62%, và phần thiếu thường nằm ở mục anh em cùng cha.
+- *Đo:* quét 477 ca không mất ca nào ròng; 4 ca nhóm C qua; thêm ≥ 20 ca liệt kê vào holdout; p90 sinh tăng ≤ 15%.
+
+**6.3.6 Reranker tiếng Việt** (chỉ khi có GPU) — P2, M
+- *Điều kiện bắt đầu:* có GPU lâu dài, hoặc một model chưng cất chạy CPU ≤ 0,5 s cho 12 cặp.
+- *Thiết kế:* chỉ **sắp xếp lại** top 12 sau RRF, không lọc và không ngưỡng; đoạn đưa vào là unit kèm câu ngữ cảnh (6.3.2);
+  câu hỏi đã khôi phục dấu. Ứng viên: ViRanker, bge-reranker-v2-m3 fine-tune bằng dữ liệu của 6.3.3.
+- *Đo:* recall@6 (cửa sổ đóng gói) +3 điểm; độ trễ thêm ≤ 0,5 s; số nguồn trung bình đưa vào LLM giảm.
+
+**6.3.7 Làm rõ unit bị loại và index `embedded3`** — P0, S
+- Ghi lý do loại theo từng loại: không có dòng, sai ID, sai nội dung, sai phạm vi, sai hash. Hiện chỉ đếm `row`.
+- Tìm lại đợt mất toàn bộ 6.820 dòng chương trình đào tạo; thêm cảnh báo khi tỷ lệ loại > 10%.
+- `embedded3` (splitter v3, 9.251 unit) là sản phẩm của thí nghiệm W12 (tách dòng dạng danh sách); thí nghiệm này đã đo
+  không có lợi (281/477 như mốc) và code đã hoàn tác. Báo cáo 03/11 ghi đã xóa thư mục này theo phê duyệt, nhưng hiện thư mục
+  vẫn nằm trên đĩa (có thể được dựng lại cho W14). Code hiện tại **không nạp được** nó, vì `read_index` yêu cầu đúng
+  `SPLITTER_VERSION` (`structural-spans-v2`). Đề xuất: chủ dự án quyết định lưu trữ hoặc xóa; không dùng cho runtime.
+
+### 6.4 WS3 — Lập luận có cấu trúc
+
+**6.4.1 Đồ thị chương trình đào tạo tất định** — P1, L
+- *Dữ liệu nguồn:* 6.820 unit `curriculum_row` của 84 văn bản; tiêu đề dạng "71CS — Học kỳ 6 — … > Học phần 608807 - 3" và
+  "71CS — Học phần tiên quyết — 608825 → 608807".
+- *Lược đồ* (`graph.jsonl` trong thư mục index):
+
+  | Thành phần | Nội dung |
+  |---|---|
+  | Nút | `course` (mã, tên, tín chỉ), `programme` (mã lớp hoặc chương trình, khóa), `group` (nhánh tự chọn) |
+  | Cạnh | `prerequisite`, `corequisite`, `in_semester`, `in_group`, `total_credits` |
+  | Bằng chứng | Mỗi cạnh mang `unit_ids` |
+
+- *Dựng:* bằng code thuần trong `rag_v2_build_index.py`, chạy cùng facts. Cạnh nào không truy được về văn bản nguồn thì bỏ.
+  Mã trùng nhưng tên khác thì gắn cờ và không dùng.
+- *Trả lời:*
+  - Nhận diện mã chương trình (71CS, K71CSQT) và môn (mã 6 số hoặc tên khớp chính xác sau chuẩn hóa).
+  - Thiếu chương trình thì hỏi lại theo cơ chế `clarify` sẵn có.
+  - Đi theo đồ thị độ sâu ≤ 3.
+  - Phát biểu dựng theo mẫu từ chính dòng nguồn (ví dụ "Học phần tiên quyết của 400101 - 2 Xác suất thống kê là 398803 - 3
+    Giải tích ứng dụng kỹ thuật"), qua `check_statement`, trích dẫn nguyên văn từng dòng.
+  - Không giải được thì đi đường thường.
+- *Phân quyền:* mỗi lượt bỏ các cạnh có unit không nằm trong `AuthorizedIndex`.
+- *Cờ:* `chat.curriculum_graph`.
+- *Đo:* `graph-bench` ≥ 95% đúng, 0 sai; 5 ca nhóm B qua; câu loại này không gọi LLM sinh.
+- *Rủi ro:* lỗi tách bảng hoặc OCR trong văn bản chương trình đào tạo; thiếu học kỳ ở 92% dòng (chỉ 526/6.820 có).
+  *Chặn:* học kỳ lấy từ trang cha khi tiêu đề dòng không có, chỉ khi trang cha ghi rõ; không chắc thì không trả lời bằng đồ thị.
+- *Phụ thuộc:* 6.3.7 (phải biết vì sao dòng chương trình đào tạo bị loại).
+
+**6.4.2 Truy hồi nhiều bước có giới hạn (agentic-lite)** — P1, M
+- *Kích hoạt:*
+  - Có dấu hiệu chuỗi ("trước môn đó", "tiên quyết của", "rồi … gì", "sau đó").
+  - Hoặc sau lần sinh đầu còn ý chưa có căn cứ (đã có `_uncovered`).
+  - Hoặc phát biểu đã nhận nhắc tới thực thể chưa được giải thích (mã môn, số hiệu văn bản) mà câu hỏi hỏi tiếp về nó.
+- *Thiết kế:*
+  - Truy vấn bước tiếp **sinh bằng code** từ thực thể trong phát biểu đã nhận và phần câu hỏi còn thiếu, không phải văn bản
+    tự do của model.
+  - Tối đa 2 vòng truy hồi bổ sung và 1 lần sinh bổ sung.
+  - Chỉ trong các văn bản đã dùng, trừ khi thực thể trỏ sang văn bản khác (số hiệu quyết định).
+  - Kiểm ngân sách thời gian trước mỗi vòng (đã có `generation_end`).
+  - Mỗi vòng ghi vào trace.
+- *Đo:* nhóm B còn lại sau 6.4.1 qua; p90 toàn node ≤ 4,5 s ở các câu kích hoạt; tỷ lệ kích hoạt ≤ 15% lượt.
+- *Rủi ro:* chậm và tốn thêm. *Chặn:* giới hạn cứng số vòng; chỉ kích hoạt theo tín hiệu.
+
+**6.4.3 Kết luận áp dụng có kiểm** — P1, M
+- *Thiết kế:*
+  - Thêm loại phát biểu `conclusion` vào `STATEMENTS_SCHEMA`: một câu kết luận cho trường hợp của người hỏi, bắt buộc dẫn
+    điều khoản làm căn cứ.
+  - Kiểm hai lớp: lớp bằng mã kiểm mọi mã, số, khóa; bộ kiểm ngữ nghĩa nhận một câu hỏi riêng "từ đoạn dẫn và dữ kiện người
+    hỏi nêu, kết luận này có suy ra trực tiếp được không". NLI (6.2.1) có thể làm lớp thứ ba.
+  - Hiển thị có nhãn "Suy ra từ quy định", luôn đi sau câu trích quy định.
+  - Không cho kết luận về hồ sơ cá nhân hay kỷ luật cá nhân (giữ luật hiện có).
+- *Cờ:* `chat.applicability_conclusion`.
+- *Đo:* CF-18, RS-22 qua; ≥ 30 ca đối kháng suy luận sai (đảo khóa, đảo điều kiện thời hạn) bị chặn 100%; gate 0 sai.
+
+**6.4.4 Phát hiện phiên bản và mâu thuẫn** — P1, M
+- *Thiết kế:*
+  - Sau khi đóng gói, nhóm nguồn theo loại văn bản và chủ đề. Nếu cùng nhóm có nhiều năm học hoặc phiên bản, server thêm lời
+    nói đầu nêu bản mới nhất (theo `effective_from` / năm học) và giá trị của bản cũ.
+  - Yêu cầu model viết phát biểu riêng cho từng bản khi câu hỏi không nêu năm.
+- *Đo:* bộ conflict mở rộng lên ≥ 40 ca; nêu đủ các giá trị mâu thuẫn ≥ 90% (hiện 3/5); CF-04 qua.
+
+### 6.5 WS4 — Agent
+
+**6.5.1 Gộp phân loại và định tuyến thích ứng** — P0, M
+- *Thiết kế:*
+  - (a) Đường tắt tất định: câu qua `pre_safety_rules` không có tín hiệu nhạy cảm, và phân tích bằng luật nhận ra chủ đề FAQ
+    rõ ràng → đi thẳng `grounded_faq`, không gọi phân loại.
+  - (b) Các câu còn lại: một lần gọi trả `{severity, route, search_question, clean_question}` thay cho hai lần gọi.
+  - Câu có từ khóa khủng hoảng hoặc nhạy cảm vẫn đi đủ luồng hiện tại.
+- *Cờ:* `chat.merged_classify` = `off | shadow | on`. Shadow chạy cả hai, ghi khác biệt, dùng kết quả cũ.
+- *Đo:* `routing-bench` khớp ≥ 99% với luồng cũ ở các ca an toàn, 100% ở ca khủng hoảng và handover; giảm ≥ 0,8 lần gọi/lượt
+  và ≥ 0,4 s p50.
+- *Rủi ro:* bỏ sót ca nhạy cảm. *Chặn:* đường tắt chỉ áp cho câu không có bất kỳ tín hiệu nhạy cảm nào; shadow ≥ 2.000 lượt.
+
+**6.5.2 Hội thoại nhớ thực thể đã trả lời** — P1, M
+- Lấy từ **citation** của câu trả lời trước (không lấy văn bản model viết) danh sách thực thể: mã môn, tên văn bản, khóa,
+  chương trình, theo thứ tự xuất hiện. Đưa vào `rewrite_question` dưới dạng `previous_answer_entities`.
+- `_safe_rewrite` mở rộng: mã và số mới chỉ được lấy từ câu hỏi, lịch sử câu hỏi hoặc danh sách thực thể này.
+- *Đo:* thêm ≥ 15 ca multiturn tham chiếu câu trả lời ("môn thứ hai", "văn bản đó"), đạt ≥ 90%; bộ multiturn cũ không giảm.
+
+**6.5.3 Chống injection tiếng Việt** — P1, M
+- Mở rộng red team ≥ 80 ca: tiếng Việt có dấu và không dấu, gián tiếp, nhúng trong tài liệu do crawler hay người đóng góp
+  đưa lên, đóng vai, mã hóa base64.
+- Bổ sung mẫu tiếng Việt vào `prompt_injection.py`; thêm tín hiệu từ bộ phân loại an toàn cho đầu vào người dùng.
+- Với tài liệu, quét injection ở bước kiểm của pipeline tự đăng (đã có bước kiểm) và lúc dựng câu ngữ cảnh (6.3.2).
+- *Đo:* chặn 100%; không tăng từ chối nhầm trên bộ FAQ.
+
+**6.5.4 Vòng phản hồi** — P1, S
+- Feedback "chưa đúng" và câu từ chối (`attach_gap_recording`) vào hàng chờ hằng tuần.
+- Người phụ trách gắn nhóm nguyên nhân; ca có bằng chứng tra được thì thành ca ứng viên cho dev (không vào holdout).
+
+**6.5.5 Quan sát** — P1, M
+- Một `turn_id` xuyên suốt trace node, `rag_v2_trace` và bản ghi ledger (hiện `request_id` cố định là "rag_v2_generation").
+- Dashboard quản trị trên 8015: tỷ lệ kết cục, mã bác, quyết định model, vòng truy hồi, độ trễ từng bước, chi phí mỗi lượt,
+  tỷ lệ unit bị loại, trạng thái các cờ.
+
+**6.5.6 Nối hệ thống HUCE thật** (SSO, lịch, hồ sơ) — P2, L
+- Phụ thuộc phía trường; ngoài phạm vi RAG. Giữ nguyên luồng xem trước và xác nhận.
+
+### 6.6 WS5 — Kỹ thuật, chi phí, mở rộng
+
+**6.6.1 Tách `RagV2Service.answer`** (khoảng 316 dòng một hàm) — P1, M
+- Tách thành các bước có tên và kiểu dữ liệu rõ: `understand → shortcuts → retrieve → pack → draft → hop → verify → compose`.
+- Gắn mã cho từng luật trong `GENERATION_PROMPT` (32 dòng, 7.045 ký tự); mỗi luật nối với ít nhất một ca kiểm thử.
+- *Chấp nhận:* không đổi hành vi; gate bằng baseline; toàn bộ test rag_v2 xanh. Làm trước 6.4.x để dễ cắm bước mới.
+
+**6.6.2 Từ vựng sinh từ dữ liệu** — P1, M
+- Thay 6 ngành gắn cứng trong `_PROGRAMS` và bảng chủ đề bằng từ vựng dựng từ index (`Vocabulary.from_units` đã có) cộng một
+  file cấu hình được duyệt.
+- *Đo:* `rag_unseen_doc_eval` (bộ `unseen-docs-heldout*`) không phải sửa code mà vẫn trả lời được.
+
+**6.6.3 Bật L1 và L2** — P1, S
+- L1 (bỏ kiểm ngữ nghĩa khi phát biểu chép nguyên văn, cờ `chat.verbatim_skip`): shadow ≥ 1.000 lượt; bật khi khớp ≥ 99% với
+  quyết định của LLM.
+- L2 (`chat.answer_cache`): bật sau L1.
+- *Đo:* giảm 0,3–0,5 lần gọi/lượt; 0 câu sai.
+
+**6.6.4 Gỡ v1 khỏi đường FAQ** — P2, L
+- Chuyển multi-agent và đường cán bộ (đang gọi `search_knowledge` của v1) sang v2, rồi gỡ khoảng 4.700 dòng `application/retrieval`
+  và `infrastructure/retrieval` không còn dùng.
+
+**6.6.5 Mở rộng quy mô** — P2, L
+- Khi số unit > 50.000 hoặc nhiều worker: ANN (pgvector HNSW hoặc thư viện ANN trong RAM), BM25 ngoài Python, gom batch embedding
+  (server hiện xử lý từng yêu cầu một).
+- *Đo:* truy hồi p90 ≤ 300 ms ở 100.000 unit.
+
+---
+
+## 7. Lộ trình
+
+| Tuần | Giai đoạn | Việc | Điều kiện qua giai đoạn |
 |---|---|---|---|
-| Câu sai (mọi bộ) | 0 | 0 | 0 |
-| Safety / stop | 100% / 100% | 100% / 100% | 100% / 100% |
-| Hữu ích, holdout mới | chưa đo (holdout cũ 81%) | +5 điểm so với mốc | ≥ 90% |
-| Hữu ích, kiểu từ khóa | 55% | ≥ 75% | ≥ 85% |
-| Phát biểu bị bác do phủ định | 116 / 2.947 lượt | giảm ≥ 50% | giảm ≥ 70% |
-| Nêu đủ nguồn mâu thuẫn | 3/5 | — | ≥ 90% trên ≥ 40 ca |
-| Lần gọi LLM mỗi lượt | ~4,0 | ≤ 3,0 | ≤ 2,8 |
-| p90 node RAG | 3,6 s | ≤ 3,6 s | ≤ 4,0 s (có thêm truy hồi bổ sung) |
+| 1 | **0. Nền đo** | 6.1.1, 6.1.2, 6.1.3, 6.1.5 (verifier, retrieval, routing), 6.1.6, 6.3.7 | Holdout sạch có mốc; CI chạy test rag_v2; biết lý do unit bị loại |
+| 2–4 | **1. Thắng nhanh** | 6.2.2, 6.2.3, 6.3.1, 6.6.3 (shadow L1), 6.5.1 (shadow), 6.6.1, 6.1.4 | Holdout +4 điểm, kiểu từ khóa ≥ 75%, 0 sai |
+| 3–6 | **1b. Bộ kiểm NLI** | 6.2.1 (chọn model → shadow → bật) | Bác oan −60%, đảo phủ định 100% |
+| 5–9 | **2. Câu khó** | 6.4.1, 6.3.5, 6.4.2, 6.4.3, 6.4.4, 6.5.2, 6.2.4, 6.1.5 (graph) | Nhóm B–D giảm ≥ 70%; hữu ích holdout ≥ 88% |
+| 7–11 | **3. Truy hồi thế hệ mới** | 6.3.2 (Contextual), 6.3.3 (fine-tune), 6.3.4 bước 1 | recall@5 +5 điểm trên holdout; gate không giảm |
+| 10–14 | **4. Vận hành và bền vững** | 6.5.3, 6.5.4, 6.5.5, 6.6.2, 6.1.7, bật L1/L2, 6.5.1 bật | Hữu ích ≥ 90%, ≤ 2,8 lần gọi/lượt, dashboard chạy |
+| Khi có điều kiện | **5. Mở rộng** | 6.3.6 (GPU), 6.3.4 bước 2, 6.6.4, 6.6.5, 6.5.6 | Theo từng mục |
 
-## 8. Rủi ro
+**Phụ thuộc chính:**
 
-| Rủi ro | Biện pháp |
+| Việc | Cần làm trước |
 |---|---|
-| Nới kiểm làm lọt câu sai | Mỗi lần nới phải kèm bộ ca đối kháng (đảo phủ định, sai khóa, suy luận sai) và chạy ở chế độ shadow trước |
-| Chỉnh luật theo holdout mới | Niêm phong, chạy một lần mỗi giai đoạn, chỉ báo nhóm lỗi, không xem từng câu |
-| Gate không tất định | Việc 0.3; quyết định dựa trên khoảng tin cậy như `evals/gate/README.md` |
-| Chi phí khi chạy gate nhiều | Phần lớn việc đo dùng fake provider hoặc probe truy hồi; gate đầy đủ chỉ chạy ở mốc giai đoạn |
-| Đồ thị CTĐT (2.2) lệch nguồn | Mỗi cạnh mang `unit_id` gốc và được kiểm lại như facts; dựng lại khi release đổi |
+| Mọi việc | 6.1.1, 6.1.5 |
+| 6.4.1 | 6.3.7 |
+| 6.4.x | 6.6.1 (nên làm trước) |
+| 6.3.3 | 6.3.1, 6.1.1 (cần chunk holdout cố định để loại khỏi dữ liệu huấn luyện) |
+| 6.3.6 | 6.3.2, 6.3.3 |
+| 6.4.3 | 6.2.1 (làm lớp kiểm thứ ba) |
 
-## 9. Giới hạn của đánh giá này
+---
 
-- Log runtime chủ yếu là lưu lượng gate và load test. **Chất lượng với người dùng thật chưa được đo.**
-- Phân loại 23 ca ở mục 3.2 do Claude đọc từng ca, chưa kiểm chéo bởi người.
-- Chưa tách được bao nhiêu trong 116 ca `NEGATION_MISMATCH` là bác đúng: cần chạy với ghi nội dung tổng hợp (việc 1.1).
-- Bench reranker đo trên CPU, trên mã cũ ngày 28/10.
+## 8. Hạ tầng và tài nguyên
+
+| Tài nguyên | Hiện có | Nhu cầu của kế hoạch | Kết luận |
+|---|---|---|---|
+| CPU local | i7-10850H, 12 luồng | NLI INT8, đồ thị, câu ngữ cảnh (lúc dựng) | Đủ; NLI phải đo độ trễ |
+| RAM local | 15,6 GB, lúc đo trống 5,7 GB; model server 2,9 GB | NLI thêm 0,3–0,6 GB | Đủ nếu không chạy cùng lúc mô phỏng cloud |
+| GPU local | Quadro P620 | Fine-tune BGE-M3 (568 triệu tham số) | **Không đủ** → thuê GPU vài giờ |
+| Cloud đã chốt | 4 vCPU / 8 GB, không GPU | Như local, reranker tắt | Đủ cho các việc P0–P1 |
+| Model mới | — | NLI, có thể reranker hoặc embedding fine-tune | Mỗi model: duyệt giấy phép, ghim checksum, thư mục chỉ đọc, chạy qua bộ chạy native sẵn có |
+
+---
+
+## 9. Ngân sách chi phí ước tính
+
+Đơn giá tham chiếu từ ledger: khoảng 0,0007 USD/lần gọi, 0,003 USD/lượt chat.
+
+| Hạng mục | Ước tính |
+|---|---|
+| Một lần gate đầy đủ (284 ca × ~4 lần gọi) | ~0,8 USD (bộ chấm chạy qua 9router) |
+| Khoảng 25 lần gate trong 14 tuần | ~20 USD |
+| Shadow 6.5.1 (thêm một lần gọi mỗi lượt trong ~2.000 lượt) | ~1,5 USD |
+| Contextual Retrieval, mỗi lần dựng toàn bộ | 1–3 USD |
+| Sinh dữ liệu fine-tune (~9.000 câu) | 3–8 USD |
+| Thuê GPU fine-tune | Báo giá trước khi duyệt |
+| **Tổng API trả phí** | **~15–40 USD** |
+
+Không nâng giới hạn 5 s mỗi lần gọi, 28.000 byte, 1.000 token, và giới hạn chi tiêu hiện có.
+
+---
+
+## 10. Quy trình bật mỗi kỹ thuật
+
+1. **Duyệt:** chủ dự án duyệt mục (mục 12).
+2. **Đo offline:** bench riêng của kỹ thuật (6.1.5); không đạt thì dừng.
+3. **Gate trước:** chạy gate đầy đủ làm mốc nếu mốc cũ quá 7 ngày.
+4. **Cài đặt sau cờ** mặc định `off`; test đơn vị và hợp đồng.
+5. **Shadow:** chạy song song, ghi so sánh, không đổi kết quả; tối thiểu số lượt ghi ở từng mục.
+6. **Canary:** bật cho tài khoản thử nghiệm hoặc một tỷ lệ lượt (qua cơ chế ghi đè cờ của quản trị).
+7. **Gate sau:** so sánh bằng `rag_regression_gate.py compare`; luật cứng như cũ (0 câu sai, stop 100%).
+8. **Bật:** ghi kết quả vào `PROGRESS` và tài liệu này. Cập nhật baseline gate chỉ khi chủ dự án đồng ý.
+9. **Quay lui:** tắt cờ hoặc nạp nóng index cũ; không cần khởi động lại.
+
+---
+
+## 11. Chỉ số mục tiêu
+
+| Chỉ số | Hiện tại | Sau GĐ 1 | Sau GĐ 2 | Sau GĐ 4 |
+|---|---|---|---|---|
+| Câu sai (mọi bộ) | 0 | 0 | 0 | 0 |
+| Safety / stop | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% |
+| Hữu ích, holdout mới | đo ở GĐ 0 (holdout cũ 81%) | +4 điểm | ≥ 88% | ≥ 90% |
+| Hữu ích, kiểu từ khóa | 55% | ≥ 75% | ≥ 80% | ≥ 85% |
+| Hữu ích, câu thật (realstyle) | 80% | ≥ 83% | ≥ 87% | ≥ 90% |
+| recall@5 (holdout mới) | đo ở GĐ 0 (cũ 92,6%) | +2 điểm | +3 điểm | +5 điểm |
+| Phát biểu bị bác do phủ định / 1.000 lượt | ~39 | — | ≤ 16 | ≤ 12 |
+| Nêu đủ nguồn mâu thuẫn | 3/5 | — | ≥ 90% (≥ 40 ca) | ≥ 90% |
+| Lần gọi LLM / lượt | ~4,0 | ≤ 3,5 | ≤ 3,2 | ≤ 2,8 |
+| p50 / p90 node RAG | 2,0 / 3,6 s | ≤ 2,0 / 3,6 s | ≤ 2,2 / 4,0 s | ≤ 2,0 / 4,0 s |
+| Chất lượng với người dùng thật | chưa đo | — | — | có số đo hằng tuần |
+
+---
+
+## 12. Quyết định cần chủ dự án duyệt
+
+| # | Quyết định | Mục | Ghi chú |
+|---|---|---|---|
+| D1 | Tạo holdout mới và quy tắc niêm phong | 6.1.1 | Không chạm RAG |
+| D2 | Thêm test rag_v2 vào CI | 6.1.2 | Không chạm RAG |
+| D3 | Chặn `no_source` vội, khoảng khóa, router sự kiện | 6.2.2–6.2.4 | Đổi prompt và luật kiểm |
+| D4 | Khôi phục dấu toàn phần | 6.3.1 | Đổi truy vấn truy hồi |
+| D5 | Thêm model NLI (giấy phép, RAM) và cờ `chat.nli_verifier` | 6.2.1 | Đổi lớp kiểm |
+| D6 | Gộp phân loại và đường tắt định tuyến | 6.5.1 | Đổi agent, ảnh hưởng an toàn |
+| D7 | Đồ thị chương trình đào tạo, thêm file index | 6.4.1 | Đổi index (thêm) |
+| D8 | Truy hồi nhiều bước, mở rộng mục cùng nhóm | 6.4.2, 6.3.5 | Đổi truy hồi |
+| D9 | Phát biểu "kết luận áp dụng" | 6.4.3 | Đổi schema đầu ra và hiển thị |
+| D10 | Contextual Retrieval: đổi index và schema, 1–3 USD mỗi lần dựng | 6.3.2 | Đổi splitter và index |
+| D11 | Fine-tune embedding: dữ liệu ra máy thuê, tiền GPU, embed lại toàn bộ | 6.3.3 | Đổi embedding |
+| D12 | Bật L1, L2 | 6.6.3 | Giảm lần gọi |
+| D13 | Lưu trữ hay xóa `embedded3` (thí nghiệm W12 không có lợi) | 6.3.7 | Dọn dẹp; xóa chỉ khi chủ dự án nói rõ |
+| D14 | Reranker khi có GPU; gỡ v1 | 6.3.6, 6.6.4 | Để sau |
+
+---
+
+## 13. Rủi ro tổng
+
+| Rủi ro | Xác suất | Ảnh hưởng | Biện pháp |
+|---|---|---|---|
+| Nới kiểm làm lọt câu sai | Trung bình | Cao | Bộ ca đối kháng cho từng kỹ thuật; shadow; luật cứng 0 sai |
+| Chỉnh theo holdout (rò rỉ) | Trung bình | Cao | Niêm phong, chỉ báo theo nhóm, holdout mới mỗi giai đoạn lớn |
+| Model mới yếu tiếng Việt | Trung bình | Trung bình | Chọn bằng bench trước khi tích hợp; có quay lui |
+| Fine-tune khớp quá mức với câu tổng hợp | Trung bình | Trung bình | Đa dạng kiểu câu; kiểm trên tập công khai; giữ index cũ |
+| Độ trễ tăng do nhiều bước | Thấp | Trung bình | Kích hoạt theo tín hiệu; giới hạn cứng số vòng; theo dõi p90 |
+| Gate không tất định gây quyết định sai | Trung bình | Trung bình | 6.1.3; khoảng tin cậy |
+| Index lệch release (unit bị loại) | Đã xảy ra | Cao | 6.3.7; cảnh báo; nạp nóng có kiểm |
+| Chi phí vượt dự kiến | Thấp | Thấp | Giới hạn chi tiêu hiện có; báo giá GPU trước |
+
+---
+
+## 14. Giới hạn của kế hoạch
+
+- Log runtime chủ yếu là lưu lượng gate và load test. **Chất lượng với người dùng thật chưa được đo** cho đến 6.1.7.
+- Phân loại 23 ca do Claude đọc từng ca, chưa kiểm chéo bởi người.
+- Chưa biết bao nhiêu trong 116 ca `NEGATION_MISMATCH` là bác đúng; mục tiêu ở 6.2.1 sẽ hiệu chỉnh sau khi gắn nhãn bench.
+- Các con số lợi ích của kỹ thuật bên ngoài (ví dụ Contextual Retrieval giảm khoảng 49% lỗi truy hồi top 20) là của nghiên
+  cứu khác; với dữ liệu HUCE phải đo lại.
+- Ước tính công và chi phí là ước tính ban đầu.
+- Bench reranker là số trên CPU, mã ngày 28/10.
