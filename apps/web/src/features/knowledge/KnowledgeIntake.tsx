@@ -164,8 +164,8 @@ export function KnowledgeIntake({ onResolved }: { onResolved: (version: string) 
   return <section className="campus-panel space-y-4" aria-label="Tiếp nhận tài liệu nền">
     <h2 className="text-base font-semibold text-[var(--text-primary)]">Thêm tài liệu, bổ sung thông tin sau</h2>
     <p className="text-sm text-[var(--text-secondary)]">Tải tệp trước; hệ thống xử lý nền và giữ tiến độ khi bạn rời trang. Ngày tải lên không được dùng làm ngày hiệu lực.</p>
-    {error && <p role="alert" className="text-sm text-red-800 break-words">{error}</p>}
-    {notice && <p role="status" className="text-sm text-[var(--color-primary)] break-words">{notice}</p>}
+    {error && <p role="alert" className="campus-alert text-sm break-words" data-tone="danger">{error}</p>}
+    {notice && <p role="status" className="campus-alert text-sm break-words" data-tone="info">{notice}</p>}
     <form onSubmit={event => void accept(event)} onChange={() => { requestKey.current = null; }}>
       <fieldset disabled={busy || !available} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="block text-sm font-medium text-[var(--text-primary)]">
@@ -225,7 +225,7 @@ export function KnowledgeIntake({ onResolved }: { onResolved: (version: string) 
       <strong className="block font-semibold text-[var(--text-primary)] break-words">{item.filename}</strong><p className="text-sm text-[var(--text-secondary)]">{item.stage === "LINKED_EXISTING" ? "Đã liên kết bằng chứng của phiên bản hiện có" : labels[item.state] || item.state} · {item.progress}%</p>
       <p className="text-xs text-[var(--text-secondary)] break-all min-w-0">Mã hồ sơ: {item.id} · Công việc: {item.job_id}</p>
       <p className="text-xs text-[var(--text-secondary)]">Thời điểm tiếp nhận: {new Date(item.observed_at).toLocaleString("vi-VN")}</p>
-      {item.can_refresh_url && item.original_sha256 && <button disabled={busy} onClick={() => void (async () => {
+      {item.can_refresh_url && item.original_sha256 && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void (async () => {
         setBusy(true); setError("");
         try {
           refreshKeys.current[item.id] ||= crypto.randomUUID();
@@ -235,83 +235,89 @@ export function KnowledgeIntake({ onResolved }: { onResolved: (version: string) 
           setNotice("Đã xếp lịch kiểm tra URL một lần trong hàng đợi, giữ hồ sơ cũ. Có thay đổi sẽ cần đối chiếu; chưa thay bản đang sử dụng."); await load();
         } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
       })()}>Kiểm tra lại URL, giữ bản cũ</button>}
-      {item.issues.some(issue => issue.evidence.evidence_unit_count) && <button disabled={busy} onClick={() => void viewEvidence(item.id)}>Xem các đơn vị bằng chứng của {item.filename}</button>}
-      {evidenceView?.intake === item.id && <section aria-label={`Bằng chứng của ${item.filename}`} className="rounded-lg border p-3 space-y-2">
+      {item.issues.some(issue => issue.evidence.evidence_unit_count) && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewEvidence(item.id)}>Xem các đơn vị bằng chứng của {item.filename}</button>}
+      {evidenceView?.intake === item.id && <section aria-label={`Bằng chứng của ${item.filename}`} className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 space-y-2">
         <p className="text-sm">{evidenceView.result.unit_count} đơn vị · {evidenceView.result.dependency_count} liên kết ngữ cảnh · {evidenceView.result.issue_count} điểm cần đối chiếu. Nội dung và các liên kết này chưa được xác minh.</p>
-        <ol className="space-y-3">{evidenceView.result.units.map(unit => <li key={unit.id} className="border-t pt-2">
-          <p className="text-xs">{unit.kind === "TABLE_CELL" ? "Ô bảng" : unit.kind === "IMAGE_REGION" ? "Vùng ảnh chưa đọc" : unit.kind === "GRAPHIC_OBJECT" ? "Nét hình học chưa xác minh" : "Đoạn chữ"} · {unit.locator.page ? `Trang ${unit.locator.page}` : "Tệp văn bản"}
+        <ol className="space-y-3">{evidenceView.result.units.map(unit => <li key={unit.id} className="border-t border-[var(--border-color)] pt-2">
+          <p className="text-xs text-[var(--text-secondary)]">{unit.kind === "TABLE_CELL" ? "Ô bảng" : unit.kind === "IMAGE_REGION" ? "Vùng ảnh chưa đọc" : unit.kind === "GRAPHIC_OBJECT" ? "Nét hình học chưa xác minh" : "Đoạn chữ"} · {unit.locator.page ? `Trang ${unit.locator.page}` : "Tệp văn bản"}
             {unit.locator.char_start != null && ` · Ký tự ${unit.locator.char_start}–${unit.locator.char_end}`}</p>
           <p className="whitespace-pre-wrap text-sm">{unit.verbatim || (unit.kind === "TABLE_CELL"
             ? "Ô này chưa có chữ được trích xuất; cần đối chiếu ảnh và tiêu đề bảng."
             : "Cần đọc nội dung vùng ảnh; chưa có kết luận về bảng hoặc chiều mũi tên.")}</p>
         </li>)}</ol>
-        {evidenceView.result.offset > 0 && <button disabled={busy} onClick={() => void viewEvidence(item.id, Math.max(0, evidenceView.result.offset-20))}>Phần bằng chứng trước</button>}
-        {evidenceView.result.next_offset != null && <button disabled={busy} onClick={() => void viewEvidence(item.id, evidenceView.result.next_offset!)}>Phần bằng chứng tiếp theo</button>}
-        <button onClick={() => setEvidenceView(null)}>Đóng bằng chứng</button>
+        <div className="flex flex-wrap gap-2">
+          {evidenceView.result.offset > 0 && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewEvidence(item.id, Math.max(0, evidenceView.result.offset-20))}>Phần bằng chứng trước</button>}
+          {evidenceView.result.next_offset != null && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewEvidence(item.id, evidenceView.result.next_offset!)}>Phần bằng chứng tiếp theo</button>}
+          <button type="button" className="fluent-btn-secondary" onClick={() => setEvidenceView(null)}>Đóng bằng chứng</button>
+        </div>
       </section>}
-      {item.issues.some(issue => issue.evidence.extraction_issues?.length) && <p className="text-sm text-amber-800">Có vùng cần OCR hoặc đối chiếu. Bổ sung metadata chưa giải quyết các lỗi nội dung này.</p>}
+      {item.issues.some(issue => issue.evidence.extraction_issues?.length) && <p className="text-sm text-[var(--color-warning)]">Có vùng cần OCR hoặc đối chiếu. Bổ sung metadata chưa giải quyết các lỗi nội dung này.</p>}
       {[...new Set(item.issues.flatMap(issue => issue.evidence.ocr_pages || []))].map(page => {
         const key = `${item.id}:${page}`;
         return <div key={`ocr:${key}`} className="space-y-2">
-          <button disabled={busy} onClick={() => void viewOcr(item.id, page)}>Xem OCR chưa xác minh trang {page}</button>
-          {ocrViews[key] && <div className="rounded-lg border p-3 text-sm">
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewOcr(item.id, page)}>Xem OCR chưa xác minh trang {page}</button>
+          {ocrViews[key] && <div className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm">
             <p>OCR cục bộ chưa xác minh. Điểm đọc chữ không xác nhận số liệu, điều kiện, ô bảng hay chiều mũi tên.</p>
             <p className="whitespace-pre-wrap">{ocrViews[key].text || "OCR chưa đọc được chữ của trang này. Cần đối chiếu ảnh gốc."}</p>
             {ocrViews[key].evidence && <details className="mt-3">
-              <summary>Vị trí chữ OCR và ngữ cảnh: {ocrViews[key].evidence!.unit_count} phần</summary>
+              <summary className="cursor-pointer font-medium">Vị trí chữ OCR và ngữ cảnh: {ocrViews[key].evidence!.unit_count} phần</summary>
               <p>Các vùng dùng tọa độ pixel của ảnh đối chiếu. Nhóm chữ và liên kết ngữ cảnh do OCR đề xuất, chưa xác minh.</p>
               <ol className="my-2 space-y-2">
-                {ocrViews[key].evidence!.units.map(unit => <li key={unit.id} className="rounded border p-2">
+                {ocrViews[key].evidence!.units.map(unit => <li key={unit.id} className="rounded border border-[var(--border-color)] p-2">
                   <p className="whitespace-pre-wrap">{unit.verbatim}</p>
                   {unit.locator.bbox && <p>Vùng ảnh: {unit.locator.bbox.join(", ")} pixel.</p>}
                 </li>)}
               </ol>
-              {ocrViews[key].evidence!.offset > 0 && <button disabled={busy} onClick={() => void viewOcr(item.id, page, Math.max(0, ocrViews[key].evidence!.offset-20))}>Phần chữ OCR trước</button>}
-              {ocrViews[key].evidence!.next_offset != null && <button disabled={busy} onClick={() => void viewOcr(item.id, page, ocrViews[key].evidence!.next_offset!)}>Phần chữ OCR tiếp theo</button>}
+              {ocrViews[key].evidence!.offset > 0 && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewOcr(item.id, page, Math.max(0, ocrViews[key].evidence!.offset-20))}>Phần chữ OCR trước</button>}
+              {ocrViews[key].evidence!.next_offset != null && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void viewOcr(item.id, page, ocrViews[key].evidence!.next_offset!)}>Phần chữ OCR tiếp theo</button>}
             </details>}
           </div>}
         </div>;
       })}
       {[...new Set(item.issues.flatMap(issue => issue.evidence.preview_pages || []))].map(page => {
         const key = `${item.id}:${page}`;
-        return <div key={key}>
-          <button disabled={busy} onClick={() => void (async () => {
+        return <div key={key} className="space-y-2">
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void (async () => {
             setBusy(true); setError("");
             try {
               const response = await request(`${base}/${item.id}/pages/${page}/preview`);
               cacheImage(key, await response.blob());
             } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
           })()}>Xem ảnh đối chiếu trang {page}</button>
-          {previewImages[key] && <img src={previewImages[key]} alt={`Ảnh nguyên bản trang ${page}, chưa xác minh nội dung`} className="w-full rounded-xl border" />}
+          {previewImages[key] && <img src={previewImages[key]} alt={`Ảnh nguyên bản trang ${page}, chưa xác minh nội dung`} className="w-full rounded-xl border border-[var(--border-color)]" />}
         </div>;
       })}
       {item.state === "NEEDS_INFORMATION" && item.stage === "DUPLICATE_REVIEW" && (() => {
         const evidence = item.issues.filter(issue => issue.code === "DUPLICATE_BYTES_CANDIDATE").at(-1)?.evidence;
-        return <div className="space-y-2"><p className="text-sm">Tệp trùng bytes với nguồn đã có bằng chứng. Cần đối chiếu nhà xuất bản và phạm vi trước khi liên kết; hệ thống đang giữ riêng lần tiếp nhận này.</p>
-          {evidence?.duplicate_candidates?.map(candidate => <div key={candidate.version_id} className="rounded-lg border p-2 text-sm">
-            <p>{candidate.title}</p><p className="break-all">{candidate.canonical_uri}</p>
-            <button disabled={busy} onClick={() => onResolved(candidate.version_id)}>Mở bằng chứng hiện có</button>
-            <button disabled={busy} onClick={() => { setLinkChoice({ intake: item, candidate, generation: evidence.generation!, policy: evidence.policy_generation! }); linkKey.current = null; }}>Đối chiếu và liên kết bản tiếp nhận</button>
+        return <div className="space-y-2"><p className="text-sm text-[var(--text-secondary)]">Tệp trùng bytes với nguồn đã có bằng chứng. Cần đối chiếu nhà xuất bản và phạm vi trước khi liên kết; hệ thống đang giữ riêng lần tiếp nhận này.</p>
+          {evidence?.duplicate_candidates?.map(candidate => <div key={candidate.version_id} className="rounded-lg border border-[var(--border-color)] p-3 text-sm space-y-2">
+            <p className="font-medium">{candidate.title}</p><p className="break-all text-xs text-[var(--text-secondary)]">{candidate.canonical_uri}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => onResolved(candidate.version_id)}>Mở bằng chứng hiện có</button>
+              <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => { setLinkChoice({ intake: item, candidate, generation: evidence.generation!, policy: evidence.policy_generation! }); linkKey.current = null; }}>Đối chiếu và liên kết bản tiếp nhận</button>
+            </div>
           </div>)}
-          <button disabled={busy} onClick={() => { setSeparateChoice(item); linkKey.current = null; }}>Giữ riêng nguồn và tiếp tục xử lý</button>
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setSeparateChoice(item); linkKey.current = null; }}>Giữ riêng nguồn và tiếp tục xử lý</button>
         </div>;
       })()}
-      {item.state === "NEEDS_INFORMATION" && item.stage !== "DUPLICATE_REVIEW" && <button disabled={busy} onClick={() => { setSelected(item); resolutionKey.current = null; }}>Bổ sung thông tin {item.filename}</button>}
-      {item.state === "NEEDS_INFORMATION" && item.original_sha256 && <button className="block text-left" disabled={busy} onClick={() => void (async () => {
-        setBusy(true); setError("");
-        try {
-          recheckKeys.current[item.id] ||= crypto.randomUUID();
-          await request(`${base}/${item.id}/recheck`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":recheckKeys.current[item.id]},
-            body:JSON.stringify({expected_revision:item.revision,expected_original_sha256:item.original_sha256})});
-          delete recheckKeys.current[item.id]; setNotice("Đã yêu cầu kiểm lại bằng checkpoint còn hợp lệ; giới hạn lần thử giữ nguyên."); await load();
-        } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-      })()}>Kiểm lại bằng chứng và trạng thái nguồn</button>}
-      {item.version_id && <button disabled={busy} onClick={() => onResolved(item.version_id!)}>Mở phiên bản để đối chiếu</button>}
-      {["FAILED", "CANCELLED"].includes(item.state) && <button disabled={busy} onClick={() => void (async () => {
-        setBusy(true); setError("");
-        try { await request(`/v1/knowledge/platform/jobs/${item.job_id}/retry`, { method: "POST" }); await load(); }
-        catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-      })()}>Thử lại từ tiến độ đã lưu</button>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {item.state === "NEEDS_INFORMATION" && item.stage !== "DUPLICATE_REVIEW" && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setSelected(item); resolutionKey.current = null; }}>Bổ sung thông tin {item.filename}</button>}
+        {item.state === "NEEDS_INFORMATION" && item.original_sha256 && <button type="button" className="fluent-btn-secondary text-left" disabled={busy} onClick={() => void (async () => {
+          setBusy(true); setError("");
+          try {
+            recheckKeys.current[item.id] ||= crypto.randomUUID();
+            await request(`${base}/${item.id}/recheck`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":recheckKeys.current[item.id]},
+              body:JSON.stringify({expected_revision:item.revision,expected_original_sha256:item.original_sha256})});
+            delete recheckKeys.current[item.id]; setNotice("Đã yêu cầu kiểm lại bằng checkpoint còn hợp lệ; giới hạn lần thử giữ nguyên."); await load();
+          } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+        })()}>Kiểm lại bằng chứng và trạng thái nguồn</button>}
+        {item.version_id && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => onResolved(item.version_id!)}>Mở phiên bản để đối chiếu</button>}
+        {["FAILED", "CANCELLED"].includes(item.state) && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void (async () => {
+          setBusy(true); setError("");
+          try { await request(`/v1/knowledge/platform/jobs/${item.job_id}/retry`, { method: "POST" }); await load(); }
+          catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+        })()}>Thử lại từ tiến độ đã lưu</button>}
+      </div>
     </li>)}</ul>
     {linkChoice && <form onSubmit={event => void linkExisting(event)} onChange={() => { linkKey.current = null; }} className="rounded-xl border p-4 space-y-3">
       <h3 className="font-semibold">Đối chiếu bản tiếp nhận trùng</h3><p>{linkChoice.candidate.title}</p>

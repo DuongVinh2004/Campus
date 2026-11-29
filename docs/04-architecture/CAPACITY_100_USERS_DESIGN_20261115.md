@@ -54,7 +54,7 @@ Hai rủi ro phát hiện khi đo:
 ## 4. Kiến trúc chung cho cả hai nơi
 
 ```
-trình duyệt ─► frontend ─► API (uvicorn --workers N, dùng chung một cổng; OS tự chia kết nối)
+trình duyệt ─► frontend ─► API (N worker uvicorn chung một cổng, qua app factory)
                              │   · admission control: tối đa K lượt đang chạy mỗi worker, chờ ≤ 5 s, quá thì 503 "đang bận"
                              │   · rate limit dùng chung qua Postgres (giữ đúng 30/phút dù có N worker)
                              │   · worker giữ advisory lock của Postgres = leader chạy việc nền
@@ -174,40 +174,12 @@ Lưu ý: binding ONNX hiện tại dùng DLL Windows được ghim checksum. Tr�
 
 ## 8. Kế hoạch triển khai (cloud 4 vCPU / 8 GB)
 
-> Kế hoạch chi tiết hai giai đoạn (local sẵn sàng cho cloud, rồi deploy khi người dùng thông báo) nằm ở [ROLLOUT_PLAN_LOCAL_THEN_CLOUD_20261115.md](ROLLOUT_PLAN_LOCAL_THEN_CLOUD_20261115.md). Bảng dưới là bản tóm tắt.
+Kế hoạch từng bước, tiêu chí qua bước, rủi ro đã biết và các quyết định cần người dùng nằm ở [ROLLOUT_PLAN_LOCAL_THEN_CLOUD_20261115.md](ROLLOUT_PLAN_LOCAL_THEN_CLOUD_20261115.md). Kiểm kê trạng thái dùng chung giữa các worker nằm ở [SHARED_STATE_INVENTORY_20261115.md](SHARED_STATE_INVENTORY_20261115.md). Bản thiết kế này không lặp lại bảng bước để hai tài liệu không lệch nhau.
 
-Nguyên tắc thứ tự:
-- làm hết trên máy này trước;
-- thử bằng provider giả, không tốn tiền;
-- chỉ thuê server khi bản Linux đã chạy đạt trong môi trường giả lập 4 CPU / 8 GB;
-- lời gọi trả phí dồn vào cuối, mỗi lần đều có mục đích rõ.
-
-Mỗi giai đoạn kết thúc bằng test và bài đo. Chưa đạt thì chưa sang giai đoạn sau.
-
-| # | Giai đoạn | Việc chính | Kiểm chứng để qua | Trả phí |
-|---|---|---|---|---|
-| G0 | Chốt mốc xuất phát | Commit phần tối ưu hiệu năng đã làm lên một nhánh riêng (cần anh đồng ý). Lưu số đo hiện tại làm mốc | Test hiện có đạt, mốc đo được lưu | 0 |
-| G1 | Ổn định 1 tiến trình | Admission control (K lượt, chờ ≤ 5 s, 503 "đang bận"). Chỉ số `vector_failed`. File hồ sơ `local`/`cloud`. Kiểm tra RAM khi khởi động | Tải giả 100 người: không lượt nào > 22 s; quá tải trả 503 trong ≤ 5 s | 0 |
-| G2 | Nhiều tiến trình | Rà trạng thái module-level. Store rate limit trên Postgres. Leader bằng advisory lock. Gateway sidecar giữ ledger. `uvicorn --workers 3` | Tải giả kịch bản A: thành công ≥ 99%, p95 ≤ 15 s. Giết 1 worker, giết sidecar, kiểm ledger ghi đúng 1 lần | 0 |
-| G3 | Giảm CPU | Cache vector truy vấn. Memo kiểm đường dẫn. Dùng lại kết nối SQLite. `_build_index` từ index đầy đủ. Mục tiêu ≤ 0,8 s mỗi lượt | Test tương đương (cùng đầu vào cho cùng kết quả). Đo CPU từng thành phần | 0 |
-| G4 | Cổng chất lượng lần 1 | `gate run --quick` trên kiến trúc mới, provider thật | Gate PASSED: safety/stop không giảm | khoảng 600 |
-| G5 | Port Linux | Binding ONNX `.so` có checksum. Launcher dùng `psutil`. Kiểm đường dẫn trên Linux. Unit systemd. Caddy HTTPS. File env quyền 600. Script sao lưu | Toàn bộ test chạy trên Linux (WSL2). Giả lập **4 CPU / 8 GB** (WSL2 hoặc container có giới hạn): tải giả kịch bản B và A đạt mục 10 | 0 |
-| G6 | Thuê VM và đo | Thuê VPS 4 vCPU / 8 GB theo tháng hoặc giờ, dùng thử hoặc còn hoàn tiền. Triển khai bằng script của G5. Chạy tải giả **ngay trên VM** | Đạt mục 10 trên VM thật. Không đạt thì đổi nhà cung cấp trong hạn hoàn tiền | 0 (chỉ tiền thuê) |
-| G7 | Kiểm với provider thật trên VM | Thăm dò mức đồng thời của provider (10→24). Gate đầy đủ một lần. Canary 100 người × 2 lượt | 0 lỗi 429, thành công ≥ 98%, gate PASSED, chi tiêu ≤ trần | khoảng 3.450 |
-| G8 | Mở cho người dùng | Chỉ mở cổng 443. Giám sát: health, tỉ lệ 503, `vector_failed`, chi tiêu ngày. Sao lưu hằng ngày. Runbook khôi phục | Thử khôi phục từ bản sao lưu một lần | 0 |
-| G9 | Giảm lời gọi (sau khi chạy ổn) | L1, L4, rồi L2 (mục 9), mỗi cái `--quick` gate | Gate PASSED; số lời gọi mỗi lượt giảm đúng như đo | khoảng 600–1.200 |
-| | **Tổng trả phí** | | | **khoảng 4.650–5.250 lời gọi ≈ 4–5 USD** |
-
-Quyết định cần anh đưa ra (chỉ chặn đúng giai đoạn liên quan):
-
-| Quyết định | Chặn giai đoạn |
-|---|---|
-| Có commit phần tối ưu đã làm lên nhánh riêng không | G0 |
-| Trần chi tiêu thật cho gateway, ví dụ theo ngày | G2 (đặt giá trị), G7 (bắt buộc) |
-| Duyệt ngân sách kiểm thử trả phí khoảng 4–5 USD | G4, G7, G9 |
-| Chọn nhà cung cấp VPS cụ thể; anh tự thuê và thanh toán | G6 |
-| Dữ liệu nào lên cloud: chỉ index công khai, hay cả tài khoản và dữ liệu sinh viên thật | G6 |
-| Tên miền cho HTTPS | G8 |
+Tóm tắt:
+- **Giai đoạn 1 (máy này, luôn sẵn sàng cho cloud):** hồ sơ cấu hình, admission control, nhiều worker, gateway sidecar, giảm CPU, port Linux, bộ cài `infra/cloud/`, giả lập 4 CPU / 8 GB.
+- **Giai đoạn 2 (cloud):** chỉ bắt đầu khi người dùng thông báo.
+- **Tiền kiểm thử trả phí:** khoảng 4.650–5.250 lời gọi, tức khoảng 4–5 USD, dồn vào cuối mỗi giai đoạn.
 
 ## 9. Giảm lời gọi trả phí (giống nhau ở cả hai nơi, mỗi cái qua gate)
 
@@ -243,7 +215,7 @@ Tải của hệ thống là CPU kéo dài (embedding và xử lý mỗi lượt
 - **shared**: CPU dùng chung với máy khác, bị "steal time";
 - **dedicated**: CPU riêng.
 
-Khi đông người, CPU burstable hoặc shared làm p95 tăng vọt. Nơi nào cũng phải chạy bài thử tải giả (P6) trên VM thật **trong thời gian dùng thử hoặc hoàn tiền**, trước khi trả dài hạn.
+Khi đông người, CPU burstable hoặc shared làm p95 tăng vọt. Nơi nào cũng phải chạy bài thử tải giả (bước 2.3) trên VM thật **trong thời gian dùng thử hoặc hoàn tiền**, trước khi trả dài hạn.
 
 ### So sánh cấu hình khoảng 4 vCPU / 8 GB
 
@@ -257,7 +229,7 @@ Khi đông người, CPU burstable hoặc shared làm p95 tăng vọt. Nơi nào
 | AWS Lightsail | 2 vCPU / 8 GB | 44 USD | **Burstable** | Không hợp tải kéo dài. Gói 4 vCPU / 16 GB là 84 USD |
 | GCP Singapore | e2-standard-2 (2 vCPU / 8 GB) | khoảng 60 USD | Shared-core động | Đắt so với cấu hình. e2-standard-4 khoảng 120 USD |
 | Oracle Always Free | ARM Ampere, nay còn khoảng 2 OCPU / 12 GB | 0 | ARM | Có rủi ro thu hồi khi ít dùng, khó xin capacity, phải port sang ARM. Chỉ hợp để thử |
-| Azure for Students | 100 USD tín dụng (GitHub Student Pack) | 0 trong lúc còn tín dụng | Tùy gói, B-series là burstable | Hợp để chạy P6/P7 thử trên cloud thật |
+| Azure for Students | 100 USD tín dụng (GitHub Student Pack) | 0 trong lúc còn tín dụng | Tùy gói, B-series là burstable | Hợp để chạy thử bước 2.3 trên cloud thật |
 
 AWS và GCP có lợi thế về dịch vụ quản lý. Với một VM duy nhất, lợi thế đó không đáng tiền: cùng cấu hình mà giá cao hơn 1,5–3 lần.
 
@@ -283,13 +255,13 @@ Hệ quả: tiết kiệm 10–20 USD ở server ít tác dụng hơn nhiều so
 
 ### Khuyến nghị
 
-1. **Thử miễn phí trước:** mô phỏng 4 GB / 2 CPU trên máy này (P6). Sau đó dùng tín dụng Azure for Students để chạy thử trên cloud thật.
+1. **Thử miễn phí trước:** giả lập 4 CPU / 8 GB trên máy này (bước 1.13 của kế hoạch). Giả lập chỉ kiểm RAM và tính đúng trên Linux, không kiểm tốc độ CPU của VPS. Sau đó có thể dùng tín dụng Azure for Students để thử trên cloud thật.
 2. **Chạy chính thức:** VPS Việt Nam KVM **4 vCPU / 8 GB** (khoảng 700–800 nghìn VND/tháng), với điều kiện bài thử tải trên VM đó đạt tiêu chí ở mục 10. Không đạt thì chuyển sang **DigitalOcean Singapore 4 vCPU / 8 GB** (khoảng 48 USD).
 3. **Dữ liệu cá nhân:** đặt server ở Việt Nam giảm câu hỏi về chuyển dữ liệu ra nước ngoài. Câu hỏi của sinh viên vẫn được gửi tới provider model ở nước ngoài, nên điều này cần nhà trường xác nhận riêng; đây không phải tư vấn pháp lý.
 
 ## 12. Giới hạn của dự đoán
 
-- Số liệu cho cloud là ước tính từ máy này. vCPU thật có thể chậm hơn; P6 và một lần đo trên VM thật sẽ chốt số.
+- Số liệu cho cloud là ước tính từ máy này. vCPU thật có thể chậm hơn; chỉ bước 2.3 (đo trên VM thật) chốt được số.
 - Mức tăng tốc và chất lượng của INT8 chưa đo trên corpus này.
 - Kịch bản B dùng thời gian nghĩ giả định. Tải giả lặp câu hỏi nên các cache theo câu hỏi trông hiệu quả hơn thực tế.
 - Provider giả không mô phỏng giới hạn tốc độ của provider thật.

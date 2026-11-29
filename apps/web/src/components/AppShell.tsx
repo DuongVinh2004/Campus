@@ -10,6 +10,7 @@ import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowRight,
   Bell,
   Megaphone,
@@ -93,8 +94,8 @@ const knowledgeNavigation: NavigationItem[] = [
   { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "staff", "admin"] },
   { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "staff", "admin"] },
   { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["staff", "admin"] },
-  { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "staff", "admin"] },
+  { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
   { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "guest", "admin"] },
 ];
@@ -150,7 +151,7 @@ export function AppShell({
 }: AppShellProps) {
   const t = useT();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [navigationWidth, setNavigationWidth] = useState(224);
+  const [navigationWidth, setNavigationWidth] = useState(264);
   const [navigationCollapsed, setNavigationCollapsed] = useState(activeNav === "chat" && process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM !== "true");
   const [desktopActions, setDesktopActions] = useState<HTMLDivElement | null>(null);
   const [mobileActions, setMobileActions] = useState<HTMLDivElement | null>(null);
@@ -361,7 +362,7 @@ export function AppShell({
                 : t("shellx.27")}
             </strong>
             <small>
-              {currentActor ? `${currentActor.student_code || t("shellx.45")} · Đổi tài khoản` : t("shellx.28")}
+              {currentActor ? (currentActor.student_code ? `${currentActor.student_code} · Đổi tài khoản` : "Đổi tài khoản") : t("shellx.28")}
             </small>
           </span>
           <ChevronRight size={15} aria-hidden="true" />
@@ -385,7 +386,7 @@ export function AppShell({
       <aside className="campus-sidebar" aria-label={t("shellx.32")} data-collapsed={navigationCollapsed} style={{ width: navigationCollapsed ? 64 : navigationWidth }}>
         <button type="button" className="campus-nav-collapse" aria-label={navigationCollapsed ? t("shellx.33") : t("shellx.34")} title={navigationCollapsed ? t("shellx.33") : t("shellx.34")} onClick={() => setNavigationCollapsed(value => !value)}>{navigationCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button>
         {renderNavList(false)}
-        {!navigationCollapsed && <PanelResizeHandle label={t("shellx.35")} width={navigationWidth} onChange={setNavigationWidth} min={180} max={360} defaultWidth={224} />}
+        {!navigationCollapsed && <PanelResizeHandle label={t("shellx.35")} width={navigationWidth} onChange={setNavigationWidth} min={200} max={360} defaultWidth={264} />}
       </aside>
 
       <div className="campus-workspace">
@@ -426,7 +427,7 @@ export function AppShell({
 
             <Link href="/notifications" className="campus-icon-button relative" aria-label={unreadCount > 0 ? `Mở thông báo, ${unreadCount} chưa đọc` : t("shellx.38")}>
               <Bell size={19} aria-hidden="true" />
-              {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[var(--color-primary)] px-1 text-center text-[10px] font-bold leading-4 text-[var(--color-on-primary)]" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+              {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[var(--color-primary)] px-1 text-center text-xs font-bold leading-4 text-[var(--color-on-primary)]" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </Link>
 
             <span className="campus-toolbar-divider" aria-hidden="true" />
@@ -442,9 +443,12 @@ export function AppShell({
           </div>
         </header>}
 
-        {sessionExpired && <p role="alert" className="shrink-0 border-b p-3 text-sm">
-          Phiên đăng nhập đã hết hạn. <a className="underline" href={sessionLoginHref()}>Đăng nhập lại</a>.
-        </p>}
+        {sessionExpired && <div role="alert" className="campus-alert shrink-0 rounded-none border-x-0 border-t-0" data-tone="warning">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-sm flex-1">
+            Phiên đăng nhập đã hết hạn. <a className="font-semibold underline underline-offset-2" href={sessionLoginHref()}>Đăng nhập lại</a>.
+          </p>
+        </div>}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
           {children}
         </main>

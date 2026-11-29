@@ -296,7 +296,7 @@ function LegacyTicketsPage() {
     <AppShell activeNav="tickets">
       <div className="campus-page">
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Dịch vụ một cửa">
             <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
               Yêu cầu hỗ trợ sinh viên
             </h1>

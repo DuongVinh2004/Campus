@@ -511,8 +511,8 @@ export function WeekSchedule() {
                                 <h4 className="font-semibold text-[var(--text-primary)] leading-snug break-words">
                                   {item.course_name}
                                 </h4>
-                                {item.course_code && (
-                                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                                {item.course_code && !isPersonal && item.course_code !== "CÁ NHÂN" && (
+                                  <span className="font-mono text-xs text-[var(--text-secondary)]">
                                     {item.course_code}
                                   </span>
                                 )}
@@ -544,7 +544,7 @@ export function WeekSchedule() {
                                 <>
                                   {deletingId === item.id ? (
                                     <div className="mt-2 space-y-1.5 border-t border-[var(--border-color)] pt-2">
-                                      <p className="text-[11px] font-medium text-red-600">
+                                      <p className="text-xs font-medium text-red-600">
                                         {t("week.19")}
                                       </p>
                                       <div className="flex items-center gap-2">
@@ -662,7 +662,7 @@ export function WeekSchedule() {
                         <span className="font-semibold text-[var(--text-primary)]">
                           {exam.course_name}
                         </span>
-                        <span className="shrink-0 rounded-full bg-[var(--color-primary-light)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-primary)]">
+                        <span className="shrink-0 rounded-full bg-[var(--color-primary-light)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">
                           {countdownText}
                         </span>
                       </div>

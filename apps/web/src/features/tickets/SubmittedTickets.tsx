@@ -23,6 +23,7 @@ import {
 interface SubmittedTicketsProps {
   initialId?: string | null;
   refreshToken?: number;
+  headingLevel?: 1 | 2;
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -54,21 +55,27 @@ function StatusBadge({ status }: { status: TicketStatus }) {
   const t = useT();
   const label = STATUS_KEY[status] ? t(STATUS_KEY[status]) : status;
 
-  let icon = <Send className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  let icon = <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  let tone: "info" | "warning" | "success" | "danger" | "neutral" = "info";
   if (status === "IN_REVIEW") {
-    icon = <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    icon = <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    tone = "info";
   } else if (status === "NEED_INFO") {
-    icon = <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    icon = <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    tone = "warning";
   } else if (status === "RESOLVED") {
-    icon = <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    icon = <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    tone = "success";
   } else if (status === "REJECTED") {
-    icon = <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    icon = <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    tone = "danger";
   } else if (status === "CANCELLED") {
-    icon = <Ban className="h-4 w-4 shrink-0" aria-hidden="true" />;
+    icon = <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    tone = "neutral";
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)]">
+    <span className="campus-pill" data-tone={tone}>
       {icon}
       <span>{label}</span>
     </span>
@@ -78,6 +85,7 @@ function StatusBadge({ status }: { status: TicketStatus }) {
 export function SubmittedTickets({
   initialId = null,
   refreshToken = 0,
+  headingLevel = 1,
 }: SubmittedTicketsProps) {
   const t = useT();
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -189,7 +197,11 @@ export function SubmittedTickets({
     <div className="campus-page min-w-0 space-y-6">
       <header className="campus-page-heading">
         <div data-eyebrow={t("stx.1")}>
-          <h1 className="text-2xl font-semibold">{t("stx.2")}</h1>
+          {headingLevel === 2 ? (
+            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{t("stx.2")}</h2>
+          ) : (
+            <h1 className="text-2xl font-semibold">{t("stx.2")}</h1>
+          )}
           <p>{t("stx.3")}</p>
         </div>
       </header>
@@ -209,7 +221,7 @@ export function SubmittedTickets({
 
       {!loadingList && listError && (
         <div role="alert" className="campus-panel p-6 text-center">
-          <p className="text-sm text-[var(--color-primary)] mb-3">{listError}</p>
+          <p className="text-sm text-[var(--color-danger)] mb-3">{listError}</p>
           <button
             type="button"
             onClick={fetchTickets}
@@ -309,7 +321,7 @@ export function SubmittedTickets({
                 role="alert"
                 className="campus-panel p-6 text-center"
               >
-                <p className="text-sm text-[var(--color-primary)] mb-3">{detailError}</p>
+                <p className="text-sm text-[var(--color-danger)] mb-3">{detailError}</p>
                 <button
                   type="button"
                   onClick={() => fetchDetail(selectedId)}
@@ -473,7 +485,7 @@ export function SubmittedTickets({
                           )}
 
                           {replyError && (
-                            <div role="alert" className="text-sm text-[var(--color-primary)]">
+                            <div role="alert" className="text-sm text-[var(--color-danger)]">
                               {replyError}
                             </div>
                           )}
@@ -527,7 +539,7 @@ export function SubmittedTickets({
                                 {t("stx.31")}
                               </p>
                               {cancelError && (
-                                <div role="alert" className="text-sm text-[var(--color-primary)]">
+                                <div role="alert" className="text-sm text-[var(--color-danger)]">
                                   {cancelError}
                                 </div>
                               )}

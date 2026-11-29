@@ -52,37 +52,44 @@ function Row({ item, onReviewed }: { item: FreshnessItem; onReviewed: () => void
     }
   }
 
+  const stateTone: Record<FreshnessState, "danger" | "warning" | "info" | "success"> = {
+    EXPIRED: "danger",
+    OVERDUE: "danger",
+    DUE_SOON: "warning",
+    OK: "success",
+  };
+
   return (
-    <li data-testid={`freshness-${item.source_id}`} data-state={item.state} className="campus-panel space-y-2 p-4">
+    <li data-testid={`freshness-${item.source_id}`} data-state={item.state} className="campus-panel space-y-2.5 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="break-words font-medium text-[var(--text-primary)]">{item.title}</p>
+          <p className="break-words font-semibold text-[var(--text-primary)]">{item.title}</p>
           <p className="text-xs text-[var(--text-secondary)]">{item.owner_unit}{item.version_label ? ` · ${item.version_label}` : ""}</p>
         </div>
-        <span className="rounded-full border px-3 py-1 text-xs font-medium">{STATE_LABEL[item.state]}</span>
+        <span className="campus-pill" data-tone={stateTone[item.state]}>{STATE_LABEL[item.state]}</span>
       </div>
       <p className="text-sm text-[var(--text-secondary)]">{dueText(item)}</p>
       {item.applicability_unknown ? (
-        <p className="text-xs text-[var(--text-secondary)]">Chưa rõ phạm vi áp dụng của nguồn này.</p>
+        <p className="text-xs text-[var(--text-muted)]">Chưa rõ phạm vi áp dụng của nguồn này.</p>
       ) : null}
       {item.last_review ? (
         <p className="text-xs text-[var(--text-secondary)]">Rà soát gần nhất {date(item.last_review.reviewed_at)}: {item.last_review.note}</p>
       ) : null}
       {canReview && !open ? (
-        <button type="button" onClick={() => setOpen(true)} className="min-h-[44px] rounded-lg border px-4 text-sm">Đã rà soát nguồn này</button>
+        <button type="button" onClick={() => setOpen(true)} className="fluent-btn-secondary">Đã rà soát nguồn này</button>
       ) : null}
       {open ? (
-        <div className="space-y-2">
-          <label className="block text-sm" htmlFor={`note-${item.source_id}`}>Ghi chú rà soát (ít nhất {MIN_NOTE} ký tự)</label>
+        <div className="space-y-2.5 pt-1">
+          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`note-${item.source_id}`}>Ghi chú rà soát (ít nhất {MIN_NOTE} ký tự)</label>
           <textarea id={`note-${item.source_id}`} value={note} onChange={(event) => setNote(event.target.value)} rows={3} maxLength={1000}
-                    className="w-full rounded-lg border p-2 text-sm" />
-          {error ? <p role="alert" className="text-sm text-[var(--color-danger,#c0392b)]">{error}</p> : null}
+                    className="fluent-input w-full text-sm" />
+          {error ? <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p> : null}
           <div className="flex gap-2">
             <button type="button" disabled={!valid || busy} onClick={() => void submit()}
-                    className="min-h-[44px] rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] disabled:opacity-50">
+                    className="fluent-btn-primary">
               {busy ? "Đang ghi…" : "Ghi nhận"}
             </button>
-            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="min-h-[44px] rounded-lg border px-4 text-sm">Hủy</button>
+            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="fluent-btn-secondary">Hủy</button>
           </div>
         </div>
       ) : null}
@@ -116,10 +123,10 @@ export function FreshnessPanel() {
   if (!report) {
     return error ? (
       <div data-testid="freshness-error" role="alert" className="campus-panel space-y-3 p-4">
-        <p className="text-sm">{error}</p>
-        <button type="button" onClick={() => void load()} className="min-h-[44px] rounded-lg border px-4 text-sm">Thử lại</button>
+        <p className="text-sm text-[var(--color-danger)]">{error}</p>
+        <button type="button" onClick={() => void load()} className="fluent-btn-secondary">Thử lại</button>
       </div>
-    ) : <p data-testid="freshness-loading" role="status" className="campus-panel p-4 text-sm">Đang tải hiệu lực của nguồn…</p>;
+    ) : <p data-testid="freshness-loading" role="status" className="campus-panel p-4 text-sm text-[var(--text-secondary)]">Đang tải hiệu lực của nguồn…</p>;
   }
 
   return (
@@ -130,12 +137,13 @@ export function FreshnessPanel() {
           Nguồn đã hết hiệu lực không còn xuất hiện trong câu trả lời. Nguồn không có ngày hết hạn được nhắc rà soát lại sau 12 tháng.
         </p>
       </header>
-      <ul className="flex flex-wrap gap-2" aria-label="Lọc theo trạng thái">
+      <ul className="campus-filter-chips" role="group" aria-label="Lọc theo trạng thái">
         {FILTERS.map((name) => (
           <li key={name}>
             <button type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}
-                    className="min-h-[44px] rounded-full border px-4 text-sm aria-pressed:font-semibold">
-              {name === "ALL" ? `Tất cả (${report.items.length})` : `${STATE_LABEL[name]} (${report.summary[name]})`}
+                    className="min-h-[44px] font-medium cursor-pointer transition-colors">
+              {name === "ALL" ? "Tất cả" : STATE_LABEL[name]}{" "}
+              <span>({name === "ALL" ? report.items.length : report.summary[name]})</span>
             </button>
           </li>
         ))}
