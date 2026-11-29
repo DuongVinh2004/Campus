@@ -440,6 +440,8 @@ def intent_request(state: AgentState) -> LlmRequest:
             'Tra cứu mức miễn/giảm học phí, hồ sơ chính sách và hậu quả vi phạm phòng thi cũng là grounded_faq, '
             'kể cả câu hỏi dùng ngôi em/tôi; không tự kết luận hồ sơ cá nhân. '
             'Dữ liệu riêng của người khác là unsupported; dữ liệu cá nhân chưa kết nối cần hướng dẫn liên hệ chính thức. '
+            'Giờ, phòng, chủ đề, chương trình của hội nghị, hội thảo, sự kiện hay báo cáo khoa học công khai của trường là '
+            'grounded_faq kể cả khi nêu tên tác giả hay diễn giả; điểm, lịch học, hồ sơ của một người cụ thể vẫn là dữ liệu riêng. '
             'Xem lịch học, lịch thi hay thời khóa biểu của chính người hỏi là personal_schedule. '
             'Yêu cầu kết luận tình trạng kỷ luật của một người cần hồ sơ và quyền, không suy ra từ quy định chung. '
             'tra cứu thông tin phòng/thư viện là grounded_faq. Chỉ chọn document_request/room_booking '
