@@ -7,6 +7,7 @@ import React, {
   useCallback,
   type ReactNode,
 } from "react";
+import { CheckCircle2, XCircle, AlertTriangle, Info, X } from "lucide-react";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -33,11 +34,11 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-const TOAST_ICONS: Record<ToastType, string> = {
-  success: "✓",
-  error: "✕",
-  warning: "⚠",
-  info: "ℹ",
+const TOAST_ICONS: Record<ToastType, ReactNode> = {
+  success: <CheckCircle2 className="h-4 w-4" aria-hidden="true" />,
+  error: <XCircle className="h-4 w-4" aria-hidden="true" />,
+  warning: <AlertTriangle className="h-4 w-4" aria-hidden="true" />,
+  info: <Info className="h-4 w-4" aria-hidden="true" />,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -79,7 +80,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={`toast-item toast-${toast.type}`}
               role="status"
             >
-              <span style={{ fontSize: "16px", flexShrink: 0 }}>
+              <span className="inline-flex shrink-0 items-center">
                 {TOAST_ICONS[toast.type]}
               </span>
               <details style={{ flex: 1, minWidth: 0 }}>
@@ -89,23 +90,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => removeToast(toast.id)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  color: "inherit",
-                  padding: "4px",
-                  fontSize: "14px",
-                  opacity: 0.7,
-                  minHeight: "24px",
-                  minWidth: "24px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100"
                 aria-label="Đóng thông báo"
               >
-                ✕
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           ))}

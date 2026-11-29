@@ -271,7 +271,7 @@ export function AdminOverviewPanel() {
             {data.tickets.total}
           </p>
           {data.tickets.overdue > 0 ? (
-            <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)]">
+            <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-danger)]">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{data.tickets.overdue} hồ sơ quá hạn</span>
             </div>
@@ -335,11 +335,21 @@ export function AdminOverviewPanel() {
             const label = TICKET_STATUS_LABEL[st];
             const count = data.tickets.by_status[st] ?? 0;
             const pct = data.tickets.total > 0 ? Math.round((count / data.tickets.total) * 100) : 0;
+            const barColor =
+              st === "RESOLVED"
+                ? "bg-[var(--color-status-success)]"
+                : st === "NEED_INFO"
+                ? "bg-[var(--color-status-warning)]"
+                : st === "REJECTED"
+                ? "bg-[var(--color-status-error)]"
+                : st === "CANCELLED"
+                ? "bg-[var(--text-muted)]"
+                : "bg-[var(--color-primary)]";
             return (
               <div key={st} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="font-medium text-[var(--text-primary)]">{label}</span>
-                  <span className="text-[var(--text-secondary)]">{count} ({pct}%)</span>
+                  <span className="tabular-nums text-[var(--text-secondary)]">{count} ({pct}%)</span>
                 </div>
                 <div
                   role="img"
@@ -347,7 +357,7 @@ export function AdminOverviewPanel() {
                   className="h-3 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
                 >
                   <div
-                    className="h-full rounded-full bg-[var(--color-primary)] transition-all duration-300"
+                    className={`h-full rounded-full ${barColor} transition-all duration-300`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>

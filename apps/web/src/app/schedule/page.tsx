@@ -133,7 +133,7 @@ function LegacySchedulePage() {
     <AppShell activeNav="schedule">
       <div className="campus-page">
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Thời khóa biểu">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
               Lịch học & Lịch thi của bạn
             </h1>

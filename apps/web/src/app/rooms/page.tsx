@@ -200,7 +200,7 @@ function LegacyRoomsPage() {
     <AppShell activeNav="rooms">
       <div className="campus-page">
         <header className="campus-page-heading mb-6">
-          <div>
+          <div data-eyebrow="Không gian học tập">
             <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
               Đăng ký và mượn phòng học
             </h1>

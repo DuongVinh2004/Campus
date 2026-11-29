@@ -11,8 +11,16 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Check,
+  ClipboardList,
+  FileText,
+  Image as ImageIcon,
+  Lock,
+  Paperclip,
   RotateCcw,
   X,
+  Clock,
+  ArrowUpRight,
 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
@@ -645,8 +653,9 @@ export function StaffTicketQueue({
                             </div>
                           )}
                           <div className="mt-2 flex items-center gap-2 text-xs">
-                            <span className={`font-bold ${sla.urgencyColor}`}>
-                              ⏱ SLA: {sla.remaining}
+                            <span className={`inline-flex items-center gap-1 font-bold ${sla.urgencyColor}`}>
+                              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>SLA: {sla.remaining}</span>
                             </span>
                             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                               <div
@@ -765,7 +774,7 @@ export function StaffTicketQueue({
 
                             <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 shadow-xs">
                               <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--color-warning)]">
-                                <span>🔒</span>
+                                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>Ghi chú nội bộ (Chỉ lưu hành nội bộ)</span>
                               </div>
                               <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
@@ -810,8 +819,9 @@ export function StaffTicketQueue({
                           {item.attachments && item.attachments.length > 0 && (
                             <div className="fluent-card p-5 shadow-xs border border-[var(--border-color)] bg-[var(--surface-card)]">
                               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                <h4 className="text-sm font-bold text-[var(--text-primary)]">
-                                  📎 Minh chứng & Hồ sơ sinh viên đính kèm ({item.attachments.length})
+                                <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+                                  <Paperclip className="h-4 w-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                                  <span>Minh chứng & Hồ sơ sinh viên đính kèm ({item.attachments.length})</span>
                                 </h4>
                                 <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                                   OCR chưa được xác minh
@@ -824,7 +834,11 @@ export function StaffTicketQueue({
                                     className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3"
                                   >
                                     <div className="flex items-center gap-2">
-                                      <span className="text-base">{att.type === "pdf" ? "📄" : "🖼️"}</span>
+                                      {att.type === "pdf" ? (
+                                        <FileText className="h-4 w-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                                      ) : (
+                                        <ImageIcon className="h-4 w-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                                      )}
                                       <span className="text-xs font-semibold text-[var(--text-primary)]">{att.name}</span>
                                     </div>
                                     <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -860,9 +874,10 @@ export function StaffTicketQueue({
                                     setSupplementModalId(item.id);
                                     setSupplementMsg("Chào em, hồ sơ còn thiếu bản scan có con dấu tròn đỏ xác nhận. Vui lòng bổ sung.");
                                   }}
-                                  className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] shadow-xs hover:bg-[var(--surface-subtle)]"
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] shadow-xs hover:bg-[var(--surface-subtle)]"
                                 >
-                                  ⚠️ Mẫu: Yêu cầu bổ sung dấu đỏ
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--color-warning)]" aria-hidden="true" />
+                                  <span>Mẫu: Yêu cầu bổ sung dấu đỏ</span>
                                 </button>
                               </div>
                             </div>
@@ -1156,24 +1171,26 @@ export function StaffTicketQueue({
                 <button
                   type="button"
                   onClick={() => handleAiDraftTypeChange("supplement", item)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     aiDraftType === "supplement"
                       ? "bg-[var(--surface-subtle)] text-[var(--color-warning)] border border-[var(--border-color)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  ⚠️ Yêu cầu bổ sung hồ sơ
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Yêu cầu bổ sung hồ sơ</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleAiDraftTypeChange("forward", item)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     aiDraftType === "forward"
                       ? "bg-[var(--surface-subtle)] text-[var(--color-primary)] border border-[var(--border-color)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  ↗ Hướng dẫn chuyển tuyến
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Hướng dẫn chuyển tuyến</span>
                 </button>
               </div>
 
@@ -1201,8 +1218,8 @@ export function StaffTicketQueue({
                     onClick={handleCopyDraft}
                     className={staffButton}
                   >
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                    <span>{draftCopied ? "✓ Đã sao chép" : "📋 Sao chép văn bản"}</span>
+                    {draftCopied ? <Check className="h-4 w-4 text-[var(--color-success)]" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                    <span>{draftCopied ? "Đã sao chép" : "Sao chép văn bản"}</span>
                   </button>
                   <button
                     type="button"
@@ -1315,9 +1332,12 @@ export function StaffTicketQueue({
           onClick={() => setShowAuditLog((prev) => !prev)}
           className="flex w-full items-center justify-between px-5 py-3.5 text-left text-sm font-bold text-[var(--text-primary)] transition hover:bg-[var(--surface-subtle)]"
         >
-          <span>📋 Nhật ký thao tác (Audit Trail) — {auditLog.length} bản ghi</span>
-          <span className="text-xs font-normal text-[var(--text-secondary)]">
-            {showAuditLog ? "▲ Thu gọn" : "▼ Mở rộng"}
+          <span className="inline-flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+            <span>Nhật ký thao tác (Audit Trail) — {auditLog.length} bản ghi</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-normal text-[var(--text-secondary)]">
+            {showAuditLog ? <><ChevronUp className="h-4 w-4" aria-hidden="true" /> Thu gọn</> : <><ChevronDown className="h-4 w-4" aria-hidden="true" /> Mở rộng</>}
           </span>
         </button>
 

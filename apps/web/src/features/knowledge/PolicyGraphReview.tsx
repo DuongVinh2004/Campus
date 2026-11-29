@@ -49,52 +49,52 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
     finally { setBusy(false); }
   }
 
-  return <section aria-label="Review đồ thị quy định" className="mx-auto max-w-6xl space-y-6 p-6">
+  return <section aria-label="Review đồ thị quy định" className="space-y-6">
     <header className="space-y-2">
-      <h1 className="text-2xl font-semibold">Đồ thị quy định</h1>
-      <p>Đối chiếu từng quan hệ với đoạn nguồn trước khi xuất bản. Quan hệ giúp tìm điều khoản; việc cấp hồ sơ vẫn cần kiểm tra và xác nhận riêng.</p>
-      <p className="text-sm">{view.proposal.id} · {view.publication ? "Đã xuất bản — phiên bản bất biến" : "Ứng viên chưa xuất bản"} · Review {view.revision}</p>
+      <h2 className="text-xl font-semibold text-[var(--text-primary)]">Đồ thị quy định</h2>
+      <p className="text-sm text-[var(--text-secondary)]">Đối chiếu từng quan hệ với đoạn nguồn trước khi xuất bản. Quan hệ giúp tìm điều khoản; việc cấp hồ sơ vẫn cần kiểm tra và xác nhận riêng.</p>
+      <p className="text-xs text-[var(--text-muted)]">{view.proposal.id} · {view.publication ? "Đã xuất bản — phiên bản bất biến" : "Ứng viên chưa xuất bản"} · Review {view.revision}</p>
     </header>
-    {error && <p role="alert">{error}</p>}
-    {onExtract && <button disabled={busy || !record} onClick={() => action(async () => {
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
+    {onExtract && <button type="button" className="fluent-btn-secondary" disabled={busy || !record} onClick={() => action(async () => {
       setPreview(null); await onExtract(selected);
     })}>Trích xuất ứng viên từ đoạn nguồn đang chọn</button>}
-    {view.issues.length > 0 && <div role="alert">Cần xử lý: {view.issues.map(i => `${i.target}: ${i.code}`).join(", ")}</div>}
+    {view.issues.length > 0 && <div role="alert" className="campus-alert text-sm" data-tone="warning">Cần xử lý: {view.issues.map(i => `${i.target}: ${i.code}`).join(", ")}</div>}
     <div className="grid gap-6 md:grid-cols-[minmax(220px,1fr)_2fr]">
       <div className="space-y-3">
-        <label htmlFor="policy-relation">Quan hệ hoặc thực thể</label>
-        <select id="policy-relation" className="w-full rounded border p-2" value={selected} onChange={e => { setSelected(e.target.value); setNote(""); }}>
+        <label htmlFor="policy-relation" className="block text-sm font-medium text-[var(--text-primary)]">Quan hệ hoặc thực thể</label>
+        <select id="policy-relation" className="fluent-input w-full" value={selected} onChange={e => { setSelected(e.target.value); setNote(""); }}>
           <optgroup label="Quan hệ">{view.proposal.edges.map(e => <option key={e.id} value={e.id}>{labels.get(e.from_id)} → {e.relation} → {labels.get(e.to_id)}</option>)}</optgroup>
           <optgroup label="Thực thể">{view.proposal.nodes.map(n => <option key={n.id} value={n.id}>{n.kind}: {n.label}</option>)}</optgroup>
         </select>
-        <p>Verdict: {latest.get(selected)?.verdict || "Chưa review"}</p>
-        {latest.get(selected) && <p className="text-sm">{latest.get(selected)?.reviewer}: {latest.get(selected)?.note}</p>}
-        {edge && <dl className="space-y-2 text-sm"><dt>Đối tượng / phạm vi</dt><dd>{[...edge.scope.audiences, ...edge.scope.faculties, ...edge.scope.programs].join(" · ")}</dd>
-          <dt>Hiệu lực pháp lý</dt><dd>{edge.interval.status === "unknown" ? "Chưa xác minh ngày hiệu lực" : `${edge.interval.start} → ${edge.interval.end || "Chưa xác định ngày kết thúc"}`}</dd></dl>}
-        {view.proposal.nodes.filter(n => n.id === selected || n.id === edge?.to_id || n.id === edge?.from_id).map(n => <div key={n.id} className="rounded border p-3">
+        <p className="text-sm">Verdict: {latest.get(selected)?.verdict || "Chưa review"}</p>
+        {latest.get(selected) && <p className="text-sm text-[var(--text-secondary)]">{latest.get(selected)?.reviewer}: {latest.get(selected)?.note}</p>}
+        {edge && <dl className="space-y-2 text-sm"><dt className="font-medium text-[var(--text-primary)]">Đối tượng / phạm vi</dt><dd className="text-[var(--text-secondary)]">{[...edge.scope.audiences, ...edge.scope.faculties, ...edge.scope.programs].join(" · ")}</dd>
+          <dt className="font-medium text-[var(--text-primary)]">Hiệu lực pháp lý</dt><dd className="text-[var(--text-secondary)]">{edge.interval.status === "unknown" ? "Chưa xác minh ngày hiệu lực" : `${edge.interval.start} → ${edge.interval.end || "Chưa xác định ngày kết thúc"}`}</dd></dl>}
+        {view.proposal.nodes.filter(n => n.id === selected || n.id === edge?.to_id || n.id === edge?.from_id).map(n => <div key={n.id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-3">
           <strong>{n.label}</strong>
-          {n.operator && <p>{n.operator === "ALL" ? "ALL — cần đủ mọi điều kiện" : "ANY — một trong các điều kiện"}: {n.members.map(k => labels.get(k) || k).join("; ")}</p>}
-          {n.predicate && <p>{n.predicate.comparator} {n.predicate.value} {n.predicate.unit}</p>}
-          {n.qualifiers.map(q => <p key={q} className="text-sm">{q}</p>)}
+          {n.operator && <p className="text-sm text-[var(--text-secondary)]">{n.operator === "ALL" ? "ALL — cần đủ mọi điều kiện" : "ANY — một trong các điều kiện"}: {n.members.map(k => labels.get(k) || k).join("; ")}</p>}
+          {n.predicate && <p className="text-sm">{n.predicate.comparator} {n.predicate.value} {n.predicate.unit}</p>}
+          {n.qualifiers.map(q => <p key={q} className="text-sm text-[var(--text-secondary)]">{q}</p>)}
         </div>)}
       </div>
       <div className="space-y-3">
-        <h2 className="font-semibold">Đoạn nguồn nguyên văn</h2>
-        {record && <><p className="text-sm">{JSON.stringify(record.source.locator)}</p>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded border p-4 text-sm">{record.source.quote}</pre>
-          <p className="break-all text-xs">Source {record.source.source_id} · Version {record.source.document_version_id}<br/>SHA-256 {record.source.content_sha256}</p></>}
-        {!view.publication && <><label htmlFor="policy-review-note">Ghi nhận đối chiếu nguồn, điều kiện và hiệu lực</label>
-          <textarea id="policy-review-note" className="w-full rounded border p-3" value={note} onChange={e => setNote(e.target.value)} />
+        <h3 className="font-semibold text-base">Đoạn nguồn nguyên văn</h3>
+        {record && <><p className="text-sm text-[var(--text-secondary)]">{JSON.stringify(record.source.locator)}</p>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-sm">{record.source.quote}</pre>
+          <p className="break-all text-xs text-[var(--text-muted)]">Source {record.source.source_id} · Version {record.source.document_version_id}<br/>SHA-256 {record.source.content_sha256}</p></>}
+        {!view.publication && <><label htmlFor="policy-review-note" className="block text-sm font-medium text-[var(--text-primary)]">Ghi nhận đối chiếu nguồn, điều kiện và hiệu lực</label>
+          <textarea id="policy-review-note" className="fluent-input w-full" value={note} onChange={e => setNote(e.target.value)} />
           <div className="flex flex-wrap gap-2">{[["approved", "Duyệt quan hệ"], ["needs_source", "Thiếu nguồn"], ["conflicting", "Mâu thuẫn"], ["rejected", "Từ chối"]].map(([verdict, label]) =>
-            <button key={verdict} className="rounded border px-3 py-2" disabled={busy || !record || note.trim().length < 8 || verdict === "approved" && view.issues.length > 0}
+            <button type="button" key={verdict} className={verdict === "approved" ? "fluent-btn-primary" : "fluent-btn-secondary"} disabled={busy || !record || note.trim().length < 8 || verdict === "approved" && view.issues.length > 0}
               onClick={() => action(async () => { setPreview(null); await onReview(selected, verdict, note, view.revision); setNote(""); })}>{label}</button>)}</div></>}
       </div>
     </div>
-    {!view.publication && <div className="space-y-3 rounded border p-4">
-      <button disabled={busy || !complete} onClick={() => action(async () => setPreview(await onPreview(view.revision)))}>Xem trước xuất bản</button>
-      {preview && <><p>Xuất bản phiên bản {view.proposal.id} tại review {view.revision}. Các phiên bản trước được giữ lại.</p>
-        <button disabled={busy || !complete} onClick={() => action(async () => { await onPublish(view.revision, preview.confirmation); setPreview(null); })}>Xác nhận xuất bản phiên bản này</button></>}
+    {!view.publication && <div className="space-y-3 campus-panel">
+      <button type="button" className="fluent-btn-secondary" disabled={busy || !complete} onClick={() => action(async () => setPreview(await onPreview(view.revision)))}>Xem trước xuất bản</button>
+      {preview && <><p className="text-sm">Xuất bản phiên bản {view.proposal.id} tại review {view.revision}. Các phiên bản trước được giữ lại.</p>
+        <button type="button" className="fluent-btn-primary" disabled={busy || !complete} onClick={() => action(async () => { await onPublish(view.revision, preview.confirmation); setPreview(null); })}>Xác nhận xuất bản phiên bản này</button></>}
     </div>}
-    <details><summary>Snapshot và đề xuất nguyên bản</summary><p className="break-all text-xs">Index {view.proposal.index_fingerprint}<br/>Sources {view.proposal.source_fingerprint}</p><pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs">{view.raw_proposal}</pre></details>
+    <details className="campus-panel"><summary className="cursor-pointer font-medium text-sm">Snapshot và đề xuất nguyên bản</summary><p className="break-all text-xs text-[var(--text-muted)] mt-2">Index {view.proposal.index_fingerprint}<br/>Sources {view.proposal.source_fingerprint}</p><pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs mt-2">{view.raw_proposal}</pre></details>
   </section>;
 }

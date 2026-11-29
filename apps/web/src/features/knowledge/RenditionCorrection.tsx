@@ -70,34 +70,34 @@ export function RenditionCorrection({ versionId, actorId, authorId, onCreated }:
       cacheImage(`${intake}:${page}`, await response.blob());
     });
   }
-  if (!open) return <button onClick={() => { setOpen(true); void run(load); }}>Sửa chữ/OCR bằng bản mới</button>;
-  return <section aria-label="Sửa bản trích xuất có lịch sử" className="rounded-xl border p-3 space-y-3">
-    <h3 className="font-semibold">Sửa chữ/OCR, giữ bản gốc và lịch sử</h3>
-    <p className="text-sm">Chỉ dùng cho trang văn xuôi. Bảng, tiêu đề/đơn vị chung và quan hệ chưa rõ cần kiểm cấu trúc riêng. Ngày ban hành và hiệu lực giữ nguyên.</p>
-    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { setOpen(true); void run(load); }}>Sửa chữ/OCR bằng bản mới</button>;
+  return <section aria-label="Sửa bản trích xuất có lịch sử" className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-3">
+    <h3 className="font-semibold text-[var(--text-primary)]">Sửa chữ/OCR, giữ bản gốc và lịch sử</h3>
+    <p className="text-sm text-[var(--text-secondary)]">Chỉ dùng cho trang văn xuôi. Bảng, tiêu đề/đơn vị chung và quan hệ chưa rõ cần kiểm cấu trúc riêng. Ngày ban hành và hiệu lực giữ nguyên.</p>
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}{notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     {preview && actorId === authorId && <form onSubmit={event => void propose(event)} onChange={() => { key.current = null; }}>
       <fieldset disabled={busy} className="space-y-3">
-        <label>Trang có ảnh đối chiếu<select value={pageIndex} onChange={event => setPageIndex(Number(event.target.value))}>{preview.pages.map((page, index) => <option key={page.page} value={index}>Trang {page.page}</option>)}</select></label>
+        <label className="block text-sm font-medium">Trang có ảnh đối chiếu<select className="fluent-input mt-1 w-full" value={pageIndex} onChange={event => setPageIndex(Number(event.target.value))}>{preview.pages.map((page, index) => <option key={page.page} value={index}>Trang {page.page}</option>)}</select></label>
         {preview.pages[pageIndex] && <>
-          <button type="button" onClick={() => void image(preview.intake_id, preview.pages[pageIndex].page)}>Mở ảnh trang cần sửa</button>
-          {images[`${preview.intake_id}:${preview.pages[pageIndex].page}`] && <img src={images[`${preview.intake_id}:${preview.pages[pageIndex].page}`]} alt="Ảnh gốc để đối chiếu toàn trang" className="w-full" />}
-          <label className="block">Toàn bộ chữ của trang đã đối chiếu<textarea name="corrected_text" className="fluent-input w-full min-h-48" value={texts[preview.pages[pageIndex].page] ?? preview.pages[pageIndex].text}
+          <button type="button" className="fluent-btn-secondary" onClick={() => void image(preview.intake_id, preview.pages[pageIndex].page)}>Mở ảnh trang cần sửa</button>
+          {images[`${preview.intake_id}:${preview.pages[pageIndex].page}`] && <img src={images[`${preview.intake_id}:${preview.pages[pageIndex].page}`]} alt="Ảnh gốc để đối chiếu toàn trang" className="w-full rounded-xl border border-[var(--border-color)]" />}
+          <label className="block text-sm font-medium">Toàn bộ chữ của trang đã đối chiếu<textarea name="corrected_text" className="fluent-input mt-1 w-full min-h-48" value={texts[preview.pages[pageIndex].page] ?? preview.pages[pageIndex].text}
             onChange={event => setTexts(old => ({...old,[preview.pages[pageIndex].page]:event.target.value}))} required minLength={20} maxLength={200000} /></label>
-          <label className="block">Căn cứ đề xuất sửa<textarea name="note" required minLength={10} maxLength={2000} className="fluent-input w-full" /></label>
-          <label className="block"><input type="checkbox" name="compared" required /> Tôi đã đối chiếu chữ với đúng ảnh toàn trang, giữ điều kiện và ngoại lệ.</label>
-          <button type="submit">Lưu đề xuất để người khác đối chiếu</button>
+          <label className="block text-sm font-medium">Căn cứ đề xuất sửa<textarea name="note" required minLength={10} maxLength={2000} className="fluent-input mt-1 w-full" /></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="compared" required /><span>Tôi đã đối chiếu chữ với đúng ảnh toàn trang, giữ điều kiện và ngoại lệ.</span></label>
+          <button type="submit" className="fluent-btn-primary">Lưu đề xuất để người khác đối chiếu</button>
         </>}
       </fieldset>
     </form>}
-    {history.map(item => <div key={item.id} className="border-t pt-2 text-sm">
+    {history.map(item => <div key={item.id} className="border-t border-[var(--border-color)] pt-3 text-sm space-y-2">
       <p>Đề xuất {item.id} · revision {item.revision}{item.version_id ? " · Đã có rendition riêng" : item.latest_verdict === "REJECTED" ? " · Đã từ chối, giữ lịch sử" : " · Chờ quyết định độc lập"}</p>
-      <button disabled={busy} onClick={() => void run(async () => { setDetail(await (await request(`${base}/corrections/${item.id}`)).json()); key.current = null; setReviewVerdict("REJECTED"); })}>Mở đề xuất để đối chiếu</button>
+      <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(async () => { setDetail(await (await request(`${base}/corrections/${item.id}`)).json()); key.current = null; setReviewVerdict("REJECTED"); })}>Mở đề xuất để đối chiếu</button>
     </div>)}
-    {detail && <form onSubmit={event => void review(event)} onChange={() => { key.current = null; }} className="space-y-3 border-t pt-3">
+    {detail && <form onSubmit={event => void review(event)} onChange={() => { key.current = null; }} className="space-y-3 border-t border-[var(--border-color)] pt-3">
       <p className="text-sm">Căn cứ người đề xuất: {detail.note}</p>
       {detail.pages.map(page => <div key={page.page} className="space-y-2">
-        <button type="button" disabled={busy} onClick={() => void image(detail.intake_id, page.page)}>Đối chiếu ảnh gốc trang {page.page}</button>
-        {images[`${detail.intake_id}:${page.page}`] && <img src={images[`${detail.intake_id}:${page.page}`]} alt={`Ảnh gốc trang ${page.page} để duyệt bản sửa`} className="w-full" />}
+        <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void image(detail.intake_id, page.page)}>Đối chiếu ảnh gốc trang {page.page}</button>
+        {images[`${detail.intake_id}:${page.page}`] && <img src={images[`${detail.intake_id}:${page.page}`]} alt={`Ảnh gốc trang ${page.page} để duyệt bản sửa`} className="w-full rounded-xl border border-[var(--border-color)]" />}
         <pre className="whitespace-pre-wrap text-sm">{page.text}</pre>
       </div>)}
       {detail.created_by === actorId ? <p>Người đề xuất không được tự duyệt. Cần một người khác có quyền quản trị.</p> : <fieldset disabled={busy} className="space-y-3">

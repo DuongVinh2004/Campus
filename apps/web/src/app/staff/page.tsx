@@ -205,7 +205,7 @@ function LegacyStaffPage() {
 
         {/* Page Header */}
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Dành cho cán bộ hỗ trợ">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-primary-light)] text-[var(--color-primary)]">
                 <FileCheck2 className="h-4 w-4" aria-hidden="true" />
