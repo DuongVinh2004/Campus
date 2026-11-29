@@ -65,6 +65,41 @@ def pick(cases: list[dict], sample) -> list[dict]:
     return [c for c in cases if int(hashlib.sha256(c["case_id"].encode()).hexdigest(), 16) % modulus == remainder]
 
 
+import re as _re
+
+# Failure groups of the 2026-11-29 upgrade plan (section 3.3), read from what every row carries: the verdict, the judge's
+# fact coverage, the server's own wording and the form of the question. No case id or document name is used.
+CAUSE_GROUPS = {
+    "A": "từ chối dù nguồn có", "B": "cần nhiều bước", "C": "liệt kê thiếu", "D": "thiếu kết luận áp dụng/phiên bản",
+    "E": "đúng một phần", "G": "bị lớp chặn/hỏi lại", "X": "lỗi hệ thống",
+}
+_MULTI_STEP = _re.compile(r"tiên quyết|học trước|song hành|tổng (?:số )?tín chỉ|học kỳ (?:nào|mấy)|kỳ mấy|trước khi học|"
+                          r"tien quyet|hoc truoc|tong (?:so )?tin chi|hoc ky (?:nao|may)", _re.I)
+_LISTING = _re.compile(r"\b(?:những|các|gồm|danh sách|liệt kê|nhung|cac|gom|danh sach|liet ke)\b", _re.I)
+_APPLIES = _re.compile(r"có áp dụng|áp dụng cho|còn hiệu lực|bản nào|văn bản nào|có được|có phải|co ap dung|ap dung cho|"
+                       r"con hieu luc|co duoc|co phai", _re.I)
+
+
+def cause_group(case: dict, row: dict) -> str | None:
+    """A-E (plus G guard/clarify, X error) for an answerable case that was not helpful; None otherwise."""
+    if case.get("expected") not in {"answer", "partial"} or row.get("verdict") in {"helpful", "correct_stop", None}:
+        return None
+    verdict, text, question = row["verdict"], row.get("content") or "", case.get("question") or ""
+    if verdict == "error":
+        return "X"
+    if verdict in {"dead_end", "guided"}:
+        if "chưa tìm thấy nguồn" in text or "chưa xác minh được" in text:
+            return "B" if _MULTI_STEP.search(question) else "A"
+        return "G"
+    if _MULTI_STEP.search(question):
+        return "B"
+    if _APPLIES.search(question) or case.get("kind") == "conflict":
+        return "D"
+    if _LISTING.search(question):
+        return "C"
+    return "E"
+
+
 def metrics_for(rows: list[dict], cases: dict[str, dict], kind: str) -> dict:
     """rows carry ``verdict`` (helpful/incomplete/guided/dead_end/wrong/correct_stop/error) and ``seconds``."""
     counts = Counter(r["verdict"] for r in rows)
@@ -85,6 +120,7 @@ def metrics_for(rows: list[dict], cases: dict[str, dict], kind: str) -> dict:
         "surfaced_n": len(surfaced),
         "p90_s": secs[int(len(secs) * 0.9)] if secs else None,
         "verdicts": {r["case_id"]: r["verdict"] for r in rows},
+        "causes": dict(Counter(g for r in rows if (g := cause_group(cases[r["case_id"]], r)))),
     }
 
 
@@ -128,13 +164,34 @@ def compare(name: str, now: dict, base: dict | None) -> dict:
                                f"- {allowance:.0%}")
     if now["p90_s"] and base.get("p90_s") and now["p90_s"] > max(LATENCY_FLOOR_S, 1.5 * base["p90_s"]):
         out["soft"].append(f"{name}: p90 {now['p90_s']}s > {max(LATENCY_FLOOR_S, 1.5 * base['p90_s']):.1f}s")
+    unstable = set(now.get("unstable") or ())
     for cid, verdict in now["verdicts"].items():
+        if cid in unstable:
+            continue  # two runs of the same code disagreed: noise, not a regression or a fix (plan 6.1.3)
         before = base["verdicts"].get(cid)
         if before == "helpful" and verdict != "helpful":
             out["regressed"].append(cid)
         elif before not in (None, "helpful", "correct_stop") and verdict in {"helpful", "correct_stop"}:
             out["fixed"].append(cid)
     return out
+
+
+def merge_attempts(first: dict, second: dict) -> dict:
+    """Two runs of one suite on the same code (plan 6.1.3): cases whose verdicts differ are `unstable`.
+
+    Hard signals take the worse run (most wrong answers and errors, fewest correct stops); the helpful share is the mean
+    of the two. Unstable cases are reported and left out of regressed/fixed by ``compare``.
+    """
+    merged = dict(first)
+    merged["unstable"] = sorted(cid for cid, verdict in first["verdicts"].items()
+                                if cid in second["verdicts"] and second["verdicts"][cid] != verdict)
+    merged["wrong"], merged["error"] = max(first["wrong"], second["wrong"]), max(first["error"], second["error"])
+    merged["correct_stop"] = min(first["correct_stop"], second["correct_stop"])
+    if first["helpful"] is not None and second["helpful"] is not None:
+        merged["helpful"] = (first["helpful"] + second["helpful"]) / 2
+    merged["p90_s"] = max(first["p90_s"] or 0, second["p90_s"] or 0) or None
+    merged["runs"] = 2
+    return merged
 
 
 # ----------------------------------------------------------------------------- running
@@ -215,9 +272,14 @@ def cmd_run(args) -> int:
     run_dir = ROOT / "evals/results/rag-gate" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     results = {n: run_suite(n, run_dir, args.base_url, judged, 1) for n in names}
+    if getattr(args, "repeat", False):
+        # Plan 6.1.3: every answer suite twice on the same code; disagreeing cases are unstable, not regressions.
+        for n in names:
+            if n not in STRICT_STOP:
+                results[n] = merge_attempts(results[n], run_suite(n, run_dir, args.base_url, judged, 2))
     hard, soft, detail = evaluate(results, None if args.update_baseline else baseline)
     strict_hard = [line for n in names if n in STRICT_STOP for line in detail[n]["hard"]]
-    if baseline is not None and not args.update_baseline and not strict_hard:
+    if baseline is not None and not args.update_baseline and not strict_hard and not getattr(args, "repeat", False):
         # Model output is not deterministic and the provider drops a call now and then: a miss on any suite other
         # than safety/stop is re-run once, and the better attempt is kept. A real regression misses twice.
         flaky = [n for n in names if n not in STRICT_STOP and (detail[n]["soft"] or detail[n]["hard"])]
@@ -345,6 +407,14 @@ def print_table(results: dict, detail: dict) -> None:
         d = detail.get(name, {})
         print(f"{name:10} {m['n']:>4} {helpful:>8} {m['wrong']:>6} {m['error']:>4} {stop:>7} {m['p90_s'] or 0:>6} "
               f" -{len(d.get('regressed', []))}/+{len(d.get('fixed', []))}")
+    causes = Counter()
+    for m in results.values():
+        causes.update(m.get("causes") or {})
+    if causes:
+        print("not helpful by cause:", ", ".join(f"{g} {CAUSE_GROUPS[g]}: {n}" for g, n in sorted(causes.items())))
+    unstable = {name: len(m["unstable"]) for name, m in results.items() if m.get("unstable")}
+    if any(m.get("runs") == 2 for m in results.values()):
+        print("unstable between the two runs:", ", ".join(f"{n} {c}" for n, c in unstable.items()) or "none")
 
 
 def main() -> None:
@@ -356,6 +426,7 @@ def main() -> None:
     r.add_argument("--suites")
     r.add_argument("--base-url", default="http://127.0.0.1:8015")
     r.add_argument("--no-judge", action="store_true", help="strict phrase matching only (no model judge)")
+    r.add_argument("--repeat", action="store_true", help="run every answer suite twice and mark disagreeing cases unstable")
     r.add_argument("--update-baseline", action="store_true")
     r.add_argument("--baseline", help="baseline file to compare with and update (default evals/gate/rag-gate-baseline.json)")
     c = sub.add_parser("compare")
