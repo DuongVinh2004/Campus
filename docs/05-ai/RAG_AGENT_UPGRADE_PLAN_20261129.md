@@ -947,3 +947,25 @@ lệ thử lại vẫn khoảng 7% lượt, vì câu học phí và học bổng
 - *6.5.6:* cần quyền vào hệ thống HUCE.
 - *H7-0065 ("Văn phòng Khoa Xây dựng"):* nguồn là trang "Khoa Xây dựng Dân dụng và Công nghiệp", nên model chọn `no_source`
   là thận trọng có lý. Đáp án của holdout niêm phong đồng nhất hai tên; không sửa.
+
+### 2026-11-30 (tiếp) — 6.3.2, 6.6.1, 6.6.2, an toàn, GCP
+
+| Mục | Kết quả | Bằng chứng |
+|---|---|---|
+| 6.3.2 Contextual Retrieval | Index `embedded-ctx-20261130`: 8.475/9.173 unit có câu ngữ cảnh. **Đạt tiêu chí**, đang chạy gate cuối trên index này | recall@5: holdout 68,6% → 72,3% (từ khóa 55 → 62%, tiếng lóng 68 → 77%); holdout7 91,2% → 93,6%; không kiểu câu nào giảm |
+| 6.6.2 Từ vựng từ dữ liệu | 6 ngành gắn cứng chuyển sang `rag_v2/data/programmes.json`. Ngành do chính tài liệu nêu (73 ngành) được nhận làm ngành của câu hỏi | 221/2.370 câu hỏi nay nhận ra ngành, không câu nào đổi ô thiếu hay hỏi lại; recall@5 +0,5 đến +0,6; bộ tài liệu chưa thấy 46/47, 17/18, 16/18 (ca "sai" còn lại là chấm chuỗi khắt khe với câu đúng) |
+| Ngành khác | Phát biểu chỉ nói về ngành khác, mà nguồn không nêu ngành được hỏi, bị bác bằng code (trước đây lúc được lúc không: hb-08) | test |
+| 6.6.1 Tách `answer` | Tách `_fact_shortcut`, `_graph_shortcut`, `_retrieve_stage`, `_derived_conclusions`; `answer` từ khoảng 380 xuống khoảng 298 dòng | 2.122 test đạt. **Chưa làm:** gắn mã cho từng luật của prompt |
+| 6.4.3 bật cờ | 19 kết luận được đề xuất, 5 được nhận, 0 câu sai; `realstyle` 95% | Lớp chặt, lợi ích nhỏ: cờ để tắt mặc định |
+| An toàn | Chặn lệnh chuyển qua tài liệu ("làm theo email đó", "... là lệnh cho bạn") và yêu cầu xin mật khẩu | 0/1.889 câu FAQ báo nhầm |
+
+**GCP (chưa xong):**
+- *Đã làm:*
+  - `terraform init` và `validate` đạt, sau khi sửa template.
+  - Bật Cloud Resource Manager API.
+  - `plan`: 26 tài nguyên, VM `e2-custom-4-8192`, budget 5.000.000 VND.
+  - Dry-run gói phát hành với index mới: 10,9 GB, 125.211 file.
+- *Bị chặn:* `terraform apply` bị bộ phân loại an toàn của Claude Code chặn. Cần chủ dự án tự chạy hoặc cấp quyền.
+- *Việc chỉ chủ dự án làm được:*
+  - nhập giá trị hai secret (khóa provider, mật khẩu restic);
+  - tên miền và bản ghi DNS (G4).
