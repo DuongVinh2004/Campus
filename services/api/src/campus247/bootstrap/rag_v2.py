@@ -93,7 +93,8 @@ def load_rag_v2(settings, *, gateway, knowledge_runtime, inventory_reader=None):
     index = MemoryIndex.__new__(MemoryIndex)
     index.manifest = snapshot.manifest
     index._initialize(snapshot.units, snapshot.embeddings, embed)
-    service = RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units))
+    from campus247.rag_v2.curriculum_graph import CurriculumGraph
+    service = RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units), graph=CurriculumGraph.from_units(snapshot.units))
     node = RagV2Node(service=service, index=index,
         reranker=HTTPReranker(batch_size=10), embed=embed, gateway=gateway,
         authorize_sources=lambda query, context: knowledge_runtime.rag_v2_sources(

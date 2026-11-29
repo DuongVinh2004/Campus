@@ -292,9 +292,10 @@ class RagV2Service:
     monotonic end time. The retained generation gateway permits at most 5 s/call.
     """
 
-    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None):
+    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None, graph=None):
         self._cohort_cache = None
         self.facts = tuple(facts)
+        self.graph = graph   # CurriculumGraph of the loaded index (prerequisites, semesters), used behind chat.curriculum_graph
         # Scope names (majors and their initialisms) read from the documents of the loaded index.
         self.vocabulary = vocabulary or EMPTY_VOCABULARY
 
@@ -407,6 +408,17 @@ class RagV2Service:
                     # Keep the fact-specific citation quote while checking its actual source grant.
                     return await finish(result, units, original_quotes=False)
                 trace.latency_ms["facts"] = (monotonic() - phase) * 1000
+                from campus247.rag_v2.curriculum_graph import enabled as graph_enabled
+                if self.graph is not None and graph_enabled():
+                    found = self.graph.answer(question, index)
+                    if found is not None:
+                        graph_units = {uid: unit for uid in found.unit_ids if (unit := index.get(uid)) is not None}
+                        verdicts = [check_statement(stmt, graph_units) for stmt in found.statements]
+                        if verdicts and all(v.passed for v in verdicts):
+                            trace.candidate_count = len(graph_units)
+                            trace.latency_ms["graph"] = (monotonic() - phase) * 1000
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_answer statements=%d", len(verdicts))
+                            return await finish(build_outcome(u, verdicts, graph_units, semantic_required=False), graph_units)
                 phase = monotonic()
                 # Measured on the dev set (445 answerable cases): fused RRF keeps the gold unit in the
                 # top 12 for 92%, while the CPU reranker (~4 s, 320-char windows) lowered survival
