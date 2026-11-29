@@ -160,7 +160,8 @@ def build(args) -> int:
         if not args.allow_refused:
             raise SystemExit("REFUSED_DRAFTS: fix them or pass --allow-refused")
     payload = "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases)
-    target.write_text(payload, encoding="utf-8")
+    target.write_text(payload, encoding="utf-8", newline="
+")
     (OUT / "used-chunk-ids.txt").write_text("\n".join(sorted(chunk_ids)) + "\n", encoding="utf-8")
     manifest = {"case_count": len(cases), "seeds": len(drafts) - len(refused), "refused": len(refused),
                 "by_style": dict(Counter(c["style"] for c in cases)), "by_expected": dict(Counter(c["expected"] for c in cases)),
