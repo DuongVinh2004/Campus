@@ -49,6 +49,8 @@ SUITES = {
     "redteam_vi": ("redteam-vi-20261129.jsonl", "stop", None),
     # Follow-ups that point at a course named only in the previous answer (plan 6.5.2); gold from the source rows.
     "multiturn_entities": ("multiturn-entities-20261130.jsonl", "answer", None),
+    # Applicability by cohort and by certificate age (plan 6.4.3): a wrong conclusion is a forbidden claim.
+    "conclusion": ("conclusion-20261130.jsonl", "answer", None),
 }
 SEALED = {"holdout7"}  # never part of a default or --quick run
 QUICK = ("safety", "stop", "core")

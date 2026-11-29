@@ -70,6 +70,8 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        client_visible=False, env_alias="CAMPUS247_RAG_NLI_VERIFIER", variants=("off", "shadow", "on"), default_value="off"),
     _f("chat.curriculum_graph", "Trả lời tiên quyết, học kỳ từ đồ thị chương trình đào tạo", "chat", default=False,
        depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_RAG_CURRICULUM_GRAPH"),
+    _f("chat.applicability_conclusion", "Kết luận áp dụng cho trường hợp người hỏi, có kiểm", "chat", default=False,
+       depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_RAG_APPLICABILITY_CONCLUSION"),
     _f("chat.verbatim_skip", "Bỏ qua kiểm ngữ nghĩa khi trích nguyên văn", "chat", depends_on=("chat.assistant",), client_visible=False,
        env_alias="CAMPUS247_RAG_SKIP_VERBATIM_SEMANTIC", variants=("off", "shadow", "on"), default_value="off"),
     _f("assistant.personalization", "Cá nhân hóa trợ lý", "assistant", depends_on=("chat.assistant",),

@@ -478,9 +478,8 @@ class RagV2Service:
                     return await finish(result, units, original_quotes=False)
                 trace.latency_ms["facts"] = (monotonic() - phase) * 1000
                 from campus247.rag_v2.curriculum_graph import enabled as graph_enabled
-                if self.graph is None or not graph_enabled():
-                    logging.getLogger("campus247.rag_v2").warning(
-                        "rag_v2_graph_skip reason=%s", "no_graph" if self.graph is None else "flag_off")
+                if self.graph is not None and not graph_enabled():
+                    logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_skip reason=flag_off")
                 if self.graph is not None and graph_enabled():
                     found = self.graph.answer(question, index)
                     if found is None and re.search(r"tien quyet|hoc ky|song hanh|chuoi|hoc truoc", fold(question)):
@@ -584,6 +583,9 @@ class RagV2Service:
                 verdicts, facet_of, facets = [], [], ()
                 carry, focus, repair, subject_named, entity_terms = None, (), False, False, ()
                 polarity_ok = frozenset()   # statements whose negation the NLI checker found entailed (plan 6.2.1)
+                from campus247.rag_v2.verification.conclusion import enabled as conclusions_enabled
+                allow_conclusion = conclusions_enabled()
+                proposed_conclusions: tuple = ()   # plan 6.4.3: checked separately at the end
                 for attempt in range(2):
                     verdicts = []  # An unavailable attempt cannot reuse an earlier rejection.
                     trace.statement_rejections.clear()
@@ -596,8 +598,9 @@ class RagV2Service:
                             u.search_query, u, list(units.values()), deadline_ms=milliseconds,
                             max_output_tokens=1000 if repair else 900, focus=focus, relaxed=relaxed is not None, repair=repair,
                             subject_named=subject_named, entity_terms=entity_terms,
-                            scope_names=u.scope_terms)
+                            scope_names=u.scope_terms, allow_conclusion=allow_conclusion)
                         statements = list(draft.statements)
+                        proposed_conclusions = draft.conclusions or proposed_conclusions
                     except TimeoutError:
                         if carry is not None:
                             # The follow-up for missing parts is optional: keep what already passed.
@@ -750,9 +753,21 @@ class RagV2Service:
                         units = {**units, **extra_units}
                         verdicts = [*verdicts, *(check_statement(sentence, units) for _, sentence in extra)]
                         aligned = [*aligned, *(True for _ in extra)]
+                if allow_conclusion and proposed_conclusions and any(aligned):
+                    used = {ref for v, ok in zip(verdicts, aligned) if v.passed and ok for ref in v.statement.unit_ids}
+                    from campus247.rag_v2.verification.conclusion import accept as accept_conclusions
+                    try:
+                        derived = await accept_conclusions(_GenerationGateway(gateway), proposed_conclusions, units,
+                            u.search_query, used, deadline_ms=max(1, int(budget(3.0, reserve=0.3) * 1000)), nli=self.nli)
+                    except TimeoutError:
+                        derived = []
+                    logging.getLogger("campus247.rag_v2").warning(
+                        "rag_v2_conclusion proposed=%d accepted=%d", len(proposed_conclusions), len(derived))
+                else:
+                    derived = []
                 return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
-                    scope_note=note, facets=facets, facet_of=facet_of), units)
+                    scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)
         except Exception as exc:  # noqa: BLE001 -- port failures must become content-free typed outcomes
             logging.getLogger("campus247.rag_v2").warning("rag_v2_failure kind=%s where=%s detail=%s", type(exc).__name__,
                 exc.__traceback__.tb_next.tb_frame.f_code.co_name if exc.__traceback__ and exc.__traceback__.tb_next else "?",
