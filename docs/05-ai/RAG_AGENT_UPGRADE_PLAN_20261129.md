@@ -765,3 +765,20 @@ không dấu, một số có thêm bản từ khóa, gõ tắt, nhiều ý, li�
   Lỗi nằm ở bước sinh bỏ sót, không ở truy hồi. Chưa đổi gì, chờ trace xác nhận.
 - *6.3.3 fine-tune, 6.3.6 reranker:* cần GPU.
 - *6.3.4 sparse BGE-M3:* cần tải bản tham chiếu BGE-M3 có đầu sparse để đo trước.
+
+### Tiếp tục từ đây (dừng lúc hết quota, 2026-11-29 tối)
+
+- *Nhánh:* `feat/rag-upgrade-20261129` (chưa push), commit cuối `0aeceb8`.
+- *Đã commit thêm:* cổng NLI (`verification/nli.py`, cờ `chat.nli_verifier`, chưa nối model).
+- *Đang chạy:* gate mốc chế độ so khớp chặt trên code **trước** thay đổi (thư mục `evals/results/rag-gate/20261129-213141`).
+  Khi xong, lệnh sẽ ghi `evals/gate/rag-gate-baseline-strict-20261129.json`.
+- *Bước tiếp theo:*
+  1. Khởi động lại API với `CAMPUS247_RAG_CURRICULUM_GRAPH=on` và `CAMPUS247_MERGED_CLASSIFY=shadow`.
+  2. Chạy lại cùng gate với `--baseline` trỏ vào file mốc trên rồi so sánh.
+  3. Đọc log `rag_v2_no_source_recheck`, `rag_v2_graph_answer`, `merged_classify_shadow`.
+  4. Sinh câu ngữ cảnh, dựng index có ngữ cảnh, đo recall offline.
+- *Chờ chủ dự án:*
+  - Tải model NLI `Xenova/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7`, file `onnx/model_int8.onnx` (302,6 MB, MIT).
+  - Có cho văn bản gắn năm học đi qua kèm cảnh báo không.
+  - Có dùng bộ chấm 9router cho số liệu chính thức không.
+  - GPU.
