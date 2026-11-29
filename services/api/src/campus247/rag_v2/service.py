@@ -112,11 +112,16 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
     that statement; the caller tells the person. A statement whose sources do carry every name is judged against the full question.
     Returns the verdicts in the order of `passed` (None when a check is unavailable) and, per statement index, the names it lacks.
     """
-    lacking_by, groups = {}, {}
+    lacking_by, groups, other_major = {}, {}, set()
     for i, statement in enumerate(passed):
         lacking = missing_terms(u.scope_terms, [units[ref] for ref in statement.unit_ids], vocabulary) if u.scope_terms else []
         if lacking and names_only_other_majors(statement.text, vocabulary):
             # Every clause names other majors, so the statement is about those and not a general rule: it must face the full question.
+            asked = {fold(term) for term in u.scope_terms}
+            if not asked & {fold(term) for term in vocabulary.terms_in(statement.text)}:
+                # ...and none of them is the major asked about, while its sources never name that one: it answers for another
+                # major. Refused by code, whatever the model check would say (it flipped between runs).
+                other_major.add(i)
             lacking = []
         lacking_by[i] = tuple(lacking)
         query = without_terms(u.search_query, lacking)[0] if lacking else u.search_query
@@ -129,7 +134,9 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
         if run is None:
             return None, lacking_by
         for i, verdict in zip(idx, run):
-            verdicts[i] = verdict
+            verdicts[i] = verdict and i not in other_major
+    if other_major:
+        logging.getLogger("campus247.rag_v2").warning("rag_v2_other_major_refused statements=%d", len(other_major))
     return verdicts, lacking_by
 
 

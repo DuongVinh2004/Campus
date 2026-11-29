@@ -1,0 +1,12 @@
+{
+ "schema": "rag-v2-programmes-v1",
+ "note": "Reviewed programme names and keys (plan 6.6.2). Names are folded (no diacritics, lower case). Majors that are not listed here are still recognised from the documents themselves (Vocabulary.from_units); add an entry only to give a programme a stable key or an alias the documents do not print.",
+ "programmes": [
+  {"key": "7480201", "names": ["cong nghe thong tin", "7480201"]},
+  {"key": "7480202", "names": ["an toan thong tin", "7480202"]},
+  {"key": "7580201", "names": ["ky thuat xay dung", "7580201"]},
+  {"key": "7580101", "names": ["kien truc", "7580101"]},
+  {"key": "7580301", "names": ["kinh te xay dung", "7580301"]},
+  {"key": "7580302", "names": ["quan ly xay dung", "7580302"]}
+ ]
+}

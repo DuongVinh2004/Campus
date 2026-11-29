@@ -52,6 +52,8 @@ async def main() -> None:
     parser.add_argument("--index", default="data/rag_v2_index/embedded2")
     parser.add_argument("--out", required=True)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--vocabulary", action="store_true",
+                        help="analyse with the vocabulary built from the index, as the service does (plan 6.6.2)")
     parser.add_argument("--restored", action="store_true",
                         help="plan 6.3.1: for questions typed without diacritics, fuse a second retrieval of the restored "
                              "question (a same-seed sibling with diacritics that folds to the same words, standing in for "
@@ -74,13 +76,17 @@ async def main() -> None:
         cases = [c for c in cases if c["case_id"] in restored_of]
     if args.limit:
         cases = cases[:args.limit]
+    vocabulary = None
+    if args.vocabulary:
+        from campus247.rag_v2.vocabulary import Vocabulary
+        vocabulary = Vocabulary.from_units(index.get(uid) for uid in index.all_ids())
     unit_chunks = {uid: set(index.get(uid).chunk_ids) for uid in index.all_ids()}
     unit_text = {uid: norm(index.get(uid).text) for uid in index.all_ids()}
     rows, started = [], time.time()
     for n, case in enumerate(cases, 1):
         gold_chunks = {g["chunk_id"] for g in case["gold"]}
         quotes = [norm(g["quote"]) for g in case["gold"] if g.get("quote")]
-        u = analyze(case["question"], ())
+        u = analyze(case["question"], (), vocabulary)
         res = await retrieve(u, index, reranker, preselect=40, rerank_deadline_s=0, final_limit=40)
         if args.restored:
             from dataclasses import replace as _replace

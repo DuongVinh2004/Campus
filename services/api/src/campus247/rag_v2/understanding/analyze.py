@@ -18,14 +18,17 @@ _TOPICS = {
 }
 # Codes and names denote the same scope; retrieval also uses this function on
 # source scopes. Generic degree/program tracks remain explicit (not inferred).
-_PROGRAMS = (
-    ("7480201", ("cong nghe thong tin", "7480201")),
-    ("7480202", ("an toan thong tin", "7480202")),
-    ("7580201", ("ky thuat xay dung", "7580201")),
-    ("7580101", ("kien truc", "7580101")),
-    ("7580301", ("kinh te xay dung", "7580301")),
-    ("7580302", ("quan ly xay dung", "7580302")),
-)
+def _load_programmes() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Reviewed programme keys and names from rag_v2/data/programmes.json (plan 6.6.2: data, not code)."""
+    import json
+    from pathlib import Path
+    data = json.loads((Path(__file__).resolve().parents[1] / "data" / "programmes.json").read_text(encoding="utf-8"))
+    if data.get("schema") != "rag-v2-programmes-v1":
+        raise ValueError("unknown programmes schema")
+    return tuple((str(p["key"]), tuple(str(n) for n in p["names"])) for p in data["programmes"])
+
+
+_PROGRAMS = _load_programmes()
 _TRACKS = ("chat luong cao", "tien tien", "vua lam vua hoc", "lien thong", "dai tra", "chinh quy")
 _TRACK_LABELS = ("chất lượng cao", "tiên tiến", "vừa làm vừa học", "liên thông", "đại trà", "chính quy")
 _NO_SUBJECT_WORDS = ("la gi nao the sao ai dau o bao nhieu may khi luc co khong duoc chua nhe a da di voi oi "
@@ -71,7 +74,14 @@ def _cohorts(text: str) -> list[str]:
     return found
 
 
-def _many(text: str):
+def _document_majors(text: str, vocabulary) -> list[str]:
+    """Majors the documents themselves name (Vocabulary.majors, folded) that the question mentions, longest first."""
+    majors = getattr(vocabulary, "majors", ()) if vocabulary is not None else ()
+    found = [m for m in sorted(majors, key=len, reverse=True) if contains(text, m)]
+    return [m for m in found if not any(m != other and m in other for other in found)]
+
+
+def _many(text: str, vocabulary=None):
     """Whether the question names more than one cohort, year or programme ("so sánh K70 và K71")."""
     cohorts = set(_cohorts(text))
     # "K70 trở xuống" / "từ K69 trở đi" name a range, not one cohort: it must not filter to that single cohort.
@@ -79,16 +89,21 @@ def _many(text: str):
     years = set(re.findall(r"\b20\d{2}-20\d{2}\b", text))
     programs = {code for code, names in _PROGRAMS if any(contains(text, name) for name in names)}
     programs |= set(re.findall(r"\b7\d{6}\b", text))
+    programs |= {program_key(m) for m in _document_majors(text, vocabulary)}
     return len(cohorts) > 1 or ranged, len(years) > 1, len(programs) > 1
 
 
-def _scope(text: str):
-    many_cohort, many_year, many_program = _many(text)
+def _scope(text: str, vocabulary=None):
+    many_cohort, many_year, many_program = _many(text, vocabulary)
     # Several named values are not a filter: keeping only the first would silently drop the others' sources.
     cohort_numbers = [] if many_cohort else _cohorts(text)
     cohort = [None, cohort_numbers[0]] if cohort_numbers else None
     year = None if many_year else re.search(r"\b20\d{2}-20\d{2}\b", text)
     program = None if many_program else next((code for code, names in _PROGRAMS if any(contains(text, name) for name in names)), None)
+    if program is None and not many_program:
+        # A major the documents name, not one of the reviewed entries: its folded name is its key (plan 6.6.2).
+        majors = _document_majors(text, vocabulary)
+        program = program_key(majors[0]) if majors else None
     if program is None and not many_program:
         code = re.search(r"\b7\d{6}\b", text)
         program = code[0] if code else next((label for key, label in zip(_TRACKS, _TRACK_LABELS)
@@ -103,8 +118,8 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     exemption = bool(re.search(r"\bmien\b(?!\s+phi\b)", text))
     unnamed_exemption = exemption and not _exemption_object(query)
     topics = tuple(key for key, phrases in _TOPICS.items() if any(contains(text, p) for p in phrases))
-    cohort, program, year = _scope(text)
-    many_cohort, many_year, many_program = _many(text)
+    cohort, program, year = _scope(text, vocabulary)
+    many_cohort, many_year, many_program = _many(text, vocabulary)
     semester = bool(re.search(r"\bhoc ky\s*(?:[123]|i{1,3})\b", text))
     # Carry context only for elliptical follow-ups, never for a new named topic.
     elliptical = bool(re.fullmatch(
