@@ -111,11 +111,11 @@ def sample(args) -> int:
             per_doc[(unit.document_id, unit.kind)] += 1
             chosen.append(unit)
             taken += 1
-    with target.open("w", encoding="utf-8") as stream:
+    with target.open("w", encoding="utf-8", newline="\n") as stream:
         for unit in chosen:
             stream.write(json.dumps({"unit_id": unit.unit_id, "kind": unit.kind, "doc_title": unit.doc_title,
                                      "path": unit.path, "text": source_text(unit)}, ensure_ascii=False) + "\n")
-    (OUT / "used-before.txt").write_text("\n".join(sorted(used)) + "\n", encoding="utf-8")
+    (OUT / "used-before-units.txt").write_text("\n".join(sorted(used)) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"used_units_excluded": len(used), "pool": {k: len(v) for k, v in pool.items()},
                       "sampled": dict(Counter(u.kind for u in chosen)), "documents": len({d for d, _ in per_doc})}, ensure_ascii=False))
     return 0
@@ -160,9 +160,8 @@ def build(args) -> int:
         if not args.allow_refused:
             raise SystemExit("REFUSED_DRAFTS: fix them or pass --allow-refused")
     payload = "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases)
-    target.write_text(payload, encoding="utf-8", newline="
-")
-    (OUT / "used-chunk-ids.txt").write_text("\n".join(sorted(chunk_ids)) + "\n", encoding="utf-8")
+    target.write_text(payload, encoding="utf-8", newline="\n")
+    (OUT / "used-chunk-ids.txt").write_text("\n".join(sorted(chunk_ids)) + "\n", encoding="utf-8", newline="\n")
     manifest = {"case_count": len(cases), "seeds": len(drafts) - len(refused), "refused": len(refused),
                 "by_style": dict(Counter(c["style"] for c in cases)), "by_expected": dict(Counter(c["expected"] for c in cases)),
                 "by_family": dict(Counter(c["family"] for c in cases)), "index": INDEX.relative_to(ROOT).as_posix(),
