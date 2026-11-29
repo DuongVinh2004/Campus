@@ -126,7 +126,7 @@ Công: S ≤ 2 ngày, M ≤ 1 tuần, L > 1 tuần.
 | # | Việc | Đo / chấp nhận | Ưu tiên | Công |
 |---|---|---|---|---|
 | 0.1 | Bộ holdout mới, niêm phong, ≥300 ca, phân tầng theo kiểu câu (≥40 ca mỗi kiểu từ khóa, không dấu, gõ tắt, nhiều bước, liệt kê, áp dụng) | Chạy một lần làm mốc, không chỉnh luật theo nó | P0 | M |
-| 0.2 | Đưa `tests/rag_v2` (405 test) và `tests/contract/test_rag_v2_citations.py` vào `ci.yml` | CI xanh trên `main` | P0 | S |
+| 0.2 | Đưa `tests/rag_v2` (405 test) và `tests/contract/test_rag_v2_citations.py` vào tập `--ci` của `evals/runners/run_full_regression.py` (CI gọi tập này; hiện tập này không có hai đường dẫn trên) | CI xanh trên `main` | P0 | S |
 | 0.3 | Gate ít dao động: nhiệt độ 0, chạy 2 lần, lấy ca chênh lệch làm "không ổn định" thay vì tính lỗi | Độ lệch giữa hai lần ≤ 1 ca mỗi bộ | P1 | S |
 | 0.4 | Tự gắn nhãn nguyên nhân thất bại theo các nhóm A–E ở mục 3.2 từ trace + verdict | Báo cáo gate có bảng nhóm nguyên nhân | P1 | S |
 | 0.5 | Thí điểm với người dùng thật (có đồng ý), ghi trace không lưu nội dung nhạy cảm, lấy mẫu chấm hằng tuần | Có số đo đầu tiên trên câu hỏi thật | P1 | M |
