@@ -77,7 +77,8 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
         lacking_by[i] = tuple(lacking)
         query = without_terms(u.search_query, lacking)[0] if lacking else u.search_query
         groups.setdefault(query, []).append(i)
-    runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms)
+    runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms,
+                                                  cohort=u.cohort)
                                   for query, idx in groups.items()))
     verdicts = [None] * len(passed)
     for (query, idx), run in zip(groups.items(), runs):
@@ -176,6 +177,40 @@ async def focus_units(u, uncovered, units, index, reranker, facts, chunk_unit):
     merged = {key: unit for key, unit in packed.items() if key not in units}
     merged.update(units)
     return merged
+
+
+_RARE_STOP = frozenset("trong theo cua cho nhung cac mot nay khong duoc hoac voi tren duoi sinh vien truong nam hoc ky "
+                       "the nao bao nhieu gi nhu phai can lam muon minh hoi".split())
+_RARE_CACHE: dict[int, tuple[int, dict[str, int]]] = {}
+RARE_DOCUMENTS = 3   # a word that at most this many documents use names something specific (a programme, a centre, a fund)
+
+
+def rare_terms_in_sources(question: str, units, index) -> tuple[str, ...]:
+    """Words of the question that few documents use and that the retrieved sources contain.
+
+    The generator sometimes declares "no_source" for a named thing ("trung tâm Jaxtina", "học bổng STEM") although a retrieved
+    source names it. A word used by at most RARE_DOCUMENTS documents of the whole index identifies that thing; when such a word
+    is in the evidence, the model is asked once more to read the sources for it (it may still answer "no_source").
+    """
+    ids = index.all_ids()
+    cached = _RARE_CACHE.get(id(index))
+    if cached is None or cached[0] != len(ids):
+        documents: dict[str, set[str]] = {}
+        for uid in ids:
+            unit = index.get(uid)
+            if unit is None:
+                continue
+            for word in set(re.findall(r"[a-z0-9]{4,}", fold(unit.doc_title + " " + unit.text))):
+                documents.setdefault(word, set()).add(unit.document_id)
+        total = len({index.get(uid).document_id for uid in ids if index.get(uid) is not None})
+        # Rarity means nothing in a handful of documents (every word is rare): the check is off below 20 documents.
+        cached = _RARE_CACHE[id(index)] = (len(ids), {w: len(d) for w, d in documents.items()} if total >= 20 else {})
+    frequency = cached[1]
+    evidence = " ".join(fold(unit.doc_title + " " + unit.text) for unit in units)
+    words = dict.fromkeys(w for w in re.findall(r"[a-z0-9]{4,}", fold(question))
+                          if w not in _RARE_STOP and not re.fullmatch(r"k?\d{1,3}", w))
+    return tuple(w for w in words if 0 < frequency.get(w, 0) <= RARE_DOCUMENTS
+                 and re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", evidence))
 
 
 # Topics whose sources are written per cohort (a plan, its courses, its fee); a general rule (Quy chế) is not among them.
@@ -451,7 +486,7 @@ class RagV2Service:
                 slow = False
                 malformed = False
                 verdicts, facet_of, facets = [], [], ()
-                carry, focus, repair, subject_named = None, (), False, False
+                carry, focus, repair, subject_named, entity_terms = None, (), False, False, ()
                 for attempt in range(2):
                     verdicts = []  # An unavailable attempt cannot reuse an earlier rejection.
                     trace.statement_rejections.clear()
@@ -463,7 +498,7 @@ class RagV2Service:
                         draft = await generate_draft(_GenerationGateway(gateway, reasons),
                             u.search_query, u, list(units.values()), deadline_ms=milliseconds,
                             max_output_tokens=1000 if repair else 900, focus=focus, relaxed=relaxed is not None, repair=repair,
-                            subject_named=subject_named,
+                            subject_named=subject_named, entity_terms=entity_terms,
                             scope_names=u.scope_terms)
                         statements = list(draft.statements)
                     except TimeoutError:
@@ -489,6 +524,14 @@ class RagV2Service:
                             # A topic-less ask-back is for pronoun-only questions ("việc này thì sao?"); this one names its
                             # subject, so the model is asked once more to answer or to say there is no source.
                             subject_named = True
+                            continue
+                        if (draft.decision == "no_source" and not attempt and not entity_terms
+                                and generation_end - monotonic() >= 3.0
+                                and (found := rare_terms_in_sources(u.original, units.values(), index))):
+                            # The question names something specific that the evidence does name: one more reading of the
+                            # sources for it. The model may still decide that the sources do not answer.
+                            entity_terms = found
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_no_source_recheck terms=%d", len(found))
                             continue
                         trace.latency_ms["generation"] = (monotonic() - phase) * 1000
                         return await done(self._declined(u, draft, units.values()), units)

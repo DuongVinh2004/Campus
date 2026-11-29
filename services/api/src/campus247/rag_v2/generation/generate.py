@@ -106,6 +106,7 @@ async def generate_draft(
     gateway: LlmGateway, question: str, understanding: Understanding, units: Sequence[Unit],
     *, deadline_ms: int, max_output_tokens: int, focus: Sequence[str] = (), relaxed: bool = False,
     repair: bool = False, scope_names: Sequence[str] = (), subject_named: bool = False,
+    entity_terms: Sequence[str] = (),
 ) -> Draft:
     selected = list(units[:12])
     if not selected:
@@ -130,6 +131,9 @@ async def generate_draft(
         if subject_named:
             # The previous reply asked back without naming a missing part, but the question names its subject.
             body["subject_named"] = True
+        if entity_terms:
+            # The previous reply said no source, but these words of the question (few documents use them) are in the sources.
+            body["named_in_sources"] = list(entity_terms)
         if repair:
             # The previous reply was cut off or had no statement list; the same call would repeat it.
             body["format_reminder"] = True

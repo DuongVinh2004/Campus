@@ -18,15 +18,28 @@ phủ định, đối tượng, phạm vi, điều kiện và ngoại lệ. Thi�
 hoặc phải suy diễn thì supported=false. Phát biểu nói đúng nguồn nhưng không liên quan đến điều câu hỏi cần (sai đối tượng, khóa, ngành, dịch vụ, nơi chốn, hoạt động hay kỳ thi) cũng supported=false, kể cả khi phát biểu ghi rõ nó lấy từ nguồn của đối tượng khác. Không đánh giá độ đầy đủ của câu trả lời.
 "heading" (nếu có) là tiêu đề mục của nguồn trong văn bản gốc (học kỳ, quan hệ tiên quyết "A → B") và là căn cứ như "text".
 Câu hỏi nêu một khóa (K69) và phát biểu nêu đúng dòng nguồn cho khoảng khóa chứa nó ("K70 trở về trước", "từ K69", "K68 đến K70") là liên quan, đúng đối tượng và không phải suy diễn: supported=true nếu nội dung còn lại khớp nguồn.
+Nguồn có "covers_cohort" là nguồn mà máy chủ đã kiểm bằng mã: khoảng khóa ghi trong chính nguồn đó chứa khóa người hỏi nêu. Với nguồn này, khóa không phải lý do để supported=false.
 PUBLIC_CONTACT_* là nhãn giá trị liên hệ, chỉ đối chiếu nhãn với nguồn, không đoán giá trị.
 Mỗi i phải có đúng một kết quả boolean. Chỉ trả JSON
 {"verdicts":[{"i":0,"supported":true}]}.
 """
 
 
+def covers_cohort(unit: Unit, cohort: str | None) -> bool:
+    """The asked cohort is inside a range the unit's own text states, and the unit does not list it literally.
+
+    Index titles write "K70 trở về trước" as "K70_and_earlier"; the deterministic check reads it the same way.
+    """
+    from campus247.rag_v2.scope_ranges import covers
+    if not cohort or cohort.upper() in {c.upper() for c in unit.scope.cohorts}:
+        return False
+    text = (unit.doc_title + "\n" + (unit.path or "") + "\n" + unit.text).replace("_and_earlier", " trở về trước")
+    return covers(text, cohort)
+
+
 async def verify_semantic(
     gateway: LlmGateway, statements: Sequence[Statement], units_by_id: Mapping[str, Unit],
-    question: str, *, deadline_ms: int,
+    question: str, *, deadline_ms: int, cohort: str | None = None,
 ) -> list[bool] | None:
     if not statements:
         return []
@@ -46,7 +59,8 @@ async def verify_semantic(
              "unit_ids": [labels[ref] for ref in stmt.unit_ids]}
             for i, stmt in enumerate(statements)], "sources": [
                 {"unit_id": labels[ref], "text": redact(units_by_id[ref].text, markers),
-                 **({"heading": redact(heading, markers)} if (heading := heading_text(units_by_id[ref])) else {})}
+                 **({"heading": redact(heading, markers)} if (heading := heading_text(units_by_id[ref])) else {}),
+                 **({"covers_cohort": cohort} if covers_cohort(units_by_id[ref], cohort) else {})}
                 for ref in refs]}, ensure_ascii=False)
         content = redact(content, markers)
         if len(content) > 90_000:

@@ -19,6 +19,7 @@ Nguồn chỉ quy định cho một nơi chốn, hoạt động, kỳ thi, dịc
 Chỉ khi chính câu hỏi hỏi về kỷ luật (ai ký hay ra quyết định kỷ luật, hình thức, mức hay thủ tục xử lý kỷ luật), phát biểu về kỷ luật phải dùng đúng từ ngữ của nguồn: chép lại nguyên cụm từ có trong nguồn, không diễn giải, không thêm từ nhận xét hay suy diễn.
 Không có dữ kiện được hỗ trợ thì trả danh sách rỗng.
 Nếu dữ liệu có "subject_named": true thì câu hỏi đã nêu rõ việc cần hỏi: không chọn "clarify" với missing_slots rỗng; trả lời từ nguồn, hoặc "no_source" nếu nguồn không có.
+Nếu dữ liệu có "named_in_sources": đó là các từ (tên riêng, mã) của câu hỏi mà máy chủ đã thấy có trong nguồn. Lần trước bạn chọn "no_source": đọc lại các đoạn có các từ đó; nếu đoạn đó nói về điều được hỏi (kể cả chỉ một phần) thì chọn "answer" và viết phát biểu cho phần đó. Chỉ giữ "no_source" khi các đoạn chỉ nhắc tên mà không nói gì về điều được hỏi.
 Nếu dữ liệu có "format_reminder": true thì lần trả lời trước bị cắt hoặc thiếu danh sách "statements". Hãy trả JSON NGẮN HƠN: tối đa 6 phát biểu, mỗi phát biểu tối đa 35 từ, ưu tiên các dữ kiện trả lời trực tiếp (số, ngày, điều kiện, đối tượng), bỏ "facets" nếu không cần; "statements" là mảng các {"text", "unit_ids"}.
 Trường "decision" quyết định trước cách xử lý câu hỏi:
 - "answer": các đoạn nguồn trả lời được toàn bộ hoặc một phần câu hỏi; viết phát biểu như trên.
