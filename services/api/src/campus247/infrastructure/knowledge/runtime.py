@@ -682,7 +682,7 @@ class KnowledgeReleaseRuntime:
         output = {}
         for row in rows:
             if row.get("snapshot_scope") and not scope_allows(query, row["snapshot_scope"], any_requested=True,
-                                                               year_unstated=True):
+                                                               year_unstated=True, split_facets=True):
                 continue
             until = row["effective_until"]
             if until is not None:
