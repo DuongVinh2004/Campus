@@ -105,9 +105,9 @@ def newest_models_state() -> str:
     return states[-1].relative_to(ROOT).as_posix()
 
 
-def collect(index: str) -> tuple[dict[str, list[Path]], list[str]]:
+def collect(index: str, extra_indexes=()) -> tuple[dict[str, list[Path]], list[str]]:
     groups: dict[str, list[Path]] = {"code (git)": [p for p in tracked(CODE) if p.is_file()]}
-    for relative in (*ARTIFACTS, index, newest_models_state()):
+    for relative in (*ARTIFACTS, index, *extra_indexes, newest_models_state()):
         groups[relative] = walk(relative)
     refused = []
     for name, files in groups.items():
@@ -126,10 +126,14 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     # Must match CAMPUS247_RAG_V2_INDEX in infra/cloud/render_units.py (the unit reads only this one index).
     parser.add_argument("--index", default="data/rag_v2_index/embedded-ctx-20261130")
+    # The API loads --index at start, then swaps to the index snapshot the knowledge registry names READY for the current
+    # release (rag_v2_index_registry.path). Pass that snapshot here too, or the server keeps serving a stale index and
+    # logs rag_v2_reload_failed (README step 7 shows the query).
+    parser.add_argument("--extra-index", action="append", default=[], metavar="DIR")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    groups, refused = collect(args.index)
+    groups, refused = collect(args.index, args.extra_index)
     total = 0
     for name, files in groups.items():
         size = sum(p.stat().st_size for p in files)
@@ -165,7 +169,7 @@ def main(argv=None) -> int:
                 entries.append({"path": relative, "size": path.stat().st_size, "sha256": digest.hexdigest()})
                 tar.add(path, arcname=relative, recursive=False, filter=unix_mode)
     manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "git_commit": commit, "code_has_uncommitted_changes": dirty,
-                "index": args.index, "file_count": len(entries), "bytes": sum(e["size"] for e in entries),
+                "index": args.index, "extra_indexes": args.extra_index, "file_count": len(entries), "bytes": sum(e["size"] for e in entries),
                 "refused_secret_paths": refused, "unreadable_links_left_out": UNREADABLE_LINKS, "files": entries}
     (out / "MANIFEST.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in manifest.items() if k != "files"}, ensure_ascii=False, indent=1))

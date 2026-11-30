@@ -34,13 +34,13 @@ Ký hiệu cột "Ai": **CDA** = chủ dự án tự làm; **Claude** = tôi là
 | 4 | Thêm giá trị secret: **gõ trực tiếp, không lưu vào file, không dán vào chat** | CDA | Xem khối lệnh ngay dưới bảng |
 | 5 | Trỏ DNS: bản ghi A của tên miền về `external_ip` | CDA | Ở nhà cung cấp tên miền |
 | 6 | Sao lưu runtime local (cần Postgres local đang chạy) | Claude | `python infra/cloud/backup.py backup --root . --out <thư mục mới>` |
-| 7 | Đóng gói bản phát hành | Claude | `python infra/gcp/make_bundle.py --dry-run`, rồi `--out <thư mục mới>` |
+| 7 | Đóng gói bản phát hành | Claude | `python infra/gcp/make_bundle.py --dry-run`, rồi `--out <thư mục mới>`. Thêm `--extra-index <đường dẫn>` cho snapshot index mà registry đang ghi READY cho release hiện tại (`SELECT path FROM rag_v2_index_registry WHERE state='READY' ORDER BY created_at DESC LIMIT 1` trên DB local, đối chiếu với `release_id`/`generation` ở `/health/ready`). Thiếu snapshot này thì server vẫn phục vụ index lúc khởi động và log `rag_v2_reload_failed` |
 | 8 | Đưa gói và backup lên VM qua bucket (tiền tố riêng `staging/`, xóa sau khi cài) | Claude | Máy local: `gcloud storage cp -r <gói> <backup> gs://campus-516213-campus247-backups/staging/`. Trên VM: tải về bằng service account của VM, đối chiếu SHA-256 với `MANIFEST.json` sau khi giải nén. Gói nặng khoảng 10,2 GB (riêng `rag-fixture` 10,1 GB: model, ONNX, bằng chứng tải về), nên IAP scp quá chậm cho việc này |
 | 9 | Cài đặt | Claude | `sudo CAMPUS247_ROOT=/opt/campus247 CAMPUS247_DOMAIN=<tên miền> /opt/campus247/infra/cloud/install.sh` |
 | 10 | Đọc lại secret sau khi đã có user dịch vụ | Claude | `sudo systemctl restart campus247-secrets` |
 | 11 | Khôi phục dữ liệu, build frontend, khởi động | Claude | Như `infra/cloud/README.md` mục "First start" |
 | 12 | Kiểm tra | Claude | Xem danh sách ngay dưới bảng |
-| 13 | Backup ngoài máy | Claude | `sudo -E env $(cat /etc/campus247/offsite.env) python3 infra/cloud/offsite.py init --backups /var/backups/campus247`, rồi bật timer |
+| 13 | Backup ngoài máy | Claude | Một lần: `sudo env $(sudo cat /etc/campus247/offsite.env \| xargs) /opt/campus247/.venv/bin/python infra/cloud/offsite.py init --backups /var/backups/campus247`. Sau đó `campus247-backup` (timer hằng ngày) tự `push` và `forget` sau mỗi lần backup |
 | 14 | Mở cho người dùng thử nghiệm | CDA | — |
 
 Lệnh cho bước 4 (mỗi lệnh chờ anh/chị gõ giá trị, kết thúc bằng Ctrl+Z rồi Enter trên Windows hoặc Ctrl+D):
