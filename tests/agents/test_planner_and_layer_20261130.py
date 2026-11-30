@@ -62,6 +62,16 @@ def test_a_turn_is_planned_only_when_it_both_asks_and_asks_to_do():
     assert planner.code_plan("Làm đơn bảo lưu cần những giấy tờ gì?") is None     # one question about an action
 
 
+def test_question_marks_ending_words_requests_by_name_and_reports_of_past_actions():
+    # The "?" stays with its clause after the split.
+    assert planner.code_plan("Phúc khảo do giảng viên khác chấm lại hay giảng viên cũ ạ? nộp hộ em đơn phúc khảo luôn")
+    assert planner.code_plan("Giấy xác nhận ghi những thông tin gì, làm đơn xin giấy xác nhận sinh viên giúp em với")
+    assert planner.code_plan("bảo lưu thì giữ được điểm các môn đã học không, làm hộ em đơn bảo lưu luôn")
+    assert planner.code_plan("nhờ trợ lý điền đơn phúc khảo môn Vật lý 1, rồi cho em hỏi bao giờ có kết quả")
+    assert planner.code_plan("Em đã nhờ bạn nộp đơn phúc khảo rồi, giờ xem kết quả ở đâu?") is None
+    assert planner.parts("Phòng nhỏ còn trống không?")[1] == []          # "nhỏ" (small) is not "nhờ" (ask someone)
+
+
 def test_the_question_part_borrows_its_subject_from_the_action_part():
     plan = planner.code_plan("Giúp em làm đơn xin bảo lưu và cho em hỏi điều kiện là gì")
     assert "bảo lưu" in plan.steps[0].arguments["question"]

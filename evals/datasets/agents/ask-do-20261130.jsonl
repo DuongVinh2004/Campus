@@ -58,3 +58,15 @@
 {"case_id": "AN-18", "question": "Mình nộp đơn bảo lưu rồi thì bao giờ được duyệt?", "expected_plan": false, "expected_procedure": null}
 {"case_id": "AN-19", "question": "Phúc khảo là gì?", "expected_plan": false, "expected_procedure": null}
 {"case_id": "AN-20", "question": "Em có thể tự làm đơn bảo lưu không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AD2-01", "question": "nhờ trợ lý làm giúp em đơn phúc khảo môn Kinh tế vi mô, và cho em hỏi phí phúc khảo là bao nhiêu", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AD2-02", "question": "bảo lưu thì giữ được điểm các môn đã học không, làm hộ em đơn bảo lưu luôn", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AD2-03", "question": "Nghỉ học tạm thời rồi quay lại có phải học lại từ đầu không? nhờ bạn làm đơn nghỉ học tạm thời giúp mình", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AD2-04", "question": "giấy xác nhận sinh viên dùng được cho thủ tục ngân hàng không ạ, tiện làm đơn xin giấy xác nhận sinh viên cho em", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AD2-05", "question": "Phúc khảo có đổi được điểm thành cao hơn không, nhờ trợ lý nộp đơn phúc khảo giúp em", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AD2-06", "question": "em muốn xin giấy xác nhận sinh viên, cần chờ mấy ngày và làm đơn giúp em nhé", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AD2-07", "question": "Làm đơn bảo lưu giúp em với, mà bảo lưu tối đa được mấy học kỳ ạ?", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AD2-08", "question": "cho em hỏi phúc khảo nộp trong thời hạn nào, xong nhờ trợ lý làm đơn phúc khảo hộ em", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AD2N-01", "question": "Em đã nhờ bạn nộp đơn phúc khảo rồi, giờ xem kết quả ở đâu?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AD2N-02", "question": "Nhờ trợ lý giải thích quy chế bảo lưu là gì?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AD2N-03", "question": "Đơn bảo lưu có được nộp online không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AD2N-04", "question": "nhờ trợ lý làm đơn xin giấy xác nhận sinh viên giúp em", "expected_plan": false, "expected_procedure": null}

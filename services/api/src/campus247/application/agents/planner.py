@@ -30,10 +30,17 @@ _ACTION = re.compile(r"\b(?:lam|nop|viet|dien|tao|gui|xin cap|dang ky|dat)\b[^,;
                      r"|\b(?:lam|nop|lam thu tuc|gui)\s+(?:giup|ho|luon|dum|di)\b|\bgiup\s+(?:em|minh|toi|to)\s+(?:lam|nop|viet|dien|xin)\b")
 _QUESTION = re.compile(r"\?|\b(?:la gi|gi khong|gi a|nhung gi|can gi|lam gi|mang gi|nao|bao nhieu|bao lau|bao gio|khi nao|"
                        r"o dau|the nao|ra sao|dieu kien|co duoc|co phai|co can|co bi|co the|duoc khong|khong a|khong vay|"
-                       r"hay khong|may\s+(?:mon|ban|lan|tin chi|ngay|nam|ky|buoi|tiet|dot))\b|\bco\b.*\bkhong\b")
-_REQUEST = re.compile(r"\b(?:giup|ho|luon|dum|gium|nhe|nha|voi|cho em|cho minh|cho toi)\b")
+                       r"hay khong|may\s+(?:mon|ban|lan|tin chi|ngay|nam|ky|buoi|tiet|dot|thang|tuan|gio|phut))\b|\bco\b.*\bkhong\b"
+                       r"|\bgi\s*$"   # "ghi những thông tin gì": a clause ending in "gì"
+                       # "giữ được điểm cũ không", "dùng được cho ngân hàng không": được ... không within one clause
+                       r"|\bduoc\b[^,;.?]*\bkhong\b")
+_REQUEST = re.compile(r"\b(?:giup|ho|luon|dum|gium|nhe|nha|voi|cho em|cho minh|cho toi)\b"
+                      r"|\bnho\s+(?:tro ly|ban|anh|chi|thay|co|ad)\b")   # "nhờ trợ lý điền đơn ..." (not "nhỏ")
+# "Em đã nhờ bạn nộp đơn", "đã làm đơn": a report of something done, never a request.
+_REPORT = re.compile(r"\bda\s+(?:nho|lam|nop|gui|viet|dien|xin|dang ky|tao)\b")
 _VERB_FIRST = re.compile(r"(?:lam|nop|viet|dien|tao|gui|xin cap|xin|dang ky|dat)\b")
-_SPLIT = re.compile(r"\s*(?:[,;]|[.?!]\s|\bva\b|\broi\b|\bsau do\b|\bxong\b|\btien the\b|\bthi\b(?=\s+(?:lam|giup|nop)))\s*")
+# A sentence end splits AFTER its mark: the "?" stays with its clause and keeps marking it as a question.
+_SPLIT = re.compile(r"\s*(?:[,;]|(?<=[.?!])\s|\bva\b|\broi\b|\bsau do\b|\bxong\b|\btien the\b|\bthi\b(?=\s+(?:lam|giup|nop)))\s*")
 _ATOM = re.compile(r"\b(?=\w*\d)\w+(?:[./-]\w+)*\b")
 _GLUE = frozenset({"cho", "em", "minh", "toi", "hoi", "ve", "cua", "thi", "la", "gi", "co", "khong", "nhu", "the", "nao", "va",
                    "can", "nhung", "duoc", "de", "sinh", "vien", "a", "voi", "trong", "ra", "sao", "o", "dau", "nay", "do"})
@@ -74,7 +81,8 @@ def parts(text: str) -> tuple[list[str], list[str]]:
             continue
         if _QUESTION.search(fold_clause):
             asks.append(clause)
-        elif _ACTION.search(fold_clause) and (_REQUEST.search(fold_clause) or _VERB_FIRST.match(fold_clause)):
+        elif (_ACTION.search(fold_clause) and (_REQUEST.search(fold_clause) or _VERB_FIRST.match(fold_clause))
+              and not _REPORT.search(fold_clause)):
             # A request, not a report: "làm đơn giúp em" / "Nộp đơn phúc khảo" yes, "Em đã làm đơn phúc khảo" no.
             does.append(clause)
     return asks, does
