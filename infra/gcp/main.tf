@@ -8,6 +8,7 @@ locals {
     "storage.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com", # Terraform reads the project through it (plan fails with 403 without it)
+    "iam.googleapis.com",                  # the VM's service account (apply fails with 403 SERVICE_DISABLED without it)
   ]
   labels = { app = "campus247", phase = "2" }
 }
@@ -59,14 +60,16 @@ resource "google_compute_firewall" "ssh" {
 }
 
 resource "google_compute_address" "ip" {
-  name   = "${var.name}-ip"
-  region = var.region
+  name       = "${var.name}-ip"
+  region     = var.region
+  depends_on = [google_project_service.apis]
 }
 
 # ---------------------------------------------------------------- identity and secrets
 resource "google_service_account" "vm" {
   account_id   = "${var.name}-vm"
   display_name = "Campus 24/7 server"
+  depends_on   = [google_project_service.apis]
 }
 
 resource "google_project_iam_member" "vm_logs" {
@@ -129,8 +132,9 @@ resource "google_storage_bucket_iam_member" "vm_backups" {
 
 # ---------------------------------------------------------------- server
 resource "google_compute_resource_policy" "daily_snapshot" {
-  name   = "${var.name}-daily-snapshot"
-  region = var.region
+  name       = "${var.name}-daily-snapshot"
+  region     = var.region
+  depends_on = [google_project_service.apis]
   snapshot_schedule_policy {
     schedule {
       daily_schedule {
