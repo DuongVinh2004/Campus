@@ -368,7 +368,15 @@ class PolicyRulesService:
                 failed.append({"rule_id": body["rule_id"], "gold": gold})
                 continue
             self.store.replace_vectors(body["rule_id"], nxt, vectors)
-            published.append(self._publish(body, actor, _iso(self.clock())))
+            try:
+                published.append(self._publish(body, actor, _iso(self.clock())))
+            except Conflict:
+                # Another process seeding at the same moment (the second API worker of a fresh server) published this
+                # version first. Identical content means the file is seeded; anything else is a real conflict.
+                again = self.store.latest_version(body["rule_id"])
+                if not (again and again["content_sha256"] == canonical_sha256({**body, "version": again["version"]})):
+                    raise
+                skipped.append(body["rule_id"])
         return {"published": published, "skipped": skipped, "failed": failed}
 
     def check_staleness(self) -> list[dict]:

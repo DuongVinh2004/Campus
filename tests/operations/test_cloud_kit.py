@@ -137,6 +137,31 @@ def test_backup_parts_are_verified_and_selective(tmp_path, monkeypatch):
     assert manifest["schema"] == "campus247-backup-v1"
 
 
+def test_every_sqlite_store_in_the_state_directory_is_backed_up_and_restored(tmp_path, monkeypatch):
+    # policy-rules.sqlite3 (and feature flags, gap reports, answer receipts) were missing from a fixed list and so from
+    # every backup; a store a future feature adds must be included without editing the tool.
+    source, target = tmp_path / "src", tmp_path / "dst"
+    make_runtime(source)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(source / backup_tool.STATE_REL / name)
+        db.execute("CREATE TABLE t(a)")
+        db.execute("INSERT INTO t VALUES (7)")
+        db.commit()
+        db.close()
+    monkeypatch.setattr(backup_tool, "run_pg", fake_pg([]))
+    folder = backup_tool.backup(source, tmp_path / "out", None, keep=14)
+    assert {"sqlite/conversations.sqlite3", "sqlite/policy-rules.sqlite3", "sqlite/store-added-later.sqlite3"} <= set(
+        backup_tool.verify(folder)["parts"])
+    (target / backup_tool.STATE_REL).mkdir(parents=True)
+    (target / backup_tool.STATE_REL / "local-connection.json").write_text(
+        (source / backup_tool.STATE_REL / "local-connection.json").read_text())
+    backup_tool.restore(folder, target, None, force=True)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(target / backup_tool.STATE_REL / name)
+        assert db.execute("SELECT a FROM t").fetchone() == (7,)
+        db.close()
+
+
 def test_restore_reproduces_state_and_refuses_to_overwrite(tmp_path, monkeypatch):
     source, target = tmp_path / "src", tmp_path / "dst"
     make_runtime(source)
