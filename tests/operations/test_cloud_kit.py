@@ -44,6 +44,38 @@ def test_units_keep_secrets_out_and_services_hardened():
         assert "ProtectSystem=strict" in text and "0.0.0.0" not in text
 
 
+def test_units_need_no_executable_bit_and_read_the_bundled_index():
+    # A bundle made on Windows loses the executable bit, so scripts run through an interpreter, never directly.
+    for name, text in render().items():
+        for line in text.splitlines():
+            if line.startswith("ExecStart="):
+                assert not line.split("=", 1)[1].split()[0].endswith(".sh"), (name, line)
+    # The API unit reads exactly the index the bundle packs by default.
+    import re
+    bundle = (ROOT / "infra/gcp/make_bundle.py").read_text(encoding="utf-8")
+    index = re.search(r'add_argument\("--index", default="([^"]+)"\)', bundle).group(1)
+    assert f"CAMPUS247_RAG_V2_INDEX=/opt/campus247/{index}\n" in render()["campus247-api.service"]
+
+
+def test_kit_scripts_are_executable_in_git_and_in_the_bundle():
+    # git archive and a checkout keep the git mode; a bundle made on Windows gets its mode from make_bundle.unix_mode.
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", "--", "infra/cloud/*.sh", "infra/cloud/**/*.sh"],
+                            check=True, capture_output=True, text=True).stdout.splitlines()
+    assert listed and all(line.startswith("100755") for line in listed), [l for l in listed if not l.startswith("100755")]
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    script, data = tarfile.TarInfo("infra/cloud/start_models.sh"), tarfile.TarInfo("scripts/x.py")
+    script.mode = data.mode = 0o666
+    assert make_bundle.unix_mode(script).mode == 0o755 and make_bundle.unix_mode(data).mode == 0o644
+
+
+def test_bundle_packs_every_tracked_directory_the_api_reads_at_start():
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    for needed in ("config", "scripts", "services", "packages", "contracts", "infra/profiles", "infra/cloud"):
+        assert needed in make_bundle.CODE, needed
+
+
 def test_one_worker_profile_does_not_pass_workers_flag():
     units = render_units.units(replace(load_profile("local"), api_workers=1), "/r", "u", "/p", "/n")
     assert "--workers" not in units["campus247-api.service"]
@@ -115,6 +147,31 @@ def test_backup_parts_are_verified_and_selective(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="checksum"):
         backup_tool.verify(folder)
     assert manifest["schema"] == "campus247-backup-v1"
+
+
+def test_every_sqlite_store_in_the_state_directory_is_backed_up_and_restored(tmp_path, monkeypatch):
+    # policy-rules.sqlite3 (and feature flags, gap reports, answer receipts) were missing from a fixed list and so from
+    # every backup; a store a future feature adds must be included without editing the tool.
+    source, target = tmp_path / "src", tmp_path / "dst"
+    make_runtime(source)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(source / backup_tool.STATE_REL / name)
+        db.execute("CREATE TABLE t(a)")
+        db.execute("INSERT INTO t VALUES (7)")
+        db.commit()
+        db.close()
+    monkeypatch.setattr(backup_tool, "run_pg", fake_pg([]))
+    folder = backup_tool.backup(source, tmp_path / "out", None, keep=14)
+    assert {"sqlite/conversations.sqlite3", "sqlite/policy-rules.sqlite3", "sqlite/store-added-later.sqlite3"} <= set(
+        backup_tool.verify(folder)["parts"])
+    (target / backup_tool.STATE_REL).mkdir(parents=True)
+    (target / backup_tool.STATE_REL / "local-connection.json").write_text(
+        (source / backup_tool.STATE_REL / "local-connection.json").read_text())
+    backup_tool.restore(folder, target, None, force=True)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(target / backup_tool.STATE_REL / name)
+        assert db.execute("SELECT a FROM t").fetchone() == (7,)
+        db.close()
 
 
 def test_restore_reproduces_state_and_refuses_to_overwrite(tmp_path, monkeypatch):

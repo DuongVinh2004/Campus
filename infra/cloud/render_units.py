@@ -42,7 +42,8 @@ Description=Campus 24/7 embedding and reranker model server
 After=network.target
 {common}
 # State directory is created by install.sh; the predecessor is the retained models state it continues.
-ExecStart={root}/infra/cloud/start_models.sh {python} {root}
+# Run through bash: a checkout or bundle made on Windows does not keep the executable bit (status 203/EXEC otherwise).
+ExecStart=/bin/bash {root}/infra/cloud/start_models.sh {python} {root}
 TimeoutStartSec=300
 # Active only when the server really answers, so units ordered after it never start against a model server still loading.
 ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do (echo > /dev/tcp/127.0.0.1/18082) 2>/dev/null && exit 0; sleep 1; done; exit 1'
@@ -77,7 +78,8 @@ Environment=CAMPUS247_PROFILE={profile.name}
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
 SupplementaryGroups=clamav
-Environment=CAMPUS247_RAG_V2_INDEX={root}/data/rag_v2_index/embedded2
+# The contextual index that passed the final gate (20261130-024347) and is the one infra/gcp/make_bundle.py packs.
+Environment=CAMPUS247_RAG_V2_INDEX={root}/data/rag_v2_index/embedded-ctx-20261130
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}

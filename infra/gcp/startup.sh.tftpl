@@ -46,7 +46,8 @@ fi
 PASS="$(fetch "$(meta instance/attributes/campus247-secret-restic)")"
 if [ -n "$PASS" ]; then
   printf '%s\n' "$PASS" > /etc/campus247/restic-password
-  chown root:"$RUN_USER" /etc/campus247/restic-password; chmod 0640 /etc/campus247/restic-password
+  # Only offsite.py reads it, as root, and it refuses a file other users can read (owner-only, 0600).
+  chown root:root /etc/campus247/restic-password; chmod 0600 /etc/campus247/restic-password
   cat > /etc/campus247/offsite.env <<ENV
 CAMPUS247_RESTIC_REPOSITORY=gs:$(meta instance/attributes/campus247-backup-bucket):/campus247
 RESTIC_PASSWORD_FILE=/etc/campus247/restic-password
