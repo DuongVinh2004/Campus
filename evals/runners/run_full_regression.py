@@ -41,6 +41,8 @@ CI_PATHS = [
     "tests/api/test_answer_gaps.py", "tests/api/test_gap_reports.py", "tests/api/test_release_check.py", "tests/operations/test_backup_skip.py", "tests/maintenance",
     # RAG v2 core: fakes and in-memory indexes only; tests that read the local served corpus or index skip without it.
     "tests/rag_v2", "tests/contract/test_rag_v2_citations.py",
+    # AI agents (AG1-AG8): fakes, temporary files and the repository's procedure playbooks only.
+    "tests/agents",
 ]
 
 # Inside the paths above, these import helper modules that exist only under infra/local/rag-fixture (not in the repository), so a
