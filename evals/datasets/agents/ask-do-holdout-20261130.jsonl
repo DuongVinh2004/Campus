@@ -1,0 +1,30 @@
+{"case_id": "ADH-01", "question": "cho mình hỏi bảo lưu thì giữ được điểm cũ không, tiện làm hộ mình đơn bảo lưu luôn", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-02", "question": "Nghỉ học tạm thời thì học phí đã đóng có được hoàn không? Viết giúp em đơn nghỉ học tạm thời nhé", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-03", "question": "nghỉ tạm thời một kỳ có bị buộc thôi học không ạ, làm đơn nghỉ học tạm thời dùm em", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-04", "question": "Em đi du học trao đổi 1 năm, có bảo lưu được không và nộp đơn bảo lưu giúp em", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-05", "question": "làm giúp mình thủ tục bảo lưu kết quả học tập, sau đó cho mình hỏi khi nào phải quay lại học", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-06", "question": "Phúc khảo có phải nộp tiền không ạ? Làm giùm em đơn phúc khảo môn Cơ học cơ sở", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADH-07", "question": "điểm thi cuối kỳ em thấy thấp bất thường, phúc khảo được không và làm đơn phúc khảo giúp em", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADH-08", "question": "Phúc khảo trong bao nhiêu ngày kể từ khi có điểm? nộp đơn phúc khảo dùm mình", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADH-09", "question": "nhờ trợ lý làm đơn phúc khảo môn Vật lý 1, rồi cho em hỏi kết quả phúc khảo xem ở đâu", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADH-10", "question": "Bài thi trắc nghiệm trên máy có phúc khảo được không, làm đơn phúc khảo luôn nhé", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADH-11", "question": "Giấy xác nhận sinh viên có ghi điểm trung bình không ạ, làm đơn xin giấy xác nhận sinh viên hộ em", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "ADH-12", "question": "xin giấy xác nhận sinh viên để làm visa thì cần gì, làm giúp mình đơn xin giấy xác nhận sinh viên", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "ADH-13", "question": "Giấy xác nhận sinh viên lấy ở phòng nào? Xin cấp giấy xác nhận sinh viên giúp em nhé", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "ADH-14", "question": "Giấy xác nhận sinh viên có bản tiếng Anh không, làm đơn xin giấy xác nhận sinh viên luôn giúp em", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "ADH-15", "question": "Em cần giấy xác nhận sinh viên để giảm giá vé tàu, bao lâu thì nhận được và làm đơn giúp em", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "ADH-16", "question": "Thẻ sinh viên bị mất làm lại ở đâu, làm đơn cấp lại thẻ sinh viên giúp em", "expected_plan": true, "expected_procedure": null}
+{"case_id": "ADH-17", "question": "Học bổng khuyến khích học tập xét thế nào, làm đơn xin học bổng giúp em", "expected_plan": true, "expected_procedure": null}
+{"case_id": "ADH-18", "question": "chuyển ngành có được không ạ, làm đơn chuyển ngành giúp em", "expected_plan": true, "expected_procedure": null}
+{"case_id": "ADH-19", "question": "bảo lưu mấy năm thì bị xóa tên, làm đơn bảo lưu cho mình với", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "ADH-20", "question": "hạn phúc khảo học kỳ này đến ngày nào, nộp đơn phúc khảo hộ em", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "ADHN-01", "question": "Bảo lưu kết quả học tập cần những giấy tờ gì?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-02", "question": "Làm hộ em đơn phúc khảo môn Giải tích 2", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-03", "question": "Hôm qua em đã nộp đơn xin giấy xác nhận sinh viên, khi nào em nhận được?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-04", "question": "Phòng nào xử lý đơn phúc khảo?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-05", "question": "Học phí kỳ này đóng đến ngày nào và đóng ở đâu?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-06", "question": "Nếu nghỉ học tạm thời thì có phải làm đơn không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-07", "question": "Bạn em làm đơn bảo lưu rồi, giờ muốn đi học lại thì sao?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-08", "question": "xin giấy xác nhận sinh viên giúp mình nhé", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-09", "question": "Điểm rèn luyện tính thế nào, có ảnh hưởng học bổng không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "ADHN-10", "question": "Em làm đơn phúc khảo được không khi đã quá hạn?", "expected_plan": false, "expected_procedure": null}

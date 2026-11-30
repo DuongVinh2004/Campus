@@ -796,6 +796,14 @@ class RagV2Service:
                         aligned = [*aligned, *(True for _ in extra)]
                 derived = (await self._derived_conclusions(gateway, proposed_conclusions, verdicts, aligned, units, u, budget)
                            if allow_conclusion and proposed_conclusions and any(aligned) else [])
+                if allow_conclusion and not proposed_conclusions and any(aligned):
+                    # AG2: a cohort-range question is concluded by code from the accepted statements, no model needed.
+                    # Only when the model proposed none: a proposal its checks refused is never replaced.
+                    from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion
+                    derived = cohort_conclusion(u.original, u.cohort,
+                                                [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok])
+                    if derived:
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
                 return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
                     scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)

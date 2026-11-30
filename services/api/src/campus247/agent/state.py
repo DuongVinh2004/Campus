@@ -96,6 +96,8 @@ class DraftResponse:
     # Evidence display only (F4.1): per-claim checks and counts of dropped statements; never part of the answer text.
     claim_checks: tuple[Any, ...] = ()
     rejected_counts: dict[str, int] = field(default_factory=dict)
+    # Server-written blocks of the agent layer (application/agents/layer.py), shown after the answer; never model text.
+    agent_blocks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
