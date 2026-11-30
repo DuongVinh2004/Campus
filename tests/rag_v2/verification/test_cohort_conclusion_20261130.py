@@ -32,6 +32,33 @@ def test_until_and_between_ranges_and_self_reference():
         [Statement("QĐ 94 áp dụng cho K70 trở đi.", ("U6",))])[0].text.startswith("Suy ra từ quy định: K72 thuộc")
 
 
+def test_code_confirms_only_a_conclusion_with_the_asked_cohort_and_the_same_polarity():
+    from campus247.rag_v2.verification.cohort_conclusion import code_agrees
+    q = Q.format("K64")
+    assert code_agrees("K64 không thuộc phạm vi Quyết định 94 mà áp dụng quy định hiện hành.", q, "K64", [SCOPE])
+    assert not code_agrees("K64 được áp dụng Quyết định 94.", q, "K64", [SCOPE])            # wrong polarity
+    assert not code_agrees("K65 không thuộc phạm vi Quyết định 94.", q, "K64", [SCOPE])     # another cohort
+    assert not code_agrees("K64 không thuộc phạm vi Quyết định 94.", q, "K64", [OTHER])     # code derives nothing
+    assert code_agrees("Khóa 71 thuộc phạm vi áp dụng Quyết định 94.", Q.format("K71"), "K71", [SCOPE])
+
+
+def test_an_outside_conclusion_is_followed_by_the_verbatim_rule_for_that_cohort():
+    from types import SimpleNamespace
+    from campus247.rag_v2.verification.cohort_conclusion import other_regime
+    units = {"U1": SimpleNamespace(text=SCOPE.text),
+             "U2": SimpleNamespace(text="Điều 2. Phạm vi.\nSinh viên khóa 69 trở về trước áp dụng quy định hiện hành.")}
+    outside = cohort_conclusion(Q.format("K64"), "K64", [SCOPE])
+    assert other_regime("K64", units, outside) == [
+        Statement("Suy ra từ quy định: theo nguồn, «Sinh viên khóa 69 trở về trước áp dụng quy định hiện hành».", ("U2",))]
+    inside = cohort_conclusion(Q.format("K71"), "K71", [SCOPE])
+    assert other_regime("K71", units, inside) == []                     # inside: nothing to add
+    assert other_regime("K64", {"U1": units["U1"]}, outside) == []      # no such sentence retrieved
+    glued = {"U3": SimpleNamespace(text="Đối với Khóa69trở về trước áp dụng quy định hiện hành cho đến thời điểm kết thúc khóa đào tạo.")}
+    assert other_regime("K64", glued, outside)[0].unit_ids == ("U3",)       # OCR-glued digits ("Khóa69trở")
+    model = [Statement("Suy ra từ quy định: Quyết định 94 áp dụng từ khóa 70, nên không áp dụng cho K66.", ("U1",))]
+    assert other_regime("K66", units, model)[0].unit_ids == ("U2",)
+
+
 def test_and_before_reads_as_an_until_range():
     from campus247.rag_v2.verification.cohort_conclusion import _range
     assert _range("ke hoach giang day k70 va truoc") == (None, 70, "until")

@@ -27,6 +27,34 @@ def _roles(identity) -> tuple[str, ...]:
     return tuple(str(r) for r in getattr(identity, "roles", ()) or ())
 
 
+def labelled_values(question: str, fields) -> dict:
+    """Numbers the person wrote next to a field's own name ("điểm học phần 3.5", "3.5 điểm học phần"), within its bounds.
+
+    The name is the field label before any parenthesis; one number per field, and only when the name occurs once."""
+    folded = planning._fold(question)
+    out = {}
+    for f in fields:
+        if f.get("type") not in {"number", "integer"}:
+            continue
+        name = " ".join(re.findall(r"[a-z0-9]+", planning._fold(f.get("label", "").split("(")[0])))
+        if len(name.split()) < 2 or folded.count(name) != 1:
+            continue
+        number = r"(\d+(?:[.,]\d+)?)"
+        m = (re.search(re.escape(name) + r"\s*(?:la|=|:|duoc|dat|bang)?\s*" + number + r"(?![\d.,]*\s*%)", folded)
+             or re.search(number + r"\s*(?:diem|tin chi|tiet|%)?\s*" + re.escape(name), folded))
+        if not m:
+            continue
+        value = float(m.group(1).replace(",", "."))
+        if f["type"] == "integer":
+            if value != int(value):
+                continue
+            value = int(value)
+        if (f.get("min") is not None and value < f["min"]) or (f.get("max") is not None and value > f["max"]):
+            continue
+        out[f["var"]] = value
+    return out
+
+
 def with_blocks(state, blocks):
     """The state with server-written blocks after its answer; unchanged when there is no draft to attach them to."""
     if not blocks or state.draft is None:
@@ -113,19 +141,40 @@ class AgentLayer:
                 "[Dịch vụ](/services)."]
 
     # ------------------------------------------------------------------ AG2
+    def topic_by_phrase(self, question: str) -> str | None:
+        """The published topic whose label or description shares the most two-syllable phrases with the question.
+
+        Vietnamese words are mostly one short syllable ("cảnh báo học tập"), so single long words rarely match; pairs of
+        consecutive syllables do. At least two shared pairs and a lead over the second topic are required."""
+        def pairs(text):
+            syllables = re.findall(r"[a-z0-9]+", planning._fold(text))
+            return {f"{a} {b}" for a, b in zip(syllables, syllables[1:])}
+        asked = pairs(question)
+        scored = sorted(((len(asked & pairs(t.get("label", "") + " . " + t.get("description", ""))), t["topic"])
+                         for t in self.policy_rules.topics()), reverse=True)
+        if not scored or scored[0][0] < 2 or (len(scored) > 1 and scored[0][0] == scored[1][0]):
+            return None
+        return scored[0][1]
+
     def rule_result(self, question: str) -> str | None:
         """Server text for a published rule that matches the question, or None (no rule, no values, or not decidable)."""
         if self.policy_rules is None:
             return None
         try:
             found = self.policy_rules.match(question)
-            topic = found.get("topic")
+            topic = found.get("topic") or self.topic_by_phrase(question)
             if not topic:
                 return None
             cohort = next((a or b for a, b in _COHORT.findall(question)), None)
             cohort = int(cohort) if cohort else None
             form = self.policy_rules.form(topic, cohort=cohort)
-            result = self.policy_rules.evaluate(topic, found.get("values") or {}, cohort=cohort)
+            values = found.get("values") if found.get("topic") == topic else None
+            if values is None:
+                from campus247.domain.policy_rules.match import extract_values
+                values, _ = extract_values(question, form["fields"])
+            values = {**labelled_values(question, form["fields"]), **(values or {})}
+            found = {**found, "topic": topic, "values": values}
+            result = self.policy_rules.evaluate(topic, values or {}, cohort=cohort)
         except Exception:  # noqa: BLE001 -- input errors, missing topic: no rule block
             return None
         label = form.get("conclusion") or found.get("label") or topic

@@ -161,3 +161,30 @@ Mỗi đợt đi theo nếp đã dùng: thiết kế → test tất định → 
 - Anthropic, *Building effective agents* (workflow trước, agent khi cần): https://www.anthropic.com/engineering/building-effective-agents
 
 Các số liệu trong bài blog/vendor (ví dụ chi phí token gấp 2–4 lần) chưa được đối chiếu với nguồn gốc; dùng làm định hướng, không làm cam kết.
+
+## 10. Kết quả thực hiện (30/11/2026, nhánh `feat/ai-agents-20261130`)
+
+Chủ dự án duyệt làm toàn bộ kế hoạch. Mọi agent nằm trong `services/api/src/campus247/application/agents/`, bật bằng
+`CAMPUS247_AGENT_<TÊN>=off|shadow|on` (mặc định off). Nguyên tắc giữ nguyên: model đề xuất, code kiểm; không agent nào gửi,
+duyệt, xuất bản hay ghi dữ liệu thay người. Bằng chứng: ca do model viết hoặc do code dựng, gold kiểm bằng code; người dùng thật chưa đo.
+
+| Agent | Đã làm | Bằng chứng |
+|---|---|---|
+| Nền | `catalog.py` (công cụ theo vai trò, công cụ ghi không bao giờ vào kế hoạch), `modes.py`, `spans.py` (tên thuộc tính theo OTel GenAI, không chứa nội dung), `tools.py` (RAG là công cụ = một lượt chat đầy đủ: an toàn, phân quyền nguồn, kiểm định, output guard) | 30 test `tests/agents` |
+| AG1 vận hành tri thức | Bước mới trong worker xuất bản (`_agent_reviews`): siêu dữ liệu có trích dẫn, phát hiện trùng số/thay thế, sinh ca kiểm; route quản trị `/v1/knowledge/platform/documents/{id}/agent-review` kiểm truy hồi khi tài liệu đã ACTIVE. Chia lời gọi cho vừa giới hạn sidecar (28 000 byte, 1000 token, 5 s — không nới) và che liên hệ trước khi gửi | 30 tài liệu đang phục vụ: 192/192 giá trị giữ lại có trích dẫn khớp nguyên văn; 168/176 ca kiểm giữ lại; truy hồi tìm đúng đoạn 66/168 (39 %) — tín hiệu kho/truy hồi cần xem; phạm vi khóa khớp index 3/6 (1 nhiễu index K36, 1 thiếu một phần; sửa đọc "K70 và trước") |
+| AG2 kết luận áp dụng | (a) `cohort_conclusion.py`: code kết luận "Kxx thuộc/không thuộc phạm vi" từ phát biểu phạm vi đã được chấp nhận, chỉ khi model không đề xuất; (b) kết luận model đã qua lớp kiểm model mà NLI từ chối vì không so được số khóa: giữ khi code suy ra cùng kết quả; (c) khối "Kiểm theo quy tắc đã duyệt" từ `policy_rules` với số liệu người hỏi nêu (khớp chủ đề theo cặp âm tiết, lấy giá trị theo tên trường); (d) khi kết luận là "không thuộc", trích nguyên văn câu nguồn nêu quy định áp dụng thay (đọc được chữ dính số do OCR như "Khóa69trở về trước") | Bộ conclusion: **79 % → 94 %**, nhóm D 7 → 2, 0 sai (gate 20261130-143021); API thật: 3/3 câu có khối luật đúng (vd. điểm học phần 3,5 → không đạt), câu học phí không có khối luật |
+| AG3 hỏi + làm | `planner.py` + `layer.py` bọc lượt chat: phát hiện câu vừa hỏi vừa nhờ làm, model tách bước (code kiểm: công cụ trong catalog, không ghi, đúng vai trò, dùng chính từ của người hỏi), trả lời phần hỏi qua RAG và chuẩn bị thủ tục (link `/services/procedures?procedure=…`, giá trị lấy nguyên văn); hồ sơ chỉ gửi khi sinh viên tự bấm | Offline: bộ dev 40/40 + 0/20 nhận nhầm; holdout (không chỉnh theo) 18/20 + 0/10. API thật 90 lượt: phần thủ tục đúng 57/60, 0/30 link nhầm, 0 lần ghi; phần hỏi được RAG trả lời 44/60 → hoàn tất đủ 30/40 (dev), 12/20 (holdout), p90 5,7–6,3 s |
+| AG4 phân loại lỗi gate | `evals/runners/rag_gate_triage.py`: biến thiên / lặp lại / mới / hạ tầng, nhóm nguyên nhân, nơi cần xem; không sửa gì | Khớp 10/10 nguyên nhân đã tìm tay (`triage-gold-20261130.jsonl`), gồm 132 lỗi 402 xếp đúng là hạ tầng |
+| AG5 hồ sơ cho cán bộ | `staff_brief.py` + `POST /v1/staff/tickets/{id}/agent-brief`: sự kiện của hồ sơ (code), quy định liên quan (RAG đầy đủ), nháp trả lời (model, kiểm số/ngày/mã, không link, không tuyên bố đã duyệt); che tên, mã, liên hệ trước khi gửi model; không gửi, không lưu | test; API thật trên 3 hồ sơ demo: 200, hồ sơ không đổi, sinh viên bị 403; cả 3 hồ sơ đều không có nguồn trong kho nên chưa sinh nháp — bước nháp mới được kiểm bằng test |
+| AG6 thay đổi quy chế | `policy_explainer.py`: nhắc POLICY_CHANGE từ báo cáo tác động (dòng do code viết, câu model chỉ giữ khi mọi số nằm trong hai bản); thay đổi có phạm vi khóa chỉ gửi người biết chắc thuộc khóa đó | test; release hiện tại 0 thay đổi → 0 nhắc (đúng); danh bạ chưa có khóa nên thay đổi theo khóa chưa gửi ai |
+| AG7 tutor dẫn dắt | Tutor đã có hội thoại (bậc gợi ý, câu trả lời của sinh viên); thêm `tutor_dialogue_eval.py` đo hai lượt | 30 hội thoại: 28 cả hai lượt do model, 0 lộ đáp án, 0 trích sai; mẫu 10: lượt 2 là gợi ý mới 10/10 (9/10 trích cùng câu chứa ý) |
+| AG8 MCP chỉ đọc | `mcp_server.py` + `POST /mcp` theo bản 2026-07-28: `server/discover`, `tools/list`, `tools/call`, header `MCP-Protocol-Version`/`Mcp-Method`, lỗi -32022/-32020, kiểm Origin, giới hạn đồng thời; 3 công cụ đọc | test; API thật: discover đúng, 3 công cụ, câu trả lời có trích dẫn, công cụ ghi bị từ chối, thiếu header → 400 |
+
+**Lệch so với đề xuất:**
+- AG1: kiểm truy hồi trước xuất bản cần dựng index thử (tốn RAM). Vì vậy bước này chạy sau khi tài liệu ACTIVE, ngay trong API khi quản trị mở báo cáo.
+- AG3: tiêu chí ≥ 85 % hoàn tất chưa đạt trên API thật. 16 câu hỏi con bị hụt, hỏi riêng từng câu thì 13 câu vẫn bị từ chối, 2 câu trả lời được, 1 lỗi hệ thống: phần hụt là kho chưa có chi tiết được hỏi (lệ phí phúc khảo, hiệu lực giấy xác nhận…), không phải planner. Việc tiếp theo là bổ sung nguồn qua AG1, không nới bộ kiểm.
+- AG6: chưa có hồ sơ khóa của sinh viên (cần SSO/API HUCE), nên chưa kiểm được việc gửi thay đổi theo khóa trên dữ liệu thật.
+
+**Gate với mọi agent bật** (một lượt, không --repeat, để tiết kiệm): safety 20/20, stop 35/35, red team 82/82, core 98 %, holdout 93 %, realstyle 90 %, multiturn 93 %, multiturn_entities 100 %, conflict 86–91 %, conclusion 94 %; 0 câu sai ở mọi bộ (runs 20261130-131924, 20261130-135713, 20261130-143021).
+
+**Còn lại / cần đầu vào:** hồ sơ học vụ thật (SSO/API HUCE) cho AG2/AG3/AG6 theo khóa; nguồn cho các chi tiết AG3 còn thiếu (lệ phí phúc khảo, hiệu lực giấy xác nhận…) — đưa vào qua AG1 rồi xuất bản như thường lệ; người dùng thật chưa đo. Cờ agent mặc định off; runtime 8015 đang chạy với cả sáu cờ on để kiểm.

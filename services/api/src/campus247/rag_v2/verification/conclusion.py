@@ -48,7 +48,7 @@ def code_check(statement: Statement, units: Mapping[str, Unit], question: str, u
 
 
 async def accept(gateway, candidates: Sequence[Statement], units: Mapping[str, Unit], question: str, used: set[str], *,
-                 deadline_ms: int, nli=None) -> list[Statement]:
+                 deadline_ms: int, nli=None, code_confirms=None) -> list[Statement]:
     """The conclusions that passed every layer, labelled, in order (at most one is proposed)."""
     from campus247.rag_v2.verification.semantic import verify_semantic
     import logging
@@ -79,6 +79,10 @@ async def accept(gateway, candidates: Sequence[Statement], units: Mapping[str, U
                 checked.append(c)
                 continue
             if entail >= ENTAIL and contradict < CONTRADICT:
+                checked.append(c)
+            elif code_confirms is not None and code_confirms(c):
+                # A comparison NLI cannot make ("K64" vs "from cohort 70"): code derived the same result from accepted statements.
+                log.warning("rag_v2_conclusion_layer nli_refused_code_confirmed=1")
                 checked.append(c)
         if not checked:
             log.warning("rag_v2_conclusion_layer refused_by=nli")

@@ -38,9 +38,15 @@ _RANGES = (
 )
 
 
+def _spaced(folded: str) -> str:
+    """OCR often glues numbers to words ("Khóa69trở về trước", "thời hạn02năm"): split letters from digits."""
+    return re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", folded)
+
+
 def _range(sentence: str):
     """The one cohort range of a folded sentence as (low, high, kind), or None when it has none or more than one."""
     found = []
+    sentence = _spaced(sentence)
     taken = sentence
     for pattern, kind in _RANGES:
         for m in pattern.finditer(taken):
@@ -63,6 +69,47 @@ def _phrase(low, high, kind) -> str:
     return f"áp dụng từ khóa {low}"
 
 
+def other_regime(cohort: str | None, units, conclusions: Sequence[Statement]) -> list[Statement]:
+    """After an "outside" conclusion: the source sentence that says which rule applies to that cohort instead.
+
+    "Sinh viên khóa 69 trở về trước áp dụng quy định hiện hành." is quoted word for word from a retrieved unit when its
+    range contains the asked cohort; nothing is paraphrased. At most one sentence."""
+    match = re.fullmatch(r"[Kk](\d{2,3})", cohort or "")
+    if not match or not conclusions:
+        return []
+    number = int(match[1])
+    body = _spaced(fold(conclusions[0].text))
+    if not re.search(r"\bkhong\s+(?:thuoc|ap dung|duoc ap dung)\b", body) or not re.search(rf"\b(?:k\s*|khoa\s+){number}\b", body):
+        return []
+    if _OTHER_REGIME.search(body):     # the conclusion already names the rule that applies instead
+        return []
+    for unit_id, unit in units.items():
+        for sentence in re.split(r"(?<=[.;!?])\s+|\n+", unit.text):
+            folded = _spaced(fold(sentence))
+            if "ap dung" not in folded or not _OTHER_REGIME.search(folded) or len(sentence) > 220:
+                continue
+            found = _range(folded)
+            if found and (found[0] is None or number >= found[0]) and (found[1] is None or number <= found[1]):
+                return [Statement(f"{LABEL}theo nguồn, «{' '.join(sentence.split()).rstrip('.;')}».", (unit_id,))]
+    return []
+
+
+def code_agrees(conclusion_text: str, question: str, cohort: str | None, statements: Sequence[Statement]) -> bool:
+    """A proposed conclusion says what code derives: it names the asked cohort and has the same inside/outside polarity.
+
+    Used where the local NLI model cannot compare numbers ("K64" against "từ khóa 70"): a conclusion that passed the
+    model check is kept when code reaches the same result from the accepted statements."""
+    derived = cohort_conclusion(question, cohort, statements)
+    if not derived or not cohort:
+        return False
+    text = fold(conclusion_text)
+    if not re.search(rf"\b(?:k\s*|khoa\s+){int(cohort[1:])}\b", text):
+        return False
+    outside = "không thuộc" in derived[0].text
+    negated = bool(re.search(r"\b(?:khong|chua)\b", text))
+    return outside == negated
+
+
 def cohort_conclusion(question: str, cohort: str | None, statements: Sequence[Statement]) -> list[Statement]:
     """At most one labelled conclusion for the asked cohort, derived by code from accepted statements."""
     if not cohort or not statements:
@@ -78,7 +125,7 @@ def cohort_conclusion(question: str, cohort: str | None, statements: Sequence[St
     doc_number = document[2] if document else None
     ranges, cited = set(), None
     for statement in statements:
-        for sentence in re.split(r"(?<=[.;!?])\s+|\n+", fold(statement.text)):
+        for sentence in re.split(r"(?<=[.;!?])\s+|\n+", _spaced(fold(statement.text))):
             if "ap dung" not in sentence or _OTHER_REGIME.search(sentence):
                 continue
             # The sentence names the asked document (its number) or itself ("quyết định này").

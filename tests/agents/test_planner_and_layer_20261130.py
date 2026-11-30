@@ -182,6 +182,27 @@ async def test_without_values_the_rule_says_what_it_needs_and_shadow_adds_nothin
     assert state.draft.agent_blocks == ()
 
 
+def test_a_topic_is_found_by_shared_syllable_pairs_with_a_lead_and_values_by_field_name():
+    from campus247.application.agents.layer import labelled_values
+
+    class Topics(Rules):
+        def match(self, text):
+            return {"topic": None, "matches": [], "values": {}}
+
+        def topics(self):
+            return [{"topic": "ACADEMIC_WARNING", "label": "Bị cảnh báo học tập cuối học kỳ chính", "description": ""},
+                    {"topic": "COURSE_PASS", "label": "Đạt học phần (điểm học phần từ 4,0 trở lên)", "description": ""}]
+    layer = AgentLayer(policy_rules=Topics("SATISFIED"))
+    assert layer.topic_by_phrase("Thế nào thì sinh viên bị cảnh báo học tập?") == "ACADEMIC_WARNING"
+    assert layer.topic_by_phrase("Học phí K68 bao nhiêu?") is None
+    fields = [{"var": "course.score10", "label": "Điểm học phần (thang 10)", "type": "number", "min": 0, "max": 10},
+              {"var": "x.count", "label": "Số tín chỉ nợ", "type": "integer", "min": 0, "max": 200}]
+    assert labelled_values("Điểm học phần 3.5 thì có qua môn không?", fields) == {"course.score10": 3.5}
+    assert labelled_values("được 6,5 điểm học phần", fields) == {"course.score10": 6.5}
+    assert labelled_values("Điểm học phần 12 thì sao", fields) == {}                  # outside the field's bounds
+    assert labelled_values("số tín chỉ nợ 2.5", fields) == {}                         # an integer field takes no fraction
+
+
 def test_blocks_render_after_the_answer_at_most_three():
     state = AgentState(request=turn("q"), draft=DraftResponse(text="a", agent_blocks=("b1", " ", "b2", "b3", "b4")))
     assert _agent_blocks(state) == "\n\nb1\n\nb2\n\nb3"

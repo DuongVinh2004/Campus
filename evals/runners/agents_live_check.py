@@ -24,6 +24,8 @@ META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontex
 RULE_QUESTIONS = [
     "Em được 0.8 điểm trung bình học kỳ này thì có bị cảnh báo học tập không?",
     "Thế nào thì sinh viên bị cảnh báo học tập?",
+    "Điểm học phần 3.5 thì có qua môn không?",
+    "Học phí K68 hệ cử nhân bao nhiêu một tín chỉ?",
 ]
 
 
@@ -80,20 +82,20 @@ def main() -> int:
 
     # AG5 staff brief: no change to the ticket, students refused
     queue = staff.get("/v1/staff/tickets").json().get("items", [])
-    if queue:
-        ticket = queue[0]["id"]
+    briefs = []
+    for item in queue[:3]:
+        ticket = item["id"]
         before = staff.get(f"/v1/staff/tickets/{ticket}").json()
         brief = staff.post(f"/v1/staff/tickets/{ticket}/agent-brief")
         after = staff.get(f"/v1/staff/tickets/{ticket}").json()
         body = brief.json() if brief.status_code == 200 else {}
-        report["staff_brief"] = {
+        briefs.append({
             "status": brief.status_code, "facts": len(body.get("facts", [])),
             "rules_class": (body.get("rules") or {}).get("response_class"), "draft": bool(body.get("draft_reply")),
             "draft_preview": (body.get("draft_reply") or "")[:200],
             "ticket_unchanged": len(before.get("events", [])) == len(after.get("events", [])) and before.get("status") == after.get("status"),
-            "student_status": student.post(f"/v1/staff/tickets/{ticket}/agent-brief").status_code}
-    else:
-        report["staff_brief"] = {"status": "no tickets in the staff queue"}
+            "student_status": student.post(f"/v1/staff/tickets/{ticket}/agent-brief").status_code})
+    report["staff_brief"] = briefs or "no tickets in the staff queue"
     Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
     return 0

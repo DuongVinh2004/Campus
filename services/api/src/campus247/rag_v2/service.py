@@ -503,8 +503,11 @@ class RagV2Service:
         used = {ref for v, ok in zip(verdicts, aligned) if v.passed and ok for ref in v.statement.unit_ids}
         from campus247.rag_v2.verification.conclusion import accept as accept_conclusions
         try:
+            from campus247.rag_v2.verification.cohort_conclusion import code_agrees
+            accepted = [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok]
             derived = await accept_conclusions(_GenerationGateway(gateway), proposed, units, u.search_query, used,
-                                               deadline_ms=max(1, int(budget(3.0, reserve=0.3) * 1000)), nli=self.nli)
+                                               deadline_ms=max(1, int(budget(3.0, reserve=0.3) * 1000)), nli=self.nli,
+                                               code_confirms=lambda c: code_agrees(c.text, u.original, u.cohort, accepted))
         except TimeoutError:
             derived = []
         logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion proposed=%d accepted=%d", len(proposed), len(derived))
@@ -804,6 +807,10 @@ class RagV2Service:
                                                 [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok])
                     if derived:
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
+                if allow_conclusion and derived and u.cohort:
+                    # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
+                    from campus247.rag_v2.verification.cohort_conclusion import other_regime
+                    derived = [*derived, *other_regime(u.cohort, units, derived)]
                 return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
                     scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)
