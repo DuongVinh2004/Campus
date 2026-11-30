@@ -17,6 +17,8 @@ The project has no tagged release yet; everything on `main` is pre-release.
 - The previous README (operating notes of the local runtime, 24-27 Oct 2026) moved to `docs/LOCAL_RUNTIME_HISTORY.md`.
 - Backups include every SQLite store in the state directory. Before this, the policy rules, feature flags, gap reports and answer receipts stores were left out of every backup.
 - The daily cloud backup is copied off the server with restic when `/etc/campus247/offsite.env` exists.
+- The cloud VM is 4 vCPU / 12 GB (`e2-custom-4-12288`). At 8 GB only about 1 GB stayed free at rest once ClamAV was added.
+- The cloud server runs in `Asia/Ho_Chi_Minh` time, so the backup, retrieval check and restore rehearsal run at night in Vietnam. The nightly retrieval check is installed and can write its results.
 
 ### Fixed
 

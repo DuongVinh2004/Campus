@@ -23,12 +23,13 @@ variable "name" {
 
 variable "machine_type" {
   description = <<-EOT
-    VM shape. The locked cloud size is 4 vCPU / 8 GB (e2-custom-4-8192). The cloud profile already budgets about 7.4 GB
-    (two API workers, models, Postgres, ClamAV, frontend, gateway, worker, reserve); the NLI checker of the RAG upgrade
-    plan adds 0.3-0.6 GB, so running that plan on the same VM needs e2-custom-4-12288 (owner decision G3).
+    VM shape: 4 vCPU / 12 GB (e2-custom-4-12288, plan option G3). Measured on the first deploy (2026-11-30) at 4 vCPU / 8 GB:
+    model server 3.4 GB, clamd 1.0 GB, two API workers 0.6 GB each idle, so only 1.0-1.4 GB stayed available at rest,
+    against the kit's 1000 MB floor; the 8 GB rehearsal (2026-11-15/16) predates ClamAV. The NLI checker of the RAG upgrade
+    plan adds a further 0.3-0.6 GB.
   EOT
   type        = string
-  default     = "e2-custom-4-8192"
+  default     = "e2-custom-4-12288"
 }
 
 variable "boot_disk_gb" {
