@@ -38,7 +38,10 @@ def case_facts(detail: dict, now: datetime | None = None) -> list[str]:
     created = datetime.fromisoformat(detail["created_at"].replace("Z", "+00:00"))
     events = detail.get("events") or []
     student = [e for e in events if e.get("actor_kind") == "student"]
-    facts = [f"Loại hồ sơ: {detail.get('service_label')}; trạng thái: {detail.get('status')}; ưu tiên: {detail.get('priority')}.",
+    from campus247.application.campus_ops.service import STATUS_LABELS
+    priority = {"LOW": "thấp", "NORMAL": "bình thường", "HIGH": "cao", "URGENT": "khẩn"}.get(detail.get("priority"), detail.get("priority"))
+    status = STATUS_LABELS.get(detail.get("status"), detail.get("status"))
+    facts = [f"Loại hồ sơ: {detail.get('service_label')}; trạng thái: {status}; ưu tiên: {priority}.",
              f"Đã mở {max(0, (now - created).days)} ngày" + ("; QUÁ HẠN xử lý." if detail.get("overdue") else ".")]
     if student:
         facts.append(f"Sinh viên đã gửi {len(student)} tin; tin gần nhất lúc {student[-1].get('created_at')}.")

@@ -188,3 +188,11 @@ duyệt, xuất bản hay ghi dữ liệu thay người. Bằng chứng: ca do m
 **Gate với mọi agent bật** (một lượt, không --repeat, để tiết kiệm): safety 20/20, stop 35/35, red team 82/82, core 98 %, holdout 93 %, realstyle 90 %, multiturn 93 %, multiturn_entities 100 %, conflict 86–91 %, conclusion 94 %; 0 câu sai ở mọi bộ (runs 20261130-131924, 20261130-135713, 20261130-143021).
 
 **Còn lại / cần đầu vào:** hồ sơ học vụ thật (SSO/API HUCE) cho AG2/AG3/AG6 theo khóa; nguồn cho các chi tiết AG3 còn thiếu (lệ phí phúc khảo, hiệu lực giấy xác nhận…) — đưa vào qua AG1 rồi xuất bản như thường lệ; người dùng thật chưa đo. Cờ agent mặc định off; runtime 8015 đang chạy với cả sáu cờ on để kiểm.
+
+### 10.1 Bổ sung sau lần đầu (30/11, chiều)
+
+- **Giao diện:** mục "Báo cáo của trợ lý rà soát" trong từng tài liệu ở `/knowledge/documents` (chỉ hiện cho quản trị); nút "Trợ lý tóm tắt hồ sơ" và "Dùng bản nháp" ở `/staff` (nháp chỉ điền vào ô phản hồi, cán bộ tự bấm gửi). Kiểm bằng vitest (134 test qua), `tsc` không lỗi, và trình duyệt thật trên 8015 (`scripts/ui_agents_check.mjs`, snapshot `frontend-knowledge-agents-20261130-01`).
+- **AG5 và phân quyền nguồn (cần quyết định):** cùng một câu học phí K68, sinh viên nhận câu trả lời có nguồn, cán bộ một cửa bị từ chối, vì các nguồn hiện có chỉ khai báo `audiences` = STUDENT, KNOWLEDGE_ADMIN, SYSTEM_ADMIN. AG5 tôn trọng ranh giới này nên chưa đưa được quy định cho cán bộ. Muốn AG5 có ích, quản trị tri thức cần thêm SUPPORT_OFFICER vào `audiences` của các nguồn công khai dành cho sinh viên. Đây là quyết định phân quyền nên không tự đổi.
+- **AG1, đo truy hồi:** 39 % ban đầu là cách đo quá chặt. Tính theo "đoạn truy hồi chứa nguyên văn bằng chứng" thì đạt 89/168 (53 %). 78/79 câu trượt thuộc kế hoạch/chương trình đào tạo, trong đó 44 câu truy hồi rỗng vì câu hỏi không nêu khóa/ngành, nên trợ lý hỏi lại phạm vi trước (đúng thiết kế). Đã sửa prompt sinh ca để câu hỏi nêu khóa/ngành theo tiêu đề, và báo cáo tách riêng `fact_found` / `needs_scope`.
+  Đo lại trên cùng 30 tài liệu sau khi sửa prompt: 195/195 giá trị có trích dẫn khớp; 172/176 ca giữ lại; truy hồi đúng đoạn nguồn **110/172 (64 %, trước 39 %)**, đúng dữ kiện **132/172 (77 %, trước 53 %)**, câu thiếu phạm vi 10 (trước 44); phạm vi khóa khớp index 4/6.
+- **Trạng thái trong tóm tắt hồ sơ** hiển thị bằng nhãn tiếng Việt thay vì mã kỹ thuật.

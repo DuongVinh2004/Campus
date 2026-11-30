@@ -88,7 +88,9 @@ async def main() -> int:
         families[unit.document_id] = unit.doc_family
         scoped[unit.document_id] |= {int(c[1:]) for c in unit.scope.cohorts if re.fullmatch(r"K\d{2,3}", c)}
     served = [ServedDocument(titles[d], families[d]) for d in documents]
-    agent = KnowledgeOpsAgent(RemoteGateway(args.gateway, read_token(str(TOKEN))), served=lambda: served, retrieve=top_units)
+    unit_text = {u.unit_id: u.text for u in snapshot.units}
+    agent = KnowledgeOpsAgent(RemoteGateway(args.gateway, read_token(str(TOKEN))), served=lambda: served, retrieve=top_units,
+                              text_of=unit_text.get)
 
     reports, all_cases = [], []
     for n, document_id in enumerate(sample(documents, args.documents), 1):
@@ -121,6 +123,8 @@ async def main() -> int:
                "number_agrees": f"{sum(number)}/{len(number)}", "cohorts_agree": f"{sum(cohorts)}/{len(cohorts)}",
                "cases_proposed": total("case_counts", "proposed"), "cases_kept": total("case_counts", "kept"),
                "retrieval_found": sum(r["retrieval"]["found"] for r in ok), "retrieval_checked": sum(r["retrieval"]["checked"] for r in ok),
+               "retrieval_fact_found": sum(r["retrieval"].get("fact_found", 0) for r in ok),
+               "retrieval_needs_scope": sum(r["retrieval"].get("needs_scope", 0) for r in ok),
                "conflict_flags": sum(len(r["conflicts"]) for r in ok)}
     Path(args.out).write_text(json.dumps({"summary": summary, "documents": reports}, ensure_ascii=False, indent=1), encoding="utf-8")
     Path(args.cases_out).write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in all_cases), encoding="utf-8")

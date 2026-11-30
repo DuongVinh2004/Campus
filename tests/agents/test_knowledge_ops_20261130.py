@@ -73,4 +73,10 @@ async def test_a_review_reports_and_the_retrieval_check_finds_the_case_unit():
     report = await agent.review("Quyết định 94", units)
     assert report["metadata"]["cohorts"][0]["value"] == "từ khóa 70" and len(report["cases"]) == 1
     assert [r.request_id for r in gateway.requests] == ["agent_knowledge_metadata", "agent_knowledge_cases"]
-    assert await agent.retrieval_check(report["cases"]) == {"checked": 1, "found": 1, "missed": []}
+    assert await agent.retrieval_check(report["cases"]) == {"checked": 1, "found": 1, "fact_found": 1, "needs_scope": 0,
+                                                             "missed": []}
+    # The same fact printed in another document counts; an empty retrieval is a question without the needed scope.
+    other = KnowledgeOpsAgent(None, retrieve=lambda q: ["u9"], text_of={"u9": "Áp dụng từ khóa 70 cho mọi ngành."}.get)
+    assert (await other.retrieval_check(report["cases"]))["fact_found"] == 1
+    empty = KnowledgeOpsAgent(None, retrieve=lambda q: [], text_of={}.get)
+    assert (await empty.retrieval_check(report["cases"]))["needs_scope"] == 1
