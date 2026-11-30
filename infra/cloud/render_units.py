@@ -26,11 +26,16 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths={root}/infra/local {root}/data {root}/.tooling
+ReadWritePaths={root}/infra/local {root}/data {root}/.tooling {root}/evals/results
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
 """
+
+
+# The contextual index that passed the final gate (20261130-024347) and is the one infra/gcp/make_bundle.py packs. The API loads
+# it at start, then swaps to the snapshot the knowledge registry names READY for the current release.
+INDEX = "data/rag_v2_index/embedded-ctx-20261130"
 
 
 def units(profile: Profile, root: str, user: str, python: str, node: str) -> dict[str, str]:
@@ -78,8 +83,7 @@ Environment=CAMPUS247_PROFILE={profile.name}
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
 SupplementaryGroups=clamav
-# The contextual index that passed the final gate (20261130-024347) and is the one infra/gcp/make_bundle.py packs.
-Environment=CAMPUS247_RAG_V2_INDEX={root}/data/rag_v2_index/embedded-ctx-20261130
+Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}
@@ -101,6 +105,22 @@ ExecStart={python_cmd} scripts/knowledge_platform_frontend.py serve --name ${{CA
 
 [Install]
 WantedBy=multi-user.target
+""",
+        # Started by campus247-retrieval-check.timer. Same user, sandbox and index as the API, so its LATEST.json lands
+        # in evals/results/nightly where the operations page reads it. No answer is generated, no paid call.
+        "campus247-retrieval-check.service": f"""[Unit]
+Description=Campus 24/7 nightly retrieval check (does the index still find the right passages?)
+After=campus247-models.service campus247-api.service
+{common}
+Type=oneshot
+# A skipped or failed check is reported in LATEST.json and by the alerts; it is not retried in a loop.
+Restart=no
+Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
+ExecStart={python} -B {root}/evals/runners/nightly_retrieval.py run --trigger schedule
+# The check shares the embedding and rerank servers with real users: keep it at the back of the queue.
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2h
 """,
     }
 

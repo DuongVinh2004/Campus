@@ -69,6 +69,19 @@ def test_kit_scripts_are_executable_in_git_and_in_the_bundle():
     assert make_bundle.unix_mode(script).mode == 0o755 and make_bundle.unix_mode(data).mode == 0o644
 
 
+def test_every_timer_in_the_kit_is_installed_enabled_and_has_its_service():
+    # campus247-retrieval-check.timer was in the kit but never installed, and its service could not see the index.
+    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    rendered = render()
+    for timer in sorted((ROOT / "infra/cloud").glob("*.timer")):
+        service = timer.with_suffix(".service").name
+        assert f"infra/cloud/{timer.name}" in install and f"enable --now {timer.stem}.timer" in install, timer.name
+        assert service in rendered or (ROOT / "infra/cloud" / service).is_file(), service
+    check = rendered["campus247-retrieval-check.service"]
+    assert "CAMPUS247_RAG_V2_INDEX=/opt/campus247/data/rag_v2_index/" in check and "/evals/results" in check
+    assert "timedatectl set-timezone" in install
+
+
 def test_bundle_packs_every_tracked_directory_the_api_reads_at_start():
     sys.path.insert(0, str(ROOT / "infra/gcp"))
     import make_bundle  # noqa: E402

@@ -122,10 +122,20 @@ def test_the_real_probe_is_the_existing_script_and_never_calls_a_model_that_writ
 def test_the_systemd_files_run_the_script_at_low_priority_before_the_backup():
     import configparser
 
+    sys.path.insert(0, str(ROOT / "scripts"))
+    sys.path.insert(0, str(ROOT / "infra/cloud"))
+    import render_units
+    from runtime_profile import load_profile
+    # The service is rendered with the API unit (same index and sandbox); the timer is a static file.
+    rendered = render_units.units(load_profile("cloud"), "/opt/campus247", "campus247", "/opt/campus247/.venv/bin/python", "/usr/local/bin/node")
+
     def unit(name):
         parser = configparser.ConfigParser(strict=False, interpolation=None)
         parser.optionxform = str
-        parser.read(ROOT / "infra/cloud" / name, encoding="utf-8")
+        if name in rendered:
+            parser.read_string(rendered[name])
+        else:
+            parser.read(ROOT / "infra/cloud" / name, encoding="utf-8")
         return parser
 
     service, timer = unit("campus247-retrieval-check.service"), unit("campus247-retrieval-check.timer")
