@@ -449,7 +449,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     class LocalScope:
         def resolve(self, identity):
-            return ResolvedRetrievalScope(TENANT, "HUCE", frozenset(r.value for r in identity.roles),
+            from campus247.application.retrieval.context import reading_audiences
+            return ResolvedRetrievalScope(TENANT, "HUCE", reading_audiences(identity.roles),
                 frozenset({identity.faculty_code or "FIT"}), frozenset({"PUBLIC"}))
 
     class UnavailableGateway:
