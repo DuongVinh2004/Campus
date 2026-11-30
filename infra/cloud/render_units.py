@@ -77,7 +77,8 @@ Environment=CAMPUS247_PROFILE={profile.name}
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
 SupplementaryGroups=clamav
-Environment=CAMPUS247_RAG_V2_INDEX={root}/data/rag_v2_index/embedded2
+# The contextual index that passed the final gate (20261130-024347) and is the one infra/gcp/make_bundle.py packs.
+Environment=CAMPUS247_RAG_V2_INDEX={root}/data/rag_v2_index/embedded-ctx-20261130
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}

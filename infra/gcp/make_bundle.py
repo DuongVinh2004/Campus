@@ -115,7 +115,8 @@ def collect(index: str) -> tuple[dict[str, list[Path]], list[str]]:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--index", default="data/rag_v2_index/embedded2")
+    # Must match CAMPUS247_RAG_V2_INDEX in infra/cloud/render_units.py (the unit reads only this one index).
+    parser.add_argument("--index", default="data/rag_v2_index/embedded-ctx-20261130")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
