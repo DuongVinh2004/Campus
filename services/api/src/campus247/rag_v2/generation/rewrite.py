@@ -82,7 +82,39 @@ def answer_entities(answer: str | None, limit: int = 20) -> tuple[str, ...]:
     return tuple(dict.fromkeys(m.group() for m in _ATOM.finditer(text)))[:limit]
 
 
+# Chat spellings of the same word, so "ko" in the question and "không" in the rewrite count as one word.
+_SPELLING = {"ko": "không", "k": "không", "hok": "không", "hông": "không", "khum": "không", "khong": "không",
+             "đc": "được", "dc": "được", "j": "gì"}
+
+
+def _words(text):
+    return [_SPELLING.get(w, w) for w in re.findall(r"\w+", text.casefold())]
+
+
+def _joins_previous(question, previous, rewritten):
+    """The rewrite only glued a whole earlier question to the new one ("<old question> và <new question>").
+
+    The student asked one thing; the glued text asks two and drags the old topic into retrieval. A resolution
+    replaces a reference ("nó" -> the subject) or adds a missing slot, so it does not keep an earlier question word for
+    word beside the whole, unchanged new one.
+    """
+    new = _words(rewritten)
+    asked = set(_words(question))
+    for turn in previous:
+        old = _words(turn)
+        if len(old) < 3:
+            continue
+        for start in range(len(new) - len(old) + 1):
+            if new[start:start + len(old)] == old:
+                rest = new[:start] + new[start + len(old):]
+                if asked and asked <= set(rest):
+                    return True
+    return False
+
+
 def _safe_rewrite(question, previous, rewritten, entities=()):
+    if _joins_previous(question, previous, rewritten):
+        return False
     protected = _protected(question)
     # Count occurrences too: dropping one of two negations changes the question.
     if any(len(re.findall(r"(?<!\w)" + re.escape(value) + r"(?!\w)", rewritten)) < count

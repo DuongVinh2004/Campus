@@ -983,7 +983,20 @@ lệ thử lại vẫn khoảng 7% lượt, vì câu học phí và học bổng
 | 6.6.1 mã luật prompt | Mỗi dòng của `GENERATION_PROMPT` có một mã G01–G35 (`generation/prompt_rules.py`). Test buộc mỗi dòng có đúng một mã và mỗi mã trỏ tới test hoặc ca gate có thật. Nội dung prompt gửi model không đổi | `test_prompt_rules_20261130.py`; thêm test cho G21 (`named_in_sources`) |
 | Gate sau sửa (run 20261130-042208) | Các lần chạy trước khi provider hết tiền: core 64/65 (trước 62), holdout 37–39/43 (trước 35), realstyle 37/40 (trước 36), multiturn, multiturn_entities, conflict, conclusion bằng trước; 0 sai; safety, stop, red team đủ | Từ 05:15 DeepSeek trả **402 Payment Required**, nên lượt lặp thứ hai của 5 bộ toàn lỗi. Report ghi FAILED vì lỗi hạ tầng, không phải hồi quy |
 
-**Bị chặn mới:** tài khoản DeepSeek hết số dư (HTTP 402 từ 05:15:14 ngày 30/11). Mọi gate trực tiếp, shadow ≥ 1.000 lượt cho NLI, L1 và merged classify, và kiểm trực tiếp hai bản sửa (chuỗi tiên quyết, kỷ luật) đều cần chủ dự án nạp tiền. Hai bản sửa này mới có bằng chứng test và probe.
+### 2026-11-30 (sau khi nạp tiền) — gate trên HEAD, sửa câu viết lại bị ghép
+
+Chạy tiết kiệm: một lượt gate không `--repeat` (bộ nào lệch thì runner tự chạy lại một lần), rồi gom các phần kiểm trực tiếp còn thiếu vào một lần chạy nhỏ.
+
+| Mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Gate trên `3aa3bc3` (run 20261130-080435) | **ĐẠT**: 0 câu sai, safety 20/20, stop 35/35, red team 82/82; core 98% (+11 câu), holdout 93% (+9), multiturn 85%, multiturn_entities 94%, conflict 91%, realstyle 92% (+6), conclusion 79% | `evals/results/rag-gate/20261130-080435/report.json` |
+| Câu viết lại ghép câu cũ (MT-17b) | Probe bước viết lại 5 lần: 1 lần model trả "Nội quy phòng máy cấm gì và ở đây có phải đóng học phí…", tức chép nguyên câu cũ cạnh câu mới còn nguyên. Nay `_safe_rewrite` từ chối bản viết lại chứa nguyên một câu trước cạnh toàn bộ câu mới chưa đổi (ko/k/hông tính là "không"); khi đó dùng đường câu gốc + lịch sử. Bản giải đại từ ("Nó" → chủ đề cũ) vẫn được dùng | `tests/rag_v2/generation/test_rewrite_glued_previous_20261130.py`; 1.459 test qua |
+| Kiểm trực tiếp sau sửa | multiturn 93% (MT-17b, MT-20 đều hữu ích), multiturn_entities 100%, 0 sai. Chuỗi tiên quyết (HO-R2-A3-0019) và điều kiện kỷ luật (HO-R2-Q2-0093) trả lời hữu ích qua API thật; HO-R2-A3-0020 vẫn bị chốt "học trước" chặn như đã quyết | gate 20261130-085800 |
+| RS-22, MT-20 lượt đầu | RS-22 thiếu kết luận "quá 2 năm thì không còn hợp lệ" (nhóm D, cũng không đạt ở các gate trước); MT-20 thiếu nơi nộp ở lượt đầu, đạt ở lượt sau: biến thiên sinh câu, không sửa | report 20261130-080435 |
+
+**Đã gỡ:** DeepSeek trả 200 OK trở lại từ 08:04 ngày 30/11.
+
+**Bị chặn trước đó (đã gỡ):** tài khoản DeepSeek hết số dư (HTTP 402 từ 05:15:14 ngày 30/11). Mọi gate trực tiếp, shadow ≥ 1.000 lượt cho NLI, L1 và merged classify, và kiểm trực tiếp hai bản sửa (chuỗi tiên quyết, kỷ luật) đều cần chủ dự án nạp tiền. Hai bản sửa này mới có bằng chứng test và probe.
 
 **Còn lại:**
 - GCP: `terraform apply` do chủ dự án chạy; nhập hai secret; tên miền.
