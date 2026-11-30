@@ -59,7 +59,10 @@ Kiểm tra ở bước 12:
 - `/health/ready` trả trạng thái ready; gateway `/health` trả ok; đúng một worker lấy được leader.
 - Làm nóng 5–10 câu hỏi khác nhau, cho tới khi `rag_v2_vector_stats` báo `failed=0`.
 - `verify_scanner.sh`.
-- Chạy gate từ máy local: `python evals/runners/rag_regression_gate.py run --quick --base-url https://<tên miền>`, dùng **tài khoản tổng hợp** tạo trên server.
+- Chạy gate từ máy local **qua đường hầm IAP**: `powershell -ExecutionPolicy Bypass -File infra/gcp/gate_via_tunnel.ps1`
+  (thêm `-Suites safety,core` để chọn bộ, `-CheckOnly` để chỉ thử đường hầm). Gate dùng tài khoản sinh viên tổng hợp.
+  Gọi thẳng `--base-url https://<tên miền>` sẽ bị 403: đăng nhập mật khẩu chỉ nhận client loopback, theo thiết kế (audit 2026-11-25, mục H1).
+  Qua đường hầm, API thấy client là 127.0.0.1, và trên server không có bảo vệ nào bị nới.
 
 ## Gỡ bỏ (khi hết thí điểm hoặc trước ngày thứ 91 của trial)
 
