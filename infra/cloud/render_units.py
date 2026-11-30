@@ -42,7 +42,8 @@ Description=Campus 24/7 embedding and reranker model server
 After=network.target
 {common}
 # State directory is created by install.sh; the predecessor is the retained models state it continues.
-ExecStart={root}/infra/cloud/start_models.sh {python} {root}
+# Run through bash: a checkout or bundle made on Windows does not keep the executable bit (status 203/EXEC otherwise).
+ExecStart=/bin/bash {root}/infra/cloud/start_models.sh {python} {root}
 TimeoutStartSec=300
 # Active only when the server really answers, so units ordered after it never start against a model server still loading.
 ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do (echo > /dev/tcp/127.0.0.1/18082) 2>/dev/null && exit 0; sleep 1; done; exit 1'

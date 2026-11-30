@@ -30,7 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 # Tracked code, as copied by infra/cloud/docker/Dockerfile, plus the web app (built on the server by build_frontend.sh).
-CODE = ("pyproject.toml", "uv.lock", "scripts", "services", "packages", "contracts", "infra/profiles", "infra/cloud",
+# config/ holds the published policy rules, their vocabulary and the procedure playbooks the API loads at start.
+CODE = ("pyproject.toml", "uv.lock", "scripts", "services", "packages", "contracts", "config", "infra/profiles", "infra/cloud",
         "infra/gcp", "evals/load", "evals/runners", "evals/datasets/rag-v2", "apps/web", "package.json", "pnpm-lock.yaml",
         "pnpm-workspace.yaml")
 # Untracked runtime artifacts, as mounted by infra/cloud/docker/simulate.sh.

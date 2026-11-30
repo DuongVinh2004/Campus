@@ -44,6 +44,26 @@ def test_units_keep_secrets_out_and_services_hardened():
         assert "ProtectSystem=strict" in text and "0.0.0.0" not in text
 
 
+def test_units_need_no_executable_bit_and_read_the_bundled_index():
+    # A bundle made on Windows loses the executable bit, so scripts run through an interpreter, never directly.
+    for name, text in render().items():
+        for line in text.splitlines():
+            if line.startswith("ExecStart="):
+                assert not line.split("=", 1)[1].split()[0].endswith(".sh"), (name, line)
+    # The API unit reads exactly the index the bundle packs by default.
+    import re
+    bundle = (ROOT / "infra/gcp/make_bundle.py").read_text(encoding="utf-8")
+    index = re.search(r'add_argument\("--index", default="([^"]+)"\)', bundle).group(1)
+    assert f"CAMPUS247_RAG_V2_INDEX=/opt/campus247/{index}\n" in render()["campus247-api.service"]
+
+
+def test_bundle_packs_every_tracked_directory_the_api_reads_at_start():
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    for needed in ("config", "scripts", "services", "packages", "contracts", "infra/profiles", "infra/cloud"):
+        assert needed in make_bundle.CODE, needed
+
+
 def test_one_worker_profile_does_not_pass_workers_flag():
     units = render_units.units(replace(load_profile("local"), api_workers=1), "/r", "u", "/p", "/n")
     assert "--workers" not in units["campus247-api.service"]
