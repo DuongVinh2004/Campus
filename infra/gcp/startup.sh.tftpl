@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# First-boot and every-boot setup for the Campus 24/7 VM. Rendered by Terraform (templatefile): a doubled dollar before a brace renders as one literal dollar.
+# It installs nothing of the application: the owner's release bundle and infra/cloud/install.sh do that (see README).
+# It only (1) installs the Ops Agent once, (2) installs a secret fetcher that writes the provider key and the restic
+# password from Secret Manager into owner-only files, and (3) orders the gateway after it. No secret is ever printed.
+set -euo pipefail
+
+%{ if install_ops_agent ~}
+if ! systemctl list-unit-files google-cloud-ops-agent.service >/dev/null 2>&1; then
+  curl -fsSL -o /tmp/add-google-cloud-ops-agent-repo.sh https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
+  bash /tmp/add-google-cloud-ops-agent-repo.sh --also-install || echo "ops agent install failed; continuing"
+fi
+%{ endif ~}
+
+install -d -m 0755 /etc/campus247
+cat > /usr/local/sbin/campus247-fetch-secrets <<'FETCH'
+#!/usr/bin/env bash
+# Reads the two secrets with the VM service account (metadata token) and writes them with mode 0600.
+# Exits 0 without writing when the service user does not exist yet (run again after install.sh).
+set -euo pipefail
+ROOT="$${CAMPUS247_ROOT:-/opt/campus247}"
+RUN_USER="$${CAMPUS247_USER:-campus247}"
+META=http://metadata.google.internal/computeMetadata/v1
+meta() { curl -fsS -H 'Metadata-Flavor: Google' "$META/$1"; }
+id -u "$RUN_USER" >/dev/null 2>&1 || { echo "campus247-fetch-secrets: user $RUN_USER missing, skipped"; exit 0; }
+[ -d "$ROOT" ] || { echo "campus247-fetch-secrets: $ROOT missing, skipped"; exit 0; }
+PROJECT="$(meta instance/attributes/campus247-project)"
+TOKEN="$(meta instance/service-accounts/default/token | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+fetch() {  # $1 secret id -> value on stdout, empty when the secret has no version yet
+  curl -fsS -H "Authorization: Bearer $TOKEN" \
+    "https://secretmanager.googleapis.com/v1/projects/$PROJECT/secrets/$1/versions/latest:access" 2>/dev/null \
+    | python3 -c 'import base64,json,sys; print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode().strip())' \
+    || true
+}
+umask 077
+KEY="$(fetch "$(meta instance/attributes/campus247-secret-key)")"
+if [ -n "$KEY" ]; then
+  # The gateway reads only DEEPSEEK_* lines of the workspace .env (scripts/run_public_rag.py settings()).
+  tmp="$(mktemp "$ROOT/.env.XXXXXX")"
+  { grep -v '^DEEPSEEK_API_KEY=' "$ROOT/.env" 2>/dev/null || true; printf 'DEEPSEEK_API_KEY=%s\n' "$KEY"; } > "$tmp"
+  chown "$RUN_USER:$RUN_USER" "$tmp"; chmod 0600 "$tmp"; mv "$tmp" "$ROOT/.env"
+  echo "campus247-fetch-secrets: provider key written"
+else
+  echo "campus247-fetch-secrets: provider key has no version yet"
+fi
+PASS="$(fetch "$(meta instance/attributes/campus247-secret-restic)")"
+if [ -n "$PASS" ]; then
+  printf '%s\n' "$PASS" > /etc/campus247/restic-password
+  chown root:"$RUN_USER" /etc/campus247/restic-password; chmod 0640 /etc/campus247/restic-password
+  cat > /etc/campus247/offsite.env <<ENV
+CAMPUS247_RESTIC_REPOSITORY=gs:$(meta instance/attributes/campus247-backup-bucket):/campus247
+RESTIC_PASSWORD_FILE=/etc/campus247/restic-password
+GOOGLE_PROJECT_ID=$PROJECT
+ENV
+  chmod 0640 /etc/campus247/offsite.env; chown root:"$RUN_USER" /etc/campus247/offsite.env
+  echo "campus247-fetch-secrets: restic settings written"
+fi
+FETCH
+chmod 0755 /usr/local/sbin/campus247-fetch-secrets
+
+cat > /etc/systemd/system/campus247-secrets.service <<'UNIT'
+[Unit]
+Description=Campus 24/7: fetch secrets from Secret Manager
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/campus247-fetch-secrets
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# The gateway is the only process that reads the key: start it after the fetcher (drop-in survives render_units.py).
+install -d -m 0755 /etc/systemd/system/campus247-gateway.service.d
+cat > /etc/systemd/system/campus247-gateway.service.d/10-secrets.conf <<'DROPIN'
+[Unit]
+Wants=campus247-secrets.service
+After=campus247-secrets.service
+DROPIN
+
+systemctl daemon-reload
+systemctl enable campus247-secrets.service >/dev/null 2>&1 || true
+systemctl start campus247-secrets.service || true

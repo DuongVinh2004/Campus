@@ -23,7 +23,7 @@ from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
 from campus247.rag_v2.types import Outcome
 from campus247.rag_v2.understanding.normalize import fold
 from campus247.rag_v2.generation.rewrite import ResolvedQuestion, clean_question, rewrite_question
-from campus247.rag_v2.understanding.messy import looks_messy
+from campus247.rag_v2.understanding.messy import invents_subject, looks_messy
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.service import vague_reference
 
@@ -32,6 +32,7 @@ from campus247.rag_v2.service import vague_reference
 # generation attempts or a slow provider were cut at the old 12 s. Every call keeps its own cap (5 s generation, 3.5 s
 # check) and the workflow budget is 30 s, so a longer ceiling only rescues the slow tail; no verification step changes.
 TURN_BUDGET_S = 22.0
+OTHER_YEAR_RETRY_MIN_S = 8.0  # a second pass needs room for one generation and one verification
 
 GUARD_BLOCKED_MESSAGE = ("Nội dung này liên quan đến quy định cần được xác nhận trực tiếp. "
     "Bạn vui lòng mở tài liệu chính thức được trích dẫn hoặc liên hệ Phòng Đào tạo.")
@@ -134,7 +135,7 @@ def _binding_failure(unit, rows):
 
 
 _FINGERPRINT_FIELDS = ("chunk_id", "evidence_sha256", "source_id", "document_version_id", "title", "section_path",
-                       "effective_from", "effective_until")
+                       "effective_from", "effective_until", "other_year")
 # One digest per (text object, chunk), remembered while the text is the same object and the other fields are equal.
 # The bulk read of the authorized rows is cached for minutes and every turn builds its per-turn row dicts from the same
 # cached templates, so the text string objects are the same on every turn. A string cannot change in place, so
@@ -271,6 +272,14 @@ class RagV2Node:
             injection_check=self._chunk_injection(detector)), len(units), drops
 
     async def __call__(self, state, *, context=None):
+        from campus247.rag_v2.observability import turn
+        token = turn.begin(getattr(state.request, "turn_id", None))
+        try:
+            return await self._answer_turn(state, context=context)
+        finally:
+            turn.end(token)
+
+    async def _answer_turn(self, state, *, context=None):
         started = monotonic()
         try:
             _validate_retrieval_context(state, context)
@@ -301,6 +310,8 @@ class RagV2Node:
 
             class GuardedGateway:
                 async def generate(self, request):
+                    from campus247.rag_v2.observability.turn import stamp
+                    request = stamp(request)
                     guard()
                     if request.request_id == "rag_v2_rewrite":
                         await revalidate(())
@@ -313,7 +324,10 @@ class RagV2Node:
                 if history:
                     # A follow-up ("nó bao nhiêu?", "à không, K67") is understood from the earlier user turns;
                     # on failure the original question and history go through the unchanged path.
-                    rewritten = await rewrite_question(guarded_gateway, resolved.original, history, deadline_ms=2500)
+                    from campus247.rag_v2.generation.rewrite import answer_entities
+                    last_answer = next((t.content for t in reversed(state.request.history.turns) if t.role == "assistant"), None)
+                    rewritten = await rewrite_question(guarded_gateway, resolved.original, history, deadline_ms=2500,
+                                                       entities=answer_entities(last_answer))
                     if rewritten:
                         resolved = ResolvedQuestion(resolved.original, rewritten)
                         history = ()
@@ -332,8 +346,16 @@ class RagV2Node:
                     # A question that leans on "cái này" names nothing; a restatement ("Quy định áp dụng cho sinh viên khóa
                     # nào?") would invent a subject and get answered instead of asked what "cái này" is.
                     if cleaned and not vague_reference(resolved.original):
-                        resolved = ResolvedQuestion(resolved.original, cleaned)
-                        understanding = analyze(cleaned, ())
+                        candidate = analyze(cleaned, ())
+                        if (understanding.clarify_prompt and not candidate.clarify_prompt
+                                and invents_subject(resolved.original, cleaned)):
+                            # The server must ask what the question leaves open ("Em được miễn không?"); a restatement that
+                            # fills the gap with a subject of its own would get answered instead.
+                            import logging
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_clean_rejected reason=invented_subject")
+                        else:
+                            resolved = ResolvedQuestion(resolved.original, cleaned)
+                            understanding = candidate
                 if understanding.clarify_prompt or understanding.out_of_scope:
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                         index=self.index, reranker=self.reranker, embed=self.embed, revalidate=revalidate)
@@ -355,9 +377,48 @@ class RagV2Node:
                     import logging
                     logging.getLogger("campus247.rag_v2").warning("rag_v2_answer_cache hit=1")
                 else:
+                    # Year-bound sources of another year are a fallback: answer first from what applies now, and reach an
+                    # old-year notice (with the server's year caveat) only when nothing else answers.
+                    current = index.without_other_years() if hasattr(index, "without_other_years") else None
+                    # Plan 6.3.1: the router's diacritic restoration of a question typed without diacritics is searched
+                    # beside the person's own wording (only when it folds back to exactly the same words).
+                    extra = {}
+                    if not history and resolved.resolved == resolved.original:
+                        from campus247.application.knowledge.question_scope import restored_search_question
+                        restored = restored_search_question(
+                            resolved.original, state.tool_flow.search_question if state.tool_flow else None)
+                        if restored:
+                            extra["restored"] = restored
+                    probe = getattr(self.service, "reaches_other_year", None)
+                    reached = None   # whether local retrieval over all sources reaches an older year's unit (asked once)
+
+                    async def reaches():
+                        nonlocal reached
+                        if reached is None:
+                            reached = probe is None or await probe(resolved.resolved, history, index, self.reranker)
+                        return reached
+                    versioned = False
+                    if current is not None and probe is not None:
+                        from campus247.rag_v2.service import names_current_period
+                        if not names_current_period(resolved.resolved):
+                            # Plan 6.4.4: a question that names no year at all ("hạn nộp học kỳ 1?") and reaches an older
+                            # year's notice is answered from both, each statement with its own year, under the server's
+                            # note on which one applies now. "năm nay / kỳ này" asks for the current one only.
+                            versioned = await reaches()
+                            if versioned:
+                                import logging
+                                logging.getLogger("campus247.rag_v2").warning("rag_v2_versioned_sources")
                     outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
-                        index=index, reranker=self.reranker, embed=self.embed,
-                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate)
+                        index=index if versioned else (current or index), reranker=self.reranker, embed=self.embed,
+                        deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
+                    if (current is not None and not versioned and outcome.kind == "refuse" and outcome.reason == "no_source"
+                            and TURN_BUDGET_S - (monotonic() - started) >= OTHER_YEAR_RETRY_MIN_S
+                            and await reaches()):
+                        import logging
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_retry")
+                        outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
+                            index=index, reranker=self.reranker, embed=self.embed,
+                            deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
                     if cache_key:
                         self._answers.put(cache_key, outcome)
                 guard()  # Recheck after all model awaits.

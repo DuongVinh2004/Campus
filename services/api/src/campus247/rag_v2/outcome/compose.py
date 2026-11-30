@@ -41,7 +41,8 @@ def build_outcome(
     coverage: float = 1.0, infra_error: bool = False,
     refuse_reason: RefuseReason | None = None, suggestions: Sequence[str] = (),
     missing_parts: Sequence[str] = (), scope_note: str | None = None,
-    facets: Sequence[tuple[str, str]] = (), facet_of: Sequence[str] = (),
+    facets: Sequence[tuple[str, str]] = (), facet_of: Sequence[str] = (), polarity_ok: frozenset = frozenset(),
+    derived: Sequence[Statement] = (),
 ) -> Outcome:
     """Semantic results align with *all* verdicts; unavailable means fail closed.
 
@@ -67,7 +68,7 @@ def build_outcome(
     accepted, citations, accepted_facets, checks = [], {}, [], []
     rejected: dict[str, int] = {}
     for index, verdict in enumerate(verdicts):
-        rechecked = check_statement(verdict.statement, units_by_id) if verdict.passed else verdict
+        rechecked = check_statement(verdict.statement, units_by_id, polarity_ok=polarity_ok) if verdict.passed else verdict
         if not verdict.passed or not rechecked.passed:
             for code in (verdict.reasons if not verdict.passed else rechecked.reasons) or ("UNVERIFIED",):
                 rejected[code] = rejected.get(code, 0) + 1
@@ -94,10 +95,23 @@ def build_outcome(
                 unit.unit_id, unit.chunk_ids, unit.document_id, unit.version_id,
                 unit.doc_title, unit.path, unit.page, unit.text,
             )
+    # Plan 6.4.3: checked conclusions (their own code, model and NLI checks) follow the quoted statements, never alone.
+    quoted = len(accepted)
+    for stmt in derived if accepted else ():
+        units = [units_by_id[ref] for ref in stmt.unit_ids if ref in units_by_id]
+        text = restore(stmt.text, units) if len(units) == len(stmt.unit_ids) else None
+        if text is None:
+            continue
+        accepted.append(Statement(text, stmt.unit_ids))
+        checks.append(_check(text, units, True))
+        accepted_facets.append("")
+        for unit in units:
+            citations[unit.unit_id] = Citation(unit.unit_id, unit.chunk_ids, unit.document_id, unit.version_id,
+                                               unit.doc_title, unit.path, unit.page, unit.text)
     if not accepted:
         reason = "unverified" if candidates or verdicts else "no_source"
         return Outcome("refuse", REFUSAL_MESSAGES[reason], reason=reason, suggestions=tuple(suggestions), rejected_counts=rejected)
-    incomplete = len(accepted) < len(verdicts) or coverage < 1.0 or bool(missing_parts)
+    incomplete = quoted < len(verdicts) or coverage < 1.0 or bool(missing_parts)
     # An answer that holds for several scopes (cohort, programme, term) is complete for what the sources say;
     # the server then invites the user to narrow it down instead of calling it incomplete.
     open_scope = bool(understanding.missing_slots) and bool(understanding.ask_back)

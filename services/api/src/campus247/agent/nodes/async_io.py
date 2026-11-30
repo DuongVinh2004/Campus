@@ -225,6 +225,61 @@ async def compose_grounded_node(state: AgentState, gateway: LlmGateway | None = 
     return composed
 
 
+def merged_classify_mode() -> str:
+    """off | shadow | on (flag chat.merged_classify; CAMPUS247_MERGED_CLASSIFY is its environment source)."""
+    import os
+    from campus247.features.runtime import value
+    mode = str(value("chat.merged_classify", os.environ.get("CAMPUS247_MERGED_CLASSIFY", "off"))).strip().lower()
+    return mode if mode in {"off", "shadow", "on"} else "off"
+
+
+_SAFETY_FIELDS = ("severity", "is_crisis", "confidence", "reason", "labels", "immediacy", "target",
+                  "handover_recommended", "reason_codes")
+_ROUTE_FIELDS = ("route", "search_question", "clean_question")
+
+
+async def _combined(gateway: LlmGateway, state: AgentState):
+    """The combined call split into the two responses the existing nodes parse; None when it cannot be used."""
+    try:
+        response = await _generate(gateway, nodes.combined_request(state))
+        if response.status != LlmResponseStatus.COMPLETED or not response.output_text:
+            return None
+        import json
+        data = json.loads(response.output_text)
+        if not isinstance(data, dict) or "severity" not in data or "route" not in data:
+            return None
+        def part(fields):
+            return dataclasses.replace(response, output_text=json.dumps({k: data[k] for k in fields if k in data},
+                                                                        ensure_ascii=False))
+        return part(_SAFETY_FIELDS), part(_ROUTE_FIELDS)
+    except Exception:  # noqa: BLE001 -- the default two calls decide when the combined one fails
+        return None
+
+
+_SHADOW_TASKS: set = set()  # strong references: a pending shadow call must not be garbage-collected mid-flight
+
+
+def _log_shadow(state: AgentState, classified, routed, combined) -> None:
+    """Agreement of the combined call with the two calls that decided (counts only, never text)."""
+    try:
+        if isinstance(combined, BaseException) or combined is None or isinstance(classified, BaseException) \
+                or isinstance(routed, BaseException):
+            logging.getLogger("campus247.agent").warning("merged_classify_shadow usable=0")
+            return
+        old_safety = nodes.merge_safety_node(nodes.sensitive_classifier_node(state, _response=classified))
+        new_safety = nodes.merge_safety_node(nodes.sensitive_classifier_node(state, _response=combined[0]))
+        old_route = nodes.route_intent_node(old_safety, _response=routed).route
+        new_route = nodes.route_intent_node(new_safety, _response=combined[1]).route
+        logging.getLogger("campus247.agent").warning(
+            "merged_classify_shadow usable=1 severity_same=%d crisis_same=%d route_same=%d old=%s/%s new=%s/%s",
+            int(old_safety.safety.severity == new_safety.safety.severity),
+            int(old_safety.safety.is_crisis == new_safety.safety.is_crisis), int(old_route == new_route),
+            old_safety.safety.severity.value, getattr(old_route, "value", old_route),
+            new_safety.safety.severity.value, getattr(new_route, "value", new_route))
+    except Exception:  # noqa: BLE001 -- a comparison must never affect the turn
+        return
+
+
 async def classify_and_route(state: AgentState, gateway: LlmGateway | None = None) -> AgentState:
     """Safety classification and intent routing with their two model calls issued together.
 
@@ -242,9 +297,29 @@ async def classify_and_route(state: AgentState, gateway: LlmGateway | None = Non
             or conversational_response(state.request.query, state.request.history) is not None):
         merged = nodes.merge_safety_node(await sensitive_classifier_node(state, gateway))
         return merged if handover(merged) else await route_intent_node(merged, gateway)
-    classified, routed = await asyncio.gather(
-        _generate(gateway, nodes.classifier_request(state)),
-        _generate(gateway, nodes.intent_request(state)), return_exceptions=True)
+    mode = merged_classify_mode()
+    if mode == "on":
+        combined = await _combined(gateway, state)
+        if combined is not None:
+            classified, routed = combined
+            after = nodes.merge_safety_node(nodes.sensitive_classifier_node(state, _response=classified))
+            return after if handover(after) else nodes.route_intent_node(after, _response=routed)
+        # The combined answer was unusable: the two calls of the default path decide, exactly as before.
+    # Shadow: the combined call runs beside the turn and is compared when it lands; the turn never waits for it.
+    # (Awaiting it with the two deciding calls made every turn wait for the slowest of three and cut the time left for
+    # generation and verification: gate 2026-11-29, p90 +1 s and two generation timeouts.)
+    shadow = asyncio.ensure_future(_combined(gateway, state)) if mode == "shadow" else None
+    if shadow is not None:
+        _SHADOW_TASKS.add(shadow)
+        shadow.add_done_callback(_SHADOW_TASKS.discard)
+    outcomes = await asyncio.gather(_generate(gateway, nodes.classifier_request(state)),
+                                    _generate(gateway, nodes.intent_request(state)), return_exceptions=True)
+    classified, routed = outcomes[0], outcomes[1]
+    if shadow is not None:
+        def compare(done, classified=classified, routed=routed):
+            combined = None if done.cancelled() else (done.exception() or done.result())
+            _log_shadow(state, classified, routed, combined)
+        shadow.add_done_callback(compare)
     for outcome in (classified, routed):
         if isinstance(outcome, BaseException) and not isinstance(outcome, Exception):
             raise outcome

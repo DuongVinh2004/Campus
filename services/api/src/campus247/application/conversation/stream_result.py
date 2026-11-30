@@ -145,6 +145,12 @@ def _evidence(state: AgentState, citations) -> dict | None:
             "rejected_counts": dict(getattr(draft, "rejected_counts", {}) or {})}
 
 
+def _agent_blocks(state: AgentState) -> str:
+    """Server-written agent blocks (application/agents/layer.py) after the answer and its guidance."""
+    blocks = [b.strip() for b in getattr(state.draft, "agent_blocks", ()) if isinstance(b, str) and b.strip()]
+    return "".join("\n\n" + block for block in blocks[:3])
+
+
 def prepare_chat_result(state: AgentState) -> FinalChatResult:
     result = _prepare_chat_result(state)
     if isinstance(state, AgentState) and state.agent_run_id is not None:
@@ -195,7 +201,7 @@ def _prepare_chat_result(state: AgentState) -> FinalChatResult:
         response_class = "clarification_request" if "AI_CLARIFICATION_REQUIRED" in state.errors else "safe_refusal"
         if state.terminal == Terminal.ABSTAINED and "RAG_V2_TRANSIENT_ERROR" in state.errors:
             response_class = "system_error"
-        guidance = "" if response_class == "system_error" else render_guidance(state.draft.guidance)
+        guidance = "" if response_class == "system_error" else render_guidance(state.draft.guidance) + _agent_blocks(state)
         return FinalChatResult(status, response_class, state.draft.text + guidance)
     if state.terminal == Terminal.ANSWERED:
         if state.route == Route.GROUNDED_FAQ:
@@ -219,7 +225,7 @@ def _prepare_chat_result(state: AgentState) -> FinalChatResult:
                 content = SIMULATION_NOTICE + "\n\n" + content[len(SIMULATION_NOTICE) + 1:]
             if state.draft.preface:
                 content = note_block(state.draft.preface) + "\n\n" + content
-            guidance = render_guidance(state.draft.guidance)
+            guidance = render_guidance(state.draft.guidance) + _agent_blocks(state)
             if "AI_PARTIAL_COVERAGE" in state.errors:
                 return FinalChatResult(status, "partial_answer", content +
                     "\n\n" + note_block(state.draft.partial_note or
