@@ -59,6 +59,14 @@ def is_secret(path: Path, patterns=SECRET_PATTERNS) -> bool:
     return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
 
 
+def unix_mode(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    """Windows has no executable bit, so a bundle made there would unpack every script as 0644 (a unit or script that runs
+    one directly then fails with 203/EXEC or "Permission denied"). Shell scripts get 0755, everything else 0644."""
+    if info.isfile():
+        info.mode = 0o755 if info.name.endswith(".sh") else 0o644
+    return info
+
+
 def tracked(paths) -> list[Path]:
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", *paths], check=True, capture_output=True).stdout
     return [ROOT / p for p in out.decode("utf-8").split("\0") if p]
@@ -155,7 +163,7 @@ def main(argv=None) -> int:
                     for block in iter(lambda: stream.read(1 << 20), b""):
                         digest.update(block)
                 entries.append({"path": relative, "size": path.stat().st_size, "sha256": digest.hexdigest()})
-                tar.add(path, arcname=relative, recursive=False)
+                tar.add(path, arcname=relative, recursive=False, filter=unix_mode)
     manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "git_commit": commit, "code_has_uncommitted_changes": dirty,
                 "index": args.index, "file_count": len(entries), "bytes": sum(e["size"] for e in entries),
                 "refused_secret_paths": refused, "unreadable_links_left_out": UNREADABLE_LINKS, "files": entries}

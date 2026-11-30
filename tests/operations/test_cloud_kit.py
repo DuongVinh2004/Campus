@@ -57,6 +57,18 @@ def test_units_need_no_executable_bit_and_read_the_bundled_index():
     assert f"CAMPUS247_RAG_V2_INDEX=/opt/campus247/{index}\n" in render()["campus247-api.service"]
 
 
+def test_kit_scripts_are_executable_in_git_and_in_the_bundle():
+    # git archive and a checkout keep the git mode; a bundle made on Windows gets its mode from make_bundle.unix_mode.
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", "--", "infra/cloud/*.sh", "infra/cloud/**/*.sh"],
+                            check=True, capture_output=True, text=True).stdout.splitlines()
+    assert listed and all(line.startswith("100755") for line in listed), [l for l in listed if not l.startswith("100755")]
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    script, data = tarfile.TarInfo("infra/cloud/start_models.sh"), tarfile.TarInfo("scripts/x.py")
+    script.mode = data.mode = 0o666
+    assert make_bundle.unix_mode(script).mode == 0o755 and make_bundle.unix_mode(data).mode == 0o644
+
+
 def test_bundle_packs_every_tracked_directory_the_api_reads_at_start():
     sys.path.insert(0, str(ROOT / "infra/gcp"))
     import make_bundle  # noqa: E402
