@@ -35,12 +35,37 @@ describe("ProcedureRunner", () => {
   });
 
   it("shows why a blocked run cannot continue and surfaces API failures", async () => {
-    api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", blocked: [{ text: "Chưa học đủ 2 học kỳ", quote: "đã học ít nhất hai học kỳ" }] }));
+    // the shape the server sends (application/procedures/service.py, domain run_checks): check, message, source.quote
+    api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", missing: ["purpose"], blocked: [{ check: "personal-needs-one-semester",
+      message: "Chỉ được xét khi đã học tối thiểu 01 học kỳ ở Trường.", source: { unit_id: "42ef05f36314f96d", quote: "đã phải học tối thiểu 01 học kỳ ở Trường" } }] }));
     render(<ProcedureRunner runId="r1" />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Chưa học đủ 2 học kỳ");
-    expect(screen.getByText("đã học ít nhất hai học kỳ")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ được xét khi đã học tối thiểu 01 học kỳ");
+    expect(screen.getByText("Căn cứ: “đã phải học tối thiểu 01 học kỳ ở Trường”")).toBeTruthy();
+    expect(screen.getByText("Còn thiếu: Mục đích")).toBeTruthy();  // the label, not the key
     api.cancel.mockRejectedValue(new Error("Phiên đã gửi, không hủy được."));
     fireEvent.click(screen.getByRole("button", { name: "Hủy thủ tục" }));
     await waitFor(() => expect(screen.getAllByRole("alert").some(a => a.textContent?.includes("không hủy được"))).toBe(true));
+  });
+
+  it("offers the catalog when opened without a run, and reports the started run so a reload resumes it", async () => {
+    const onRun = vi.fn();
+    api.start.mockResolvedValue(run({ id: "r9" }));
+    render(<ProcedureRunner onRun={onRun} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu: Giấy xác nhận" }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith("student-certificate"));
+    expect(onRun).toHaveBeenCalledWith("r9");
+    expect(await screen.findByLabelText(/Mục đích/)).toBeTruthy();
+  });
+
+  it("starts a run from ?procedure= once and hands its id back; enum options show words", async () => {
+    const onRun = vi.fn();
+    api.catalog.mockResolvedValue({ items: [{ ...info, id: "leave-of-absence", fields: [{ key: "reason_kind", label: "Lý do", type: "enum", required: true,
+      values: ["MILITARY", "PERSONAL"], min: null, max: null, value_labels: { MILITARY: "Đi nghĩa vụ quân sự", PERSONAL: "Lý do cá nhân khác" } }] }] });
+    api.start.mockResolvedValue(run({ id: "r5", procedure_id: "leave-of-absence", missing: ["reason_kind"] }));
+    render(<ProcedureRunner procedureId="leave-of-absence" onRun={onRun} />);
+    expect(await screen.findByRole("option", { name: "Đi nghĩa vụ quân sự" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "MILITARY" })).toBeNull();
+    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(onRun).toHaveBeenCalledWith("r5");
   });
 });

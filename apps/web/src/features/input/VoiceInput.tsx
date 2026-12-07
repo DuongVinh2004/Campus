@@ -94,8 +94,8 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
   return (
     <section aria-label="Hỏi bằng giọng nói" className="space-y-2">
       {state !== "recording"
-        ? <button type="button" disabled={state === "working"} onClick={() => void start()}>Ghi âm câu hỏi</button>
-        : <button type="button" onClick={() => void stop()}>Dừng ghi ({seconds}/{MAX_SECONDS} giây)</button>}
+        ? <button type="button" className="fluent-btn-secondary min-h-11" disabled={state === "working"} onClick={() => void start()}>Ghi âm câu hỏi</button>
+        : <button type="button" className="fluent-btn-secondary min-h-11" onClick={() => void stop()}>Dừng ghi ({seconds}/{MAX_SECONDS} giây)</button>}
       <p className="text-xs">Âm thanh chỉ được nhận dạng trên máy chủ của trường và không được lưu.</p>
       {state === "working" && <p role="status">Đang nhận dạng giọng nói…</p>}
       {error && <p role="alert">{error}</p>}
@@ -104,7 +104,7 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
           <label>Câu hỏi nghe được (bạn có thể sửa)
             <textarea value={text} maxLength={2000} rows={4} onChange={(e) => setText(e.target.value)} />
           </label>
-          <button type="button" disabled={!text.trim()} onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>Gửi</button>
+          <button type="button" className="fluent-btn-primary" disabled={!text.trim()} onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>Gửi</button>
         </div>
       )}
     </section>

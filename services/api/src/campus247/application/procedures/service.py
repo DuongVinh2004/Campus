@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from campus247.domain.procedures import (EDITABLE, StateError, advance, decide_state, missing_required, render_ticket, validate_fields,
-    verbatim_extraction, with_defaults, _fold)
+    verbatim_extraction, with_defaults, _fold, extract_candidates, recognise)
 from campus247.ports.campus_ops import OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -113,24 +113,23 @@ class ProcedureService:
         text = (text or "").strip()
         if not text or len(text) > 1000:
             raise OpsError(422, "PROCEDURE_TEXT_INVALID", "Câu mô tả cần từ 1 đến 1000 ký tự.")
-        words = set(re.findall(r"[a-z0-9]{3,}", _fold(text)))
-        scored = []
-        for p in self.procedures.values():
-            vocab = set(re.findall(r"[a-z0-9]{3,}", _fold(p.title + " " + p.description)))
-            score = len(words & vocab)
-            if score:
-                scored.append((score, p))
-        scored.sort(key=lambda t: (-t[0], t[1].id))
+        # The playbooks' own phrases first ("phúc khảo", "bảo lưu"...); a clear single best is chosen, a tie is left to the student.
+        scored = recognise(self.procedures, text)
+        clear = len(scored) == 1 or (len(scored) > 1 and scored[0][0] > scored[1][0])
+        chosen = self.procedures.get(procedure_id) if procedure_id else (scored[0][1] if scored and clear else None)
+        if not scored:
+            # No phrase at all: words shared with a title or description only suggest, never choose. Choosing on them put the
+            # procedure card under about a third of ordinary questions (any sentence with "sinh viên").
+            words = set(re.findall(r"[a-z0-9]{3,}", _fold(text)))
+            for p in self.procedures.values():
+                score = len(words & set(re.findall(r"[a-z0-9]{3,}", _fold(p.title + " " + p.description))))
+                if score:
+                    scored.append((score, p))
+            scored.sort(key=lambda t: (-t[0], t[1].id))
         suggestions = [{"procedure_id": p.id, "title": p.title} for _, p in scored[:3]]
-        chosen = self.procedures.get(procedure_id) if procedure_id else (scored[0][1] if len(scored) == 1 or (len(scored) > 1 and scored[0][0] > scored[1][0] * 2) else None)
         extracted, dropped = {}, []
         if chosen is not None:
-            candidates = dict(proposed or {})
-            for f in chosen.fields:
-                if f.extract and f.key not in candidates and f.pattern:
-                    m = re.search(f.pattern.strip("^$").join(["(?<![A-Za-z0-9])", "(?![A-Za-z0-9])"]), text)
-                    if m:
-                        candidates[f.key] = m.group(0)
+            candidates = {**extract_candidates(text, chosen), **(proposed or {})}
             extracted, dropped = verbatim_extraction(text, candidates, chosen)
         return {"suggestions": suggestions, "procedure_id": chosen.id if chosen else None,
                 "extracted": [{"field": k, **v} for k, v in extracted.items()], "dropped": dropped}

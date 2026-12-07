@@ -4,13 +4,16 @@ title = "Phúc khảo kết quả học tập"
 service_kind = "GRADE_APPEAL"
 description = "Đề nghị chấm lại bài thi kết thúc học phần."
 roles = ["STUDENT"]
+# Phrases that name this procedure in a request (matched without diacritics, whole words).
+keywords = ["phúc khảo", "chấm lại", "chấm sai", "chấm nhầm", "khiếu nại điểm", "khiếu nại kết quả", "xem lại bài", "sai điểm", "cộng điểm nhầm"]
 checks = []
 
 [[fields]]
 key = "course_code"
 label = "Mã học phần"
 type = "string"
-pattern = "^[A-Za-z0-9]{4,12}$"
+# letters and digits (CS2045): a plain word such as "Hello" is not a course code
+pattern = "^(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{4,12}$"
 required = true
 extract = true
 
@@ -20,6 +23,8 @@ label = "Học kỳ"
 type = "string"
 pattern = "^[0-9A-Za-zÀ-ỹ /.-]{3,40}$"
 required = true
+extract = true
+extract_pattern = '(hoc ky \d+ nam (?:hoc )?\d{4}\s*-\s*\d{4})'
 
 [[fields]]
 key = "reason"

@@ -84,3 +84,58 @@ def test_http_is_admin_only(tmp_path):
     assert admin.get("/v1/policy-impact/report").json()["status"] == "BASELINE_ONLY"
     assert admin.get("/v1/policy-impact/report?release=nope").status_code == 404
     assert admin.get("/v1/policy-conflicts").json()["count"] == 0
+
+
+def test_announcement_draft_quotes_the_new_wording_and_never_sends(tmp_path):
+    import pytest
+    from campus247.ports.campus_ops import OpsError
+    svc, state = make(tmp_path)
+    svc.on_new_release()
+    with pytest.raises(OpsError) as baseline:
+        svc.announcement_draft("r1", ["a"], lambda data: {"id": "x"})
+    assert baseline.value.code == "IMPACT_NOT_ANALYZED"
+    state["release"] = "r2"
+    state["rows"] = [row("a2", "Sinh viên nghỉ quá 30% bị điểm F."), state["rows"][1]]
+    svc.on_new_release()
+    made = []
+    out = svc.announcement_draft("r2", ["a2"], lambda data: made.append(data) or {"id": "ann-1"})
+    assert out == {"announcement_id": "ann-1", "changes": 1, "warnings": ["AUDIENCE_UNRESOLVED"]}
+    [data] = made
+    assert data["title"] == "Thay đổi quy định về Quy chế"
+    assert "“Sinh viên nghỉ quá 30% bị điểm F.”" in data["body"] and "Số liệu: 20 → 30" in data["body"]
+    assert data["audience"] == {"groups": [{"roles": ["STUDENT"]}]} and "publish_at" not in data  # a draft for the author to edit
+    for bad in ([], ["not-in-report"], [f"u{i}" for i in range(11)]):
+        with pytest.raises(OpsError) as caught:
+            svc.announcement_draft("r2", bad, lambda data: {"id": "x"})
+        assert caught.value.code == "IMPACT_DRAFT_INVALID"
+
+
+def test_announcement_draft_over_http_is_admin_only_and_uses_the_author(tmp_path):
+    svc, state = make(tmp_path)
+    svc.on_new_release()
+    state["release"] = "r2"
+    state["rows"] = [row("a2", "Sinh viên nghỉ quá 30% bị điểm F."), state["rows"][1]]
+    svc.on_new_release()
+
+    class Announcements:
+        authors = []
+
+        def create_draft(self, actor, data):
+            self.authors.append(actor.subject_id)
+            return {"id": "ann-9", "row_version": 1}
+
+    who = {"actor": person(sid(1), IdentityRole.KNOWLEDGE_ADMIN)}
+    app = FastAPI()
+    register_ops_errors(app)
+
+    @app.middleware("http")
+    async def identity(request, call_next):
+        request.state.identity = who["actor"]
+        return await call_next(request)
+
+    app.include_router(create_policy_impact_router(svc, Announcements()))
+    client = TestClient(app)
+    ok = client.post("/v1/policy-impact/announcement-draft", json={"release": "r2", "unit_ids": ["a2"]})
+    assert ok.status_code == 201 and ok.json()["announcement_id"] == "ann-9" and Announcements.authors == [sid(1)]
+    who["actor"] = person(sid(2), IdentityRole.STUDENT)
+    assert client.post("/v1/policy-impact/announcement-draft", json={"release": "r2", "unit_ids": ["a2"]}).status_code == 403

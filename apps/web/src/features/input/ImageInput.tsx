@@ -60,8 +60,11 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage 
 
   return (
     <section aria-label="Hỏi bằng ảnh" className="space-y-2">
-      <label>Chọn hoặc chụp ảnh
-        <input ref={input} type="file" accept="image/*" capture="environment" onChange={e => void pick(e.target.files?.[0])} />
+      {/* The browser's own file control prints English ("Choose File"); a styled label opens it and stays keyboard-reachable. */}
+      <label className="fluent-btn-secondary inline-flex min-h-11 cursor-pointer items-center gap-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2">
+        Chọn hoặc chụp ảnh
+        <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
+          onChange={e => void pick(e.target.files?.[0])} />
       </label>
       {busy && <p role="status">Đang đọc chữ trong ảnh…</p>}
       {error && <p role="alert">{error}</p>}
@@ -74,7 +77,7 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage 
           <label>Câu hỏi của bạn
             <input type="text" value={question} onChange={e => setQuestion(e.target.value)} />
           </label>
-          <button disabled={!question.trim()} onClick={() => onSend(composeMessage(question, text))}>Gửi</button>
+          <button className="fluent-btn-primary" disabled={!question.trim()} onClick={() => onSend(composeMessage(question, text))}>Gửi</button>
         </div>
       )}
     </section>

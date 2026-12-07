@@ -39,6 +39,8 @@ class FeatureDefinition:
     variants: tuple[str, ...] = ()
     cost: str = "none"
     default_value: str | None = None  # variant default when `variants` is set
+    # What is not built yet behind this switch, in plain Vietnamese for the admin page (None = nothing missing).
+    limitation: str | None = None
 
 
 def _f(key, title, area, *, kind="module", default=True, **kw) -> FeatureDefinition:
@@ -134,7 +136,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("admin.overview", "Tổng quan quản trị", "admin", api_prefixes=("/v1/admin/overview",), pages=("admin",), nav_keys=("admin",)),
     _f("admin.operations", "Trang vận hành", "admin", depends_on=("admin.overview",), api_prefixes=("/v1/admin/operations/",)),
     _f("ops.alerts", "Cảnh báo vận hành", "ops", kind="ops", jobs=("alerts",)),
-    _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers")),
+    _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers"), limitation="Đường đăng nhập tài khoản trường vẫn bị chặn ở lớp ngoài của runtime 8015 (quyết định có sẵn): bật cờ này chưa mở đăng nhập."),
     _f("web.pwa", "Ứng dụng web cài được (PWA)", "web", kind="ui", client_visible=True),
     _f("web.i18n_en", "Giao diện tiếng Anh", "web", kind="ui"),
     # ---- new in this series: all off by default
@@ -142,21 +144,22 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        jobs=("announcement_publisher", "announcement_reconcile", "announcement_expiry", "announcement_ack_reminders")),
     _f("announcements.inbox", "Xem thông báo chính thức", "announcements", default=False, depends_on=("notifications.inbox",),
        api_patterns=(r"^/v1/announcements/(mine|public)$", r"^/v1/announcements/(?!drafts$|authored$|approvals$)[^/:]+$", r"^/v1/announcements/[^/:]+/ack$"), pages=("announcements",), nav_keys=("announcements",)),
-    _f("announcements.knowledge_sync", "Thông báo vào kho tri thức", "announcements", default=False, depends_on=("announcements.publish", "knowledge.documents")),
+    _f("announcements.knowledge_sync", "Thông báo vào kho tri thức", "announcements", default=False, depends_on=("announcements.publish", "knowledge.documents"), limitation="Chưa nối vào kho tri thức trên runtime: bật cờ này chưa đưa thông báo vào kho."),
     _f("announcements.second_approval", "Gửi toàn trường cần người thứ hai duyệt", "announcements", default=False, depends_on=("announcements.publish",),
        api_patterns=(r"^/v1/announcements/approvals$", r"^/v1/announcements/[^/:]+:(approve|reject)$")),
-    _f("announcements.chat_tool", "Chatbot tra thông báo", "announcements", kind="ai", default=False, depends_on=("announcements.inbox", "chat.assistant"), tools=("announcements_lookup",)),
-    _f("policy.graph_v2", "Đồ thị quy chế trên v2", "policy", default=False, depends_on=("knowledge.policy_graph",)),
+    _f("announcements.chat_tool", "Chatbot tra thông báo", "announcements", kind="ai", default=False, depends_on=("announcements.inbox", "chat.assistant"), tools=("announcements_lookup",), limitation="Chưa có công cụ tra thông báo cho trợ lý: bật cờ này chưa làm gì."),
+    _f("policy.graph_v2", "Đồ thị quy chế trên v2", "policy", default=False, depends_on=("knowledge.policy_graph",), limitation="Đồ thị quy chế trên chỉ mục v2 chưa làm (G-PG.2/3): bật cờ này chưa làm gì."),
     _f("policy.rules", "Quy chế thành luật chạy được", "policy", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-rules",), pages=("knowledge/policy-rules",), jobs=("policy_rule_staleness",)),
     _f("policy.simulator", "Mô phỏng nếu-thì", "policy", default=False, depends_on=("policy.rules", "chat.assistant"), api_prefixes=("/v1/policy-simulator",), pages=("policy/simulator",), nav_keys=("policySimulator",)),
     _f("policy.impact", "Tác động khi quy chế đổi", "policy", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-impact",), pages=("knowledge/policy-impact",), jobs=("impact_snapshot",)),
     _f("policy.conflicts", "Phát hiện mâu thuẫn quy chế", "policy", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-conflicts",)),
-    _f("policy.impact_announcements", "Soạn thông báo từ tác động", "policy", default=False, depends_on=("policy.impact", "announcements.publish")),
+    _f("policy.impact_announcements", "Soạn thông báo từ tác động", "policy", default=False, depends_on=("policy.impact", "announcements.publish"),
+       api_prefixes=("/v1/policy-impact/announcement-draft",)),
     _f("policy.impact_user_notices", "Báo người dùng đã hỏi quy chế đổi", "policy", default=False, depends_on=("policy.impact", "notifications.inbox", "chat.history"),
        jobs=("answer_source_notices",)),
     _f("chat.evidence_receipts", "Biên nhận bằng chứng câu trả lời", "chat", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/answer-receipts",)),
     _f("chat.evidence_ui", "Hiển thị bằng chứng", "chat", kind="ui", default=False, depends_on=("chat.evidence_receipts",)),
-    _f("agent.procedures", "Agent làm thủ tục", "agent", kind="ai", default=False, depends_on=("policy.rules", "services.preparations", "tickets.student"), api_prefixes=("/v1/procedures",), pages=("services/procedures",), tools=("procedure_check", "procedure_draft"), cost="model_calls", jobs=("procedure_expiry",)),
+    _f("agent.procedures", "Agent làm thủ tục", "agent", kind="ai", default=False, depends_on=("policy.rules", "services.preparations", "tickets.student"), api_prefixes=("/v1/procedures",), pages=("services/procedures",), tools=("procedure_check", "procedure_draft"), cost="model_calls", jobs=("procedure_expiry",), limitation="Trợ lý chưa có công cụ thủ tục riêng; thẻ gợi ý trong chat và trang thủ tục vẫn chạy."),
     _f("proactive.nudges", "Nhắc việc chủ động", "proactive", default=False, depends_on=("notifications.inbox",), api_prefixes=("/v1/nudges",), jobs=("proactive_nudges",)),
     _f("proactive.digest", "Bản tin tuần", "proactive", default=False, depends_on=("proactive.nudges",), jobs=("proactive_digest",)),
     _f("learning.tutor", "Gia sư hỏi gợi mở", "learning", kind="ai", default=False, depends_on=("learning.practice",), api_patterns=(rf"^{_LRN}/tutor/.*$",), cost="model_calls"),
