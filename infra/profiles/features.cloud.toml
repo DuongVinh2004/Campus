@@ -1,12 +1,12 @@
 # Feature values for the cloud profile. Owner decision 2026-12-07: turn on every product feature the host can run.
 # Image questions use the packaged Tesseract (apt tesseract-ocr-vie), voice questions the campus247-asr unit (install_asr.sh).
-# Still off: learning (needs a Linux learning config: clamd scanner + learning accounts), HUCE sign-in (no SSO configured)
-# and the RAG tuning switches below, which change answer checks.
+# Learning loads from the config made by install_learning.sh (synthetic accounts, SQLite, clamd); its OCR/PowerPoint sandboxes
+# are Windows-only builds. Still off: HUCE sign-in (no SSO configured) and the RAG tuning switches below, which change answer checks.
 schema = "campus247-features-v1"
 profile = "cloud"
 [features]
-"learning.core" = false
-"learning.ai_explanations" = false
+"learning.core" = true
+"learning.ai_explanations" = true
 "chat.answer_cache" = false
 "chat.verbatim_skip" = "off"
 "knowledge.policy_graph" = true
@@ -30,3 +30,5 @@ profile = "cloud"
 "output.read_aloud" = true
 "input.image" = true
 "input.voice" = true
+"learning.tutor" = true
+"learning.mastery_map" = true

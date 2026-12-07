@@ -297,11 +297,12 @@ def test_api_unit_wires_the_packaged_scanner_through_a_group_and_the_shared_envi
     assert "clamav-daemon.service" in api.split("[Service]")[0]  # ordered after it and wants it, but does not require it
     assert "Requires=campus247-gateway.service" in api and "Requires=clamav-daemon" not in api
     assert "SupplementaryGroups=clamav" in api and "CAMPUS247_PROFILE=cloud" in api
-    assert "CAMPUS_LEARNING_ENABLED=false" in api
+    assert "CAMPUS_LEARNING_ENABLED=true" in api  # still needs CAMPUS_LEARNING_CONFIG from the environment file to load
     # The names in the unit are exactly the ones the application reads, and the cloud profile refuses to run without them.
     sys.path.insert(0, str(ROOT / "services/api/src"))
     from campus247.bootstrap.scanner import scanner_from_environment
     environ = dict(line.removeprefix("Environment=").split("=", 1) for line in api.splitlines() if line.startswith("Environment="))
+    assert "CAMPUS_LEARNING_CONFIG" not in environ  # host-specific: set by install_learning.sh in the environment file
     scanner = scanner_from_environment(environ)
     assert scanner.socket_path == "/run/clamav/clamd.ctl" and scanner.max_database_age.total_seconds() == 72 * 3600
     environ.pop("CAMPUS247_SCANNER_SOCKET")

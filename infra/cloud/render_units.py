@@ -76,9 +76,10 @@ Requires=campus247-gateway.service
 Wants=campus247-models.service clamav-daemon.service campus247-asr.service
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
-# The learning-materials module stays off here: its OCR and PowerPoint sandboxes are Windows/WSL builds and which data
-# goes to the cloud is an open owner decision. Knowledge uploads and crawled files ARE scanned by the packaged clamd.
-Environment=CAMPUS_LEARNING_ENABLED=false
+# Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
+# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Its OCR and
+# PowerPoint sandboxes are Windows/WSL builds, so accessible text and slide renditions stay unconfigured here.
+Environment=CAMPUS_LEARNING_ENABLED=true
 Environment=CAMPUS247_PROFILE={profile.name}
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
