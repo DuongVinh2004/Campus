@@ -276,6 +276,21 @@ def test_database_replacement_needs_force(tmp_path, monkeypatch):
     assert not any("DROP" in sql for sql in calls)
 
 
+def test_admin_restore_reads_the_dump_itself_and_passes_it_on_stdin(tmp_path, monkeypatch):
+    # The monthly drill failed on the host: pg_restore ran as postgres and could not open the root-only dump file.
+    (tmp_path / "postgres.dump").write_bytes(b"PGDMP-test")
+    monkeypatch.setattr(backup_tool, "admin_sql", lambda *a, **k: "")
+    runs = []
+
+    def fake_run(args, **kwargs):
+        runs.append((args, kwargs["stdin"].read()))
+    monkeypatch.setattr(backup_tool.subprocess, "run", fake_run)
+    conn = {"host": "h", "port": 55437, "database": "d", "user": "u", "password": "p"}
+    backup_tool.restore_database_as_admin(tmp_path, conn, None, ["runuser", "-u", "postgres", "--"], force=False)
+    args, data = runs[0]
+    assert data == b"PGDMP-test" and not any("postgres.dump" in str(a) for a in args) and args[:4] == ["runuser", "-u", "postgres", "--"]
+
+
 def test_backup_keeps_the_reservation_records_of_unsettled_attempts(tmp_path, monkeypatch):
     root = tmp_path / "rt"
     make_runtime(root)
