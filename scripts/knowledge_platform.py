@@ -251,6 +251,12 @@ def model_budget():
     if policy_path.is_file():
         policy=json.loads(policy_path.read_text(encoding="utf-8"))
         namespace=checked_path(ROOT / policy["native_namespace"], ROOT)
+        if not namespace.is_dir():
+            # A restored policy can name a directory of another machine. The model server writes its records to the
+            # newest infra/local/campus-run-*/models (infra/cloud/start_models.sh picks its predecessor the same way).
+            live=sorted((ROOT / "infra/local").glob("campus-run-*/models"))
+            if live:
+                namespace=checked_path(live[-1], ROOT)
         from model_usage_accounting import native_snapshot
         latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
         if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
