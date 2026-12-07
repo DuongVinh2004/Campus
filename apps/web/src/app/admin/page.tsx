@@ -139,7 +139,7 @@ function LegacyAdminDashboardPage() {
     <div className="campus-page flex flex-col gap-6">
         {/* Header */}
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Quản trị vận hành">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />

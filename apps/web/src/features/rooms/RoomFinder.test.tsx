@@ -101,6 +101,10 @@ const mockMyBookings: Booking[] = [
 
 describe("RoomFinder", () => {
   beforeEach(() => {
+    // The default slot follows the clock (now + lead time). Pin it to 08:00 in Hanoi so the slot never meets the mocked
+    // 14:00-16:00 class: run between about 13:00 and 16:00 the card said "busy" and these tests failed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-05-10T01:00:00Z"));
     vi.mocked(roomsApi.list).mockResolvedValue(mockRoomList);
     vi.mocked(roomsApi.availabilityMany).mockImplementation(async (ids: string[]) => ({
       date: mockAvailability.date, open: mockAvailability.open, close: mockAvailability.close, limits: mockLimits,
@@ -113,6 +117,7 @@ describe("RoomFinder", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("hiển thị banner dữ liệu mô phỏng, danh sách phòng và tiện nghi", async () => {

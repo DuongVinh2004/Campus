@@ -32,3 +32,30 @@ it("accounts for retained aliases without calling them unfinished documents", as
   expect(screen.getByRole("status").textContent).toContain("0 nguồn chưa được bao phủ");
   expect(screen.getByRole("status").textContent).toContain("Còn 0 phiên bản cần xử lý");
 });
+
+it("sets data-ready to false when backend reports repository not ready", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ ready: false,
+    message: "Kho HUCE chưa sẵn sàng.", serving_documents: 0, pending_versions: 0 }) })));
+  render(<KnowledgeAvailability />);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Kho HUCE chưa sẵn sàng"));
+  expect(screen.getByRole("status").getAttribute("data-ready")).toBe("false");
+  expect(screen.getByRole("status").getAttribute("data-known")).toBe("true");
+});
+
+it("marks data-known as false when availability request rejects", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network"); }));
+  render(<KnowledgeAvailability />);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Chưa xác nhận"));
+  expect(screen.getByRole("status").getAttribute("data-known")).toBe("false");
+  expect(screen.getByRole("status").getAttribute("data-ready")).toBe("false");
+});
+
+it("hides login link when on /login", async () => {
+  const prev = window.location.pathname;
+  window.history.replaceState({}, "", "/login");
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+  render(<KnowledgeAvailability />);
+  await waitFor(() => expect(screen.getByRole("status").getAttribute("data-known")).toBe("false"));
+  expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
+  window.history.replaceState({}, "", prev);
+});

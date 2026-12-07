@@ -106,7 +106,10 @@ export function KnowledgeDocuments() {
         <label>Đơn vị ban hành<input name="owner_unit" className="fluent-input w-full" required minLength={2} maxLength={160} /></label>
         <label>Địa chỉ nguồn (URI)<input name="canonical_uri" className="fluent-input w-full" required pattern="https://.*" placeholder="https://…huce.edu.vn/…" title="Địa chỉ nguồn phải bắt đầu bằng https://" /></label>
         <label>Bắt đầu hiệu lực (để trống = ngay)<input name="effective_from" type="datetime-local" className="fluent-input w-full" /></label>
-        <label className="md:col-span-2">Tệp PDF hoặc TXT (UTF-8)<input name="file" type="file" accept=".pdf,.txt" required className="block mt-2" /></label>
+        <label className="md:col-span-2 block text-sm font-medium text-[var(--text-primary)]">
+          Tệp PDF hoặc TXT (UTF-8)
+          <input name="file" type="file" accept=".pdf,.txt" required className="mt-1.5 flex h-11 min-h-[44px] w-full min-w-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-sm text-[var(--text-secondary)] file:mr-3 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-[var(--border-color)] file:bg-[var(--surface-subtle)] file:px-3 file:text-xs file:font-medium file:text-[var(--text-primary)] hover:file:bg-[var(--surface-card)]" />
+        </label>
         {canDirect && <div className="md:col-span-2 space-y-2" role="group" aria-label="Cách đưa tài liệu vào hệ thống">
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={direct} onChange={() => setDirect(true)} />Đăng trực tiếp — hệ thống tự phát hành, không cần người duyệt</label>
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={!direct} onChange={() => setDirect(false)} />Gửi duyệt — chờ một quản trị viên khác duyệt</label>
@@ -119,29 +122,29 @@ export function KnowledgeDocuments() {
           {busy ? "Đang gửi…" : publishDirectly ? "Đăng" : "Gửi duyệt"}</button>
       </fieldset>
     </form>
-    {error && <p role="alert" className="rounded-xl border p-3 text-sm text-[var(--color-danger)]">{error}</p>}
-    {notice && <p role="status" className="rounded-xl border p-3 text-sm">{notice}</p>}
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
+    {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
-      {!listing ? <p className="text-sm">Đang tải…</p> : !listing.items.length ? <p className="text-sm">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
-        : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border p-4 space-y-2" data-state={item.state}>
+      {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
+        : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><p className="font-semibold">{item.title}</p><p className="text-xs break-all">{item.filename} · {item.canonical_uri}</p></div>
+            <div className="min-w-0"><p className="font-semibold text-[var(--text-primary)]">{item.title}</p><p className="text-xs text-[var(--text-secondary)] break-all">{item.filename} · {item.canonical_uri}</p></div>
             <StateBadge item={item} />
           </div>
           <ol className="flex flex-wrap gap-2 text-xs" aria-label="Các bước">{(item.mode === "DIRECT" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS).map(step => {
             const reached = stepIndex(item.state, item.mode) >= stepIndex(step, item.mode) && item.state !== "NEEDS_ATTENTION" && item.state !== "REJECTED";
-            return <li key={step} aria-current={item.state === step ? "step" : undefined} className={reached ? "font-semibold" : "opacity-60"}>{reached ? "● " : "○ "}{STEP_LABELS[step]}</li>;
+            return <li key={step} aria-current={item.state === step ? "step" : undefined} className={reached ? "font-semibold text-[var(--color-primary)]" : "text-[var(--text-muted)]"}>{reached ? "● " : "○ "}{STEP_LABELS[step]}</li>;
           })}</ol>
-          {item.state === "ACTIVE" && <p className="text-xs">Chatbot dùng được từ {when(item.usable_at)}.</p>}
-          {item.state === "WAITING_EFFECTIVE" && <p className="text-xs">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
-          {item.state === "INDEXING" && <p className="text-xs">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
-          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <p className="text-xs">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
-          {!!item.checks.length && <details><summary className="cursor-pointer text-xs">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
+          {item.state === "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Chatbot dùng được từ {when(item.usable_at)}.</p>}
+          {item.state === "WAITING_EFFECTIVE" && <p className="text-xs text-[var(--text-secondary)]">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
+          {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
+          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
+          {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
           {listing.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
-          {item.state === "NEEDS_ATTENTION" && <p role="alert" className="text-xs text-[var(--color-danger)]"><AlertTriangle size={12} className="inline" aria-hidden="true" /> {item.error_detail || item.error_code}</p>}
-          {item.review_note && <p className="text-xs">Ghi chú duyệt: {item.review_note}</p>}
+          {item.state === "NEEDS_ATTENTION" && <p role="alert" className="text-xs text-[var(--color-danger)] font-medium"><AlertTriangle size={12} className="inline mr-1" aria-hidden="true" />{item.error_detail || item.error_code}</p>}
+          {item.review_note && <p className="text-xs text-[var(--text-secondary)]">Ghi chú duyệt: {item.review_note}</p>}
           {(item.can_approve || item.can_reject || item.can_retry || item.can_revoke) && <div className="flex flex-wrap items-center gap-2">
             {(item.can_approve || item.can_reject || item.can_revoke) && <input aria-label={`Ghi chú cho ${item.title}`} className="fluent-input flex-1 min-w-48" placeholder={item.can_revoke ? "Lý do thu hồi (bắt buộc)" : "Ghi chú (bắt buộc khi từ chối)"}
               value={notes[item.version_id] || ""} onChange={event => setNotes(previous => ({ ...previous, [item.version_id]: event.target.value }))} />}
@@ -164,5 +167,6 @@ function stepIndex(state: string, mode: string) {
 function StateBadge({ item }: { item: PipelineItem }) {
   const Icon = item.state === "ACTIVE" ? CheckCircle2 : item.state === "NEEDS_ATTENTION" ? AlertTriangle : item.state === "REJECTED" ? XCircle
     : item.state === "AWAITING_REVIEW" || item.state === "WAITING_EFFECTIVE" ? Clock3 : Loader2;
-  return <span className="inline-flex items-center gap-1 text-sm font-semibold"><Icon size={16} aria-hidden="true" /><FileUp size={0} aria-hidden="true" />{item.label}</span>;
+  const tone = item.state === "ACTIVE" ? "success" : item.state === "REJECTED" ? "danger" : item.state === "NEEDS_ATTENTION" || item.state === "AWAITING_REVIEW" || item.state === "WAITING_EFFECTIVE" ? "warning" : "info";
+  return <span className="campus-pill" data-tone={tone}><Icon size={14} aria-hidden="true" /><FileUp size={0} aria-hidden="true" />{item.label}</span>;
 }

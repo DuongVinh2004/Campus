@@ -9,9 +9,9 @@ export function UnavailableStudentSurface({ kind }: { kind: "rooms" | "schedule"
 
   return (
     <AppShell activeNav={kind}>
-      <main className="campus-page min-w-0 space-y-6">
+      <div className="campus-page min-w-0 space-y-6">
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow={isRooms ? "KHÔNG GIAN HỌC TẬP" : "THỜI KHÓA BIỂU"}>
             <h1 className="text-2xl font-semibold">
               {isRooms ? "Phòng học" : "Lịch học cá nhân"}
             </h1>
@@ -79,7 +79,7 @@ export function UnavailableStudentSurface({ kind }: { kind: "rooms" | "schedule"
             <UnifiedAssistantWorkspace compact />
           </section>
         )}
-      </main>
+      </div>
     </AppShell>
   );
 }

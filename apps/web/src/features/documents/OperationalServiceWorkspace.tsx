@@ -36,7 +36,24 @@ export function OperationalServiceWorkspace({ history = false }: { history?: boo
 function ScopedServiceContent({ history }: { history: boolean }) {
   const t = useT();
   const owner = useTabDraftOwner();
-  if (owner.enabled && !owner.scope) return <p role="status">{t("osw.1")}</p>;
+  if (owner.enabled && !owner.scope) return (
+    <div className="campus-workflow space-y-5">
+      <header className="campus-page-heading">
+        <div data-eyebrow={t("osw.35")}>
+          <h1 className="text-2xl font-semibold">{history ? t("osw.33") : t("osw.34")}</h1>
+          <p className="mt-2 text-sm">{t("oswx.1")}</p>
+        </div>
+      </header>
+      <section className="campus-panel space-y-4">
+        <p role="status" className="text-sm text-[var(--text-secondary)]">{t("osw.1")}</p>
+        <div>
+          <Link href={`/login?redirect=${encodeURIComponent(history ? "/tickets" : "/services")}`} className="fluent-btn-primary inline-flex">
+            {t("osw.3")}
+          </Link>
+        </div>
+      </section>
+    </div>
+  );
   return <ServiceContent key={owner.scope || "standalone"} history={history} ownerScope={owner.scope} />;
 }
 
@@ -204,10 +221,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   return <>
     <div className="campus-workflow space-y-5">
       <header className="campus-page-heading"><div data-eyebrow={t("osw.35")}><h1 className="text-2xl font-semibold">{history ? t("osw.33") : t("osw.34")}</h1><p className="mt-2 text-sm">{actor?.display_name ? `${actor.display_name} · ` : ""}{t("oswx.1")}</p></div></header>
-      <p className="campus-panel text-sm" role="status">{t("oswx.2")}</p>
-      {error && <p role="alert" className="rounded-xl border border-[var(--color-danger-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-danger)]">{error} {t("oswx.3")}</p>}
-      {busy && <p role="status">{t("osw.2")}</p>}
-      {notice && <p role="status" className="rounded-xl border border-[var(--color-success-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-success)]">{notice}</p>}
+      {history && <p className="campus-alert text-sm" data-tone="info" role="status">{t("oswx.2")}</p>}
+      {!history && <p className="sr-only" role="status">{t("oswx.2")}</p>}
+      {error && <p role="alert" className="campus-alert text-xs" data-tone="danger">{error} {t("oswx.3")}</p>}
+      {busy && <p role="status" className="text-sm text-[var(--text-secondary)]">{t("osw.2")}</p>}
+      {notice && <p role="status" className="campus-alert text-xs" data-tone="success">{notice}</p>}
       {!actor && !busy && <Link href="/login" className="fluent-btn-primary">{t("osw.3")}</Link>}
       {actor && !student && <p>{t("osw.4")} <Link href="/knowledge/sources" className="underline">{t("osw.5")}</Link> {t("osw.6")} <Link href="/login" className="underline">{t("osw.7")}</Link> {t("osw.8")}</p>}
       {!editing && history && !!student && <Link href="/services" className="fluent-btn-primary w-fit">{t("osw.9")}</Link>}
@@ -225,11 +243,14 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           )}
           <ul className="space-y-3">
             {visibleRows.map(row => (
-              <li key={row.id}>
+              <li
+                key={row.id}
+                className="overflow-hidden rounded-[12px] border border-[var(--border-color)] bg-[var(--surface-card)] transition hover:border-[var(--color-border-strong)]"
+              >
                 <button
                   type="button"
                   disabled={busy || uncertain}
-                  className="campus-record-option group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border border-[var(--border-color)] bg-[var(--surface-card)] p-3.5 text-left transition hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="campus-record-option group flex min-h-[56px] w-full items-center justify-between gap-3 bg-transparent p-3.5 text-left transition hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => activate(row.form.kind, row)}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -248,7 +269,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
                   <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)] transition-colors group-hover:text-[var(--color-primary)]" aria-hidden="true" />
                 </button>
                 {OPS_ENABLED && (
-                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-color)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
                     {sent[`${row.id}-v${row.version}`] ? (
                       <span className="text-sm text-[var(--color-success)]" role="status" data-testid={`draft-sent-${row.id}`}>Đã gửi hồ sơ {sent[`${row.id}-v${row.version}`]}</span>
                     ) : confirmSubmitId === row.id ? (
@@ -271,7 +292,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           {submitResult && <p role={submitResult.ok ? "status" : "alert"} className={"rounded-xl border p-3 text-sm " + (submitResult.ok ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]" : "border-[var(--border-color)]")} data-testid="draft-submit-result">{submitResult.message}</p>}
         </section>
       )}
-      {student && history && OPS_ENABLED && <SubmittedTickets initialId={submitResult?.ticketId ?? null} refreshToken={ticketsRefresh} />}
+      {student && history && OPS_ENABLED && <SubmittedTickets headingLevel={2} initialId={submitResult?.ticketId ?? null} refreshToken={ticketsRefresh} />}
       {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
         <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
         <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>

@@ -89,16 +89,20 @@ export function LearningSessionNotice({ state, onCheck, title = "Kiểm tra tài
   state: SessionState; onCheck: () => void; title?: string; destination?: string; destinationLabel?: string;
 }) {
   if (state === "ready") return null;
-  return <main className="mx-auto max-w-xl space-y-4 p-8">
-    <h1>{title}</h1>
-    <p role={state === "checking" ? "status" : "alert"}>{state === "checking" ? "Đang kiểm tra lại tài khoản…"
-      : state === "changed" ? "Tài khoản đăng nhập đã thay đổi. Nội dung của tài khoản trước đang được tạm ẩn."
-      : state === "permissions_changed" ? "Quyền truy cập của tài khoản đã thay đổi. Nội dung đã tải đang được tạm ẩn; hãy mở tab mới để tiếp tục với quyền hiện tại."
-      : state === "expired" ? "Phiên đăng nhập đã hết hạn. Nội dung riêng đang được tạm ẩn."
-      : "Chưa xác minh được phiên đăng nhập. Nội dung riêng đang được tạm ẩn."}</p>
-    <p>Bản nháp chưa gửi vẫn được giữ trong tab này.{state !== "permissions_changed" && " Đăng nhập lại tài khoản ban đầu để tiếp tục."}</p>
-    <button type="button" disabled={state === "checking"} onClick={onCheck}>Kiểm tra lại tài khoản</button>
-    <p><a href={`/login?redirect=${encodeURIComponent(destination)}`} target="_blank" rel="noopener noreferrer">Đăng nhập trong tab mới</a></p>
-    <p><a href={destination} target="_blank" rel="noopener noreferrer">{destinationLabel}</a></p>
+  return <main className="mx-auto flex min-h-[60dvh] max-w-xl items-center p-6">
+    <section className="campus-panel w-full space-y-4">
+      <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{title}</h1>
+      <p role={state === "checking" ? "status" : "alert"} className="text-sm leading-relaxed text-[var(--text-secondary)]">{state === "checking" ? "Đang kiểm tra lại tài khoản…"
+        : state === "changed" ? "Tài khoản đăng nhập đã thay đổi. Nội dung của tài khoản trước đang được tạm ẩn."
+        : state === "permissions_changed" ? "Quyền truy cập của tài khoản đã thay đổi. Nội dung đã tải đang được tạm ẩn; hãy mở tab mới để tiếp tục với quyền hiện tại."
+        : state === "expired" ? "Phiên đăng nhập đã hết hạn. Nội dung riêng đang được tạm ẩn."
+        : "Chưa xác minh được phiên đăng nhập. Nội dung riêng đang được tạm ẩn."}</p>
+      <p className="text-xs text-[var(--text-muted)]">Bản nháp chưa gửi vẫn được giữ trong tab này.{state !== "permissions_changed" && " Đăng nhập lại tài khoản ban đầu để tiếp tục."}</p>
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <button type="button" className="fluent-btn-primary" disabled={state === "checking"} onClick={onCheck}>Kiểm tra lại tài khoản</button>
+        <a className="fluent-btn-secondary" href={`/login?redirect=${encodeURIComponent(destination)}`} target="_blank" rel="noopener noreferrer">Đăng nhập trong tab mới</a>
+      </div>
+      <p className="text-xs"><a className="text-[var(--color-primary)] hover:underline" href={destination} target="_blank" rel="noopener noreferrer">{destinationLabel}</a></p>
+    </section>
   </main>;
 }

@@ -118,6 +118,31 @@ describe("Design Tokens & Global Styles (TASK-WEB-DESIGN-001)", () => {
       for (const background of ["--color-primary", "--color-primary-hover"]) {
         expect(contrast(getVal(block, background), foreground)).toBeGreaterThanOrEqual(4.5);
       }
+
+      // Semantic feedback tokens must exist in both light and dark modes with >= 4.5:1 AA contrast
+      for (const [fg, bg] of [
+        ["--color-danger", "--surface-card"],
+        ["--color-danger", "--color-danger-subtle"],
+        ["--color-success", "--surface-card"],
+        ["--color-success", "--color-success-subtle"],
+        ["--color-warning", "--surface-card"],
+        ["--color-warning", "--color-warning-subtle"],
+        ["--color-info", "--surface-card"],
+        ["--color-info", "--color-info-subtle"],
+        ["--text-muted", "--surface-subtle"],
+      ]) {
+        const fgHex = getVal(block, fg);
+        const bgHex = getVal(block, bg);
+        expect(fgHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+        expect(bgHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+        expect(contrast(fgHex, bgHex)).toBeGreaterThanOrEqual(4.5);
+      }
     }
+
+    // Operational typography & dark mode fallbacks
+    expect(globals).not.toMatch(/\.knowledge-operational[^}]*"Segoe UI"/);
+    expect(globals).not.toContain("#0078D4");
+    expect(globals).toContain(".dark .badge-neutral");
+    expect(globals).toContain(".dark .skeleton");
   });
 });

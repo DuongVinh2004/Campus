@@ -35,39 +35,40 @@ export default function PolicyGraphPage() {
     <AppShell activeNav="knowledge" userRole="admin">
       <div className="campus-knowledge space-y-5">
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Quản trị tri thức">
             <h1>Đồ thị quy chế học vụ</h1>
             <p>Đối chiếu nguồn, thẩm định và xuất bản phiên bản tri thức.</p>
           </div>
-        </header>
-        <div className="campus-panel mb-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <a href="/knowledge" className="fluent-btn-secondary text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <a href="/knowledge/sources" className="fluent-btn-secondary text-sm">
               ← Kho tri thức
             </a>
-            {ids.length > 0 && (
-              <label className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                <span>Phiên bản</span>
-                <select
-                  className="fluent-input w-auto min-w-[160px] text-sm"
-                  value={view?.proposal.id || ""}
-                  onChange={(e) => void load(e.target.value)}
-                >
-                  {ids.map((id) => (
-                    <option key={id}>{id}</option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <IconButton label="Tải lại" variant="outline" onClick={() => void load(view?.proposal.id)} icon={<RefreshCw size={18} />} />
           </div>
-          <IconButton label="Tải lại" variant="outline" onClick={() => void load(view?.proposal.id)} icon={<RefreshCw size={18} />} />
-        </div>
+        </header>
+        {ids.length > 0 && (
+          <div className="campus-panel flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+              <span>Phiên bản</span>
+              <select
+                className="fluent-input w-auto min-w-[180px] text-sm"
+                value={view?.proposal.id || ""}
+                onChange={(e) => void load(e.target.value)}
+              >
+                {ids.map((id) => (
+                  <option key={id}>{id}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300"
+            className="campus-alert"
+            data-tone="warning"
           >
-            {error}
+            <span>{error}</span>
           </div>
         )}
         {!view && !error && (

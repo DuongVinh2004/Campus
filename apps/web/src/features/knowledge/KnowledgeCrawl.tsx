@@ -76,13 +76,13 @@ export function KnowledgeCrawl() {
         <button type="submit" className="fluent-btn-primary">Thêm nguồn</button>
       </fieldset>
     </form>
-    {error && <p role="alert" className="rounded-xl border p-3 text-sm text-[var(--color-danger)]">{error}</p>}
-    {notice && <p role="status" className="rounded-xl border p-3 text-sm">{notice}</p>}
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
+    {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     <section className="campus-panel space-y-3" aria-label="Danh sách nguồn tự động">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Nguồn tự động</h2><IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
-      {!sources ? <p className="text-sm">Đang tải…</p> : !sources.length ? <p className="text-sm">Chưa có nguồn nào.</p> : <ul className="space-y-3">{sources.map(source => <li key={source.id} className="rounded-xl border p-4 space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{source.name}</p><p className="text-xs break-all">{source.seed_urls.join(", ")}</p></div>
-          <span className="text-sm font-semibold">{!source.active ? "Đã tạm dừng" : source.ingest_enabled ? "Đang nạp tài liệu" : "Chỉ chạy thử"}</span></div>
+      {!sources ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !sources.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có nguồn nào.</p> : <ul className="space-y-3">{sources.map(source => <li key={source.id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="font-semibold text-[var(--text-primary)]">{source.name}</p><p className="text-xs text-[var(--text-secondary)] break-all">{source.seed_urls.join(", ")}</p></div>
+          <span className="campus-pill" data-tone={!source.active ? "neutral" : source.ingest_enabled ? "success" : "warning"}>{!source.active ? "Đã tạm dừng" : source.ingest_enabled ? "Đang nạp tài liệu" : "Chỉ chạy thử"}</span></div>
         <p className="text-xs">Lần chạy gần nhất: {when(source.last_run_at)} · {source.last_status || "chưa chạy"} · Lần tới: {source.pending_run ? "đang chờ chạy" : when(source.next_run_at)}</p>
         {source.last_run && <p className="text-xs">{Object.entries(source.last_run.counts).map(([key, value]) => `${DECISION_LABELS[key] || key}: ${value}`).join(" · ") || "Không có kết quả"}</p>}
         {!source.ingest_enabled && <p className="text-xs"><AlertTriangle size={12} className="inline" aria-hidden="true" /> Xem báo cáo chạy thử trước khi bật nạp: hệ thống chưa tạo tài liệu nào từ nguồn này.</p>}

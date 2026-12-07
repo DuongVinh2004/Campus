@@ -49,12 +49,12 @@ export function SourceOperations() {
   }
   function choose(v: KnowledgeVersion) { setSelected(v.id); setSourceId(v.source_id); setText(v.text); setMapping(v.mapping); setKind(v.procedure);
     setEffectiveFrom(v.effective_from); setEffectiveUntil(v.effective_until || ""); setCandidate(v.candidate_text); setPreview(null); setNote(""); }
-  return <AppShell userRole="admin" activeNav="knowledge"><main className="campus-knowledge space-y-5">
-    <header className="campus-page-heading"><div><h1 className="text-2xl font-semibold">Vận hành nguồn tri thức</h1><p className="mt-2 text-sm">Nguồn demo · original bất biến · rendition mới · reviewer khác tác giả · preview trước xuất bản.</p></div>
+  return <AppShell userRole="admin" activeNav="knowledge"><div className="campus-knowledge space-y-5">
+    <header className="campus-page-heading"><div data-eyebrow="Quản trị tri thức"><h1 className="text-2xl font-semibold">Vận hành nguồn tri thức</h1><p className="mt-2 text-sm">Nguồn demo · original bất biến · rendition mới · reviewer khác tác giả · preview trước xuất bản.</p></div>
       <nav className="flex flex-wrap gap-4 text-sm"><Link href="/services">Dịch vụ</Link><Link href="/knowledge/policy-graph">Graph review</Link><Link href="/login">Đổi tài khoản</Link></nav></header>
     {actor && <p>{actor.display_name}</p>}{busy && <p role="status">Đang tải hoặc xử lý…</p>}
-    {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error} <button disabled={busy} onClick={() => void load()}>Tải lại</button></div>}
-    {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-green-800">{notice}</p>}
+    {error && <div role="alert" className="campus-alert items-center justify-between" data-tone="danger"><span>{error}</span> <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void load()}>Tải lại</button></div>}
+    {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
     {state && <><section className={panel}><h2 className="font-semibold">Active version</h2><ul className="mt-3 space-y-2">{state.active.map(p => <li key={p.id} className="break-all text-sm">{p.id} · {p.version_id || "Chưa có nguồn current"} · generation {p.generation}</li>)}</ul></section>
       <div className="campus-workflow-grid"><aside className={panel}><h2 className="font-semibold">Phiên bản và lịch sử nguồn</h2><ul className="mt-4 space-y-3">{state.versions.map(v => <li key={v.id}><button disabled={busy} className="w-full rounded-xl border p-3 text-left text-sm" onClick={() => choose(v)}>
         <strong>{v.procedure}</strong><span className="block">{v.id.slice(-8)} · {v.state} · r{v.revision}</span></button></li>)}</ul></aside>
@@ -101,5 +101,5 @@ export function SourceOperations() {
       </fieldset><button type="submit" disabled={busy || !sourceId} className="fluent-btn-primary">Tạo version mới</button></form></div>
       <details className={panel}><summary className="font-semibold">Audit vận hành</summary><ol className="mt-3 space-y-3 text-sm">{state.history.map(e => <li key={e.id}>{e.occurred_at} · {e.action} · {e.target}<p>{e.note}</p></li>)}</ol></details>
     </>}
-  </main></AppShell>;
+  </div></AppShell>;
 }

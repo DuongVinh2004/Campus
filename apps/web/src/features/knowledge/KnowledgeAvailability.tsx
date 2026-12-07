@@ -8,10 +8,19 @@ export function KnowledgeAvailability() {
     equivalent_sources?: number; unresolved_sources?: number; actionable_pending_versions?: number;
     limited_sources?: number; scope_unresolved_sources?: number } | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [onLoginPage, setOnLoginPage] = useState(false);
   useEffect(() => {
+    setOnLoginPage(window.location.pathname === "/login");
     let active = true;
     fetch("/v1/users/me", { cache: "no-store", credentials: "include" })
-      .then(async response => { await Promise.resolve(response.text?.()).catch(() => ""); if (active) setSignedIn(response.ok); })  // read the body: an unread one keeps the connection busy.catch(() => { if (active) setSignedIn(false); });
+      .then(async response => {
+        // Read the body: an unread stream can keep the connection busy.
+        await Promise.resolve(response.text?.()).catch(() => "");
+        if (active) setSignedIn(response.ok);
+      })
+      .catch(() => {
+        if (active) setSignedIn(false);
+      });
     return () => { active = false; };
   }, []);
   // Once a minute while the tab is visible (it was every 5 seconds on every page, even in the background).
@@ -23,11 +32,11 @@ export function KnowledgeAvailability() {
     } catch { setStatus(null); }
   }, 60_000);
   const headline = status?.message || "Chưa xác nhận được trạng thái kho HUCE. Không coi chatbot là đã có nguồn sẵn sàng.";
-  return <aside role="status" className="knowledge-availability" data-ready={status ? "true" : "false"}>
+  return <aside role="status" className="knowledge-availability" data-ready={status?.ready ? "true" : "false"} data-known={status ? "true" : "false"}>
     <div className="knowledge-availability-line">
       <span className="knowledge-availability-dot" aria-hidden="true" />
       <p className="knowledge-availability-headline">{headline}</p>
-      {!signedIn && <a href="/login" className="knowledge-availability-link">Đăng nhập</a>}
+      {!signedIn && !onLoginPage && <a href="/login" className="knowledge-availability-link">Đăng nhập</a>}
     </div>
     <details className="knowledge-availability-details">
       <summary>Chi tiết kho nguồn</summary>
@@ -44,7 +53,7 @@ export function KnowledgeAvailability() {
       </p>}
       {!!status?.limited_sources && <p>{status.limited_sources} nguồn đang có giới hạn phần chữ/bảng/sơ đồ đã xác minh;
         trong đó {status.scope_unresolved_sources || 0} nguồn chưa đủ căn cứ gán khóa. Đã lập chỉ mục không đồng nghĩa đã đọc đầy đủ mọi hình và điều kiện.</p>}
-      <p>Chưa kết nối tài khoản sinh viên/SSO HUCE. <a href="/knowledge/sources" className="underline">Quản trị nguồn</a></p>
+      <p>Chưa kết nối tài khoản sinh viên/SSO HUCE. <a href="/knowledge/sources" className="inline-flex min-h-[44px] items-center px-1 underline">Quản trị nguồn</a></p>
     </details>
   </aside>;
 }

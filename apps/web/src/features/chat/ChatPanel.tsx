@@ -236,7 +236,7 @@ function CodeBlock({ children, language }: { children: string; language?: string
 
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-200 font-mono text-xs shadow-md">
-      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-800 text-slate-400 text-[11px]">
+      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-800 text-slate-400 text-xs">
         <span className="font-semibold uppercase tracking-wider">{language || t("chat2.5")}</span>
         <button
           type="button"
@@ -277,7 +277,7 @@ function ActionSuggestions({ content }: { content: string }) {
 
   return (
     <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
         <span>{t("chat.1")}</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -285,33 +285,33 @@ function ActionSuggestions({ content }: { content: string }) {
           <a
             href="https://motcua.huce.edu.vn"
             target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-slate-850 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/80 text-xs font-medium transition-all group shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-card)] hover:bg-[var(--color-success-subtle)] text-[var(--text-primary)] hover:text-[var(--color-success)] border border-[var(--border-color)] hover:border-[var(--color-success-border)] text-xs font-medium transition-all group shadow-2xs"
           >
-            <span>📝</span>
+            <FileText className="w-3.5 h-3.5 text-[var(--color-success)] shrink-0" aria-hidden="true" />
             <span>{t("chat.2")}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:translate-x-0.5 transition-transform" />
           </a>
         )}
         {isSchedule && (
           <a
             href="https://sinhvien.huce.edu.vn"
             target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-slate-850 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 hover:text-blue-700 dark:text-slate-200 dark:hover:text-blue-300 border border-slate-200 dark:border-slate-700/80 text-xs font-medium transition-all group shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-card)] hover:bg-[var(--color-info-subtle)] text-[var(--text-primary)] hover:text-[var(--color-info)] border border-[var(--border-color)] hover:border-[var(--color-info-border)] text-xs font-medium transition-all group shadow-2xs"
           >
-            <span>📅</span>
+            <Calendar className="w-3.5 h-3.5 text-[var(--color-info)] shrink-0" aria-hidden="true" />
             <span>{t("chat.3")}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:translate-x-0.5 transition-transform" />
           </a>
         )}
         {isRoom && (
           <a
             href="https://thuvien.huce.edu.vn/introduction.aspx?contentid=1191&mnuid=164"
             target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-slate-850 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-700 hover:text-purple-700 dark:text-slate-200 dark:hover:text-purple-300 border border-slate-200 dark:border-slate-700/80 text-xs font-medium transition-all group shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-card)] hover:bg-[var(--color-primary-light)] text-[var(--text-primary)] hover:text-[var(--color-primary)] border border-[var(--border-color)] hover:border-[var(--color-primary-border)] text-xs font-medium transition-all group shadow-2xs"
           >
-            <span>🏢</span>
+            <Building2 className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
             <span>{t("chat.4")}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:translate-x-0.5 transition-transform" />
           </a>
         )}
       </div>
@@ -321,9 +321,9 @@ function ActionSuggestions({ content }: { content: string }) {
 
 const STATIC_MARKDOWN_COMPONENTS: Components = {
   h1: ({ children }: { children?: ReactNode }) => (
-    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-4 mb-2">
+    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-4 mb-2">
       {children}
-    </h1>
+    </h2>
   ),
   h2: ({ children }: { children?: ReactNode }) => (
     <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-3 mb-2">
@@ -553,7 +553,7 @@ export function ChatPanel({
                 onClick={() => setIsSidebarOpen(false)}
                 title={t("chat.39")}
                 aria-label={t("chat.39")}
-                className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
               >
                 <PanelLeft className="w-4 h-4" />
               </button>
@@ -563,7 +563,7 @@ export function ChatPanel({
             <button
               type="button"
               onClick={onClearMessages}
-              className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-medium transition-colors cursor-pointer text-slate-800 dark:text-slate-200 shadow-2xs shrink-0"
+              className="flex min-h-[44px] items-center gap-2.5 w-full px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-medium transition-colors cursor-pointer text-slate-800 dark:text-slate-200 shadow-2xs shrink-0"
             >
               <SquarePen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span>{t("chat.5")}</span>
@@ -572,23 +572,24 @@ export function ChatPanel({
             {/* Scrollable Conversation History */}
             <div className="flex-1 overflow-y-auto space-y-1 pt-2">
               {historyContent}
-              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 px-3 uppercase tracking-wider block mb-1">
+              <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 px-3 uppercase tracking-wider block mb-1">
                 {t("chat.31")}
               </span>
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {(operational ? OPERATIONAL_PROMPTS.map(item => item.prompt) : QUICK_TOPICS).map((title, idx) => (
                   <button
                     key={title}
                     type="button"
+                    title={title}
                     onClick={() => handlePromptClick(title)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-left transition-colors cursor-pointer truncate ${
+                    className={`w-full flex min-h-[44px] items-start gap-2.5 px-3 py-2 rounded-xl text-xs text-left transition-colors cursor-pointer ${
                       idx === 0
                         ? "bg-slate-200/70 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100"
                         : "hover:bg-slate-200/50 dark:hover:bg-slate-800/50 text-slate-600 dark:text-slate-400"
                     }`}
                   >
-                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{title}</span>
+                    <MessageSquare className="mt-0.5 w-3.5 h-3.5 shrink-0 opacity-60" />
+                    <span className="line-clamp-2 leading-snug">{title}</span>
                   </button>
                 ))}
               </div>
@@ -603,7 +604,7 @@ export function ChatPanel({
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate">{t("chat.6")}</span>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   {operational ? t("chat.41") : t("chat.42")}
                 </span>
@@ -630,7 +631,7 @@ export function ChatPanel({
                   onClick={onOpenHistory || (() => setIsSidebarOpen(true))}
                   title={onOpenHistory ? t("chat.25") : t("chat.40")}
                   aria-label={onOpenHistory ? t("chat.25") : t("chat.40")}
-                  className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                 >
                   <PanelLeft className="w-4 h-4" />
                 </button>
@@ -640,7 +641,7 @@ export function ChatPanel({
                     onClick={onClearMessages}
                     title={t("chat.5")}
                     aria-label={t("chat.5")}
-                    className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                   >
                     <SquarePen className="w-4 h-4" />
                   </button>
@@ -674,11 +675,11 @@ export function ChatPanel({
                 type="button"
                 onClick={onOpenCitations}
                 aria-label={t("chatm.2", { n: citationCount ?? 0 })}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 text-xs font-semibold text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
+                className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 text-xs font-semibold text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span className={headerActions ? "hidden sm:inline" : undefined}>{t("chat.9")}</span>
-                <span className="bg-blue-600 text-white rounded-full px-1.5 py-0.5 text-[10px] font-bold">
+                <span className="bg-blue-600 text-white rounded-full px-1.5 py-0.5 text-xs font-bold">
                   {citationCount}
                 </span>
               </button>
@@ -689,7 +690,7 @@ export function ChatPanel({
                 type="button"
                 onClick={onHandover}
                 aria-label={t("chat.10")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
+                className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
               >
                 <span>{t("chat.10")}</span>
                 <ArrowRight className="w-3 h-3" />
@@ -794,7 +795,7 @@ export function ChatPanel({
                       >
                         <div className="flex items-center gap-2 mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">
                           <span>{t("chat.11")}</span>
-                          {message.timestamp && <span className="text-[11px] font-normal">• {message.timestamp}</span>}
+                          {message.timestamp && <span className="text-xs font-normal">• {message.timestamp}</span>}
                         </div>
                         <div className="campus-chat-user-bubble max-w-[85%] sm:max-w-[70%] px-5 py-3 rounded-2xl rounded-tr-xs bg-[#2250D3] text-white text-[15px] leading-relaxed break-words shadow-sm">
                           <p className="m-0 whitespace-pre-wrap">{message.content}</p>
@@ -823,26 +824,26 @@ export function ChatPanel({
                           <Bot className="w-4 h-4" />
                         </div>
                         <span className="text-slate-900 dark:text-slate-200 font-semibold">{t("chat.12")}</span>
-                        {message.timestamp && <span className="text-[11px] font-normal text-slate-400">• {message.timestamp}</span>}
+                        {message.timestamp && <span className="text-xs font-normal text-slate-400">• {message.timestamp}</span>}
                         {isProvisional && (
-                          <span role="status" className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
+                          <span role="status" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
                             <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
                             {t("chat.34")}
                           </span>
                         )}
                         {isAbstained && (
-                          <span role="status" className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
+                          <span role="status" className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
                             {message.responseClass === "clarification_request" ? t("chat.51") : t("chat.52")}
                           </span>
                         )}
                         {message.responseClass === "partial_answer" && <span role="status" className="text-xs text-amber-700 dark:text-amber-300">{t("chat.13")}</span>}
                         {message.status === "unknown" && (
-                          <span role="status" className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
+                          <span role="status" className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
                             • UNKNOWN
                           </span>
                         )}
                         {isStopped && (
-                          <span role="status" className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
+                          <span role="status" className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
                             {t("chat.35")}
                           </span>
                         )}
@@ -866,10 +867,10 @@ export function ChatPanel({
 
                         {!isProvisional && !isFailed && !isStopped && splitGuidance(displayText(message.content)).suggestions.length > 0 && (
                           <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={t("chat2.18")} data-testid="guidance-chips">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">{t("chatm.6")}</span>
+                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">{t("chatm.6")}</span>
                             {splitGuidance(displayText(message.content)).suggestions.map(item => (
                               <button key={item} type="button" disabled={isStreaming || disabled} onClick={() => handlePromptClick(item)}
-                                className="min-h-[36px] rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">
+                                className="min-h-[44px] rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">
                                 {item}
                               </button>
                             ))}
@@ -879,7 +880,7 @@ export function ChatPanel({
                         {/* Citations Preview Pills */}
                         {!isProvisional && !isFailed && !isStopped && message.citations && message.citations.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-1.5 items-center">
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1 flex items-center gap-1">
+                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1 flex items-center gap-1">
                               <FileText className="w-3 h-3 text-blue-600 dark:text-blue-400" /> {t("chatm.7")}
                             </span>
                             {message.citations.map((citation) => (
@@ -1064,7 +1065,7 @@ export function ChatPanel({
             {!disabled && <FeatureGate feature="input.image"><ImageInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
             {!disabled && <FeatureGate feature="input.voice"><VoiceInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
 
-            <p className="mt-1.5 mb-1 text-center text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="mt-1.5 mb-1 text-center text-xs text-slate-500 dark:text-slate-400">
               {t("chat.37")}
             </p>
           </div>

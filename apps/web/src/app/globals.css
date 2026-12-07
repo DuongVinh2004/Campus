@@ -54,6 +54,9 @@ html, body {
   position: absolute;
   top: -999px;
   left: 1rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   background: var(--color-primary);
   color: var(--color-text-inverse);
   padding: 0.5rem 1rem;
@@ -116,18 +119,18 @@ a {
 }
 
 .btn-primary {
-  background-color: var(--corp-blue, #0078D4);
-  color: #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 120, 212, 0.2);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-xs);
 }
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--color-primary-hover, #005a9e);
-  box-shadow: 0 4px 12px rgba(0, 120, 212, 0.35);
+  background-color: var(--color-primary-hover);
+  box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 .btn-primary:active:not(:disabled) {
   transform: translateY(1px);
-  background-color: #005a9e;
+  background-color: var(--color-primary-hover);
 }
 
 .btn-secondary {
@@ -216,13 +219,6 @@ a {
   transform: translateY(-2px);
 }
 
-.card-glass, .fluent-acrylic {
-  background: var(--surface-glass, rgba(255, 255, 255, 0.85));
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--surface-glass-border, rgba(226, 232, 240, 0.85));
-}
-
 .fluent-shadow {
   box-shadow: 0 4px 8px rgba(0, 0, 0, var(--fluent-shadow-strength, 0.1));
 }
@@ -292,6 +288,11 @@ a {
   background-color: var(--color-slate-100);
   color: var(--color-slate-700);
   border: 1px solid var(--color-slate-200);
+}
+.dark .badge-neutral {
+  background-color: var(--surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
 }
 
 /* ============================================================
@@ -435,6 +436,15 @@ a {
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
   border-radius: var(--radius-md);
+}
+.dark .skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-subtle) 0%,
+    var(--surface-elevated) 40%,
+    var(--surface-subtle) 80%
+  );
+  background-size: 200% 100%;
 }
 
 .skeleton-text {
@@ -592,31 +602,71 @@ a {
 }
 
 /* ============================================================
-   CAMPUS STUDIO DESIGN SYSTEM (DESIGN.md)
-   Visual Identity: Canvas #F6F7F9, Surfaces #FFFFFF, Ink #182C3A,
-   Brand Deep Teal #155E63, Accent Ochre #D6A34A
+   CAMPUS 24/7 DESIGN SYSTEM SHELL
+   Tokens sourced from styles/tokens.css
    ============================================================ */
 
 /* Campus Shell Layout */
 .knowledge-operational {
-  --font-sans: "Segoe UI", Arial, sans-serif;
-  --font-inter: "Segoe UI", Arial, sans-serif;
-  font-family: "Segoe UI", Arial, sans-serif;
   height: 100dvh;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  font-family: var(--font-sans);
 }
 .knowledge-operational-content { flex: 1; min-height: 0; overflow: auto; }
-/* Source availability: one calm line, details on demand. */
-.knowledge-availability { border-bottom: 1px solid var(--border-color); background: var(--surface-subtle, #f6f7f9); color: var(--text-primary); font-size: 13px; padding: 6px 16px; }
-.knowledge-availability[data-ready="false"] { background: #fff7e6; border-color: #e8c675; }
+/* Source availability: one calm semantic line, details on demand. */
+.knowledge-availability {
+  border-bottom: 1px solid var(--border-color);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 6px 16px;
+  transition: background-color var(--duration-fast) var(--ease-campus), border-color var(--duration-fast) var(--ease-campus);
+}
+.knowledge-availability[data-known="true"][data-ready="false"] {
+  background: var(--color-warning-subtle);
+  border-color: var(--color-warning-border);
+}
+.knowledge-availability[data-known="false"] {
+  background: var(--surface-subtle);
+  border-color: var(--border-color);
+}
 .knowledge-availability-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.knowledge-availability-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--color-status-success, #1b7f5c); }
-.knowledge-availability[data-ready="false"] .knowledge-availability-dot { background: #c27b00; }
+.knowledge-availability-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-status-success);
+}
+.knowledge-availability[data-ready="false"] .knowledge-availability-dot { background: var(--color-status-warning); }
+.knowledge-availability[data-known="false"] .knowledge-availability-dot { background: var(--text-muted); }
 .knowledge-availability-headline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.knowledge-availability-link { flex-shrink: 0; font-weight: 600; text-decoration: underline; }
-.knowledge-availability-details summary { cursor: pointer; color: var(--text-secondary); padding: 2px 0 2px 16px; width: fit-content; }
+.knowledge-availability-link {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+  border: 1px solid var(--color-primary-border);
+  background: var(--surface-card);
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+.knowledge-availability-link:hover { background: var(--color-primary-light); border-color: var(--color-primary); }
+.knowledge-availability-details summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: 4px 10px 4px 6px;
+  margin-left: 10px;
+  margin-block: -6px;
+  width: fit-content;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.knowledge-availability-details summary:hover { color: var(--text-primary); background: color-mix(in srgb, var(--surface-card) 60%, transparent); }
 .knowledge-availability-details p { margin: 4px 0 4px 16px; color: var(--text-secondary); max-width: 80ch; }
 @media (max-width: 640px) { .knowledge-availability-headline { white-space: normal; } }
 
@@ -730,6 +780,7 @@ a {
   gap: 12px;
   text-decoration: none;
   color: inherit;
+  min-height: var(--target-size-min, 44px);
   padding: 6px 10px;
   border-radius: 12px;
   transition: background var(--transition-fast);
@@ -768,10 +819,10 @@ a {
 }
 
 .campus-brand-sub {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -784,7 +835,7 @@ a {
   align-items: center;
   gap: 8px;
   padding: 4px 20px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--color-primary);
   letter-spacing: 0.06em;
@@ -826,7 +877,7 @@ a {
 }
 
 .campus-nav-item.is-active {
-  color: #ffffff !important;
+  color: var(--color-on-primary) !important;
   background-color: var(--color-primary);
   font-weight: 600;
 }
@@ -839,7 +890,7 @@ a {
 
 .campus-ai-label {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 6px;
@@ -961,11 +1012,11 @@ a {
   text-overflow: ellipsis;
 }
 .campus-account-info small {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.35;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Toolbar Controls */
@@ -1037,7 +1088,7 @@ a {
 .campus-toolbar-search kbd {
   position: absolute;
   right: 10px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 5px;
   border-radius: 4px;
   background-color: var(--surface-subtle);
@@ -1116,7 +1167,7 @@ a {
   line-height: 1.2;
 }
 .campus-institution small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   line-height: 1.2;
 }
@@ -1319,16 +1370,16 @@ a {
   background-color: var(--surface-subtle);
 }
 
-/* Neutralized Fluent Acrylic & Neon Hero */
+/* Neutralized Fluent Acrylic & Hero */
 .fluent-acrylic, .fluent-glass, .card-glass {
   background-color: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border-color);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--surface-glass-border, var(--border-color));
 }
 .fluent-hero {
   background-color: var(--color-primary);
-  color: #ffffff;
+  color: var(--color-on-primary);
   border-radius: var(--radius-card, 18px);
 }
 .fluent-btn-white {
