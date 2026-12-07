@@ -111,28 +111,64 @@ html [data-campus-ui] .campus-chat-welcome h1::before { content: "Trợ lý họ
 html [data-campus-ui] .campus-chat-welcome button.campus-prompt-chip { border-radius: 12px; border-color: var(--color-border-strong); background: var(--surface-card); color: var(--text-primary); min-height: var(--target-size-min, 44px); padding: 8px 14px; font-size: 13.5px; font-weight: 500; transition: border-color var(--duration-fast), background var(--duration-fast); }
 html [data-campus-ui] .campus-chat-welcome button.campus-prompt-chip:hover { border-color: var(--color-primary); background: var(--color-primary-light); color: var(--brand-ink); }
 
-/* Sign-in: a soft blue wash with the brand mark. */
-.campus-login { min-height: calc(100dvh - 60px); display: grid; place-items: center; padding: 32px 16px; color: var(--text-primary);
-  background: radial-gradient(900px 420px at 50% -10%, var(--color-primary-light), transparent 70%), var(--bg-page); }
-.campus-login-card { width: 100%; max-width: 440px; border-radius: 18px; box-shadow: var(--shadow-lg); }
-.campus-login-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; color: var(--text-primary); }
-.campus-login-brand small { display: block; font: 400 12px/1.35 var(--font-sans); color: var(--text-secondary); }
-.campus-login-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 700; }
+/* Sign-in: a deep-blue brand panel beside a quiet form. On phones the panel gives way to a compact brand row. */
+.campus-login { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); color: var(--text-primary); background: var(--bg-page); }
+.campus-login-panel { display: none; }
+.campus-login-side { position: relative; display: grid; place-items: center; padding: 72px 20px 40px; }
+.campus-login-toolbar { position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 6px; }
+.campus-login-card { width: 100%; max-width: 400px; }
+.campus-login-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+.campus-login-brand small { display: block; margin-top: 2px; font: 400 13px/1.35 var(--font-sans); color: var(--text-secondary); }
+.campus-login-mark { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--color-primary); color: var(--color-on-primary); font-size: 20px; font-weight: 700; }
 .campus-login h1 { font-weight: 700; letter-spacing: -.02em; }
+.campus-login-label { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+html .campus-login .campus-login-input { display: block; width: 100%; margin-top: 6px; min-height: 48px; padding: 0 14px; font-size: 15px; border-radius: 12px; background: var(--surface-card); }
 .campus-login-password { position: relative; display: block; }
-.campus-login-password input { padding-right: 64px; }
-.campus-login-reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-42%); min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-primary); font-size: 12px; font-weight: 600; cursor: pointer; }
+.campus-login-password input { padding-right: 72px !important; }
+.campus-login-reveal { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); margin-top: 3px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-primary); font-size: 13px; font-weight: 600; cursor: pointer; }
 .campus-login-reveal:hover { background: var(--color-primary-light); }
+html .campus-login .campus-login-submit { width: 100%; min-height: 48px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+.campus-login-alt { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--color-primary); text-decoration: none; }
+.campus-login-alt:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 960px) {
+  .campus-login { grid-template-columns: minmax(380px, 5fr) 7fr; }
+  .campus-login-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 40px 48px; color: #fff;
+    background: radial-gradient(640px 420px at 0% 0%, rgba(143, 176, 255, .28), transparent 70%), linear-gradient(160deg, #2250d3 0%, #16359b 55%, #0e1b45 100%); }
+  .campus-login-brand-inverse { color: #fff; }
+  .campus-login-brand-inverse small { color: rgba(255, 255, 255, .78); }
+  .campus-login-brand-inverse .campus-login-mark { background: #fff; color: #2250d3; }
+  .campus-login-pitch { max-width: 440px; }
+  .campus-login-panel-title { margin: 0; font-size: clamp(28px, 2.6vw, 38px); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
+  .campus-login-panel-lead { margin: 14px 0 0; font-size: 16px; line-height: 1.6; color: rgba(255, 255, 255, .84); }
+  .campus-login-features { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 14px; }
+  .campus-login-features li { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+  .campus-login-features li > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: rgba(255, 255, 255, .14); }
+  .campus-login-panel-foot { margin: 0; font-size: 13px; color: rgba(255, 255, 255, .7); }
+  .campus-login-brand-compact { display: none; }
+}
 
 /* Phone chat: the menu button sits inside the chat header instead of taking a row of its own. */
 @media (max-width: 959px) {
   html [data-campus-ui] .campus-workspace { position: relative; }
   html [data-campus-ui] .campus-workspace > .campus-menu-trigger { position: absolute; top: 4px; left: 8px; margin: 0; z-index: 20; }
   html [data-campus-ui] .campus-workspace > .campus-menu-trigger ~ * .campus-chat-header { padding-left: 60px; }
+  /* One row: the title shrinks instead of pushing the theme button onto a second line. */
+  html [data-campus-ui] .campus-chat-header { flex-wrap: nowrap; }
+  html [data-campus-ui] .campus-chat-header > div:first-child { flex: 1; min-width: 0; }
+  html [data-campus-ui] .campus-chat-header > div:first-child > .whitespace-nowrap { flex-shrink: 1; min-width: 0; overflow: hidden; }
+  html [data-campus-ui] .campus-chat-header > div:first-child > .whitespace-nowrap > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 }
-
-/* The "Đăng nhập" link in the availability banner is a button-sized target, not a hairline link. */
-.knowledge-availability-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; }
+@media (max-width: 480px) {
+  html [data-campus-ui] .campus-chat-header > div:first-child > .whitespace-nowrap > span:last-child { display: none; }
+}
+/* Phone, empty conversation: the suggestions get all the room between header and composer (at 60% of the height they
+   were cut off under the composer), and the composer stays at the bottom where the thumb is. */
+@media (max-width: 959px) {
+  html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-chat-header { margin-bottom: 0; }
+  html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-chat-log { flex: 1 1 auto; max-height: none; }
+  html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-chat-log > div { margin-block: auto; }
+  html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-composer { margin-bottom: 0; }
+}
 
 /* Icon buttons: quiet squares for secondary actions (edit, delete, refresh, close, copy, share, reorder). */
 html [data-campus-ui] button.campus-icon-btn, html button.campus-icon-btn {

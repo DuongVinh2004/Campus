@@ -81,10 +81,20 @@ def apply_security_headers(headers) -> None:
 NOT_FOUND_HTML = (
     '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     "<title>Không tìm thấy trang — Campus 24/7</title>"
-    "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f1ea;color:#13343b;font:16px/1.6 system-ui,sans-serif}"
-    "main{max-width:28rem;padding:2rem;text-align:center}h1{font:600 2rem system-ui,'Segoe UI',sans-serif;margin:0 0 .5rem}"
-    "a{display:inline-block;margin-top:1rem;padding:.7rem 1.4rem;border-radius:.6rem;background:#14615f;color:#fff;text-decoration:none}</style></head>"
-    "<body><main><h1>Không tìm thấy trang</h1><p>Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.</p>"
+    # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
+    "<style>:root{color-scheme:light dark;--bg:#F6F8FB;--card:#FFFFFF;--text:#0F172A;--muted:#4B5670;--line:#E3E8F1;--brand:#2250D3}"
+    "@media (prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#121B2E;--text:#E8EDF7;--muted:#A3B0C9;--line:#243050}}"
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);"
+    "font:16px/1.6 'Be Vietnam Pro',system-ui,'Segoe UI',sans-serif}"
+    "main{max-width:26rem;margin:1rem;padding:2.5rem 2rem;text-align:center;background:var(--card);border:1px solid var(--line);"
+    "border-radius:1.25rem;box-shadow:0 12px 32px rgba(15,23,42,.08)}"
+    ".mark{display:inline-grid;place-items:center;width:3rem;height:3rem;border-radius:.9rem;background:var(--brand);color:#fff;font-weight:700;font-size:1.25rem}"
+    ".code{margin:1rem 0 0;color:var(--brand);font-weight:700;letter-spacing:.08em;font-size:.8rem}"
+    "h1{font-size:1.5rem;font-weight:700;margin:.25rem 0 .5rem}p{margin:0;color:var(--muted)}"
+    "a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.4rem;border-radius:.75rem;background:#2250D3;color:#fff;font-weight:600;text-decoration:none}"
+    "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style></head>"
+    '<body><main><span class="mark" aria-hidden="true">C</span><p class="code">LỖI 404</p><h1>Không tìm thấy trang</h1>'
+    "<p>Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.</p>"
     '<a href="/chat">Về trợ lý học vụ</a></main></body></html>'
 )
 
