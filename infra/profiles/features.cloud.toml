@@ -1,6 +1,7 @@
 # Feature values for the cloud profile. Owner decision 2026-12-07: turn on every product feature the host can run.
-# Still off: learning (needs a Linux learning config: clamd scanner + learning accounts), HUCE sign-in (no SSO configured),
-# image/voice input (need local OCR/speech servers) and the RAG tuning switches below, which change answer checks.
+# Image questions use the packaged Tesseract (apt tesseract-ocr-vie), voice questions the campus247-asr unit (install_asr.sh).
+# Still off: learning (needs a Linux learning config: clamd scanner + learning accounts), HUCE sign-in (no SSO configured)
+# and the RAG tuning switches below, which change answer checks.
 schema = "campus247-features-v1"
 profile = "cloud"
 [features]
@@ -27,3 +28,5 @@ profile = "cloud"
 "proactive.nudges" = true
 "proactive.digest" = true
 "output.read_aloud" = true
+"input.image" = true
+"input.voice" = true
