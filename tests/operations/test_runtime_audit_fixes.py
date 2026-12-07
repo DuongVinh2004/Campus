@@ -109,6 +109,44 @@ def test_login_keeps_origin_and_password_guards(operational):
         assert client.post(path, json={**body, "password": "wrong"}).status_code == 401
 
 
+REMOTE = ("203.0.113.7", 50000)
+
+
+def test_remote_login_is_refused_by_default(operational):
+    body = {"username": "first", "password": "test-password"}
+    with TestClient(operational[0], base_url="https://testserver", client=REMOTE) as client:
+        assert client.post("/v1/knowledge/platform/session", json=body).status_code == 403
+
+
+@pytest.fixture
+def remote_login_on(monkeypatch):
+    monkeypatch.setenv("CAMPUS247_REMOTE_PASSWORD_LOGIN", "on")
+
+
+def test_remote_login_when_turned_on_needs_https(remote_login_on, operational):
+    path, body = "/v1/knowledge/platform/session", {"username": "first", "password": "test-password"}
+    with TestClient(operational[0], client=REMOTE) as client:
+        assert client.post(path, json=body).status_code == 403
+    with TestClient(operational[0], base_url="https://testserver", client=REMOTE) as client:
+        response = client.post(path, json=body)
+        assert response.status_code == 200
+        assert "secure" in response.headers["set-cookie"].lower().split("; ")
+        assert client.post(path, json={**body, "password": "wrong"}).status_code == 401
+        assert client.post(path, json=body, headers={"Origin": "https://other.test"}).status_code == 403
+
+
+def test_remote_login_setting_adds_a_per_address_limit():
+    from campus247.bootstrap.app import create_app
+    from campus247.presentation.middleware.abuse_limits import AbuseLimiterMiddleware
+    def login_rules(settings):
+        app = create_app(runtime_settings=settings)
+        rules = next(m.kwargs["rules"] for m in app.user_middleware if m.cls is AbuseLimiterMiddleware)
+        return [r for r in rules if r.path_prefix == "/v1/knowledge/platform/session"]
+    assert login_rules(Settings(_env_file=None)) == []
+    [rule] = login_rules(Settings(_env_file=None, remote_password_login=True))
+    assert (rule.max_requests, rule.window_seconds, rule.fail_closed) == (20, 300, True)
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
 def test_operational_schema_routes_are_not_public(operational, path):
     with TestClient(operational[0]) as client:

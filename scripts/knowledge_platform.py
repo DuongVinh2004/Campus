@@ -904,7 +904,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
-        if request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+        remote = request.client is not None and request.client.host not in {"127.0.0.1", "::1", "testclient"}
+        # A remote client may sign in only when the owner turned it on, and never over plain HTTP.
+        if remote and not (settings.remote_password_login and request.url.scheme == "https"):
             raise HTTPException(403)
         if request.headers.get("origin", str(request.base_url).rstrip("/")).rstrip("/") != str(request.base_url).rstrip("/"):
             raise HTTPException(403)

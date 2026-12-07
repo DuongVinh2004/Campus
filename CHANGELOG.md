@@ -10,6 +10,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 - Repository standards: private vulnerability reporting policy, `CODEOWNERS`, Dependabot configuration, issue-form contact links, pull request template, this changelog, and a project README.
 - Branch protection on `main` (pull request and six passing CI checks required; force pushes and deletion blocked).
+- `CAMPUS247_REMOTE_PASSWORD_LOGIN` (default off): username + password sign-in from other machines, over HTTPS only, at most 20 sign-in requests per client address per 5 minutes. On for the cloud server, where there is no SSO yet.
 
 ### Changed
 
