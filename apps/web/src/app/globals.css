@@ -615,61 +615,6 @@ a {
   font-family: var(--font-sans);
 }
 .knowledge-operational-content { flex: 1; min-height: 0; overflow: auto; }
-/* Source availability: one calm semantic line, details on demand. */
-.knowledge-availability {
-  border-bottom: 1px solid var(--border-color);
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  font-size: 13px;
-  padding: 6px 16px;
-  transition: background-color var(--duration-fast) var(--ease-campus), border-color var(--duration-fast) var(--ease-campus);
-}
-.knowledge-availability[data-known="true"][data-ready="false"] {
-  background: var(--color-warning-subtle);
-  border-color: var(--color-warning-border);
-}
-.knowledge-availability[data-known="false"] {
-  background: var(--surface-subtle);
-  border-color: var(--border-color);
-}
-.knowledge-availability-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.knowledge-availability-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--color-status-success);
-}
-.knowledge-availability[data-ready="false"] .knowledge-availability-dot { background: var(--color-status-warning); }
-.knowledge-availability[data-known="false"] .knowledge-availability-dot { background: var(--text-muted); }
-.knowledge-availability-headline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.knowledge-availability-link {
-  flex-shrink: 0;
-  font-weight: 600;
-  color: var(--color-primary);
-  text-decoration: none;
-  border: 1px solid var(--color-primary-border);
-  background: var(--surface-card);
-  transition: background-color var(--duration-fast), border-color var(--duration-fast);
-}
-.knowledge-availability-link:hover { background: var(--color-primary-light); border-color: var(--color-primary); }
-.knowledge-availability-details summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 4px 10px 4px 6px;
-  margin-left: 10px;
-  margin-block: -6px;
-  width: fit-content;
-  border-radius: 6px;
-  font-size: 12px;
-}
-.knowledge-availability-details summary:hover { color: var(--text-primary); background: color-mix(in srgb, var(--surface-card) 60%, transparent); }
-.knowledge-availability-details p { margin: 4px 0 4px 16px; color: var(--text-secondary); max-width: 80ch; }
-@media (max-width: 640px) { .knowledge-availability-headline { white-space: normal; } }
-
 .knowledge-operational .campus-app { position: relative; min-height: 100%; }
 .knowledge-operational .campus-app-chat { min-height: 0; height: 100%; }
 .knowledge-operational [data-campus-ui] .campus-chat-content { height: 100%; min-height: 0; }

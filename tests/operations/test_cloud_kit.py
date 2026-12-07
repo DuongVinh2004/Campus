@@ -276,6 +276,21 @@ def test_database_replacement_needs_force(tmp_path, monkeypatch):
     assert not any("DROP" in sql for sql in calls)
 
 
+def test_admin_restore_reads_the_dump_itself_and_passes_it_on_stdin(tmp_path, monkeypatch):
+    # The monthly drill failed on the host: pg_restore ran as postgres and could not open the root-only dump file.
+    (tmp_path / "postgres.dump").write_bytes(b"PGDMP-test")
+    monkeypatch.setattr(backup_tool, "admin_sql", lambda *a, **k: "")
+    runs = []
+
+    def fake_run(args, **kwargs):
+        runs.append((args, kwargs["stdin"].read()))
+    monkeypatch.setattr(backup_tool.subprocess, "run", fake_run)
+    conn = {"host": "h", "port": 55437, "database": "d", "user": "u", "password": "p"}
+    backup_tool.restore_database_as_admin(tmp_path, conn, None, ["runuser", "-u", "postgres", "--"], force=False)
+    args, data = runs[0]
+    assert data == b"PGDMP-test" and not any("postgres.dump" in str(a) for a in args) and args[:4] == ["runuser", "-u", "postgres", "--"]
+
+
 def test_backup_keeps_the_reservation_records_of_unsettled_attempts(tmp_path, monkeypatch):
     root = tmp_path / "rt"
     make_runtime(root)
@@ -297,11 +312,12 @@ def test_api_unit_wires_the_packaged_scanner_through_a_group_and_the_shared_envi
     assert "clamav-daemon.service" in api.split("[Service]")[0]  # ordered after it and wants it, but does not require it
     assert "Requires=campus247-gateway.service" in api and "Requires=clamav-daemon" not in api
     assert "SupplementaryGroups=clamav" in api and "CAMPUS247_PROFILE=cloud" in api
-    assert "CAMPUS_LEARNING_ENABLED=false" in api
+    assert "CAMPUS_LEARNING_ENABLED=true" in api  # still needs CAMPUS_LEARNING_CONFIG from the environment file to load
     # The names in the unit are exactly the ones the application reads, and the cloud profile refuses to run without them.
     sys.path.insert(0, str(ROOT / "services/api/src"))
     from campus247.bootstrap.scanner import scanner_from_environment
     environ = dict(line.removeprefix("Environment=").split("=", 1) for line in api.splitlines() if line.startswith("Environment="))
+    assert "CAMPUS_LEARNING_CONFIG" not in environ  # host-specific: set by install_learning.sh in the environment file
     scanner = scanner_from_environment(environ)
     assert scanner.socket_path == "/run/clamav/clamd.ctl" and scanner.max_database_age.total_seconds() == 72 * 3600
     environ.pop("CAMPUS247_SCANNER_SOCKET")

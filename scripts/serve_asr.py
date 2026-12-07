@@ -87,6 +87,12 @@ class Recognizer:
             raise OverflowError("audio longer than 60 seconds")
         if duration < 0.2:
             raise ValueError("audio too short")
+        # On a recording with no speech (silence, a tone, noise) Whisper invents a sentence ("Hãy subscribe cho kênh ...").
+        # The bundled Silero VAD gates the whole clip: no speech found -> empty text. Speech clips are transcribed exactly as
+        # before (no VAD cutting), so the measured WER holds; on the D6b set VAD found speech in 100/100 clips (min 3.95 s).
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        if not get_speech_timestamps(samples, VadOptions()):
+            return {"text": "", "segments": [], "language": "vi", "duration_s": round(duration, 2), "rtf": None}
         with self.lock:
             if self.model is None:
                 self._load()

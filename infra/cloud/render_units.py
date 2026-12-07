@@ -73,12 +73,13 @@ Description=Campus 24/7 API ({profile.api_workers} workers)
 After=network.target postgresql@17-campus247.service campus247-models.service campus247-gateway.service clamav-daemon.service
 Requires=campus247-gateway.service
 # Without the scanner the API still starts (chat does not need it) but every upload is refused: they fail closed.
-Wants=campus247-models.service clamav-daemon.service
+Wants=campus247-models.service clamav-daemon.service campus247-asr.service
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
-# The learning-materials module stays off here: its OCR and PowerPoint sandboxes are Windows/WSL builds and which data
-# goes to the cloud is an open owner decision. Knowledge uploads and crawled files ARE scanned by the packaged clamd.
-Environment=CAMPUS_LEARNING_ENABLED=false
+# Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
+# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Its OCR and
+# PowerPoint sandboxes are Windows/WSL builds, so accessible text and slide renditions stay unconfigured here.
+Environment=CAMPUS_LEARNING_ENABLED=true
 Environment=CAMPUS247_PROFILE={profile.name}
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
@@ -88,6 +89,8 @@ Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}
 Environment=CAMPUS247_GATEWAY_TOKEN_FILE={root}/infra/local/public-rag-20261013/gateway-sidecar.token
+# Image questions (input.image): the distribution's Tesseract with the Vietnamese language pack (apt tesseract-ocr-vie).
+Environment=CAMPUS247_INPUT_OCR_TESSERACT=/usr/bin/tesseract
 ExecStart={python_cmd} scripts/knowledge_platform.py serve --generation --port 8015 --frontend-port 3015{f' --workers {profile.api_workers}' if profile.api_workers > 1 else ''}
 TimeoutStartSec=300
 # The workers are children of this process; stop them all together.
@@ -102,6 +105,18 @@ After=network.target
 {common}
 Environment=CAMPUS247_NODE={node}
 ExecStart={python_cmd} scripts/knowledge_platform_frontend.py serve --name ${{CAMPUS247_FRONTEND_NAME}} --port 3015
+
+[Install]
+WantedBy=multi-user.target
+""",
+        # Voice questions (input.voice): loopback speech recognition, own venv (.tooling/asr-20261126, built by infra/cloud/install_asr.sh
+        # from infra/cloud/asr-requirements.lock.txt). The model loads on the first request only while free RAM >= asr_mb + 500 MB.
+        "campus247-asr.service": f"""[Unit]
+Description=Campus 24/7 speech recognition (voice questions, loopback only)
+After=network.target
+{common}
+ExecStart={root}/.tooling/asr-20261126/.venv/bin/python -B -u scripts/serve_asr.py serve --profile {profile.name} --port 18083
+TimeoutStartSec=120
 
 [Install]
 WantedBy=multi-user.target

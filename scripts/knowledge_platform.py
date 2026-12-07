@@ -251,6 +251,12 @@ def model_budget():
     if policy_path.is_file():
         policy=json.loads(policy_path.read_text(encoding="utf-8"))
         namespace=checked_path(ROOT / policy["native_namespace"], ROOT)
+        if not namespace.is_dir():
+            # A restored policy can name a directory of another machine. The model server writes its records to the
+            # newest infra/local/campus-run-*/models (infra/cloud/start_models.sh picks its predecessor the same way).
+            live=sorted((ROOT / "infra/local").glob("campus-run-*/models"))
+            if live:
+                namespace=checked_path(live[-1], ROOT)
         from model_usage_accounting import native_snapshot
         latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
         if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
@@ -904,7 +910,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
-        if request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+        remote = request.client is not None and request.client.host not in {"127.0.0.1", "::1", "testclient"}
+        # A remote client may sign in only when the owner turned it on, and never over plain HTTP.
+        if remote and not (settings.remote_password_login and request.url.scheme == "https"):
             raise HTTPException(403)
         if request.headers.get("origin", str(request.base_url).rstrip("/")).rstrip("/") != str(request.base_url).rstrip("/"):
             raise HTTPException(403)

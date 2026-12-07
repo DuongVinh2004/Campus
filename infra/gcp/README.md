@@ -61,8 +61,10 @@ Kiểm tra ở bước 12:
 - `verify_scanner.sh`.
 - Chạy gate từ máy local **qua đường hầm IAP**: `powershell -ExecutionPolicy Bypass -File infra/gcp/gate_via_tunnel.ps1`
   (thêm `-Suites safety,core` để chọn bộ, `-CheckOnly` để chỉ thử đường hầm). Gate dùng tài khoản sinh viên tổng hợp.
-  Gọi thẳng `--base-url https://<tên miền>` sẽ bị 403: đăng nhập mật khẩu chỉ nhận client loopback, theo thiết kế (audit 2026-11-25, mục H1).
-  Qua đường hầm, API thấy client là 127.0.0.1, và trên server không có bảo vệ nào bị nới.
+  Qua đường hầm, API thấy client là 127.0.0.1 nên không bị giới hạn đăng nhập theo địa chỉ của người dùng web.
+- Đăng nhập username + mật khẩu từ Internet: `CAMPUS247_REMOTE_PASSWORD_LOGIN=on` trong `/etc/campus247/campus247.env`
+  (chủ dự án quyết định 2026-12-07, chưa có SSO). Chỉ nhận qua HTTPS, tối đa 20 lần đăng nhập mỗi địa chỉ trong 5 phút
+  (cộng giới hạn theo từng tài khoản). Tắt (mặc định) thì chỉ client loopback đăng nhập được (audit 2026-11-25, mục H1).
 
 ## Gỡ bỏ (khi hết thí điểm hoặc trước ngày thứ 91 của trial)
 

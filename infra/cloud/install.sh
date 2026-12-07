@@ -28,7 +28,8 @@ log() { printf '\n== %s\n' "$*"; }
 log "system packages (PostgreSQL from the official PGDG repository: Ubuntu 24.04 itself ships 16)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam restic
+apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam restic \
+  tesseract-ocr tesseract-ocr-vie poppler-utils
 if [ ! -f /etc/apt/sources.list.d/pgdg.list ]; then
   . /etc/os-release
   install -d /usr/share/postgresql-common/pgdg
@@ -64,6 +65,7 @@ if [ ! -x /opt/uv/bin/uv ]; then python3 -m venv /opt/uv && /opt/uv/bin/pip inst
 export UV_PROJECT_ENVIRONMENT="$ROOT/.venv" UV_PYTHON_INSTALL_DIR=/opt/uv-python
 (cd "$ROOT" && /opt/uv/bin/uv python install 3.12 && /opt/uv/bin/uv sync --frozen --no-dev)
 chown -R "$RUN_USER:$RUN_USER" "$ROOT/.venv" 2>/dev/null || true
+bash "$ROOT/infra/cloud/install_asr.sh" "$ROOT" "$RUN_USER"
 
 log "pinned runtime components (ONNX Runtime, tokenizers), hash verified"
 if [ "${CAMPUS247_SKIP_FETCH:-0}" != 1 ]; then CAMPUS247_ROOT="$ROOT" bash "$ROOT/infra/cloud/fetch_runtime_deps.sh"; fi
@@ -130,7 +132,7 @@ install -m 0755 "$ROOT/infra/cloud/restore.sh" /usr/local/sbin/campus247-restore
 install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehearse
 if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
-  systemctl enable campus247-models campus247-gateway campus247-api campus247-frontend >/dev/null
+  systemctl enable campus247-models campus247-gateway campus247-api campus247-frontend campus247-asr >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
   systemctl enable --now campus247-backup.timer >/dev/null

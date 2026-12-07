@@ -11,5 +11,8 @@ def mode(agent: str) -> str:
     """CAMPUS247_AGENT_<NAME> = off | shadow | on (default off). Unknown values are off."""
     if agent not in AGENTS:
         raise ValueError(f"unknown agent {agent}")
-    raw = os.environ.get(f"CAMPUS247_AGENT_{agent.upper()}", "off").strip().lower()
+    # systemd's EnvironmentFile keeps a trailing "# comment" in the value: "on   # AG5 ..." read as "off" turned every agent
+    # off on the cloud host. Only the first word counts.
+    words = os.environ.get(f"CAMPUS247_AGENT_{agent.upper()}", "off").split("#", 1)[0].split()
+    raw = words[0].lower() if words else "off"
     return raw if raw in MODES else "off"

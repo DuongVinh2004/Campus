@@ -446,7 +446,7 @@ export function AppShell({
         {sessionExpired && <div role="alert" className="campus-alert shrink-0 rounded-none border-x-0 border-t-0" data-tone="warning">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-sm flex-1">
-            Phiên đăng nhập đã hết hạn. <a className="font-semibold underline underline-offset-2" href={sessionLoginHref()}>Đăng nhập lại</a>.
+            Bạn chưa đăng nhập hoặc phiên đã hết hạn. <a className="font-semibold underline underline-offset-2" href={sessionLoginHref()}>Đăng nhập</a>.
           </p>
         </div>}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>

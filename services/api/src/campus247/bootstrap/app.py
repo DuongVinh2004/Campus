@@ -274,6 +274,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=10, window_seconds=60, fail_closed=True),
     ]
+    if settings.remote_password_login:
+        # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit.
+        abuse_rules.append(RateLimitRule(path_prefix="/v1/knowledge/platform/session", max_requests=20,
+                                         window_seconds=300, fail_closed=True))
     if settings.rate_limit_store == "postgres":
         if knowledge_runtime is None:
             raise ValueError("the shared rate limiter store needs the knowledge platform database pool")

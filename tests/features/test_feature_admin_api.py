@@ -49,6 +49,14 @@ def build(tmp_path):
     return TestClient(app), svc
 
 
+def test_snapshot_reports_agent_switches(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAMPUS247_AGENT_STAFF_BRIEF", "on   # comment kept by systemd")
+    monkeypatch.delenv("CAMPUS247_AGENT_MCP", raising=False)
+    c, _ = build(tmp_path)
+    agents = c.get("/v1/features").json()["agents"]
+    assert agents["staff_brief"] == "on" and agents["mcp"] == "off"
+
+
 def test_admin_flow_changes_the_gate_and_is_audited(tmp_path):
     c, svc = build(tmp_path)
     assert c.get("/v1/rooms/x").status_code == 200

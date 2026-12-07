@@ -38,11 +38,22 @@ GUARD_BLOCKED_MESSAGE = ("Nội dung này liên quan đến quy định cần đ
     "Bạn vui lòng mở tài liệu chính thức được trích dẫn hoặc liên hệ Phòng Đào tạo.")
 
 
+_CHAR_SPAN = re.compile(r"^chars \d+:\d+$")
+
+
+def readable_locator(path: str, title: str = "") -> str:
+    """A citation path as a reader sees it: no internal character span ("chars 0:2437") and no repeat of the title."""
+    title = " ".join(title.split())
+    parts = [" ".join(part.split()) for part in path.split("·")]
+    return " · ".join(part for part in parts if part and part != title and not _CHAR_SPAN.match(part))
+
+
 def source_pointers(outcome, limit=2) -> str:
     """Titles and locators of the documents behind a withheld answer (verified retrieval metadata, no statements)."""
     labels = []
     for citation in outcome.citations:
-        label = " ".join(citation.doc_title.split()) + (f" — {' '.join(citation.path.split())}" if citation.path else "")
+        locator = readable_locator(citation.path or "", citation.doc_title)
+        label = " ".join(citation.doc_title.split()) + (f" — {locator}" if locator else "")
         if citation.doc_title and label not in labels:
             labels.append(label[:160])
     return ("\n\nVăn bản liên quan: " + "; ".join(labels[:limit]) + ".") if labels else ""

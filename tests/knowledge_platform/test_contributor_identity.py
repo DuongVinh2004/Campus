@@ -42,6 +42,21 @@ def test_provisioned_contributor_logs_in_with_contributor_role_only(retained_dir
         adapter.authenticate("dong-gop-01", "wrong")
 
 
+def test_wrong_usernames_do_not_lock_the_owner_out(retained_directory):
+    adapter = LocalOwnerIdentityAdapter(identity_file(retained_directory), "t")
+    for _ in range(6):
+        with pytest.raises(ValueError):
+            adapter.authenticate("someone-else", "guess")
+    with pytest.raises(ValueError, match="rate limited"):
+        adapter.authenticate("someone-else", "guess")
+    assert adapter.resolve_token(adapter.authenticate("owner", "owner-pass")).roles == (IdentityRole.KNOWLEDGE_ADMIN,)
+    for _ in range(5):
+        with pytest.raises(ValueError, match="Invalid credentials"):
+            adapter.authenticate("owner", "wrong")
+    with pytest.raises(ValueError, match="rate limited"):
+        adapter.authenticate("owner", "owner-pass")
+
+
 def test_provision_never_changes_existing_principals_and_keeps_a_backup(retained_directory):
     path = identity_file(retained_directory)
     before = json.loads(path.read_text(encoding="utf-8"))

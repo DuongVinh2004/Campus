@@ -311,7 +311,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       <div className="flex flex-col md:flex-row gap-6 items-start">
         {/* Left Column: Queue List */}
         <section
-          className={`w-full md:w-[380px] lg:w-[420px] shrink-0 campus-panel p-4 space-y-4 ${
+          className={`w-full md:w-[380px] lg:w-[420px] shrink-0 campus-panel p-4 space-y-4 md:sticky md:top-[88px] ${
             selectedId ? "hidden md:block" : "block"
           }`}
         >

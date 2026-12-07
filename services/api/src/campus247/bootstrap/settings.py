@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     # by every API process, so N processes still allow exactly the configured rate. Needs the knowledge platform pool.
     rate_limit_store: Literal["memory", "postgres"] = Field(default="memory",
         validation_alias=AliasChoices("CAMPUS247_RATE_LIMIT_STORE", "rate_limit_store"))
+    # Password sign-in from other machines (owner decision 2026-12-07: no SSO yet, username + password on the cloud).
+    # Off: only loopback clients may sign in. On: any client over HTTPS, with a per-address limit on sign-in attempts.
+    remote_password_login: bool = Field(default=False,
+        validation_alias=AliasChoices("CAMPUS247_REMOTE_PASSWORD_LOGIN", "remote_password_login"))
     # Admission control for chat turns, per API process. 0 disables the bound (tests, tools).
     chat_max_in_flight: int = Field(default=0, ge=0,
         validation_alias=AliasChoices("CAMPUS247_CHAT_MAX_IN_FLIGHT", "chat_max_in_flight"))

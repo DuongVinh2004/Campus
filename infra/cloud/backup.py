@@ -280,8 +280,9 @@ def restore_database_as_admin(folder: Path, conn: dict, pg_bin: str | None, admi
             raise SystemExit(f"refusing to replace database {database} that already has {tables} tables (use --force)")
         admin_sql(admin, pg_bin, port, f"DROP DATABASE {database} WITH (FORCE)")
     admin_sql(admin, pg_bin, port, f"CREATE DATABASE {database} OWNER {owner}")
-    subprocess.run([*admin, pg_tool("pg_restore", pg_bin), "-p", str(port), "-d", database, "--exit-on-error", str(folder / "postgres.dump")],
-                   check=True)
+    # The dump is opened here (root) and handed over on stdin: the superuser the tools run as cannot read the 0700 backup folder.
+    with (folder / "postgres.dump").open("rb") as dump:
+        subprocess.run([*admin, pg_tool("pg_restore", pg_bin), "-p", str(port), "-d", database, "--exit-on-error"], stdin=dump, check=True)
 
 
 def restore(folder: Path, root: Path, pg_bin: str | None, force: bool, admin: list[str] | None = None) -> dict:

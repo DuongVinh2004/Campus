@@ -3,12 +3,14 @@
 import React, { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { problemMessage, staffApi, type AgentBrief } from "@/lib/campus-ops-api";
+import { useAgentEnabled } from "@/lib/features";
 
 /** AG5: case brief for the officer. Nothing is sent: "Dùng bản nháp" only fills the reply box the officer submits. */
 export function AgentBriefPanel({ ticketId, onUseDraft }: { ticketId: string; onUseDraft: (text: string) => void }) {
   const [brief, setBrief] = useState<AgentBrief | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const enabled = useAgentEnabled("staff_brief");
 
   async function load() {
     setBusy(true);
@@ -22,6 +24,7 @@ export function AgentBriefPanel({ ticketId, onUseDraft }: { ticketId: string; on
     }
   }
 
+  if (!enabled) return null;
   return <section className="space-y-2 rounded-lg border border-[var(--border-color)] p-3" aria-label="Trợ lý hồ sơ" data-testid="agent-brief">
     <button type="button" onClick={() => void load()} disabled={busy} data-testid="agent-brief-load"
       className="min-h-[44px] px-3 py-2 rounded-lg border border-[var(--border-color)] text-sm inline-flex items-center gap-2 disabled:opacity-50">

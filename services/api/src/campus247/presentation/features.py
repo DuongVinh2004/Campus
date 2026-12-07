@@ -66,8 +66,11 @@ def create_features_router(service) -> APIRouter:
 
     @r.get("/v1/features")
     def features(request: Request, if_none_match: Optional[str] = Header(None)):
+        from campus247.application.agents.modes import AGENTS, mode as agent_mode
         snap = service.snapshot(getattr(request.state, "identity", None), client_only=True)
-        digest = hashlib.sha256(json.dumps(snap["features"], sort_keys=True).encode()).hexdigest()[:12]
+        # Agent switches come from the host environment, not the flag store; the web hides an agent's controls when it is off.
+        snap = {**snap, "agents": {name: agent_mode(name) for name in AGENTS}}
+        digest = hashlib.sha256(json.dumps([snap["features"], snap["agents"]], sort_keys=True).encode()).hexdigest()[:12]
         etag = f'"{snap["version"]}-{digest}"'
         if if_none_match == etag:
             return Response(status_code=304, headers={**NO_STORE, "ETag": etag})

@@ -4,7 +4,6 @@ import { StoreProvider } from "@/lib/store";
 import { DraftSessionProvider } from "@/lib/draft-context";
 import { DataSourceError } from "@/components/shared/DataSourceError";
 import { UnifiedAssistantProvider } from "@/lib/unified-assistant-runtime";
-import { KnowledgeAvailability } from "@/features/knowledge/KnowledgeAvailability";
 import { ChatDraftSessionProvider } from "@/features/chat/route-drafts";
 import { KnowledgeWorkspaceSession } from "@/features/knowledge/KnowledgeWorkspaceSession";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -43,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white transition-colors" style={{ backgroundColor: "var(--bg-page)", color: "var(--text-primary)" }}>
         <LanguageProvider>
         <ThemeProvider>
-        {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? <ChatDraftSessionProvider><div className="knowledge-operational"><KnowledgeAvailability /><div className="knowledge-operational-content"><KnowledgeWorkspaceSession>{children}</KnowledgeWorkspaceSession></div></div></ChatDraftSessionProvider> : <StoreProvider>
+        {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? <ChatDraftSessionProvider><div className="knowledge-operational"><div className="knowledge-operational-content"><KnowledgeWorkspaceSession>{children}</KnowledgeWorkspaceSession></div></div></ChatDraftSessionProvider> : <StoreProvider>
           <DraftSessionProvider>
             <DataSourceError />
             <div className="flex-1 flex flex-col min-h-0">
