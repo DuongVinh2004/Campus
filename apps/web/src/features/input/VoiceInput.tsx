@@ -84,6 +84,11 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
     try {
       const audio = await current.stop();
       const result = await recognize(audio);
+      if (!result.text.trim()) {
+        setError("Không nghe thấy lời nói. Hãy nói gần micro hơn rồi thử lại.");
+        setState("idle");
+        return;
+      }
       setText(result.text); setState("ready");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không nhận dạng được giọng nói.");
