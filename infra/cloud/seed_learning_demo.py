@@ -1,6 +1,9 @@
 """Seed one demo class in the cloud learning store and turn its per-class features on.
 
-  sudo -u campus247 .venv/bin/python -B infra/cloud/seed_learning_demo.py --config infra/local/learning-cloud-20261208/config.json
+  runuser -u campus247 -g campus247 -G clamav -- env CAMPUS247_PROFILE=cloud .venv/bin/python -B infra/cloud/seed_learning_demo.py \
+      --config infra/local/learning-cloud-20261208/config.json
+
+(the clamav group opens the scanner socket, as the API unit's SupplementaryGroups does)
 
 Run once after infra/cloud/install_learning.sh, with the API stopped or restarted afterwards (it reads the config at start).
 It creates a term, a course, one class with the synthetic lecturer and both synthetic students, a session and a published
@@ -13,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -26,6 +30,8 @@ FLAGS = ("page_feedback_offerings", "version_change_offerings", "exit_ticket_off
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--finish", nargs=2, metavar=("OFFERING", "VERSION"),
+                        help="complete an earlier run that stopped before publishing: wait for the scan, publish, list the class")
     args = parser.parse_args()
     config_path = (ROOT / args.config) if not args.config.is_absolute() else args.config
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -77,8 +83,32 @@ def main() -> None:
         preview = call(client, "POST", "/action-previews", "SYSTEM_ADMIN", json={"action": action, "target_id": target, "payload": payload})
         return payload | {k: preview[k] for k in ("preview_id", "confirmation_token")}
 
+    def publish_when_scanned(client, version):
+        # The scan (clamd) and page preparation run in service.tick; a busy scanner can take a few rounds.
+        for _ in range(30):
+            client.portal.call(service.tick)
+            preview = call(client, "POST", f"/versions/{version}/publication-preview", "LECTURER", json={"action": "publish"})
+            published = client.post(f"/v1/learning/versions/{version}/publish",
+                                    json={k: preview[k] for k in ("preview_id", "confirmation_token")},
+                                    headers={"x-as": "LECTURER", "Idempotency-Key": str(uuid4())})
+            if published.status_code == 200:
+                return published.json()
+            if "FILE_NOT_READY" not in published.text:
+                raise SystemExit(f"publish {version}: {published.status_code} {published.text[:300]}")
+            time.sleep(2)
+        raise SystemExit(f"version {version} did not pass the scan: {published.text[:300]}")
+
     fixture = ROOT / "infra/local/learning-cloud-fixture.pdf"
     data = fixture.read_bytes()
+    if args.finish:
+        offering, version = args.finish
+        with TestClient(app) as client:
+            publish_when_scanned(client, version)
+        for flag in FLAGS:
+            config[flag] = [offering]
+        config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        print(json.dumps({"offering": offering, "features": list(FLAGS), "finished": True}))
+        return
     with TestClient(app) as client:
         term = call(client, "POST", "/terms", "SYSTEM_ADMIN", json=confirmed(client, "term-create", None,
             {"name": "Học kỳ 1 năm 2026-2027 (thử)", "start_date": "2026-09-01", "end_date": "2027-01-31"}))
@@ -99,9 +129,8 @@ def main() -> None:
         if sent.status_code != 200:
             raise SystemExit(f"upload: {sent.status_code} {sent.text[:300]}")
         version = call(client, "POST", f"/upload-intents/{intent['id']}/complete", "LECTURER", json={})["id"]
-        client.portal.call(service.tick)   # scan (clamd) and prepare the version
-        preview = call(client, "POST", f"/versions/{version}/publication-preview", "LECTURER", json={"action": "publish"})
-        call(client, "POST", f"/versions/{version}/publish", "LECTURER", json={k: preview[k] for k in ("preview_id", "confirmation_token")})
+        print(json.dumps({"offering": offering, "version": version}), flush=True)   # for --finish if the scan never passes
+        publish_when_scanned(client, version)
     for flag in FLAGS:
         config[flag] = [offering]
     config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
