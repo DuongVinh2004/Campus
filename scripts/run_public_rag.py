@@ -150,8 +150,12 @@ class Gateway:
             if input_cap > 28_000 or request.max_output_tokens > 1000 or request.deadline_ms > 5000:
                 raise ValueError("provider operation bound")
             reservation = self.budget.reserve(input_cap, request.max_output_tokens)
+            from campus247.rag_v2.observability.turn import valid as _turn_key
             retain(f"provider-{reservation.ordinal:05d}-reservation", {"stage": "reservation",
                 "route": request.route_id, "input_cap": input_cap, "output_cap": request.max_output_tokens,
+                # Plan 6.5.5: which step of which turn (hashed key) this call served; no text, no identifiers.
+                "step": request.request_id if re.fullmatch(r"[a-z0-9_]{1,40}", request.request_id or "") else None,
+                "turn": _turn_key((request.trace_context or {}).get("turn")),
                 "counted_before_HTTP": True, "snapshot": self.budget.snapshot(), "payload_logged": False})
         started = time.monotonic()
         try:

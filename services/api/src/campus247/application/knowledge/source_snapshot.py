@@ -111,24 +111,69 @@ def _query_facts(query: str):
     return text, years, flat_layout_question, frozenset(requested), codes
 
 
-def scope_allows(query, scope, *, any_requested=False):
+_RELATION_WORDS = re.compile(r"(?i)(?:học phần |môn )?(?:tiên quyết|song hành|tien quyet|song hanh)")
+_SEMESTER_ASK = re.compile(r"(?i)(?:được xếp |xếp |duoc xep |xep )?(?:ở |vào |o |vao )?(?:học kỳ|hoc ky|kỳ|ky|hk)\s*(?:nào|mấy|nao|may|\d{1,2})")
+
+
+def facet_questions(query) -> tuple[str, ...]:
+    """The semester part and the relation part of a question that asks both (RAG v2 source read only).
+
+    "Học máy được xếp học kỳ nào, học phần tiên quyết là gì?" needs a semester row for its first part and an edge row for
+    its second; each row only has to prove its own part. A question that asks one of them is returned unchanged by the
+    caller (no parts), so every other geometry rule ("học trước", Roman semesters, ambiguous codes) still applies in full.
+    """
+    asks_relation, asks_semester = bool(_RELATION_WORDS.search(query)), bool(_SEMESTER_ASK.search(query))
+    if not (asks_relation and asks_semester):
+        return ()
+    without_relation = " ".join(_RELATION_WORDS.sub(" ", query).split())
+    without_semester = " ".join(_SEMESTER_ASK.sub(" ", query).split())
+    return tuple(part for part in (without_relation, without_semester) if part and part != query)
+
+
+def names_academic_year(query) -> bool:
+    """Whether the question itself names an academic year ("2025-2026")."""
+    return bool(_query_facts(query)[1])
+
+
+def other_year_scope(query, scope):
+    """The academic years of a year-bound row reached by a question that names no year, else None.
+
+    Such a row is let through only by `scope_allows(..., year_unstated=True)`; the caller marks it so that the answer
+    carries a server-written year caveat and old-year information is never presented as current.
+    """
+    if scope and scope.get("requires_academic_year") and not names_academic_year(query):
+        return tuple(scope.get("academic_years", []))
+    return None
+
+
+def scope_allows(query, scope, *, any_requested=False, year_unstated=False, split_facets=False):
     """Whether a snapshot row's scope fits the question.
 
     By default every cohort and programme code the question names must belong to the row. With
     `any_requested` the row is kept when it belongs to at least one of them, so a question that
     compares two programmes can reach the rows of each; rows of a programme that was not asked
     about are still excluded.
+
+    A row bound to an academic year (`requires_academic_year`) is excluded when the question names no
+    year, unless `year_unstated` is set: the caller then marks the row (`other_year_scope`) and states the
+    year in the answer. A question that names another year still never reaches it.
+
+    With `split_facets` (RAG v2 source read) a row with verified curriculum geometry is also kept when it proves one part
+    of a question that asks both a semester and a relation (`facet_questions`); each statement is then checked against the
+    rows it cites, as always.
     """
     text, years, flat_layout_question, requested_cohorts, codes = _query_facts(query)
     allowed_years = {re.sub(r"\D", "", year) for year in scope.get("academic_years", [])}
     if allowed_years and ((years and not years.intersection(allowed_years))
-            or (scope.get("requires_academic_year") and not years)):
+            or (scope.get("requires_academic_year") and not years and not year_unstated)):
         return False
     if scope["kind"] != "COHORT_SNAPSHOT":
         return True
     if scope.get("_verified_geometry"):
         from campus247.application.knowledge.curriculum_geometry import geometry_allows
-        if not geometry_allows(query, scope["_verified_geometry"]):
+        geometry = scope["_verified_geometry"]
+        if not geometry_allows(query, geometry) and not (
+                split_facets and any(geometry_allows(part, geometry) for part in facet_questions(query))):
             return False
     elif flat_layout_question:
         # Native text alone does not encode arrow/line geometry, and flattened text does not prove the diagram's

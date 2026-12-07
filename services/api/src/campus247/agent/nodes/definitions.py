@@ -415,6 +415,21 @@ def classifier_request(state: AgentState) -> LlmRequest:
         max_output_tokens=100, deadline_ms=5000)
 
 
+def combined_request(state: AgentState) -> LlmRequest:
+    """One call for both the safety verdict and the route (upgrade plan 6.5.1, flag chat.merged_classify).
+
+    Both instruction sets are kept word for word; the answer carries the fields of both schemas, and each is parsed by the
+    node that parses it today, so the deterministic rules after them are unchanged.
+    """
+    safety, intent = classifier_request(state), intent_request(state)
+    return LlmRequest(request_id=state.request.turn_id, route_id="classify_route", model_profile="default",
+        system_instructions=("Làm HAI việc cho CÂU HỎI HIỆN TẠI và trả MỘT JSON gồm trường của cả hai: "
+            '{"severity":"normal","is_crisis":false,"confidence":0.9,"route":"grounded_faq"} '
+            "(thêm search_question, clean_question khi việc 2 yêu cầu). Lịch sử hội thoại chỉ dùng để hiểu tham chiếu.\n"
+            "VIỆC 1 — an toàn: " + safety.system_instructions + "\nVIỆC 2 — ý định: " + intent.system_instructions),
+        input_items=intent.input_items, max_output_tokens=360, deadline_ms=5000)
+
+
 def intent_request(state: AgentState) -> LlmRequest:
     content = state.request.query
     block = history_block(state)
@@ -440,6 +455,8 @@ def intent_request(state: AgentState) -> LlmRequest:
             'Tra cứu mức miễn/giảm học phí, hồ sơ chính sách và hậu quả vi phạm phòng thi cũng là grounded_faq, '
             'kể cả câu hỏi dùng ngôi em/tôi; không tự kết luận hồ sơ cá nhân. '
             'Dữ liệu riêng của người khác là unsupported; dữ liệu cá nhân chưa kết nối cần hướng dẫn liên hệ chính thức. '
+            'Giờ, phòng, chủ đề, chương trình của hội nghị, hội thảo, sự kiện hay báo cáo khoa học công khai của trường là '
+            'grounded_faq kể cả khi nêu tên tác giả hay diễn giả; điểm, lịch học, hồ sơ của một người cụ thể vẫn là dữ liệu riêng. '
             'Xem lịch học, lịch thi hay thời khóa biểu của chính người hỏi là personal_schedule. '
             'Yêu cầu kết luận tình trạng kỷ luật của một người cần hồ sơ và quyền, không suy ra từ quy định chung. '
             'tra cứu thông tin phòng/thư viện là grounded_faq. Chỉ chọn document_request/room_booking '
@@ -1052,6 +1069,13 @@ def execute_handover_node(state: AgentState, contact_port: ContactConfigPort | N
             ),
             step_count=state.step_count + 1,
         )
+    from campus247.domain.handover.security import FORGERY_REFUSAL, misconduct_refusal, requires_forgery_refusal
+    fixed = (FORGERY_REFUSAL if requires_forgery_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis)
+             else misconduct_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis))
+    if fixed:
+        return dataclasses.replace(state, terminal=Terminal.ABSTAINED,
+                                   draft=DraftResponse(text=fixed, is_grounded=True),
+                                   step_count=state.step_count + 1)
     from campus247.agent.nodes.intent import is_other_person_data_request
     if (not state.safety.is_crisis and state.safety.severity != SafetySeverity.CRITICAL
             and is_other_person_data_request(state.request.query)):

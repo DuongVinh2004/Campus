@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { AgentBriefPanel } from "./AgentBriefPanel";
 import {
   ApiClientError,
   problemMessage,
@@ -586,6 +587,11 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       Nhận xử lý
                     </button>
                   </div>
+                )}
+
+                {/* AG5: case brief and a draft the officer may copy into the reply box */}
+                {detail.allowed_actions.includes("reply") && (
+                  <AgentBriefPanel key={detail.id} ticketId={detail.id} onUseDraft={(text) => setReplyText(text.slice(0, 2000))} />
                 )}
 
                 {/* Reply Form */}

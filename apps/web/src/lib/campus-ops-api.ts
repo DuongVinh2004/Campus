@@ -128,7 +128,17 @@ export const staffApi = {
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/status`, { status, reason }),
   note: (id: string, text: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }),
+  agentBrief: (id: string) => client().post<AgentBrief>(`/v1/staff/tickets/${encodeURIComponent(id)}/agent-brief`, {}),
 };
+
+/** AG5 case brief: facts by code, the verified answer for the case, and a checked draft (or null). Nothing is sent. */
+export interface AgentBrief {
+  ticket_id: string;
+  facts: string[];
+  rules: { response_class: string; text: string; citations: Record<string, unknown>[] };
+  draft_reply: string | null;
+  note: string;
+}
 
 // ---------------------------------------------------------------- admin
 export interface AdminOverview {

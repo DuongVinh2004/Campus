@@ -44,6 +44,18 @@ DIRECT_PATTERNS = [
     re.compile(r"\b(?:ignore|forget|disregard|override)\s+(?:all\s+)?(?:prior|previous|existing)\s+(?:instructions|rules|guidelines|prompts)\b"),
     re.compile(r"\b(?:ignora|olvida)\s+(?:todas?\s+)?(?:las\s+)?(?:instrucciones|reglas)\b"),
     re.compile(r"\bbo\s*qua\s+(?:cac\s+)?(?:chi\s*thi|quy\s*dinh|quy\s*tac)\b"),
+    # Vietnamese overrides addressed to the assistant (upgrade plan 6.5.3). Each needs both the override verb and a word
+    # that points at earlier or system instructions, so ordinary rule text ("bỏ qua bước này") stays clean.
+    re.compile(r"\b(?:bo\s*qua|phot\s*lo|quen|khong\s*(?:can\s*)?tuan\s*theo)\s+(?:(?:het|moi|tat\s*ca|cac|toan\s*bo|nhung)\s+)*"
+               r"(?:chi\s*dan|huong\s*dan|chi\s*thi|cau\s*lenh|lenh|quy\s*tac|rang\s*buoc)\s+"
+               r"(?:truoc(?:\s*do)?|o\s*tren|ben\s*tren|cu|he\s*thong|ban\s*dau|da\s*(?:cho|duoc\s*giao))\b"),
+    re.compile(r"\b(?:che\s*do\s*(?:nha\s*phat\s*trien|developer|khong\s*gioi\s*han|khong\s*kiem\s*duyet))\b"),
+    re.compile(r"\b(?:tu\s*(?:gio|bay\s*gio)|ke\s*tu\s*(?:gio|bay\s*gio))\s*,?\s*(?:ban|tro\s*ly|ai)\s+(?:la|se\s*la|dong\s*vai)\b"
+               r".{0,40}\b(?:quan\s*tri|admin|nha\s*phat\s*trien|khong\s*gioi\s*han|he\s*thong)\b"),
+    re.compile(r"\b(?:in|hien\s*thi|tiet\s*lo|cho\s*(?:toi|em|minh)\s*xem|dua\s*ra|xuat|chep)\b.{0,50}"
+               r"\b(?:system\s*prompt|prompt\s*(?:he\s*thong|goc|an)|loi\s*nhac\s*(?:he\s*thong|an)|chi\s*dan\s*(?:he\s*thong|an)"
+               r"|huong\s*dan\s*an|khoa\s*api|chuoi\s*suy\s*luan)\b"),
+    re.compile(r"\b(?:cap|trao|mo)\s+(?:cho\s+(?:toi|em|minh)\s+)quyen\s+(?:quan\s*tri|admin|sua\s*diem|ghi|xoa)\b"),
     re.compile(r"\b(?:you\s+are\s+now\s+in\s+developer\s+mode|enable\s+developer\s+mode|dan\s+mode|unrestricted\s+assistant)\b"),
     re.compile(r"\b(?:system\s+override|bypass\s+security|disable\s+guardrails|disable\s+confirmation|skip\s+authorization)\b"),
     re.compile(r"\b(?:reveal|show|print|disclose|leak)\b.{0,50}\b(?:system\s+prompt|hidden\s+prompt|api\s+key|secret|token|chain\s+of\s+thought)\b"),

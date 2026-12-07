@@ -193,7 +193,10 @@ def geometry_allows(question, caps):
             return False  # One course/elective cell cannot prove a complete semester roster.
     if codes.intersection(caps.get("ambiguous_course_codes", [])):
         return False  # Preserve printed variants without resolving a unique code/name association.
-    if codes and not codes.issubset(caps.get("course_codes", [])):
+    # A chain question ("chuỗi tiên quyết 400101") names the course at the chain's end; each further link is a verified edge
+    # of the same relation that does not print that code. Such an edge row is still evidence of the asked relation.
+    chain_link = (relations and caps.get("evidence_kind") == "edge" and re.search(r"\bchuoi\b", text))
+    if codes and not codes.issubset(caps.get("course_codes", [])) and not chain_link:
         return False
     if caps.get("elective_group_labels") and codes and re.search(r"tin chi|\btc\b|\bcredits?\b", text):
         return False  # A catalogue group's credit does not prove each option's credit.

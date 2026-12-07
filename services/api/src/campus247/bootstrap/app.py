@@ -541,6 +541,16 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             allow_simulation=allow_labeled_simulation)
 
     async def run_trusted_agent(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
+        # AI agent layer (application/agents/layer.py): wraps the unchanged graph run; absent -> the graph run alone.
+        layer = getattr(app.state, "agent_layer", None)
+
+        async def base(current_turn):
+            return await run_graph_turn(current_turn, identity, progress=progress, current_identity=current_identity)
+        if layer is None:
+            return await base(turn)
+        return await layer.run(turn, identity, base)
+
+    async def run_graph_turn(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
         if turn.history is not None:
             turn.history.block(identity.subject_id, turn.session_id)
         context = None
@@ -577,6 +587,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             logging.getLogger("campus247.chat").warning("chat_outcome route=%s terminal=%s codes=%s",
                 result.route, result.terminal, safe_codes)
         return result
+
+    # Agents that use the verified answer as a tool (AG5 staff brief, AG8 MCP) go through this same full turn:
+    # safety, source authorization, verification and the output guard, exactly as a chat message.
+    app.state.run_trusted_agent = run_trusted_agent
 
     # Chat / Conversations: /v1/conversations/{conversation_id}/messages:stream
     async def knowledge_result_guard(state, actor):

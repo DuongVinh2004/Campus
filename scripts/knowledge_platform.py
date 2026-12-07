@@ -337,10 +337,21 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247.infrastructure.knowledge.auto_publication_store import AutoPublicationStore
     from campus247.infrastructure.knowledge.index_builder import SubprocessIndexBuilder
     detector = PromptInjectionDetector()
+    # AG1 knowledge-ops agent (CAMPUS247_AGENT_KNOWLEDGE_OPS=shadow|on): advisory review of each new document through the
+    # same paid gateway sidecar and its retained bounds; it never changes a document's state.
+    from campus247.application.agents.modes import mode as agent_mode
+    agent_review = review_store = None
+    if agent_mode("knowledge_ops") != "off" and os.environ.get("CAMPUS247_GATEWAY_URL") and os.environ.get("CAMPUS247_GATEWAY_TOKEN_FILE"):
+        from campus247.application.agents.knowledge_ops import KnowledgeOpsAgent
+        from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
+        from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
+        agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
+        review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
     auto = AutoPublicationService(platform, AutoPublicationStore(platform.repo),
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),
-        baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"))
+        baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"),
+        agent_review=agent_review, review_store=review_store)
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
@@ -438,7 +449,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     class LocalScope:
         def resolve(self, identity):
-            return ResolvedRetrievalScope(TENANT, "HUCE", frozenset(r.value for r in identity.roles),
+            from campus247.application.retrieval.context import reading_audiences
+            return ResolvedRetrievalScope(TENANT, "HUCE", reading_audiences(identity.roles),
                 frozenset({identity.faculty_code or "FIT"}), frozenset({"PUBLIC"}))
 
     class UnavailableGateway:
@@ -597,6 +609,36 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     register_procedure_errors(app)
     app.state.procedures = procedure_service
 
+    # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
+    from campus247.application.agents.layer import AgentLayer
+    app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
+                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None)
+    # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
+    from campus247.application.agents import tools as agent_tools
+    from campus247.application.agents.staff_brief import StaffBriefAgent
+    from campus247.presentation.agents import create_agents_router
+
+    async def run_answer_turn(turn, identity):
+        return await app.state.run_trusted_agent(turn, identity)
+
+    async def mcp_tool(identity, name, arguments):
+        if name == "answer_question":
+            return await agent_tools.answer_question(run_answer_turn, identity, arguments["question"])
+        if name == "rule_check":
+            return agent_tools.rule_check(app.state.agent_layer, arguments["question"])
+        return agent_tools.procedure_catalog(procedure_service)
+    app.include_router(create_agents_router(
+        staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
+                                    mode=lambda: agent_mode("staff_brief")),
+        mcp_tool_runner=mcp_tool))
+    # AG1 reports written by the worker; retrieval and conflicts are checked here, against the serving index.
+    from campus247.application.agents.knowledge_ops import retrieval_checker, served_documents
+    from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
+    app.state.agent_review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+    if getattr(app.state, "rag_v2_node", None) is not None:
+        app.state.agent_retrieval_check = retrieval_checker(app.state.rag_v2_node)
+        app.state.agent_served_documents = lambda: served_documents(app.state.rag_v2_node)
+
     # Image input (F8.1): one PNG -> text through a local Tesseract executable (CAMPUS247_INPUT_OCR_TESSERACT); 503 while it is not installed.
     # CAMPUS247_INPUT_OCR_WSL_RUNTIME (workspace-relative bundle) runs the pinned Linux Tesseract of the learning OCR in WSL + bubblewrap.
     from campus247.application.input_media.image_ocr import ImageOcrService, configured_engine
@@ -642,6 +684,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         # The local learning store is SQLite: exit tickets and practice reviews are read from it, read-only.
         snapshot = sqlite_learning_snapshot(learning_repository.path, learning_repository.tenant_id)
         nudge_providers += [ExitTicketProvider(snapshot), PracticeDueProvider(snapshot)]
+    # AG6: important rule changes of a new release as nudges (CAMPUS247_AGENT_POLICY_EXPLAINER=on); code-written lines.
+    from campus247.application.agents.modes import mode as agent_mode
+    from campus247.application.agents.policy_explainer import PolicyChangeProvider, SummaryStore
+    policy_change_summaries = SummaryStore(checked_path(STATE / "policy-change-summaries.json", ROOT))
+    policy_change_provider = PolicyChangeProvider(impact_service, summaries=policy_change_summaries.get,
+                                                  mode=lambda: agent_mode("policy_explainer"))
+    nudge_providers.append(policy_change_provider)
     proactive_engine = ProactiveEngine(ops_service.store, nudge_providers, enabled=feature_service.enabled, subjects=nudge_subjects)
     app.include_router(create_nudges_router(proactive_engine))
     app.state.proactive = proactive_engine
@@ -770,6 +819,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     jobs.append(gated("policy_rule_staleness", lambda: run_rule_staleness(policy_rules)))
                     from campus247.application.policy_impact.jobs import run_impact_snapshot
                     jobs.append(gated("impact_snapshot", lambda: run_impact_snapshot(impact_service)))
+                    # AG6: checked model sentences for important rule changes (only while the agent is on).
+                    from campus247.application.agents.policy_explainer import run_change_summaries
+                    jobs.append(gated("impact_snapshot", lambda: run_change_summaries(
+                        policy_change_provider, application.state.agent_layer.gateway, policy_change_summaries,
+                        mode=lambda: agent_mode("policy_explainer"))))
                     from campus247.application.policy_impact.jobs import run_answer_source_notices
 
                     def answer_notice(owner, title, body, link):

@@ -34,6 +34,9 @@ class Unit:
     effective_until: str | None = None
     scope: Scope = Scope()
     parent_unit_id: str | None = None
+    # Contextual retrieval (upgrade plan 6.3.2): one generated sentence saying where the unit belongs. Read only by BM25 and
+    # the document embedding; never part of `text`, never quoted, never evidence for a check, never sent to the generator.
+    search_context: str = ""
 
 
 @dataclass(frozen=True)

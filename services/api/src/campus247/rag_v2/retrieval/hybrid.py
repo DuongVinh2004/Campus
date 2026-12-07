@@ -14,7 +14,7 @@ from campus247.rag_v2.observability.vector_stats import VECTOR_STATS
 from campus247.rag_v2.ports import Reranker, UnitIndex
 from campus247.rag_v2.scope_ranges import covers
 from campus247.rag_v2.types import Candidate, Understanding, Unit
-from campus247.rag_v2.understanding.analyze import _PROGRAMS, contains, program_key
+from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TRACKS, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 
 
@@ -176,6 +176,10 @@ def _programme_titled(u: Understanding, index: UnitIndex, allowed: set[str], lim
     if not u.program:
         return []
     names = next((names for code, names in _PROGRAMS if code == u.program), ())
+    if not names and not u.program.isdigit():
+        # A major the documents themselves name (plan 6.6.2): its folded name is its key; tracks are not majors.
+        folded = fold(u.program)
+        names = () if folded in _TRACKS else (folded,)
     if not names:
         return []
     titled = set()
@@ -278,3 +282,22 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     final = tuple(replace(c, final_rank=i) for i, c in enumerate(chosen[:final_limit], 1))
     trace["returned"] = len(final)
     return RetrievalResult(final, fallback, trace)
+
+
+def fuse_retrievals(primary: RetrievalResult, secondary: RetrievalResult, *, limit: int = 12, k: int = 60) -> RetrievalResult:
+    """Reciprocal-rank fusion of two retrievals of the same question (plan 6.3.1: the person's wording and its restored form).
+
+    A unit found by both ranks highest; ties keep the primary order, so codes typed together in the original keep their
+    place. Only ranking changes: the units and their authorization are those both retrievals already returned.
+    """
+    scores: dict[str, float] = {}
+    first: dict[str, Candidate] = {}
+    for result in (primary, secondary):
+        for rank, candidate in enumerate(result.candidates):
+            scores[candidate.unit_id] = scores.get(candidate.unit_id, 0.0) + 1.0 / (k + rank + 1)
+            first.setdefault(candidate.unit_id, candidate)
+    order = {c.unit_id: i for i, c in enumerate(primary.candidates)}
+    ranked = sorted(scores, key=lambda uid: (-scores[uid], order.get(uid, len(order))))[:limit]
+    candidates = tuple(replace(first[uid], fused_score=scores[uid], final_rank=i) for i, uid in enumerate(ranked))
+    trace = {**dict(primary.trace), "restored_branch": len(secondary.candidates)}
+    return RetrievalResult(candidates, primary.fallback_used and secondary.fallback_used, trace)

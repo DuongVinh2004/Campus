@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, FileUp, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { AgentReview } from "./AgentReview";
 
 const base = "/v1/knowledge/platform/documents";
 const ATTEST = "Tôi xác nhận đây là văn bản chính thức, đúng nguồn và đúng phạm vi áp dụng.";
@@ -141,6 +142,7 @@ export function KnowledgeDocuments() {
           {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
           {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
           {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
+          {listing.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
           {item.state === "NEEDS_ATTENTION" && <p role="alert" className="text-xs text-[var(--color-danger)] font-medium"><AlertTriangle size={12} className="inline mr-1" aria-hidden="true" />{item.error_detail || item.error_code}</p>}
           {item.review_note && <p className="text-xs text-[var(--text-secondary)]">Ghi chú duyệt: {item.review_note}</p>}
           {(item.can_approve || item.can_reject || item.can_retry || item.can_revoke) && <div className="flex flex-wrap items-center gap-2">
