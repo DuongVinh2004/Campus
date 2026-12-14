@@ -9,6 +9,9 @@ vi.mock("@/lib/campus-ops-api", async () => {
   return { ...actual, notificationsApi: { ...actual.notificationsApi, pushConfig: vi.fn(), pushSubscribe: vi.fn(), pushUnsubscribe: vi.fn() } };
 });
 
+const flags = vi.hoisted(() => ({ on: true }));
+vi.mock("@/lib/features", () => ({ useFeature: () => flags.on, useFeaturesLoaded: () => true }));
+
 const ON = { enabled: true, public_key: "BAAAAA", subscriptions: 0, reason: null, privacy: "Chỉ tiêu đề." };
 
 function installBrowser(existing: unknown = null) {
@@ -26,7 +29,7 @@ function installBrowser(existing: unknown = null) {
 }
 
 describe("PushNotificationToggle", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); flags.on = true; });
   afterEach(() => {
     cleanup();
     for (const name of ["PushManager", "Notification"]) delete (window as unknown as Record<string, unknown>)[name];
@@ -84,5 +87,13 @@ describe("PushNotificationToggle", () => {
     fireEvent.click(await screen.findByRole("switch"));
     expect(await screen.findByRole("alert")).toHaveTextContent("chưa cho phép");
     expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("asks the server nothing while the feature is off, and says so", async () => {
+    installBrowser();
+    flags.on = false;
+    render(<PushNotificationToggle />);
+    expect(await screen.findByTestId("push-feature-off")).toHaveTextContent("chưa bật thông báo đẩy");
+    expect(notificationsApi.pushConfig).not.toHaveBeenCalled();
   });
 });

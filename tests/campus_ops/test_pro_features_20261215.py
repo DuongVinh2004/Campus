@@ -435,3 +435,78 @@ def test_push_is_refused_when_the_server_has_no_key(store, student):
     with pytest.raises(OpsError) as e:
         push.subscribe(student, "https://fcm.googleapis.com/fcm/send/dev1", p256dh, auth)
     assert e.value.code == "PUSH_DISABLED"
+
+
+def test_the_push_module_loads_without_the_crypto_package():
+    """Web Push is optional and off by default; the API imports this module at startup, so a runtime without `cryptography`
+    must still start (it did not, 2026-12-15). Only signing and encrypting need the package."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[2] / "services" / "api" / "src"
+    code = ("import sys\n"
+            "class Block:\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'cryptography' or name.startswith('cryptography.'):\n"
+            "            raise ImportError('blocked')\n"
+            "sys.meta_path.insert(0, Block())\n"
+            "from campus247.infrastructure.notifications.webpush import allowed_endpoint\n"
+            "assert allowed_endpoint('https://fcm.googleapis.com/fcm/send/x')\n"
+            "assert not allowed_endpoint('https://169.254.169.254/latest')\n"
+            "print('ok')\n")
+    done = subprocess.run([sys.executable, "-c", code], env={"PYTHONPATH": str(src), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")},
+                          capture_output=True, text=True, timeout=60)
+    assert done.stdout.strip() == "ok", done.stderr
+
+
+def test_cases_closed_before_resolved_at_existed_get_their_closing_time(tmp_path, student, officer):
+    """The server held 172 closed cases with no resolved_at, so the on-time rate read 0/0. Opening the store fills each from
+    the last status change on its timeline (or its last update), and leaves a recorded value alone."""
+    path = tmp_path / "ops.sqlite3"
+    svc = CampusOpsService(CampusOpsStore(path))
+    a = submit(svc, student, "a")
+    b = submit(svc, student, "b")
+    for t in (a, b):
+        svc.staff_claim(officer, t["id"])
+        svc.staff_set_status(officer, t["id"], "RESOLVED", "Đã xử lý xong.")
+    import sqlite3
+    raw = sqlite3.connect(path)
+    kept = raw.execute("SELECT resolved_at FROM ops_tickets WHERE id=?", (b["id"],)).fetchone()[0]
+    raw.execute("UPDATE ops_tickets SET resolved_at=NULL WHERE id=?", (a["id"],))  # as written before the column existed
+    raw.commit()
+    closed_at = raw.execute("SELECT MAX(created_at) FROM ops_ticket_events WHERE ticket_id=? AND kind='STATUS_CHANGE'", (a["id"],)).fetchone()[0]
+    raw.close()
+    before = svc.service_kpis()["sla_on_time"]["denominator"]
+    reopened = CampusOpsService(CampusOpsStore(path))
+    raw = sqlite3.connect(path)
+    assert raw.execute("SELECT resolved_at FROM ops_tickets WHERE id=?", (a["id"],)).fetchone()[0] == closed_at
+    assert raw.execute("SELECT resolved_at FROM ops_tickets WHERE id=?", (b["id"],)).fetchone()[0] == kept
+    left = raw.execute("SELECT COUNT(*) FROM ops_tickets WHERE status IN ('RESOLVED','REJECTED') AND resolved_at IS NULL").fetchone()[0]
+    closed = raw.execute("SELECT COUNT(*) FROM ops_tickets WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL").fetchone()[0]
+    raw.close()
+    assert left == 0  # the seeded demo cases were closed without it too
+    assert reopened.service_kpis()["sla_on_time"]["denominator"] == closed > before
+
+
+def test_a_case_of_a_retired_or_unknown_kind_is_named_in_words():
+    from campus247.application.campus_ops.service import service_label
+    assert service_label("GRADE_REVIEW") == "Phúc khảo kết quả học tập"
+    assert service_label("SOMETHING_NEW") == "Yêu cầu khác"
+    assert service_label("STUDENT_CERTIFICATE") == "Giấy xác nhận sinh viên đang học"
+
+
+def test_seeded_exams_never_sit_on_top_of_the_class_timetable():
+    import importlib.util
+    from pathlib import Path as _P
+    path = _P(__file__).resolve().parents[2] / "scripts/demo/campus_2026hk1.py"
+    spec = importlib.util.spec_from_file_location("campus_2026hk1_seed", path)
+    module = importlib.util.module_from_spec(spec)
+    import sys as _sys
+    _sys.modules[spec.name] = module   # dataclasses look their module up while the file runs
+    spec.loader.exec_module(module)
+    for class_code in module.CLASSES:
+        rows = module.timetable(class_code)
+        spans = sorted((datetime.fromisoformat(r["starts_at"]), datetime.fromisoformat(r["ends_at"])) for r in rows)
+        assert any(r["kind"] == "EXAM" for r in rows)
+        for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
+            assert e1 <= s2, f"{class_code}: {s1}-{e1} overlaps {s2}-{e2}"

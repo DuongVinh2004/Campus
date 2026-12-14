@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 import { notificationsApi, problemMessage, type PushConfig } from "@/lib/campus-ops-api";
+import { useFeature, useFeaturesLoaded } from "@/lib/features";
 
 /** The VAPID public key is URL-safe base64; PushManager wants the raw bytes. */
 export function keyBytes(base64url: string): Uint8Array {
@@ -23,7 +24,11 @@ export function PushNotificationToggle() {
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [available] = useState(supported);
+  // Decided after mount: the server has no browser, and a different first render broke hydration (React #418).
+  const [available, setAvailable] = useState<boolean | null>(null);
+  // With the feature off the API answers 404; ask nothing and say so instead.
+  const featureOn = useFeature("notifications.web_push");
+  const featuresLoaded = useFeaturesLoaded();
 
   const load = useCallback(async () => {
     try {
@@ -38,8 +43,17 @@ export function PushNotificationToggle() {
     }
   }, []);
 
-  useEffect(() => { if (available) void load(); }, [available, load]);
+  useEffect(() => { setAvailable(supported()); }, []);
+  useEffect(() => { if (available && featuresLoaded && featureOn) void load(); }, [available, featuresLoaded, featureOn, load]);
 
+  if (available === null || (available && !featuresLoaded)) return <p role="status" className="text-sm">Đang tải cài đặt thông báo đẩy…</p>;
+  if (!featureOn) {
+    return (
+      <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy" data-testid="push-feature-off">
+        Nhà trường chưa bật thông báo đẩy. Mọi thông báo vẫn có trong hộp thư ứng dụng ở trên.
+      </section>
+    );
+  }
   if (!available) {
     return (
       <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy">

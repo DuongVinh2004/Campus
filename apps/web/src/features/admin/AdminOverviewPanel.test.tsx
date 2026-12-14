@@ -111,7 +111,7 @@ describe("AdminOverviewPanel", () => {
     expect(auditTable).toBeInTheDocument();
     expect(screen.getByText("Đặt phòng")).toBeInTheDocument();
     expect(screen.getByText("Gửi hồ sơ")).toBeInTheDocument();
-    expect(screen.getByText("Lịch cá nhân")).toBeInTheDocument();
+    expect(screen.getByText("Thêm lịch cá nhân")).toBeInTheDocument();
     expect(screen.getAllByText("usr_01948392847293").length).toBeGreaterThan(0);
   });
 
