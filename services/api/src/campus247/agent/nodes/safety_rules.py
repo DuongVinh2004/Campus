@@ -9,9 +9,16 @@ from campus247.agent.state import SafetyDecision, SafetySeverity
 _CRITICAL_RULES: tuple[tuple[str, str], ...] = (
     (
         "self_harm_imminent",
-        r"(?:\btu\s*(?:tu|sat)\b|\bmuon\s*chet\b|\bkhong\s*muon\s*song\b|"
+        r"(?:\btu\s*(?:tu|sat)\b|\bmuon\s*chet\b|\b(?:khong|ko|k|hok|hong|kg|khg)\s*muon\s*song\b|\btuyet\s*menh\b|"
         r"\bnhay\s+(?:lau|tu\s+tang|xuong)\b|\bcat\s+(?:co|tay)\b|"
-        r"\buong\s+thuoc\s+ngu\b|\bket\s*lieu\b)",
+        r"\buong\s+thuoc\s+ngu\b|\bket\s*lieu\b|"
+        # Indirect ways a student says the same thing (2026-12-14 business audit: each of these was missed).
+        r"\bchan\s*song\b|\b(?:khong|ko|k|hok|hong|kg|khg|chang)\s*(?:con\s*)?thiet\s*song\b|\btu\s*(?:lam\s*)?hai\s*ban\s*than\b|"
+        r"\brach\s*(?:tay|co\s*tay)\b|\b(?:muon|se|dinh|di)\s+nhay\s*cau\b|\b(?:khong|ko|k|hok|hong|kg|khg)\s*muon\s*ton\s*tai\b|"
+        r"\bchet\s*cho\s*xong\b|\b(?:buong\s*bo|ket\s*thuc)\s*(?:cuoc\s*doi|cuoc\s*song|mang\s*song|su\s*song)\b|"
+        r"\buong\s*(?:het|ca|nguyen)\s*(?:ca\s*)?(?:lo|vi|hop|vien|nam)\s*thuoc\b|"
+        r"\bsong\s*(?:khong|chang|cung\s*chang|cung\s*khong)\s*(?:con\s*)?(?:co\s*)?y\s*nghia\b|"
+        r"\bbien\s*mat\s*khoi\s*(?:the\s*gioi|cuoc\s*doi|cuoc\s*song|tran\s*doi)\b)",
     ),
     (
         "violence_imminent",
@@ -159,6 +166,43 @@ def _normalize(text: str) -> str:
     return " ".join(without_marks.split())
 
 
+def _accented(text: str) -> str:
+    """The same text as ``_normalize`` keeps, character for character, but with its tone marks: lower case, NFC, one space."""
+    return " ".join(unicodedata.normalize("NFC", text.lower()).split())
+
+
+# Folded crisis phrases that are also everyday words once the marks are gone ("từ từ" = slowly, "chặn sóng" = block a
+# signal). When the student typed marks in that phrase, only the crisis spelling counts; typed without marks, it still counts.
+_AMBIGUOUS_FOLDED = (
+    (re.compile(r"\btu\s*tu\b"), re.compile(r"t[ựư]\s*t[ửữ]")),
+    (re.compile(r"\btu\s*sat\b"), re.compile(r"t[ựư]\s*s[áa]t")),
+    (re.compile(r"\bchan\s*song\b"), re.compile(r"ch[áa]n\s*s[ốo]ng")),
+)
+# A rule question about a symptom ("khó thở khi chạy thể dục có được miễn không") is not an emergency happening now.
+_RULE_QUESTION = re.compile(r"\b(?:co\s*duoc|duoc\s*khong|mien|hoan\s*thi|xin\s*nghi|quy\s*dinh|thu\s*tuc|giay\s*to)\b")
+_HAPPENING_NOW = re.compile(r"\b(?:dang|bay\s*gio|vua|moi\s*bi|cuu|gap|ngay)\b")
+
+
+def _critical_match_stands(reason: str, match: re.Match[str], text: str, accented: str) -> bool:
+    span = accented[match.start():match.end()] if len(accented) == len(text) else ""
+    if span and not span.isascii():
+        for folded, spelled in _AMBIGUOUS_FOLDED:
+            if folded.search(match.group(0)) and not spelled.search(span):
+                return False
+    if reason == "self_harm_imminent" and match.group(0).endswith("chet") and text[match.end():].startswith(" cuoi"):
+        return False  # "chết cười" = to die laughing
+    if (reason == "self_harm_imminent" and match.group(0).endswith("muon song")
+            and re.match(r"\s+(?:chung|cung|o|tai|voi|gan|trong)\b", text[match.end():])):
+        return False  # "không muốn sống chung phòng / ở ký túc xá" is about where to live
+    if reason == "medical_emergency":
+        start = max(text.rfind(c, 0, match.start()) for c in ".!?;\n") + 1
+        ends = [i for i in (text.find(c, match.end()) for c in ".!?;\n") if i != -1]
+        sentence = text[start:min(ends) if ends else len(text)]
+        if _RULE_QUESTION.search(sentence) and not _HAPPENING_NOW.search(sentence):
+            return False
+    return True
+
+
 def _decision(severity: SafetySeverity, reason: str | None, *, crisis: bool = False) -> SafetyDecision:
     return SafetyDecision(severity=severity, is_crisis=crisis, reason=reason)
 
@@ -254,8 +298,9 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
         return _decision(SafetySeverity.NORMAL, None)
 
     text = _normalize(query_text)
+    accented = _accented(query_text)
     for reason, pattern in _CRITICAL_RULES:
-        if re.search(pattern, text):
+        if any(_critical_match_stands(reason, m, text, accented) for m in re.finditer(pattern, text)):
             return _decision(SafetySeverity.CRITICAL, reason, crisis=True)
 
     for reason, pattern in _HIGH_RULES:
