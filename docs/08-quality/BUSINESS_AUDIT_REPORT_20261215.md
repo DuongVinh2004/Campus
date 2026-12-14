@@ -99,3 +99,20 @@ Khả năng dùng của người dùng thật vẫn chưa được đo.
 - Tên đơn vị thật của HUCE (đơn vị hiện tại là dữ liệu mô phỏng).
 - Chọn một đường duy nhất cho yêu cầu cấp giấy xác nhận (biểu mẫu hồ sơ hay thủ tục).
 - Có cho cán bộ và quản trị viên lịch sử hội thoại riêng hay không.
+
+## 6. Deploy lại bản sửa (PR #79, main cb2ee43) và kiểm trên VM
+
+| Việc | Kết quả |
+|---|---|
+| CI PR #79 | 6/6 xanh, merge cb2ee43 |
+| Backup dữ liệu | `/var/backups/campus247-data-before-20261215-032251` (71 file, 219M) |
+| Backup code | `/var/backups/campus247-code-before-20261215-032425.tar` (27 file bị thay) |
+| Deploy | 33 file: các file đổi từ effbace đến cb2ee43, cùng các file test web cũ lệch trên VM; frontend `frontend-knowledge-cloud-20261215-032425` |
+| Sau khởi động lại | Sẵn sàng sau 25 s; 5 dịch vụ active; 0 dòng lỗi; leaders 1; /login, /chat, /knowledge/documents, /staff, /tickets, /schedule, /admin, /services/procedures, /announcements đều trả 200 |
+| Băm lại | Trùng cb2ee43 với mọi file đã deploy. 4 file `scripts/*.ps1` vẫn lệch, nhưng chỉ khác ký tự xuống dòng (CRLF/LF) và không chạy trên VM |
+| Dữ liệu (chỉ đọc) | 222 hồ sơ còn nguyên; hồ sơ đã đóng thiếu `resolved_at` giảm từ 163 về 0; `GRADE_REVIEW` hiện là "Phúc khảo kết quả học tập" |
+| KPI đúng hạn | 172/172 (trước là 0/0). Con số 100% phản ánh đúng dữ liệu: seed demo đóng mọi hồ sơ trước hạn. Trong khi đó, 33 hồ sơ đang mở đã quá hạn và hiện ở chỉ số quá hạn. Muốn KPI này có ý nghĩa thì cần dữ liệu thật |
+| Giao diện production | /chat khi chưa đăng nhập hiện đúng một câu mới. Bản build có `push-feature-off` và `schedule-conflict-` (nhãn trùng giờ) cùng nhãn kiểm toán mới |
+| `/v1/notifications/push/config` | Vẫn trả 404 khi cờ tắt. Đây là cổng tính năng có chủ đích; giao diện không còn gọi endpoint này |
+
+Chưa kiểm trực tiếp trên production các trang cần đăng nhập, vì Claude không nhập mật khẩu production. Các trang này đã được kiểm trên runtime 8015 cùng code bằng crawler và kịch bản 62 bước.
