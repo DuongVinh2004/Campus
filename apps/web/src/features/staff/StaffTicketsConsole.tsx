@@ -19,6 +19,9 @@ import {
 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { AgentBriefPanel } from "./AgentBriefPanel";
+import { CaseAttachments } from "./CaseAttachments";
+import { ReplyTemplatePicker } from "./ReplyTemplates";
+import { TransferUnitForm } from "./TransferUnitForm";
 import {
   ApiClientError,
   problemMessage,
@@ -95,6 +98,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [activeFilter, setActiveFilter] = useState<FilterKey>("open");
   const [mineOnly, setMineOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [unitFilter, setUnitFilter] = useState<string>("");
 
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
@@ -118,6 +122,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       const res = await staffApi.queue({
         mine: mineOnly ? true : undefined,
         q: searchQuery.trim() ? searchQuery.trim() : undefined,
+        unit: unitFilter || undefined,
       });
       setQueue(res);
     } catch (err) {
@@ -125,7 +130,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     } finally {
       if (!isPolling) setQueueLoading(false);
     }
-  }, [mineOnly, searchQuery]);
+  }, [mineOnly, searchQuery, unitFilter]);
 
   const loadDetail = useCallback(async (id: string) => {
     try {
@@ -370,6 +375,24 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
             </div>
           </div>
 
+          {queue?.units && queue.units.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="staff-unit-filter" className="text-xs text-[var(--text-secondary)] whitespace-nowrap">Đơn vị:</label>
+              <select
+                id="staff-unit-filter"
+                data-testid="staff-unit-filter"
+                value={unitFilter}
+                onChange={(e) => setUnitFilter(e.target.value)}
+                className="min-h-[44px] flex-1 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 text-xs text-[var(--text-primary)]"
+              >
+                <option value="">Tất cả đơn vị</option>
+                {queue.units.map((u) => (
+                  <option key={u.key} value={u.key}>{u.label} ({u.open} đang mở)</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Filter Chips */}
           <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label="Bộ lọc trạng thái">
             {filterChips.map((chip) => {
@@ -461,9 +484,10 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                     </span>
                     <span>{item.assignee_display ? item.assignee_display : "Chưa phân công"}</span>
                   </div>
-                  {item.due_at && (
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      Hạn xử lý: {formatDate(item.due_at)}
+                  {(item.due_at || item.unit_label) && (
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                      {item.due_at && <span>Hạn xử lý: {formatDate(item.due_at)}</span>}
+                      {item.unit_label && <span>{item.unit_label}</span>}
                     </div>
                   )}
                 </button>
@@ -554,6 +578,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 </div>
                 <div className="text-xs text-[var(--text-secondary)] flex flex-wrap gap-x-4 gap-y-1">
                   <span>Dịch vụ: {detail.service_label}</span>
+                  {detail.unit_label && <span>Đơn vị: {detail.unit_label}</span>}
+                  {detail.priority === "HIGH" && <span className="font-semibold text-[var(--color-danger)]">Ưu tiên cao</span>}
                   <span>Ngày gửi: {formatDate(detail.created_at)}</span>
                   {detail.due_at && <span>Hạn xử lý: {formatDate(detail.due_at)}</span>}
                   {detail.sla_paused && <span data-testid="staff-sla-paused">Tạm dừng đếm hạn: đang chờ sinh viên bổ sung</span>}
@@ -595,6 +621,13 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   </div>
                 </div>
               )}
+
+              <CaseAttachments
+                ticketId={detail.id}
+                items={detail.attachments ?? []}
+                canAttach={detail.allowed_actions.includes("attach")}
+                onAdded={() => { void loadDetail(detail.id); void loadQueue(true); }}
+              />
 
               {/* Actions Section */}
               <div className="space-y-6 pt-4 border-t border-[var(--border-color)]">
@@ -654,6 +687,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                     <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                       Phản hồi sinh viên
                     </h3>
+                    <ReplyTemplatePicker ticket={detail} disabled={isSubmitting} onPick={setReplyText} />
                     <label htmlFor="staff-reply-input" className="sr-only">
                       Nội dung phản hồi
                     </label>
@@ -765,6 +799,14 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       </button>
                     </div>
                   </form>
+                )}
+
+                {detail.allowed_actions.includes("transfer") && (
+                  <TransferUnitForm
+                    key={detail.id}
+                    detail={detail}
+                    onDone={(updated) => { setDetail(updated); void loadQueue(true); }}
+                  />
                 )}
               </div>
 

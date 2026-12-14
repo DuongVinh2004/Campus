@@ -9,12 +9,18 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  Paperclip,
   Send,
+  Star,
   XCircle,
 } from "lucide-react";
 import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_BYTES,
+  attachmentHref,
   problemMessage,
   ticketsApi,
+  uploadTicketAttachment,
   type Ticket,
   type TicketDetail,
   type TicketStatus,
@@ -110,6 +116,15 @@ export function SubmittedTickets({
   const [reopenSubmitting, setReopenSubmitting] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
 
+  const [uploading, setUploading] = useState(false);
+  const [fileMessage, setFileMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [nudgeBusy, setNudgeBusy] = useState(false);
+  const [nudgeMessage, setNudgeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [score, setScore] = useState(0);
+  const [ratingComment, setRatingComment] = useState("");
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
+
   const fetchTickets = useCallback(async () => {
     try {
       setListError(null);
@@ -156,6 +171,11 @@ export function SubmittedTickets({
       setCancelError(null);
       setReopenText("");
       setReopenError(null);
+      setFileMessage(null);
+      setNudgeMessage(null);
+      setScore(0);
+      setRatingComment("");
+      setRatingError(null);
     } else {
       setDetail(null);
     }
@@ -216,6 +236,57 @@ export function SubmittedTickets({
       setReopenSubmitting(false);
     }
   };
+
+  const handleFile = async (file?: File) => {
+    if (!detail || !file) return;
+    if (file.size > ATTACHMENT_MAX_BYTES) {
+      setFileMessage({ ok: false, text: t("stx.50") });
+      return;
+    }
+    try {
+      setUploading(true);
+      setFileMessage(null);
+      await uploadTicketAttachment(detail.id, file);
+      setFileMessage({ ok: true, text: t("stx.51", { name: file.name }) });
+      await fetchDetail(detail.id);
+      fetchTickets();
+    } catch (err) {
+      setFileMessage({ ok: false, text: err instanceof Error ? err.message : problemMessage(err) });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleNudge = async () => {
+    if (!detail) return;
+    try {
+      setNudgeBusy(true);
+      setNudgeMessage(null);
+      setDetail(await ticketsApi.nudge(detail.id));
+      setNudgeMessage({ ok: true, text: t("stx.54") });
+      fetchTickets();
+    } catch (err) {
+      setNudgeMessage({ ok: false, text: problemMessage(err) });
+    } finally {
+      setNudgeBusy(false);
+    }
+  };
+
+  const handleRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || score < 1) return;
+    try {
+      setRatingBusy(true);
+      setRatingError(null);
+      setDetail(await ticketsApi.rate(detail.id, score, ratingComment.trim()));
+    } catch (err) {
+      setRatingError(problemMessage(err));
+    } finally {
+      setRatingBusy(false);
+    }
+  };
+
+  const isOpen = (status: TicketStatus) => status !== "RESOLVED" && status !== "REJECTED" && status !== "CANCELLED";
 
   return (
     <div className="campus-page min-w-0 space-y-6">
@@ -300,7 +371,15 @@ export function SubmittedTickets({
                     <span className="font-mono text-xs font-semibold text-[var(--color-primary)]">
                       {row.code}
                     </span>
-                    <StatusBadge status={row.status} />
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {row.overdue && isOpen(row.status) && (
+                        <span data-testid={`ticket-overdue-${row.id}`} className="campus-pill" data-tone="danger">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t("stx.44")}</span>
+                        </span>
+                      )}
+                      <StatusBadge status={row.status} />
+                    </span>
                   </div>
                   <h2 className="mt-2 text-base font-semibold text-[var(--text-primary)] break-words">
                     {row.title}
@@ -411,6 +490,11 @@ export function SubmittedTickets({
                       )}
                     </div>
                   )}
+                  {detail.due_at && detail.sla_basis && detail.sla_basis !== "WORKING_DAYS_APPROVED" && isOpen(detail.status) && (
+                    <p data-testid="ticket-due-provisional" className="mt-1 text-xs text-[var(--text-secondary)]">
+                      {t("stx.45")}
+                    </p>
+                  )}
                   {detail.sla_paused && (
                     <p data-testid="ticket-sla-paused" className="mt-2 text-xs text-[var(--text-secondary)]">
                       {t("stx.38")}
@@ -495,6 +579,96 @@ export function SubmittedTickets({
                     );
                   })()}
                 </div>
+
+                {/* Attachments */}
+                {(detail.attachments?.length || detail.allowed_actions?.includes("attach")) ? (
+                  <div data-testid="ticket-attachments" className="space-y-3">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t("stx.46")}</h3>
+                    {detail.attachments && detail.attachments.length > 0 ? (
+                      <ul className="space-y-2">
+                        {detail.attachments.map((a) => (
+                          <li key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
+                            <Paperclip className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                            <a href={attachmentHref(a.download_url)} target="_blank" rel="noopener noreferrer"
+                              className="break-all font-medium text-[var(--color-primary)] underline-offset-2 hover:underline">
+                              {a.filename}
+                            </a>
+                            <span className="text-xs text-[var(--text-secondary)]">
+                              {Math.max(1, Math.round(a.byte_size / 1024))} KB · {a.uploader_display} · {formatDate(a.created_at)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm italic text-[var(--text-secondary)]">{t("stx.47")}</p>
+                    )}
+                    {detail.allowed_actions?.includes("attach") && (
+                      <div className="space-y-1">
+                        <label htmlFor="ticket-attach-input" className="block text-xs text-[var(--text-secondary)]">{t("stx.48")}</label>
+                        <input id="ticket-attach-input" data-testid="ticket-attach-input" type="file" accept={ATTACHMENT_ACCEPT}
+                          disabled={uploading} onChange={(e) => { void handleFile(e.target.files?.[0]); e.target.value = ""; }}
+                          className="block w-full text-sm" />
+                        {uploading && <p role="status" className="text-xs text-[var(--text-secondary)]">{t("stx.49")}</p>}
+                        {fileMessage && (
+                          <p role={fileMessage.ok ? "status" : "alert"}
+                            className={`text-xs ${fileMessage.ok ? "text-[var(--text-secondary)]" : "text-[var(--color-danger)]"}`}>
+                            {fileMessage.text}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                {detail.allowed_actions?.includes("nudge") && (
+                  <div className="space-y-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4">
+                    <p className="text-sm text-[var(--text-primary)]">{t("stx.52")}</p>
+                    <button type="button" data-testid="ticket-nudge" disabled={nudgeBusy} onClick={handleNudge}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-5 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]">
+                      {t("stx.53")}
+                    </button>
+                  </div>
+                )}
+                {nudgeMessage && (
+                  <p role={nudgeMessage.ok ? "status" : "alert"}
+                    className={`text-sm ${nudgeMessage.ok ? "text-[var(--text-secondary)]" : "text-[var(--color-danger)]"}`}>
+                    {nudgeMessage.text}
+                  </p>
+                )}
+
+                {detail.rating && (
+                  <p data-testid="ticket-rating" className="text-sm text-[var(--text-secondary)]">
+                    {t("stx.59", { score: detail.rating.score })}
+                  </p>
+                )}
+                {detail.allowed_actions?.includes("rate") && (
+                  <form onSubmit={handleRate} data-testid="ticket-rating-form" className="space-y-3 border-t border-[var(--border-color)] pt-4">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t("stx.55")}</h3>
+                    <fieldset>
+                      <legend className="text-xs text-[var(--text-secondary)]">{t("stx.56")}</legend>
+                      <div className="mt-1 flex gap-1">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <label key={n} className="cursor-pointer">
+                            <input type="radio" name="ticket-score" value={n} checked={score === n} onChange={() => setScore(n)} className="sr-only peer" />
+                            <span className="sr-only">{t("stx.60", { score: n })}</span>
+                            <Star aria-hidden="true"
+                              className={`h-7 w-7 rounded peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-focus)] ${n <= score ? "fill-[var(--color-primary)] text-[var(--color-primary)]" : "text-[var(--text-secondary)]"}`} />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <label className="block text-xs text-[var(--text-secondary)]">
+                      {t("stx.57")}
+                      <textarea value={ratingComment} onChange={(e) => setRatingComment(e.target.value)} maxLength={600} rows={2}
+                        className="mt-1 w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)]" />
+                    </label>
+                    {ratingError && <p role="alert" className="text-sm text-[var(--color-danger)]">{ratingError}</p>}
+                    <button type="submit" data-testid="ticket-rating-submit" disabled={ratingBusy || score < 1}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-medium text-[var(--color-on-primary,white)] disabled:opacity-50">
+                      {t("stx.58")}
+                    </button>
+                  </form>
+                )}
 
                 {detail.allowed_actions?.includes("reopen") && (
                   <form onSubmit={handleReopenSubmit} className="space-y-3 border-t border-[var(--border-color)] pt-4">

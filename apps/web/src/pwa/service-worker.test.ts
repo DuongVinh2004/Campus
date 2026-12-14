@@ -150,3 +150,63 @@ describe("service worker", () => {
     sw.listeners.message({ data: { type: "other" }, waitUntil: () => { throw new Error("must not run"); } });
   });
 });
+
+describe("service worker push", () => {
+  function withPush() {
+    const shown: Array<{ title: string; options: any }> = [];
+    const opened: string[] = [];
+    const navigated: string[] = [];
+    const listeners: Record<string, (event: any) => void> = {};
+    let windows: Array<{ url: string; focus: () => Promise<any> }> = [];
+    const context = {
+      self: {
+        location: { origin: ORIGIN },
+        addEventListener: (type: string, fn: (e: any) => void) => (listeners[type] = fn),
+        registration: { showNotification: async (title: string, options: any) => void shown.push({ title, options }) },
+        clients: {
+          claim: async () => undefined,
+          matchAll: async () => windows,
+          openWindow: async (url: string) => void opened.push(url),
+        },
+      },
+      caches: {}, URL,
+    };
+    vm.runInNewContext(SOURCE, context);
+    const fire = async (type: string, event: any) => {
+      let work: Promise<unknown> = Promise.resolve();
+      listeners[type]({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
+      await work;
+    };
+    const setWindows = (urls: string[]) => {
+      windows = urls.map((url) => ({ url, focus: async () => ({ navigate: async (to: string) => void navigated.push(to) }) }));
+    };
+    return { shown, opened, navigated, fire, setWindows };
+  }
+
+  it("shows only the title and a same-site link, never content it was not sent", async () => {
+    const sw = withPush();
+    await sw.fire("push", { data: { json: () => ({ title: "Hồ sơ HS-1 có phản hồi", link: "/tickets?id=1", tag: "campus247-9" }) } });
+    expect(sw.shown).toHaveLength(1);
+    expect(sw.shown[0].title).toBe("Hồ sơ HS-1 có phản hồi");
+    expect(sw.shown[0].options.data.link).toBe("/tickets?id=1");
+    expect(sw.shown[0].options.tag).toBe("campus247-9");
+  });
+
+  it("replaces a link to another site with the inbox, and survives an unreadable payload", async () => {
+    const sw = withPush();
+    await sw.fire("push", { data: { json: () => ({ title: "x", link: "https://evil.example/phish" }) } });
+    expect(sw.shown[0].options.data.link).toBe("/notifications");
+    await sw.fire("push", { data: { json: () => { throw new Error("not json"); } } });
+    expect(sw.shown[1].title).toBe("Campus 24/7 có thông báo mới");
+  });
+
+  it("opens the link in an open tab of the app, or in a new window", async () => {
+    const sw = withPush();
+    const notification = (link: string) => ({ close: () => undefined, data: { link } });
+    await sw.fire("notificationclick", { notification: notification("/tickets?id=1") });
+    expect(sw.opened).toEqual(["/tickets?id=1"]);
+    sw.setWindows([ORIGIN + "/chat"]);
+    await sw.fire("notificationclick", { notification: notification("//evil.example/x") });
+    expect(sw.navigated).toEqual(["/notifications"]);
+  });
+});

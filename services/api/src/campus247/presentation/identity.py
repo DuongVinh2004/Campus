@@ -67,6 +67,22 @@ def get_current_identity(request: Request) -> IdentityContext:
             retryable=False,
         )
         raise HTTPException(status_code=401, detail=problem.to_dict())
+    # An administrator can lock a simulated account; a locked account's live session stops working at once.
+    # Read through the scope: a request built outside an application (tests, internal calls) has no "app" key.
+    app = request.scope.get("app")
+    locked = getattr(getattr(app, "state", None), "account_locked", None)
+    if callable(locked) and locked(identity.subject_id):
+        problem = ProblemDetails(
+            type="https://campus247.example/problems/account-locked",
+            title="Account Locked",
+            status=403,
+            detail="Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.",
+            instance=str(request.url.path),
+            code=ErrorCode.FORBIDDEN,
+            request_id=generate_uuid7(),
+            retryable=False,
+        )
+        raise HTTPException(status_code=403, detail=problem.to_dict())
     return identity
 
 

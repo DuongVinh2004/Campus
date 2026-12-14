@@ -15,7 +15,7 @@ import socket
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -534,11 +534,50 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.campus_ops.service import CampusOpsService
     from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
     from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
-    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)))
+    from campus247.infrastructure.repositories.business_calendar_file import load_business_calendar
+    # Business calendar (SLA_CATALOG §6): working-time SLA and room closures. A demo calendar until a unit approves one.
+    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)),
+                                   calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"))
+    # Case attachments: scanned by the shared malware scanner before they are kept; no scanner = no file accepted.
+    from campus247.application.campus_ops.attachments import TicketAttachmentService
+    from campus247.infrastructure.repositories.ticket_attachment_files import FileAttachmentStorage
+    from campus247.bootstrap.scanner import scanner_from_environment as ops_scanner
+    ticket_attachments = TicketAttachmentService(ops_service, FileAttachmentStorage(checked_path(identity_root / "ticket-attachments", ROOT)),
+                                                 ops_scanner())
+    # Web Push (feature notifications.web_push, off by default): the VAPID key lives in the state directory; the subject
+    # (a contact URL or mailto: the push services require) comes from the environment and is never invented here.
+    from campus247.application.campus_ops.push import PushDispatcher, WebPushService
+    from campus247.infrastructure.notifications.webpush import HttpPushSender, VapidKey, allowed_endpoint
+    push_subject = os.environ.get("CAMPUS247_WEB_PUSH_SUBJECT", "").strip()
+    vapid = VapidKey(checked_path(STATE / "webpush-vapid.pem", ROOT)) if push_subject else None
+    push_service = WebPushService(ops_service.store, public_key=vapid.public_key if vapid else None, endpoint_allowed=allowed_endpoint,
+                                  enabled=lambda: feature_service.enabled("notifications.web_push"),
+                                  reason="" if vapid else "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT nên chưa gửi được thông báo đẩy.")
+    push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
+
+    def admin_accounts():
+        """Every local account for the administrator page: names, roles and codes only, never a hash or a key."""
+        rows = []
+        owner = owner_adapter.directory()
+        rows.append({"subject_id": owner["owner_id"], "display_name": owner.get("display_name") or "Chủ dự án",
+                     "username": owner.get("username", ""), "roles": ["KNOWLEDGE_ADMIN"], "code": "", "source": "owner"})
+        for adapter, role, code_key in ((campus_adapter.student, "STUDENT", "student_code"), (staff_adapter, "SUPPORT_OFFICER", "staff_code")):
+            if adapter.path.is_file():
+                one = adapter.directory()
+                rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
+                             "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
+        if directory_adapter.path.is_file():
+            for a in directory_adapter.directory()["accounts"]:
+                rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
+                             "roles": [a["role"]], "code": a.get("student_code") or a.get("staff_code") or "",
+                             "class_code": a.get("class_code"), "source": "directory"})
+        return rows
+
+    app.state.account_locked = ops_service.is_locked
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
-    app.include_router(create_campus_ops_router(ops_service))
+    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -818,6 +857,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
+                    if push_dispatcher is not None:
+                        from campus247.application.campus_ops.push import run_push_dispatch
+                        jobs.append(gated("push_dispatch", lambda: run_push_dispatch(push_dispatcher)))
                     from campus247.application.announcements.jobs import announcement_jobs
                     for job_name, job_factory in announcement_jobs(announcement_service):
                         jobs.append(gated(job_name, job_factory))
@@ -923,75 +965,112 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
         actor = campus_adapter.resolve_token(token)
+        if ops_service.is_locked(actor.subject_id):
+            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.")
         response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
             "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False}, headers={"Cache-Control":"no-store"})
         # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
         response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
         return response
 
-    from campus247.application.assistance.state_storage import ConversationMetadata, StateScope
-    from campus247.application.conversation.messages import SenderType
+    from campus247.application.assistance.state_storage import StateScope
     from campus247.ports.identity import IdentityRole
     from campus247.presentation.identity import get_current_identity
 
-    @app.get("/v1/assistant/conversations")
-    async def conversation_list(request: Request, limit: int = Query(20, ge=1, le=100),
-                                cursor: str | None = Query(None, max_length=200),
-                                title: str = Query("", max_length=120)):
-        actor = get_current_identity(request)
+    from campus247.application.assistance.durable_services import ConfirmedPreview
+    from campus247.application.assistance.state_storage import StorageConflict, StorageCorrupt, StorageUnavailable
+    from campus247.application.conversation.catalog import ConversationCatalogService
+    from campus247.application.document_request.certificates import CertificateError
+    from campus247.domain.action.confirmation import ConfirmationTokenService
+    from campus247.domain.action.preview import ActionPreviewValue
+    from campus247.application.assistance.unified_contracts import UUID
+    from campus247.presentation.assistant_state import ConfirmBody, MetadataBody
+    # Endpoint annotations are resolved from module globals under postponed annotations (as for LoginBody above).
+    globals().update(UUID=UUID, MetadataBody=MetadataBody, ConfirmBody=ConfirmBody)
+
+    def local_student(actor):
         if (actor.tenant_id != TENANT or not actor.is_active or not actor.session_id
             or actor.expires_at <= datetime.now(UTC) or actor.is_synthetic
             or set(actor.roles) != {IdentityRole.STUDENT}):
             raise HTTPException(403, "Cần phiên sinh viên local đang hoạt động đúng phạm vi.")
-        # The shared catalog's scope accepts synthetic actors only. Project the
-        # same read contract here without enabling its metadata write routes.
-        scope = StateScope(TENANT, actor.subject_id)
-        title = title.strip().casefold()
-        binding = hashlib.sha256(json.dumps([TENANT, actor.subject_id, title, False]).encode()).hexdigest()[:24]
-        rows = []
-        for conversation in await conversations.list_owned_conversations(actor.subject_id):
-            if conversation.owner_user_id != actor.subject_id or conversation.mode == "temporary":
-                continue
-            record = app.state.actor_state_store.get(scope, "conversation_metadata", conversation.id)
-            value = ConversationMetadata.model_validate(record.payload) if record else ConversationMetadata(
-                conversation_id=conversation.id, title="Hội thoại mới")
-            if value.conversation_id != conversation.id:
-                raise HTTPException(409, "Thông tin lịch sử không khớp hội thoại.")
-            expired = conversation.retention_expires_at <= datetime.now(UTC)
-            legacy_title = "Hội thoại " + conversation.created_at.strftime("%d/%m/%Y %H:%M")
-            if not record or value.title == legacy_title:
-                label = "Hội thoại mới"
-                if not expired:
-                    messages = await conversations.list_messages(conversation.id)
-                    first = next((message for message in sorted(messages, key=lambda message: message.sequence_no)
-                        if message.sender_type == SenderType.USER and message.conversation_id == conversation.id
-                        and message.sender_user_id == actor.subject_id), None)
-                    if first is not None and first.redacted_at is None:
-                        label = "".join(char for char in " ".join(first.content_redacted.split()) if ord(char) >= 32)[:120] or label
-                value = value.model_copy(update={"title": label})
-            if value.archived or title not in value.title.casefold():
-                continue
-            rows.append({**value.model_dump(mode="json"), "id": conversation.id,
-                "version": record.version if record else 0, "history_version": conversation.version,
-                "created_at": conversation.created_at.isoformat(), "updated_at": conversation.updated_at.isoformat(),
-                "status": str(conversation.status), "retention_expires_at": conversation.retention_expires_at.isoformat(),
-                "retention_state": "expired" if expired else "available", "saved": True, "mode": conversation.mode,
-                "can_continue": not expired and str(conversation.status) not in {"CLOSED", "ARCHIVED"}})
-        rows.sort(key=lambda row: row["id"])
-        offset = 0
-        if cursor:
-            try:
-                identity, fingerprint = cursor.split(":")
-                if fingerprint != binding:
-                    raise ValueError()
-                offset = next(i+1 for i, row in enumerate(rows) if row["id"] == identity)
-            except (ValueError, StopIteration):
-                raise HTTPException(422, "Mã trang không thuộc danh sách hiện tại.") from None
-        items = rows[offset:offset+limit]
-        more = offset+limit < len(rows)
-        return JSONResponse({"items": items, "page": {"next_cursor": items[-1]["id"]+":"+binding if more else None,
-            "has_more": more, "limit": limit}, "order": "stable_conversation_id",
-            "retention_effect": "preserve_source_no_deletion"}, headers={"Cache-Control": "no-store"})
+
+    class LocalStudentCatalog(ConversationCatalogService):
+        """The shared catalog's scope accepts synthetic actors only. Local student sessions get the same contract here:
+        their own history, renamed, pinned or archived through a signed preview and an explicit confirmation."""
+        def scope(self, actor):
+            local_student(actor)
+            return StateScope(TENANT, actor.subject_id)
+
+    history_tokens = ConfirmationTokenService(settings.CONFIRMATION_SIGNING_KEY)
+
+    def history_catalog():
+        return LocalStudentCatalog(app.state.actor_state_store, tenant=TENANT, authorize=local_student,
+                                   tokens=history_tokens, conversations=conversations)
+
+    def catalog_call(value):
+        if isinstance(value, ConfirmedPreview):
+            value = {"normalized_payload": value.preview.normalized_payload, "confirmation_token": value.confirmation_token,
+                     "expires_at": value.preview.expires_at.isoformat(), "effect": "actor_state_only"}
+        return JSONResponse(value, headers={"Cache-Control": "no-store"})
+
+    async def guarded(work):
+        try:
+            return catalog_call(await work)
+        except CertificateError as exc:
+            raise HTTPException(exc.status, exc.detail) from None
+        except StorageConflict:
+            raise HTTPException(409, "Hội thoại đã được đổi ở nơi khác. Tải lại danh sách rồi thử lại.") from None
+        except (StorageUnavailable, StorageCorrupt):
+            raise HTTPException(503, "Chưa lưu được thay đổi; lịch sử hiện có vẫn được giữ.") from None
+
+    history_count = len(app.router.routes)
+
+    @app.get("/v1/assistant/conversations")
+    async def conversation_list(request: Request, limit: int = Query(20, ge=1, le=100),
+                                cursor: str | None = Query(None, max_length=200),
+                                title: str = Query("", max_length=120), archived: bool = False):
+        return await guarded(history_catalog().page(get_current_identity(request), title=title, archived=archived,
+                                                cursor=cursor, limit=limit))
+
+    @app.get("/v1/assistant/conversations/{conversation_id}")
+    async def conversation_read(conversation_id: UUID, request: Request):
+        return await guarded(history_catalog().read(get_current_identity(request), conversation_id))
+
+    @app.post("/v1/assistant/conversations/{conversation_id}:preview")
+    async def conversation_preview(conversation_id: UUID, body: MetadataBody, request: Request):
+        async def work():
+            return await history_catalog().prepare(get_current_identity(request), conversation_id,
+                body.model_dump(exclude={"expected_version", "client_id"}), body.expected_version, body.client_id)
+        return await guarded(work())
+
+    @app.post("/v1/assistant/conversations:confirm")
+    async def conversation_confirm(body: ConfirmBody, request: Request):
+        actor = get_current_identity(request)
+        catalog = history_catalog()
+        scope = catalog.scope(actor)
+        try:
+            payload = json.loads(body.normalized_payload)
+            if not isinstance(payload, dict) or payload["namespace"] != "conversation_metadata":
+                raise ValueError("namespace mismatch")
+            # Only the payload and its hash are rebuilt here; the signed token checks every binding and its own expiry.
+            now = datetime.now(UTC)
+            preview = ActionPreviewValue(id=payload["client_id"], actor_user_id=scope.owner, session_id=actor.session_id,
+                conversation_id=scope.tenant, action_type="assistant.state.conversation_metadata", tool_version="state-service.v1",
+                policy_version="internal-state-only.v1", normalized_payload=body.normalized_payload,
+                payload_hash="sha256:" + hashlib.sha256(body.normalized_payload.encode()).hexdigest(),
+                policy_decision="allow", confirmation_secret_hash="unused", created_at=now, expires_at=now + timedelta(seconds=1))
+        except (ValueError, TypeError, KeyError):
+            raise HTTPException(422, "Preview không hợp lệ.") from None
+        async def work():
+            await catalog.owned(actor, payload["key"])
+            receipt = catalog.confirm(actor, ConfirmedPreview(preview, body.confirmation_token), confirmed=body.confirmed)
+            return {"receipt": receipt.model_dump(mode="json"), "saved": True}
+        return await guarded(work())
+
+    # Ahead of the shared catalog's routes for the same paths, which refuse non-synthetic sessions.
+    history_branches = app.router.routes[history_count:]
+    app.router.routes[history_count:] = []
+    app.router.routes[0:0] = history_branches
 
     @app.middleware("http")
     async def operational_boundary(request, call_next):

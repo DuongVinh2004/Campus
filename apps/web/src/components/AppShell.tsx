@@ -6,6 +6,7 @@ import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-draf
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useNavEnabled } from "../lib/features";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
+import { GlobalSearch } from "./GlobalSearch";
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
@@ -29,7 +30,6 @@ import {
   House,
   LayoutDashboard,
   Menu,
-  Search,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -410,17 +410,10 @@ export function AppShell({
           </div>
 
           <div className="campus-toolbar-actions">
-            <form
-              action="/chat"
-              method="GET"
-              role="search"
-              aria-label={t("shell.searchForm")}
-              className="campus-toolbar-search"
-            >
-              <Search size={16} aria-hidden="true" />
-              <input aria-label={t("shell.searchLabel")} name="q" placeholder={t("shell.searchPlaceholder")} />
-              <kbd aria-hidden="true">↵</kbd>
-            </form>
+            <GlobalSearch
+              pages={navItems.map(item => ({ label: t(item.label), href: item.href, external: (item as { external?: boolean }).external }))}
+              scope={operational && localActor ? (userRole === "student" ? "student" : userRole === "staff" || userRole === "admin" ? "staff" : "none") : "none"}
+            />
 
             <LanguageToggle className="campus-theme-toggle" />
             <ThemeToggle className="campus-theme-toggle" />

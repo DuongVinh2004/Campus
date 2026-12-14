@@ -100,6 +100,7 @@ export function WeekSchedule() {
   const t = useT();
   const [refDate, setRefDate] = useState<Date>(() => new Date());
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
+  const [holidays, setHolidays] = useState<{ date: string; name: string; approved: boolean }[]>([]);
   const [upcomingItems, setUpcomingItems] = useState<ScheduleItem[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -160,6 +161,7 @@ export function WeekSchedule() {
       dateFormatted,
       isToday: key === todayKey,
       events,
+      holiday: holidays.find((h) => h.date === key),
     };
   });
 
@@ -182,6 +184,7 @@ export function WeekSchedule() {
 
       setScheduleItems(weekRes.items || []);
       setSources(weekRes.sources || []);
+      setHolidays(weekRes.holidays || []);
 
       const sortedUpcoming = (upcomingRes.items || []).slice().sort(
         (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
@@ -448,6 +451,10 @@ export function WeekSchedule() {
                 </div>
               )}
 
+              {weekDays.some((day) => day.holiday && !day.holiday.approved) && (
+                <p data-testid="schedule-holiday-note" className="text-xs text-[var(--text-secondary)]">* {t("week.53")}</p>
+              )}
+
               {/* Lưới 7 ngày: Desktop 7 cột, Mobile danh sách theo ngày (agenda) */}
               <div className="campus-timetable">
                 {weekDays.map((day) => (
@@ -461,6 +468,12 @@ export function WeekSchedule() {
                       <span className="campus-timetable-dow">{day.dayName}</span>
                       <span className="campus-timetable-dom">{day.dateFormatted}</span>
                       {day.isToday && <span className="campus-timetable-today">{t("week.4")}</span>}
+                      {day.holiday && (
+                        <span data-testid={`schedule-holiday-${day.key}`} className="block text-xs font-medium text-[var(--color-danger)]"
+                          title={day.holiday.approved ? undefined : t("week.53")}>
+                          {t("week.52", { name: day.holiday.name })}{day.holiday.approved ? "" : " *"}
+                        </span>
+                      )}
                     </div>
 
                     {/* Danh sách thẻ sự kiện trong ngày */}

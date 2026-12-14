@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { proceduresApi, type ProcedureField, type ProcedureInfo, type ProcedurePreview, type ProcedureRun } from "../../lib/procedures-api";
 
 const STEP_LABEL: Record<string, string> = {
@@ -140,6 +141,7 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
     <section aria-labelledby="proc-title" className="campus-card space-y-3">
       <h2 id="proc-title" className="text-lg font-semibold">{run.title}</h2>
       <p role="status" className="text-sm">Bước hiện tại: {STEP_LABEL[run.next_step] ?? run.next_step}</p>
+      {run.state !== "SUBMITTED" && run.state !== "CANCELLED" && <OpenRequestNotice kind={run.service_kind} />}
       {error && <p role="alert">{error}</p>}
       {run.state === "BLOCKED" && (
         <div role="alert">

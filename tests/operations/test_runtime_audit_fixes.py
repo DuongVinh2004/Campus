@@ -229,7 +229,7 @@ def test_student_login_window_expires(monkeypatch):
         adapter.authenticate("student-local", "wrong")
 
 
-def test_conversation_catalog_is_owned_filtered_and_read_only(operational):
+def test_conversation_catalog_is_owned_and_filtered(operational):
     app, actors, repository = operational
     now = datetime.now(UTC)
     rows = []
@@ -258,7 +258,7 @@ def test_conversation_catalog_is_owned_filtered_and_read_only(operational):
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         value = response.json()
-        assert value["items"][0]["id"] == rows[0].id
+        assert value["items"][0]["id"] == rows[1].id   # newest first, as in the shared catalog
         assert value["items"][0]["can_continue"] is True
         assert value["items"][0]["retention_state"] == "available"
         assert value["items"][0]["mode"] == "persistent"
@@ -266,13 +266,13 @@ def test_conversation_catalog_is_owned_filtered_and_read_only(operational):
         assert value["page"]["has_more"] is True
         cursor = value["page"]["next_cursor"]
         next_page = client.get(path, params={"title": "HỌC PHÍ", "limit": 1, "cursor": cursor}).json()
-        assert [r["id"] for r in next_page["items"]] == [rows[1].id]
+        assert [r["id"] for r in next_page["items"]] == [rows[0].id]
         assert next_page["page"]["has_more"] is False
         assert client.get(path, params={"cursor": cursor, "title": "different"}).status_code == 422
         all_rows = client.get(path).json()["items"]
-        assert [r["id"] for r in all_rows] == [rows[i].id for i in (0, 1, 4)]
-        assert all_rows[-1]["retention_state"] == "expired"
-        assert all_rows[-1]["can_continue"] is False
+        assert [r["id"] for r in all_rows] == [rows[i].id for i in (4, 1, 0)]
+        assert all_rows[0]["retention_state"] == "expired"
+        assert all_rows[0]["can_continue"] is False
         for limit in (0, 101):
             assert client.get(path, params={"limit": limit}).status_code == 422
         client.cookies.set("auth_token", "second")
@@ -280,8 +280,8 @@ def test_conversation_catalog_is_owned_filtered_and_read_only(operational):
         assert client.get(path, params={"cursor": cursor, "title": "HỌC PHÍ"}).status_code == 422
         client.cookies.set("auth_token", "owner")
         assert client.get(path).status_code == 403
-        assert client.post(path+":preview", json={}).status_code in {404, 405}
-        assert client.post(path+":confirm", json={}).status_code in {404, 405}
+        body = {"title": "Tên mới", "pinned": False, "archived": False, "expected_version": 0, "client_id": generate_uuid7()}
+        assert client.post(f"{path}/{rows[0].id}:preview", json=body).status_code == 403   # history belongs to students only
 
 
 @pytest.mark.parametrize("change", [
@@ -511,3 +511,55 @@ def test_readiness_reports_engine_mismatch_without_retry(monkeypatch):
     monkeypatch.setattr(runtime.time, "sleep", lambda _: pytest.fail("Engine mismatch must not be retried"))
     with pytest.raises(runtime.EngineMismatch, match="RAG engine mismatch"):
         runtime.wait_for(None, lambda: (_ for _ in ()).throw(runtime.EngineMismatch("RAG engine mismatch")))
+
+
+def test_student_renames_pins_and_archives_own_conversation(operational, tmp_path):
+    from campus247.infrastructure.repositories.sqlite_actor_state import SQLiteActorStateStore
+    app, actors, repository = operational
+    app.state.actor_state_store = SQLiteActorStateStore(tmp_path / "history-state.sqlite3")
+    now = datetime.now(UTC)
+    mine = ConversationRecord(generate_uuid7(), actors["first"].subject_id, ConversationStatus.ACTIVE, "WEB", now, now,
+        now + timedelta(days=30), mode="persistent")
+    theirs = ConversationRecord(generate_uuid7(), actors["second"].subject_id, ConversationStatus.ACTIVE, "WEB", now, now,
+        now + timedelta(days=30), mode="persistent")
+    asyncio.run(repository.save_conversation(mine))
+    asyncio.run(repository.save_conversation(theirs))
+    path = "/v1/assistant/conversations"
+    with TestClient(app) as client:
+        client.cookies.set("auth_token", "first")
+        def change(conversation_id, version, **fields):
+            body = {"title": "Học phí kỳ hai", "pinned": False, "archived": False, "expected_version": version,
+                    "client_id": generate_uuid7(), **fields}
+            return client.post(f"{path}/{conversation_id}:preview", json=body)
+        # Another student's conversation cannot be previewed.
+        assert change(theirs.id, 0).status_code == 404
+        preview = change(mine.id, 0, pinned=True)
+        assert preview.status_code == 200
+        assert preview.json()["effect"] == "actor_state_only"
+        # A preview alone changes nothing; confirming needs an explicit true and the signed token.
+        assert client.get(path).json()["items"][0]["title"] == "Hội thoại mới"
+        confirm = {"normalized_payload": preview.json()["normalized_payload"], "confirmation_token": preview.json()["confirmation_token"]}
+        assert client.post(path + ":confirm", json={**confirm, "confirmed": False}).status_code == 422
+        assert client.post(path + ":confirm", json={**confirm, "confirmation_token": "forged", "confirmed": True}).status_code == 409
+        assert client.post(path + ":confirm", json={**confirm, "confirmed": True}).status_code == 200
+        item = client.get(path).json()["items"][0]
+        assert (item["title"], item["pinned"], item["version"]) == ("Học phí kỳ hai", True, 1)
+        assert client.get(path, params={"title": "kỳ hai"}).json()["items"][0]["id"] == mine.id
+        # The other student cannot confirm this student's preview.
+        client.cookies.set("auth_token", "second")
+        assert client.post(path + ":confirm", json={**confirm, "confirmed": True}).status_code in {404, 409}
+        client.cookies.set("auth_token", "first")
+        # Retrying the same confirmation is idempotent (same receipt, no second version); a stale version is refused.
+        replay = client.post(path + ":confirm", json={**confirm, "confirmed": True})
+        assert replay.status_code == 200
+        assert client.get(path).json()["items"][0]["version"] == 1
+        stale = change(mine.id, 0, title="Tên cũ").json()
+        assert client.post(path + ":confirm", json={"normalized_payload": stale["normalized_payload"],
+            "confirmation_token": stale["confirmation_token"], "confirmed": True}).status_code == 409
+        # Archiving moves it out of the default list into the archived one.
+        archived = change(mine.id, 1, archived=True).json()
+        assert client.post(path + ":confirm", json={"normalized_payload": archived["normalized_payload"],
+            "confirmation_token": archived["confirmation_token"], "confirmed": True}).status_code == 200
+        assert client.get(path).json()["items"] == []
+        assert [r["id"] for r in client.get(path, params={"archived": True}).json()["items"]] == [mine.id]
+        assert client.get(f"{path}/{mine.id}").json()["can_continue"] is False

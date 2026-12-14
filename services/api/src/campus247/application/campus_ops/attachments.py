@@ -1,0 +1,137 @@
+"""Files attached to a case (a scanned certificate, a receipt, a screenshot), by the student or by an officer.
+
+Rules: only the case owner or an officer may add or read; files are added only while the case is open; the type is decided
+from the file's own first bytes, never from its name or the browser's claim; every file is scanned for malware before it is
+kept, and a scanner that is missing or cannot decide means the file is refused (fail closed).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import unicodedata
+from typing import Any
+
+from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff)
+from campus247.ports.campus_ops import OpsError, now_iso, uuid7
+from campus247.ports.file_scanner import FileScanner, ScannerUnavailable, ScanRejected
+from campus247.ports.identity import IdentityContext
+from campus247.ports.ticket_attachments import AttachmentStoragePort
+
+MAX_BYTES = 10 * 1024 * 1024
+MAX_PER_TICKET = 10
+TYPES = (  # (media type, extension, magic prefix)
+    ("application/pdf", "pdf", b"%PDF-"),
+    ("image/png", "png", b"\x89PNG\r\n\x1a\n"),
+    ("image/jpeg", "jpg", b"\xff\xd8\xff"),
+)
+
+
+def sniff(data: bytes) -> tuple[str, str] | None:
+    for media, ext, magic in TYPES:
+        if data.startswith(magic):
+            return media, ext
+    return None
+
+
+def clean_filename(name: str, ext: str) -> str:
+    """A display name: the last path part, no control or format characters, at most 120 characters, the true extension."""
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    base = "".join(ch for ch in unicodedata.normalize("NFC", base) if unicodedata.category(ch)[0] != "C").strip(" .")
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    stem = stem[:110] or "tep-dinh-kem"
+    return f"{stem}.{ext}"
+
+
+class TicketAttachmentService:
+    def __init__(self, ops: CampusOpsService, storage: AttachmentStoragePort, scanner: FileScanner | None):
+        self.ops, self.store, self.storage, self.scanner = ops, ops.store, storage, scanner
+
+    def _ticket_for(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
+        row = self.store.one("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,))
+        if row is None or (row["owner_subject_id"] != identity.subject_id and not is_staff(identity)):
+            raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
+        return row
+
+    @staticmethod
+    def view(row: dict[str, Any], viewer: IdentityContext) -> dict[str, Any]:
+        return {"id": row["id"], "ticket_id": row["ticket_id"], "filename": row["filename"], "media_type": row["media_type"],
+                "byte_size": row["byte_size"], "created_at": row["created_at"], "uploader_display": row["uploader_display"],
+                "uploader_role_label": ROLE_LABELS.get(row["uploader_role"], "Hệ thống"),
+                "is_mine": row["uploader_subject_id"] == viewer.subject_id,
+                "download_url": f"/v1/tickets/{row['ticket_id']}/attachments/{row['id']}"}
+
+    def list(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
+        self._ticket_for(identity, ticket_id)
+        rows = self.store.query("SELECT * FROM ops_ticket_attachments WHERE ticket_id=? ORDER BY created_at, rowid", (ticket_id,))
+        return {"items": [self.view(r, identity) for r in rows], "limits": {"max_bytes": MAX_BYTES, "max_files": MAX_PER_TICKET,
+                                                                             "types": [t[0] for t in TYPES]}}
+
+    async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes) -> dict[str, Any]:
+        ticket = self._ticket_for(identity, ticket_id)
+        if ticket["status"] not in TICKET_OPEN:
+            raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+        if not data:
+            raise OpsError(422, "EMPTY_FILE", "Tệp rỗng.")
+        if len(data) > MAX_BYTES:
+            raise OpsError(413, "FILE_TOO_LARGE", f"Tệp quá {MAX_BYTES // (1024 * 1024)} MB.")
+        kind = sniff(data)
+        if kind is None:
+            raise OpsError(415, "UNSUPPORTED_FILE", "Chỉ nhận tệp PDF, PNG hoặc JPG.")
+        if self.store.one("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,))["n"] >= MAX_PER_TICKET:
+            raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
+        if self.scanner is None:
+            raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng. Bạn thử lại sau.")
+        staged = self.storage.stage(data)
+        try:
+            try:
+                receipt = await self.scanner.scan(staged)
+            except ScanRejected:
+                raise OpsError(422, "FILE_REJECTED", "Tệp không qua được kiểm tra an toàn nên không được nhận.") from None
+            except ScannerUnavailable:
+                raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa kiểm tra được tệp vì dịch vụ quét mã độc đang bận. Bạn thử lại sau.") from None
+            digest = hashlib.sha256(data).hexdigest()
+            if receipt.sha256 and receipt.sha256 != digest:
+                raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
+            media, ext = kind
+            name = clean_filename(filename, ext)
+            key = self.storage.commit(staged)
+            staged = None
+            attachment_id = uuid7()
+            with self.store.tx() as c:
+                t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+                if t is None or t["status"] not in TICKET_OPEN:  # closed while the scan ran
+                    raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+                c.execute("""INSERT INTO ops_ticket_attachments(id,ticket_id,uploader_subject_id,uploader_role,uploader_display,filename,
+                             media_type,byte_size,sha256,storage_key,scan,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          (attachment_id, ticket_id, identity.subject_id, _role_label(identity), identity.display_name, name, media,
+                           len(data), digest, key, json.dumps({"engine": receipt.engine, "database_version": receipt.database_version,
+                                                               "scanned_at": receipt.scanned_at, "result": receipt.result}), now_iso()))
+                c.execute("""INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at)
+                             VALUES(?,?,?,?,?,'ATTACHMENT',?,'PUBLIC',?)""",
+                          (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, f"Đính kèm tệp: {name}", now_iso()))
+                if identity.subject_id == t["owner_subject_id"]:
+                    if t["assignee_subject_id"]:
+                        self.store.notify(c, t["assignee_subject_id"], "TICKET", f"Sinh viên gửi thêm tệp cho hồ sơ {t['code']}", name, f"/staff?id={ticket_id}")
+                else:
+                    self.store.notify(c, t["owner_subject_id"], "TICKET", f"Cán bộ gửi tệp cho hồ sơ {t['code']}", name, f"/tickets?id={ticket_id}")
+                self.store.audit(c, identity.subject_id, "ticket.attach", ticket_id, {"attachment": attachment_id, "bytes": len(data), "type": media})
+                row = dict(c.execute("SELECT * FROM ops_ticket_attachments WHERE id=?", (attachment_id,)).fetchone())
+            return self.view(row, identity)
+        finally:
+            if staged is not None:
+                self.storage.discard(staged)
+
+    def open(self, identity: IdentityContext, ticket_id: str, attachment_id: str) -> tuple[dict[str, Any], bytes]:
+        self._ticket_for(identity, ticket_id)
+        row = self.store.one("SELECT * FROM ops_ticket_attachments WHERE id=? AND ticket_id=?", (attachment_id, ticket_id))
+        if row is None:
+            raise OpsError(404, "ATTACHMENT_NOT_FOUND", "Không tìm thấy tệp.")
+        try:
+            data = self.storage.read(row["storage_key"])
+        except OSError:
+            raise OpsError(410, "ATTACHMENT_MISSING", "Tệp không còn trên máy chủ.") from None
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise OpsError(409, "ATTACHMENT_CHANGED", "Tệp trên máy chủ không khớp bản đã nhận; không mở được.")
+        with self.store.tx() as c:
+            self.store.audit(c, identity.subject_id, "ticket.attachment_read", ticket_id, {"attachment": attachment_id})
+        return row, data
