@@ -99,7 +99,7 @@ def test_taking_over_needs_a_reason_and_tells_both_people(svc, store, student, o
     with pytest.raises(OpsError):
         svc.staff_takeover(other_officer, t["id"], "")
     after = svc.staff_takeover(other_officer, t["id"], "Cán bộ B nghỉ phép tuần này")
-    assert after["assignee_display"] == "Cán bộ C" and after["allowed_actions"] == ["reply", "status", "note"]
+    assert after["assignee_display"] == "Cán bộ C" and after["allowed_actions"] == ["reply", "status", "note", "attach", "transfer"]
     student_view = svc.ticket_detail(student, t["id"])
     assert any("Cán bộ C" in e["body"] for e in student_view["events"])
     assert not any("nghỉ phép" in e["body"] for e in student_view["events"])  # the reason stays internal

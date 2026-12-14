@@ -148,6 +148,8 @@ export function RoomFinder() {
   const [end, setEnd] = useState(initialSlot.end);
 
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, Availability>>({});
+  // Why the chosen day cannot be booked (a holiday or a closed weekday from the working calendar), or null.
+  const [dayClosed, setDayClosed] = useState<string | null>(null);
   const availReqIdRef = useRef(0);
 
   const [dialogRoom, setDialogRoom] = useState<Room | null>(null);
@@ -175,11 +177,13 @@ export function RoomFinder() {
   const loadAvailability = useCallback(async (rooms: Room[], targetDate: string) => {
     const reqId = ++availReqIdRef.current;
     const nextMap: Record<string, Availability> = {};
+    let closed: string | null = null;
     // One request per MAX_AVAILABILITY_BATCH rooms (a page load used to send one per room).
     for (let i = 0; i < rooms.length; i += MAX_AVAILABILITY_BATCH) {
       if (availReqIdRef.current !== reqId) return;
       const res = await roomsApi.availabilityMany(rooms.slice(i, i + MAX_AVAILABILITY_BATCH).map((r) => r.id), targetDate).catch(() => null);
       if (availReqIdRef.current !== reqId) return;
+      if (res?.closed) closed = res.closed;
       res?.items.forEach((item) => {
         nextMap[item.room.id] = { room: item.room, date: res.date, open: res.open, close: res.close, busy: item.busy, limits: res.limits };
       });
@@ -187,6 +191,7 @@ export function RoomFinder() {
 
     if (availReqIdRef.current === reqId) {
       setAvailabilityMap(nextMap);
+      setDayClosed(closed);
     }
   }, []);
 
@@ -552,16 +557,25 @@ export function RoomFinder() {
           </div>
         )}
 
+        {!roomsLoading && !roomsError && dayClosed && (
+          <div role="status" data-testid="rooms-day-closed" className="campus-alert text-sm" data-tone="warning">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{dayClosed}</span>
+          </div>
+        )}
+
         {!roomsLoading && !roomsError && roomList && roomList.items.length > 0 && (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {roomList.items.map((room) => {
               const avail = availabilityMap[room.id];
               const isMaintenance = room.status === "MAINTENANCE";
               const busy = isMaintenance ? false : isRoomBusy(avail?.busy, start, end);
-              const cannotBook = isMaintenance || busy || isTimeInvalid;
+              const cannotBook = isMaintenance || busy || isTimeInvalid || Boolean(dayClosed);
 
               let disabledReason = "";
-              if (isMaintenance) {
+              if (dayClosed) {
+                disabledReason = dayClosed;
+              } else if (isMaintenance) {
                 disabledReason = t("rooms.31");
               } else if (isTimeInvalid) {
                 disabledReason = t("rooms.32");

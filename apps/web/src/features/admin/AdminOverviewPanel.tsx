@@ -21,7 +21,9 @@ import {
   problemMessage,
   TICKET_STATUS_LABEL,
   TicketStatus,
+  auditActionLabel,
 } from "@/lib/campus-ops-api";
+import { ServiceKpiSection } from "./ServiceKpiSection";
 
 const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
 
@@ -69,36 +71,7 @@ function formatVnTime(date: Date): string {
   }
 }
 
-function getActionLabel(action: string): string {
-  switch (action) {
-    case "room.book":
-      return "Đặt phòng";
-    case "room.cancel":
-      return "Hủy đặt phòng";
-    case "ticket.submit":
-      return "Gửi hồ sơ";
-    case "ticket.claim":
-      return "Nhận xử lý hồ sơ";
-    case "ticket.staff_reply":
-      return "Cán bộ phản hồi";
-    case "ticket.student_reply":
-      return "Sinh viên phản hồi";
-    case "ticket.cancel":
-      return "Hủy hồ sơ";
-    case "ticket.note":
-      return "Ghi chú nội bộ";
-    default:
-      if (
-        action === "schedule.create" ||
-        action === "schedule.update" ||
-        action === "schedule.delete" ||
-        action.startsWith("schedule.")
-      ) {
-        return "Lịch cá nhân";
-      }
-      return action;
-  }
-}
+const getActionLabel = auditActionLabel;
 
 export function AdminOverviewPanel() {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -325,6 +298,8 @@ export function AdminOverviewPanel() {
           <p className="mt-2 text-xs text-[var(--text-secondary)]">Lịch giảng dạy & thời khóa biểu</p>
         </div>
       </div>
+
+      {data.kpis && <ServiceKpiSection kpis={data.kpis} />}
 
       <section className="campus-panel">
         <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-4">

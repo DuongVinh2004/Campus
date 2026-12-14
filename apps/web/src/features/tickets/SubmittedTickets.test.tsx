@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SubmittedTickets } from "./SubmittedTickets";
 import { ticketsApi, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
 
@@ -146,7 +146,8 @@ describe("SubmittedTickets", () => {
     const detailPanel = await screen.findByTestId("ticket-detail");
     expect(detailPanel).toBeInTheDocument();
 
-    expect(screen.getByText("Quá hạn")).toBeInTheDocument();
+    expect(within(screen.getByTestId("ticket-detail")).getByText("Quá hạn")).toBeInTheDocument();
+    expect(screen.getByTestId("ticket-overdue-tk-001")).toBeInTheDocument();
     expect(screen.getByText("Học kỳ")).toBeInTheDocument();
     expect(screen.getByText("Kỳ 2 năm 2024-2025")).toBeInTheDocument();
 

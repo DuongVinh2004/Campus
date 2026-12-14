@@ -20,11 +20,11 @@ export interface Room {
   id: string; room_code: string; display_name: string; building: string; floor: number; capacity: number;
   kind: RoomKind; features: string[]; status: "ACTIVE" | "MAINTENANCE"; source: string;
 }
-export interface BookingLimits { open: string; close: string; min_minutes: number; max_minutes: number; step_minutes: number; horizon_days: number; max_active_bookings: number }
+export interface BookingLimits { open: string; close: string; min_minutes: number; max_minutes: number; step_minutes: number; horizon_days: number; max_active_bookings: number; closed_weekdays?: number[]; closed_on_holidays?: boolean }
 export interface RoomList { items: Room[]; buildings: string[]; source: string; limits: BookingLimits }
 export interface BusyInterval { starts_at: string; ends_at: string; type: "BOOKING" | "CLASS" | "EXAM"; label: string }
-export interface Availability { room: Room; date: string; open: string; close: string; busy: BusyInterval[]; limits: BookingLimits }
-export interface AvailabilityBatch { date: string; open: string; close: string; limits: BookingLimits; items: { room: Room; busy: BusyInterval[] }[]; missing: string[] }
+export interface Availability { room: Room; date: string; open: string; close: string; busy: BusyInterval[]; limits: BookingLimits; closed?: string | null }
+export interface AvailabilityBatch { date: string; open: string; close: string; limits: BookingLimits; items: { room: Room; busy: BusyInterval[] }[]; missing: string[]; closed?: string | null }
 export const MAX_AVAILABILITY_BATCH = 60;
 export interface BookingPreviewRequest { room_id: string; date: string; start: string; end: string; purpose: string; attendees: number }
 export interface BookingAlternative { room_id: string; room_code: string; room_name: string; building: string; date: string; start: string; end: string; reason: string }
@@ -64,7 +64,7 @@ export interface ScheduleItem {
   id: string; kind: ScheduleKind; course_code: string; course_name: string; starts_at: string; ends_at: string;
   location_label: string; instructor_display_name: string; note: string; source_system: string; editable: boolean;
 }
-export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[] }
+export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[] }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
 export const scheduleApi = {
@@ -79,11 +79,17 @@ export const scheduleApi = {
 export interface AppNotification { id: string; kind: string; title: string; body: string; link: string; created_at: string; read: boolean }
 export interface NotificationList { items: AppNotification[]; unread_count: number }
 
+export interface PushConfig { enabled: boolean; public_key: string | null; subscriptions: number; reason: string | null; privacy?: string }
+
 export const notificationsApi = {
   list: (opts: { unreadOnly?: boolean; limit?: number } = {}) =>
     client().get<NotificationList>(`/v1/notifications?unread_only=${opts.unreadOnly ? "true" : "false"}&limit=${opts.limit ?? 50}`),
   markRead: (id: string) => client().post<{ updated: number }>(`/v1/notifications/${encodeURIComponent(id)}/read`, {}),
   markAllRead: () => client().post<{ updated: number }>("/v1/notifications/read-all", {}),
+  pushConfig: () => client().get<PushConfig>("/v1/notifications/push/config"),
+  pushSubscribe: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    client().post<PushConfig>("/v1/notifications/push/subscriptions", subscription),
+  pushUnsubscribe: (endpoint: string) => client().post<PushConfig & { removed: number }>("/v1/notifications/push/subscriptions:remove", { endpoint }),
 };
 
 // -------------------------------------------------------------- tickets
@@ -100,11 +106,44 @@ export interface Ticket {
   id: string; code: string; service_kind: ServiceKind; service_label: string; title: string; summary: string;
   fields: Record<string, string>; status: TicketStatus; priority: string; owner_display: string; owner_code: string;
   assignee_display: string | null; created_at: string; updated_at: string; due_at: string | null; overdue: boolean; sla_paused?: boolean; replayed?: boolean;
+  unit?: string; unit_label?: string; sla_basis?: "WORKING_DAYS_APPROVED" | "WORKING_DAYS_DEMO" | "CALENDAR_DAYS";
 }
-export interface TicketEvent { id: string; kind: "CREATED" | "CLAIMED" | "STAFF_REPLY" | "STUDENT_REPLY" | "STATUS_CHANGE" | "NOTE"; actor_role: string; actor_role_label?: string; actor_kind?: "student" | "staff" | "system"; is_mine?: boolean; actor_display: string; body: string; visibility: "PUBLIC" | "INTERNAL"; created_at: string }
-export interface TicketDetail extends Ticket { events: TicketEvent[]; allowed_actions: Array<"claim" | "takeover" | "reply" | "status" | "note" | "cancel" | "reopen"> }
+export interface TicketAttachment {
+  id: string; filename: string; media_type: string; byte_size: number; created_at: string; uploader_display: string;
+  uploader_role_label: string; is_mine: boolean; download_url: string;
+}
+export interface TicketRating { score: number; comment: string; created_at: string }
+export const ATTACHMENT_ACCEPT = "application/pdf,image/png,image/jpeg";
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export interface TicketEvent { id: string; kind: "CREATED" | "CLAIMED" | "STAFF_REPLY" | "STUDENT_REPLY" | "STATUS_CHANGE" | "NOTE" | "ATTACHMENT" | "TRANSFER" | "STUDENT_NUDGE"; actor_role: string; actor_role_label?: string; actor_kind?: "student" | "staff" | "system"; is_mine?: boolean; actor_display: string; body: string; visibility: "PUBLIC" | "INTERNAL"; created_at: string }
+export type TicketAction = "claim" | "takeover" | "reply" | "status" | "note" | "cancel" | "reopen" | "attach" | "transfer" | "nudge" | "rate";
+export interface TicketDetail extends Ticket {
+  events: TicketEvent[]; allowed_actions: TicketAction[];
+  attachments?: TicketAttachment[]; rating?: TicketRating | null; units?: Record<string, string> | null;
+}
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
-export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number }
+export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number; units?: { key: string; label: string; open: number }[] }
+export interface ReplyTemplate { id: string; title: string; body: string; created_by_display: string; updated_at: string }
+
+/** Upload one file to a case as the raw request body (the server sniffs the real type and scans it). */
+export async function uploadTicketAttachment(ticketId: string, file: File): Promise<TicketAttachment> {
+  const response = await fetch(`${CAMPUS_API_BASE_URL}/v1/tickets/${encodeURIComponent(ticketId)}/attachments`, {
+    method: "POST", credentials: "include", cache: "no-store", body: file,
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+  });
+  const value = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Vui lòng thử lại.";
+    throw new Error(detail);
+  }
+  return value as TicketAttachment;
+}
+export const attachmentHref = (path: string) => `${CAMPUS_API_BASE_URL}${path}`;
+
+/** Fill the placeholders of a reply template from the case. */
+export function fillTemplate(body: string, ticket: Pick<Ticket, "owner_display" | "code" | "service_label">): string {
+  return body.replaceAll("{ho_ten}", ticket.owner_display).replaceAll("{ma_ho_so}", ticket.code).replaceAll("{loai_thu_tuc}", ticket.service_label);
+}
 
 export const ticketsApi = {
   mine: () => client().get<{ items: Ticket[] }>("/v1/tickets"),
@@ -113,13 +152,16 @@ export const ticketsApi = {
   reply: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }),
   cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
   reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
+  nudge: (id: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/nudge`, {}),
+  rate: (id: string, score: number, comment = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/rating`, { score, comment }),
   newKey,
 };
 
 export const staffApi = {
-  queue: (opts: { status?: string; mine?: boolean; q?: string } = {}) => {
+  queue: (opts: { status?: string; mine?: boolean; q?: string; unit?: string } = {}) => {
     const qs = new URLSearchParams();
     if (opts.status) qs.set("status", opts.status);
+    if (opts.unit) qs.set("unit", opts.unit);
     if (opts.mine) qs.set("mine", "true");
     if (opts.q) qs.set("q", opts.q);
     return client().get<StaffQueue>(`/v1/staff/tickets${qs.size ? `?${qs}` : ""}`);
@@ -132,6 +174,11 @@ export const staffApi = {
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/status`, { status, reason }),
   note: (id: string, text: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }),
+  transfer: (id: string, unit: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/transfer`, { unit, reason }),
+  templates: () => client().get<{ items: ReplyTemplate[]; placeholders: Record<string, string> }>("/v1/staff/reply-templates"),
+  createTemplate: (title: string, body: string) => client().post<ReplyTemplate>("/v1/staff/reply-templates", { title, body }),
+  updateTemplate: (id: string, title: string, body: string) => client().put<ReplyTemplate>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`, { title, body }),
+  archiveTemplate: (id: string) => client().delete<{ id: string; archived: boolean }>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`),
   agentBrief: (id: string) => client().post<AgentBrief>(`/v1/staff/tickets/${encodeURIComponent(id)}/agent-brief`, {}),
 };
 
@@ -152,7 +199,55 @@ export interface AdminOverview {
   schedule_entries: number;
   recent_audit: Array<{ at: string; actor: string; action: string; resource: string }>;
   data_sources: { rooms: string; timetable: string; note: string };
+  kpis?: ServiceKpis;
 }
-export const adminApi = { overview: () => client().get<AdminOverview>("/v1/admin/overview") };
+export interface BusinessCalendarView {
+  calendar_id: string; version: string; approval_status: string; approved: boolean; resolution_working_days: number;
+  weekly_windows: { weekday: number; label: string; start: string; end: string }[]; holidays: { date: string; name: string }[];
+  rooms: { closed_weekdays: number[]; closed_weekday_labels: string[]; closed_on_holidays: boolean }; notes: string;
+}
+export interface ServiceKpis {
+  sla_on_time: { numerator: number; denominator: number; rate: number | null };
+  csat: { count: number; average: number | null; distribution: Record<string, number> };
+  first_response_hours_median: { value: number | null; cases: number };
+  reopened_cases: number; calendar: BusinessCalendarView | null; note: string;
+}
+export interface AuditEntry { id: number; at: string; actor: string; actor_id: string; action: string; resource: string; resource_id: string; detail: Record<string, unknown> }
+export interface AuditPage { items: AuditEntry[]; next_before_id: number | null; actions: string[] }
+export interface AuditFilters { actor?: string; action?: string; resource?: string; from?: string; to?: string }
+export interface AdminAccount {
+  subject_id: string; display_name: string; username: string; roles: string[]; code: string; source: string; class_code?: string | null;
+  locked: boolean; lock_reason: string | null; lockable: boolean;
+}
+const auditQuery = (filters: AuditFilters, extra: Record<string, string> = {}) => {
+  const qs = new URLSearchParams();
+  Object.entries({ ...filters, ...extra }).forEach(([k, v]) => { if (v) qs.set(k, v); });
+  return qs.size ? `?${qs}` : "";
+};
+export const adminApi = {
+  overview: () => client().get<AdminOverview>("/v1/admin/overview"),
+  audit: (filters: AuditFilters = {}, beforeId?: number) =>
+    client().get<AuditPage>(`/v1/admin/audit${auditQuery(filters, beforeId ? { before_id: String(beforeId) } : {})}`),
+  auditCsvHref: (filters: AuditFilters = {}) => `${CAMPUS_API_BASE_URL}/v1/admin/audit.csv${auditQuery(filters)}`,
+  accounts: (q = "", role = "") => client().get<{ items: AdminAccount[]; total: number; roles: string[]; note: string }>(`/v1/admin/accounts${auditQuery({}, { q, role })}`),
+  setLock: (subjectId: string, locked: boolean, reason = "") =>
+    client().post<{ subject_id: string; locked: boolean }>(`/v1/admin/accounts/${encodeURIComponent(subjectId)}/lock`, { locked, reason }),
+};
+
+const AUDIT_LABELS: Record<string, string> = {
+  "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
+  "ticket.takeover": "Nhận chuyển hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
+  "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
+  "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
+  "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
+  "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
+  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo đẩy", "push.unsubscribe": "Tắt thông báo đẩy",
+  "reminders.preferences": "Cài đặt nhắc nhở",
+};
+export function auditActionLabel(action: string): string {
+  if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];
+  if (action.startsWith("schedule.")) return "Lịch cá nhân";
+  return action;
+}
 
 export const OPS_ENABLED = process.env.NEXT_PUBLIC_CAMPUS_OPERATIONS === "true";

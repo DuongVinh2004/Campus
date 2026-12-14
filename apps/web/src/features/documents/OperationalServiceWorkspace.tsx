@@ -9,6 +9,7 @@ import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { assistantClientId } from "@/lib/assistant-state-service";
 import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind } from "@/lib/campus-ops-api";
+import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 
@@ -92,6 +93,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<{ ok: boolean; message: string; ticketId?: string } | null>(null);
   const [ticketsRefresh, setTicketsRefresh] = useState(0);
+  // Notifications (in-app and push) link to /tickets?id=<case>; open that case.
+  const [linkedTicketId, setLinkedTicketId] = useState<string | null>(null);
+  useEffect(() => { setLinkedTicketId(new URLSearchParams(window.location.search).get("id")); }, []);
   // A draft stays on file after it is sent (the server has no draft deletion), so remember which version went out.
   const [sent, setSent] = useState<Record<string, string>>({});
   useEffect(() => { setSent(readSentDrafts()); }, []);
@@ -305,10 +309,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           {submitResult && <p role={submitResult.ok ? "status" : "alert"} className={"rounded-xl border p-3 text-sm " + (submitResult.ok ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]" : "border-[var(--border-color)]")} data-testid="draft-submit-result">{submitResult.message}</p>}
         </section>
       )}
-      {student && history && OPS_ENABLED && <SubmittedTickets headingLevel={2} initialId={submitResult?.ticketId ?? null} refreshToken={ticketsRefresh} />}
+      {student && history && OPS_ENABLED && <SubmittedTickets headingLevel={2} initialId={submitResult?.ticketId ?? linkedTicketId} refreshToken={ticketsRefresh} />}
       {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
         <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
         <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>
+        {!selected && <OpenRequestNotice kind={form.kind} />}
         {selected && <p className="text-sm">{t("oswx.6", { id: selected.id, v: selected.version })}</p>}
         {form.kind === "GRADE_APPEAL" && <p>{t("osw.15")}</p>}
         {form.kind === "STUDENT_CERTIFICATE" && <p>{t("osw.16")}</p>}

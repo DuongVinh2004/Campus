@@ -89,12 +89,15 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("services.case_workflow", "Quy trình hồ sơ cán bộ", "services",
        api_prefixes=("/v1/assistant/cases", "/v1/assistant/workflows", "/v1/assistant/staff-workspace", "/v1/assistant/staff-drafts")),
     _f("tickets.student", "Phiếu hỗ trợ của sinh viên", "tickets", capability="ticket_create", api_prefixes=("/v1/tickets",), pages=("tickets",), nav_keys=("tickets",)),
-    _f("tickets.staff_queue", "Hàng đợi phiếu của cán bộ", "tickets", api_prefixes=("/v1/staff/tickets",), pages=("staff",), nav_keys=("staff",)),
+    _f("tickets.staff_queue", "Hàng đợi phiếu của cán bộ", "tickets", api_prefixes=("/v1/staff/tickets", "/v1/staff/reply-templates"), pages=("staff",), nav_keys=("staff",)),
     # ---- campus
     _f("rooms.booking", "Đặt phòng", "rooms", capability="room_booking", api_prefixes=("/v1/rooms",), pages=("rooms",), nav_keys=("rooms",)),
     _f("schedule.personal", "Thời khóa biểu cá nhân", "schedule", api_prefixes=("/v1/students/me/schedule",), pages=("schedule",), nav_keys=("schedule",)),
     _f("schedule.ics", "Xuất lịch ICS", "schedule", depends_on=("schedule.personal",), api_prefixes=("/v1/students/me/schedule.ics",)),
     _f("notifications.inbox", "Hộp thư thông báo", "notifications", api_prefixes=("/v1/notifications",), pages=("notifications",), nav_keys=("notifications",)),
+    _f("notifications.web_push", "Thông báo đẩy trên thiết bị (Web Push)", "notifications", default=False, depends_on=("notifications.inbox",),
+       api_prefixes=("/v1/notifications/push",), jobs=("push_dispatch",), cost="network",
+       description="Gửi tiêu đề thông báo (đã mã hóa) qua dịch vụ đẩy của trình duyệt tới thiết bị người dùng đã bật."),
     _f("reminders.exam", "Nhắc lịch thi", "reminders", kind="job", depends_on=("notifications.inbox", "schedule.personal"), jobs=("exam_reminders",)),
     # ---- learning
     _f("learning.core", "Học liệu", "learning", startup_wired=True, env_alias="CAMPUS_LEARNING_ENABLED", api_prefixes=(_LRN,), pages=("learning",), nav_keys=("learning",)),
@@ -131,7 +134,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("knowledge.release_check", "Kiểm truy hồi khi đổi release", "knowledge", kind="job", depends_on=("knowledge.sources",), jobs=("release_check",)),
     _f("knowledge.policy_graph", "Đồ thị quy chế", "knowledge", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-graph",), pages=("knowledge/policy-graph",)),
     # ---- admin, identity, web
-    _f("admin.overview", "Tổng quan quản trị", "admin", api_prefixes=("/v1/admin/overview",), pages=("admin",), nav_keys=("admin",)),
+    _f("admin.overview", "Tổng quan quản trị", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts"), pages=("admin",), nav_keys=("admin",)),
     _f("admin.operations", "Trang vận hành", "admin", depends_on=("admin.overview",), api_prefixes=("/v1/admin/operations/",)),
     _f("ops.alerts", "Cảnh báo vận hành", "ops", kind="ops", jobs=("alerts",)),
     _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers")),

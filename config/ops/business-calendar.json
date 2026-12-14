@@ -1,0 +1,26 @@
+{
+  "calendar_id": "HUCE_DEMO_BUSINESS_HOURS",
+  "version": "2026-12-14-demo",
+  "approval_status": "DEMO_UNAPPROVED",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "notes": "Lịch làm việc mô phỏng, chưa được đơn vị nào duyệt (SLA_CATALOG §6). Chỉ có các ngày lễ dương lịch cố định theo Điều 112 Bộ luật Lao động 2019; Tết Nguyên đán, Giỗ Tổ Hùng Vương và ngày nghỉ liền kề Quốc khánh phải được thêm theo thông báo hằng năm.",
+  "resolution_working_days": 5,
+  "weekly_windows": [
+    {"weekday": 0, "start": "07:30", "end": "11:30"}, {"weekday": 0, "start": "13:00", "end": "17:00"},
+    {"weekday": 1, "start": "07:30", "end": "11:30"}, {"weekday": 1, "start": "13:00", "end": "17:00"},
+    {"weekday": 2, "start": "07:30", "end": "11:30"}, {"weekday": 2, "start": "13:00", "end": "17:00"},
+    {"weekday": 3, "start": "07:30", "end": "11:30"}, {"weekday": 3, "start": "13:00", "end": "17:00"},
+    {"weekday": 4, "start": "07:30", "end": "11:30"}, {"weekday": 4, "start": "13:00", "end": "17:00"}
+  ],
+  "holidays": [
+    {"date": "2027-01-01", "name": "Tết Dương lịch"},
+    {"date": "2027-04-30", "name": "Ngày Chiến thắng"},
+    {"date": "2027-05-01", "name": "Ngày Quốc tế Lao động"},
+    {"date": "2027-09-02", "name": "Quốc khánh"},
+    {"date": "2028-01-01", "name": "Tết Dương lịch"}
+  ],
+  "rooms": {
+    "closed_on_holidays": true,
+    "closed_weekdays": []
+  }
+}

@@ -62,6 +62,29 @@ CREATE INDEX IF NOT EXISTS ops_ticket_events_ticket ON ops_ticket_events(ticket_
 CREATE TABLE IF NOT EXISTS ops_audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
   resource TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ops_audit_at ON ops_audit(at);
+CREATE TABLE IF NOT EXISTS ops_ticket_attachments(
+  id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES ops_tickets(id), uploader_subject_id TEXT NOT NULL,
+  uploader_role TEXT NOT NULL, uploader_display TEXT NOT NULL, filename TEXT NOT NULL, media_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL, sha256 TEXT NOT NULL, storage_key TEXT NOT NULL UNIQUE, scan TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ops_attachments_ticket ON ops_ticket_attachments(ticket_id, created_at);
+CREATE TABLE IF NOT EXISTS ops_ticket_ratings(
+  ticket_id TEXT PRIMARY KEY REFERENCES ops_tickets(id), owner_subject_id TEXT NOT NULL, score INTEGER NOT NULL,
+  comment TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ops_reply_templates(
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, created_by TEXT NOT NULL, created_by_display TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived_at TEXT);
+CREATE TABLE IF NOT EXISTS ops_account_locks(
+  subject_id TEXT PRIMARY KEY, locked_at TEXT NOT NULL, locked_by TEXT NOT NULL, reason TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ops_push_subscriptions(
+  endpoint_hash TEXT PRIMARY KEY, subject_id TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+  created_at TEXT NOT NULL, last_success_at TEXT, failures INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ops_push_subject ON ops_push_subscriptions(subject_id);
+CREATE TABLE IF NOT EXISTS ops_push_outbox(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, subject_id TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL,
+  created_at TEXT NOT NULL, sent_at TEXT, attempts INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ops_push_outbox_pending ON ops_push_outbox(sent_at, id);
 """
 
 
@@ -79,7 +102,9 @@ class CampusOpsStore:
             # Additive columns (2026-12-14): the SLA clock stops while the student is asked for information or the case
             # is resolved (SLA_CATALOG §5), and a resolved case can be reopened within a window.
             have = {r["name"] for r in c.execute("PRAGMA table_info(ops_tickets)").fetchall()}
-            for column, ddl in (("paused_at", "TEXT"), ("paused_seconds", "INTEGER NOT NULL DEFAULT 0"), ("resolved_at", "TEXT")):
+            # 2026-12-15: the unit whose queue holds the case (NULL = the one-stop desk, where every case starts).
+            for column, ddl in (("paused_at", "TEXT"), ("paused_seconds", "INTEGER NOT NULL DEFAULT 0"), ("resolved_at", "TEXT"),
+                                ("unit", "TEXT")):
                 if column not in have:
                     c.execute(f"ALTER TABLE ops_tickets ADD COLUMN {column} {ddl}")
         self.seed()
@@ -128,6 +153,11 @@ class CampusOpsStore:
     def notify(c: sqlite3.Connection, recipient: str, kind: str, title: str, body: str, link: str = "") -> None:
         c.execute("INSERT INTO ops_notifications(id,recipient_subject_id,kind,title,body,link,created_at) VALUES(?,?,?,?,?,?,?)",
                   (uuid7(), recipient, kind, title, body, link, now_iso()))
+        # Web Push (opt-in per device): queue a short alert in the same transaction; the push job sends it after commit.
+        # Only the title and the in-app link leave the server, encrypted for the subscriber (RFC 8291); the body stays here.
+        if c.execute("SELECT 1 FROM ops_push_subscriptions WHERE subject_id=? LIMIT 1", (recipient,)).fetchone() is not None:
+            c.execute("INSERT INTO ops_push_outbox(subject_id,title,link,created_at) VALUES(?,?,?,?)",
+                      (recipient, title[:120], link[:300], now_iso()))
 
     # ------------------------------------------------------------------ seed
     def seed(self) -> None:

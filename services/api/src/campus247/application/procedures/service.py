@@ -70,7 +70,8 @@ class ProcedureService:
         if row["ticket_id"]:
             t = self.store.one("SELECT code, status FROM ops_tickets WHERE id=?", (row["ticket_id"],))
             ticket = {"id": row["ticket_id"], **(t or {})}
-        return {"id": row["id"], "procedure_id": row["procedure_id"], "title": proc.title, "state": row["state"], "fields": values,
+        return {"id": row["id"], "procedure_id": row["procedure_id"], "title": proc.title, "service_kind": proc.service_kind,
+            "state": row["state"], "fields": values,
             "field_origin": json.loads(row["field_origin"]), "blocked": json.loads(row["blocked"]), "missing": missing, "row_version": row["row_version"],
             "next_step": {"STARTED": "fill", "COLLECTING": "fill", "BLOCKED": "fix_or_ask", "READY_FOR_PREVIEW": "preview", "PREVIEWED": "confirm",
                           "SUBMITTED": "track"}.get(row["state"], "none"), "ticket": ticket, "expires_at": row["expires_at"]}

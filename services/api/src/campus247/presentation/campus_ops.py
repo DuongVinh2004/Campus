@@ -2,7 +2,8 @@
 
 No ``from __future__ import annotations`` here: FastAPI resolves the request models by annotation.
 """
-from typing import Any, Optional
+from typing import Any, Callable, Optional
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, FastAPI, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -63,6 +64,41 @@ class StatusBody(_Body):
     reason: str = Field(default="", max_length=2000)
 
 
+class RatingBody(_Body):
+    score: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=600)
+
+
+class TransferBody(_Body):
+    unit: str = Field(max_length=20)
+    reason: str = Field(max_length=400)
+
+
+class TemplateBody(_Body):
+    title: str = Field(max_length=120)
+    body: str = Field(max_length=2500)
+
+
+class PushKeys(_Body):
+    p256dh: str = Field(max_length=120)
+    auth: str = Field(max_length=60)
+
+
+class PushSubscriptionBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")  # browsers add expirationTime and may add more
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+class PushEndpointBody(_Body):
+    endpoint: str = Field(max_length=1000)
+
+
+class LockBody(_Body):
+    locked: bool
+    reason: str = Field(default="", max_length=400)
+
+
 def register_ops_errors(app: FastAPI) -> None:
     @app.exception_handler(OpsError)
     async def ops_error(request: Request, exc: OpsError):
@@ -75,7 +111,27 @@ def _json(content: Any, status: int = 200) -> JSONResponse:
     return JSONResponse(content, status_code=status, headers=NO_STORE)
 
 
-def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
+UPLOAD_CEILING = 10 * 1024 * 1024 + 1
+
+
+async def _bounded_body(request: Request) -> bytes:
+    """The request body, refused as soon as it passes the attachment limit (no unbounded buffering)."""
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdigit() or int(declared) >= UPLOAD_CEILING):
+        raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 10 MB.")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size >= UPLOAD_CEILING:
+            raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 10 MB.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = None,
+                             accounts: Optional[Callable[[], list[dict[str, Any]]]] = None, push: Any = None) -> APIRouter:
+    """`attachments` is a TicketAttachmentService (None: file routes answer 503); `accounts` lists the simulated
+    directory accounts for the administrator page (None: the account routes answer 503)."""
     r = APIRouter(tags=["Campus operations"])
 
     # ------------------------------------------------------------------ rooms
@@ -148,6 +204,26 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     def read_one(notification_id: str, request: Request):
         return _json(service.mark_read(get_current_identity(request), notification_id))
 
+    def _push():
+        if push is None:
+            raise OpsError(503, "PUSH_UNAVAILABLE", "Máy chủ này chưa bật thông báo đẩy.")
+        return push
+
+    @r.get("/v1/notifications/push/config")
+    def push_config(request: Request):
+        identity = get_current_identity(request)
+        if push is None:
+            return _json({"enabled": False, "public_key": None, "subscriptions": 0, "reason": "Máy chủ này chưa bật thông báo đẩy."})
+        return _json(push.config(identity))
+
+    @r.post("/v1/notifications/push/subscriptions")
+    def push_subscribe(body: PushSubscriptionBody, request: Request):
+        return _json(_push().subscribe(get_current_identity(request), body.endpoint, body.keys.p256dh, body.keys.auth), 201)
+
+    @r.post("/v1/notifications/push/subscriptions:remove")
+    def push_unsubscribe(body: PushEndpointBody, request: Request):
+        return _json(_push().unsubscribe(get_current_identity(request), body.endpoint))
+
     @r.get("/v1/notifications/preferences")
     def reminder_preferences(request: Request):
         return _json(service.reminder_preferences(get_current_identity(request)))
@@ -183,10 +259,56 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     def ticket_reopen(ticket_id: str, body: TextBody, request: Request):
         return _json(service.reopen_ticket(get_current_identity(request), ticket_id, body.body))
 
+    @r.post("/v1/tickets/{ticket_id}/nudge")
+    def ticket_nudge(ticket_id: str, request: Request):
+        return _json(service.student_nudge(get_current_identity(request), ticket_id))
+
+    @r.post("/v1/tickets/{ticket_id}/rating")
+    def ticket_rating(ticket_id: str, body: RatingBody, request: Request):
+        return _json(service.rate_ticket(get_current_identity(request), ticket_id, body.score, body.comment))
+
+    # Files go as the raw request body (Content-Type of the file, name in X-File-Name, URL-encoded): no multipart
+    # spooling to system temporary files. The session cookie is SameSite=Strict, so another site cannot post here.
+    @r.post("/v1/tickets/{ticket_id}/attachments")
+    async def ticket_attach(ticket_id: str, request: Request, x_file_name: str = Header(default="", alias="X-File-Name", max_length=600)):
+        identity = get_current_identity(request)
+        if attachments is None:
+            raise OpsError(503, "ATTACHMENTS_UNAVAILABLE", "Máy chủ này chưa bật nhận tệp đính kèm.")
+        data = await _bounded_body(request)
+        return _json(await attachments.upload(identity, ticket_id, unquote(x_file_name), data), 201)
+
+    @r.get("/v1/tickets/{ticket_id}/attachments/{attachment_id}")
+    def ticket_attachment(ticket_id: str, attachment_id: str, request: Request):
+        identity = get_current_identity(request)
+        if attachments is None:
+            raise OpsError(503, "ATTACHMENTS_UNAVAILABLE", "Máy chủ này chưa bật nhận tệp đính kèm.")
+        row, data = attachments.open(identity, ticket_id, attachment_id)
+        disposition = "inline" if row["media_type"] == "application/pdf" else "attachment"
+        return Response(content=data, media_type=row["media_type"], headers={
+            **NO_STORE, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": f"{disposition}; filename=\"tep-dinh-kem\"; filename*=UTF-8''{quote(row['filename'])}"})
+
     # ------------------------------------------------------------------ staff
     @r.get("/v1/staff/tickets")
-    def staff_queue(request: Request, status: Optional[str] = Query(None, max_length=20), mine: bool = Query(False), q: Optional[str] = Query(None, max_length=80)):
-        return _json(service.staff_queue(get_current_identity(request), status, mine, q))
+    def staff_queue(request: Request, status: Optional[str] = Query(None, max_length=20), mine: bool = Query(False),
+                    q: Optional[str] = Query(None, max_length=80), unit: Optional[str] = Query(None, max_length=20)):
+        return _json(service.staff_queue(get_current_identity(request), status, mine, q, unit))
+
+    @r.get("/v1/staff/reply-templates")
+    def list_templates(request: Request):
+        return _json(service.list_templates(get_current_identity(request)))
+
+    @r.post("/v1/staff/reply-templates")
+    def create_template(body: TemplateBody, request: Request):
+        return _json(service.create_template(get_current_identity(request), body.model_dump()), 201)
+
+    @r.put("/v1/staff/reply-templates/{template_id}")
+    def update_template(template_id: str, body: TemplateBody, request: Request):
+        return _json(service.update_template(get_current_identity(request), template_id, body.model_dump()))
+
+    @r.delete("/v1/staff/reply-templates/{template_id}")
+    def archive_template(template_id: str, request: Request):
+        return _json(service.archive_template(get_current_identity(request), template_id))
 
     @r.get("/v1/staff/tickets/{ticket_id}")
     def staff_detail(ticket_id: str, request: Request):
@@ -211,6 +333,10 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     def staff_status(ticket_id: str, body: StatusBody, request: Request):
         return _json(service.staff_set_status(get_current_identity(request), ticket_id, body.status, body.reason))
 
+    @r.post("/v1/staff/tickets/{ticket_id}/transfer")
+    def staff_transfer(ticket_id: str, body: TransferBody, request: Request):
+        return _json(service.staff_transfer(get_current_identity(request), ticket_id, body.unit, body.reason))
+
     @r.post("/v1/staff/tickets/{ticket_id}/note")
     def staff_note(ticket_id: str, body: TextBody, request: Request):
         return _json(service.staff_note(get_current_identity(request), ticket_id, body.body))
@@ -219,5 +345,48 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     @r.get("/v1/admin/overview")
     def admin_overview(request: Request):
         return _json(service.admin_overview(get_current_identity(request)))
+
+    def _audit_filters(actor, action, resource, frm, to):
+        return {"actor": actor or None, "action": action or None, "resource": resource or None, "frm": frm or None, "to": to or None}
+
+    @r.get("/v1/admin/audit")
+    def admin_audit(request: Request, actor: str = Query("", max_length=80), action: str = Query("", max_length=60),
+                    resource: str = Query("", max_length=80), from_time: str = Query("", alias="from", max_length=40),
+                    to_time: str = Query("", alias="to", max_length=40), before_id: Optional[int] = Query(None, ge=1),
+                    limit: int = Query(50, ge=1, le=100)):
+        return _json(service.audit_log(get_current_identity(request), before_id=before_id, limit=limit,
+                                       **_audit_filters(actor, action, resource, from_time, to_time)))
+
+    @r.get("/v1/admin/audit.csv")
+    def admin_audit_csv(request: Request, actor: str = Query("", max_length=80), action: str = Query("", max_length=60),
+                        resource: str = Query("", max_length=80), from_time: str = Query("", alias="from", max_length=40),
+                        to_time: str = Query("", alias="to", max_length=40)):
+        text = service.audit_csv(get_current_identity(request), **_audit_filters(actor, action, resource, from_time, to_time))
+        return Response(content=text.encode("utf-8"), media_type="text/csv; charset=utf-8", headers={
+            **NO_STORE, "X-Content-Type-Options": "nosniff", "Content-Disposition": 'attachment; filename="nhat-ky-kiem-toan.csv"'})
+
+    def _accounts() -> list[dict[str, Any]]:
+        if accounts is None:
+            raise OpsError(503, "ACCOUNTS_UNAVAILABLE", "Máy chủ này chưa có danh bạ tài khoản.")
+        return accounts()
+
+    @r.get("/v1/admin/accounts")
+    def admin_accounts(request: Request, q: str = Query("", max_length=80), role: str = Query("", max_length=30)):
+        identity = get_current_identity(request)
+        from campus247.application.campus_ops.service import require_admin
+        require_admin(identity)
+        locks = service.account_locks()
+        rows = [a for a in _accounts() if (not role or role in a["roles"])
+                and (not q or q.casefold() in f"{a['display_name']} {a.get('code', '')} {a.get('username', '')}".casefold())]
+        items = [{**a, "locked": a["subject_id"] in locks, "lock_reason": locks.get(a["subject_id"], {}).get("reason"),
+                  "lockable": set(a["roles"]) <= {"STUDENT", "SUPPORT_OFFICER"} and a["subject_id"] != identity.subject_id}
+                 for a in rows[:500]]
+        return _json({"items": items, "total": len(rows), "roles": sorted({x for a in _accounts() for x in a["roles"]}),
+                      "note": "Tài khoản mô phỏng; vai trò lấy từ tệp danh bạ, không đổi được trên trang này."})
+
+    @r.post("/v1/admin/accounts/{subject_id}/lock")
+    def admin_account_lock(subject_id: str, body: LockBody, request: Request):
+        account = next((a for a in _accounts() if a["subject_id"] == subject_id), None)
+        return _json(service.set_account_lock(get_current_identity(request), account, body.locked, body.reason))
 
     return r
