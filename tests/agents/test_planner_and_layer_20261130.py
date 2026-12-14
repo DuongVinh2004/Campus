@@ -164,6 +164,9 @@ class Rules:
     def match(self, text):
         return {"topic": "ACADEMIC_WARNING", "label": "Cảnh báo học tập", "values": self.values}
 
+    def topics(self):
+        return [{"topic": "ACADEMIC_WARNING", "label": "Bị cảnh báo học tập cuối học kỳ chính", "description": ""}]
+
     def form(self, topic, cohort=None):
         return {"fields": [{"var": "semester.gpa10", "label": "Điểm trung bình học kỳ"}],
                 "conclusion": "Bị cảnh báo học tập cuối học kỳ chính"}

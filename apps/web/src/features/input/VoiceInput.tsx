@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { Mic, Square } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
+import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SECONDS = 60;
+const NOTE = "Âm thanh chỉ được nhận dạng trên máy chủ của trường và không được lưu.";
 // Measured on the D6b set (evals/results/asr-20261126): WebM/Opus at 32 kbit/s keeps the word error rate under 20 %.
 export const AUDIO_BITS_PER_SECOND = 32000;
 
@@ -54,6 +57,7 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
   const [seconds, setSeconds] = useState(0);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const noteId = useId();
   const recorder = useRef<Recorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -96,20 +100,28 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
     }
   }
 
+  const open = state !== "idle" || Boolean(error);
   return (
-    <section aria-label="Hỏi bằng giọng nói" className="space-y-2">
+    <section aria-label="Hỏi bằng giọng nói" className={open ? "w-full space-y-2" : undefined}>
       {state !== "recording"
-        ? <button type="button" disabled={state === "working"} onClick={() => void start()}>Ghi âm câu hỏi</button>
-        : <button type="button" onClick={() => void stop()}>Dừng ghi ({seconds}/{MAX_SECONDS} giây)</button>}
-      <p className="text-xs">Âm thanh chỉ được nhận dạng trên máy chủ của trường và không được lưu.</p>
-      {state === "working" && <p role="status">Đang nhận dạng giọng nói…</p>}
-      {error && <p role="alert">{error}</p>}
+        ? <button type="button" className={INPUT_TOOL_BUTTON} disabled={state === "working"} onClick={() => void start()}
+            aria-describedby={noteId} title={NOTE}><Mic className="h-3.5 w-3.5" aria-hidden="true" />Ghi âm câu hỏi</button>
+        : <button type="button" className={`${INPUT_TOOL_BUTTON} border-red-300 text-red-700 dark:border-red-800 dark:text-red-300`}
+            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />Dừng ghi ({seconds}/{MAX_SECONDS} giây)</button>}
+      {/* Said before the microphone opens (screen readers through aria-describedby, sighted users on hover); shown in full while recording. */}
+      <p id={noteId} className={open ? "text-xs text-slate-500 dark:text-slate-400" : "sr-only"}>{NOTE}</p>
+      {state === "working" && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">Đang nhận dạng giọng nói…</p>}
+      {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {state === "ready" && (
-        <div className="space-y-2">
-          <label>Câu hỏi nghe được (bạn có thể sửa)
-            <textarea value={text} maxLength={2000} rows={4} onChange={(e) => setText(e.target.value)} />
+        <div className={INPUT_TOOL_PANEL}>
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Câu hỏi nghe được (bạn có thể sửa)
+            <textarea className={INPUT_TOOL_FIELD} value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} />
           </label>
-          <button type="button" disabled={!text.trim()} onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>Gửi</button>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setText(""); setState("idle"); }}>Bỏ</button>
+            <button type="button" className={INPUT_TOOL_PRIMARY} disabled={!text.trim()}
+              onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>Gửi</button>
+          </div>
         </div>
       )}
     </section>

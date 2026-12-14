@@ -1051,7 +1051,18 @@ def prepare_handover_node(state: AgentState) -> AgentState:
 
 def _missing_priority_channel_text(state: AgentState) -> str:
     if state.safety.is_crisis or state.safety.severity == SafetySeverity.CRITICAL:
-        return "Hệ thống đang bảo trì kênh ưu tiên, vui lòng sử dụng kênh liên hệ chính thức trên website."
+        # Safe template for a crisis with no approved emergency contact (GUARDRAILS: no number that is not configured,
+        # no promise that a person will answer). It must still say something useful and true, never "maintenance".
+        return (
+            "Mình rất tiếc khi bạn đang phải trải qua cảm giác này, và bạn không phải đối mặt với nó một mình.\n\n"
+            "- Nếu bạn đang có ý định làm hại bản thân hoặc đang gặp nguy hiểm ngay lúc này, hãy gọi ngay dịch vụ cấp cứu "
+            "nơi bạn đang ở, hoặc nhờ một người ở gần giúp đỡ.\n"
+            "- Hãy nói chuyện ngay với một người bạn tin tưởng: người thân, bạn bè, giảng viên chủ nhiệm hoặc cán bộ "
+            "công tác sinh viên của trường.\n\n"
+            "Trợ lý này chưa được cấu hình đầu mối hỗ trợ khẩn cấp chính thức của trường, nên không thể tự kết nối bạn "
+            "với cán bộ. Khi bạn thấy an toàn hơn, mình vẫn ở đây nếu bạn muốn hỏi về chuyện học, ví dụ quy định "
+            "học lại hay cảnh báo học tập."
+        )
     return (
         "Nội dung này cần cán bộ hỗ trợ xem xét trực tiếp, và hiện chưa có kênh liên hệ ưu tiên được cấu hình. "
         "Bạn vui lòng liên hệ bộ phận phụ trách qua kênh chính thức trên website của trường."

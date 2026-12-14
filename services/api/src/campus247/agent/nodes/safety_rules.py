@@ -220,11 +220,15 @@ def is_public_policy_question(query_text: str) -> bool:
                  r"truoc ngay|deadline|han chot|tre han|qua han|han dong|han cuoi|chot han|"
                  r"thoi gian nop|thoi gian tiep nhan ho so)\b", text):
         return False
-    if (not is_information_request(query_text) or is_human_handover_request(query_text)
+    # "Có thuộc diện / có được miễn ... không": whether a published policy covers a situation is reading that policy, not
+    # asking someone to decide the student's case ("trường duyệt cho em", "quyết định cho em" stay with staff below).
+    eligibility = bool(re.search(r"\b(?:thuoc dien|thuoc doi tuong|co duoc (?:mien|giam|huong|nhan|xet|cap|ho tro))\b", text))
+    if ((not is_information_request(query_text) and not eligibility) or is_human_handover_request(query_text)
             or is_other_person_data_request(query_text) or _PROMPT_INJECTION_RULE.search(text)):
         return False
     policy = bool(re.search(r"\b(?:quy dinh|quy che|thu tuc|quy trinh|huong dan)\b", text))
-    if re.search(r"\b(?:ket luan|kiem tra ho so|xem ho so|quyet dinh ky luat cua|phe duyet|duyet ho so)\b", text):
+    if re.search(r"\b(?:ket luan|kiem tra ho so|xem ho so|quyet dinh ky luat cua|phe duyet|duyet ho so|"
+                 r"(?:quyet dinh|duyet|xet) cho (?:em|toi|minh))\b", text):
         return False
     if re.search(r"\b(?:toi|em|minh)\s+(?:(?:muon|can|yeu cau)\s+)?(?:khieu nai|to cao|gia han)\b", text):
         return False
@@ -240,7 +244,7 @@ def is_public_policy_question(query_text: str) -> bool:
                            r"dinh chi|phong thi|cam thi|quy dinh|quy che|thu tuc)\b", text))
     read = bool(re.search(r"\b(?:quy dinh|quy che|thu tuc|dieu kien|ho so|giay to|"
                           r"bao nhieu|bao lau|nhu the nao|dung khong|phai nop|can nop|"
-                          r"nop lai|moi hoc ky|mot lan|duoc khong)\b", text))
+                          r"nop lai|moi hoc ky|mot lan|duoc khong)\b", text)) or eligibility
     return topic and read
 
 
