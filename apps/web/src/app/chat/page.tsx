@@ -518,6 +518,14 @@ function ExistingChatPage() {
             citationCount={citations.length}
             onOpenCitations={() => setIsDrawerOpen(true)}
             onClearMessages={() => switchConversation(null)}
+            onHandover={() => {
+              // Not a dead end: open the support request with the last question filled in; nothing is sent until the student confirms.
+              const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+              try {
+                if (lastUserMsg) window.sessionStorage.setItem("campus:handover-question", lastUserMsg.content.slice(0, 1500));
+              } catch { /* storage blocked: the form opens empty */ }
+              window.location.assign("/tickets?kind=GENERAL_SUPPORT");
+            }}
             onFeedbackSubmit={submitFeedback}
             onCitationClick={(citationId) => {
               const selected = Object.values(citationSetsRef.current).find((items) => items.some((item) => item.id === citationId));

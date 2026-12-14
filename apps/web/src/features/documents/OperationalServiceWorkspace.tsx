@@ -20,6 +20,15 @@ type Pending = { preview_id: string; confirmation_token: string; client_id: stri
 const titles: Record<Kind, string> = { STUDENT_CERTIFICATE: "Giấy xác nhận sinh viên đang học", GRADE_APPEAL: "Phúc khảo kết quả học tập", GENERAL_SUPPORT: "Hỗ trợ thủ tục học vụ" };
 const blank = (kind: Kind): Form => ({ kind, purpose: "", recipient: "", course: "", reason: "" });
 const endpoint = "/v1/student-preparations";
+// The chat's "Chuyển cán bộ" leaves the question here so the support form opens with it; the student still reviews and sends.
+export const HANDOVER_QUESTION_KEY = "campus:handover-question";
+function takeHandoverQuestion(): string {
+  try {
+    const value = window.sessionStorage.getItem(HANDOVER_QUESTION_KEY) || "";
+    window.sessionStorage.removeItem(HANDOVER_QUESTION_KEY);
+    return value.trim().slice(0, 1500);
+  } catch { return ""; }
+}
 const SENT_KEY = "campus:sent-drafts";
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
@@ -138,6 +147,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           setPreview(null); setPending(null); setReviewed(false);
         } else if (switchKind && requestedKind) {
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
+          const asked = requestedKind === "GENERAL_SUPPORT" ? takeHandoverQuestion() : "";
+          if (asked && !restored.form.reason.trim()) {
+            restored.form = { ...restored.form, reason: `Em đã hỏi trợ lý nhưng chưa có câu trả lời: "${asked}"\nEm cần cán bộ hỗ trợ: ` };
+          }
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }

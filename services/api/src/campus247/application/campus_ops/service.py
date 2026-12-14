@@ -304,7 +304,10 @@ class CampusOpsService:
                 raise OpsError(409, "ALREADY_STARTED", "Lượt đặt đã bắt đầu, không hủy được.")
             c.execute("UPDATE ops_room_bookings SET status='CANCELLED', cancelled_at=?, cancel_reason=? WHERE id=?",
                       (now_iso(), reason.strip()[:200], booking_id))
-            self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", "Đã hủy đặt phòng", f"Mã {row['code']} đã được hủy.", "/rooms#my-bookings")
+            body = f"Mã {row['code']} đã được hủy."
+            if row["owner_subject_id"] != identity.subject_id:  # an officer cancelled it: say who and why, not just that it is gone
+                body += f" Người hủy: {identity.display_name}." + (f" Lý do: {reason.strip()[:200]}" if reason.strip() else "")
+            self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", "Đã hủy đặt phòng", body, "/rooms#my-bookings")
             self.store.audit(c, identity.subject_id, "room.cancel", booking_id, {"code": row["code"]})
             updated = dict(c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone())
         return self._booking_view(updated)
@@ -583,7 +586,7 @@ class CampusOpsService:
 
     def _notify_assignee(self, c, t: dict[str, Any], title: str, body: str) -> None:
         if t["assignee_subject_id"]:
-            self.store.notify(c, t["assignee_subject_id"], "TICKET", f"{title}", body, "/staff")
+            self.store.notify(c, t["assignee_subject_id"], "TICKET", title, body, f"/staff?id={t['id']}")
 
     def student_reply(self, identity: IdentityContext, ticket_id: str, text: str) -> dict[str, Any]:
         text = text.strip()

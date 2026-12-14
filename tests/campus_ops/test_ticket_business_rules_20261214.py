@@ -169,3 +169,15 @@ def test_the_new_columns_are_added_to_an_existing_store(tmp_path):
     again = CampusOpsStore(path)
     names = {r["name"] for r in again.query("PRAGMA table_info(ops_tickets)")}
     assert {"paused_at", "paused_seconds", "resolved_at"} <= names
+
+
+def test_a_booking_cancelled_by_an_officer_tells_the_student_who_and_why(svc, store, student, officer):
+    from campus247.infrastructure.repositories.sqlite_campus_ops import ICT
+    day = (datetime.now(ICT) + timedelta(days=3)).date().isoformat()
+    room = next(r for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"] if r["status"] == "ACTIVE")
+    preview = svc.preview_booking(student, {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:00",
+                                            "purpose": "Họp nhóm đồ án", "attendees": 1})
+    booking = svc.confirm_booking(student, preview["preview_id"], "bk-1")
+    svc.cancel_booking(officer, booking["id"], "Phòng phải sửa điện đột xuất")
+    note = store.one("SELECT body FROM ops_notifications WHERE recipient_subject_id=? AND title='Đã hủy đặt phòng'", (student.subject_id,))
+    assert "Cán bộ B" in note["body"] and "sửa điện" in note["body"]
