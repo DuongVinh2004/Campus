@@ -49,7 +49,8 @@ export function GapReport({ question, client = new ApiClient() }: { question: st
   return <>
     <button type="button" className="text-xs underline bg-transparent border-0 cursor-pointer px-1 py-0.5 text-slate-600 dark:text-slate-300" onClick={() => { setText(question); setReceipt(null); setDeleted(false); setOpen(true); }}>{t("gapx.open")}</button>
     <AccessibleDialog open={open} onClose={close} preventClose={busy} labelledBy={titleId}>
-      <div className="space-y-3 p-5 max-w-lg">
+      {/* The dialog sets the width; a max-w here squeezed the text into a narrow left column of a wide modal. */}
+      <div className="w-full space-y-3 p-5">
         <h2 id={titleId} className="text-lg font-semibold">{t("gapx.title")}</h2>
         {!receipt ? <>
           <p className="text-sm">{t("gapx.intro")}</p>
@@ -57,13 +58,13 @@ export function GapReport({ question, client = new ApiClient() }: { question: st
             <li>{t("gapx.purpose")}</li><li>{t("gapx.who")}</li><li>{t("gapx.keep")}</li><li>{t("gapx.withdraw")}</li><li>{t("gapx.warning")}</li>
           </ul>
           <label className="block text-sm">{t("gapx.question")}
-            <textarea className="w-full mt-1 border rounded p-2" rows={4} maxLength={MAX_QUESTION} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />
+            <textarea className="fluent-input mt-1 w-full" rows={4} maxLength={MAX_QUESTION} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} />
           </label>
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={agreed} disabled={busy} onChange={(event) => setAgreed(event.target.checked)} /> {t("gapx.agree")}</label>
           {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
           <div className="flex gap-2 justify-end">
-            <button type="button" disabled={busy} onClick={close}>{t("gapx.cancel")}</button>
-            <button type="button" disabled={busy || !agreed || text.trim().length < 3} onClick={() => void send()}>{busy ? t("gapx.sending") : t("gapx.send")}</button>
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={close}>{t("gapx.cancel")}</button>
+            <button type="button" className="fluent-btn-primary" disabled={busy || !agreed || text.trim().length < 3} onClick={() => void send()}>{busy ? t("gapx.sending") : t("gapx.send")}</button>
           </div>
         </> : <>
           <p role="status" className="text-sm">{deleted ? t("gapx.deleted") : t(receipt.text_kept ? "gapx.sent" : "gapx.sentNoText")}</p>

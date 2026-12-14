@@ -38,9 +38,31 @@ describe("ProcedureRunner", () => {
     api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", blocked: [{ text: "Chưa học đủ 2 học kỳ", quote: "đã học ít nhất hai học kỳ" }] }));
     render(<ProcedureRunner runId="r1" />);
     expect((await screen.findByRole("alert")).textContent).toContain("Chưa học đủ 2 học kỳ");
-    expect(screen.getByText("đã học ít nhất hai học kỳ")).toBeTruthy();
+    expect(screen.getByText("“đã học ít nhất hai học kỳ”")).toBeTruthy();
     api.cancel.mockRejectedValue(new Error("Phiên đã gửi, không hủy được."));
     fireEvent.click(screen.getByRole("button", { name: "Hủy thủ tục" }));
     await waitFor(() => expect(screen.getAllByRole("alert").some(a => a.textContent?.includes("không hủy được"))).toBe(true));
+  });
+
+  it("shows the server's block message and clause, and field labels instead of keys", async () => {
+    api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", missing: ["purpose"],
+      blocked: [{ check: "c1", message: "Chỉ được xét khi đã học tối thiểu 01 học kỳ.", source: { unit_id: "u", quote: "đã phải học tối thiểu 01 học kỳ" } }] }));
+    render(<ProcedureRunner runId="r1" />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ được xét khi đã học tối thiểu 01 học kỳ.");
+    expect(screen.getByText("“đã phải học tối thiểu 01 học kỳ”")).toBeTruthy();
+    expect(screen.getByText(/Còn thiếu: Mục đích\./)).toBeTruthy();
+  });
+
+  it("lists the procedures when opened without one, and names the new run in the address", async () => {
+    render(<ProcedureRunner />);
+    expect((await screen.findByRole("link", { name: /Giấy xác nhận/ })).getAttribute("href")).toBe("/services/procedures?procedure=student-certificate");
+    expect(api.start).not.toHaveBeenCalled();
+    cleanup();
+    api.start.mockResolvedValue(run({ id: "r9" }));
+    const replace = vi.spyOn(window.history, "replaceState");
+    render(<ProcedureRunner procedureId="student-certificate" />);
+    await screen.findByRole("heading", { name: "Giấy xác nhận" });
+    expect(replace).toHaveBeenCalledWith(null, "", "/services/procedures?run=r9");
+    expect(api.start).toHaveBeenCalledTimes(1);
   });
 });

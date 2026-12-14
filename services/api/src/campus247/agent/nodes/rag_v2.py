@@ -20,6 +20,33 @@ from campus247.rag_v2.discipline import discipline_failure
 from campus247.rag_v2.ingest.units import source_text
 from campus247.rag_v2.outcome.compose import RETRY_HINT, TIMEOUT_HINT, TIMEOUT_MESSAGE, TRANSIENT_MESSAGE
 from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
+
+_FIGURE = re.compile(r"\d+(?:[.,/]\d+)*%?")
+
+
+def cited_window(text: str, answer: str, limit: int = 500) -> str:
+    """The part of a long source passage the student is shown: around the first figure the answer took from it.
+
+    The word-overlap window chose the passage's wording but in a fee table it often ended before the cited amount
+    (cloud check 2026-12-14). Answer figures were code-checked against this passage, so a figure found here is where
+    the answer rests. Without one, the word-overlap window is kept. Always a verbatim substring of ``text``."""
+    if len(text) <= limit:
+        return text
+    # The most specific figure first: "580.500" pins one row, a cohort number "68" is on every row.
+    for figure in sorted(set(_FIGURE.findall(answer)), key=lambda f: -len(re.sub(r"\D", "", f))):
+        if len(re.sub(r"\D", "", figure)) < 2:
+            continue
+        found = re.search(rf"(?<![\d.,/]){re.escape(figure)}(?![\d])", text)
+        if found is None:
+            continue
+        start = max(0, min(len(text) - limit, found.start() - limit // 3))
+        end = min(len(text), start + limit)
+        while start < found.start() and start and not text[start - 1].isspace():
+            start += 1
+        while end > found.end() and end < len(text) and not text[end].isspace():
+            end -= 1
+        return text[start:end]
+    return rerank_excerpt(text, answer, limit=limit)
 from campus247.rag_v2.types import Outcome
 from campus247.rag_v2.understanding.normalize import fold
 from campus247.rag_v2.generation.rewrite import ResolvedQuestion, clean_question, rewrite_question
@@ -504,8 +531,8 @@ class RagV2Node:
         for citation in outcome.citations:
             # Each v2 citation binds one unit to an existing authorized chunk.
             row = rows[citation.chunk_ids[0]]
-            quote = rerank_excerpt(citation.quote, " ".join(s.text for s in outcome.statements
-                                   if citation.unit_id in s.unit_ids), limit=500)
+            quote = cited_window(citation.quote, " ".join(s.text for s in outcome.statements
+                                 if citation.unit_id in s.unit_ids), limit=500)
             if not quote or quote not in row["content_text"]:
                 raise ValueError("citation quote is not original evidence")
             candidates.append({**row, "unit_id": citation.unit_id, "quote": quote})

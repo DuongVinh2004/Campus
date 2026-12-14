@@ -90,12 +90,13 @@ function ExistingChatPage() {
   const [waitingClarification, setWaitingClarification] = useState(false);
 
   /** Rates a saved answer. Only answers the server has stored (their id is the server's message id) can be rated. */
-  const submitFeedback = useCallback(async (answerId: string, rating: FeedbackRating) => {
+  const submitFeedback = useCallback(async (answerId: string, rating: FeedbackRating, comment?: string) => {
     const conversationId = conversationIdRef.current;
     if (!conversationId || !UUID7.test(conversationId) || !UUID7.test(answerId)) throw new Error("Answer is not stored yet");
     const response = await fetch(`${API_BASE_URL}/v1/conversations/${conversationId}/messages/${answerId}/feedback`, {
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rating: rating === "helpful" ? "HELPFUL" : "NOT_HELPFUL", client_id: assistantClientId() }),
+      body: JSON.stringify({ rating: rating === "helpful" ? "HELPFUL" : "NOT_HELPFUL", client_id: assistantClientId(),
+        ...(comment?.trim() ? { comment: comment.trim().slice(0, 2000) } : {}) }),
     });
     if (!response.ok) throw new Error("Feedback was not saved");
   }, []);

@@ -45,11 +45,11 @@ describe("read aloud", () => {
     expect(pickLocalVietnameseVoice([voice("en-US", true), voice("vi-VN", true)])?.lang).toBe("vi-VN");
   });
 
-  it("hides the button with a note when the device has no Vietnamese voice, shows it when it has", async () => {
+  it("shows nothing when the device has no Vietnamese voice, the button when it has", async () => {
     const synth = { getVoices: () => [voice("en-US", true)], addEventListener: vi.fn(), removeEventListener: vi.fn(), cancel: vi.fn(), speak: vi.fn() };
     Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-    render(<ReadAloud text="Xin chào" />);
-    expect(await screen.findByText(/chưa có giọng đọc tiếng Việt/)).toBeTruthy();
+    const { container } = render(<ReadAloud text="Xin chào" />);
+    await waitFor(() => expect(container.innerHTML).toBe(""));
     expect(screen.queryByRole("button", { name: "Đọc to" })).toBeNull();
     cleanup();
     synth.getVoices = () => [voice("vi-VN", true)];

@@ -5,7 +5,8 @@ export interface ProcedureField { key: string; label: string; type: string; requ
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
 export interface ProcedureRun {
   id: string; procedure_id: string; title: string; state: string; fields: Record<string, unknown>; field_origin: Record<string, string>;
-  blocked: { text?: string; path?: string; quote?: string }[]; missing: string[]; row_version: number; next_step: string;
+  // The server sends {check, message, source: {unit_id, quote}}; text/path/quote are older shapes still accepted.
+  blocked: { check?: string; message?: string; source?: { unit_id?: string; quote?: string }; text?: string; path?: string; quote?: string }[]; missing: string[]; row_version: number; next_step: string;
   ticket: { id: string; code?: string; status?: string } | null; expires_at: string;
 }
 export interface ProcedureText { suggestions: { procedure_id: string; title: string }[]; procedure_id: string | null; extracted: { field: string; value: unknown; span?: number[] }[]; dropped: unknown[] }

@@ -23,10 +23,9 @@ _COHORT = re.compile(r"\b[Kk]\s?(\d{2,3})\b|\bkh[oó]a\s+(\d{2})\b", re.IGNORECA
 _RESULT_WORDS = {"SATISFIED": "có", "NOT_SATISFIED": "không"}
 
 
-def _syllable_pairs(text: str) -> set[str]:
-    """Consecutive syllable pairs ("canh bao", "bao hoc"): Vietnamese terms are several short syllables."""
-    syllables = re.findall(r"[a-z0-9]+", planning._fold(text))
-    return {f"{a} {b}" for a, b in zip(syllables, syllables[1:])}
+# One definition and one calibration for the chat card and this block (domain/policy_rules/match.py).
+from campus247.domain.policy_rules.match import OFFER_MIN_PHRASES, VALUES_MIN_PHRASES  # noqa: E402
+from campus247.domain.policy_rules.match import phrase_pairs as _syllable_pairs  # noqa: E402
 
 
 def _roles(identity) -> tuple[str, ...]:
@@ -193,14 +192,14 @@ class AgentLayer:
         # The word matcher above accepts two shared words, so "tổng bao nhiêu tín chỉ" met the honours rule. A block is
         # added only when the question is about the rule: its own figures plus at least one phrase of the rule, or, to
         # invite figures it did not give, three phrases (2026-12-14 cloud check: 0 of 35 unrelated questions reach 3).
-        if result.get("outcome") in _RESULT_WORDS and found.get("values") and shared >= 1:
+        if result.get("outcome") in _RESULT_WORDS and found.get("values") and shared >= VALUES_MIN_PHRASES:
             labels = {f["var"]: f["label"] for f in form.get("fields", [])}
             used = ", ".join(f"{labels.get(k, k)} = {v}" for k, v in (result.get("inputs_used") or {}).items())
             return (f"**Kiểm theo quy tắc đã duyệt:** với số liệu bạn nêu ({used}), trường hợp này "
                     f"**{_RESULT_WORDS[result['outcome']]}** thuộc diện «{label}». Đây là kết quả tham khảo từ quy tắc, "
                     f"không thay quyết định của trường. {link}")
         if (result.get("outcome") == "UNDETERMINED" and result.get("reason") == "MISSING_INPUT" and result.get("missing")
-                and shared >= 3):
+                and shared >= OFFER_MIN_PHRASES):
             labels = {f["var"]: f["label"] for f in form.get("fields", [])}
             needed = ", ".join(dict.fromkeys(labels.get(k, "khóa học" if k == "student.cohort" else k)
                                              for k in result["missing"]))
@@ -210,7 +209,9 @@ class AgentLayer:
 
     def _rule_check(self, turn, state):
         rules_mode = self.mode("rules")
-        if rules_mode == "off" or state.draft is None:
+        # A turn that asks the student what they mean has no answer for an offer to follow ("Câu hỏi chưa rõ … Muốn biết
+        # trường hợp của bạn có thuộc diện … không?" asked two things at once).
+        if rules_mode == "off" or state.draft is None or "AI_CLARIFICATION_REQUIRED" in state.errors:
             return state
         with span("execute_tool", "rules", **{"gen_ai.tool.name": "rule_check"}) as out:
             block = self.rule_result(turn.query)

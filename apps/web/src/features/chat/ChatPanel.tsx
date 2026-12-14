@@ -96,7 +96,7 @@ export interface ChatPanelProps {
   onRetry?: (messageId: string) => void;
   onHandover?: () => void;
   onCitationClick?: (citationId: string) => void;
-  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating) => Promise<void> | void;
+  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating, comment?: string) => Promise<void> | void;
   onClearMessages?: () => void;
   citationCount?: number;
   onOpenCitations?: () => void;

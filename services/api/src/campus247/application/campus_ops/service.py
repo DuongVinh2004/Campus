@@ -271,7 +271,7 @@ class CampusOpsService:
             c.execute("UPDATE ops_booking_previews SET used_at=? WHERE id=?", (now_iso(), preview_id))
             when = starts.astimezone(ICT).strftime("%H:%M %d/%m/%Y")
             self.store.notify(c, identity.subject_id, "ROOM_BOOKING", "Đã đặt phòng " + room["code"],
-                              f"Mã {code} · {when} · {payload['purpose']}", "/rooms")
+                              f"Mã {code} · {when} · {payload['purpose']}", "/rooms#my-bookings")
             self.store.audit(c, identity.subject_id, "room.book", booking_id, {"room": room["code"], "code": code})
             row = dict(c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone())
         return {**self._booking_view(row), "replayed": False}
@@ -300,7 +300,7 @@ class CampusOpsService:
                 raise OpsError(409, "ALREADY_STARTED", "Lượt đặt đã bắt đầu, không hủy được.")
             c.execute("UPDATE ops_room_bookings SET status='CANCELLED', cancelled_at=?, cancel_reason=? WHERE id=?",
                       (now_iso(), reason.strip()[:200], booking_id))
-            self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", "Đã hủy đặt phòng", f"Mã {row['code']} đã được hủy.", "/rooms")
+            self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", "Đã hủy đặt phòng", f"Mã {row['code']} đã được hủy.", "/rooms#my-bookings")
             self.store.audit(c, identity.subject_id, "room.cancel", booking_id, {"code": row["code"]})
             updated = dict(c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone())
         return self._booking_view(updated)

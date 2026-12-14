@@ -28,7 +28,9 @@ describe("privacy page in English", () => {
     expect(screen.getByText("Service delivery")).toBeInTheDocument();
     expect(screen.getByText("Improving answer quality")).toBeInTheDocument();
     expect(screen.getByText("Agreed")).toBeInTheDocument();
-    expect(screen.getByText(/Audit log: 1y \(rule R1\)/)).toBeInTheDocument();
+    // The period is shown; the internal rule id (R1) is not, it tells a student nothing.
+    expect(screen.getByText("Audit log: 1y")).toBeInTheDocument();
+    expect(screen.queryByText(/R1/)).toBeNull();
     expect(screen.getByText("My requests")).toBeInTheDocument();
   });
 });

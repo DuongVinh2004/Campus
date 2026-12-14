@@ -37,7 +37,20 @@ import { useT, type MessageKey } from "@/lib/i18n";
 const FEATURE_KEYS: Record<string, MessageKey> = {
   MAY_CHIEU: "rooms.22", DIEU_HOA: "rooms.23", SAN_KHAU: "rooms.24", MAY_TINH: "rooms.25", MAN_HINH: "rooms.26", BANG_TRANG: "rooms.27",
 };
-const FEATURE_PLAIN: Record<string, string> = { WIFI: "Wi‑Fi", MICRO: "Micro" };
+const FEATURE_PLAIN: Record<string, string> = {
+  WIFI: "Wi‑Fi", MICRO: "Micro", MAY_THI_NGHIEM: "Máy thí nghiệm", LOA: "Loa", TIVI: "Tivi", BAN_VE: "Bàn vẽ",
+};
+/** A feature code with no label ("MAY_THI_NGHIEM" before it was added) is shown as words, never as the raw code. */
+export function featureLabel(code: string): string {
+  if (FEATURE_PLAIN[code]) return FEATURE_PLAIN[code];
+  const words = code.toLowerCase().split("_").filter(Boolean).join(" ");
+  return words ? words[0].toUpperCase() + words.slice(1) : code;
+}
+/** 2026-12-15 → 15/12/2026, the way a Vietnamese student reads a date. */
+export function viDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
 
 const KIND_KEYS: Record<RoomKind, MessageKey> = {
   lecture: "rooms.7", lab: "rooms.8", meeting: "rooms.9", study: "rooms.10", hall: "rooms.11",
@@ -338,6 +351,14 @@ export function RoomFinder() {
         <div data-eyebrow={t("rooms.29")}>
           <h1 className="text-2xl font-semibold">{t("rooms.1")}</h1>
           <p>{t("rooms.2")}</p>
+          {/* The bookings list sits below every room; a student coming back for a booking should not scroll past 60 rooms. */}
+          {myBookings.some((b) => b.status === "CONFIRMED") && (
+            <p className="mt-2 text-sm">
+              <a href="#my-bookings" className="font-medium text-[var(--color-primary)] underline">
+                {t("rooms.20")} ({myBookings.filter((b) => b.status === "CONFIRMED").length})
+              </a>
+            </p>
+          )}
         </div>
       </header>
 
@@ -583,7 +604,7 @@ export function RoomFinder() {
                           key={f}
                           className="rounded bg-[var(--color-primary-light)] px-2 py-0.5 font-medium text-[var(--color-primary)]"
                         >
-                          {FEATURE_KEYS[f] ? t(FEATURE_KEYS[f]) : (FEATURE_PLAIN[f] || f)}
+                          {FEATURE_KEYS[f] ? t(FEATURE_KEYS[f]) : featureLabel(f)}
                         </span>
                       ))}
                     </div>
@@ -687,7 +708,7 @@ export function RoomFinder() {
                   {t("rooms2.18")}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {dialogRoom.display_name} ({dialogRoom.room_code}) · {t("rooms3.6", { date, start, end })}
+                  {dialogRoom.display_name} ({dialogRoom.room_code}) · {t("rooms3.6", { date: viDate(date), start, end })}
                 </p>
               </div>
               <button
@@ -825,7 +846,7 @@ export function RoomFinder() {
         </div>
       )}
 
-      <section data-testid="my-bookings" className="campus-panel space-y-4">
+      <section id="my-bookings" data-testid="my-bookings" className="campus-panel scroll-mt-4 space-y-4">
         <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />

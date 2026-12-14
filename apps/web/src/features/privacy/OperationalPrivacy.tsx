@@ -31,7 +31,9 @@ const retentionRows = (value: Notice["retention_summary"], t: T): string[] => {
   const items = Array.isArray(value) ? value : [value];
   return items.map(item => {
     const row = item as { data_class?: string; configured_rule?: string; retention?: string };
-    return row.data_class ? `${label(row.data_class, t)}${row.retention ? `: ${row.retention}` : ""}${row.configured_rule ? ` (${t("privx.rule", { rule: row.configured_rule })})` : ""}` : JSON.stringify(item);
+    // A rule id ("PRIV-RET-001") tells a student nothing; without a stated duration the row says it follows the school's rule.
+    const when = row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : "");
+    return row.data_class ? `${label(row.data_class, t)}${when ? `: ${when}` : ""}` : JSON.stringify(item);
   });
 };
 export function OperationalPrivacy() {

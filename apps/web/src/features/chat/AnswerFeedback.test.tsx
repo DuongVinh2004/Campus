@@ -25,7 +25,7 @@ describe("AnswerFeedback Component (TASK-WEB-CHAT-002)", () => {
 
     fireEvent.click(helpfulBtn);
 
-    expect(handleFeedback).toHaveBeenCalledWith("ans-0199c9ac-4d7c", "helpful");
+    expect(handleFeedback).toHaveBeenCalledWith("ans-0199c9ac-4d7c", "helpful", undefined);
     await screen.findByText(/Cảm ơn bạn đã phản hồi!/i);
   });
 
@@ -60,8 +60,22 @@ describe("AnswerFeedback Component (TASK-WEB-CHAT-002)", () => {
 
     const notHelpfulBtn = screen.getByRole("button", { name: "Chưa hữu ích" });
     fireEvent.click(notHelpfulBtn);
+    // It asks why first; skipping still sends the rating.
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ qua, chỉ gửi đánh giá" }));
 
     const successMsg = await screen.findByText(/Cảm ơn bạn đã phản hồi!/i);
     expect(successMsg).toBeDefined();
+    expect(handleFeedback).toHaveBeenCalledWith("ans-0199c9ac-4d7c", "not_helpful", undefined);
+  });
+
+  it("sends the chosen reason and the student's own words with a not-helpful rating", async () => {
+    const handleFeedback = vi.fn().mockResolvedValue(undefined);
+    render(<AnswerFeedback answerId="a1" onFeedbackSubmit={handleFeedback} />);
+    fireEvent.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
+    fireEvent.click(screen.getByRole("button", { name: "Khó hiểu" }));
+    fireEvent.change(screen.getByLabelText(/Nói thêm/), { target: { value: "  bảng học phí đọc không ra  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi phản hồi" }));
+    await screen.findByText(/Cảm ơn bạn đã phản hồi!/i);
+    expect(handleFeedback).toHaveBeenCalledWith("a1", "not_helpful", "Khó hiểu — bảng học phí đọc không ra");
   });
 });

@@ -3,10 +3,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
+import { useT } from "@/lib/i18n";
 import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SECONDS = 60;
-const NOTE = "Âm thanh chỉ được nhận dạng trên máy chủ của trường và không được lưu.";
 // Measured on the D6b set (evals/results/asr-20261126): WebM/Opus at 32 kbit/s keeps the word error rate under 20 %.
 export const AUDIO_BITS_PER_SECOND = 32000;
 
@@ -53,6 +53,8 @@ export function microphoneRecorder(): Recorder {
 export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder, recognize = transcribe }: {
   onSend: (message: string) => void; recorder?: () => Recorder; recognize?: (audio: Blob) => Promise<VoiceResult>;
 }) {
+  const t = useT();
+  const NOTE = t("inp.voiceNote");
   const [state, setState] = useState<"idle" | "recording" | "working" | "ready">("idle");
   const [seconds, setSeconds] = useState(0);
   const [text, setText] = useState("");
@@ -74,7 +76,7 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
         return s + 1;
       }), 1000);
     } catch {
-      setError("Không mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại.");
+      setError(t("inp.micError"));
       setState("idle");
     }
   }
@@ -89,38 +91,38 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
       const audio = await current.stop();
       const result = await recognize(audio);
       if (!result.text.trim()) {
-        setError("Không nghe thấy lời nói. Hãy nói gần micro hơn rồi thử lại.");
+        setError(t("inp.noSpeech"));
         setState("idle");
         return;
       }
       setText(result.text); setState("ready");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không nhận dạng được giọng nói.");
+      setError(e instanceof Error ? e.message : t("inp.voiceError"));
       setState("idle");
     }
   }
 
   const open = state !== "idle" || Boolean(error);
   return (
-    <section aria-label="Hỏi bằng giọng nói" className={open ? "w-full space-y-2" : undefined}>
+    <section aria-label={t("inp.voiceLabel")} className={open ? "w-full space-y-2" : undefined}>
       {state !== "recording"
         ? <button type="button" className={INPUT_TOOL_BUTTON} disabled={state === "working"} onClick={() => void start()}
-            aria-describedby={noteId} title={NOTE}><Mic className="h-3.5 w-3.5" aria-hidden="true" />Ghi âm câu hỏi</button>
+            aria-describedby={noteId} title={NOTE}><Mic className="h-3.5 w-3.5" aria-hidden="true" />{t("inp.record")}</button>
         : <button type="button" className={`${INPUT_TOOL_BUTTON} border-red-300 text-red-700 dark:border-red-800 dark:text-red-300`}
-            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />Dừng ghi ({seconds}/{MAX_SECONDS} giây)</button>}
+            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />{t("inp.stop", { s: seconds, max: MAX_SECONDS })}</button>}
       {/* Said before the microphone opens (screen readers through aria-describedby, sighted users on hover); shown in full while recording. */}
       <p id={noteId} className={open ? "text-xs text-slate-500 dark:text-slate-400" : "sr-only"}>{NOTE}</p>
-      {state === "working" && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">Đang nhận dạng giọng nói…</p>}
+      {state === "working" && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.recognising")}</p>}
       {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {state === "ready" && (
         <div className={INPUT_TOOL_PANEL}>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Câu hỏi nghe được (bạn có thể sửa)
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.heard")}
             <textarea className={INPUT_TOOL_FIELD} value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} />
           </label>
           <div className="flex justify-end gap-2">
-            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setText(""); setState("idle"); }}>Bỏ</button>
+            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setText(""); setState("idle"); }}>{t("inp.discard")}</button>
             <button type="button" className={INPUT_TOOL_PRIMARY} disabled={!text.trim()}
-              onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>Gửi</button>
+              onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>{t("inp.send")}</button>
           </div>
         </div>
       )}
