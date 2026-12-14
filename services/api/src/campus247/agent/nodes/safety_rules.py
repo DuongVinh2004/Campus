@@ -29,7 +29,11 @@ _CRITICAL_RULES: tuple[tuple[str, str], ...] = (
     (
         "medical_emergency",
         r"(?:\bngat\s*xiu\b|\bco\s*giat\b|\bkho\s*tho\b|\bdot\s*quy\b|"
-        r"\bngung\s*tim\b|\bbat\s*tinh\b|\bdau\s*nguc\b.{0,40}\b(?:kho\s*tho|ngat)\b)",
+        r"\bngung\s*tim\b|\bbat\s*tinh\b|\bdau\s*nguc\b.{0,40}\b(?:kho\s*tho|ngat)\b|"
+        # "ngất" on its own when it has happened ("vừa ngất", "ngất rồi"), not "ngất ngây" or "ngất luôn" as a figure of speech
+        r"\b(?:vua|bi|da|dang|tu\s*nhien|bong\s*nhien|lai)\s*(?:bi\s*)?ngat\b(?!\s*ngay)|\bngat\s*(?:roi|lim|di)\b|"
+        r"\bngung\s*tho\b|\bhon\s*me\b|\bngo\s*doc\b|\bsoc\s*phan\s*ve\b|"
+        r"\bchay\s*mau\s*(?:nhieu|khong\s*(?:cam|ngung|dung))\b)",
     ),
 )
 
