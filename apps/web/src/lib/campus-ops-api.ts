@@ -243,10 +243,24 @@ const AUDIT_LABELS: Record<string, string> = {
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
   "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo đẩy", "push.unsubscribe": "Tắt thông báo đẩy",
   "reminders.preferences": "Cài đặt nhắc nhở",
+  "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
+  "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
+  // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).
+  PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
+  PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
+  PROCEDURE_SUBMITTED: "Gửi hồ sơ từ thủ tục", PROCEDURE_CANCELLED: "Hủy thủ tục", PROCEDURE_EXPIRED: "Thủ tục hết hạn",
+  // Official announcements (application/announcements/service.py).
+  ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Ẩn bản nháp thông báo",
+  ANNOUNCEMENT_SUBMITTED: "Gửi thông báo đi duyệt", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
+  ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch đăng thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu đăng thông báo",
+  ANNOUNCEMENT_PUBLISHED: "Đăng thông báo", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
+  ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];
   if (action.startsWith("schedule.")) return "Lịch cá nhân";
+  if (action.startsWith("PROCEDURE_")) return "Thủ tục";
+  if (action.startsWith("ANNOUNCEMENT_")) return "Thông báo nhà trường";
   return action;
 }
 

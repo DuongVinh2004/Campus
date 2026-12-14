@@ -13,10 +13,13 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from cryptography.hazmat.primitives import hashes, hmac, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+# `cryptography` is imported where a key or a message is handled, not with the module: Web Push is optional and off by
+# default, and the API imports this module at startup (a runtime without the package failed to start, 2026-12-15).
 
 RECORD_SIZE = 4096
 # Push services of the major browsers. The server only ever posts to these hosts, so a subscription cannot point it at
@@ -44,6 +47,7 @@ def allowed_endpoint(endpoint: str) -> bool:
 
 
 def _hkdf(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
+    from cryptography.hazmat.primitives import hashes, hmac
     h = hmac.HMAC(salt, hashes.SHA256())
     h.update(ikm)
     prk = h.finalize()
@@ -53,12 +57,15 @@ def _hkdf(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
 
 
 def _public_bytes(key: ec.EllipticCurvePublicKey) -> bytes:
+    from cryptography.hazmat.primitives import serialization
     return key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
 
 
 def encrypt(payload: bytes, p256dh: str, auth: str, *, salt: bytes | None = None,
             server_key: ec.EllipticCurvePrivateKey | None = None) -> bytes:
     """One aes128gcm record for the subscriber's keys (RFC 8291 §3.4)."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     ua_public = unb64u(p256dh)
     auth_secret = unb64u(auth)
     if len(ua_public) != 65 or ua_public[0] != 4 or len(auth_secret) != 16:
@@ -80,6 +87,8 @@ class VapidKey:
     """The server's VAPID key pair, created once in the state directory with owner-only permissions."""
 
     def __init__(self, path: Path):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
         self.path = Path(path)
         if not self.path.is_file():
             key = ec.generate_private_key(ec.SECP256R1())
@@ -93,6 +102,9 @@ class VapidKey:
         self.public_key = b64u(_public_bytes(self.key.public_key()))
 
     def authorization(self, endpoint: str, subject: str, *, now: int | None = None) -> str:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
         parts = urlsplit(endpoint)
         claims = {"aud": f"{parts.scheme}://{parts.netloc}", "exp": int(now or time.time()) + 12 * 3600, "sub": subject}
         signing_input = b64u(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode()) + "." + \

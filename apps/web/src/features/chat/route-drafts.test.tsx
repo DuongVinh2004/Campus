@@ -45,7 +45,7 @@ it("does not expose saved text while the account has not been verified", () => {
   edit("Private A");
   view.rerender(<View scope={null} />);
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.getByRole("status").textContent).toContain("Đang kiểm tra tài khoản");
+  expect(screen.getByRole("status").textContent).toContain("Cần đăng nhập để hỏi trợ lý");
   view.rerender(<View />);
   expect(composer().value).toBe("Private A");
 });

@@ -198,14 +198,32 @@ def timetable(class_code: str) -> list[dict]:
     for n, code in enumerate(courses):
         midterm, final = EXAMS[code]
         room = EXAM_ROOMS[(n + len(class_code)) % len(EXAM_ROOMS)]
-        start = time(7, 30) if n % 2 == 0 else time(13, 30)
+        preferred = time(7, 30) if n % 2 == 0 else time(13, 30)
         for day, label in ((midterm, "Thi giữa kỳ"), (final, "Thi cuối kỳ")):
             if day is None:
                 continue
+            # An exam never sits on top of the class's own lessons or another exam that day (the 2026-12-15 audit found
+            # 43 clashes such as an exam at 07:30 during a 07:00-09:25 class): take the first free sitting.
+            start, end = _free_sitting(rows, day, preferred)
             rows.append({"kind": "EXAM", "course_code": code, "course_name": f"{label} — {COURSES[code][0]}",
-                         "starts_at": iso(utc(day, start)), "ends_at": iso(utc(day, (datetime.combine(day, start) + timedelta(minutes=90)).time())),
+                         "starts_at": iso(utc(day, start)), "ends_at": iso(utc(day, end)),
                          "location": room, "instructor": instructor(code), "note": EXAM_NOTES[(n + day.day) % len(EXAM_NOTES)]})
     return rows
+
+
+EXAM_SITTINGS = (time(7, 30), time(9, 45), time(13, 30), time(15, 45), time(18, 0))
+
+
+def _free_sitting(rows: list[dict], day: date, preferred: time) -> tuple[time, time]:
+    taken = [(datetime.fromisoformat(r["starts_at"]), datetime.fromisoformat(r["ends_at"])) for r in rows
+             if datetime.fromisoformat(r["starts_at"]).astimezone(ICT).date() == day]
+    order = [preferred] + [s for s in EXAM_SITTINGS if s != preferred]
+    for start in order:
+        begin = utc(day, start)
+        finish = begin + timedelta(minutes=90)
+        if all(not (begin < e and s < finish) for s, e in taken):
+            return start, finish.astimezone(ICT).time()
+    raise ValueError(f"no free exam sitting on {day}")
 
 
 # --------------------------------------------------------------------------------------------- requests (tickets)

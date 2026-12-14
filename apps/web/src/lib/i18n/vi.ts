@@ -211,6 +211,8 @@ export const vi = {
   "week.51": "Lưu sự kiện",
   "week.52": "Nghỉ: {name}",
   "week.53": "Ngày nghỉ theo lịch làm việc mô phỏng, chưa được trường xác nhận.",
+  "week.54": "Trùng giờ",
+  "week.55": "Trùng giờ với: {names}",
   "weekx.1": "Tuần {n}",
   "weekx.2": "Thời khóa biểu · Học kỳ I 2026–2027",
   "weekx.3": "Dùng nút chuyển tuần để xem thời gian khác, hoặc nhấn \"Thêm sự kiện\" để tạo lịch cá nhân.",

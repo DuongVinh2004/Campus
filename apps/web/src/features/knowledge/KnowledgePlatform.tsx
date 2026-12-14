@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "@/lib/use-polling";
+import { jobStateLabel, knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, MessageSquare } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
@@ -184,7 +185,7 @@ export function KnowledgePlatform() {
             className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200 min-w-0"
           >
             <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" aria-hidden="true" />
-            <p className="break-all font-mono text-xs">{a.instance_id}: {a.error_code}</p>
+            <p className="break-words text-xs">{knowledgeErrorLabel(a.error_code)} <span className="break-all font-mono opacity-70">· {a.instance_id}</span></p>
           </div>
         ))}
         <div>
@@ -245,7 +246,7 @@ export function KnowledgePlatform() {
             {v.is_historical && <span className="block text-xs text-[var(--text-muted)]">Bản lịch sử; nguồn đã có phiên bản mới hơn trong release.</span>}
             {!v.effective_from && !v.is_historical && <span className="block text-xs text-[var(--color-warning)]">Chưa xác minh ngày hiệu lực; chưa được phục vụ.</span>}
             {v.review_state === "NEEDS_REVIEW" && !v.is_historical && <span className="block text-xs text-[var(--color-warning)]">Cần đối chiếu nguyên bản, OCR/bảng và phạm vi; không phải tài liệu đã duyệt.</span>}
-            {j && <span className="block text-xs text-[var(--text-secondary)]">{j.state} · {j.stage} · {j.progress}% {j.error_code ? `· ${j.error_code}` : ""}</span>}
+            {j && <span className="block text-xs text-[var(--text-secondary)]">{jobStateLabel(j.state)} · {j.stage} · {j.progress}% {j.error_code ? `· ${knowledgeErrorLabel(j.error_code)}` : ""}</span>}
           </button></li>;
         })}</ul></section>
         <section className="campus-panel space-y-3"><h2 className="font-semibold">{source?.title || "Chọn tài liệu để đối chiếu"}</h2>

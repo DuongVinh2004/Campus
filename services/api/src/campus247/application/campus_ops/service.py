@@ -29,6 +29,13 @@ SERVICE_KINDS = {
     "GRADE_APPEAL": "Phúc khảo kết quả học tập",
     "GENERAL_SUPPORT": "Hỗ trợ thủ tục học vụ",
 }
+# Kinds that older cases carry but nobody can submit any more: shown in words, never as a code (an early grade-review case
+# on the server read "GRADE_REVIEW" in the student's list). Anything else unknown reads as a general request.
+LEGACY_SERVICE_LABELS = {"GRADE_REVIEW": "Phúc khảo kết quả học tập"}
+
+
+def service_label(kind: str) -> str:
+    return SERVICE_KINDS.get(kind) or LEGACY_SERVICE_LABELS.get(kind) or "Yêu cầu khác"
 TICKET_OPEN = ("SUBMITTED", "IN_REVIEW", "NEED_INFO")
 TICKET_STATUSES = TICKET_OPEN + ("RESOLVED", "REJECTED", "CANCELLED")
 STAFF_TARGETS = {"IN_REVIEW", "NEED_INFO", "RESOLVED", "REJECTED"}
@@ -536,7 +543,7 @@ class CampusOpsService:
     # ---------------------------------------------------------------- tickets
     def _ticket_view(self, t: dict[str, Any], *, include_assignee: bool = True) -> dict[str, Any]:
         return {"id": t["id"], "code": t["code"], "service_kind": t["service_kind"],
-                "service_label": SERVICE_KINDS.get(t["service_kind"], t["service_kind"]), "title": t["title"],
+                "service_label": service_label(t["service_kind"]), "title": t["title"],
                 "summary": t["summary"], "fields": json.loads(t["fields"]), "status": t["status"], "priority": t["priority"],
                 "owner_display": t["owner_display"], "owner_code": t["owner_code"],
                 "unit": t.get("unit") or DEFAULT_UNIT, "unit_label": UNITS.get(t.get("unit") or DEFAULT_UNIT, t.get("unit") or ""),

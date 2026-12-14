@@ -74,7 +74,9 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     <div className="mx-auto my-10 max-w-lg px-4">
       <section className="campus-panel space-y-3 text-center">
         <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Trợ lý học vụ HUCE</h1>
-        <p role="status" className="text-sm text-[var(--text-secondary)]">Đang kiểm tra tài khoản trước khi mở bản nháp…</p>
+        {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
+            button read as two answers at once to a signed-out visitor, so one sentence now fits both. */}
+        <p role="status" className="text-sm text-[var(--text-secondary)]">Cần đăng nhập để hỏi trợ lý. Nếu bạn vừa đăng nhập, trang sẽ tự mở trong giây lát.</p>
         <div className="pt-1">
           <a href="/login?redirect=%2Fchat" className="fluent-btn-primary inline-flex">Đăng nhập để tiếp tục</a>
         </div>

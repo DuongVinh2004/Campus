@@ -482,6 +482,10 @@ export function WeekSchedule() {
                     ) : (
                       <div className="campus-timetable-events">
                         {day.events.map((item) => {
+                          // Another entry the same day that shares any minute with this one (an exam during a class, a personal plan over a lesson).
+                          const clashes = day.events.filter((other) => other.id !== item.id
+                            && new Date(other.starts_at).getTime() < new Date(item.ends_at).getTime()
+                            && new Date(item.starts_at).getTime() < new Date(other.ends_at).getTime());
                           const isPersonal = item.kind === "PERSONAL";
                           const isExam = item.kind === "EXAM";
                           const isClass = item.kind === "CLASS";
@@ -518,6 +522,12 @@ export function WeekSchedule() {
                                   {formatVnTime(item.starts_at)} – {formatVnTime(item.ends_at)}
                                 </span>
                               </div>
+                              {clashes.length > 0 && (
+                                <p data-testid={`schedule-conflict-${item.id}`} className="font-medium text-[var(--color-danger)]"
+                                  title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
+                                  {t("week.54")}: {clashes.map((c) => c.course_name).join(", ")}
+                                </p>
+                              )}
 
                               {/* Tên môn / Sự kiện */}
                               <div className="min-w-0">

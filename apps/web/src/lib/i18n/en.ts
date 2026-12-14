@@ -212,6 +212,8 @@ export const en: Record<MessageKey, string> = {
   "week.51": "Save event",
   "week.52": "Day off: {name}",
   "week.53": "Day off from a demo working calendar, not confirmed by the university.",
+  "week.54": "Time clash",
+  "week.55": "Same time as: {names}",
   "weekx.1": "Week {n}",
   "weekx.2": "Timetable · Semester I 2026–2027",
   "weekx.3": "Use the week buttons to see another period, or press \"Add event\" to create a personal entry.",
