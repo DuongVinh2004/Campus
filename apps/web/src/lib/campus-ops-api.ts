@@ -97,10 +97,10 @@ export const SERVICE_KIND_LABEL: Record<ServiceKind, string> = {
 export interface Ticket {
   id: string; code: string; service_kind: ServiceKind; service_label: string; title: string; summary: string;
   fields: Record<string, string>; status: TicketStatus; priority: string; owner_display: string; owner_code: string;
-  assignee_display: string | null; created_at: string; updated_at: string; due_at: string | null; overdue: boolean; replayed?: boolean;
+  assignee_display: string | null; created_at: string; updated_at: string; due_at: string | null; overdue: boolean; sla_paused?: boolean; replayed?: boolean;
 }
 export interface TicketEvent { id: string; kind: "CREATED" | "CLAIMED" | "STAFF_REPLY" | "STUDENT_REPLY" | "STATUS_CHANGE" | "NOTE"; actor_role: string; actor_role_label?: string; actor_kind?: "student" | "staff" | "system"; is_mine?: boolean; actor_display: string; body: string; visibility: "PUBLIC" | "INTERNAL"; created_at: string }
-export interface TicketDetail extends Ticket { events: TicketEvent[]; allowed_actions: Array<"claim" | "reply" | "status" | "note" | "cancel"> }
+export interface TicketDetail extends Ticket { events: TicketEvent[]; allowed_actions: Array<"claim" | "takeover" | "reply" | "status" | "note" | "cancel" | "reopen"> }
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
 export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number }
 
@@ -110,6 +110,7 @@ export const ticketsApi = {
   submit: (body: SubmitTicketInput, idempotencyKey: string = newKey()) => client().post<Ticket>("/v1/tickets", body, { "Idempotency-Key": idempotencyKey }),
   reply: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }),
   cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
+  reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
   newKey,
 };
 
@@ -123,6 +124,7 @@ export const staffApi = {
   },
   detail: (id: string) => client().get<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}`),
   claim: (id: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/claim`, {}),
+  takeover: (id: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/takeover`, { reason }),
   reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED") =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`, { body: text, ...(setStatus ? { set_status: setStatus } : {}) }),
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>

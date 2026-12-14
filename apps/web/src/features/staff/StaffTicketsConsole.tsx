@@ -109,6 +109,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [showCloseConfirm, setShowCloseConfirm] = useState<boolean>(false);
 
   const [noteText, setNoteText] = useState<string>("");
+  const [takeoverReason, setTakeoverReason] = useState<string>("");
 
   const loadQueue = useCallback(async (isPolling = false) => {
     try {
@@ -161,6 +162,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       setReplyText("");
       setReplyStatus("");
       setNoteText("");
+      setTakeoverReason("");
     } else {
       setDetail(null);
     }
@@ -223,6 +225,28 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       } else {
         setActionError(problemMessage(err));
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleTakeover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    if (takeoverReason.trim().length < 5) {
+      setActionError("Ghi lý do nhận chuyển (ít nhất 5 ký tự) để cán bộ đang giữ hồ sơ được biết.");
+      return;
+    }
+    try {
+      setIsSubmitting(true);
+      setActionError(null);
+      await staffApi.takeover(detail.id, takeoverReason.trim());
+      setTakeoverReason("");
+      window.dispatchEvent(new Event("campus:notifications-changed"));
+      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
+    } catch (err) {
+      setActionError(problemMessage(err));
+      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
     } finally {
       setIsSubmitting(false);
     }
@@ -532,6 +556,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   <span>Dịch vụ: {detail.service_label}</span>
                   <span>Ngày gửi: {formatDate(detail.created_at)}</span>
                   {detail.due_at && <span>Hạn xử lý: {formatDate(detail.due_at)}</span>}
+                  {detail.sla_paused && <span data-testid="staff-sla-paused">Tạm dừng đếm hạn: đang chờ sinh viên bổ sung</span>}
                   <span>Phụ trách: {detail.assignee_display || "Chưa có"}</span>
                 </div>
               </div>
@@ -587,6 +612,35 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       Nhận xử lý
                     </button>
                   </div>
+                )}
+
+                {/* Another officer holds the case: take it over with a reason (both people are told) */}
+                {detail.allowed_actions.includes("takeover") && (
+                  <form onSubmit={handleTakeover} className="space-y-2" data-testid="staff-takeover-form">
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      Hồ sơ đang do <strong className="text-[var(--text-primary)]">{detail.assignee_display}</strong> xử lý.
+                      Nếu cán bộ này vắng hoặc hồ sơ cần chuyển người, hãy nhận chuyển và ghi lý do.
+                    </p>
+                    <label htmlFor="staff-takeover-reason" className="sr-only">Lý do nhận chuyển</label>
+                    <input
+                      id="staff-takeover-reason"
+                      type="text"
+                      value={takeoverReason}
+                      onChange={(e) => setTakeoverReason(e.target.value)}
+                      maxLength={300}
+                      placeholder="Ví dụ: cán bộ phụ trách nghỉ phép tuần này"
+                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-2.5 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="staff-takeover-button"
+                      disabled={isSubmitting}
+                      className="min-h-[44px] px-4 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-[var(--text-primary)] font-medium text-sm inline-flex items-center gap-2 hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
+                    >
+                      <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Nhận chuyển hồ sơ
+                    </button>
+                  </form>
                 )}
 
                 {/* AG5: case brief and a draft the officer may copy into the reply box */}

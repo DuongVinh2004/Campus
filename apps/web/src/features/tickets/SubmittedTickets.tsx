@@ -106,6 +106,10 @@ export function SubmittedTickets({
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  const [reopenText, setReopenText] = useState("");
+  const [reopenSubmitting, setReopenSubmitting] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
+
   const fetchTickets = useCallback(async () => {
     try {
       setListError(null);
@@ -150,6 +154,8 @@ export function SubmittedTickets({
       setReplyText("");
       setReplyError(null);
       setCancelError(null);
+      setReopenText("");
+      setReopenError(null);
     } else {
       setDetail(null);
     }
@@ -190,6 +196,24 @@ export function SubmittedTickets({
       setCancelError(problemMessage(err));
     } finally {
       setCancelSubmitting(false);
+    }
+  };
+
+  const handleReopenSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || reopenText.trim().length < 5) return;
+    try {
+      setReopenSubmitting(true);
+      setReopenError(null);
+      const updated = await ticketsApi.reopen(detail.id, reopenText.trim());
+      setDetail(updated);
+      setReopenText("");
+      window.dispatchEvent(new Event("campus:notifications-changed"));
+      fetchTickets();
+    } catch (err) {
+      setReopenError(problemMessage(err));
+    } finally {
+      setReopenSubmitting(false);
     }
   };
 
@@ -387,6 +411,11 @@ export function SubmittedTickets({
                       )}
                     </div>
                   )}
+                  {detail.sla_paused && (
+                    <p data-testid="ticket-sla-paused" className="mt-2 text-xs text-[var(--text-secondary)]">
+                      {t("stx.38")}
+                    </p>
+                  )}
                 </div>
 
                 {/* Summary */}
@@ -466,6 +495,37 @@ export function SubmittedTickets({
                     );
                   })()}
                 </div>
+
+                {detail.allowed_actions?.includes("reopen") && (
+                  <form onSubmit={handleReopenSubmit} className="space-y-3 border-t border-[var(--border-color)] pt-4">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t("stx.39")}</h3>
+                    <p className="text-xs text-[var(--text-secondary)]">{t("stx.41")}</p>
+                    {reopenError && (
+                      <div role="alert" className="text-sm text-[var(--color-danger)]">
+                        {reopenError}
+                      </div>
+                    )}
+                    <label className="sr-only" htmlFor="ticket-reopen-input">{t("stx.39")}</label>
+                    <textarea
+                      id="ticket-reopen-input"
+                      data-testid="ticket-reopen-input"
+                      value={reopenText}
+                      onChange={(e) => setReopenText(e.target.value)}
+                      maxLength={2000}
+                      rows={3}
+                      placeholder={t("stx.42")}
+                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="ticket-reopen-submit"
+                      disabled={reopenSubmitting || reopenText.trim().length < 5}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-5 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                    >
+                      {reopenSubmitting ? t("stx.43") : t("stx.40")}
+                    </button>
+                  </form>
+                )}
 
                 {/* Actions */}
                 {detail.allowed_actions &&
