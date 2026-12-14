@@ -37,7 +37,20 @@ import { useT, type MessageKey } from "@/lib/i18n";
 const FEATURE_KEYS: Record<string, MessageKey> = {
   MAY_CHIEU: "rooms.22", DIEU_HOA: "rooms.23", SAN_KHAU: "rooms.24", MAY_TINH: "rooms.25", MAN_HINH: "rooms.26", BANG_TRANG: "rooms.27",
 };
-const FEATURE_PLAIN: Record<string, string> = { WIFI: "Wi‑Fi", MICRO: "Micro" };
+const FEATURE_PLAIN: Record<string, string> = {
+  WIFI: "Wi‑Fi", MICRO: "Micro", MAY_THI_NGHIEM: "Máy thí nghiệm", LOA: "Loa", TIVI: "Tivi", BAN_VE: "Bàn vẽ",
+};
+/** A feature code with no label ("MAY_THI_NGHIEM" before it was added) is shown as words, never as the raw code. */
+export function featureLabel(code: string): string {
+  if (FEATURE_PLAIN[code]) return FEATURE_PLAIN[code];
+  const words = code.toLowerCase().split("_").filter(Boolean).join(" ");
+  return words ? words[0].toUpperCase() + words.slice(1) : code;
+}
+/** 2026-12-15 → 15/12/2026, the way a Vietnamese student reads a date. */
+export function viDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
 
 const KIND_KEYS: Record<RoomKind, MessageKey> = {
   lecture: "rooms.7", lab: "rooms.8", meeting: "rooms.9", study: "rooms.10", hall: "rooms.11",
@@ -135,6 +148,8 @@ export function RoomFinder() {
   const [end, setEnd] = useState(initialSlot.end);
 
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, Availability>>({});
+  // Why the chosen day cannot be booked (a holiday or a closed weekday from the working calendar), or null.
+  const [dayClosed, setDayClosed] = useState<string | null>(null);
   const availReqIdRef = useRef(0);
 
   const [dialogRoom, setDialogRoom] = useState<Room | null>(null);
@@ -162,11 +177,13 @@ export function RoomFinder() {
   const loadAvailability = useCallback(async (rooms: Room[], targetDate: string) => {
     const reqId = ++availReqIdRef.current;
     const nextMap: Record<string, Availability> = {};
+    let closed: string | null = null;
     // One request per MAX_AVAILABILITY_BATCH rooms (a page load used to send one per room).
     for (let i = 0; i < rooms.length; i += MAX_AVAILABILITY_BATCH) {
       if (availReqIdRef.current !== reqId) return;
       const res = await roomsApi.availabilityMany(rooms.slice(i, i + MAX_AVAILABILITY_BATCH).map((r) => r.id), targetDate).catch(() => null);
       if (availReqIdRef.current !== reqId) return;
+      if (res?.closed) closed = res.closed;
       res?.items.forEach((item) => {
         nextMap[item.room.id] = { room: item.room, date: res.date, open: res.open, close: res.close, busy: item.busy, limits: res.limits };
       });
@@ -174,6 +191,7 @@ export function RoomFinder() {
 
     if (availReqIdRef.current === reqId) {
       setAvailabilityMap(nextMap);
+      setDayClosed(closed);
     }
   }, []);
 
@@ -338,6 +356,14 @@ export function RoomFinder() {
         <div data-eyebrow={t("rooms.29")}>
           <h1 className="text-2xl font-semibold">{t("rooms.1")}</h1>
           <p>{t("rooms.2")}</p>
+          {/* The bookings list sits below every room; a student coming back for a booking should not scroll past 60 rooms. */}
+          {myBookings.some((b) => b.status === "CONFIRMED") && (
+            <p className="mt-2 text-sm">
+              <a href="#my-bookings" className="font-medium text-[var(--color-primary)] underline">
+                {t("rooms.20")} ({myBookings.filter((b) => b.status === "CONFIRMED").length})
+              </a>
+            </p>
+          )}
         </div>
       </header>
 
@@ -485,7 +511,7 @@ export function RoomFinder() {
               </select>
             </div>
             {isTimeInvalid && (
-              <p className="mt-1 text-xs text-red-600" role="alert">
+              <p className="mt-1 text-xs text-[var(--color-danger)]" role="alert">
                 {t("rooms2.8")}
               </p>
             )}
@@ -509,12 +535,12 @@ export function RoomFinder() {
 
         {roomsError && !roomsLoading && (
           <div role="alert" className="campus-panel py-8 text-center space-y-3">
-            <AlertCircle className="mx-auto h-8 w-8 text-red-600" aria-hidden="true" />
-            <p className="text-sm font-medium text-red-600">{roomsError}</p>
+            <AlertCircle className="mx-auto h-8 w-8 text-[var(--color-danger)]" aria-hidden="true" />
+            <p className="text-sm font-medium text-[var(--color-danger)]">{roomsError}</p>
             <button
               type="button"
               onClick={fetchRooms}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
             >
               {t("rooms2.9")}
             </button>
@@ -531,16 +557,25 @@ export function RoomFinder() {
           </div>
         )}
 
+        {!roomsLoading && !roomsError && dayClosed && (
+          <div role="status" data-testid="rooms-day-closed" className="campus-alert text-sm" data-tone="warning">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{dayClosed}</span>
+          </div>
+        )}
+
         {!roomsLoading && !roomsError && roomList && roomList.items.length > 0 && (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {roomList.items.map((room) => {
               const avail = availabilityMap[room.id];
               const isMaintenance = room.status === "MAINTENANCE";
               const busy = isMaintenance ? false : isRoomBusy(avail?.busy, start, end);
-              const cannotBook = isMaintenance || busy || isTimeInvalid;
+              const cannotBook = isMaintenance || busy || isTimeInvalid || Boolean(dayClosed);
 
               let disabledReason = "";
-              if (isMaintenance) {
+              if (dayClosed) {
+                disabledReason = dayClosed;
+              } else if (isMaintenance) {
                 disabledReason = t("rooms.31");
               } else if (isTimeInvalid) {
                 disabledReason = t("rooms.32");
@@ -583,24 +618,24 @@ export function RoomFinder() {
                           key={f}
                           className="rounded bg-[var(--color-primary-light)] px-2 py-0.5 font-medium text-[var(--color-primary)]"
                         >
-                          {FEATURE_KEYS[f] ? t(FEATURE_KEYS[f]) : (FEATURE_PLAIN[f] || f)}
+                          {FEATURE_KEYS[f] ? t(FEATURE_KEYS[f]) : featureLabel(f)}
                         </span>
                       ))}
                     </div>
 
                     <div className="pt-1">
                       {isMaintenance ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 border border-amber-200">
+                        <span className="campus-pill" data-tone="warning">
                           <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t("rooms2.11")}
                         </span>
                       ) : busy ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 border border-red-200">
+                        <span className="campus-pill" data-tone="danger">
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t("rooms2.12")}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
+                        <span className="campus-pill" data-tone="success">
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t("rooms2.13")}
                         </span>
@@ -608,7 +643,7 @@ export function RoomFinder() {
                     </div>
 
                     <div className="space-y-1 pt-2">
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--text-secondary)]">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
                         <span>{t("rooms.14")}</span>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="flex items-center gap-1">
@@ -616,11 +651,11 @@ export function RoomFinder() {
                             {t("rooms2.14")}
                           </span>
                           <span className="flex items-center gap-1">
-                            <span className="inline-block h-2 w-2 rounded-full bg-slate-400" />
+                            <span className="inline-block h-2 w-2 rounded-full bg-[var(--text-muted)]" />
                             {t("rooms2.15")}
                           </span>
                           <span className="flex items-center gap-1">
-                            <span className="inline-block h-2 w-2 rounded-full bg-amber-600" />
+                            <span className="inline-block h-2 w-2 rounded-full bg-[var(--color-warning)]" />
                             {t("rooms2.16")}
                           </span>
                         </div>
@@ -637,8 +672,8 @@ export function RoomFinder() {
                           const widthPct = ((endClamped - startClamped) / 840) * 100;
 
                           let bgClass = "bg-[var(--color-primary)]";
-                          if (b.type === "CLASS") bgClass = "bg-slate-400";
-                          if (b.type === "EXAM") bgClass = "bg-amber-600";
+                          if (b.type === "CLASS") bgClass = "bg-[var(--text-muted)]";
+                          if (b.type === "EXAM") bgClass = "bg-[var(--color-warning)]";
 
                           return (
                             <div
@@ -660,7 +695,7 @@ export function RoomFinder() {
                       disabled={cannotBook}
                       title={cannotBook ? disabledReason : t("rooms.34")}
                       onClick={(e) => openBookingDialog(room, e.currentTarget)}
-                      className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                      className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                     >
                       {t("rooms2.17")}
                     </button>
@@ -687,7 +722,7 @@ export function RoomFinder() {
                   {t("rooms2.18")}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {dialogRoom.display_name} ({dialogRoom.room_code}) · {t("rooms3.6", { date, start, end })}
+                  {dialogRoom.display_name} ({dialogRoom.room_code}) · {t("rooms3.6", { date: viDate(date), start, end })}
                 </p>
               </div>
               <button
@@ -702,7 +737,7 @@ export function RoomFinder() {
 
             {bookingSuccessCode ? (
               <div className="space-y-4 py-4 text-center">
-                <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+                <CheckCircle2 className="mx-auto h-12 w-12 text-[var(--color-success)]" aria-hidden="true" />
                 <div className="space-y-1">
                   <h4 className="text-base font-semibold text-[var(--text-primary)]">{t("rooms.15")}</h4>
                   <p className="text-sm text-[var(--text-secondary)]">
@@ -712,7 +747,7 @@ export function RoomFinder() {
                 <button
                   type="button"
                   onClick={closeBookingDialog}
-                  className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                  className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                 >
                   {t("rooms2.19")}
                 </button>
@@ -749,13 +784,13 @@ export function RoomFinder() {
                 </div>
 
                 {previewError && (
-                  <div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+                  <div role="alert" className="campus-alert text-xs" data-tone="danger">
                     {previewError}
                   </div>
                 )}
 
                 {preview && preview.problems.length > 0 && (
-                  <div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200 space-y-1">
+                  <div role="alert" className="campus-alert flex-col gap-1 text-xs" data-tone="danger">
                     <p className="font-semibold">{t("rooms.16")}</p>
                     <ul className="list-disc pl-4 space-y-0.5">
                       {preview.problems.map((p, idx) => (
@@ -765,18 +800,46 @@ export function RoomFinder() {
                   </div>
                 )}
 
+                {/* SVC-JRN-005: a taken slot comes with other choices that are free now */}
+                {preview && !preview.can_confirm && (preview.alternatives?.length ?? 0) > 0 && (
+                  <div className="campus-alert flex-col gap-2 text-xs" data-tone="info" data-testid="booking-alternatives">
+                    <p className="font-semibold">{t("rooms3.12")}</p>
+                    <ul className="space-y-1.5">
+                      {preview.alternatives!.map((alt) => (
+                        <li key={`${alt.room_id}-${alt.start}`} className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                            onClick={() => {
+                              const next = roomList?.items.find((r) => r.id === alt.room_id);
+                              if (next) setDialogRoom(next);
+                              setDate(alt.date);
+                              setStart(alt.start);
+                              setEnd(alt.end);
+                              setPreview(null);
+                            }}
+                          >
+                            {t("rooms3.13", { room: alt.room_code, start: alt.start, end: alt.end })}
+                          </button>
+                          <span className="text-[var(--text-secondary)]">{alt.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {preview && preview.can_confirm && (
-                  <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 space-y-1">
+                  <div className="campus-alert flex-col gap-1 text-xs" data-tone="success">
                     <p className="font-semibold">{t("rooms.17")}</p>
                     {preview.notice && <p>{preview.notice}</p>}
-                    <p className="text-[11px] text-emerald-700">
+                    <p className="text-xs opacity-85">
                       {formatHold(preview.expires_at)}
                     </p>
                   </div>
                 )}
 
                 {networkUncertain && (
-                  <div role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200 space-y-2">
+                  <div role="alert" className="campus-alert flex-col gap-2 text-xs" data-tone="warning">
                     <p className="font-semibold">{t("rooms.18")}</p>
                     <p>{t("rooms.19")}</p>
                     <button
@@ -785,7 +848,7 @@ export function RoomFinder() {
                         fetchMine();
                         closeBookingDialog();
                       }}
-                      className="min-h-[44px] w-full rounded bg-amber-600 px-3 py-2 text-xs font-medium text-white hover:bg-amber-700"
+                      className="min-h-[44px] w-full rounded-lg bg-[var(--color-warning)] px-3 py-2 text-xs font-semibold text-[var(--color-on-primary)] hover:opacity-90"
                     >
                       {t("rooms2.21")}
                     </button>
@@ -793,7 +856,7 @@ export function RoomFinder() {
                 )}
 
                 {confirmError && (
-                  <div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+                  <div role="alert" className="campus-alert text-xs" data-tone="danger">
                     {confirmError}
                   </div>
                 )}
@@ -814,7 +877,7 @@ export function RoomFinder() {
                     data-testid="booking-confirm-button"
                     disabled={!preview?.can_confirm || confirmLoading}
                     onClick={handleConfirm}
-                    className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                    className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     {confirmLoading ? t("rooms.39") : t("rooms.40")}
                   </button>
@@ -825,7 +888,7 @@ export function RoomFinder() {
         </div>
       )}
 
-      <section data-testid="my-bookings" className="campus-panel space-y-4">
+      <section id="my-bookings" data-testid="my-bookings" className="campus-panel scroll-mt-4 space-y-4">
         <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
@@ -842,7 +905,7 @@ export function RoomFinder() {
         </div>
 
         {cancelError && (
-          <div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+          <div role="alert" className="campus-alert text-xs" data-tone="danger">
             {cancelError}
           </div>
         )}
@@ -855,11 +918,11 @@ export function RoomFinder() {
 
         {mineError && (
           <div role="alert" className="py-4 text-center space-y-2">
-            <p className="text-sm text-red-600">{mineError}</p>
+            <p className="text-sm text-[var(--color-danger)]">{mineError}</p>
             <button
               type="button"
               onClick={fetchMine}
-              className="min-h-[44px] px-4 py-1.5 rounded-lg border border-[var(--border-color)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              className="fluent-btn-secondary text-xs"
             >
               {t("rooms2.9")}
             </button>
@@ -884,12 +947,12 @@ export function RoomFinder() {
                         {t("rooms3.9")} {b.code}
                       </span>
                       {isConfirmed ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 border border-emerald-200">
+                        <span className="campus-pill" data-tone="success">
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                           {t("rooms2.24")}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 border border-slate-200">
+                        <span className="campus-pill" data-tone="neutral">
                           <XCircle className="h-3 w-3" aria-hidden="true" />
                           {t("rooms2.25")}
                         </span>
@@ -915,7 +978,7 @@ export function RoomFinder() {
                             type="button"
                             disabled={cancelLoading}
                             onClick={() => handleCancelBooking(b.id)}
-                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-red-600 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[var(--color-danger)] text-xs font-semibold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50"
                           >
                             {t("rooms2.26")}
                           </button>
@@ -923,7 +986,7 @@ export function RoomFinder() {
                             type="button"
                             disabled={cancelLoading}
                             onClick={() => setCancellingCode(null)}
-                            className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--border-color)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+                            className="fluent-btn-secondary text-xs"
                           >
                             {t("rooms2.27")}
                           </button>
@@ -933,7 +996,7 @@ export function RoomFinder() {
                           type="button"
                           data-testid={`booking-cancel-${b.code}`}
                           onClick={() => setCancellingCode(b.code)}
-                          className="min-h-[44px] px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                          className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] text-xs font-semibold text-[var(--color-danger)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                         >
                           {t("rooms2.28")}
                         </button>

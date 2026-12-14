@@ -26,6 +26,19 @@ class ResolvedRetrievalScope:
     program_codes: frozenset[str]
 
 
+def reading_audiences(roles) -> frozenset[str]:
+    """Source audiences an identity reads.
+
+    Owner decision 2026-11-30: a support officer (SUPPORT_OFFICER) also reads the sources written for students, so the
+    case brief and the officer's own questions rest on the rules students are given. Only the audience widens; the
+    programme/classification scope the resolver passes (PUBLIC) and every other eligibility check stay as they are.
+    """
+    audiences = {str(getattr(r, "value", r)) for r in roles}
+    if "SUPPORT_OFFICER" in audiences:
+        audiences.add("STUDENT")
+    return frozenset(audiences)
+
+
 class TrustedScopeResolver(Protocol):
     def resolve(self, identity: IdentityContext) -> ResolvedRetrievalScope:
         ...

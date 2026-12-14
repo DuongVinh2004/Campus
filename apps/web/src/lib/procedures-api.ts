@@ -4,9 +4,9 @@ import { ApiClient } from "./api/client";
 export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; value_labels?: Record<string, string> }
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
 export interface ProcedureRun {
-  id: string; procedure_id: string; title: string; state: string; fields: Record<string, unknown>; field_origin: Record<string, string>;
-  /** A failed eligibility check: the rule in words and the regulation passage it rests on (verbatim). */
-  blocked: { check?: string; message?: string; source?: { unit_id?: string; quote?: string } }[]; missing: string[]; row_version: number; next_step: string;
+  id: string; procedure_id: string; title: string; service_kind?: string; state: string; fields: Record<string, unknown>; field_origin: Record<string, string>;
+  /** A failed eligibility check: the rule in words and the regulation passage it rests on (verbatim); text/path/quote are older shapes still accepted. */
+  blocked: { check?: string; message?: string; source?: { unit_id?: string; quote?: string }; text?: string; path?: string; quote?: string }[]; missing: string[]; row_version: number; next_step: string;
   ticket: { id: string; code?: string; status?: string } | null; expires_at: string;
 }
 export interface ProcedureText { suggestions: { procedure_id: string; title: string }[]; procedure_id: string | null; extracted: { field: string; value: unknown; span?: number[] }[]; dropped: unknown[] }

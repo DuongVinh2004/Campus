@@ -80,6 +80,27 @@ def test_the_ram_gate_refuses_to_load_the_model_when_memory_is_short():
     assert recognizer.model is None and recognizer.state() == "idle"
 
 
+def test_a_recording_without_speech_gives_no_text_and_never_reaches_the_model():
+    pytest.importorskip("faster_whisper")
+    import io
+    import math
+    import struct
+    import wave
+    server = load_server()
+    recognizer = server.Recognizer(700, memory=lambda: 99999)
+
+    class Never:
+        def transcribe(self, *a, **k):
+            raise AssertionError("the model must not run on a clip without speech")
+    recognizer.model = Never()
+    for amplitude in (0, 3000):    # silence, then a 440 Hz tone (Whisper used to invent a sentence for both)
+        clip = io.BytesIO()
+        with wave.open(clip, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes(b"".join(struct.pack("<h", int(amplitude * math.sin(2 * math.pi * 440 * i / 16000))) for i in range(32000)))
+        assert recognizer.transcribe(clip.getvalue())["text"] == ""
+
+
 def test_an_idle_model_is_unloaded():
     server = load_server()
     now = [0.0]

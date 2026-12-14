@@ -31,7 +31,9 @@ const retentionRows = (value: Notice["retention_summary"], t: T): string[] => {
   const items = Array.isArray(value) ? value : [value];
   return items.map(item => {
     const row = item as { data_class?: string; configured_rule?: string; retention?: string };
-    return row.data_class ? `${label(row.data_class, t)}${row.retention ? `: ${row.retention}` : ""}${row.configured_rule ? ` (${t("privx.rule", { rule: row.configured_rule })})` : ""}` : JSON.stringify(item);
+    // A rule id ("PRIV-RET-001") tells a student nothing; without a stated duration the row says it follows the school's rule.
+    const when = row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : "");
+    return row.data_class ? `${label(row.data_class, t)}${when ? `: ${when}` : ""}` : JSON.stringify(item);
   });
 };
 export function OperationalPrivacy() {
@@ -44,7 +46,7 @@ export function OperationalPrivacy() {
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : t("privx.loadError")); });
     return () => { active = false; };
   }, []);
-  return <AppShell activeNav="privacy"><div className="campus-workflow space-y-5"><header className="campus-page-heading"><div><h1 className="text-2xl font-semibold">{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
+  return <AppShell activeNav="privacy"><div className="campus-workflow space-y-5"><header className="campus-page-heading"><div data-eyebrow="Bảo mật & Dữ liệu"><h1 className="text-2xl font-semibold">{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
     {error && <p role="alert" className="p-4 rounded-xl border border-[var(--border-color)] text-sm">{error} <Link href="/login" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">{t("privx.3")}</Link></p>}
     {!notice && !error && <p role="status" className="text-sm py-4">{t("privx.4")}</p>}
     {notice && <section className="campus-panel space-y-5">

@@ -51,4 +51,13 @@ describe("VoiceInput", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Dừng ghi/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("Nhận dạng giọng nói chưa sẵn sàng.");
   });
+
+  it("asks to try again when no speech was heard instead of showing an empty box", async () => {
+    const rec = fakeRecorder();
+    render(<VoiceInput onSend={() => undefined} recorder={rec.make} recognize={async () => ({ text: "", segments: [], language: "vi", duration_s: 2 })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ghi âm câu hỏi" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Dừng ghi/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Không nghe thấy lời nói");
+    expect(screen.queryByLabelText("Câu hỏi nghe được (bạn có thể sửa)")).toBeNull();
+  });
 });

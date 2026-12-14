@@ -18,6 +18,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { AgentBriefPanel } from "./AgentBriefPanel";
+import { CaseAttachments } from "./CaseAttachments";
+import { ReplyTemplatePicker } from "./ReplyTemplates";
+import { TransferUnitForm } from "./TransferUnitForm";
 import {
   ApiClientError,
   problemMessage,
@@ -53,6 +57,12 @@ function formatDate(isoString?: string | null): string {
 
 function StatusBadge({ status }: { status: TicketStatus }) {
   const label = TICKET_STATUS_LABEL[status] || status;
+  const tone: "info" | "warning" | "success" | "danger" | "neutral" =
+    status === "NEED_INFO" ? "warning"
+      : status === "RESOLVED" ? "success"
+      : status === "REJECTED" ? "danger"
+      : status === "CANCELLED" ? "neutral"
+      : "info";
   const getIcon = () => {
     switch (status) {
       case "SUBMITTED":
@@ -73,7 +83,7 @@ function StatusBadge({ status }: { status: TicketStatus }) {
   };
 
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-color)]">
+    <span className="campus-pill" data-tone={tone}>
       {getIcon()}
       <span>{label}</span>
     </span>
@@ -88,6 +98,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [activeFilter, setActiveFilter] = useState<FilterKey>("open");
   const [mineOnly, setMineOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [unitFilter, setUnitFilter] = useState<string>("");
 
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
@@ -102,6 +113,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [showCloseConfirm, setShowCloseConfirm] = useState<boolean>(false);
 
   const [noteText, setNoteText] = useState<string>("");
+  const [takeoverReason, setTakeoverReason] = useState<string>("");
 
   const loadQueue = useCallback(async (isPolling = false) => {
     try {
@@ -110,6 +122,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       const res = await staffApi.queue({
         mine: mineOnly ? true : undefined,
         q: searchQuery.trim() ? searchQuery.trim() : undefined,
+        unit: unitFilter || undefined,
       });
       setQueue(res);
     } catch (err) {
@@ -117,7 +130,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     } finally {
       if (!isPolling) setQueueLoading(false);
     }
-  }, [mineOnly, searchQuery]);
+  }, [mineOnly, searchQuery, unitFilter]);
 
   const loadDetail = useCallback(async (id: string) => {
     try {
@@ -154,6 +167,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       setReplyText("");
       setReplyStatus("");
       setNoteText("");
+      setTakeoverReason("");
     } else {
       setDetail(null);
     }
@@ -216,6 +230,28 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       } else {
         setActionError(problemMessage(err));
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleTakeover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    if (takeoverReason.trim().length < 5) {
+      setActionError("Ghi lý do nhận chuyển (ít nhất 5 ký tự) để cán bộ đang giữ hồ sơ được biết.");
+      return;
+    }
+    try {
+      setIsSubmitting(true);
+      setActionError(null);
+      await staffApi.takeover(detail.id, takeoverReason.trim());
+      setTakeoverReason("");
+      window.dispatchEvent(new Event("campus:notifications-changed"));
+      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
+    } catch (err) {
+      setActionError(problemMessage(err));
+      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
     } finally {
       setIsSubmitting(false);
     }
@@ -304,7 +340,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       <div className="flex flex-col md:flex-row gap-6 items-start">
         {/* Left Column: Queue List */}
         <section
-          className={`w-full md:w-[380px] lg:w-[420px] shrink-0 campus-panel p-4 space-y-4 ${
+          className={`w-full md:w-[380px] lg:w-[420px] shrink-0 campus-panel p-4 space-y-4 md:sticky md:top-[88px] ${
             selectedId ? "hidden md:block" : "block"
           }`}
         >
@@ -339,6 +375,24 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
             </div>
           </div>
 
+          {queue?.units && queue.units.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="staff-unit-filter" className="text-xs text-[var(--text-secondary)] whitespace-nowrap">Đơn vị:</label>
+              <select
+                id="staff-unit-filter"
+                data-testid="staff-unit-filter"
+                value={unitFilter}
+                onChange={(e) => setUnitFilter(e.target.value)}
+                className="min-h-[44px] flex-1 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 text-xs text-[var(--text-primary)]"
+              >
+                <option value="">Tất cả đơn vị</option>
+                {queue.units.map((u) => (
+                  <option key={u.key} value={u.key}>{u.label} ({u.open} đang mở)</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Filter Chips */}
           <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label="Bộ lọc trạng thái">
             {filterChips.map((chip) => {
@@ -356,7 +410,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]`}
                 >
                   <span>{chip.label}</span>
-                  <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-color)]">
+                  <span className="px-1.5 py-0.2 rounded-full text-xs bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-color)]">
                     {chip.count}
                   </span>
                 </button>
@@ -407,13 +461,13 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       : "border-[var(--border-color)] bg-[var(--surface-card)] hover:bg-[var(--surface-subtle)]"
                   } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap shrink-0">
                       {item.code}
                     </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
                       {item.overdue && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--surface-subtle)] border border-[var(--border-color)] text-[var(--text-primary)]">
+                        <span className="campus-pill" data-tone="danger">
                           <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                           Quá hạn
                         </span>
@@ -430,9 +484,10 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                     </span>
                     <span>{item.assignee_display ? item.assignee_display : "Chưa phân công"}</span>
                   </div>
-                  {item.due_at && (
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      Hạn xử lý: {formatDate(item.due_at)}
+                  {(item.due_at || item.unit_label) && (
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                      {item.due_at && <span>Hạn xử lý: {formatDate(item.due_at)}</span>}
+                      {item.unit_label && <span>{item.unit_label}</span>}
                     </div>
                   )}
                 </button>
@@ -496,7 +551,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {detail.overdue && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--surface-subtle)] border border-[var(--border-color)] text-[var(--text-primary)]">
+                    <span className="campus-pill" data-tone="danger">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       Quá hạn
                     </span>
@@ -523,8 +578,11 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 </div>
                 <div className="text-xs text-[var(--text-secondary)] flex flex-wrap gap-x-4 gap-y-1">
                   <span>Dịch vụ: {detail.service_label}</span>
+                  {detail.unit_label && <span>Đơn vị: {detail.unit_label}</span>}
+                  {detail.priority === "HIGH" && <span className="font-semibold text-[var(--color-danger)]">Ưu tiên cao</span>}
                   <span>Ngày gửi: {formatDate(detail.created_at)}</span>
                   {detail.due_at && <span>Hạn xử lý: {formatDate(detail.due_at)}</span>}
+                  {detail.sla_paused && <span data-testid="staff-sla-paused">Tạm dừng đếm hạn: đang chờ sinh viên bổ sung</span>}
                   <span>Phụ trách: {detail.assignee_display || "Chưa có"}</span>
                 </div>
               </div>
@@ -564,6 +622,13 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 </div>
               )}
 
+              <CaseAttachments
+                ticketId={detail.id}
+                items={detail.attachments ?? []}
+                canAttach={detail.allowed_actions.includes("attach")}
+                onAdded={() => { void loadDetail(detail.id); void loadQueue(true); }}
+              />
+
               {/* Actions Section */}
               <div className="space-y-6 pt-4 border-t border-[var(--border-color)]">
                 {/* Claim Button */}
@@ -582,12 +647,47 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   </div>
                 )}
 
+                {/* Another officer holds the case: take it over with a reason (both people are told) */}
+                {detail.allowed_actions.includes("takeover") && (
+                  <form onSubmit={handleTakeover} className="space-y-2" data-testid="staff-takeover-form">
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      Hồ sơ đang do <strong className="text-[var(--text-primary)]">{detail.assignee_display}</strong> xử lý.
+                      Nếu cán bộ này vắng hoặc hồ sơ cần chuyển người, hãy nhận chuyển và ghi lý do.
+                    </p>
+                    <label htmlFor="staff-takeover-reason" className="sr-only">Lý do nhận chuyển</label>
+                    <input
+                      id="staff-takeover-reason"
+                      type="text"
+                      value={takeoverReason}
+                      onChange={(e) => setTakeoverReason(e.target.value)}
+                      maxLength={300}
+                      placeholder="Ví dụ: cán bộ phụ trách nghỉ phép tuần này"
+                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-2.5 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="staff-takeover-button"
+                      disabled={isSubmitting}
+                      className="min-h-[44px] px-4 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-[var(--text-primary)] font-medium text-sm inline-flex items-center gap-2 hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
+                    >
+                      <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Nhận chuyển hồ sơ
+                    </button>
+                  </form>
+                )}
+
+                {/* AG5: case brief and a draft the officer may copy into the reply box */}
+                {detail.allowed_actions.includes("reply") && (
+                  <AgentBriefPanel key={detail.id} ticketId={detail.id} onUseDraft={(text) => setReplyText(text.slice(0, 2000))} />
+                )}
+
                 {/* Reply Form */}
                 {detail.allowed_actions.includes("reply") && (
                   <form onSubmit={handleReplySubmit} className="space-y-3">
                     <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                       Phản hồi sinh viên
                     </h3>
+                    <ReplyTemplatePicker ticket={detail} disabled={isSubmitting} onPick={setReplyText} />
                     <label htmlFor="staff-reply-input" className="sr-only">
                       Nội dung phản hồi
                     </label>
@@ -700,6 +800,14 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                     </div>
                   </form>
                 )}
+
+                {detail.allowed_actions.includes("transfer") && (
+                  <TransferUnitForm
+                    key={detail.id}
+                    detail={detail}
+                    onDone={(updated) => { setDetail(updated); void loadQueue(true); }}
+                  />
+                )}
               </div>
 
               {/* Timeline Events */}
@@ -722,7 +830,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                         </span>
                       </div>
                       {evt.kind === "NOTE" && (
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--surface-subtle)] text-[var(--text-secondary)] border border-[var(--border-color)]">
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[var(--surface-subtle)] text-[var(--text-secondary)] border border-[var(--border-color)]">
                           <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
                           Ghi chú nội bộ — sinh viên không thấy
                         </div>

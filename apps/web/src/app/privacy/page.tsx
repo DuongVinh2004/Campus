@@ -31,7 +31,7 @@ export default function PrivacyPage() {
     <AppShell activeNav="privacy">
       <div className="campus-settings-page space-y-6">
         <header className="campus-page-heading">
-          <div>
+          <div data-eyebrow="Bảo mật & dữ liệu">
             <h1>Cài đặt quyền riêng tư & dữ liệu cá nhân</h1>
             <p>Kiểm soát quyền truy cập, cá nhân hóa và bộ nhớ trợ lý của bạn.</p>
           </div>

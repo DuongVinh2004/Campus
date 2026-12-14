@@ -40,21 +40,33 @@ describe("ProcedureRunner", () => {
       message: "Chỉ được xét khi đã học tối thiểu 01 học kỳ ở Trường.", source: { unit_id: "42ef05f36314f96d", quote: "đã phải học tối thiểu 01 học kỳ ở Trường" } }] }));
     render(<ProcedureRunner runId="r1" />);
     expect((await screen.findByRole("alert")).textContent).toContain("Chỉ được xét khi đã học tối thiểu 01 học kỳ");
-    expect(screen.getByText("Căn cứ: “đã phải học tối thiểu 01 học kỳ ở Trường”")).toBeTruthy();
-    expect(screen.getByText("Còn thiếu: Mục đích")).toBeTruthy();  // the label, not the key
+    expect(screen.getByText("“đã phải học tối thiểu 01 học kỳ ở Trường”")).toBeTruthy();
+    expect(screen.getByText(/Còn thiếu: Mục đích\./)).toBeTruthy();  // the label, not the key
     api.cancel.mockRejectedValue(new Error("Phiên đã gửi, không hủy được."));
     fireEvent.click(screen.getByRole("button", { name: "Hủy thủ tục" }));
     await waitFor(() => expect(screen.getAllByRole("alert").some(a => a.textContent?.includes("không hủy được"))).toBe(true));
   });
 
-  it("offers the catalog when opened without a run, and reports the started run so a reload resumes it", async () => {
-    const onRun = vi.fn();
+  it("shows the server's block message and clause, and field labels instead of keys", async () => {
+    api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", missing: ["purpose"],
+      blocked: [{ check: "c1", message: "Chỉ được xét khi đã học tối thiểu 01 học kỳ.", source: { unit_id: "u", quote: "đã phải học tối thiểu 01 học kỳ" } }] }));
+    render(<ProcedureRunner runId="r1" />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ được xét khi đã học tối thiểu 01 học kỳ.");
+    expect(screen.getByText("“đã phải học tối thiểu 01 học kỳ”")).toBeTruthy();
+    expect(screen.getByText(/Còn thiếu: Mục đích\./)).toBeTruthy();
+  });
+
+  it("lists the procedures when opened without one, and names the new run in the address", async () => {
+    render(<ProcedureRunner />);
+    expect((await screen.findByRole("link", { name: /Giấy xác nhận/ })).getAttribute("href")).toBe("/services/procedures?procedure=student-certificate");
+    expect(api.start).not.toHaveBeenCalled();
+    cleanup();
     api.start.mockResolvedValue(run({ id: "r9" }));
-    render(<ProcedureRunner onRun={onRun} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu: Giấy xác nhận" }));
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith("student-certificate"));
-    expect(onRun).toHaveBeenCalledWith("r9");
-    expect(await screen.findByLabelText(/Mục đích/)).toBeTruthy();
+    const replace = vi.spyOn(window.history, "replaceState");
+    render(<ProcedureRunner procedureId="student-certificate" />);
+    await screen.findByRole("heading", { name: "Giấy xác nhận" });
+    expect(replace).toHaveBeenCalledWith(null, "", "/services/procedures?run=r9");
+    expect(api.start).toHaveBeenCalledTimes(1);
   });
 
   it("starts a run from ?procedure= once and hands its id back; enum options show words", async () => {

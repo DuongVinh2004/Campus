@@ -27,6 +27,11 @@ export interface CitationItem {
   answerText?: string;
 }
 
+/** A machine reference (version slug with a long hex/UUID tail), not a label a student can read. */
+export function internalRef(ref: string): boolean {
+  return /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}/i.test(ref) || /^metadata-/i.test(ref);
+}
+
 export interface CitationDrawerProps {
   isOpen: boolean;
   citations: CitationItem[];
@@ -191,7 +196,8 @@ export function CitationDrawer({
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: "var(--color-text-muted, #475569)", marginBottom: "10px" }}>
-                    {!isPublicSnapshot && <div>
+                    {/* An internal id ("metadata-01a1…", a UUID) says nothing to a student; only a readable label is shown. */}
+                    {!isPublicSnapshot && !internalRef(cite.documentRef) && <div>
                       {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? t("c3CitationDrawer.37") : t("c3CitationDrawer.38")} <strong style={{ color: "var(--color-text-main, #1e293b)" }}>{cite.documentRef}</strong>
                     </div>}
                     {cite.authority && (

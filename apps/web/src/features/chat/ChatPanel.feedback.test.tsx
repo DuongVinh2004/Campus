@@ -16,7 +16,10 @@ describe("rating an answer in the chat", () => {
     const onFeedbackSubmit = vi.fn().mockResolvedValue(undefined);
     render(<ChatPanel messages={stored} onFeedbackSubmit={onFeedbackSubmit} />);
     fireEvent.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
-    await waitFor(() => expect(onFeedbackSubmit).toHaveBeenCalledWith(SERVER_ID, "not_helpful"));
+    expect(onFeedbackSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Thông tin sai" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gửi phản hồi" }));
+    await waitFor(() => expect(onFeedbackSubmit).toHaveBeenCalledWith(SERVER_ID, "not_helpful", "Thông tin sai"));
   });
 
   it("does not offer a rating for an answer that is still a local placeholder", () => {

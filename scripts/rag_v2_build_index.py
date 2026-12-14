@@ -79,6 +79,11 @@ def _append_cache(entries):
             handle.write(json.dumps(entry) + "\n")
 
 
+def embed_text(unit):
+    """What the document embedding reads: the unit text, after its generated context sentence when it has one (plan 6.3.2)."""
+    return unit.search_context + "\n" + unit.text if unit.search_context else unit.text
+
+
 def _cache_key(identity, text):
     return sha256(json.dumps([identity, text], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -117,23 +122,23 @@ def embed_units(units, *, batch_size=20, client=None, base=None, chunk_inventory
     vectors, dimension = [], None
     for start in range(0, len(units), batch_size):
         batch = units[start:start + batch_size]
-        keys = [_cache_key(identity, u.text) for u in batch]
+        keys = [_cache_key(identity, embed_text(u)) for u in batch]
         rows, misses = [], []
         for i, (key, unit) in enumerate(zip(keys, batch)):
             old = reusable.get(unit.unit_id)
             entry = _CACHE.get(key) if USE_CACHE and revision else None
             row = old[1] if old and old[0] == unit else None
-            if row is None and isinstance(entry, dict) and entry.get("identity") == identity and entry.get("text_sha256") == sha256(unit.text.encode()).hexdigest():
+            if row is None and isinstance(entry, dict) and entry.get("identity") == identity and entry.get("text_sha256") == sha256(embed_text(unit).encode()).hexdigest():
                 row = entry.get("v")
             rows.append(row)
             if row is None:
                 misses.append(i)
-        fresh = _embed_batch(client, [batch[i].text for i in misses]) if misses else []
+        fresh = _embed_batch(client, [embed_text(batch[i]) for i in misses]) if misses else []
         entries = []
         for i, row in zip(misses, fresh):
             rows[i] = row
             entries.append({"k": keys[i], "v": row, "identity": identity,
-                            "text_sha256": sha256(batch[i].text.encode()).hexdigest(), "dimension": len(row) if isinstance(row, list) else 0})
+                            "text_sha256": sha256(embed_text(batch[i]).encode()).hexdigest(), "dimension": len(row) if isinstance(row, list) else 0})
         if not isinstance(rows, list) or len(rows) != len(batch):
             raise ValueError("EMBEDDING_BATCH_COUNT_MISMATCH")
         for row in rows:
@@ -160,6 +165,7 @@ def main(argv=None):
     parser.add_argument("--embed", action="store_true", help="Call local /info and /embed; without this, save an explicitly pending (N,0) matrix")
     parser.add_argument("--base", type=Path, help="Reuse unchanged chunk vectors from this validated snapshot")
     parser.add_argument("--batch-size", type=int, default=20, choices=range(1, 21))
+    parser.add_argument("--contexts", type=Path, help="Checked context sentences (jsonl: unit_id, context) for contextual retrieval")
     args = parser.parse_args(argv)
     # Preflight all output paths before any model request or file creation.
     from campus247.rag_v2.adapters.index_store import FILES, _directory
@@ -177,12 +183,26 @@ def main(argv=None):
     if issues:
         raise ValueError(f"UNIT_CHECK_FAILED: {Counter(i.code for i in issues)}")
     facts = extract_facts(units)
+    contexts_meta = None
+    if args.contexts:
+        # Plan 6.3.2: attach the checked context sentences (scripts/rag_v2_contexts.py) by unit id. Units, scope and facts
+        # were built above without them, so they change only BM25 and the document embedding.
+        raw = args.contexts.read_bytes()
+        sentences = {}
+        for line in raw.decode("utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                if row.get("unit_id") and isinstance(row.get("context"), str) and row["context"].strip():
+                    sentences[row["unit_id"]] = " ".join(row["context"].split())
+        from dataclasses import replace as _replace
+        units = [_replace(u, search_context=sentences[u.unit_id]) if u.unit_id in sentences else u for u in units]
+        contexts_meta = {"file_sha256": sha256(raw).hexdigest(), "units_with_context": sum(1 for u in units if u.search_context)}
     manifest = {"corpus_sha256": sha256(payload).hexdigest(), "chunk_count": len(chunks),
                 "coverage_by_family": coverage_stats(chunks, units),
                 "facts_by_kind": dict(Counter(f.kind for f in facts)),
                 "embedding_model": None, "release_id": None, "generation": None,
                 "chunk_inventory": chunk_inventory(chunks), "chunk_gaps": inventory_gaps(chunks, units),
-                "splitter_version": SPLITTER_VERSION}
+                "splitter_version": SPLITTER_VERSION, **({"search_context": contexts_meta} if contexts_meta else {})}
     source_manifest = args.corpus.with_name("manifest.json")
     if source_manifest.exists():
         exported = json.loads(source_manifest.read_text(encoding="utf-8"))

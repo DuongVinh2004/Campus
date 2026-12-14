@@ -6,8 +6,10 @@ export type FeedbackRating = "helpful" | "not_helpful";
 
 export interface AnswerFeedbackProps {
   answerId: string;
-  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating) => Promise<void> | void;
+  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating, comment?: string) => Promise<void> | void;
 }
+
+const REASON_KEYS = ["c3AnswerFeedback.r1", "c3AnswerFeedback.r2", "c3AnswerFeedback.r3", "c3AnswerFeedback.r4"] as const;
 
 export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackProps) {
   const t = useT();
@@ -15,16 +17,20 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // "Chưa hữu ích" first asks why (optional), so the thanks is not the end of what the student wanted to say.
+  const [askingWhy, setAskingWhy] = useState(false);
+  const [reason, setReason] = useState("");
+  const [detail, setDetail] = useState("");
 
-  const handleVote = async (rating: FeedbackRating) => {
+  const handleVote = async (rating: FeedbackRating, comment?: string) => {
     setSelectedRating(rating);
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
       if (onFeedbackSubmit) {
-        await onFeedbackSubmit(answerId, rating);
+        await onFeedbackSubmit(answerId, rating, comment);
       }
-      setSubmitted(true);
+      setSubmitted(true); setAskingWhy(false);
     } catch {
       setErrorMessage(t("c3AnswerFeedback.1"));
     } finally {
@@ -64,7 +70,7 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
         </button>
         <button
           type="button"
-          onClick={() => handleVote("not_helpful")}
+          onClick={() => { setSelectedRating("not_helpful"); setAskingWhy(true); setErrorMessage(null); }}
           disabled={isSubmitting}
           aria-label={t("c3AnswerFeedback.5")}
           aria-pressed={selectedRating === "not_helpful"}
@@ -79,6 +85,30 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
         </button>
       </div>
 
+      {askingWhy && (
+        <fieldset className="mt-1 space-y-2 rounded-xl border border-[var(--border-color)] p-3 text-xs" disabled={isSubmitting}>
+          <legend className="px-1 font-medium">{t("c3AnswerFeedback.why")}</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {REASON_KEYS.map(key => (
+              <button key={key} type="button" aria-pressed={reason === t(key)} onClick={() => setReason(reason === t(key) ? "" : t(key))}
+                className={`rounded-full border px-3 py-1 ${reason === t(key) ? "border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" : "border-[var(--border-color)]"}`}>
+                {t(key)}
+              </button>
+            ))}
+          </div>
+          <label className="block">{t("c3AnswerFeedback.detail")}
+            <textarea className="fluent-input mt-1 w-full text-xs" rows={2} maxLength={500} value={detail} onChange={e => setDetail(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button type="button" className="fluent-btn-primary text-xs" onClick={() => {
+              const comment = [reason, detail.trim()].filter(Boolean).join(" — ");
+              void handleVote("not_helpful", comment || undefined);
+            }}>{t("c3AnswerFeedback.send")}</button>
+            <button type="button" className="fluent-btn-secondary text-xs" onClick={() => void handleVote("not_helpful")}>{t("c3AnswerFeedback.skip")}</button>
+          </div>
+        </fieldset>
+      )}
+
       {errorMessage && (
         <div
           role="alert"
@@ -88,7 +118,7 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
           {selectedRating && (
             <button
               type="button"
-              onClick={() => handleVote(selectedRating)}
+              onClick={() => handleVote(selectedRating, [reason, detail.trim()].filter(Boolean).join(" — ") || undefined)}
               className="text-xs underline bg-transparent border-0 text-rose-600 dark:text-rose-400 cursor-pointer px-1 py-0.5 font-medium hover:text-rose-700 dark:hover:text-rose-300"
             >
               {t("c3AnswerFeedback.6")}

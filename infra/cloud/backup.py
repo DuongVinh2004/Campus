@@ -37,8 +37,10 @@ LEDGER_REL = Path("infra/local/public-rag-20261013")
 EXTRA_DIRS = (Path("infra/local/multi-agent-integrated-20261013-01"), Path("infra/local/rag-advanced-models-20261013-18"),
               Path("infra/local/learning-materials-20261104-01"))
 EXTRA_MAX_BYTES = 5_000_000
-SQLITE_STORES = ("conversations.sqlite3", "actor-state.sqlite3", "campus-ops.sqlite3", "action-idempotency.sqlite3",
-                 "write-previews.sqlite3", "source-reviews.sqlite3", "oidc.sqlite3", "answer-quality.sqlite3")
+def sqlite_stores(directory: Path) -> list[str]:
+    """Every live SQLite store: the *.sqlite3 files directly in the state directory. Found, not listed, so a store added by
+    a new feature (policy rules, feature flags, gap reports, answer receipts ...) is never silently left out of a backup."""
+    return sorted(p.name for p in directory.glob("*.sqlite3") if p.is_file()) if directory.is_dir() else []
 LEDGER_KEEP = 3000
 LEDGER_SKIP = ("gateway-sidecar.token",)
 SKIP_SUFFIXES = (".png", ".log", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm")
@@ -182,10 +184,8 @@ def backup(root: Path, out: Path, pg_bin: str | None, keep: int, with_credential
     conn = connection(root)
     run_pg(pg_tool("pg_dump", pg_bin), ["-Fc", "-f", str(target / "postgres.dump"), conn["database"]], conn)
     parts["postgres.dump"] = sha256(target / "postgres.dump")
-    for name in SQLITE_STORES:
+    for name in sqlite_stores(root / STATE_REL):
         source = root / STATE_REL / name
-        if not source.exists():
-            continue
         destination = target / "sqlite" / name
         with contextlib.closing(sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True, timeout=30)) as origin,                 contextlib.closing(sqlite3.connect(destination)) as copy:
             origin.backup(copy)
@@ -280,8 +280,9 @@ def restore_database_as_admin(folder: Path, conn: dict, pg_bin: str | None, admi
             raise SystemExit(f"refusing to replace database {database} that already has {tables} tables (use --force)")
         admin_sql(admin, pg_bin, port, f"DROP DATABASE {database} WITH (FORCE)")
     admin_sql(admin, pg_bin, port, f"CREATE DATABASE {database} OWNER {owner}")
-    subprocess.run([*admin, pg_tool("pg_restore", pg_bin), "-p", str(port), "-d", database, "--exit-on-error", str(folder / "postgres.dump")],
-                   check=True)
+    # The dump is opened here (root) and handed over on stdin: the superuser the tools run as cannot read the 0700 backup folder.
+    with (folder / "postgres.dump").open("rb") as dump:
+        subprocess.run([*admin, pg_tool("pg_restore", pg_bin), "-p", str(port), "-d", database, "--exit-on-error"], stdin=dump, check=True)
 
 
 def restore(folder: Path, root: Path, pg_bin: str | None, force: bool, admin: list[str] | None = None) -> dict:
@@ -290,7 +291,7 @@ def restore(folder: Path, root: Path, pg_bin: str | None, force: bool, admin: li
               "ledger_files": safe_extract(folder / "ledger.tar.gz", root / LEDGER_REL, force)}
     if (folder / "extra.tar.gz").exists():
         result["extra_files"] = safe_extract(folder / "extra.tar.gz", root, force)
-    for name in SQLITE_STORES:
+    for name in sqlite_stores(folder / "sqlite"):
         source = folder / "sqlite" / name
         if source.exists():
             destination = root / STATE_REL / name

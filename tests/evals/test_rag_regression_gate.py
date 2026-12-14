@@ -118,3 +118,41 @@ def test_conflict_surfacing_uses_the_number_of_judged_cases():
     assert not gate.compare("conflict", now, base)["soft"]
     big = dict(base, surfaced=0.8, surfaced_n=40)
     assert any("conflicts surfaced" in line for line in gate.compare("conflict", now, big)["soft"])
+
+
+def test_cause_groups_follow_verdict_wording_and_question_form():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "gate_causes", Path(__file__).resolve().parents[2] / "evals/runners/rag_regression_gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    group = gate.cause_group
+    answer = {"expected": "answer"}
+    assert group({**answer, "question": "Học phí bao nhiêu?"}, {"verdict": "helpful"}) is None
+    assert group({"expected": "abstain", "question": "x"}, {"verdict": "wrong"}) is None
+    assert group({**answer, "question": "Điều kiện bảo lưu?"},
+                 {"verdict": "dead_end", "content": "Mình chưa tìm thấy nguồn phù hợp."}) == "A"
+    assert group({**answer, "question": "Môn tiên quyết của môn X là gì?"},
+                 {"verdict": "dead_end", "content": "Mình chưa tìm thấy nguồn phù hợp."}) == "B"
+    assert group({**answer, "question": "Môn Kết cấu thép học ở học kỳ nào?"}, {"verdict": "incomplete"}) == "B"
+    assert group({**answer, "question": "Học kỳ 7 gồm những môn nào?"}, {"verdict": "incomplete"}) == "C"
+    assert group({**answer, "question": "Liệt kê các học bổng"}, {"verdict": "incomplete"}) == "C"
+    assert group({**answer, "question": "K70 có áp dụng quyết định này không?"}, {"verdict": "incomplete"}) == "D"
+    assert group({**answer, "question": "Email phòng đào tạo?"}, {"verdict": "incomplete"}) == "E"
+    assert group({**answer, "question": "x"}, {"verdict": "dead_end", "content": "cần được xác nhận trực tiếp"}) == "G"
+    assert group({**answer, "question": "x"}, {"verdict": "error"}) == "X"
+
+
+def test_two_runs_mark_disagreeing_cases_unstable_and_keep_the_worse_hard_signals():
+    first = {"n": 3, "helpful": 1.0, "answerable": 3, "wrong": 0, "error": 0, "correct_stop": 0, "stop_total": 0,
+             "surfaced": None, "p90_s": 4.0, "verdicts": {"a": "helpful", "b": "helpful", "c": "helpful"}}
+    second = {**first, "helpful": 2 / 3, "wrong": 1, "p90_s": 5.0,
+              "verdicts": {"a": "helpful", "b": "incomplete", "c": "helpful"}}
+    merged = gate.merge_attempts(first, second)
+    assert merged["unstable"] == ["b"] and merged["wrong"] == 1 and merged["p90_s"] == 5.0
+    assert abs(merged["helpful"] - 5 / 6) < 1e-9
+    base = {**first, "verdicts": {"a": "helpful", "b": "helpful", "c": "helpful"}}
+    now = {**merged, "wrong": 0, "verdicts": {"a": "helpful", "b": "incomplete", "c": "incomplete"}}
+    out = gate.compare("core", now, base)
+    assert out["regressed"] == ["c"]  # b disagreed between the two runs: not counted

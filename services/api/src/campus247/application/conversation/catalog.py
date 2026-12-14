@@ -73,8 +73,11 @@ class ConversationCatalogService(ConfirmedStateService):
         binding = hashlib.sha256(json.dumps([actor.tenant_id, actor.subject_id, title, archived]).encode()).hexdigest()[:24]
         rows = [await self.project(actor, row) for row in await self.conversations.list_owned_conversations(actor.subject_id)
                 if row.mode != "temporary"]
+        # Newest first (ids are UUIDv7, so time-ordered), pinned ones on top. Oldest first put a student's latest chat at
+        # the end of the list and, past one page, behind "load more".
         rows = sorted((row for row in rows if row["archived"] == archived and title in row["title"].casefold()),
-                      key=lambda row: row["id"])
+                      key=lambda row: row["id"], reverse=True)
+        rows.sort(key=lambda row: not row.get("pinned"))
         offset = 0
         if cursor:
             try:
@@ -87,7 +90,7 @@ class ConversationCatalogService(ConfirmedStateService):
         items = rows[offset:offset+limit]
         more = offset+limit < len(rows)
         return {"items": items, "page": {"next_cursor": items[-1]["id"]+":"+binding if more else None,
-            "has_more": more, "limit": limit}, "order": "stable_conversation_id", "retention_effect": "preserve_source_no_deletion"}
+            "has_more": more, "limit": limit}, "order": "pinned_then_newest", "retention_effect": "preserve_source_no_deletion"}
 
     async def prepare(self, actor, conversation_id, metadata, expected_version, client_id):
         await self.owned(actor, conversation_id)

@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { Camera } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
+import { useT } from "@/lib/i18n";
+import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SIDE = 2000;
 export const MAX_TEXT = 2000;
@@ -42,6 +45,7 @@ export function composeMessage(question: string, confirmedText: string): string 
 export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage }: {
   onSend: (message: string) => void; convert?: (file: Blob) => Promise<Blob>; recognize?: (png: Blob) => Promise<OcrResult>;
 }) {
+  const t = useT();
   const [result, setResult] = useState<OcrResult | null>(null);
   const [text, setText] = useState("");
   const [question, setQuestion] = useState("");
@@ -55,29 +59,35 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage 
     try {
       const read = await recognize(await convert(file));
       setResult(read); setText(read.text);
-    } catch (e) { setError(e instanceof Error ? e.message : "Không đọc được ảnh."); } finally { setBusy(false); if (input.current) input.current.value = ""; }
+    } catch (e) { setError(e instanceof Error ? e.message : t("inp.imageError")); } finally { setBusy(false); if (input.current) input.current.value = ""; }
   };
 
+  const open = busy || Boolean(error) || Boolean(result);
   return (
-    <section aria-label="Hỏi bằng ảnh" className="space-y-2">
-      {/* The browser's own file control prints English ("Choose File"); a styled label opens it and stays keyboard-reachable. */}
-      <label className="fluent-btn-secondary inline-flex min-h-11 cursor-pointer items-center gap-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2">
-        Chọn hoặc chụp ảnh
+    <section aria-label={t("inp.imageLabel")} className={open ? "w-full space-y-2" : undefined}>
+      {/* The native file control stays in the page for keyboard and screen readers but is drawn as a small button. */}
+      <label className={`${INPUT_TOOL_BUTTON} cursor-pointer focus-within:ring-2 focus-within:ring-blue-500`}>
+        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>{t("inp.pick")}</span>
         <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
           onChange={e => void pick(e.target.files?.[0])} />
       </label>
-      {busy && <p role="status">Đang đọc chữ trong ảnh…</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.reading")}</p>}
+      {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {result && (
-        <div className="space-y-2">
-          {result.warnings.includes("LOW_CONFIDENCE") && <p role="status">Ảnh khó đọc; hãy kiểm tra kỹ chữ bên dưới trước khi gửi.</p>}
-          <label>Chữ đọc được (bạn có thể sửa)
-            <textarea value={text} maxLength={MAX_TEXT} rows={6} onChange={e => setText(e.target.value)} />
+        <div className={INPUT_TOOL_PANEL}>
+          {result.warnings.includes("LOW_CONFIDENCE") && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t("inp.lowConfidence")}</p>}
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.readText")}
+            <textarea className={INPUT_TOOL_FIELD} value={text} maxLength={MAX_TEXT} rows={5} onChange={e => setText(e.target.value)} />
           </label>
-          <label>Câu hỏi của bạn
-            <input type="text" value={question} onChange={e => setQuestion(e.target.value)} />
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.yourQuestion")}
+            <input className={INPUT_TOOL_FIELD} type="text" value={question} onChange={e => setQuestion(e.target.value)} />
           </label>
-          <button className="fluent-btn-primary" disabled={!question.trim()} onClick={() => onSend(composeMessage(question, text))}>Gửi</button>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setResult(null); setText(""); setQuestion(""); }}>{t("inp.dropImage")}</button>
+            <button type="button" className={INPUT_TOOL_PRIMARY} disabled={!question.trim()}
+              onClick={() => { onSend(composeMessage(question, text)); setResult(null); setText(""); setQuestion(""); }}>{t("inp.send")}</button>
+          </div>
         </div>
       )}
     </section>

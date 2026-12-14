@@ -49,6 +49,28 @@ def svc(tmp_path, units):
     return s
 
 
+def test_two_workers_seeding_an_empty_store_at_once_both_start(tmp_path, units, svc):
+    # Worker B read "no version yet" before worker A wrote version 1: B must count the identical file as seeded, not fail.
+    store = PolicyRulesStore(tmp_path / "shared.sqlite3")
+    vocab = load_vocabulary(ROOT / "config" / "policy" / "variables.toml")
+    first = PolicyRulesService(store, vocab, units.text, units.release, clock=svc.clock_obj, signing_key="k")
+    second = PolicyRulesService(PolicyRulesStore(tmp_path / "shared.sqlite3"), vocab, units.text, units.release,
+                                clock=svc.clock_obj, signing_key="k")
+    rules, gold = ROOT / "config" / "policy" / "rules", ROOT / "config" / "policy" / "gold"
+    assert len(first.seed_from_directory(rules, gold)["published"]) == 6
+    reads: dict[str, int] = {}
+    real_latest = second.store.latest_version
+
+    def latest_seen_before_the_other_worker_wrote(rule_id):
+        # The seed's check and the publish step both read before A's write; the conflict handler reads after it.
+        reads[rule_id] = reads.get(rule_id, 0) + 1
+        return None if reads[rule_id] <= 2 else real_latest(rule_id)
+    second.store.latest_version = latest_seen_before_the_other_worker_wrote
+    result = second.seed_from_directory(rules, gold)
+    assert result["published"] == [] and len(result["skipped"]) == 6 and not result["failed"]
+    assert {r["version"] for r in first.records()} == {1}
+
+
 def attendance_body(svc):
     return copy.deepcopy(next(r["body"] for r in svc.records() if r["body"]["rule_id"] == "attendance-requirement"))
 
@@ -245,6 +267,15 @@ def test_match_finds_topic_and_only_verbatim_values(svc):
     assert none["topic"] is None and none["values"] == {}
     with pytest.raises(OpsError):
         svc.match("   ")
+
+
+def test_match_offers_no_check_for_a_question_about_another_subject(svc):
+    # Found on the cloud 2026-12-14: folded words collide ("đóng"/"đọng", "chính sách"/"chính đáng").
+    for q in ["thoi bo qua. hoc phi k68 ky su xay dung dan dung bao nhieu 1 tin, dong han cuoi ngay nao",
+              "e muon xin giay xac nhan sv de vay von ngan hang chinh sach thi lam the nao"]:
+        assert svc.match(q)["topic"] is None, q
+    # A question naming the rule's own subject keeps its check even beside another subject.
+    assert svc.match("bị cảnh báo học tập có bị cắt học bổng không, cảnh báo mấy lần thì buộc thôi học")["topic"] is not None
 
 
 def test_match_values_are_literally_in_the_sentence(svc):

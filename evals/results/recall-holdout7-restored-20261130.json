@@ -1,0 +1,640 @@
+{
+ "n": 68,
+ "rows": [
+  {
+   "case_id": "H7-0001-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 5,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0002-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 5,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0003-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0004-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0005-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0006-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0007-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0008-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0009-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0010-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0011-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 3,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0012-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 4,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0014-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0015-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0016-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0017-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0018-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0019-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0020-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0021-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0023-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0024-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0025-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0026-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0027-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0028-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0029-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0030-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0031-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0032-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0033-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0034-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 8,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0036-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0037-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0038-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0039-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0040-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0041-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0042-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 23,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0043-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0044-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0045-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 10,
+   "quote_rank": 34,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0046-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0047-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0048-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0049-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0050-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0051-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0052-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0053-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0054-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0055-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0056-no_diacritics",
+   "style": "no_diacritics",
+   "family": "thong_bao",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0058-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0059-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 2,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0060-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 4,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0061-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0062-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0063-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0064-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 5,
+   "quote_rank": 6,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0065-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 12,
+   "quote_rank": 12,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0066-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 7,
+   "quote_rank": 7,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0067-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0068-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 10,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0069-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 7,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0070-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0071-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "H7-0072-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  }
+ ],
+ "seconds": 42,
+ "chunk": {
+  "@5": 0.9117647058823529,
+  "@12": 1.0,
+  "@40": 1.0
+ },
+ "quote": {
+  "@5": 0.9264705882352942,
+  "@12": 0.9705882352941176,
+  "@40": 1.0
+ },
+ "by_style": {
+  "no_diacritics": {
+   "quote@5": 0.9264705882352942,
+   "quote@12": 0.9705882352941176,
+   "quote@40": 1.0,
+   "n": 68
+  }
+ },
+ "missed_quote@12": [
+  "H7-0042-no_diacritics",
+  "H7-0045-no_diacritics"
+ ]
+}

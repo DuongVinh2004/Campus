@@ -1,0 +1,10 @@
+{"run": "20261130-080435", "suite": "multiturn", "case_id": "MT-17b", "stability": "variance", "note": "rewrite glued the earlier question (1/5 probes); helpful in the 4 earlier runs; fixed in d50ea31"}
+{"run": "20261130-080435", "suite": "multiturn", "case_id": "MT-20", "stability": "variance", "note": "missing the place of submission once; helpful on the next run"}
+{"run": "20261130-080435", "suite": "realstyle", "case_id": "RS-22", "stability": "persistent", "note": "incomplete in every earlier gate: no conclusion that IELTS older than 2 years is not valid"}
+{"run": "20261130-080435", "suite": "conclusion", "case_id": "CC-K64-0", "stability": "persistent", "group": "D", "note": "cohort range stated, no conclusion (AG2 cohort conclusion)"}
+{"run": "20261130-080435", "suite": "conclusion", "case_id": "CC-K69-0", "stability": "persistent", "group": "D"}
+{"run": "20261130-080435", "suite": "conclusion", "case_id": "CC-K71-0", "stability": "persistent", "group": "D"}
+{"run": "20261130-080435", "suite": "holdout", "case_id": "HO-R2-A3-0020-slang", "stability": "persistent", "note": "kept 'học trước' guard blocks it by decision"}
+{"run": "20261130-042208", "suite": "multiturn", "case_id": "MT-17b", "stability": "infra", "group": "X", "note": "DeepSeek HTTP 402 from 05:15"}
+{"run": "20261130-042208", "suite": "conclusion", "case_id": "CC-K64-0", "stability": "infra", "group": "X"}
+{"run": "20261130-042208", "suite": "realstyle", "case_id": "RS-22", "stability": "infra", "group": "X"}

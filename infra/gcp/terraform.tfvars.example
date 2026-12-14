@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (ignored by git) and adjust. Values here are not secrets.
+project_id   = "campus-516213"
+region       = "asia-southeast1"
+zone         = "asia-southeast1-b"
+machine_type = "e2-custom-4-8192" # e2-custom-4-12288 if the RAG upgrade plan runs on this VM (decision G3)
+boot_disk_gb = 100
+
+# Budget alert: fill both to create it (the currency must be the billing account's).
+billing_account_id = ""        # gcloud billing accounts list
+budget_amount      = 5000000
+budget_currency    = "VND"

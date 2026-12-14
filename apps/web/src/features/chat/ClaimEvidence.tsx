@@ -49,7 +49,7 @@ export function ClaimEvidence({
                   onCitationClick?.(idx);
                 }}
                 aria-label={`Xem nguồn trích dẫn ${idx}`}
-                className="bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/60 dark:hover:bg-blue-800/80 text-blue-800 dark:text-blue-300 border-0 rounded px-1 text-[10px] font-semibold cursor-pointer inline-flex items-center justify-center leading-none h-3.5 transition-colors focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/60 dark:hover:bg-blue-800/80 text-blue-800 dark:text-blue-300 border-0 rounded px-1.5 text-xs font-semibold cursor-pointer inline-flex items-center justify-center leading-none h-5 transition-colors focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
                 {idx}
               </button>

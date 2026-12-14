@@ -10,6 +10,7 @@ import {
   Sparkles,
   Paperclip,
   ShieldCheck,
+  Info,
 } from "lucide-react";
 
 export interface DocumentRequestPayload {
@@ -451,7 +452,8 @@ export function DocumentRequestForm({
       {/* Document Preparation Guidance Card */}
       <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-300">
         <div className="mb-1 flex items-center gap-1.5 font-bold">
-          <span>ℹ️</span> Hồ sơ & giấy tờ cần chuẩn bị:
+          <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Hồ sơ & giấy tờ cần chuẩn bị:</span>
         </div>
         <p className="mb-1 text-slate-700 dark:text-slate-300">{guidance.guide}</p>
         <ul className="list-disc pl-5 text-slate-800 dark:text-slate-200 space-y-0.5">
@@ -528,7 +530,7 @@ export function DocumentRequestForm({
           placeholder="Ví dụ: Vay vốn sinh viên chính sách tại địa phương, bổ sung hồ sơ xin thực tập..."
           className={`w-full rounded-xl border p-3 text-xs leading-relaxed transition focus:outline-none ${
             error
-              ? "border-rose-400 bg-rose-50/20 text-rose-900 focus:border-rose-500"
+              ? "border-[var(--color-danger)] bg-[var(--color-danger-subtle)] text-[var(--text-primary)] focus:border-[var(--color-danger)]"
               : "border-slate-300 bg-white text-slate-900 focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           }`}
         />
@@ -605,7 +607,7 @@ export function DocumentRequestForm({
                 type="button"
                 onClick={() => removeFile(fn)}
                 aria-label={`Xóa tệp ${fn}`}
-                className="font-bold text-rose-500 hover:text-rose-700"
+                className="font-bold text-[var(--color-danger)] hover:opacity-80"
               >
                 ×
               </button>

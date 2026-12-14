@@ -70,7 +70,17 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     ? store.values.get(pendingKey) as readonly PendingQuestion[] : EMPTY_PENDING, [store, pendingKey]);
   const pending = useSyncExternalStore(subscribe, pendingSnapshot, () => EMPTY_PENDING);
   if (!store) return <ChatPanel {...props} />;
-  if (!key) return <p role="status">Đang kiểm tra tài khoản trước khi mở bản nháp…</p>;
+  if (!key) return (
+    <div className="mx-auto my-10 max-w-lg px-4">
+      <section className="campus-panel space-y-3 text-center">
+        <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Trợ lý học vụ HUCE</h1>
+        <p role="status" className="text-sm text-[var(--text-secondary)]">Đang kiểm tra tài khoản trước khi mở bản nháp…</p>
+        <div className="pt-1">
+          <a href="/login?redirect=%2Fchat" className="fluent-btn-primary inline-flex">Đăng nhập để tiếp tục</a>
+        </div>
+      </section>
+    </div>
+  );
   const update = (value: string) => {
     store.values.set(key, { text: value });
     store.listeners.forEach(listener => listener());

@@ -51,7 +51,7 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
       lịch hiệu lực báo sẵn sàng để xem trước và xác nhận phát hành.</p>
     {state && <p className="text-sm">Phiên hết hạn {new Date(state.session_expires_at).toLocaleString("vi-VN")}.
       {!state.background_running && " Bộ chạy nền chưa hoạt động trên phiên ứng dụng này."}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
     <form className="space-y-3" onChange={() => { requestKey.current = null; }} onSubmit={event => {
       event.preventDefault();
       void run(async () => {
@@ -81,15 +81,17 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
       <label className="md:col-span-2"><input type="checkbox" checked={confirmed} required onChange={e => setConfirmed(e.target.checked)} /> Tôi xác nhận đích, thời gian và phạm vi lịch này.</label>
       <button type="submit" disabled={!target || !confirmed || !state?.background_running} className="fluent-btn-primary">Lưu lịch trong phiên</button>
     </fieldset></form>
-    <ul className="space-y-3">{state?.items.map(item => <li key={item.id} className="rounded-xl border p-3 space-y-2">
-      <p>{item.kind === "URL_REFRESH" ? "Kiểm URL" : "Theo dõi hiệu lực"} · {labels[item.state] || item.state}</p>
-      <p className="break-all text-xs">{item.target_id} · từ {new Date(item.not_before).toLocaleString("vi-VN")} đến {new Date(item.expires_at).toLocaleString("vi-VN")}</p>
-      {item.last_outcome && <p role="status">{labels[item.last_outcome.state] || item.last_outcome.state}{item.last_outcome.code ? ` · ${item.last_outcome.code}` : ""}</p>}
-      {item.last_outcome?.state === "AWAITING_CONFIRMATION" && item.state === "ACTIVE" && <button disabled={busy} onClick={() => void run(() => onPreview(item.target_id))}>Xem trước release tới hạn</button>}
-      {item.state === "SESSION_REQUIRED" && (item.can_resume
-        ? <button disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(base + "/resume"); })}>Tiếp tục lịch của phiên</button>
-        : <p className="text-sm">Lịch gắn với phiên cũ; cần cấu hình lịch mới trong phiên hiện tại.</p>)}
-      {!["CANCELLED", "EXPIRED"].includes(item.state) && <button disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(`${base}/${item.id}/cancel`); })}>Dừng lịch này</button>}
+    <ul className="space-y-3">{state?.items.map(item => <li key={item.id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-3.5 space-y-2">
+      <p className="font-medium text-sm text-[var(--text-primary)]">{item.kind === "URL_REFRESH" ? "Kiểm URL" : "Theo dõi hiệu lực"} · {labels[item.state] || item.state}</p>
+      <p className="break-all text-xs text-[var(--text-secondary)]">{item.target_id} · từ {new Date(item.not_before).toLocaleString("vi-VN")} đến {new Date(item.expires_at).toLocaleString("vi-VN")}</p>
+      {item.last_outcome && <p role="status" className="text-xs text-[var(--text-secondary)]">{labels[item.last_outcome.state] || item.last_outcome.state}{item.last_outcome.code ? ` · ${item.last_outcome.code}` : ""}</p>}
+      <div className="flex flex-wrap gap-2">
+        {item.last_outcome?.state === "AWAITING_CONFIRMATION" && item.state === "ACTIVE" && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(() => onPreview(item.target_id))}>Xem trước release tới hạn</button>}
+        {item.state === "SESSION_REQUIRED" && (item.can_resume
+          ? <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(base + "/resume"); })}>Tiếp tục lịch của phiên</button>
+          : <p className="text-sm text-[var(--text-secondary)]">Lịch gắn với phiên cũ; cần cấu hình lịch mới trong phiên hiện tại.</p>)}
+        {!["CANCELLED", "EXPIRED"].includes(item.state) && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(`${base}/${item.id}/cancel`); })}>Dừng lịch này</button>}
+      </div>
     </li>)}</ul>
   </section>;
 }

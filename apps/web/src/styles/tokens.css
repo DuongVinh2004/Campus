@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   /* Campus 24/7 — "Calm": flat light canvas, one blue, hairline cards, orange only for what needs attention. */
   --color-bg-main: #F6F8FB;
   --bg-page: #F6F8FB;
@@ -9,7 +10,7 @@
   --surface-glass: rgba(255, 255, 255, 0.92);
   --surface-glass-border: #E3E8F1;
 
-  /* Brand: Deep Teal #155E63, hover #104C50, brand tint #EAF3F1 */
+  /* Brand: Cobalt Blue #2250D3, hover #1A3FA8, brand tint #EBF0FD */
   --color-primary: #2250D3;
   --color-on-primary: #FFFFFF;
   --color-primary-hover: #1A3FA8;
@@ -18,7 +19,7 @@
   --color-primary-border: #C9D6F7;
   --color-secondary: #E8590C;
 
-  /* Accent: Ochre #D6A34A, Pale Sand #F7EEDC */
+  /* Accent: Ochre Amber #E8590C, Pale Sand #FFF3EB */
   --accent-ochre: #E8590C;
   --accent-sand: #FFF3EB;
   --accent-blue: #2250D3;
@@ -46,7 +47,7 @@
   --focus-ring-offset: 2px;
   --target-size-min: 44px;
 
-  /* Status Colors */
+  /* Status Colors & Semantic Surface Pairs (WCAG AA >= 4.5:1) */
   --color-status-success: #15803d;
   --color-status-warning: #b45309;
   --color-status-error: #b91c1c;
@@ -54,13 +55,25 @@
   --status-green: #15803d;
   --status-amber: #b45309;
   --status-red: #b91c1c;
+  --color-success: #116932;
+  --color-success-subtle: #ECFDF5;
+  --color-success-border: #A7F3D0;
+  --color-warning: #A14A05;
+  --color-warning-subtle: #FFFBEB;
+  --color-warning-border: #FDE68A;
+  --color-danger: #B91C1C;
+  --color-danger-subtle: #FEF2F2;
+  --color-danger-border: #FECACA;
+  --color-info: #1D4ED8;
+  --color-info-subtle: #EFF6FF;
+  --color-info-border: #BFDBFE;
 
   /* Demo & Disclosure Tokens */
   --color-banner-demo: #dc2626;
   --color-badge-simulation: #f59e0b;
 
   /* Layout Dimensions */
-  --campus-sidebar-width: 244px;
+  --campus-sidebar-width: 264px;
   --campus-toolbar-height: 64px;
   --campus-content-max: 1320px;
 
@@ -110,7 +123,7 @@
   --gradient-success: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
 
   /* Typography */
-  --font-sans: var(--font-inter, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --font-sans: "Be Vietnam Pro", var(--font-inter, Inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
   --font-size-xs: 12px;
   --font-size-sm: 13.5px;
@@ -142,8 +155,9 @@
   --fluent-surface-system: #F2F5FA;
 }
 
-/* Dark Mode Tokens (DESIGN.md: Canvas #101B22, Surface #172731, Text #EAF0F3, Brand #9ED8CF) */
+/* Dark Mode Tokens (Canvas #0B1220, Surface #121B2E, Text #E8EDF7, Brand #8FB0FF) */
 .dark {
+  color-scheme: dark;
   --bg-page: #0B1220;
   --color-bg-main: #0B1220;
   --surface-canvas: #0B1220;
@@ -189,6 +203,18 @@
   --status-green: #34d399;
   --status-amber: #fbbf24;
   --status-red: #f87171;
+  --color-success: #6EE7B7;
+  --color-success-subtle: #0D281D;
+  --color-success-border: #14532D;
+  --color-warning: #FCD34D;
+  --color-warning-subtle: #281D0B;
+  --color-warning-border: #78350F;
+  --color-danger: #FCA5A5;
+  --color-danger-subtle: #2C1418;
+  --color-danger-border: #7F1D1D;
+  --color-info: #93C5FD;
+  --color-info-subtle: #132242;
+  --color-info-border: #1E3A8A;
 
   --fluent-surface-card: #121B2E;
   --fluent-surface-subtle: #1A2640;

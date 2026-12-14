@@ -4,6 +4,8 @@ import { ApiClient } from "./api/client";
 export interface FeatureSnapshot {
   version: number;
   features: Record<string, boolean | string>;
+  /** off | shadow | on per AI agent (host switch); absent on older servers. */
+  agents?: Record<string, string>;
 }
 
 export interface FeatureItem {

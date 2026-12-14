@@ -15,6 +15,8 @@ const REFRESH_MS = 60_000;
 let values: Values = { ...FEATURE_DEFAULTS };
 let loaded = false;
 let started = false;
+// null until a server that reports agent switches answers: an agent's controls stay visible until then.
+let agents: Record<string, string> | null = null;
 // Other component tests script `fetch` call by call; an extra request from the menu would shift their mocks, so tests opt in.
 let autoFetch = process.env.NODE_ENV !== "test";
 export function enableFeatureFetchForTests() { autoFetch = true; }
@@ -26,6 +28,7 @@ export async function refreshFeatures(): Promise<void> {
   try {
     const snapshot = await featuresApi.snapshot();
     values = { ...FEATURE_DEFAULTS, ...snapshot.features };
+    agents = snapshot.agents ?? null;
     loaded = true;
     emit();
   } catch {
@@ -45,6 +48,7 @@ function start() {
 /** Test helper: back to registry defaults, nothing fetched yet. */
 export function resetFeaturesForTests() {
   values = { ...FEATURE_DEFAULTS };
+  agents = null;
   loaded = false;
   emit();
 }
@@ -67,6 +71,12 @@ export function useFeature(key: FeatureKey): boolean {
 
 export function useFeatureValue(key: FeatureKey): boolean | string {
   return useValues()[key];
+}
+
+/** False only when the server said this AI agent is off; true before it answers, so a control never flickers away and back. */
+export function useAgentEnabled(name: string): boolean {
+  useValues();
+  return agents === null || (agents[name] ?? "off") !== "off";
 }
 
 export function useFeaturesLoaded(): boolean {

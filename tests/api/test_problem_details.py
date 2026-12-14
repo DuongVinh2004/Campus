@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 import jsonschema
@@ -50,6 +50,11 @@ def error_test_app():
     def trigger_403():
         raise HTTPException(status_code=403, detail="Forbidden: conversation ownership required")
 
+    @app.get("/test/401")
+    def trigger_401(request: Request):
+        from campus247.presentation.identity import get_current_identity
+        get_current_identity(request)
+
     @app.post("/test/422")
     def trigger_422(body: SampleBody):
         return {"ok": True}
@@ -88,6 +93,13 @@ def test_problem_details_403_conforms_to_schema(error_test_app):
     data = resp.json()
     assert data["code"] == "FORBIDDEN"
     jsonschema.validate(instance=data, schema=schema)
+
+
+def test_problem_details_401_carries_the_message_not_a_dict_repr(error_test_app):
+    data = TestClient(error_test_app).get("/test/401").json()
+    assert data["code"] == "AUTHENTICATION_REQUIRED" and data["type"].endswith("/authentication-required")
+    assert data["detail"] == "A valid Bearer token or signed session is required."
+    jsonschema.validate(instance=data, schema=load_error_schema())
 
 
 def test_problem_details_422_conforms_to_schema(error_test_app):

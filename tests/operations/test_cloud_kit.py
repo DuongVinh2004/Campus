@@ -44,6 +44,51 @@ def test_units_keep_secrets_out_and_services_hardened():
         assert "ProtectSystem=strict" in text and "0.0.0.0" not in text
 
 
+def test_units_need_no_executable_bit_and_read_the_bundled_index():
+    # A bundle made on Windows loses the executable bit, so scripts run through an interpreter, never directly.
+    for name, text in render().items():
+        for line in text.splitlines():
+            if line.startswith("ExecStart="):
+                assert not line.split("=", 1)[1].split()[0].endswith(".sh"), (name, line)
+    # The API unit reads exactly the index the bundle packs by default.
+    import re
+    bundle = (ROOT / "infra/gcp/make_bundle.py").read_text(encoding="utf-8")
+    index = re.search(r'add_argument\("--index", default="([^"]+)"\)', bundle).group(1)
+    assert f"CAMPUS247_RAG_V2_INDEX=/opt/campus247/{index}\n" in render()["campus247-api.service"]
+
+
+def test_kit_scripts_are_executable_in_git_and_in_the_bundle():
+    # git archive and a checkout keep the git mode; a bundle made on Windows gets its mode from make_bundle.unix_mode.
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", "--", "infra/cloud/*.sh", "infra/cloud/**/*.sh"],
+                            check=True, capture_output=True, text=True).stdout.splitlines()
+    assert listed and all(line.startswith("100755") for line in listed), [l for l in listed if not l.startswith("100755")]
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    script, data = tarfile.TarInfo("infra/cloud/start_models.sh"), tarfile.TarInfo("scripts/x.py")
+    script.mode = data.mode = 0o666
+    assert make_bundle.unix_mode(script).mode == 0o755 and make_bundle.unix_mode(data).mode == 0o644
+
+
+def test_every_timer_in_the_kit_is_installed_enabled_and_has_its_service():
+    # campus247-retrieval-check.timer was in the kit but never installed, and its service could not see the index.
+    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    rendered = render()
+    for timer in sorted((ROOT / "infra/cloud").glob("*.timer")):
+        service = timer.with_suffix(".service").name
+        assert f"infra/cloud/{timer.name}" in install and f"enable --now {timer.stem}.timer" in install, timer.name
+        assert service in rendered or (ROOT / "infra/cloud" / service).is_file(), service
+    check = rendered["campus247-retrieval-check.service"]
+    assert "CAMPUS247_RAG_V2_INDEX=/opt/campus247/data/rag_v2_index/" in check and "/evals/results" in check
+    assert "timedatectl set-timezone" in install
+
+
+def test_bundle_packs_every_tracked_directory_the_api_reads_at_start():
+    sys.path.insert(0, str(ROOT / "infra/gcp"))
+    import make_bundle  # noqa: E402
+    for needed in ("config", "scripts", "services", "packages", "contracts", "infra/profiles", "infra/cloud"):
+        assert needed in make_bundle.CODE, needed
+
+
 def test_one_worker_profile_does_not_pass_workers_flag():
     units = render_units.units(replace(load_profile("local"), api_workers=1), "/r", "u", "/p", "/n")
     assert "--workers" not in units["campus247-api.service"]
@@ -115,6 +160,31 @@ def test_backup_parts_are_verified_and_selective(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="checksum"):
         backup_tool.verify(folder)
     assert manifest["schema"] == "campus247-backup-v1"
+
+
+def test_every_sqlite_store_in_the_state_directory_is_backed_up_and_restored(tmp_path, monkeypatch):
+    # policy-rules.sqlite3 (and feature flags, gap reports, answer receipts) were missing from a fixed list and so from
+    # every backup; a store a future feature adds must be included without editing the tool.
+    source, target = tmp_path / "src", tmp_path / "dst"
+    make_runtime(source)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(source / backup_tool.STATE_REL / name)
+        db.execute("CREATE TABLE t(a)")
+        db.execute("INSERT INTO t VALUES (7)")
+        db.commit()
+        db.close()
+    monkeypatch.setattr(backup_tool, "run_pg", fake_pg([]))
+    folder = backup_tool.backup(source, tmp_path / "out", None, keep=14)
+    assert {"sqlite/conversations.sqlite3", "sqlite/policy-rules.sqlite3", "sqlite/store-added-later.sqlite3"} <= set(
+        backup_tool.verify(folder)["parts"])
+    (target / backup_tool.STATE_REL).mkdir(parents=True)
+    (target / backup_tool.STATE_REL / "local-connection.json").write_text(
+        (source / backup_tool.STATE_REL / "local-connection.json").read_text())
+    backup_tool.restore(folder, target, None, force=True)
+    for name in ("policy-rules.sqlite3", "store-added-later.sqlite3"):
+        db = sqlite3.connect(target / backup_tool.STATE_REL / name)
+        assert db.execute("SELECT a FROM t").fetchone() == (7,)
+        db.close()
 
 
 def test_restore_reproduces_state_and_refuses_to_overwrite(tmp_path, monkeypatch):
@@ -206,6 +276,21 @@ def test_database_replacement_needs_force(tmp_path, monkeypatch):
     assert not any("DROP" in sql for sql in calls)
 
 
+def test_admin_restore_reads_the_dump_itself_and_passes_it_on_stdin(tmp_path, monkeypatch):
+    # The monthly drill failed on the host: pg_restore ran as postgres and could not open the root-only dump file.
+    (tmp_path / "postgres.dump").write_bytes(b"PGDMP-test")
+    monkeypatch.setattr(backup_tool, "admin_sql", lambda *a, **k: "")
+    runs = []
+
+    def fake_run(args, **kwargs):
+        runs.append((args, kwargs["stdin"].read()))
+    monkeypatch.setattr(backup_tool.subprocess, "run", fake_run)
+    conn = {"host": "h", "port": 55437, "database": "d", "user": "u", "password": "p"}
+    backup_tool.restore_database_as_admin(tmp_path, conn, None, ["runuser", "-u", "postgres", "--"], force=False)
+    args, data = runs[0]
+    assert data == b"PGDMP-test" and not any("postgres.dump" in str(a) for a in args) and args[:4] == ["runuser", "-u", "postgres", "--"]
+
+
 def test_backup_keeps_the_reservation_records_of_unsettled_attempts(tmp_path, monkeypatch):
     root = tmp_path / "rt"
     make_runtime(root)
@@ -227,11 +312,12 @@ def test_api_unit_wires_the_packaged_scanner_through_a_group_and_the_shared_envi
     assert "clamav-daemon.service" in api.split("[Service]")[0]  # ordered after it and wants it, but does not require it
     assert "Requires=campus247-gateway.service" in api and "Requires=clamav-daemon" not in api
     assert "SupplementaryGroups=clamav" in api and "CAMPUS247_PROFILE=cloud" in api
-    assert "CAMPUS_LEARNING_ENABLED=false" in api
+    assert "CAMPUS_LEARNING_ENABLED=true" in api  # still needs CAMPUS_LEARNING_CONFIG from the environment file to load
     # The names in the unit are exactly the ones the application reads, and the cloud profile refuses to run without them.
     sys.path.insert(0, str(ROOT / "services/api/src"))
     from campus247.bootstrap.scanner import scanner_from_environment
     environ = dict(line.removeprefix("Environment=").split("=", 1) for line in api.splitlines() if line.startswith("Environment="))
+    assert "CAMPUS_LEARNING_CONFIG" not in environ  # host-specific: set by install_learning.sh in the environment file
     scanner = scanner_from_environment(environ)
     assert scanner.socket_path == "/run/clamav/clamd.ctl" and scanner.max_database_age.total_seconds() == 72 * 3600
     environ.pop("CAMPUS247_SCANNER_SOCKET")

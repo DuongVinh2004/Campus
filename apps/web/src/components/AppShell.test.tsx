@@ -19,7 +19,8 @@ describe("AppShell Component (TASK-WEB-SHELL-001)", () => {
     expect(window.localStorage.getItem("campus247_token")).toBeNull();
     expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/v1/users/me"), expect.objectContaining({ credentials: "include" }));
     expect(new Headers(fetcher.mock.calls[0][1]?.headers).has("Authorization")).toBe(false);
-    expect(await screen.findByRole("link", { name: "Đăng nhập lại" })).toBeDefined();
+    expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toContain("Bạn chưa đăng nhập hoặc phiên đã hết hạn");
   });
   it("shows the main student services with the signed-in account and no admin navigation", async () => {
     vi.stubEnv("NEXT_PUBLIC_KNOWLEDGE_PLATFORM", "true");

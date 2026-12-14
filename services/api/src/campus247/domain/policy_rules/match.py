@@ -23,6 +23,35 @@ def tokens(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]{4,}", fold(text)) if t not in _STOP}
 
 
+def phrase_pairs(text: str) -> set[str]:
+    """Adjacent two-syllable phrases of the folded text ("canh bao", "bao hoc"): single words such as "học", "tín" or
+    "thôi" occur in almost every student question, a shared phrase does not."""
+    syllables = re.findall(r"[a-z0-9]+", fold(text))
+    return {f"{a} {b}" for a, b in zip(syllables, syllables[1:])}
+
+
+# Calibrated on fresh student questions (2026-12-14): 0 of 35 unrelated questions share 3 phrases with a topic's own label
+# and description; 5 of 7 questions about the topic do. A question that also states its numbers needs only one.
+OFFER_MIN_PHRASES = 3
+VALUES_MIN_PHRASES = 1
+
+
+# Subjects a student names that no published rule (academic warning, attendance, course pass, forced withdrawal,
+# graduation, honours) is about. Whole folded phrases, matched as words.
+_OTHER_SUBJECTS = ("hoc phi", "tien hoc", "hoc bong", "mien giam", "ky tuc xa", "thu vien", "giay xac nhan", "xac nhan sinh vien",
+                   "vay von", "the sinh vien", "the sv", "lich thi", "lich hoc", "phuc khao", "bang diem", "chuyen nganh",
+                   "bao hiem", "phong may", "dang ky phong")
+# ...unless it also names what a rule is about.
+_RULE_SUBJECTS = ("canh bao", "buoc thoi hoc", "tot nghiep", "nghi hoc qua", "diem f", "dat hoc phan", "hoc lai", "ky luat",
+                  "xep loai")
+
+
+def outside_rule_subjects(text: str) -> bool:
+    folded = " " + " ".join(re.findall(r"[a-z0-9]+", fold(text))) + " "
+    named = lambda phrases: any(" " + p + " " in folded for p in phrases)  # noqa: E731
+    return named(_OTHER_SUBJECTS) and not named(_RULE_SUBJECTS)
+
+
 def rank_topics(text: str, topics: list[dict], extra_words: dict[str, str] | None = None, *, min_shared: int = 2) -> list[dict]:
     """Topics sharing at least ``min_shared`` words with the sentence, best first; a tie with no margin returns all tied."""
     words = tokens(text)

@@ -9,6 +9,7 @@ import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { assistantClientId } from "@/lib/assistant-state-service";
 import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind } from "@/lib/campus-ops-api";
+import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 
@@ -20,6 +21,15 @@ type Pending = { preview_id: string; confirmation_token: string; client_id: stri
 const titles: Record<Kind, string> = { STUDENT_CERTIFICATE: "Giấy xác nhận sinh viên đang học", GRADE_APPEAL: "Phúc khảo kết quả học tập", GENERAL_SUPPORT: "Hỗ trợ thủ tục học vụ" };
 const blank = (kind: Kind): Form => ({ kind, purpose: "", recipient: "", course: "", reason: "" });
 const endpoint = "/v1/student-preparations";
+// The chat's "Chuyển cán bộ" leaves the question here so the support form opens with it; the student still reviews and sends.
+export const HANDOVER_QUESTION_KEY = "campus:handover-question";
+function takeHandoverQuestion(): string {
+  try {
+    const value = window.sessionStorage.getItem(HANDOVER_QUESTION_KEY) || "";
+    window.sessionStorage.removeItem(HANDOVER_QUESTION_KEY);
+    return value.trim().slice(0, 1500);
+  } catch { return ""; }
+}
 const SENT_KEY = "campus:sent-drafts";
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
@@ -36,7 +46,24 @@ export function OperationalServiceWorkspace({ history = false }: { history?: boo
 function ScopedServiceContent({ history }: { history: boolean }) {
   const t = useT();
   const owner = useTabDraftOwner();
-  if (owner.enabled && !owner.scope) return <p role="status">{t("osw.1")}</p>;
+  if (owner.enabled && !owner.scope) return (
+    <div className="campus-workflow space-y-5">
+      <header className="campus-page-heading">
+        <div data-eyebrow={t("osw.35")}>
+          <h1 className="text-2xl font-semibold">{history ? t("osw.33") : t("osw.34")}</h1>
+          <p className="mt-2 text-sm">{t("oswx.1")}</p>
+        </div>
+      </header>
+      <section className="campus-panel space-y-4">
+        <p role="status" className="text-sm text-[var(--text-secondary)]">{t("osw.1")}</p>
+        <div>
+          <Link href={`/login?redirect=${encodeURIComponent(history ? "/tickets" : "/services")}`} className="fluent-btn-primary inline-flex">
+            {t("osw.3")}
+          </Link>
+        </div>
+      </section>
+    </div>
+  );
   return <ServiceContent key={owner.scope || "standalone"} history={history} ownerScope={owner.scope} />;
 }
 
@@ -66,6 +93,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<{ ok: boolean; message: string; ticketId?: string } | null>(null);
   const [ticketsRefresh, setTicketsRefresh] = useState(0);
+  // Notifications (in-app and push) link to /tickets?id=<case>; open that case.
+  const [linkedTicketId, setLinkedTicketId] = useState<string | null>(null);
+  useEffect(() => { setLinkedTicketId(new URLSearchParams(window.location.search).get("id")); }, []);
   // A draft stays on file after it is sent (the server has no draft deletion), so remember which version went out.
   const [sent, setSent] = useState<Record<string, string>>({});
   useEffect(() => { setSent(readSentDrafts()); }, []);
@@ -121,6 +151,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           setPreview(null); setPending(null); setReviewed(false);
         } else if (switchKind && requestedKind) {
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
+          const asked = requestedKind === "GENERAL_SUPPORT" ? takeHandoverQuestion() : "";
+          if (asked && !restored.form.reason.trim()) {
+            restored.form = { ...restored.form, reason: `Em đã hỏi trợ lý nhưng chưa có câu trả lời: "${asked}"\nEm cần cán bộ hỗ trợ: ` };
+          }
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }
@@ -204,10 +238,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   return <>
     <div className="campus-workflow space-y-5">
       <header className="campus-page-heading"><div data-eyebrow={t("osw.35")}><h1 className="text-2xl font-semibold">{history ? t("osw.33") : t("osw.34")}</h1><p className="mt-2 text-sm">{actor?.display_name ? `${actor.display_name} · ` : ""}{t("oswx.1")}</p></div></header>
-      <p className="campus-panel text-sm" role="status">{t("oswx.2")}</p>
-      {error && <p role="alert" className="rounded-xl border border-[var(--color-danger-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-danger)]">{error} {t("oswx.3")}</p>}
-      {busy && <p role="status">{t("osw.2")}</p>}
-      {notice && <p role="status" className="rounded-xl border border-[var(--color-success-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-success)]">{notice}</p>}
+      {history && <p className="campus-alert text-sm" data-tone="info" role="status">{t("oswx.2")}</p>}
+      {!history && <p className="sr-only" role="status">{t("oswx.2")}</p>}
+      {error && <p role="alert" className="campus-alert text-xs" data-tone="danger">{error} {t("oswx.3")}</p>}
+      {busy && <p role="status" className="text-sm text-[var(--text-secondary)]">{t("osw.2")}</p>}
+      {notice && <p role="status" className="campus-alert text-xs" data-tone="success">{notice}</p>}
       {!actor && !busy && <Link href="/login" className="fluent-btn-primary">{t("osw.3")}</Link>}
       {actor && !student && <p>{t("osw.4")} <Link href="/knowledge/sources" className="underline">{t("osw.5")}</Link> {t("osw.6")} <Link href="/login" className="underline">{t("osw.7")}</Link> {t("osw.8")}</p>}
       {!editing && history && !!student && <Link href="/services" className="fluent-btn-primary w-fit">{t("osw.9")}</Link>}
@@ -225,11 +260,14 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           )}
           <ul className="space-y-3">
             {visibleRows.map(row => (
-              <li key={row.id}>
+              <li
+                key={row.id}
+                className="overflow-hidden rounded-[12px] border border-[var(--border-color)] bg-[var(--surface-card)] transition hover:border-[var(--color-border-strong)]"
+              >
                 <button
                   type="button"
                   disabled={busy || uncertain}
-                  className="campus-record-option group flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border border-[var(--border-color)] bg-[var(--surface-card)] p-3.5 text-left transition hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="campus-record-option group flex min-h-[56px] w-full items-center justify-between gap-3 bg-transparent p-3.5 text-left transition hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => activate(row.form.kind, row)}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -248,7 +286,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
                   <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)] transition-colors group-hover:text-[var(--color-primary)]" aria-hidden="true" />
                 </button>
                 {OPS_ENABLED && (
-                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-color)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
                     {sent[`${row.id}-v${row.version}`] ? (
                       <span className="text-sm text-[var(--color-success)]" role="status" data-testid={`draft-sent-${row.id}`}>Đã gửi hồ sơ {sent[`${row.id}-v${row.version}`]}</span>
                     ) : confirmSubmitId === row.id ? (
@@ -271,20 +309,23 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           {submitResult && <p role={submitResult.ok ? "status" : "alert"} className={"rounded-xl border p-3 text-sm " + (submitResult.ok ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]" : "border-[var(--border-color)]")} data-testid="draft-submit-result">{submitResult.message}</p>}
         </section>
       )}
-      {student && history && OPS_ENABLED && <SubmittedTickets initialId={submitResult?.ticketId ?? null} refreshToken={ticketsRefresh} />}
+      {student && history && OPS_ENABLED && <SubmittedTickets headingLevel={2} initialId={submitResult?.ticketId ?? linkedTicketId} refreshToken={ticketsRefresh} />}
       {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
         <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
         <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>
+        {!selected && <OpenRequestNotice kind={form.kind} />}
         {selected && <p className="text-sm">{t("oswx.6", { id: selected.id, v: selected.version })}</p>}
         {form.kind === "GRADE_APPEAL" && <p>{t("osw.15")}</p>}
         {form.kind === "STUDENT_CERTIFICATE" && <p>{t("osw.16")}</p>}
         <fieldset disabled={busy || uncertain} className="space-y-4">
           {form.kind === "STUDENT_CERTIFICATE" && <><label className="block">{t("osw.17")}<input className="fluent-input mt-1 w-full" maxLength={2000} value={form.purpose} onChange={e => edit({ purpose: e.target.value })} /></label><label className="block">{t("osw.18")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.recipient} onChange={e => edit({ recipient: e.target.value })} /></label></>}
           {form.kind === "GRADE_APPEAL" && <label className="block">{t("osw.19")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.course} onChange={e => edit({ course: e.target.value })} /></label>}
-          <label className="block">{t("osw.20")}<textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
+          <label className="block">{t("osw.20")}<span aria-hidden="true" className="text-[var(--color-danger,#b91c1c)]"> *</span><textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} required aria-label={t("osw.20")} aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
           <button type="button" className="fluent-btn-primary" disabled={!form.reason.trim()} onClick={() => void prepare()}>{t("osw.21")}</button>
+          {/* The button stayed grey with no reason given; say what it waits for. */}
+          {!form.reason.trim() && <p id="osw-reason-hint" className="text-xs text-[var(--text-secondary)]">{t("osw.36")}</p>}
         </fieldset>
-        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t("osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save()}>{uncertain ? t("osw.31") : t("osw.32")}</button></section>}
+        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{actor?.display_name && <p>{t("osw.37")}: {actor.display_name}</p>}{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t("osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save()}>{uncertain ? t("osw.31") : t("osw.32")}</button></section>}
         <Link href="/chat" className="underline">{t("osw.25")}</Link>
       </section>}
     </div>

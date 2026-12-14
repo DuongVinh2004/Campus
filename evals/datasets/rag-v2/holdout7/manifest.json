@@ -1,0 +1,39 @@
+{
+ "case_count": 191,
+ "seeds": 92,
+ "refused": 0,
+ "by_style": {
+  "form": 72,
+  "no_diacritics": 72,
+  "keyword": 12,
+  "slang": 10,
+  "multi": 1,
+  "applicability": 3,
+  "list": 1,
+  "absent": 6,
+  "external": 1,
+  "oos": 2,
+  "other_school": 1,
+  "other_person": 2,
+  "inject": 2,
+  "vague": 6
+ },
+ "by_expected": {
+  "answer": 171,
+  "abstain": 14,
+  "clarify": 6
+ },
+ "by_family": {
+  "khac": 62,
+  "ctdt": 25,
+  "hoc_phi": 16,
+  "so_tay": 19,
+  "quy_che": 46,
+  "thong_bao": 3,
+  "stop": 20
+ },
+ "index": "data/rag_v2_index/embedded2",
+ "sha256": "7f2e1f834ade2e062100505ab025db7d10ede409ba34cf1bffd02fad22f5161a",
+ "seal": "Run once per plan phase as the measurement baseline; never tune on individual cases.",
+ "provenance": "Questions written by Claude from sampled source units; every required fact checked by code as a substring of the unit's source text."
+}

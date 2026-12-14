@@ -168,6 +168,23 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
     async def list_documents(request: Request):
         return JSONResponse(await pipeline().listing(actor(request, "contributor")), headers={"Cache-Control": "no-store"})
 
+    @router.get("/v1/knowledge/platform/documents/{version_id}/agent-review")
+    async def document_agent_review(version_id: UUID, request: Request):
+        """AG1 advisory review (metadata with quotes, possible conflicts, generated test cases, retrieval check)."""
+        from campus247.application.agents.modes import mode as agent_mode
+        if agent_mode("knowledge_ops") != "on":
+            raise HTTPException(404, "Trợ lý rà soát tài liệu chưa bật.")
+        state = request.app.state
+        report = await pipeline().agent_review_view(actor(request), str(version_id),
+            retrieval_check=getattr(state, "agent_retrieval_check", None), store=getattr(state, "agent_review_store", None))
+        if report is not None and getattr(state, "agent_served_documents", None) is not None:
+            from campus247.application.agents.knowledge_ops import conflicts
+            report = {**report, "conflicts": conflicts(report.get("metadata") or {}, report.get("title") or "",
+                                                       state.agent_served_documents())}
+        if report is None:
+            raise HTTPException(404, "Chưa có báo cáo của trợ lý cho tài liệu này.")
+        return JSONResponse(report, headers={"Cache-Control": "no-store"})
+
     @router.post("/v1/knowledge/platform/documents/{version_id}/approve")
     async def approve_document(version_id: UUID, body: DocumentNote, request: Request):
         return JSONResponse(await pipeline().approve(actor(request), str(version_id), body.note), headers={"Cache-Control": "no-store"})

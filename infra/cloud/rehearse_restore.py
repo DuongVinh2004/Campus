@@ -148,7 +148,7 @@ def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None) -> Steps
 
     def sqlite_check(new_root: Path) -> dict:
         results = {}
-        for store in backup_tool.SQLITE_STORES:
+        for store in backup_tool.sqlite_stores(new_root / backup_tool.STATE_REL):
             path = new_root / backup_tool.STATE_REL / store
             if path.exists():
                 with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as db:

@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { FEATURE_DEFAULTS, NAV_FEATURE } from "./feature-registry.generated";
-import { FeatureGate, refreshFeatures, resetFeaturesForTests, enableFeatureFetchForTests, useFeature, useFeatureValue, useNavEnabled } from "./features";
+import { FeatureGate, refreshFeatures, resetFeaturesForTests, enableFeatureFetchForTests, useAgentEnabled, useFeature, useFeatureValue, useNavEnabled } from "./features";
 import { featuresApi } from "./features-api";
 
 vi.mock("./features-api", () => ({ featuresApi: { snapshot: vi.fn() } }));
@@ -48,5 +48,17 @@ describe("features", () => {
     render(<FeatureGate feature="rooms.booking" fallback={<span>closed</span>}><span>open</span></FeatureGate>);
     await waitFor(() => expect(screen.getByText("closed")).toBeTruthy());
     expect(screen.queryByText("open")).toBeNull();
+  });
+
+  it("reports an AI agent off only after the server says so", async () => {
+    function Agents() {
+      return <div>brief:{String(useAgentEnabled("staff_brief"))} mcp:{String(useAgentEnabled("mcp"))}</div>;
+    }
+    let answer: (value: { version: number; features: Record<string, boolean>; agents: Record<string, string> }) => void = () => {};
+    snapshot.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    render(<Agents />);
+    expect(screen.getByText("brief:true mcp:true")).toBeTruthy();
+    await act(async () => { answer({ version: 1, features: {}, agents: { staff_brief: "off", mcp: "shadow" } }); });
+    await waitFor(() => expect(screen.getByText("brief:false mcp:true")).toBeTruthy());
   });
 });

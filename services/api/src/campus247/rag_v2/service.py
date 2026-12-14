@@ -16,7 +16,7 @@ from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
-from campus247.rag_v2.retrieval.hybrid import retrieve, scope_allows
+from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, retrieve, scope_allows
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
@@ -24,7 +24,8 @@ from campus247.rag_v2.verification.venue import venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
-from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, program_mismatch
+from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch
+from campus247.rag_v2.verification.nli import rescue as nli_rescue
 from campus247.rag_v2.verification.semantic import verify_semantic
 from campus247.rag_v2.verification.verbatim import all_verbatim, mode as verbatim_mode
 
@@ -60,6 +61,49 @@ def scope_difference_note(asked, units) -> str:
             "bạn nên đối chiếu lại trước khi dùng cho trường hợp của mình.")
 
 
+_NOW_PERIOD = re.compile(r"\b(?:nam nay|nam hoc nay|ky nay|hoc ky nay|dot nay|hien nay|hien tai|bay gio|sap toi)\b")
+
+
+def names_current_period(question: str) -> bool:
+    """Whether the question asks about the period running now ("năm nay", "kỳ này", "hiện nay"), as if it named the year."""
+    return bool(_NOW_PERIOD.search(fold(question)))
+
+
+def current_academic_year(today=None) -> str:
+    """The HUCE academic year running on `today` (it starts in August): "2026-2027" from August 2026 to July 2027."""
+    from datetime import date
+    today = today or date.today()
+    start = today.year if today.month >= 8 else today.year - 1
+    return f"{start}-{start + 1}"
+
+
+def _year_key(value) -> str:
+    return re.sub(r"\D", "", str(value))
+
+
+def other_year_note(units, index, *, today=None) -> str | None:
+    """Server-built caveat for an answer resting on year-bound sources that a question naming no year reached.
+
+    Sources of the running academic year need no caveat. Any other year is stated, and the answer is never presented
+    as the current rule.
+    """
+    reader = getattr(index, "other_years", None)
+    if reader is None:
+        return None
+    current = current_academic_year(today)
+    years = sorted({year for unit in units for year in reader(unit)})
+    stale = [year for year in years if _year_key(year) != _year_key(current)]
+    if not stale:
+        return None
+    if any(not reader(unit) for unit in units):
+        # Plan 6.4.4: current sources and an older year's notice both answer; each statement names its own year.
+        return (f"Nguồn gồm văn bản của nhiều năm học. Thông tin ghi năm học {', '.join(stale)} thuộc văn bản cũ, không phải "
+                f"văn bản của năm học hiện tại ({current}); mình nêu riêng để bạn đối chiếu.")
+    return (f"Câu hỏi chưa nêu năm học. Thông tin dưới đây lấy từ văn bản áp dụng cho năm học {', '.join(stale)}, "
+            f"không phải văn bản của năm học hiện tại ({current}); thời hạn, mức tiền và điều kiện có thể đã thay đổi. "
+            "Bạn nên đối chiếu thông báo mới nhất của trường trước khi dùng.")
+
+
 async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
     """Semantic check per statement, against the question as the sources can answer it.
 
@@ -68,23 +112,31 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
     that statement; the caller tells the person. A statement whose sources do carry every name is judged against the full question.
     Returns the verdicts in the order of `passed` (None when a check is unavailable) and, per statement index, the names it lacks.
     """
-    lacking_by, groups = {}, {}
+    lacking_by, groups, other_major = {}, {}, set()
     for i, statement in enumerate(passed):
         lacking = missing_terms(u.scope_terms, [units[ref] for ref in statement.unit_ids], vocabulary) if u.scope_terms else []
         if lacking and names_only_other_majors(statement.text, vocabulary):
             # Every clause names other majors, so the statement is about those and not a general rule: it must face the full question.
+            asked = {fold(term) for term in u.scope_terms}
+            if not asked & {fold(term) for term in vocabulary.terms_in(statement.text)}:
+                # ...and none of them is the major asked about, while its sources never name that one: it answers for another
+                # major. Refused by code, whatever the model check would say (it flipped between runs).
+                other_major.add(i)
             lacking = []
         lacking_by[i] = tuple(lacking)
         query = without_terms(u.search_query, lacking)[0] if lacking else u.search_query
         groups.setdefault(query, []).append(i)
-    runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms)
+    runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms,
+                                                  cohort=u.cohort)
                                   for query, idx in groups.items()))
     verdicts = [None] * len(passed)
     for (query, idx), run in zip(groups.items(), runs):
         if run is None:
             return None, lacking_by
         for i, verdict in zip(idx, run):
-            verdicts[i] = verdict
+            verdicts[i] = verdict and i not in other_major
+    if other_major:
+        logging.getLogger("campus247.rag_v2").warning("rag_v2_other_major_refused statements=%d", len(other_major))
     return verdicts, lacking_by
 
 
@@ -178,6 +230,40 @@ async def focus_units(u, uncovered, units, index, reranker, facts, chunk_unit):
     return merged
 
 
+_RARE_STOP = frozenset("trong theo cua cho nhung cac mot nay khong duoc hoac voi tren duoi sinh vien truong nam hoc ky "
+                       "the nao bao nhieu gi nhu phai can lam muon minh hoi".split())
+_RARE_CACHE: dict[int, tuple[int, dict[str, int]]] = {}
+RARE_DOCUMENTS = 3   # a word that at most this many documents use names something specific (a programme, a centre, a fund)
+
+
+def rare_terms_in_sources(question: str, units, index) -> tuple[str, ...]:
+    """Words of the question that few documents use and that the retrieved sources contain.
+
+    The generator sometimes declares "no_source" for a named thing ("trung tâm Jaxtina", "học bổng STEM") although a retrieved
+    source names it. A word used by at most RARE_DOCUMENTS documents of the whole index identifies that thing; when such a word
+    is in the evidence, the model is asked once more to read the sources for it (it may still answer "no_source").
+    """
+    ids = index.all_ids()
+    cached = _RARE_CACHE.get(id(index))
+    if cached is None or cached[0] != len(ids):
+        documents: dict[str, set[str]] = {}
+        for uid in ids:
+            unit = index.get(uid)
+            if unit is None:
+                continue
+            for word in set(re.findall(r"[a-z0-9]{4,}", fold(unit.doc_title + " " + unit.text))):
+                documents.setdefault(word, set()).add(unit.document_id)
+        total = len({index.get(uid).document_id for uid in ids if index.get(uid) is not None})
+        # Rarity means nothing in a handful of documents (every word is rare): the check is off below 20 documents.
+        cached = _RARE_CACHE[id(index)] = (len(ids), {w: len(d) for w, d in documents.items()} if total >= 20 else {})
+    frequency = cached[1]
+    evidence = " ".join(fold(unit.doc_title + " " + unit.text) for unit in units)
+    words = dict.fromkeys(w for w in re.findall(r"[a-z0-9]{4,}", fold(question))
+                          if w not in _RARE_STOP and not re.fullmatch(r"k?\d{1,3}", w))
+    return tuple(w for w in words if 0 < frequency.get(w, 0) <= RARE_DOCUMENTS
+                 and re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", evidence))
+
+
 # Topics whose sources are written per cohort (a plan, its courses, its fee); a general rule (Quy chế) is not among them.
 COHORT_BOUND_TOPICS = frozenset({"chuong_trinh", "hoc_phan", "hoc_phi"})
 
@@ -257,9 +343,11 @@ class RagV2Service:
     monotonic end time. The retained generation gateway permits at most 5 s/call.
     """
 
-    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None):
+    def __init__(self, facts: tuple[Fact, ...] = (), vocabulary=None, graph=None, nli=None):
         self._cohort_cache = None
+        self.nli = nli       # NliScorer for the negation second opinion (plan 6.2.1); None until a model is configured
         self.facts = tuple(facts)
+        self.graph = graph   # CurriculumGraph of the loaded index (prerequisites, semesters), used behind chat.curriculum_graph
         # Scope names (majors and their initialisms) read from the documents of the loaded index.
         self.vocabulary = vocabulary or EMPTY_VOCABULARY
 
@@ -298,8 +386,135 @@ class RagV2Service:
         near = related_documents(list(units)) if draft.decision == "no_source" else ()
         return build_outcome(u, refuse_reason=draft.decision, suggestions=near)
 
+    async def reaches_other_year(self, question, history_turns, index, reranker) -> bool:
+        """Whether local retrieval over `index` ranks a year-bound unit of another year in the units the generator reads.
+
+        No model call (the query vector is cached from the first pass): it decides whether a second, old-year pass can
+        possibly help a question the current sources could not answer.
+        """
+        reader = getattr(index, "other_years", None)
+        if reader is None:
+            return False
+        u = analyze(question, history_turns, self.vocabulary)
+        if u.clarify_prompt or u.out_of_scope:
+            return False
+        try:
+            found = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+        except Exception:  # noqa: BLE001 -- the probe never fails a turn; no second pass then
+            return False
+        return any((unit := index.get(c.unit_id)) is not None and reader(unit) for c in found.candidates)
+
+    def _fact_shortcut(self, u, question, index, trace, phase):
+        """Typed facts that answer the question alone (verbatim quotes, no model): (outcome, units) or None."""
+        kind = _fact_kind(u)
+        chunk_unit = getattr(index, "chunk_unit", None)
+        matched = [(fact, unit) for fact in self.facts if fact.kind == kind
+                   and (unit := index.get(fact.unit_id)) is not None
+                   and (all((parent := chunk_unit(chunk)) is not None and _matches(fact, u, unit, parent)
+                            for chunk in unit.chunk_ids) if chunk_unit else _matches(fact, u, unit))]
+        # A compound question needs the normal generation/coverage path.
+        compound = bool(re.search(r"[;,\n]|\b(?:va|dong thoi|ngoai ra)\b", fold(question)))
+        if matched and not compound and len({f.unit_id for f, _ in matched}) <= 8:
+            units = {unit.unit_id: unit for _, unit in matched}
+            statements = tuple(dict.fromkeys(Statement(f.quote, (f.unit_id,)) for f, _ in matched))
+            verdicts = [check_statement(stmt, units) for stmt in statements]
+            verdicts = [v if not v.passed or not program_mismatch(u.program, [units[r] for r in v.statement.unit_ids])
+                        else replace(v, passed=False, reasons=(*v.reasons, "SCOPE_MISMATCH")) for v in verdicts]
+            trace.candidate_count = len(units)
+            trace.latency_ms["facts"] = (monotonic() - phase) * 1000
+            for i, verdict in enumerate(verdicts):
+                if not verdict.passed:
+                    trace.statement_rejections[i] = verdict.reasons
+            result = build_outcome(u, verdicts, units, semantic_required=False)
+            # Fact citations use the exact fact quote, including its value.
+            quotes = {}
+            for uid, unit in units.items():
+                body = source_text(unit)
+                spans = [(body.index(f.quote), body.index(f.quote) + len(f.quote))
+                         for f, _ in matched if f.unit_id == uid]
+                quotes[uid] = body[min(a for a, _ in spans):max(b for _, b in spans)]
+            result = replace(result, citations=tuple(replace(c, quote=quotes[c.unit_id])
+                                                     for c in result.citations))
+            # Keep the fact-specific citation quote while checking its actual source grant.
+            return result, units
+        return None
+
+    def _graph_shortcut(self, u, question, index, trace, phase):
+        """Curriculum relations answered from the graph (plan 6.4.1): (outcome, units) or None."""
+        from campus247.rag_v2.curriculum_graph import enabled as graph_enabled
+        if self.graph is not None and not graph_enabled():
+            logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_skip reason=flag_off")
+        if self.graph is not None and graph_enabled():
+            found = self.graph.answer(question, index)
+            if found is None and re.search(r"tien quyet|hoc ky|song hanh|chuoi|hoc truoc", fold(question)):
+                logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_skip reason=no_answer")
+            if found is not None:
+                graph_units = {uid: unit for uid in found.unit_ids if (unit := index.get(uid)) is not None}
+                verdicts = [check_statement(stmt, graph_units) for stmt in found.statements]
+                if verdicts and all(v.passed for v in verdicts):
+                    trace.candidate_count = len(graph_units)
+                    trace.latency_ms["graph"] = (monotonic() - phase) * 1000
+                    logging.getLogger("campus247.rag_v2").warning("rag_v2_graph_answer statements=%d", len(verdicts))
+                    return build_outcome(u, verdicts, graph_units, semantic_required=False), graph_units
+                logging.getLogger("campus247.rag_v2").warning(
+                    "rag_v2_graph_skip reason=%s", "check_failed" if verdicts else "units_missing")
+        return None
+
+    async def _retrieve_stage(self, u, history_turns, index, reranker, restored):
+        """Ranked units for the question: its own wording, the restored wording, a relaxed year/cohort and the
+        name-stripped query. Returns (retrieval, relaxed) where relaxed is the original understanding when the
+        year or cohort had to be dropped."""
+        retrieval = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+        if restored:
+            # Plan 6.3.1: a question typed without diacritics is also searched in its restored form (the router's
+            # search_question, accepted only when it folds back to the same words) and the two rankings are fused.
+            wording = analyze(restored, history_turns, self.vocabulary).search_query
+            if wording != u.search_query:
+                second = await retrieve(replace(u, search_query=wording), index, reranker, rerank_deadline_s=0,
+                                        final_limit=12)
+                retrieval = fuse_retrievals(retrieval, second, limit=12)
+        relaxed = None
+        if not retrieval.candidates and (u.academic_year or u.cohort):
+            # Nothing applies to the exact year or cohort asked. Look again without it so the user still
+            # learns what the sources say, with the difference stated by the server (never hidden).
+            for loosened in (replace(u, academic_year=None), replace(u, academic_year=None, cohort=None)):
+                if loosened == u:
+                    continue
+                retry = await retrieve(loosened, index, reranker, rerank_deadline_s=0, final_limit=12)
+                if retry.candidates:
+                    retrieval, relaxed = retry, u
+                    break
+        if u.scope_terms and relaxed is None:
+            # The name the question uses pulls the sources that mention it, which are not always the sources that answer
+            # (a fee table by programme versus a note about one major). Look once more without the name and keep both,
+            # the named ones first.
+            stripped = without_terms(u.search_query, u.scope_terms)[0]
+            if stripped and stripped != u.search_query:
+                second = await retrieve(replace(u, search_query=stripped, scope_terms=()), index, reranker,
+                                        rerank_deadline_s=0, final_limit=12)
+                merged = list(retrieval.candidates[:7])
+                seen = {c.unit_id for c in merged}
+                merged += [c for c in second.candidates if c.unit_id not in seen][:5]
+                retrieval = replace(retrieval, candidates=tuple(merged))
+        return retrieval, relaxed
+
+    async def _derived_conclusions(self, gateway, proposed, verdicts, aligned, units, u, budget):
+        """Plan 6.4.3: the proposed conclusion that passed its own checks, after the accepted statements (or none)."""
+        used = {ref for v, ok in zip(verdicts, aligned) if v.passed and ok for ref in v.statement.unit_ids}
+        from campus247.rag_v2.verification.conclusion import accept as accept_conclusions
+        try:
+            from campus247.rag_v2.verification.cohort_conclusion import code_agrees
+            accepted = [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok]
+            derived = await accept_conclusions(_GenerationGateway(gateway), proposed, units, u.search_query, used,
+                                               deadline_ms=max(1, int(budget(3.0, reserve=0.3) * 1000)), nli=self.nli,
+                                               code_confirms=lambda c: code_agrees(c.text, u.original, u.cohort, accepted))
+        except TimeoutError:
+            derived = []
+        logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion proposed=%d accepted=%d", len(proposed), len(derived))
+        return derived
+
     async def answer(self, question, history_turns, *, gateway, index, reranker,
-                     embed, deadline_s=22.0, revalidate=None) -> Outcome:
+                     embed, deadline_s=22.0, revalidate=None, restored=None) -> Outcome:
         started = monotonic()
         trace = TurnTrace()
         u = analyze(question, history_turns, self.vocabulary)
@@ -317,6 +532,12 @@ class RagV2Service:
             if units and original_quotes:
                 outcome = replace(outcome, citations=tuple(replace(c,
                     quote=source_text(units[c.unit_id])) for c in outcome.citations))
+            if outcome.kind in {"answer", "partial"} and units and not u.academic_year:
+                cited = [units[c.unit_id] for c in outcome.citations if c.unit_id in units]
+                year_note = other_year_note(cited, index)
+                if year_note and year_note not in (outcome.preface or ""):
+                    outcome = replace(outcome, preface=" ".join(filter(None, (year_note, outcome.preface))))
+                    logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_note units=%d", len(cited))
             trace.outcome_kind = outcome.kind
             trace.latency_ms["total"] = (monotonic() - started) * 1000
             emit(trace)
@@ -340,67 +561,20 @@ class RagV2Service:
         try:
             async with asyncio.timeout(budget(deadline_s)):
                 phase = monotonic()
-                kind = _fact_kind(u)
-                chunk_unit = getattr(index, "chunk_unit", None)
-                matched = [(fact, unit) for fact in self.facts if fact.kind == kind
-                           and (unit := index.get(fact.unit_id)) is not None
-                           and (all((parent := chunk_unit(chunk)) is not None and _matches(fact, u, unit, parent)
-                                    for chunk in unit.chunk_ids) if chunk_unit else _matches(fact, u, unit))]
-                # A compound question needs the normal generation/coverage path.
-                compound = bool(re.search(r"[;,\n]|\b(?:va|dong thoi|ngoai ra)\b", fold(question)))
-                if matched and not compound and len({f.unit_id for f, _ in matched}) <= 8:
-                    units = {unit.unit_id: unit for _, unit in matched}
-                    statements = tuple(dict.fromkeys(Statement(f.quote, (f.unit_id,)) for f, _ in matched))
-                    verdicts = [check_statement(stmt, units) for stmt in statements]
-                    verdicts = [v if not v.passed or not program_mismatch(u.program, [units[r] for r in v.statement.unit_ids])
-                                else replace(v, passed=False, reasons=(*v.reasons, "SCOPE_MISMATCH")) for v in verdicts]
-                    trace.candidate_count = len(units)
-                    trace.latency_ms["facts"] = (monotonic() - phase) * 1000
-                    for i, verdict in enumerate(verdicts):
-                        if not verdict.passed:
-                            trace.statement_rejections[i] = verdict.reasons
-                    result = build_outcome(u, verdicts, units, semantic_required=False)
-                    # Fact citations use the exact fact quote, including its value.
-                    quotes = {}
-                    for uid, unit in units.items():
-                        body = source_text(unit)
-                        spans = [(body.index(f.quote), body.index(f.quote) + len(f.quote))
-                                 for f, _ in matched if f.unit_id == uid]
-                        quotes[uid] = body[min(a for a, _ in spans):max(b for _, b in spans)]
-                    result = replace(result, citations=tuple(replace(c, quote=quotes[c.unit_id])
-                                                             for c in result.citations))
+                shortcut = self._fact_shortcut(u, question, index, trace, phase)
+                if shortcut is not None:
                     # Keep the fact-specific citation quote while checking its actual source grant.
-                    return await finish(result, units, original_quotes=False)
+                    return await finish(*shortcut, original_quotes=False)
                 trace.latency_ms["facts"] = (monotonic() - phase) * 1000
+                shortcut = self._graph_shortcut(u, question, index, trace, phase)
+                if shortcut is not None:
+                    return await finish(*shortcut)
                 phase = monotonic()
                 # Measured on the dev set (445 answerable cases): fused RRF keeps the gold unit in the
                 # top 12 for 92%, while the CPU reranker (~4 s, 320-char windows) lowered survival
                 # to 83% at top 8 and 60% above a -1 logit floor. The generator reads 12 units, so
                 # reranking is left out of the request path.
-                retrieval = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
-                relaxed = None
-                if not retrieval.candidates and (u.academic_year or u.cohort):
-                    # Nothing applies to the exact year or cohort asked. Look again without it so the user still
-                    # learns what the sources say, with the difference stated by the server (never hidden).
-                    for loosened in (replace(u, academic_year=None), replace(u, academic_year=None, cohort=None)):
-                        if loosened == u:
-                            continue
-                        retry = await retrieve(loosened, index, reranker, rerank_deadline_s=0, final_limit=12)
-                        if retry.candidates:
-                            retrieval, relaxed = retry, u
-                            break
-                if u.scope_terms and relaxed is None:
-                    # The name the question uses pulls the sources that mention it, which are not always the sources that answer
-                    # (a fee table by programme versus a note about one major). Look once more without the name and keep both,
-                    # the named ones first.
-                    stripped = without_terms(u.search_query, u.scope_terms)[0]
-                    if stripped and stripped != u.search_query:
-                        second = await retrieve(replace(u, search_query=stripped, scope_terms=()), index, reranker,
-                                                rerank_deadline_s=0, final_limit=12)
-                        merged = list(retrieval.candidates[:7])
-                        seen = {c.unit_id for c in merged}
-                        merged += [c for c in second.candidates if c.unit_id not in seen][:5]
-                        retrieval = replace(retrieval, candidates=tuple(merged))
+                retrieval, relaxed = await self._retrieve_stage(u, history_turns, index, reranker, restored)
                 table_fallback = None
 
                 async def done(outcome, units_):
@@ -451,7 +625,11 @@ class RagV2Service:
                 slow = False
                 malformed = False
                 verdicts, facet_of, facets = [], [], ()
-                carry, focus, repair, subject_named = None, (), False, False
+                carry, focus, repair, subject_named, entity_terms = None, (), False, False, ()
+                polarity_ok = frozenset()   # statements whose negation the NLI checker found entailed (plan 6.2.1)
+                from campus247.rag_v2.verification.conclusion import enabled as conclusions_enabled
+                allow_conclusion = conclusions_enabled()
+                proposed_conclusions: tuple = ()   # plan 6.4.3: checked separately at the end
                 for attempt in range(2):
                     verdicts = []  # An unavailable attempt cannot reuse an earlier rejection.
                     trace.statement_rejections.clear()
@@ -463,9 +641,10 @@ class RagV2Service:
                         draft = await generate_draft(_GenerationGateway(gateway, reasons),
                             u.search_query, u, list(units.values()), deadline_ms=milliseconds,
                             max_output_tokens=1000 if repair else 900, focus=focus, relaxed=relaxed is not None, repair=repair,
-                            subject_named=subject_named,
-                            scope_names=u.scope_terms)
+                            subject_named=subject_named, entity_terms=entity_terms,
+                            scope_names=u.scope_terms, allow_conclusion=allow_conclusion)
                         statements = list(draft.statements)
+                        proposed_conclusions = draft.conclusions or proposed_conclusions
                     except TimeoutError:
                         if carry is not None:
                             # The follow-up for missing parts is optional: keep what already passed.
@@ -490,6 +669,14 @@ class RagV2Service:
                             # subject, so the model is asked once more to answer or to say there is no source.
                             subject_named = True
                             continue
+                        if (draft.decision == "no_source" and not attempt and not entity_terms
+                                and generation_end - monotonic() >= 3.0
+                                and (found := rare_terms_in_sources(u.original, units.values(), index))):
+                            # The question names something specific that the evidence does name: one more reading of the
+                            # sources for it. The model may still decide that the sources do not answer.
+                            entity_terms = found
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_no_source_recheck terms=%d", len(found))
+                            continue
                         trace.latency_ms["generation"] = (monotonic() - phase) * 1000
                         return await done(self._declined(u, draft, units.values()), units)
                     malformed = draft.malformed
@@ -499,7 +686,15 @@ class RagV2Service:
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_generation_retry reason=malformed")
                         repair = True
                         continue
-                    verdicts = [check_statement(stmt, units) for stmt in statements]
+                    verdicts = [check_statement(stmt, units, polarity_ok=polarity_ok) for stmt in statements]
+                    if self.nli is not None and any(tuple(v.reasons) == ("NEGATION_MISMATCH",) for v in verdicts):
+                        # Plan 6.2.1: a local NLI model rereads the supporting sentences of statements that only the
+                        # negation regex rejected (off, shadow or on; numbers, dates, codes and scope stay checked by code).
+                        rescued = await asyncio.to_thread(nli_rescue, verdicts, units, self.nli)
+                        if rescued:
+                            polarity_ok = polarity_ok | rescued
+                            verdicts = [check_statement(v.statement, units, polarity_ok=polarity_ok)
+                                        if polarity_key(v.statement) in rescued else v for v in verdicts]
                     facets = draft.facets
                     facet_of = (list(draft.statement_facets) + [""] * len(verdicts))[:len(verdicts)]
                     if carry is not None:
@@ -602,9 +797,23 @@ class RagV2Service:
                         units = {**units, **extra_units}
                         verdicts = [*verdicts, *(check_statement(sentence, units) for _, sentence in extra)]
                         aligned = [*aligned, *(True for _ in extra)]
-                return await done(build_outcome(u, verdicts, units, semantic_results=aligned,
+                derived = (await self._derived_conclusions(gateway, proposed_conclusions, verdicts, aligned, units, u, budget)
+                           if allow_conclusion and proposed_conclusions and any(aligned) else [])
+                if allow_conclusion and not proposed_conclusions and any(aligned):
+                    # AG2: a cohort-range question is concluded by code from the accepted statements, no model needed.
+                    # Only when the model proposed none: a proposal its checks refused is never replaced.
+                    from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion
+                    derived = cohort_conclusion(u.original, u.cohort,
+                                                [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok])
+                    if derived:
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
+                if allow_conclusion and derived and u.cohort:
+                    # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
+                    from campus247.rag_v2.verification.cohort_conclusion import other_regime
+                    derived = [*derived, *other_regime(u.cohort, units, derived)]
+                return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
-                    scope_note=note, facets=facets, facet_of=facet_of), units)
+                    scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)
         except Exception as exc:  # noqa: BLE001 -- port failures must become content-free typed outcomes
             logging.getLogger("campus247.rag_v2").warning("rag_v2_failure kind=%s where=%s detail=%s", type(exc).__name__,
                 exc.__traceback__.tb_next.tb_frame.f_code.co_name if exc.__traceback__ and exc.__traceback__.tb_next else "?",

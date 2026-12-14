@@ -21,7 +21,9 @@ import {
   problemMessage,
   TICKET_STATUS_LABEL,
   TicketStatus,
+  auditActionLabel,
 } from "@/lib/campus-ops-api";
+import { ServiceKpiSection } from "./ServiceKpiSection";
 
 const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
 
@@ -69,36 +71,7 @@ function formatVnTime(date: Date): string {
   }
 }
 
-function getActionLabel(action: string): string {
-  switch (action) {
-    case "room.book":
-      return "Đặt phòng";
-    case "room.cancel":
-      return "Hủy đặt phòng";
-    case "ticket.submit":
-      return "Gửi hồ sơ";
-    case "ticket.claim":
-      return "Nhận xử lý hồ sơ";
-    case "ticket.staff_reply":
-      return "Cán bộ phản hồi";
-    case "ticket.student_reply":
-      return "Sinh viên phản hồi";
-    case "ticket.cancel":
-      return "Hủy hồ sơ";
-    case "ticket.note":
-      return "Ghi chú nội bộ";
-    default:
-      if (
-        action === "schedule.create" ||
-        action === "schedule.update" ||
-        action === "schedule.delete" ||
-        action.startsWith("schedule.")
-      ) {
-        return "Lịch cá nhân";
-      }
-      return action;
-  }
-}
+const getActionLabel = auditActionLabel;
 
 export function AdminOverviewPanel() {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -271,7 +244,7 @@ export function AdminOverviewPanel() {
             {data.tickets.total}
           </p>
           {data.tickets.overdue > 0 ? (
-            <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-primary)]">
+            <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-danger)]">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{data.tickets.overdue} hồ sơ quá hạn</span>
             </div>
@@ -326,6 +299,8 @@ export function AdminOverviewPanel() {
         </div>
       </div>
 
+      {data.kpis && <ServiceKpiSection kpis={data.kpis} />}
+
       <section className="campus-panel">
         <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-4">
           Phân bố hồ sơ theo trạng thái
@@ -335,11 +310,21 @@ export function AdminOverviewPanel() {
             const label = TICKET_STATUS_LABEL[st];
             const count = data.tickets.by_status[st] ?? 0;
             const pct = data.tickets.total > 0 ? Math.round((count / data.tickets.total) * 100) : 0;
+            const barColor =
+              st === "RESOLVED"
+                ? "bg-[var(--color-status-success)]"
+                : st === "NEED_INFO"
+                ? "bg-[var(--color-status-warning)]"
+                : st === "REJECTED"
+                ? "bg-[var(--color-status-error)]"
+                : st === "CANCELLED"
+                ? "bg-[var(--text-muted)]"
+                : "bg-[var(--color-primary)]";
             return (
               <div key={st} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="font-medium text-[var(--text-primary)]">{label}</span>
-                  <span className="text-[var(--text-secondary)]">{count} ({pct}%)</span>
+                  <span className="tabular-nums text-[var(--text-secondary)]">{count} ({pct}%)</span>
                 </div>
                 <div
                   role="img"
@@ -347,7 +332,7 @@ export function AdminOverviewPanel() {
                   className="h-3 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
                 >
                   <div
-                    className="h-full rounded-full bg-[var(--color-primary)] transition-all duration-300"
+                    className={`h-full rounded-full ${barColor} transition-all duration-300`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>

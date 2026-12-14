@@ -36,6 +36,7 @@ class Draft:
     malformed: bool = False      # the model output could not be parsed into the statement schema
     facets: tuple[tuple[str, str], ...] = ()   # (id, ask): the distinct things the question asks, in its own words
     statement_facets: tuple[str, ...] = ()     # facet id per statement ("" when unassigned)
+    conclusions: tuple[Statement, ...] = ()    # plan 6.4.3: at most one proposed conclusion for the asker's case (unchecked)
 
 
 async def generate_statements(
@@ -106,6 +107,7 @@ async def generate_draft(
     gateway: LlmGateway, question: str, understanding: Understanding, units: Sequence[Unit],
     *, deadline_ms: int, max_output_tokens: int, focus: Sequence[str] = (), relaxed: bool = False,
     repair: bool = False, scope_names: Sequence[str] = (), subject_named: bool = False,
+    entity_terms: Sequence[str] = (), allow_conclusion: bool = False,
 ) -> Draft:
     selected = list(units[:12])
     if not selected:
@@ -130,6 +132,12 @@ async def generate_draft(
         if subject_named:
             # The previous reply asked back without naming a missing part, but the question names its subject.
             body["subject_named"] = True
+        if entity_terms:
+            # The previous reply said no source, but these words of the question (few documents use them) are in the sources.
+            body["named_in_sources"] = list(entity_terms)
+        if allow_conclusion:
+            # Plan 6.4.3: the server will check a proposed conclusion separately before showing it.
+            body["allow_conclusion"] = True
         if repair:
             # The previous reply was cut off or had no statement list; the same call would repeat it.
             body["format_reminder"] = True
@@ -203,5 +211,13 @@ async def generate_draft(
         result.append(Statement(text, tuple(dict.fromkeys(unit.unit_id for unit in cited))))
         facet = row.get("facet")
         assigned.append(facet if isinstance(facet, str) and facet in facet_ids else "")
+    conclusions = []
+    for row in (value.get("conclusions") or [])[:1] if allow_conclusion and isinstance(value.get("conclusions"), list) else []:
+        text, refs = (row.get("text"), row.get("unit_ids")) if isinstance(row, dict) else (None, None)
+        if (isinstance(text, str) and text.strip() and len(text) <= 400 and isinstance(refs, list) and 1 <= len(refs) <= 4
+                and all(isinstance(ref, str) and ref in labels for ref in refs)):
+            cited = [labels[ref] for ref in refs]
+            if restore(text, cited) is not None:
+                conclusions.append(Statement(text, tuple(dict.fromkeys(unit.unit_id for unit in cited))))
     logging.getLogger("campus247.rag_v2").warning("rag_v2_gen %s kept=%d", json.dumps(drops), len(result))
-    return Draft(tuple(result), facets=facets, statement_facets=tuple(assigned))
+    return Draft(tuple(result), facets=facets, statement_facets=tuple(assigned), conclusions=tuple(conclusions))

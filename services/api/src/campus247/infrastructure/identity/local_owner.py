@@ -17,7 +17,9 @@ ISSUER = "urn:campus247:issuer:local-owner"
 class LocalOwnerIdentityAdapter:
     def __init__(self, path, tenant):
         self.path, self.tenant = path, tenant
-        self._attempts = []
+        # Failed attempts per username over the last minute. Per username, not one shared counter: unknown usernames
+        # end here too, so a shared counter let anyone lock the owner out with five wrong guesses a minute.
+        self._attempts: dict[str, list[float]] = {}
 
     def directory(self):
         value = json.loads(self.path.read_text(encoding="utf-8"))
@@ -27,22 +29,24 @@ class LocalOwnerIdentityAdapter:
 
     def authenticate(self, username, password):
         now = time.monotonic()
-        self._attempts = [at for at in self._attempts if now - at < 60]
-        if len(self._attempts) >= 5:
+        self._attempts = {name: recent for name, attempts in self._attempts.items()
+                          if (recent := [at for at in attempts if now - at < 60])}
+        attempts = self._attempts.setdefault(username, [])
+        if len(attempts) >= 5:
             raise ValueError("Login rate limited")
-        self._attempts.append(now)
+        attempts.append(now)
         value = self.directory()
 
         def matches(entry):
             actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
             return hmac.compare_digest(username, entry["username"]) and hmac.compare_digest(actual, entry["password_hash"])
         if matches(value):
-            self._attempts.clear()
+            self._attempts.pop(username, None)
             return self.mint_token(value["owner_id"])
         # Contributors are provisioned by the owner in the same identity file (scripts/provision_knowledge_contributor.py).
         for entry in value.get("contributors", []):
             if matches(entry):
-                self._attempts.clear()
+                self._attempts.pop(username, None)
                 return self.mint_token(entry["id"])
         raise ValueError("Invalid credentials")
 

@@ -73,7 +73,8 @@ class MemoryIndex:
             self._vectors = vectors / norms
         self._vectors.flags.writeable = False
         self._embed_query = embed_query
-        self._bm25 = BM25((u.unit_id, f"{u.doc_title}\n{u.path}\n{u.text}") for u in units)
+        self._bm25 = BM25((u.unit_id, f"{u.doc_title}\n{u.path}\n{u.search_context}\n{u.text}" if u.search_context
+                           else f"{u.doc_title}\n{u.path}\n{u.text}") for u in units)
 
     def get(self, unit_id: str) -> Unit | None:
         return self._units.get(unit_id)

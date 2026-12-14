@@ -28,7 +28,8 @@ log() { printf '\n== %s\n' "$*"; }
 log "system packages (PostgreSQL from the official PGDG repository: Ubuntu 24.04 itself ships 16)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam
+apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam restic \
+  tesseract-ocr tesseract-ocr-vie poppler-utils
 if [ ! -f /etc/apt/sources.list.d/pgdg.list ]; then
   . /etc/os-release
   install -d /usr/share/postgresql-common/pgdg
@@ -41,8 +42,12 @@ apt-get install -y -qq postgresql-"$PG_VERSION" postgresql-"$PG_VERSION"-pgvecto
 log "service user and directories"
 id "$RUN_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/var/lib/$RUN_USER" --shell /usr/sbin/nologin "$RUN_USER"
 mkdir -p /etc/campus247 /var/backups/campus247
-mkdir -p "$ROOT/infra/local" "$ROOT/data" "$ROOT/.tooling"
-chown -R "$RUN_USER:$RUN_USER" "$ROOT/infra/local" "$ROOT/data" "$ROOT/.tooling" /var/backups/campus247
+mkdir -p "$ROOT/infra/local" "$ROOT/data" "$ROOT/.tooling" "$ROOT/evals/results"
+chown -R "$RUN_USER:$RUN_USER" "$ROOT/infra/local" "$ROOT/data" "$ROOT/.tooling" "$ROOT/evals/results" /var/backups/campus247
+
+# The timers (backup 03:10, retrieval check 02:30, restore rehearsal) are written in the users' local time: on a UTC VM
+# they would run in the middle of the Vietnamese day, next to real users.
+timedatectl set-timezone "${CAMPUS247_TIMEZONE:-Asia/Ho_Chi_Minh}" 2>/dev/null || true
 
 log "Node.js $NODE_VERSION (official tarball, checksum verified)"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node')" != "$NODE_VERSION" ]; then
@@ -60,6 +65,7 @@ if [ ! -x /opt/uv/bin/uv ]; then python3 -m venv /opt/uv && /opt/uv/bin/pip inst
 export UV_PROJECT_ENVIRONMENT="$ROOT/.venv" UV_PYTHON_INSTALL_DIR=/opt/uv-python
 (cd "$ROOT" && /opt/uv/bin/uv python install 3.12 && /opt/uv/bin/uv sync --frozen --no-dev)
 chown -R "$RUN_USER:$RUN_USER" "$ROOT/.venv" 2>/dev/null || true
+bash "$ROOT/infra/cloud/install_asr.sh" "$ROOT" "$RUN_USER"
 
 log "pinned runtime components (ONNX Runtime, tokenizers), hash verified"
 if [ "${CAMPUS247_SKIP_FETCH:-0}" != 1 ]; then CAMPUS247_ROOT="$ROOT" bash "$ROOT/infra/cloud/fetch_runtime_deps.sh"; fi
@@ -126,13 +132,17 @@ install -m 0755 "$ROOT/infra/cloud/restore.sh" /usr/local/sbin/campus247-restore
 install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehearse
 if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
-  systemctl enable campus247-models campus247-gateway campus247-api campus247-frontend >/dev/null
+  systemctl enable campus247-models campus247-gateway campus247-api campus247-frontend campus247-asr >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
   systemctl enable --now campus247-backup.timer >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.timer" /etc/systemd/system/
   systemctl enable --now campus247-rehearsal.timer >/dev/null
+  # Its service is rendered with the API unit above (same index and sandbox).
+  install -m 0644 "$ROOT/infra/cloud/campus247-retrieval-check.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --now campus247-retrieval-check.timer >/dev/null
   # Watchdog outside the application, and an alert when a long-running unit fails for good.
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.timer" /etc/systemd/system/

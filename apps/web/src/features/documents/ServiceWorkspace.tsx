@@ -116,14 +116,14 @@ export function ServiceWorkspace() {
   }
   const editing = student && (!selected || ["DRAFT", "PENDING_CONFIRMATION", "WAITING_STUDENT"].includes(selected.status));
   return <AppShell activeNav={staff ? "staff" : "services"} userRole={staff ? "staff" : "student"}>
-    <main className="campus-workflow space-y-5">
-      <header className="campus-page-heading"><div><h1 className="text-2xl font-semibold">{staff ? "Hàng đợi dịch vụ" : creating || selected ? "Phúc khảo & hỗ trợ" : "Danh mục dịch vụ"}</h1>
+    <div className="campus-workflow space-y-5">
+      <header className="campus-page-heading"><div data-eyebrow="Dịch vụ học vụ"><h1 className="text-2xl font-semibold">{staff ? "Hàng đợi dịch vụ" : creating || selected ? "Phúc khảo & hỗ trợ" : "Danh mục dịch vụ"}</h1>
         <p className="mt-2 text-sm">Mô phỏng local · Phí, hạn và mẫu chính thức của trường chưa được xác minh.</p></div>
         <nav className="flex flex-wrap gap-4 text-sm"><Link href="/tickets">Giấy xác nhận</Link><Link href="/chat">Hỏi đáp có nguồn</Link><Link href="/knowledge/sources">Quản trị nguồn</Link><Link href="/login">Đổi tài khoản</Link></nav></header>
       {actor && <p>{actor.display_name} · {staff ? "Cán bộ" : student ? "Sinh viên" : "Quản trị"}</p>}
       {busy && <p role="status">Đang tải hoặc xử lý…</p>}
-      {error && <div role="alert" className="rounded-xl border border-[var(--color-danger-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-danger)]">{error} <button disabled={busy} className="ml-2 font-semibold underline cursor-pointer" onClick={() => void load()}>Tải lại hồ sơ</button></div>}
-      {notice && <p role="status" className="rounded-xl border border-[var(--color-success-subtle)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--color-success)]">{notice}</p>}
+      {error && <div role="alert" className="campus-alert text-xs" data-tone="danger"><span>{error}</span><button disabled={busy} className="ml-2 font-semibold underline cursor-pointer" onClick={() => void load()}>Tải lại hồ sơ</button></div>}
+      {notice && <p role="status" className="campus-alert text-xs" data-tone="success">{notice}</p>}
       {process.env.NEXT_PUBLIC_UNIFIED_AI === "true" && staff && <StaffCaseInsights key={actor?.user_id} kind="service_request" onCommitted={async () => {
         setRows(await api.list(true)); if (selected) { try { setSelected(await api.read(selected.id, true)); } catch { setSelected(null); } }
       }} />}
@@ -212,6 +212,6 @@ export function ServiceWorkspace() {
       </section></div>}
       {guidance && <section className={panel}><h2 className="font-semibold">Nội dung nguồn / tệp đã kiểm quyền</h2><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-sm">{guidance}</pre><button onClick={() => setGuidance("")}>Đóng nguồn</button></section>}
       {process.env.NEXT_PUBLIC_UNIFIED_AI === "true" && actor && <BaselineRecorder key={actor.user_id} measurement={measurement} />}
-    </main>
+    </div>
   </AppShell>;
 }

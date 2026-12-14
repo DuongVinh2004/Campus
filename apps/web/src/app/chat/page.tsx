@@ -90,12 +90,13 @@ function ExistingChatPage() {
   const [waitingClarification, setWaitingClarification] = useState(false);
 
   /** Rates a saved answer. Only answers the server has stored (their id is the server's message id) can be rated. */
-  const submitFeedback = useCallback(async (answerId: string, rating: FeedbackRating) => {
+  const submitFeedback = useCallback(async (answerId: string, rating: FeedbackRating, comment?: string) => {
     const conversationId = conversationIdRef.current;
     if (!conversationId || !UUID7.test(conversationId) || !UUID7.test(answerId)) throw new Error("Answer is not stored yet");
     const response = await fetch(`${API_BASE_URL}/v1/conversations/${conversationId}/messages/${answerId}/feedback`, {
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rating: rating === "helpful" ? "HELPFUL" : "NOT_HELPFUL", client_id: assistantClientId() }),
+      body: JSON.stringify({ rating: rating === "helpful" ? "HELPFUL" : "NOT_HELPFUL", client_id: assistantClientId(),
+        ...(comment?.trim() ? { comment: comment.trim().slice(0, 2000) } : {}) }),
     });
     if (!response.ok) throw new Error("Feedback was not saved");
   }, []);
@@ -517,6 +518,14 @@ function ExistingChatPage() {
             citationCount={citations.length}
             onOpenCitations={() => setIsDrawerOpen(true)}
             onClearMessages={() => switchConversation(null)}
+            onHandover={() => {
+              // Not a dead end: open the support request with the last question filled in; nothing is sent until the student confirms.
+              const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+              try {
+                if (lastUserMsg) window.sessionStorage.setItem("campus:handover-question", lastUserMsg.content.slice(0, 1500));
+              } catch { /* storage blocked: the form opens empty */ }
+              window.location.assign("/tickets?kind=GENERAL_SUPPORT");
+            }}
             onFeedbackSubmit={submitFeedback}
             onCitationClick={(citationId) => {
               const selected = Object.values(citationSetsRef.current).find((items) => items.some((item) => item.id === citationId));

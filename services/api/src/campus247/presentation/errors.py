@@ -73,11 +73,16 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         status, ("INTERNAL_ERROR", "Lỗi xử lý yêu cầu")
     )
 
-    detail_str = str(exc.detail) if exc.detail else default_title
-
-    # Custom mapping if detail indicates specific error
     code = default_code
     title = default_title
+    detail = exc.detail
+    if isinstance(detail, dict):
+        # A route raised a full problem body (e.g. authentication required): keep its code and message, not the dict's repr.
+        code = str(getattr(detail.get("code"), "value", detail.get("code")) or default_code)
+        detail = detail.get("detail")
+    detail_str = str(detail) if detail else default_title
+
+    # Custom mapping if detail indicates specific error
     if status == 403 and "ownership" in detail_str.lower():
         code = "FORBIDDEN"
         title = "Không có quyền sở hữu tài nguyên"

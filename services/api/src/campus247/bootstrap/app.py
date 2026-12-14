@@ -274,6 +274,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=10, window_seconds=60, fail_closed=True),
     ]
+    if settings.remote_password_login:
+        # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit.
+        abuse_rules.append(RateLimitRule(path_prefix="/v1/knowledge/platform/session", max_requests=20,
+                                         window_seconds=300, fail_closed=True))
     if settings.rate_limit_store == "postgres":
         if knowledge_runtime is None:
             raise ValueError("the shared rate limiter store needs the knowledge platform database pool")
@@ -371,11 +375,15 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         version="1.0.0",
         effective_at=datetime.now(timezone.utc),
         status="ACTIVE",
-        disclaimer={"statement": ("Nguồn HUCE công khai trong phạm vi release đã duyệt kỹ thuật; chưa kết nối SSO hoặc dịch vụ hồ sơ HUCE."
-            if knowledge_runtime is not None else "HUCE demo synthetic data only")},
+        disclaimer={"statement": ("Trợ lý chỉ trả lời từ tài liệu công khai của HUCE đã được kiểm tra trước khi đưa vào. "
+                                  "Hệ thống chưa kết nối tài khoản trường (SSO) hay hồ sơ sinh viên của HUCE."
+            if knowledge_runtime is not None else "Bản trình diễn: chỉ dùng dữ liệu mô phỏng, không có dữ liệu thật của HUCE.")},
         data_categories=["ACCOUNT_CONTEXT", "CONVERSATION_CONTENT", "REQUEST_METADATA", "AUDIT_METADATA"],
         purposes=["SERVICE_DELIVERY", "SAFETY_HANDOVER", "QUALITY_FEEDBACK", "SECURITY_AUDIT"],
-        retention_summary=[{"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
+        # The 30 days are what ConversationService enforces (retention_days must be 30); the account rule has no
+        # duration configured, so none is stated.
+        retention_summary=[{"data_class": "CONVERSATION_CONTENT", "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu"},
+                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
     )
     consent_service = PrivacyConsentService(active_notice=notice, audit_writer=audit_writer,repository=consent_repository)
     app.state.consent_storage = consent_profile
@@ -541,6 +549,16 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             allow_simulation=allow_labeled_simulation)
 
     async def run_trusted_agent(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
+        # AI agent layer (application/agents/layer.py): wraps the unchanged graph run; absent -> the graph run alone.
+        layer = getattr(app.state, "agent_layer", None)
+
+        async def base(current_turn):
+            return await run_graph_turn(current_turn, identity, progress=progress, current_identity=current_identity)
+        if layer is None:
+            return await base(turn)
+        return await layer.run(turn, identity, base)
+
+    async def run_graph_turn(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
         if turn.history is not None:
             turn.history.block(identity.subject_id, turn.session_id)
         context = None
@@ -577,6 +595,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             logging.getLogger("campus247.chat").warning("chat_outcome route=%s terminal=%s codes=%s",
                 result.route, result.terminal, safe_codes)
         return result
+
+    # Agents that use the verified answer as a tool (AG5 staff brief, AG8 MCP) go through this same full turn:
+    # safety, source authorization, verification and the output guard, exactly as a chat message.
+    app.state.run_trusted_agent = run_trusted_agent
 
     # Chat / Conversations: /v1/conversations/{conversation_id}/messages:stream
     async def knowledge_result_guard(state, actor):

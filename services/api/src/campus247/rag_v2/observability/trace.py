@@ -23,7 +23,9 @@ class TurnTrace:
     semantic_skipped: bool = False   # lever L1 (not part of the public payload)
 
     def payload(self) -> dict:
+        from campus247.rag_v2.observability.turn import current
         return {
+            "turn": current(),   # hashed correlation key of the chat turn (plan 6.5.5), never the turn id itself
             "candidate_count": min(max(self.candidate_count, 0), 1_000_000)
                 if type(self.candidate_count) is int else 0,
             "rerank_scores": [round(max(-1_000_000, min(score, 1_000_000)), 4)

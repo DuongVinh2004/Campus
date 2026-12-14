@@ -14,6 +14,11 @@ it("gives source titles their own row and wraps the full validity label and long
   expect(heading.parentElement?.style.flexDirection).toBe("column");
   expect(screen.getByText("Nguồn trong câu trả lời — mở để kiểm tra lại").style.whiteSpace).toBe("normal");
   expect(heading.closest("article")?.style.overflowWrap).toBe("anywhere");
+  // The machine version id is not shown to the student; a readable reference is.
+  expect(screen.queryByText(/01a17057-0cbd/)).toBeNull();
+  cleanup();
+  render(<CitationDrawer isOpen onClose={() => {}} citations={[{ id: "CIT-001", title: "Quy chế", documentRef: "QĐ-1486/ĐHXD", quote: "Đoạn." }]} />);
+  expect(screen.getByText("QĐ-1486/ĐHXD")).toBeTruthy();
 });
 it("places the mobile chat menu in document flow before the chat alert", () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });

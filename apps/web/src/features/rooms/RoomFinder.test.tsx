@@ -101,6 +101,10 @@ const mockMyBookings: Booking[] = [
 
 describe("RoomFinder", () => {
   beforeEach(() => {
+    // The default slot follows the clock (now + lead time). Pin it to 08:00 in Hanoi so the slot never meets the mocked
+    // 14:00-16:00 class: run between about 13:00 and 16:00 the card said "busy" and these tests failed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-05-10T01:00:00Z"));
     vi.mocked(roomsApi.list).mockResolvedValue(mockRoomList);
     vi.mocked(roomsApi.availabilityMany).mockImplementation(async (ids: string[]) => ({
       date: mockAvailability.date, open: mockAvailability.open, close: mockAvailability.close, limits: mockLimits,
@@ -113,6 +117,7 @@ describe("RoomFinder", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("hiển thị banner dữ liệu mô phỏng, danh sách phòng và tiện nghi", async () => {
@@ -252,5 +257,24 @@ describe("RoomFinder", () => {
       expect(roomsApi.cancel).toHaveBeenCalledWith("booking-1");
     });
     expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
+  });
+  it("offers free choices when the slot is taken and picking one asks for a new preview", async () => {
+    // Business audit 2026-12-14, SVC-JRN-005 step 6: a conflict comes with other choices.
+    vi.mocked(roomsApi.preview).mockResolvedValue({
+      preview_id: "prev-x", can_confirm: false, problems: ["Khung giờ trùng với lịch đã có của phòng."], conflicts: [],
+      expires_at: "2025-05-10T09:15:00+07:00", notice: "",
+      summary: { room_id: "room-101", room_code: "H1-101", room_name: "Phòng học 101 H1", starts_at: "2025-05-10T09:00:00+07:00",
+                 ends_at: "2025-05-10T11:00:00+07:00", purpose: "Họp nhóm", attendees: 1 },
+      alternatives: [{ room_id: "room-102", room_code: "H1-102", room_name: "Phòng 102", building: "H1", date: "2025-05-10",
+                       start: "09:00", end: "11:00", reason: "Phòng khác trống cùng khung giờ" }],
+    });
+    render(<RoomFinder />);
+    fireEvent.click(await screen.findByTestId("room-book-H1-101"));
+    fireEvent.change(screen.getByLabelText(/Mục đích sử dụng/), { target: { value: "Họp nhóm đồ án" } });
+    fireEvent.click(screen.getByTestId("booking-preview-button"));
+    const choice = await screen.findByRole("button", { name: "Chọn H1-102 · 09:00–11:00" });
+    fireEvent.click(choice);
+    await waitFor(() => expect(screen.queryByTestId("booking-alternatives")).toBeNull());
+    expect(screen.getByTestId("booking-confirm-button")).toBeDisabled();
   });
 });

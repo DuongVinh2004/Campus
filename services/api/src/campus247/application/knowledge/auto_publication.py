@@ -38,11 +38,13 @@ CHECK_LABELS = {
 
 class AutoPublicationService:
     def __init__(self, platform, store, *, scan_text=None, index_builder=None, baseline_index=None,
-                 quiet_seconds=30, max_wait_seconds=300, index_retry_seconds=120):
+                 quiet_seconds=30, max_wait_seconds=300, index_retry_seconds=120, agent_review=None, review_store=None):
         self.platform, self.store, self.repo = platform, store, platform.repo
         self.scan_text, self.index_builder, self.baseline_index = scan_text, index_builder, baseline_index
         self.quiet_seconds, self.max_wait_seconds, self.index_retry_seconds = quiet_seconds, max_wait_seconds, index_retry_seconds
         self._build_task = None
+        # AG1 (application/agents/knowledge_ops.py): an advisory review for the approver; it never changes a state.
+        self.agent_review, self.review_store = agent_review, review_store
 
     # ------------------------------------------------------------------ identities
     async def system_actor(self, name="auto-publisher") -> IdentityContext:
@@ -193,8 +195,11 @@ class AutoPublicationService:
                 return {"leader": False}
             try:
                 report = {"leader": True}
-                for name, step in (("processed", self._advance_processing), ("released", self._release_waiting),
-                                   ("published", self._publish_ready), ("indexing", self._advance_indexing)):
+                steps = [("processed", self._advance_processing), ("released", self._release_waiting),
+                         ("published", self._publish_ready), ("indexing", self._advance_indexing)]
+                if self.agent_review is not None and self.review_store is not None:
+                    steps.append(("agent_reviews", self._agent_reviews))
+                for name, step in steps:
                     try:
                         report[name] = await step()
                     except PlatformError as error:
@@ -205,6 +210,49 @@ class AutoPublicationService:
                 return report
             finally:
                 await lock.execute("SELECT pg_advisory_unlock(hashtextextended($1,0))", key)
+
+    REVIEWED_STATES = ("AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "ACTIVE")
+
+    async def _agent_reviews(self, limit=2):
+        """AG1: review documents that passed the automatic checks; model calls run outside any transaction."""
+        async with self.repo.pool.acquire() as conn:
+            rows = await self.store.in_states(conn, list(self.REVIEWED_STATES))
+        done = 0
+        for row in rows:
+            version_id = str(row["version_id"])
+            if self.review_store.load(version_id) is not None:
+                continue
+            if done >= limit:
+                break
+            async with self.repo.pool.acquire() as conn:
+                version = await self.repo.version(conn, version_id)
+                chunks = await conn.fetch("SELECT id, content_text FROM knowledge_chunk WHERE document_version_id=$1 ORDER BY id",
+                                          row["version_id"])
+            units = {str(c["id"]): c["content_text"] or "" for c in chunks if (c["content_text"] or "").strip()}
+            report = await self.agent_review.review(version.get("title") or row["title"], units)
+            report["state_at_review"] = row["state"]
+            self.review_store.save(version_id, report)
+            done += 1
+        return done
+
+    async def agent_review_view(self, actor, version_id, *, retrieval_check=None, store=None):
+        """The advisory AG1 report of one document for an administrator, or None when there is none yet.
+
+        Once the document is served (ACTIVE), the API process — which holds the index the chatbot uses — checks retrieval
+        for the report's cases the first time the report is opened, and keeps the result."""
+        self.platform.admin(actor)
+        store = store or self.review_store    # the API process passes the store the worker writes to
+        if store is None:
+            return None
+        report = store.load(str(version_id))
+        if report is None or report.get("retrieval") is not None or retrieval_check is None:
+            return report
+        async with self.repo.pool.acquire() as conn:
+            rows = await self.store.in_states(conn, ["ACTIVE"])
+        if any(str(r["version_id"]) == str(version_id) for r in rows):
+            report["retrieval"] = await retrieval_check(report.get("cases") or [])
+            store.save(str(version_id), report)
+        return report
 
     async def _attention(self, conn, row, code, detail, *, resume, checks=None):
         extra = {"checks": checks} if checks is not None else {}

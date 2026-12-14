@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from campus247.domain.policy_rules import engine
-from campus247.domain.policy_rules.match import extract_values, rank_topics
+from campus247.domain.policy_rules.match import extract_values, outside_rule_subjects, rank_topics
 from campus247.domain.policy_rules.rule import canonical_sha256, source_hashes, structural_issues, verbatim_issues
 from campus247.domain.policy_rules.variables import Vocabulary
 from campus247.domain.policy_rules.verify import check_vectors, generate_vectors, input_variables
@@ -93,6 +93,11 @@ class PolicyRulesService:
             return {"matches": ranked, "topic": None, "values": {}, "evidence": []}
         best = ranked[0]["topic"]
         values, evidence = extract_values(text, self.form(best)["fields"])
+        # Folded single words collide ("đóng" học phí / nợ "đọng", "chính sách" / lý do "chính đáng"), so a fee or a
+        # certificate question was offered the academic-warning check. A question that names a subject of its own that no
+        # published rule is about is not offered one.
+        if not values and outside_rule_subjects(text):
+            return {"matches": ranked, "topic": None, "values": {}, "evidence": []}
         return {"matches": ranked, "topic": best, "label": ranked[0]["label"], "values": values, "evidence": evidence}
 
     def form(self, topic: str, as_of=None, cohort=None, program=None) -> dict:
@@ -368,7 +373,15 @@ class PolicyRulesService:
                 failed.append({"rule_id": body["rule_id"], "gold": gold})
                 continue
             self.store.replace_vectors(body["rule_id"], nxt, vectors)
-            published.append(self._publish(body, actor, _iso(self.clock())))
+            try:
+                published.append(self._publish(body, actor, _iso(self.clock())))
+            except Conflict:
+                # Another process seeding at the same moment (the second API worker of a fresh server) published this
+                # version first. Identical content means the file is seeded; anything else is a real conflict.
+                again = self.store.latest_version(body["rule_id"])
+                if not (again and again["content_sha256"] == canonical_sha256({**body, "version": again["version"]})):
+                    raise
+                skipped.append(body["rule_id"])
         return {"published": published, "skipped": skipped, "failed": failed}
 
     def check_staleness(self) -> list[dict]:

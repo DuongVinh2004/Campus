@@ -15,7 +15,7 @@ import socket
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -251,6 +251,12 @@ def model_budget():
     if policy_path.is_file():
         policy=json.loads(policy_path.read_text(encoding="utf-8"))
         namespace=checked_path(ROOT / policy["native_namespace"], ROOT)
+        if not namespace.is_dir():
+            # A restored policy can name a directory of another machine. The model server writes its records to the
+            # newest infra/local/campus-run-*/models (infra/cloud/start_models.sh picks its predecessor the same way).
+            live=sorted((ROOT / "infra/local").glob("campus-run-*/models"))
+            if live:
+                namespace=checked_path(live[-1], ROOT)
         from model_usage_accounting import native_snapshot
         latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
         if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
@@ -347,10 +353,21 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247.infrastructure.knowledge.auto_publication_store import AutoPublicationStore
     from campus247.infrastructure.knowledge.index_builder import SubprocessIndexBuilder
     detector = PromptInjectionDetector()
+    # AG1 knowledge-ops agent (CAMPUS247_AGENT_KNOWLEDGE_OPS=shadow|on): advisory review of each new document through the
+    # same paid gateway sidecar and its retained bounds; it never changes a document's state.
+    from campus247.application.agents.modes import mode as agent_mode
+    agent_review = review_store = None
+    if agent_mode("knowledge_ops") != "off" and os.environ.get("CAMPUS247_GATEWAY_URL") and os.environ.get("CAMPUS247_GATEWAY_TOKEN_FILE"):
+        from campus247.application.agents.knowledge_ops import KnowledgeOpsAgent
+        from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
+        from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
+        agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
+        review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
     auto = AutoPublicationService(platform, AutoPublicationStore(platform.repo),
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),
-        baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"))
+        baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"),
+        agent_review=agent_review, review_store=review_store)
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
@@ -452,7 +469,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     class LocalScope:
         def resolve(self, identity):
-            return ResolvedRetrievalScope(TENANT, "HUCE", frozenset(r.value for r in identity.roles),
+            from campus247.application.retrieval.context import reading_audiences
+            return ResolvedRetrievalScope(TENANT, "HUCE", reading_audiences(identity.roles),
                 frozenset({identity.faculty_code or "FIT"}), frozenset({"PUBLIC"}))
 
     class UnavailableGateway:
@@ -530,11 +548,50 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.campus_ops.service import CampusOpsService
     from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
     from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
-    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)))
+    from campus247.infrastructure.repositories.business_calendar_file import load_business_calendar
+    # Business calendar (SLA_CATALOG §6): working-time SLA and room closures. A demo calendar until a unit approves one.
+    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)),
+                                   calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"))
+    # Case attachments: scanned by the shared malware scanner before they are kept; no scanner = no file accepted.
+    from campus247.application.campus_ops.attachments import TicketAttachmentService
+    from campus247.infrastructure.repositories.ticket_attachment_files import FileAttachmentStorage
+    from campus247.bootstrap.scanner import scanner_from_environment as ops_scanner
+    ticket_attachments = TicketAttachmentService(ops_service, FileAttachmentStorage(checked_path(identity_root / "ticket-attachments", ROOT)),
+                                                 ops_scanner())
+    # Web Push (feature notifications.web_push, off by default): the VAPID key lives in the state directory; the subject
+    # (a contact URL or mailto: the push services require) comes from the environment and is never invented here.
+    from campus247.application.campus_ops.push import PushDispatcher, WebPushService
+    from campus247.infrastructure.notifications.webpush import HttpPushSender, VapidKey, allowed_endpoint
+    push_subject = os.environ.get("CAMPUS247_WEB_PUSH_SUBJECT", "").strip()
+    vapid = VapidKey(checked_path(STATE / "webpush-vapid.pem", ROOT)) if push_subject else None
+    push_service = WebPushService(ops_service.store, public_key=vapid.public_key if vapid else None, endpoint_allowed=allowed_endpoint,
+                                  enabled=lambda: feature_service.enabled("notifications.web_push"),
+                                  reason="" if vapid else "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT nên chưa gửi được thông báo đẩy.")
+    push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
+
+    def admin_accounts():
+        """Every local account for the administrator page: names, roles and codes only, never a hash or a key."""
+        rows = []
+        owner = owner_adapter.directory()
+        rows.append({"subject_id": owner["owner_id"], "display_name": owner.get("display_name") or "Chủ dự án",
+                     "username": owner.get("username", ""), "roles": ["KNOWLEDGE_ADMIN"], "code": "", "source": "owner"})
+        for adapter, role, code_key in ((campus_adapter.student, "STUDENT", "student_code"), (staff_adapter, "SUPPORT_OFFICER", "staff_code")):
+            if adapter.path.is_file():
+                one = adapter.directory()
+                rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
+                             "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
+        if directory_adapter.path.is_file():
+            for a in directory_adapter.directory()["accounts"]:
+                rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
+                             "roles": [a["role"]], "code": a.get("student_code") or a.get("staff_code") or "",
+                             "class_code": a.get("class_code"), "source": "directory"})
+        return rows
+
+    app.state.account_locked = ops_service.is_locked
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
-    app.include_router(create_campus_ops_router(ops_service))
+    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -611,6 +668,36 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     register_procedure_errors(app)
     app.state.procedures = procedure_service
 
+    # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
+    from campus247.application.agents.layer import AgentLayer
+    app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
+                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None)
+    # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
+    from campus247.application.agents import tools as agent_tools
+    from campus247.application.agents.staff_brief import StaffBriefAgent
+    from campus247.presentation.agents import create_agents_router
+
+    async def run_answer_turn(turn, identity):
+        return await app.state.run_trusted_agent(turn, identity)
+
+    async def mcp_tool(identity, name, arguments):
+        if name == "answer_question":
+            return await agent_tools.answer_question(run_answer_turn, identity, arguments["question"])
+        if name == "rule_check":
+            return agent_tools.rule_check(app.state.agent_layer, arguments["question"])
+        return agent_tools.procedure_catalog(procedure_service)
+    app.include_router(create_agents_router(
+        staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
+                                    mode=lambda: agent_mode("staff_brief")),
+        mcp_tool_runner=mcp_tool))
+    # AG1 reports written by the worker; retrieval and conflicts are checked here, against the serving index.
+    from campus247.application.agents.knowledge_ops import retrieval_checker, served_documents
+    from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
+    app.state.agent_review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+    if getattr(app.state, "rag_v2_node", None) is not None:
+        app.state.agent_retrieval_check = retrieval_checker(app.state.rag_v2_node)
+        app.state.agent_served_documents = lambda: served_documents(app.state.rag_v2_node)
+
     # Image input (F8.1): one PNG -> text through a local Tesseract executable (CAMPUS247_INPUT_OCR_TESSERACT); 503 while it is not installed.
     # CAMPUS247_INPUT_OCR_WSL_RUNTIME (workspace-relative bundle) runs the pinned Linux Tesseract of the learning OCR in WSL + bubblewrap.
     from campus247.application.input_media.image_ocr import ImageOcrService, configured_engine
@@ -656,6 +743,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         # The local learning store is SQLite: exit tickets and practice reviews are read from it, read-only.
         snapshot = sqlite_learning_snapshot(learning_repository.path, learning_repository.tenant_id)
         nudge_providers += [ExitTicketProvider(snapshot), PracticeDueProvider(snapshot)]
+    # AG6: important rule changes of a new release as nudges (CAMPUS247_AGENT_POLICY_EXPLAINER=on); code-written lines.
+    from campus247.application.agents.modes import mode as agent_mode
+    from campus247.application.agents.policy_explainer import PolicyChangeProvider, SummaryStore
+    policy_change_summaries = SummaryStore(checked_path(STATE / "policy-change-summaries.json", ROOT))
+    policy_change_provider = PolicyChangeProvider(impact_service, summaries=policy_change_summaries.get,
+                                                  mode=lambda: agent_mode("policy_explainer"))
+    nudge_providers.append(policy_change_provider)
     proactive_engine = ProactiveEngine(ops_service.store, nudge_providers, enabled=feature_service.enabled, subjects=nudge_subjects)
     app.include_router(create_nudges_router(proactive_engine))
     app.state.proactive = proactive_engine
@@ -777,6 +871,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
+                    if push_dispatcher is not None:
+                        from campus247.application.campus_ops.push import run_push_dispatch
+                        jobs.append(gated("push_dispatch", lambda: run_push_dispatch(push_dispatcher)))
                     from campus247.application.announcements.jobs import announcement_jobs
                     for job_name, job_factory in announcement_jobs(announcement_service):
                         jobs.append(gated(job_name, job_factory))
@@ -784,6 +881,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     jobs.append(gated("policy_rule_staleness", lambda: run_rule_staleness(policy_rules)))
                     from campus247.application.policy_impact.jobs import run_impact_snapshot
                     jobs.append(gated("impact_snapshot", lambda: run_impact_snapshot(impact_service)))
+                    # AG6: checked model sentences for important rule changes (only while the agent is on).
+                    from campus247.application.agents.policy_explainer import run_change_summaries
+                    jobs.append(gated("impact_snapshot", lambda: run_change_summaries(
+                        policy_change_provider, application.state.agent_layer.gateway, policy_change_summaries,
+                        mode=lambda: agent_mode("policy_explainer"))))
                     from campus247.application.policy_impact.jobs import run_answer_source_notices
 
                     def answer_notice(owner, title, body, link):
@@ -864,7 +966,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
-        if request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+        remote = request.client is not None and request.client.host not in {"127.0.0.1", "::1", "testclient"}
+        # A remote client may sign in only when the owner turned it on, and never over plain HTTP.
+        if remote and not (settings.remote_password_login and request.url.scheme == "https"):
             raise HTTPException(403)
         if request.headers.get("origin", str(request.base_url).rstrip("/")).rstrip("/") != str(request.base_url).rstrip("/"):
             raise HTTPException(403)
@@ -875,75 +979,112 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
         actor = campus_adapter.resolve_token(token)
+        if ops_service.is_locked(actor.subject_id):
+            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.")
         response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
             "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False}, headers={"Cache-Control":"no-store"})
         # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
         response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
         return response
 
-    from campus247.application.assistance.state_storage import ConversationMetadata, StateScope
-    from campus247.application.conversation.messages import SenderType
+    from campus247.application.assistance.state_storage import StateScope
     from campus247.ports.identity import IdentityRole
     from campus247.presentation.identity import get_current_identity
 
-    @app.get("/v1/assistant/conversations")
-    async def conversation_list(request: Request, limit: int = Query(20, ge=1, le=100),
-                                cursor: str | None = Query(None, max_length=200),
-                                title: str = Query("", max_length=120)):
-        actor = get_current_identity(request)
+    from campus247.application.assistance.durable_services import ConfirmedPreview
+    from campus247.application.assistance.state_storage import StorageConflict, StorageCorrupt, StorageUnavailable
+    from campus247.application.conversation.catalog import ConversationCatalogService
+    from campus247.application.document_request.certificates import CertificateError
+    from campus247.domain.action.confirmation import ConfirmationTokenService
+    from campus247.domain.action.preview import ActionPreviewValue
+    from campus247.application.assistance.unified_contracts import UUID
+    from campus247.presentation.assistant_state import ConfirmBody, MetadataBody
+    # Endpoint annotations are resolved from module globals under postponed annotations (as for LoginBody above).
+    globals().update(UUID=UUID, MetadataBody=MetadataBody, ConfirmBody=ConfirmBody)
+
+    def local_student(actor):
         if (actor.tenant_id != TENANT or not actor.is_active or not actor.session_id
             or actor.expires_at <= datetime.now(UTC) or actor.is_synthetic
             or set(actor.roles) != {IdentityRole.STUDENT}):
             raise HTTPException(403, "Cần phiên sinh viên local đang hoạt động đúng phạm vi.")
-        # The shared catalog's scope accepts synthetic actors only. Project the
-        # same read contract here without enabling its metadata write routes.
-        scope = StateScope(TENANT, actor.subject_id)
-        title = title.strip().casefold()
-        binding = hashlib.sha256(json.dumps([TENANT, actor.subject_id, title, False]).encode()).hexdigest()[:24]
-        rows = []
-        for conversation in await conversations.list_owned_conversations(actor.subject_id):
-            if conversation.owner_user_id != actor.subject_id or conversation.mode == "temporary":
-                continue
-            record = app.state.actor_state_store.get(scope, "conversation_metadata", conversation.id)
-            value = ConversationMetadata.model_validate(record.payload) if record else ConversationMetadata(
-                conversation_id=conversation.id, title="Hội thoại mới")
-            if value.conversation_id != conversation.id:
-                raise HTTPException(409, "Thông tin lịch sử không khớp hội thoại.")
-            expired = conversation.retention_expires_at <= datetime.now(UTC)
-            legacy_title = "Hội thoại " + conversation.created_at.strftime("%d/%m/%Y %H:%M")
-            if not record or value.title == legacy_title:
-                label = "Hội thoại mới"
-                if not expired:
-                    messages = await conversations.list_messages(conversation.id)
-                    first = next((message for message in sorted(messages, key=lambda message: message.sequence_no)
-                        if message.sender_type == SenderType.USER and message.conversation_id == conversation.id
-                        and message.sender_user_id == actor.subject_id), None)
-                    if first is not None and first.redacted_at is None:
-                        label = "".join(char for char in " ".join(first.content_redacted.split()) if ord(char) >= 32)[:120] or label
-                value = value.model_copy(update={"title": label})
-            if value.archived or title not in value.title.casefold():
-                continue
-            rows.append({**value.model_dump(mode="json"), "id": conversation.id,
-                "version": record.version if record else 0, "history_version": conversation.version,
-                "created_at": conversation.created_at.isoformat(), "updated_at": conversation.updated_at.isoformat(),
-                "status": str(conversation.status), "retention_expires_at": conversation.retention_expires_at.isoformat(),
-                "retention_state": "expired" if expired else "available", "saved": True, "mode": conversation.mode,
-                "can_continue": not expired and str(conversation.status) not in {"CLOSED", "ARCHIVED"}})
-        rows.sort(key=lambda row: row["id"])
-        offset = 0
-        if cursor:
-            try:
-                identity, fingerprint = cursor.split(":")
-                if fingerprint != binding:
-                    raise ValueError()
-                offset = next(i+1 for i, row in enumerate(rows) if row["id"] == identity)
-            except (ValueError, StopIteration):
-                raise HTTPException(422, "Mã trang không thuộc danh sách hiện tại.") from None
-        items = rows[offset:offset+limit]
-        more = offset+limit < len(rows)
-        return JSONResponse({"items": items, "page": {"next_cursor": items[-1]["id"]+":"+binding if more else None,
-            "has_more": more, "limit": limit}, "order": "stable_conversation_id",
-            "retention_effect": "preserve_source_no_deletion"}, headers={"Cache-Control": "no-store"})
+
+    class LocalStudentCatalog(ConversationCatalogService):
+        """The shared catalog's scope accepts synthetic actors only. Local student sessions get the same contract here:
+        their own history, renamed, pinned or archived through a signed preview and an explicit confirmation."""
+        def scope(self, actor):
+            local_student(actor)
+            return StateScope(TENANT, actor.subject_id)
+
+    history_tokens = ConfirmationTokenService(settings.CONFIRMATION_SIGNING_KEY)
+
+    def history_catalog():
+        return LocalStudentCatalog(app.state.actor_state_store, tenant=TENANT, authorize=local_student,
+                                   tokens=history_tokens, conversations=conversations)
+
+    def catalog_call(value):
+        if isinstance(value, ConfirmedPreview):
+            value = {"normalized_payload": value.preview.normalized_payload, "confirmation_token": value.confirmation_token,
+                     "expires_at": value.preview.expires_at.isoformat(), "effect": "actor_state_only"}
+        return JSONResponse(value, headers={"Cache-Control": "no-store"})
+
+    async def guarded(work):
+        try:
+            return catalog_call(await work)
+        except CertificateError as exc:
+            raise HTTPException(exc.status, exc.detail) from None
+        except StorageConflict:
+            raise HTTPException(409, "Hội thoại đã được đổi ở nơi khác. Tải lại danh sách rồi thử lại.") from None
+        except (StorageUnavailable, StorageCorrupt):
+            raise HTTPException(503, "Chưa lưu được thay đổi; lịch sử hiện có vẫn được giữ.") from None
+
+    history_count = len(app.router.routes)
+
+    @app.get("/v1/assistant/conversations")
+    async def conversation_list(request: Request, limit: int = Query(20, ge=1, le=100),
+                                cursor: str | None = Query(None, max_length=200),
+                                title: str = Query("", max_length=120), archived: bool = False):
+        return await guarded(history_catalog().page(get_current_identity(request), title=title, archived=archived,
+                                                cursor=cursor, limit=limit))
+
+    @app.get("/v1/assistant/conversations/{conversation_id}")
+    async def conversation_read(conversation_id: UUID, request: Request):
+        return await guarded(history_catalog().read(get_current_identity(request), conversation_id))
+
+    @app.post("/v1/assistant/conversations/{conversation_id}:preview")
+    async def conversation_preview(conversation_id: UUID, body: MetadataBody, request: Request):
+        async def work():
+            return await history_catalog().prepare(get_current_identity(request), conversation_id,
+                body.model_dump(exclude={"expected_version", "client_id"}), body.expected_version, body.client_id)
+        return await guarded(work())
+
+    @app.post("/v1/assistant/conversations:confirm")
+    async def conversation_confirm(body: ConfirmBody, request: Request):
+        actor = get_current_identity(request)
+        catalog = history_catalog()
+        scope = catalog.scope(actor)
+        try:
+            payload = json.loads(body.normalized_payload)
+            if not isinstance(payload, dict) or payload["namespace"] != "conversation_metadata":
+                raise ValueError("namespace mismatch")
+            # Only the payload and its hash are rebuilt here; the signed token checks every binding and its own expiry.
+            now = datetime.now(UTC)
+            preview = ActionPreviewValue(id=payload["client_id"], actor_user_id=scope.owner, session_id=actor.session_id,
+                conversation_id=scope.tenant, action_type="assistant.state.conversation_metadata", tool_version="state-service.v1",
+                policy_version="internal-state-only.v1", normalized_payload=body.normalized_payload,
+                payload_hash="sha256:" + hashlib.sha256(body.normalized_payload.encode()).hexdigest(),
+                policy_decision="allow", confirmation_secret_hash="unused", created_at=now, expires_at=now + timedelta(seconds=1))
+        except (ValueError, TypeError, KeyError):
+            raise HTTPException(422, "Preview không hợp lệ.") from None
+        async def work():
+            await catalog.owned(actor, payload["key"])
+            receipt = catalog.confirm(actor, ConfirmedPreview(preview, body.confirmation_token), confirmed=body.confirmed)
+            return {"receipt": receipt.model_dump(mode="json"), "saved": True}
+        return await guarded(work())
+
+    # Ahead of the shared catalog's routes for the same paths, which refuse non-synthetic sessions.
+    history_branches = app.router.routes[history_count:]
+    app.router.routes[history_count:] = []
+    app.router.routes[0:0] = history_branches
 
     @app.middleware("http")
     async def operational_boundary(request, call_next):

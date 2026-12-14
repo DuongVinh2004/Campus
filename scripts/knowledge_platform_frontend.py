@@ -11,6 +11,8 @@ from knowledge_platform import ROOT, STATE, checked_path, retain
 
 # Portable templates for a server that does not have the development machine's retained frontend files.
 CLOUD_TEMPLATES = ROOT / "infra/cloud/frontend"
+# Re-include the sources for Tailwind's scanner, then leave out what the build itself writes.
+GITIGNORE = b"!*\n.next/\nnode_modules/\ntemp/\nappdata/\nlocalappdata/\n.config/\n"
 
 
 def prepare():
@@ -42,6 +44,10 @@ def prepare():
         if portable and name == "tsconfig.json":
             data = data.replace(b"__ROOT__", ROOT.as_posix().encode())
         frontend.write(scope / name, data)
+    # The snapshot sits in the state folder, whose .gitignore ignores everything. Tailwind's source detection honours
+    # that file, and then generates no utility class at all (p-6, flex, ...): the cloud build served an unstyled UI.
+    # A nearer .gitignore wins for the scanner; git never reads it, because it does not enter an ignored folder.
+    frontend.write(scope / ".gitignore", GITIGNORE)
     frontend.write(scope / "next-env.d.ts", b'/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n')
     template_path = ROOT / "infra/local/public-rag-20261013/frontend11/preserve-build.mjs"
     template = (template_path if os.name == "nt" and template_path.exists() else CLOUD_TEMPLATES / "preserve-build.mjs").read_text(encoding="utf-8")

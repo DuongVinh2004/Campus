@@ -20,4 +20,6 @@ def test_profile_files_only_name_known_features():
     for name in ("local", "cloud"):
         values = load_feature_profile(name, ROOT / "infra/profiles")
         assert set(values) <= set(BY_KEY)
-    assert load_feature_profile("cloud", ROOT / "infra/profiles")["learning.core"] is False
+    cloud = load_feature_profile("cloud", ROOT / "infra/profiles")
+    # Owner decision 2026-12-07: learning on in the cloud (install_learning.sh); RAG tuning switches that change answer checks stay off.
+    assert cloud["learning.core"] is True and cloud["chat.answer_cache"] is False and cloud["chat.verbatim_skip"] == "off"

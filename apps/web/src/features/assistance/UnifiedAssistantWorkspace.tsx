@@ -105,10 +105,10 @@ export function UnifiedAssistantWorkspace({ compact = false }: { compact?: boole
     setCitationItems(items); setDrawer(true);
   }
   const conversationControls = active?.id && <div className="flex flex-wrap gap-2 border-b p-2 text-xs"><IconButton label="Đọc lại lịch sử" disabled={runtime.busy} onClick={() => void runtime.reload()} icon={<RefreshCw size={16} />} />{active.cursor && <button type="button" disabled={runtime.busy} onClick={() => void runtime.loadMore()}>Đọc tiếp messages</button>}{active.turnId && <button type="button" disabled={runtime.busy} onClick={() => void runtime.readReceipt()}>Kiểm tra receipt lượt gửi</button>}{active.cursor && <p role="status">Đã khôi phục một phần; đọc hết trước khi tiếp tục.</p>}</div>;
-  if (!capabilities || !active || runtime.authenticationRequired) return <section className="m-4 rounded-xl border bg-white p-5 dark:bg-slate-950" aria-label="Kết nối trợ lý">
-    <h2 className="mb-2 font-semibold">{runtime.authenticationRequired ? "Đăng nhập để tiếp tục hỏi đáp" : "Kết nối trợ lý học vụ"}</h2>
-    <p role={runtime.error ? "alert" : "status"}>{runtime.error || "Đang kiểm tra phiên đăng nhập…"}</p>
-    {runtime.error && <div className="mt-4 flex flex-wrap gap-3">
+  if (!capabilities || !active || runtime.authenticationRequired) return <section className="mx-auto my-8 max-w-lg rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 shadow-xs space-y-3" aria-label="Kết nối trợ lý">
+    <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{runtime.authenticationRequired ? "Đăng nhập để tiếp tục hỏi đáp" : "Kết nối trợ lý học vụ"}</h1>
+    <p role={runtime.error ? "alert" : "status"} className="text-sm text-[var(--text-secondary)]">{runtime.error || "Đang kiểm tra phiên đăng nhập…"}</p>
+    {runtime.error && <div className="pt-2 flex flex-wrap gap-3">
       {runtime.authenticationRequired && <Link className="fluent-btn-primary" href="/login?next=/chat">Đăng nhập lại</Link>}
       <button type="button" className="fluent-btn-secondary" onClick={runtime.retrySession}>Thử kết nối lại</button>
     </div>}
@@ -126,7 +126,7 @@ export function UnifiedAssistantWorkspace({ compact = false }: { compact?: boole
     <p className="text-xs text-slate-500">{runtime.actor?.display_name || "Đã đăng nhập"}{runtime.actor?.student_code ? ` · ${runtime.actor.student_code}` : ""}</p>
     <Link href="/login" className="text-sm underline">Đổi tài khoản</Link>
   </div>;
-  const historyColumn = <aside aria-label="Lịch sử theo tài khoản" className="campus-chat-history relative flex h-full min-h-0 shrink-0 flex-col border-r border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-950" style={{ width: mobileHistory ? "100%" : historyWidth }}>
+  const historyColumn = <aside aria-label="Lịch sử theo tài khoản" className="campus-chat-history relative flex h-full min-h-0 shrink-0 flex-col border-r border-[var(--border-color)] bg-[var(--surface-card)] p-2" style={{ width: mobileHistory ? "100%" : historyWidth }}>
     <header className="campus-history-heading">
       <button type="button" aria-label="Đóng lịch sử" title="Ẩn danh sách hội thoại" className="campus-history-toggle" onClick={() => setHistoryOpen(false)}><PanelLeftClose className="h-4 w-4" /></button>
       <button type="button" aria-label="Đoạn chat mới" title="Bắt đầu cuộc trò chuyện mới" disabled={runtime.busy} className="campus-new-chat" onClick={() => { runtime.newChat(); if (mobileHistory) setHistoryOpen(false); }}><SquarePen className="h-4 w-4" /><span>Chat mới</span></button>
@@ -161,7 +161,7 @@ export function UnifiedAssistantWorkspace({ compact = false }: { compact?: boole
       audience={capabilities.audience} initialSidebarOpen={false} disabled={!active.loaded || Boolean(active.cursor) || Boolean(active.summary && !active.summary.can_continue) || capabilities.audience === "staff" && !runtime.surface.resource}
       citationCount={Object.values(active.citations).flat().length} onOpenCitations={() => citations()} onCitationClick={citations} /></div>
     </div>
-    <AccessibleDialog open={detailsOpen} onClose={() => setDetailsOpen(false)} labelledBy="conversation-details-title" className="fixed right-3 top-20 w-[min(420px,calc(100vw-24px))] max-h-[75dvh] overflow-y-auto rounded-2xl border bg-white p-5 shadow-xl dark:bg-slate-950">
+    <AccessibleDialog open={detailsOpen} onClose={() => setDetailsOpen(false)} labelledBy="conversation-details-title" className="fixed right-3 top-20 w-[min(420px,calc(100vw-24px))] max-h-[75dvh] overflow-y-auto rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-5 shadow-xl text-[var(--text-primary)]">
       <header className="mb-4 flex items-center justify-between gap-3"><h2 id="conversation-details-title" className="font-semibold">Thông tin hội thoại</h2><button type="button" className="fluent-btn-secondary" onClick={() => setDetailsOpen(false)}>Đóng thông tin</button></header>
       <p role="status" className="mb-3 text-sm">{({ local: "Chỉ trong phiên", pending: "Đang chờ xác nhận lưu", saved: "Đã lưu", error: "Lỗi — nội dung đang soạn được giữ", interrupted: "Gián đoạn — cần đọc receipt/lịch sử" })[active.saveState]}{active.receipt ? ` · ${active.receipt.state}` : ""}</p>
       {runtime.error && <CompactNotice key={runtime.error} title="Chưa hoàn tất yêu cầu" alert>{runtime.error}</CompactNotice>}

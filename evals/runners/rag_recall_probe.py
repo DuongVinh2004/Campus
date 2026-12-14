@@ -52,21 +52,50 @@ async def main() -> None:
     parser.add_argument("--index", default="data/rag_v2_index/embedded2")
     parser.add_argument("--out", required=True)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--vocabulary", action="store_true",
+                        help="analyse with the vocabulary built from the index, as the service does (plan 6.6.2)")
+    parser.add_argument("--restored", action="store_true",
+                        help="plan 6.3.1: for questions typed without diacritics, fuse a second retrieval of the restored "
+                             "question (a same-seed sibling with diacritics that folds to the same words, standing in for "
+                             "the router's search_question); only those cases are scored")
     args = parser.parse_args()
     index = MemoryIndex(ROOT / args.index, embed)
     reranker = HTTPReranker(batch_size=10)
     cases = [json.loads(l) for l in (ROOT / args.cases).read_text(encoding="utf-8").splitlines() if l.strip()]
     cases = [c for c in cases if c["expected"] == "answer" and c.get("gold")]
+    restored_of = {}
+    if args.restored:
+        from campus247.application.knowledge.question_scope import restored_search_question
+        everything = [json.loads(l) for l in (ROOT / args.cases).read_text(encoding="utf-8").splitlines() if l.strip()]
+        for case in cases:
+            if case["question"].isascii():
+                restored = next((r for o in everything if o.get("seed_id") == case.get("seed_id") and o is not case
+                                 and (r := restored_search_question(case["question"], o["question"]))), None)
+                if restored:
+                    restored_of[case["case_id"]] = restored
+        cases = [c for c in cases if c["case_id"] in restored_of]
     if args.limit:
         cases = cases[:args.limit]
+    vocabulary = None
+    if args.vocabulary:
+        from campus247.rag_v2.vocabulary import Vocabulary
+        vocabulary = Vocabulary.from_units(index.get(uid) for uid in index.all_ids())
     unit_chunks = {uid: set(index.get(uid).chunk_ids) for uid in index.all_ids()}
     unit_text = {uid: norm(index.get(uid).text) for uid in index.all_ids()}
     rows, started = [], time.time()
     for n, case in enumerate(cases, 1):
         gold_chunks = {g["chunk_id"] for g in case["gold"]}
         quotes = [norm(g["quote"]) for g in case["gold"] if g.get("quote")]
-        u = analyze(case["question"], ())
+        u = analyze(case["question"], (), vocabulary)
         res = await retrieve(u, index, reranker, preselect=40, rerank_deadline_s=0, final_limit=40)
+        if args.restored:
+            from dataclasses import replace as _replace
+            from campus247.rag_v2.retrieval.hybrid import fuse_retrievals
+            wording = analyze(restored_of[case["case_id"]], ()).search_query
+            if wording != u.search_query:
+                second = await retrieve(_replace(u, search_query=wording), index, reranker, preselect=40,
+                                        rerank_deadline_s=0, final_limit=40)
+                res = fuse_retrievals(res, second, limit=40)
         order = [c.unit_id for c in res.candidates]
         chunk_rank = next((i for i, uid in enumerate(order, 1) if unit_chunks[uid] & gold_chunks), None)
         quote_rank = next((i for i, uid in enumerate(order, 1) if any(q and q in unit_text[uid] for q in quotes)), None)

@@ -54,15 +54,15 @@ function Cluster({ cluster, onSaved }: { cluster: GapCluster; onSaved: () => voi
 
   const names = cluster.sources.map((s) => s.title ?? "Nguồn không còn trong bản phát hành").join("; ") || "Không có nguồn nào được nêu";
   return (
-    <li data-testid={`gap-${cluster.cluster_key}`} className="campus-panel space-y-2 p-4">
+    <li data-testid={`gap-${cluster.cluster_key}`} className="campus-panel space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="break-words font-medium">{REASON[cluster.reason] ?? cluster.reason}</p>
+          <p className="break-words font-semibold text-[var(--text-primary)]">{REASON[cluster.reason] ?? cluster.reason}</p>
           <p className="break-words text-xs text-[var(--text-secondary)]">{names}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {cluster.is_new_trend ? <span className="rounded-full border px-3 py-1 text-xs font-semibold">Mới tăng</span> : null}
-          <span className="rounded-full border px-3 py-1 text-xs">{cluster.count} lần · {cluster.count_7d} trong 7 ngày · gần nhất {day(cluster.last_at)}</span>
+          {cluster.is_new_trend ? <span className="campus-pill" data-tone="warning">Mới tăng</span> : null}
+          <span className="campus-pill" data-tone="neutral">{cluster.count} lần · {cluster.count_7d} trong 7 ngày · gần nhất {day(cluster.last_at)}</span>
         </div>
       </div>
       {cluster.decision ? (
@@ -72,30 +72,30 @@ function Cluster({ cluster, onSaved }: { cluster: GapCluster; onSaved: () => voi
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Link href="/knowledge/documents" className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm">Thêm nguồn</Link>
-        {!open ? <button type="button" onClick={() => setOpen(true)} className="min-h-[44px] rounded-lg border px-4 text-sm">Ghi nhận xử lý</button> : null}
+        <Link href="/knowledge/documents" className="fluent-btn-primary">Thêm nguồn</Link>
+        {!open ? <button type="button" onClick={() => setOpen(true)} className="fluent-btn-secondary">Ghi nhận xử lý</button> : null}
       </div>
       {open ? (
-        <div className="space-y-2">
-          <label className="block text-sm" htmlFor={`action-${cluster.cluster_key}`}>Quyết định</label>
-          <select id={`action-${cluster.cluster_key}`} value={action} onChange={(event) => setAction(event.target.value as GapAction)} className="min-h-[44px] rounded-lg border px-2 text-sm">
+        <div className="space-y-2.5 pt-1">
+          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`action-${cluster.cluster_key}`}>Quyết định</label>
+          <select id={`action-${cluster.cluster_key}`} value={action} onChange={(event) => setAction(event.target.value as GapAction)} className="fluent-input text-sm">
             {ACTIONS.map((value) => <option key={value} value={value}>{ACTION[value]}</option>)}
           </select>
-          <label className="block text-sm" htmlFor={`note-${cluster.cluster_key}`}>Ghi chú (tối đa 500 ký tự)</label>
-          <textarea id={`note-${cluster.cluster_key}`} value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} className="w-full rounded-lg border p-2 text-sm" />
+          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`note-${cluster.cluster_key}`}>Ghi chú (tối đa 500 ký tự)</label>
+          <textarea id={`note-${cluster.cluster_key}`} value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} className="fluent-input w-full text-sm" />
           {action === "RESOLVED" ? (
             <>
-              <label className="block text-sm" htmlFor={`release-${cluster.cluster_key}`}>Mã bản phát hành đã thay đổi</label>
-              <input id={`release-${cluster.cluster_key}`} value={release} onChange={(event) => setRelease(event.target.value)} maxLength={100} className="min-h-[44px] w-full rounded-lg border px-2 text-sm" />
+              <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`release-${cluster.cluster_key}`}>Mã bản phát hành đã thay đổi</label>
+              <input id={`release-${cluster.cluster_key}`} value={release} onChange={(event) => setRelease(event.target.value)} maxLength={100} className="fluent-input w-full text-sm" />
             </>
           ) : null}
-          {error ? <p role="alert" className="text-sm text-[var(--color-danger,#c0392b)]">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p> : null}
           <div className="flex gap-2">
             <button type="button" disabled={!valid || busy} onClick={() => void save()}
-                    className="min-h-[44px] rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] disabled:opacity-50">
+                    className="fluent-btn-primary">
               {busy ? "Đang ghi…" : "Ghi nhận"}
             </button>
-            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="min-h-[44px] rounded-lg border px-4 text-sm">Hủy</button>
+            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="fluent-btn-secondary">Hủy</button>
           </div>
         </div>
       ) : null}

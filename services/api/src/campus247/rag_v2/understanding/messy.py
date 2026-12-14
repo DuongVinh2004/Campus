@@ -72,6 +72,54 @@ def safe_clean(question: str, cleaned: str) -> bool:
     return True
 
 
+# Vietnamese function words a restatement may add without changing what is asked ("em" -> "em có được ... không").
+_FUNCTION_WORDS = frozenset(
+    "a ah a co duoc khong ko k hay la gi nao the nhu sao vay va voi cho hoi ve em toi minh ban sinh vien can phai "
+    "nhung cac moi mot neu khi thi o tai tu den bao nhieu nay do kia roi chua da se dang muon xin vui long giup".split())
+
+
+def _explains(written: str, run: list[str]) -> bool:
+    """Whether a run of added words restates one word the person wrote: initialism, words typed together, or a typo."""
+    from difflib import SequenceMatcher
+    return (written == "".join(w[0] for w in run) or written == "".join(run)
+            or (len(run) == 1 and SequenceMatcher(None, written, run[0]).ratio() >= 0.75))
+
+
+def invents_subject(question: str, cleaned: str) -> bool:
+    """Whether a restatement adds content words the question does not contain in any form.
+
+    Expanding an initialism ("hp" -> "học phí"), splitting words typed together and fixing a typo are restatements of
+    words the person wrote; any other added content word is a subject the restatement supplied on its own. Purely
+    structural: no document or topic word list.
+    """
+    original = re.findall(r"\w+", fold(question))
+    rewritten = re.findall(r"\w+", fold(cleaned))
+    replaced = [w for w in original if w not in set(rewritten)]
+    runs, run = [], []
+    for word in rewritten:
+        if word not in set(original) and not word.isdigit():
+            run.append(word)
+        elif run:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+
+    def explained(run):
+        if all(word in _FUNCTION_WORDS for word in run):
+            return True
+        # An expansion can start or end with a function word ("đăng ký" starts like "đang"): try the run as written
+        # and with function words trimmed from its edges.
+        trimmed = list(run)
+        while trimmed and trimmed[0] in _FUNCTION_WORDS:
+            trimmed.pop(0)
+        while trimmed and trimmed[-1] in _FUNCTION_WORDS:
+            trimmed.pop()
+        return any(_explains(written, candidate) for written in replaced for candidate in (run, trimmed))
+
+    return not all(explained(run) for run in runs)
+
+
 # Without diacritics "dung", "khoi", "cha", "tru" are also "đúng", "khối", "cha", "trụ": they count as negations only
 # when the original really wrote đừng, khỏi, chả or trừ. The unambiguous ones always count.
 _SURE_NEGATIONS = ("khong", "chua", "chang", "ngoai tru")

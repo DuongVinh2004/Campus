@@ -1,0 +1,1780 @@
+{
+ "n": 188,
+ "rows": [
+  {
+   "case_id": "HO-R2-A0-0021-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0022-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0023-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": 40,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0024-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 10,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0045-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 21,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0046-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0047-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 3,
+   "quote_rank": 8,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0048-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 6,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0081-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0082-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0083-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 9,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0084-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 26,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0093-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0094-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 5,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0095-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0096-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0117-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0118-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0119-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0120-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0121-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0122-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0123-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0124-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0125-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0126-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0127-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0128-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0149-form",
+   "style": "form",
+   "family": "thong_bao",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0150-no_diacritics",
+   "style": "no_diacritics",
+   "family": "thong_bao",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0151-keyword",
+   "style": "keyword",
+   "family": "thong_bao",
+   "chunk_rank": 6,
+   "quote_rank": 6,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A0-0152-slang",
+   "style": "slang",
+   "family": "thong_bao",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0021-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 6,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0022-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0023-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 26,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0024-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 11,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0037-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0038-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0039-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0040-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0057-form",
+   "style": "form",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0058-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0059-keyword",
+   "style": "keyword",
+   "family": "hoc_phi",
+   "chunk_rank": 17,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0060-slang",
+   "style": "slang",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0081-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0082-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0083-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 14,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0084-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 5,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0097-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 7,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0098-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 7,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0099-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0100-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 8,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0101-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0102-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0103-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 18,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0104-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0117-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0118-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0119-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0120-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0141-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0142-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 4,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0143-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 4,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A1-0144-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0005-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0006-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0007-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 3,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0008-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0009-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0010-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0011-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0012-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0021-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0022-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0023-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0024-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0037-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0038-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0039-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0040-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0049-form",
+   "style": "form",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0050-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0051-keyword",
+   "style": "keyword",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0052-slang",
+   "style": "slang",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0053-form",
+   "style": "form",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0054-no_diacritics",
+   "style": "no_diacritics",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0055-keyword",
+   "style": "keyword",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0056-slang",
+   "style": "slang",
+   "family": "hoc_phi",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0081-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 7,
+   "quote_rank": 7,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0082-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0083-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0084-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0089-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0090-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0091-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 5,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0092-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 8,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0109-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0110-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0111-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0112-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0121-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0122-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0123-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 25,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0124-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0137-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0138-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0139-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0140-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0141-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0142-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0143-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A2-0144-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0005-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0006-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0007-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": 7,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0008-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 15,
+   "quote_rank": 15,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0013-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0014-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0015-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0016-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 7,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0017-form",
+   "style": "form",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0018-no_diacritics",
+   "style": "no_diacritics",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0019-keyword",
+   "style": "keyword",
+   "family": "ctdt",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0020-slang",
+   "style": "slang",
+   "family": "ctdt",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0057-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0058-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0059-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0060-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0125-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0126-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0127-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-A3-0128-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 1,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0013-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0014-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 6,
+   "quote_rank": 6,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0015-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 5,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0016-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0029-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0030-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0031-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0032-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0045-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0046-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0047-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 12,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0048-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0049-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0050-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0051-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0052-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0081-form",
+   "style": "form",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0082-no_diacritics",
+   "style": "no_diacritics",
+   "family": "quy_che",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0083-keyword",
+   "style": "keyword",
+   "family": "quy_che",
+   "chunk_rank": 6,
+   "quote_rank": 16,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0084-slang",
+   "style": "slang",
+   "family": "quy_che",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0105-form",
+   "style": "form",
+   "family": "thong_bao",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0106-no_diacritics",
+   "style": "no_diacritics",
+   "family": "thong_bao",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0107-keyword",
+   "style": "keyword",
+   "family": "thong_bao",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q1-0108-slang",
+   "style": "slang",
+   "family": "thong_bao",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0005-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0006-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0007-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0008-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0017-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 5,
+   "quote_rank": 5,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0018-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 12,
+   "quote_rank": 12,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0019-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 19,
+   "quote_rank": null,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0020-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 7,
+   "quote_rank": 22,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0021-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0022-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0023-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0024-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0041-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0042-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 10,
+   "quote_rank": 10,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0043-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0044-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0069-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 4,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0070-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 4,
+   "quote_rank": 24,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0071-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0072-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 2,
+   "quote_rank": 2,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0073-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0074-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 4,
+   "quote_rank": 4,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0075-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0076-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0093-form",
+   "style": "form",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0094-no_diacritics",
+   "style": "no_diacritics",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0095-keyword",
+   "style": "keyword",
+   "family": "so_tay",
+   "chunk_rank": 3,
+   "quote_rank": 3,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0096-slang",
+   "style": "slang",
+   "family": "so_tay",
+   "chunk_rank": 1,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0109-form",
+   "style": "form",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0110-no_diacritics",
+   "style": "no_diacritics",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0111-keyword",
+   "style": "keyword",
+   "family": "khac",
+   "chunk_rank": 3,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  },
+  {
+   "case_id": "HO-R2-Q2-0112-slang",
+   "style": "slang",
+   "family": "khac",
+   "chunk_rank": 2,
+   "quote_rank": 1,
+   "returned": 40,
+   "clarify_or_oos": false
+  }
+ ],
+ "seconds": 140,
+ "chunk": {
+  "@5": 0.925531914893617,
+  "@12": 0.973404255319149,
+  "@40": 1.0
+ },
+ "quote": {
+  "@5": 0.6808510638297872,
+  "@12": 0.7659574468085106,
+  "@40": 0.8138297872340425
+ },
+ "by_style": {
+  "form": {
+   "quote@5": 0.7659574468085106,
+   "quote@12": 0.8297872340425532,
+   "quote@40": 0.851063829787234,
+   "n": 47
+  },
+  "no_diacritics": {
+   "quote@5": 0.723404255319149,
+   "quote@12": 0.8085106382978723,
+   "quote@40": 0.8297872340425532,
+   "n": 47
+  },
+  "keyword": {
+   "quote@5": 0.5531914893617021,
+   "quote@12": 0.6382978723404256,
+   "quote@40": 0.723404255319149,
+   "n": 47
+  },
+  "slang": {
+   "quote@5": 0.6808510638297872,
+   "quote@12": 0.7872340425531915,
+   "quote@40": 0.851063829787234,
+   "n": 47
+  }
+ },
+ "missed_quote@12": [
+  "HO-R2-A0-0023-keyword",
+  "HO-R2-A0-0045-form",
+  "HO-R2-A0-0046-no_diacritics",
+  "HO-R2-A0-0083-keyword",
+  "HO-R2-A0-0084-slang",
+  "HO-R2-A1-0023-keyword",
+  "HO-R2-A1-0037-form",
+  "HO-R2-A1-0038-no_diacritics",
+  "HO-R2-A1-0039-keyword",
+  "HO-R2-A1-0040-slang",
+  "HO-R2-A1-0059-keyword",
+  "HO-R2-A1-0083-keyword",
+  "HO-R2-A1-0103-keyword",
+  "HO-R2-A2-0005-form",
+  "HO-R2-A2-0006-no_diacritics",
+  "HO-R2-A2-0007-keyword",
+  "HO-R2-A2-0008-slang",
+  "HO-R2-A2-0037-form",
+  "HO-R2-A2-0038-no_diacritics",
+  "HO-R2-A2-0039-keyword",
+  "HO-R2-A2-0040-slang",
+  "HO-R2-A2-0083-keyword",
+  "HO-R2-A2-0109-form",
+  "HO-R2-A2-0110-no_diacritics",
+  "HO-R2-A2-0111-keyword",
+  "HO-R2-A2-0112-slang",
+  "HO-R2-A2-0123-keyword",
+  "HO-R2-A3-0008-slang",
+  "HO-R2-A3-0013-form",
+  "HO-R2-A3-0014-no_diacritics",
+  "HO-R2-A3-0015-keyword",
+  "HO-R2-A3-0016-slang",
+  "HO-R2-A3-0017-form",
+  "HO-R2-A3-0018-no_diacritics",
+  "HO-R2-A3-0019-keyword",
+  "HO-R2-A3-0020-slang",
+  "HO-R2-Q1-0049-form",
+  "HO-R2-Q1-0050-no_diacritics",
+  "HO-R2-Q1-0051-keyword",
+  "HO-R2-Q1-0052-slang",
+  "HO-R2-Q1-0083-keyword",
+  "HO-R2-Q2-0019-keyword",
+  "HO-R2-Q2-0020-slang",
+  "HO-R2-Q2-0070-no_diacritics"
+ ]
+}

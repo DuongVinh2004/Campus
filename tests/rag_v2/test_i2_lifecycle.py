@@ -322,7 +322,10 @@ def test_transient_503_retries_full_input(monkeypatch):
 
 def test_inventory_reconstructs_every_exported_chunk():
     from campus247.rag_v2.adapters.index_store import _unit_inventory, inventory_gaps
-    rows = [json.loads(line) for line in (ROOT / "evals/corpus/served-chunks.jsonl").read_text(encoding="utf8").splitlines()]
+    path = ROOT / "evals/corpus/served-chunks.jsonl"
+    if not path.exists():  # the exported corpus is local data, not in git (CI checkout)
+        pytest.skip("local served corpus absent")
+    rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
     units = build_units(rows)
     expected = {r["chunk_id"]: sha256(r["text"].encode()).hexdigest() for r in rows}
     assert _unit_inventory(units, inventory_gaps(rows, units)) == expected

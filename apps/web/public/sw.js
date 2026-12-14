@@ -1,7 +1,7 @@
 /* Campus 24/7 service worker.
  *
- * Does two things only: it shows an "offline" page when a page cannot be loaded, and it keeps the build's hashed static files so
- * the app opens faster. It never stores anything from the API, anything with cookies, or anything the server marked no-store,
+ * It shows an "offline" page when a page cannot be loaded, keeps the build's hashed static files so the app opens faster, and
+ * shows Web Push notifications the person turned on (a title and a link only; the content stays in the app's inbox). It never stores anything from the API, anything with cookies, or anything the server marked no-store,
  * so signing out or switching accounts cannot leave another person's data on the device.
  */
 const VERSION = "campus247-sw-v1";
@@ -81,4 +81,48 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "campus247:clear-caches") {
     event.waitUntil(caches.keys().then((names) => Promise.all(names.map((name) => caches.delete(name)))));
   }
+});
+
+/** Only a path on this site may be opened from a notification; anything else opens the inbox. */
+function safeLink(link) {
+  try {
+    const url = new URL(typeof link === "string" ? link : "/notifications", self.location.origin);
+    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : "/notifications";
+  } catch (error) {
+    return "/notifications";
+  }
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (error) {
+    data = {};
+  }
+  const title = typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "Campus 24/7 có thông báo mới";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: "Mở để xem chi tiết.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: typeof data.tag === "string" ? data.tag : undefined,
+      data: { link: safeLink(data.link) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const link = safeLink(event.notification.data && event.notification.data.link);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          return client.focus().then((focused) => (focused && "navigate" in focused ? focused.navigate(link) : undefined));
+        }
+      }
+      return self.clients.openWindow(link);
+    }),
+  );
 });

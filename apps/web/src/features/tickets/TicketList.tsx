@@ -249,7 +249,7 @@ export function TicketList({
       <div className="campus-record-stats" aria-label="Thống kê hồ sơ">{[
         ["Tổng hồ sơ", tickets.length], ["Đang xử lý", tickets.filter(ticket => !["resolved", "closed", "waiting_student"].includes(ticket.status)).length], ["Cần bổ sung", tickets.filter(ticket => ticket.status === "waiting_student").length], ["Đã hoàn thành", tickets.filter(ticket => ["resolved", "closed"].includes(ticket.status)).length],
       ].map(([label, count]) => <div key={label}><span>{label}</span><strong>{count}</strong></div>)}</div>
-      {!compact && filteredTickets.length > 0 && <div className="campus-record-table-wrap"><table className="campus-record-table"><caption className="sr-only">Danh sách hồ sơ sinh viên</caption><thead><tr><th scope="col">Mã hồ sơ / Dịch vụ</th><th scope="col">Ngày gửi</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>{filteredTickets.map(ticket => <tr key={ticket.id}><td><div className="flex items-center gap-2"><strong>{ticket.code}</strong><button type="button" aria-label={`Sao chép mã ${ticket.code}`} onClick={() => handleCopyCode(ticket.code)}><Copy size={14} /></button></div><span>{ticket.title}</span><small>{ticket.category}</small>{ticket.nextAction && <p className="mt-2 text-amber-700 dark:text-amber-300">{ticket.nextAction}</p>}</td><td>{ticket.createdAt}{ticket.updatedAt && <small>Cập nhật: {ticket.updatedAt}</small>}</td><td><span className={`campus-record-status ${statusLabels[ticket.status]?.badgeClass}`}>{statusLabels[ticket.status]?.label}</span></td><td><button type="button" className="fluent-btn-secondary" aria-label={`Chi tiết ${ticket.code}`} aria-expanded={expandedId === ticket.id} aria-controls={`ticket-detail-${ticket.id}`} onClick={() => toggleDetail(ticket.id)}>{expandedId === ticket.id ? "Thu gọn" : ticket.status === "waiting_student" ? "Bổ sung hồ sơ" : "Xem chi tiết"}</button></td></tr>)}</tbody></table></div>}
+      {!compact && filteredTickets.length > 0 && <div className="campus-record-table-wrap"><table className="campus-record-table"><caption className="sr-only">Danh sách hồ sơ sinh viên</caption><thead><tr><th scope="col">Mã hồ sơ / Dịch vụ</th><th scope="col">Ngày gửi</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>{filteredTickets.map(ticket => <tr key={ticket.id}><td><div className="flex items-center gap-2"><strong>{ticket.code}</strong><button type="button" aria-label={`Sao chép mã ${ticket.code}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]" onClick={() => handleCopyCode(ticket.code)}><Copy size={14} /></button></div><span>{ticket.title}</span><small>{ticket.category}</small>{ticket.nextAction && <p className="mt-2 text-amber-700 dark:text-amber-300">{ticket.nextAction}</p>}</td><td>{ticket.createdAt}{ticket.updatedAt && <small>Cập nhật: {ticket.updatedAt}</small>}</td><td><span className={`campus-record-status ${statusLabels[ticket.status]?.badgeClass}`}>{statusLabels[ticket.status]?.label}</span></td><td><button type="button" className="fluent-btn-secondary" aria-label={`Chi tiết ${ticket.code}`} aria-expanded={expandedId === ticket.id} aria-controls={`ticket-detail-${ticket.id}`} onClick={() => toggleDetail(ticket.id)}>{expandedId === ticket.id ? "Thu gọn" : ticket.status === "waiting_student" ? "Bổ sung hồ sơ" : "Xem chi tiết"}</button></td></tr>)}</tbody></table></div>}
       {/* Ticket List View */}
       {tickets.length === 0 ? (
         <div
@@ -304,9 +304,9 @@ export function TicketList({
                           onClick={() => handleCopyCode(ticket.code)}
                           aria-label={`Sao chép mã ${ticket.code}`}
                           title={`Sao chép mã ${ticket.code}`}
-                          className="cursor-pointer text-[var(--color-primary)] hover:opacity-80"
+                          className="inline-flex items-center cursor-pointer text-[var(--color-primary)] hover:opacity-80"
                         >
-                          📋
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </span>
                       <span
@@ -382,8 +382,9 @@ export function TicketList({
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <div className="font-bold text-amber-900 dark:text-amber-200">
-                              ⚠️ Cán bộ đang chờ bạn bổ sung thông tin hồ sơ
+                            <div className="inline-flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200">
+                              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>Cán bộ đang chờ bạn bổ sung thông tin hồ sơ</span>
                             </div>
                             <div className="mt-0.5 text-amber-800 dark:text-amber-400">
                               {ticket.nextAction ||
@@ -456,8 +457,9 @@ export function TicketList({
                     {/* CSAT Satisfaction Rating for Resolved / Closed tickets */}
                     {isDone && (
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                        <h4 className="mb-1 font-bold text-emerald-900 dark:text-emerald-200">
-                          ⭐ Đánh giá mức độ hài lòng về kết quả xử lý
+                        <h4 className="mb-1 inline-flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
+                          <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Đánh giá mức độ hài lòng về kết quả xử lý</span>
                         </h4>
                         <p className="mb-2.5 text-emerald-800 dark:text-emerald-400">
                           Ý kiến của bạn giúp Nhà trường không ngừng nâng cao chất lượng dịch vụ Một cửa số.

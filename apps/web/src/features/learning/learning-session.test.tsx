@@ -54,6 +54,20 @@ it("ignores a stale identity response after a newer account check", async () => 
   expect(screen.queryByRole("textbox", { name: "Private draft" })).toBeNull();
 });
 
+it("keeps the page on screen when the window loses focus and while the return check is pending", async () => {
+  vi.stubGlobal("BroadcastChannel", undefined);
+  let finish!: (response: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<Harness />);
+  fireEvent(window, new Event("blur"));
+  expect(screen.queryByText("Đang kiểm tra lại tài khoản…")).toBeNull();
+  fireEvent(window, new Event("focus"));
+  expect(screen.queryByText("Đang kiểm tra lại tài khoản…")).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Private draft" })).toBeTruthy();
+  await act(async () => { finish(identity()); });
+  expect(screen.getByRole("textbox", { name: "Private draft" })).toBeTruthy();
+});
+
 it("broadcasts a credential-free hint and always leaves identity checks to the server", () => {
   const channel = { postMessage: vi.fn(), close: vi.fn() };
   vi.stubGlobal("BroadcastChannel", vi.fn(function () { return channel; }));

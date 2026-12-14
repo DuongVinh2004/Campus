@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { proceduresApi, type ProcedureRun } from "../../lib/procedures-api";
+import { PROCEDURES_CHANGED } from "./ProcedureRunner";
 
 const STATE: Record<string, string> = {
   STARTED: "Mới bắt đầu", COLLECTING: "Đang điền", BLOCKED: "Chưa đủ điều kiện", READY_FOR_PREVIEW: "Sẵn sàng xem trước",
@@ -16,9 +17,12 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
   const [showEnded, setShowEnded] = useState(false);
   useEffect(() => {
     let alive = true;
-    proceduresApi.list().then(r => { if (alive) setRuns(r.items ?? []); })
+    const load = () => proceduresApi.list().then(r => { if (alive) { setRuns(r.items ?? []); setError(null); } })
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được danh sách thủ tục."); });
-    return () => { alive = false; };
+    void load();
+    // A run cancelled or sent above on the same page still showed as "Mới bắt đầu" until a reload.
+    window.addEventListener(PROCEDURES_CHANGED, load);
+    return () => { alive = false; window.removeEventListener(PROCEDURES_CHANGED, load); };
   }, []);
   if (error) return <p role="alert">{error}</p>;
   if (!runs) return <p role="status">Đang tải thủ tục của bạn…</p>;

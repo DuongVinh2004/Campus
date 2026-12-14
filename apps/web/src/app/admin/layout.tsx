@@ -20,20 +20,15 @@ function AdminLayoutComponent({
   if (sessionStatus === "expired") {
     return (
       <AppShell userRole="admin" activeNav="admin">
-        <div
-          role="alert"
-          className="mx-auto my-6 max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-900 shadow-sm dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-            <div>
-              <h3 className="mb-2 text-lg font-bold tracking-tight">
-                Phiên làm việc đã hết hạn
-              </h3>
-              <p className="text-sm leading-relaxed text-red-800 dark:text-red-300">
-                Phiên làm việc quản trị đã hết hạn hoặc quyền hạn đã bị thay đổi trên máy chủ. Vui lòng làm mới phiên để tiếp tục truy cập.
-              </p>
-            </div>
+        <div role="alert" className="campus-alert mx-auto my-6 max-w-2xl p-6 shadow-sm" data-tone="danger">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <h1 className="mb-2 text-lg font-bold tracking-tight">
+              Phiên làm việc đã hết hạn
+            </h1>
+            <p className="text-sm leading-relaxed">
+              Phiên làm việc quản trị đã hết hạn hoặc quyền hạn đã bị thay đổi trên máy chủ. Vui lòng làm mới phiên để tiếp tục truy cập.
+            </p>
           </div>
         </div>
       </AppShell>
@@ -50,12 +45,12 @@ function AdminLayoutComponent({
           role="alert"
           className="fluent-card mx-auto my-10 max-w-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-8 text-center shadow-sm sm:p-10"
         >
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-sand)] text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-warning-subtle)] text-[var(--color-warning)]">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h2 className="mb-2 text-xl font-bold tracking-tight text-[var(--text-primary)]">
+          <h1 className="mb-2 text-xl font-bold tracking-tight text-[var(--text-primary)]">
             Không tìm thấy trang hoặc bạn không có thẩm quyền truy cập
-          </h2>
+          </h1>
           <p className="mb-6 text-sm leading-relaxed text-[var(--text-secondary)]">
             Tài nguyên bạn đang cố truy cập không tồn tại hoặc yêu cầu đặc quyền Quản trị viên hệ thống được cấp phép bởi máy chủ.
           </p>

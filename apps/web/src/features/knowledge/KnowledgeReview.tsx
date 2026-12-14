@@ -299,7 +299,7 @@ export function KnowledgeReview({
                     {chunk.locator}
                   </span>
                   {chunk.wordCount !== undefined && (
-                    <span className="text-[11px] text-[var(--text-secondary)]">
+                    <span className="text-xs text-[var(--text-secondary)]">
                       {chunk.wordCount} từ
                     </span>
                   )}

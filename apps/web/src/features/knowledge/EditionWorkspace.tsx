@@ -75,19 +75,19 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
       setNotice("Đã lưu đề xuất quan hệ; cần người khác đối chiếu căn cứ."); await load();
     });
   }
-  if (!open) return <button onClick={() => { setOpen(true); void run(() => load()); }}>Đối chiếu định danh và quan hệ phiên bản</button>;
-  return <section aria-label="Quyết định phiên bản có căn cứ" className="rounded-xl border p-3 space-y-3">
+  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { setOpen(true); void run(() => load()); }}>Đối chiếu định danh và quan hệ phiên bản</button>;
+  return <section aria-label="Quyết định phiên bản có căn cứ" className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-3">
     <h3 className="font-semibold">Định danh, phạm vi và hiệu lực</h3>
-    <p className="text-sm">Giữ “Chưa rõ” khi nguồn chưa có căn cứ. Quyết định metadata và quan hệ còn tách biệt với duyệt nội dung, phát hành và xác nhận đang sử dụng.</p>
-    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {workspace?.state === "UNMAPPED" && <p>Nguồn cũ chưa được ánh xạ edition. Không suy phiên bản mới nhất từ ngày upload.</p>}
+    <p className="text-sm text-[var(--text-secondary)]">Giữ “Chưa rõ” khi nguồn chưa có căn cứ. Quyết định metadata và quan hệ còn tách biệt với duyệt nội dung, phát hành và xác nhận đang sử dụng.</p>
+    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}{notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
+    {workspace?.state === "UNMAPPED" && <p className="text-sm text-[var(--color-warning)]">Nguồn cũ chưa được ánh xạ edition. Không suy phiên bản mới nhất từ ngày upload.</p>}
     {workspace?.page && <div className="space-y-2">
-      <label>Trang/khối chứa căn cứ<select disabled={busy} value={workspace.page.page_index} onChange={event => void run(() => load(Number(event.target.value), false))}>
+      <label className="block text-sm font-medium">Trang/khối chứa căn cứ<select className="fluent-input mt-1 w-full" disabled={busy} value={workspace.page.page_index} onChange={event => void run(() => load(Number(event.target.value), false))}>
         {Array.from({ length: workspace.total_pages }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>
-      <pre className="whitespace-pre-wrap max-h-64 overflow-auto text-sm border p-2">{workspace.page.text || "Trang không có chữ native đã gắn hash."}</pre>
+      <pre className="whitespace-pre-wrap max-h-64 overflow-auto text-sm border border-[var(--border-color)] bg-[var(--surface-subtle)] rounded-xl p-3">{workspace.page.text || "Trang không có chữ native đã gắn hash."}</pre>
       <div className="flex flex-wrap gap-3">
-        <button disabled={busy || !workspace.page_witness || !draft} onClick={() => { if (draft) { setDraft({ ...draft, identity_basis: workspace.page_witness }); key.current = null; } }}>Dùng trang này làm căn cứ định danh</button>
-        <button disabled={busy || !workspace.page_witness || !draft?.effective.from_day} onClick={() => { if (draft) { setDraft({ ...draft, effective: { ...draft.effective, basis: workspace.page_witness } }); key.current = null; } }}>Dùng trang này làm căn cứ hiệu lực</button>
+        <button type="button" className="fluent-btn-secondary" disabled={busy || !workspace.page_witness || !draft} onClick={() => { if (draft) { setDraft({ ...draft, identity_basis: workspace.page_witness }); key.current = null; } }}>Dùng trang này làm căn cứ định danh</button>
+        <button type="button" className="fluent-btn-secondary" disabled={busy || !workspace.page_witness || !draft?.effective.from_day} onClick={() => { if (draft) { setDraft({ ...draft, effective: { ...draft.effective, basis: workspace.page_witness } }); key.current = null; } }}>Dùng trang này làm căn cứ hiệu lực</button>
       </div>
     </div>}
     {draft && workspace && <>
