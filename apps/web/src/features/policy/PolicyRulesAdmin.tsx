@@ -26,11 +26,11 @@ function ConfirmChange({ preview, onDone, onCancel }: { preview: Preview; onDone
       {typeof change.vectors === "number" && <p>{change.vectors} ca kiểm tự sinh đã chạy đúng.</p>}
       <p><small>Bản xem trước hết hạn lúc {new Date(preview.expires_at).toLocaleString("vi-VN")}.</small></p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" disabled={busy} onClick={async () => {
+      <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={async () => {
         setBusy(true); setError(null);
         try { await policyRulesApi.confirm(preview); onDone(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
       }}>Xác nhận</button>
-      <button type="button" onClick={onCancel}>Hủy</button>
+      <button className="fluent-btn-secondary" type="button" onClick={onCancel}>Hủy</button>
     </div>
   );
 }
@@ -66,12 +66,12 @@ function DraftPanel({ draftId, onChanged }: { draftId: string; onChanged: () => 
       <label>Nội dung luật (JSON)
         <textarea value={text} rows={14} spellCheck={false} onChange={(e) => setText(e.target.value)} />
       </label>
-      <button type="button" onClick={() => {
+      <button className="fluent-btn-secondary" type="button" onClick={() => {
         let body: Record<string, unknown>;
         try { body = JSON.parse(text); } catch { setError("Nội dung không phải JSON hợp lệ."); return; }
         void run(() => policyRulesApi.updateDraft(draft.id, body, draft.row_version), "Đã lưu bản nháp.");
       }}>Lưu bản nháp</button>
-      <button type="button" onClick={() => void run(() => policyRulesApi.validate(draft.id), "Đã kiểm lại.")}>Kiểm lại</button>
+      <button className="fluent-btn-secondary" type="button" onClick={() => void run(() => policyRulesApi.validate(draft.id), "Đã kiểm lại.")}>Kiểm lại</button>
       <h4>Duyệt</h4>
       {draft.reviews.length === 0 ? <p>Chưa có lượt duyệt.</p> : (
         <ul>{draft.reviews.map((r, i) => <li key={i}>{VERDICT[r.verdict]} — {r.note} <small>({new Date(r.at).toLocaleString("vi-VN")})</small></li>)}</ul>
@@ -82,9 +82,9 @@ function DraftPanel({ draftId, onChanged }: { draftId: string; onChanged: () => 
           <label key={v}><input type="radio" name={`verdict-${draft.id}`} checked={verdict === v} onChange={() => setVerdict(v)} /> {VERDICT[v]}</label>
         ))}
         <label>Ghi chú (ít nhất 8 ký tự)<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        <button type="button" disabled={note.trim().length < 8} onClick={() => void run(() => policyRulesApi.review(draft.id, verdict, note.trim()), "Đã ghi phán quyết.")}>Ghi phán quyết</button>
+        <button className="fluent-btn-secondary" type="button" disabled={note.trim().length < 8} onClick={() => void run(() => policyRulesApi.review(draft.id, verdict, note.trim()), "Đã ghi phán quyết.")}>Ghi phán quyết</button>
       </fieldset>
-      <button type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>
+      <button className="fluent-btn-secondary" type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>
         Xem trước khi công bố
       </button>
       {preview && <ConfirmChange preview={preview} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); setStatus("Đã công bố."); onChanged(); }} />}
@@ -111,7 +111,7 @@ function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => voi
       )}
       <p>Các phiên bản: {rule.versions.map((v) => `${v.version} (${STATUS[v.status]})`).join(", ")}</p>
       {rule.current.status !== "RETIRED" && (
-        <button type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>
+        <button className="fluent-btn-secondary" type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>
           Xem trước khi ngừng áp dụng
         </button>
       )}
@@ -137,10 +137,10 @@ export function PolicyRulesAdmin() {
         <h2>Luật</h2>
         {list.rules.length === 0 ? <p>Chưa có luật nào.</p> : (
           <table>
-            <thead><tr><th scope="col">Kết luận</th><th scope="col">Chủ đề</th><th scope="col">Phiên bản</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr-only">Mở</span></th></tr></thead>
+            <thead><tr><th scope="col">Kết luận</th><th scope="col">Mã chủ đề</th><th scope="col">Phiên bản</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr-only">Mở</span></th></tr></thead>
             <tbody>{list.rules.map((r) => (
-              <tr key={r.rule_id}><th scope="row">{r.label}</th><td>{r.topic}</td><td>{r.version}</td><td>{STATUS[r.status]}</td>
-                <td><button type="button" onClick={() => setOpen({ kind: "rule", id: r.rule_id })}>Xem</button></td></tr>
+              <tr key={r.rule_id}><th scope="row">{r.label}</th><td><code>{r.topic}</code></td><td>{r.version}</td><td>{STATUS[r.status]}</td>
+                <td><button className="fluent-btn-secondary" type="button" onClick={() => setOpen({ kind: "rule", id: r.rule_id })}>Xem</button></td></tr>
             ))}</tbody>
           </table>
         )}
@@ -150,7 +150,7 @@ export function PolicyRulesAdmin() {
         {list.drafts.length === 0 ? <p>Không có bản nháp.</p> : (
           <ul>{list.drafts.map((d) => (
             <li key={d.id}>{d.rule_id} · {d.origin === "MODEL_CANDIDATE" ? "AI soạn" : "cán bộ soạn"} · {new Date(d.updated_at).toLocaleString("vi-VN")}
-              <button type="button" onClick={() => setOpen({ kind: "draft", id: d.id })}>Mở</button></li>
+              <button className="fluent-btn-secondary" type="button" onClick={() => setOpen({ kind: "draft", id: d.id })}>Mở</button></li>
           ))}</ul>
         )}
       </section>

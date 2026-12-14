@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -12,6 +13,9 @@ from campus247.domain.policy_impact.diff import Unit, diff_releases, summarize
 from campus247.ports.campus_ops import OpsError
 
 MAX_ITEMS = 500
+MAX_DRAFT_CHANGES = 10
+QUOTE_CHARS = 400
+_STATUS_WORD = {"ADDED": "bổ sung mới", "MODIFIED": "được sửa đổi", "REMOVED": "bị bãi bỏ", "MOVED": "được chuyển vị trí"}
 KEEP_RELEASES = 20
 _SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 
@@ -138,6 +142,42 @@ class ImpactService:
     def conflicts(self, validity: dict | None = None) -> dict:
         found = find_fact_conflicts(self.facts(), validity)
         return {"count": len(found), "items": found[:200]}
+
+    def announcement_draft(self, release_id: str | None, unit_ids: list[str], create_draft: Callable[[dict], dict], *,
+                           now: datetime | None = None) -> dict:
+        """F3.8: an announcement DRAFT (never sent) listing the chosen changes of an analysed release, each with the new wording
+        quoted verbatim from the release snapshot. The audience is not inferred from the text (§7.5 is not built): the draft is
+        addressed to all students and the response says so, for the author to narrow before sending through the F1 flow."""
+        report = self.report(release_id)
+        if report.get("status") != "ANALYZED":
+            raise OpsError(409, "IMPACT_NOT_ANALYZED", "Bản phát hành này chưa có so sánh với bản trước.")
+        wanted = list(dict.fromkeys(u for u in unit_ids if isinstance(u, str)))
+        if not 1 <= len(wanted) <= MAX_DRAFT_CHANGES:
+            raise OpsError(422, "IMPACT_DRAFT_INVALID", f"Chọn từ 1 đến {MAX_DRAFT_CHANGES} thay đổi.")
+        chosen = [c for c in report["items"] if (c.get("new_unit_id") or c.get("old_unit_id")) in wanted]
+        if len(chosen) != len(wanted):
+            raise OpsError(422, "IMPACT_DRAFT_INVALID", "Có thay đổi không thuộc báo cáo này.")
+        texts = {u.unit_id: u for u in self.snapshots.load(report["new_release"])}
+        old_texts = {u.unit_id: u for u in self.snapshots.load(report["old_release"])} if report.get("old_release") else {}
+        lines, titles = [], []
+        for c in chosen:
+            unit = texts.get(c.get("new_unit_id") or "") or old_texts.get(c.get("old_unit_id") or "")
+            if unit and unit.doc_title not in titles:
+                titles.append(unit.doc_title)
+            lines.append(f"• {c['path']}: {_STATUS_WORD.get(c['status'], 'có thay đổi')}.")
+            for n in c.get("numeric") or []:
+                lines.append(f"  Số liệu: {n.get('old') or '—'} → {n.get('new') or '—'}.")
+            if c["status"] != "REMOVED" and unit:
+                quote = " ".join(unit.text.split())
+                lines.append(f"  Nội dung mới: “{quote[:QUOTE_CHARS]}{'…' if len(quote) > QUOTE_CHARS else ''}”")
+        subject = titles[0] if len(titles) == 1 else "quy định đào tạo"
+        title = f"Thay đổi quy định về {subject}"[:200]
+        body = ("Nhà trường thông báo các thay đổi trong văn bản quy định vừa được cập nhật:\n\n" + "\n".join(lines)
+                + "\n\nSinh viên xem toàn văn tại nguồn chính thức và liên hệ phòng ban phụ trách khi cần.")[:10000]
+        moment = now or datetime.now(timezone.utc)
+        created = create_draft({"title": title, "body": body, "category": "ACADEMIC", "priority": "NORMAL",
+                                "audience": {"groups": [{"roles": ["STUDENT"]}]}, "expires_at": (moment + timedelta(days=30)).isoformat()})
+        return {"announcement_id": created["id"], "changes": len(chosen), "warnings": ["AUDIENCE_UNRESOLVED"]}
 
     def on_new_release(self) -> dict:
         """Snapshot the running release and analyse it against the previous snapshot."""

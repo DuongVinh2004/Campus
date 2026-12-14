@@ -36,7 +36,7 @@ function FieldInput({ field, value, assistant, onChange }: { field: ProcedureFie
       {field.type === "enum" ? (
         <select id={id} className={INPUT} required={field.required} value={value === undefined ? "" : String(value)} onChange={e => onChange(e.target.value || undefined)}>
           <option value="">Chọn…</option>
-          {field.values.map(v => <option key={v} value={v}>{v}</option>)}
+          {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
         </select>
       ) : (
         <input id={id} className={INPUT} type={numeric ? "number" : field.type === "date" ? "date" : "text"} required={field.required}
@@ -67,8 +67,10 @@ function Picker({ items }: { items: ProcedureInfo[] }) {
   );
 }
 
-/** Guides one procedure run: fill, preview, explicit confirm. The assistant never submits; only the confirm button does. */
-export function ProcedureRunner({ runId, procedureId }: { runId?: string; procedureId?: string }) {
+/** Guides one procedure run: fill, preview, explicit confirm. The assistant never submits; only the confirm button does.
+ *  `onRun` gets the id of a run this component started, so the page can put it in the address: a reload then resumes it
+ *  instead of starting another run. */
+export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string; procedureId?: string; onRun?: (id: string) => void }) {
   const [run, setRun] = useState<ProcedureRun | null>(null);
   const [info, setInfo] = useState<ProcedureInfo | null>(null);
   const [catalog, setCatalog] = useState<ProcedureInfo[] | null>(null);
@@ -100,14 +102,15 @@ export function ProcedureRunner({ runId, procedureId }: { runId?: string; proced
         if (!alive) return;
         if (!runId) {
           // A reload of ?procedure= started another run each time; the address now names this run.
-          try { window.history.replaceState(null, "", `/services/procedures?run=${encodeURIComponent(current.id)}`); } catch { /* optional */ }
+          if (onRun) onRun(current.id);
+          else try { window.history.replaceState(null, "", `/services/procedures?run=${encodeURIComponent(current.id)}`); } catch { /* optional */ }
           announce();
         }
         adopt(current, listed.items);
       } catch (e) { if (alive) setError(message(e)); }
     })();
     return () => { alive = false; };
-  }, [runId, procedureId, adopt]);
+  }, [runId, procedureId, adopt]);  // eslint-disable-line react-hooks/exhaustive-deps -- onRun is a navigation callback
 
   const act = async (action: () => Promise<void>) => {
     setBusy(true); setError(null);

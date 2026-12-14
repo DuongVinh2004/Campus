@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import sys
 import time
@@ -248,7 +249,7 @@ def test_one_pass_for_30000_people_takes_at_most_30_seconds(tmp_path):
     started = time.perf_counter()
     result = eng.run_once()
     seconds = time.perf_counter() - started
-    out = ROOT / "evals/results/proactive-20261126"
+    out = (ROOT / "evals/results/proactive-20261126" if os.environ.get("CAMPUS247_WRITE_EVIDENCE") == "1" else tmp_path / "evidence")  # committed evidence only on purpose
     out.mkdir(parents=True, exist_ok=True)
     (out / "perf.json").write_text(json.dumps({"people": 30000, "seconds": round(seconds, 2), "sent": result["sent"], "method": "synthetic, one process, SQLite WAL"}, indent=2), encoding="utf-8")
     assert result["sent"] == 30_000 and seconds <= 30, f"{seconds:.1f}s"

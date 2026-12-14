@@ -256,7 +256,7 @@ class FeatureService:
                                                                       "audience": ov["audience"]} if ov and source == "override" else {})},
                 "sources": sources, "effective_for_all": exp.enabled, "off_reasons": list(exp.reasons),
                 "entry_points": {"api": list(f.api_prefixes) + list(f.api_patterns), "pages": list(f.pages), "jobs": list(f.jobs), "tools": list(f.tools)},
-                "cost": f.cost})
+                "cost": f.cost, "limitation": f.limitation})
         return {"version": version, "profile": self.profile, "store_error": self.store_error, "items": items}
 
     def summary(self) -> dict[str, Any]:
@@ -333,7 +333,8 @@ class FeatureService:
         current = self.explain(key).enabled if not f.variants else self.value(key)
         to_off = (not remove) and (value is False or (f.variants and value == f.variants[0]))
         impact = {"also_off": self._cascade(key) if to_off else [], "api_prefixes": list(f.api_prefixes), "pages": list(f.pages),
-                  "jobs": list(f.jobs), "restart_required": bool(f.startup_wired and not remove and value is True), "data_kept": True}
+                  "jobs": list(f.jobs), "restart_required": bool(f.startup_wired and not remove and value is True), "data_kept": True,
+                  "limitation": f.limitation}
         return {"preview_id": preview_id, "confirmation_token": self._token(preview_id, actor.subject_id, payload_hash), "expires_at": _iso(expires),
                 "change": {"key": key, "from": current, "to": None if remove else value, "remove": bool(remove)}, "impact": impact}
 

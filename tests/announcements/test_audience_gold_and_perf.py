@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import sqlite3
 import sys
@@ -105,7 +106,7 @@ def test_publish_30000_recipients_in_15_seconds(tmp_path):
     seconds = time.perf_counter() - started
     deliveries = store.one("SELECT COUNT(*) n FROM ann_deliveries")["n"]
     notices = store.one("SELECT COUNT(*) n FROM ops_notifications WHERE kind='ANNOUNCEMENT'")["n"]
-    out = ROOT / "evals/results/announcements-20261126"
+    out = (ROOT / "evals/results/announcements-20261126" if os.environ.get("CAMPUS247_WRITE_EVIDENCE") == "1" else tmp_path / "evidence")  # committed evidence only on purpose
     out.mkdir(parents=True, exist_ok=True)
     (out / "perf.json").write_text(json.dumps({"recipients": 30_000, "seconds": round(seconds, 2), "batch": 1000, "deliveries": deliveries, "notifications": notices,
                                                "method": "synthetic accounts, local SQLite WAL, one process"}, indent=2), encoding="utf-8")

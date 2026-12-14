@@ -1,0 +1,31 @@
+{
+  "seed": 20261128,
+  "images": 120,
+  "temp_left_over": [],
+  "groups": {
+    "clean": {
+      "images": 40,
+      "cer_pooled": 0.0023,
+      "cer_median": 0.0,
+      "cer_max": 0.0113,
+      "threshold": 0.05,
+      "passes": true
+    },
+    "degraded": {
+      "images": 40,
+      "cer_pooled": 0.2979,
+      "cer_median": 0.0411,
+      "cer_max": 1.0,
+      "threshold": 0.12,
+      "passes": false
+    },
+    "perspective": {
+      "images": 40,
+      "cer_pooled": 0.0371,
+      "cer_median": 0.0365,
+      "cer_max": 0.1023,
+      "threshold": null,
+      "passes": null
+    }
+  }
+}

@@ -118,3 +118,22 @@ def test_numbers_are_compared_by_value_and_the_quotable_sentences_never_give_the
     assert not leaks("đọc mục 1.2 ở trang 3", ["2"])            # a section number is not the answer 2
     page = "Tổng: 180TC (Không tính GDTC). Chương trình đào tạo gồm các khối kiến thức chung. Xem bảng ở cuối trang."
     assert all("180" not in s for s in quotable(page, ["180"])) and quotable(page, ["180"])
+
+
+def test_a_number_grouped_with_spaces_still_counts_as_the_answer():
+    from campus247.domain.learning.tutor_hints import leaks
+    assert leaks("Học phí là 180 000 đồng", ["180000"])
+    assert leaks("Học phí là 180 000 đồng", ["180000"])
+    assert leaks("tổng 1 250 000", ["1250000"])
+    assert not leaks("Xem trang 12, mục 3 000", ["12000"])  # groups that do not read as the answer stay allowed
+
+
+def test_numbers_written_in_words_count_as_the_answer():
+    from campus247.domain.learning.tutor_hints import leaks, spelled_numbers
+    assert spelled_numbers("tổng là một trăm tám mươi tín chỉ") == {180}
+    assert spelled_numbers("hai mươi lăm, mười hai, một trăm linh năm, ba nghìn, hai triệu ba trăm nghìn") >= {25, 12, 105, 3000, 2_300_000}
+    assert leaks("Tổng là một trăm tám mươi tín chỉ", ["180"])
+    assert leaks("khoảng năm mươi phần trăm", ["50"])
+    # ordinary words are not numbers: "một số", "năm 2026", a lone "ba"
+    assert spelled_numbers("một số học phần năm 2026 có ba lớp") == set()
+    assert not leaks("Xem lại một số điều kiện ở trang 4", ["1"])

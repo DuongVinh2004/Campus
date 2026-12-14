@@ -1,17 +1,19 @@
 "use client";
 
 import React, { Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "../../../components/AppShell";
 import { ProcedureRunner } from "../../../features/procedures/ProcedureRunner";
 import { MyProcedures } from "../../../features/procedures/MyProcedures";
 
 function Content() {
   const params = useSearchParams();
+  const router = useRouter();
   const runId = params.get("run") ?? undefined;
   return (
     <>
-      <ProcedureRunner runId={runId} procedureId={params.get("procedure") ?? undefined} />
+      <ProcedureRunner runId={runId} procedureId={params.get("procedure") ?? undefined}
+        onRun={id => router.replace(`/services/procedures?run=${encodeURIComponent(id)}`)} />
       <MyProcedures currentRunId={runId} />
     </>
   );

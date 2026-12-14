@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
+import { FeatureGate } from "../../lib/features";
+import { NudgePreferences } from "../proactive/TodayTasks";
 
 type Kind = "exam" | "exit_tickets" | "sources";
 type Preferences = Record<Kind, boolean>;
@@ -40,7 +42,12 @@ export function ReminderPreferencesForMe() {
       cancelled = true;
     };
   }, []);
-  return known ? <ReminderPreferences kinds={reminderKindsFor(roles)} /> : <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>;
+  if (!known) return <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>;
+  return <>
+    <ReminderPreferences kinds={reminderKindsFor(roles)} />
+    {/* F6: which proactive reminders reach this person (only while the feature is on) */}
+    <FeatureGate feature="proactive.nudges"><NudgePreferences defaultOpen /></FeatureGate>
+  </>;
 }
 
 /** On/off switches for the reminders a person receives. `kinds` lists which ones to show (students: exam; knowledge managers: sources). */

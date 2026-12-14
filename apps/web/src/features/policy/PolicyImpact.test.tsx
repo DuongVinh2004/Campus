@@ -1,13 +1,15 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../lib/api/client", () => ({ ApiClient: class { get = http.get; post = http.post; } }));
-vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+const flags = vi.hoisted(() => ({ draft: false }));
+vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</>, useFeature: () => flags.draft }));
+vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 import { PolicyImpact } from "./PolicyImpact";
 
-beforeEach(() => { http.get.mockReset(); http.post.mockReset(); });
+beforeEach(() => { http.get.mockReset(); http.post.mockReset(); flags.draft = false; });
 afterEach(cleanup);
 
 describe("PolicyImpact", () => {
@@ -30,5 +32,26 @@ describe("PolicyImpact", () => {
     render(<PolicyImpact />);
     expect(await screen.findByText(/Đây là ảnh chụp đầu tiên/)).toBeTruthy();
     expect(await screen.findByText(/Không thấy hai nguồn nào ghi khác nhau/)).toBeTruthy();
+  });
+
+  it("drafts an announcement from the chosen changes only when that feature is on", async () => {
+    const report = { old_release: "r1", new_release: "r2", status: "ANALYZED", summary: { by_severity: { HIGH: 1 } },
+      items: [{ status: "MODIFIED", labels: ["NUMERIC"], severity: "HIGH", renumbered: false, family: "quy_che", path: "Điều 9 > Khoản 3", similarity: 0.9,
+        numeric: [{ old: "20%", new: "25%" }], old_unit_id: "u-old", new_unit_id: "u-new" }], dependencies: {} };
+    http.get.mockImplementation((path: string) => Promise.resolve(path === "/v1/policy-conflicts" ? { count: 0, items: [] } : report));
+    render(<PolicyImpact />);
+    await screen.findByText(/1 mức Cao/);
+    expect(screen.queryByRole("button", { name: /Soạn nháp thông báo/ })).toBeNull();
+    cleanup();
+    flags.draft = true;
+    http.post.mockResolvedValue({ announcement_id: "ann-1", changes: 1, warnings: ["AUDIENCE_UNRESOLVED"] });
+    render(<PolicyImpact />);
+    const button = await screen.findByRole("button", { name: /Soạn nháp thông báo từ 0/ });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Chọn thay đổi Điều 9 > Khoản 3" }));
+    fireEvent.click(screen.getByRole("button", { name: /Soạn nháp thông báo từ 1/ }));
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith("/v1/policy-impact/announcement-draft", { release: "r2", unit_ids: ["u-new"] }));
+    expect(await screen.findByText(/Đã tạo bản nháp thông báo \(chưa gửi\)/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Mở trang quản lý thông báo" }).getAttribute("href")).toBe("/announcements/manage");
   });
 });

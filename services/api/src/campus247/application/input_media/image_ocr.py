@@ -6,6 +6,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -189,9 +190,28 @@ def configured_engine(workspace: Path) -> OcrEngine:
     return TesseractCliEngine()
 
 
+DESKEW_TIMEOUT_S = 8
+DESKEW_SCRIPT = Path(__file__).with_name("deskew.py")
+
+
+def deskew_in_subprocess(path: Path) -> None:
+    """Straighten the image in its own process (the API never decodes it). Any failure or an oversized result keeps the original."""
+    straight = path.with_name("straight.png")
+    try:
+        subprocess.run([sys.executable, "-I", "-B", str(DESKEW_SCRIPT), str(path), str(straight)], capture_output=True,
+                       timeout=DESKEW_TIMEOUT_S, stdin=subprocess.DEVNULL, check=True)
+        if straight.is_file() and 0 < straight.stat().st_size <= MAX_BYTES:
+            straight.replace(path)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    finally:
+        straight.unlink(missing_ok=True)
+
+
 class ImageOcrService:
-    def __init__(self, engine: OcrEngine, *, temp_root: Path | None = None, clock: Callable[[], float] = time.time, daily_limit: int = DAILY_LIMIT):
-        self.engine, self.clock, self.daily_limit = engine, clock, daily_limit
+    def __init__(self, engine: OcrEngine, *, temp_root: Path | None = None, clock: Callable[[], float] = time.time, daily_limit: int = DAILY_LIMIT,
+                 preprocess: Callable[[Path], None] | None = deskew_in_subprocess):
+        self.engine, self.clock, self.daily_limit, self.preprocess = engine, clock, daily_limit, preprocess
         self.temp_root = Path(temp_root) if temp_root else None
         self._hits: dict[str, deque] = defaultdict(deque)
 
@@ -212,6 +232,8 @@ class ImageOcrService:
         try:
             path = workdir / "in.png"
             path.write_bytes(png)
+            if self.preprocess is not None:
+                self.preprocess(path)
             try:
                 lines = self.engine.recognize(path, timeout_s=TIMEOUT_S)
             except OcrTimeout:

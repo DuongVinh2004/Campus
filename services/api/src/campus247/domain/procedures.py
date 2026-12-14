@@ -40,6 +40,12 @@ class Field:
     min: int | None = None
     max: int | None = None
     default: object = None
+    # Deterministic extraction from the student's sentence (matched on the folded text, one capture group).
+    extract_pattern: str | None = None
+    value_labels: tuple[tuple[str, str], ...] = ()  # enum value -> words shown to people (the value itself stays the stored code)
+
+    def shown(self, value) -> str:
+        return dict(self.value_labels).get(str(value), str(value))
 
 
 @dataclass(frozen=True)
@@ -63,13 +69,15 @@ class Procedure:
     sources: tuple[str, ...] = ()
     title_template: str = ""
     summary_fields: tuple[str, ...] = ()
+    keywords: tuple[str, ...] = ()  # folded phrases that name this procedure (recognition)
 
     def field(self, key: str) -> Field | None:
         return next((f for f in self.fields if f.key == key), None)
 
     def catalog(self) -> dict:
         return {"id": self.id, "title": self.title, "description": self.description,
-                "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max} for f in self.fields],
+                "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max,
+                            "value_labels": dict(f.value_labels)} for f in self.fields],
                 "sources": list(self.sources)}
 
 
@@ -88,8 +96,14 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                 raise ValueError(f"{pid}.{f['key']}: bad type")
             if f.get("pattern"):
                 re.compile(f["pattern"])
+            if f.get("extract_pattern") and re.compile(f["extract_pattern"]).groups != 1:
+                raise ValueError(f"{pid}.{f['key']}: extract_pattern needs exactly one capture group")
+            labels = f.get("value_labels", {})
+            if set(labels) - set(f.get("values", ())):
+                raise ValueError(f"{pid}.{f['key']}: value_labels name a value that is not in values")
             fields.append(Field(f["key"], f["label"], f["type"], f.get("required", False), f.get("extract", False), f.get("pattern"),
-                tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default")))
+                tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default"), f.get("extract_pattern"),
+                tuple(labels.items())))
         keys = [f.key for f in fields]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{pid}: duplicate field key")
@@ -108,13 +122,65 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                     raise ValueError(f"{pid}: unknown source unit {uid}")
         t = d.get("ticket", {})
         out[pid] = Procedure(pid, d["version"], d["title"], d["service_kind"], d.get("description", ""), tuple(fields), tuple(checks),
-            tuple(d.get("sources", ())), t.get("title_template", d["title"]), tuple(t.get("summary_fields", keys)))
+            tuple(d.get("sources", ())), t.get("title_template", d["title"]), tuple(t.get("summary_fields", keys)),
+            tuple(_fold(k) for k in d.get("keywords", ())))
     return out
 
 
 def _fold(text: str) -> str:
     text = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").split())
+
+
+def _fold_map(text: str) -> tuple[str, list[int]]:
+    """_fold(text) plus, for each folded character, the index of the original character it came from."""
+    out: list[str] = []
+    index: list[int] = []
+    for i, ch in enumerate(text):
+        if ch.isspace():
+            if out and out[-1] != " ":
+                out.append(" ")
+                index.append(i)
+            continue
+        for c in unicodedata.normalize("NFD", ch.casefold()).replace("đ", "d"):
+            if unicodedata.category(c) != "Mn":
+                out.append(c)
+                index.append(i)
+    while out and out[-1] == " ":
+        out.pop()
+        index.pop()
+    return "".join(out), index
+
+
+def _has(folded: str, phrase: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", folded) is not None
+
+
+def recognise(procedures: dict[str, "Procedure"], text: str) -> list[tuple[int, "Procedure"]]:
+    """Procedures named by the sentence, best first: (number of its keyword phrases found, procedure)."""
+    folded = _fold(text)
+    scored = [(sum(1 for k in p.keywords if _has(folded, k)), p) for p in procedures.values()]
+    return sorted([(n, p) for n, p in scored if n], key=lambda t: (-t[0], t[1].id))
+
+
+def extract_candidates(text: str, proc: "Procedure") -> dict[str, str]:
+    """Values a playbook lets code take from the sentence, as written there. A field whose matches disagree is left out."""
+    folded, index = _fold_map(text)
+    found: dict[str, str] = {}
+    for f in proc.fields:
+        if not f.extract:
+            continue
+        values: set[str] = set()
+        if f.type == "enum":
+            values = {v for v in f.values if _fold(v) and _has(folded, _fold(v))}
+        elif f.extract_pattern:
+            for m in re.finditer(f.extract_pattern, folded):
+                values.add(text[index[m.start(1)]:index[m.end(1) - 1] + 1])
+        elif f.pattern:
+            values = {m.group(0) for m in re.finditer(f.pattern.strip("^$").join(["(?<![A-Za-z0-9])", "(?![A-Za-z0-9])"]), text)}
+        if len({_fold(v) for v in values}) == 1:
+            found[f.key] = sorted(values)[0]
+    return found
 
 
 def validate_field(f: Field, raw) -> tuple[object, str | None]:
@@ -223,9 +289,10 @@ def decide_state(proc: Procedure, values: dict) -> tuple[str, list[dict]]:
 
 def render_ticket(proc: Procedure, values: dict) -> dict:
     vals = with_defaults(proc, values)
-    safe = {k: str(v) for k, v in vals.items()}
+    # People read the title and summary: enum codes appear in words; `fields` keeps the stored values.
+    safe = {k: (proc.field(k).shown(v) if proc.field(k) else str(v)) for k, v in vals.items()}
     title = proc.title_template.format_map(_Safe(safe))[:150]
-    lines = [f"{proc.field(k).label}: {vals[k]}" for k in proc.summary_fields if k in vals and proc.field(k)]
+    lines = [f"{proc.field(k).label}: {safe[k]}" for k in proc.summary_fields if k in vals and proc.field(k)]
     summary = "\n".join(lines) or proc.title
     if len(summary) < 10:
         summary = summary + " — " + proc.title

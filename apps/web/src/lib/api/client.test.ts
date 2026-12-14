@@ -77,4 +77,15 @@ describe("Typed API Client & Problem Mapping (TASK-WEB-API-001)", () => {
       expect(apiErr.problem.retryable).toBe(true);
     }
   });
+
+  it("never shows the English reason phrase of a non-JSON error", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false, status: 500, statusText: "Internal Server Error", headers: new Headers({ "content-type": "text/plain" }),
+      json: async () => { throw new SyntaxError("not json"); },
+    });
+    const error = await new ApiClient({ baseUrl: "https://api.example.com" }).get("/v1/policy-simulator/topics").catch((e: unknown) => e) as ApiClientError;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error.problem.detail).toBe("Máy chủ gặp lỗi. Vui lòng thử lại sau.");
+    expect(error.message).not.toMatch(/Internal Server Error/);
+  });
 });

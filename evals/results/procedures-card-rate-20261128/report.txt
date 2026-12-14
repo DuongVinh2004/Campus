@@ -1,0 +1,50 @@
+2062 questions; old: {'student-certificate': 389, None: 1420, 'leave-of-absence': 90, 'grade-appeal': 163} new: {None: 2013, 'leave-of-absence': 21, 'student-certificate': 22, 'grade-appeal': 6}
+NEW student-certificate | 1486 chứng nhận không tốt nghiệp
+NEW leave-of-absence | 1486 không tốt nghiệp, bảo lưu
+NEW leave-of-absence | 1486: em muốn bảo lưu vì việc cá nhân thì cần đk gì, thời gian nghỉ có bị tính vào thời gian học chí
+NEW leave-of-absence | Ad tư vấn giúp em với ạ, em vừa hết đợt bảo lưu xin nghỉ học tạm thời để giải quyết việc riêng, giờ 
+NEW leave-of-absence | CU Graduate School của Đại học Chulalongkorn quy định điểm CU-TEP được bảo lưu bao lâu để nộp hồ sơ 
+NEW student-certificate | Cái thông báo chính sách miễn giảm học kỳ 1 năm nay có ghi người khuyết tật mỗi kỳ đều phải nộp lại 
+NEW student-certificate | E cần giấy xác nhận sv, gửi online web nào, chọn mục gì rồi nhận giấy ở đâu ạ?
+NEW grade-appeal | E muốn phúc khảo thì có mấy ngày từ lúc công bố điểm, thi thực hành hay vấn đáp có đc ko ạ?
+NEW leave-of-absence | Em het thoi gian nghi hoc tam thoi, muon nhap hoc lai thi nop don o dau, can xac nhan gi cua dia phu
+NEW leave-of-absence | Em hết thời gian nghỉ học tạm thời, muốn nhập học lại thì nộp đơn ở đâu, cần xác nhận gì của địa phư
+NEW leave-of-absence | Em muon nghi hoc tam thoi vi viec ca nhan thi phai hoc it nhat bao lau, dang bi xem xet ky luat thi 
+NEW grade-appeal | Em muon phuc khao diem thi ket thuc hoc phan thi han dang ky la bao lau tu khi co diem, va diem thi 
+NEW leave-of-absence | Em muốn nghỉ học tạm thời vì việc cá nhân thì phải học ít nhất bao lâu, đang bị xem xét kỷ luật thì 
+NEW grade-appeal | Em muốn phúc khảo điểm thi kết thúc học phần thì hạn đăng ký là bao lâu từ khi có điểm, và điểm thi 
+NEW student-certificate | Em xin giay xac nhan sinh vien qua mang thi gui o dau, chon gi va den dau nhan giay?
+NEW student-certificate | Em xin giấy xác nhận sinh viên qua mạng thì gửi ở đâu, chọn gì và đến đâu nhận giấy?
+NEW student-certificate | HK1 2025-2026 sv khuyết tật xin miễn giảm HP cần giấy xác nhận gì, chót nộp ngày nào ạ?
+NEW grade-appeal | HUCE năm học 2025-2026 có bn lượt phúc khảo kết thúc học phần z?
+NEW leave-of-absence | K71 Jaxtina buổi dừng học
+NEW leave-of-absence | Nam hoc 2025-2026, HUCE co bao nhieu sinh vien bao luu ket qua hoc tap?
+NEW leave-of-absence | Nếu em đã hết thời gian nghỉ học tạm thời và muốn nộp đơn xin nhập học lại, thì em phải mang đơn đến
+NEW leave-of-absence | QĐ1486 6/11/2023 vắng thi ko lý do với nghỉ học ko lý do quá 20% thì điểm ntn z?
+NEW student-certificate | TB338 HK1 2026-2027 sv DTTS hộ nghèo/cận nghèo miễn bn học phí, khi nào nộp bổ sung giấy xác nhận ạ?
+NEW student-certificate | TB338 HKI26–27 HUCE ơi, sv DTTS lấy diện hộ nghèo/cận nghèo theo ông bà khi nào đc, giấy xác nhận hộ
+NEW leave-of-absence | Theo Quy che 1486, khong tot nghiep thi hoc phan da tich luy duoc bao luu bao lau, tinh tu luc nao?
+NEW leave-of-absence | Theo Quy che 1486, xin nghi tam thoi vi ly do ca nhan can dieu kien gi, thoi gian nghi co tinh vao t
+NEW leave-of-absence | Theo Quy che dao tao 1486 ngay 06/11/2023, vang thi khong co ly do chinh dang va nghi hoc khong ly d
+NEW leave-of-absence | Theo Quy chế 1486, muốn nghỉ học tạm thời vì lý do cá nhân thì cần điều kiện gì, và thời gian nghỉ c
+NEW leave-of-absence | Theo Quy chế 1486, nếu không tốt nghiệp thì các học phần đã tích lũy được bảo lưu bao lâu và tính từ
+NEW leave-of-absence | Theo Quy chế đào tạo 1486 ngày 06/11/2023, vắng thi không có lý do chính đáng và nghỉ học không lý d
+NEW student-certificate | Theo Thong bao 338 hoc ky I nam 2026-2027, sinh vien dan toc thieu so thuoc ho ngheo hoac can ngheo 
+NEW student-certificate | Theo Thong bao 338 hoc ky I nam hoc 2026-2027 HUCE, sinh vien dan toc thieu so xet dien ho ngheo, ca
+NEW student-certificate | Theo Thông báo 338 học kỳ I năm 2026–2027, sinh viên dân tộc thiểu số thuộc hộ nghèo hoặc cận nghèo 
+NEW student-certificate | Theo Thông báo 338 học kỳ I năm học 2026–2027 HUCE, sinh viên dân tộc thiểu số xét diện hộ nghèo, cậ
+NEW student-certificate | Theo cái thông báo về học phí đợt kỳ một năm học 2026–2027 thì sinh viên diện khuyết tật cần nộp các
+NEW student-certificate | Theo huong dan Thong bao 1106 hoc ky I nam 2025-2026, sinh vien la con liet si can giay xac nhan cua
+NEW student-certificate | Theo hướng dẫn Thông báo 1106 học kỳ I năm 2025–2026, sinh viên là con liệt sĩ cần giấy xác nhận của
+NEW student-certificate | Theo phụ lục Thông báo 338 học kỳ I 2026–2027 HUCE, sinh viên dân tộc thiểu số rất ít người thuộc di
+NEW student-certificate | Theo thong bao mien, giam hoc phi hoc ky I nam hoc 2025-2026, sinh vien khuyet tat can giay xac nhan
+NEW student-certificate | Theo thông báo miễn, giảm học phí học kỳ I năm học 2025–2026, sinh viên khuyết tật cần giấy xác nhận
+NEW leave-of-absence | Trường Đại học Bách khoa Hà Nội quy định điều kiện bảo lưu kết quả học tập như thế nào?
+NEW leave-of-absence | cu graduate school cua dai hoc chulalongkorn quy dinh diem cu-tep duoc bao luu bao lau de nop ho so 
+NEW leave-of-absence | e het tgian nghi hoc tam thoi muon nhap hoc lai thi nop don o dau can xac nhan j cua dp va bao lau n
+NEW student-certificate | giấy xác nhận hộ nghèo phải nộp lại mỗi năm hay chỉ nộp 1 lần v ad
+NEW student-certificate | nếu cuối cùng em ko tốt nghiệp được thì trường có cấp giấy xác nhận mấy môn đã học ko
+NEW grade-appeal | phúc khảo hạn loại thi
+NEW student-certificate | theo phu luc thong bao 338 hoc ky i 2026-2027 huce, sinh vien dan toc thieu so rat it nguoi thuoc di
+NEW student-certificate | xin giấy xác nhận online
+NEW grade-appeal | ĐH Mở HN phúc khảo
