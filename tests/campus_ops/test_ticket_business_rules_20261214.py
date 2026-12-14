@@ -181,3 +181,23 @@ def test_a_booking_cancelled_by_an_officer_tells_the_student_who_and_why(svc, st
     svc.cancel_booking(officer, booking["id"], "Phòng phải sửa điện đột xuất")
     note = store.one("SELECT body FROM ops_notifications WHERE recipient_subject_id=? AND title='Đã hủy đặt phòng'", (student.subject_id,))
     assert "Cán bộ B" in note["body"] and "sửa điện" in note["body"]
+
+
+def test_a_taken_slot_comes_with_other_choices_that_are_really_free(svc, student, officer):
+    """SVC-JRN-005 step 6: a conflict is explained and other choices are offered."""
+    from campus247.infrastructure.repositories.sqlite_campus_ops import ICT
+    day = (datetime.now(ICT) + timedelta(days=4)).date().isoformat()
+    rooms = [r for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"] if r["status"] == "ACTIVE"]
+    room = rooms[0]
+    body = {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:00", "purpose": "Họp nhóm", "attendees": 1}
+    first = svc.preview_booking(student, body)
+    if not first["can_confirm"]:  # the seeded timetable may already use it; the rule is the same either way
+        assert first["alternatives"]
+        return
+    svc.confirm_booking(student, first["preview_id"], "bk-alt")
+    taken = svc.preview_booking(officer, body)
+    assert not taken["can_confirm"] and taken["alternatives"]
+    for alt in taken["alternatives"]:
+        again = svc.preview_booking(officer, {**body, "room_id": alt["room_id"], "date": alt["date"], "start": alt["start"], "end": alt["end"]})
+        assert not again["conflicts"], alt  # every suggestion is bookable
+    assert {a["room_id"] == room["id"] for a in taken["alternatives"]} == {True, False}  # another room and another time

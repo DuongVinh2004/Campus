@@ -27,8 +27,10 @@ export interface Availability { room: Room; date: string; open: string; close: s
 export interface AvailabilityBatch { date: string; open: string; close: string; limits: BookingLimits; items: { room: Room; busy: BusyInterval[] }[]; missing: string[] }
 export const MAX_AVAILABILITY_BATCH = 60;
 export interface BookingPreviewRequest { room_id: string; date: string; start: string; end: string; purpose: string; attendees: number }
+export interface BookingAlternative { room_id: string; room_code: string; room_name: string; building: string; date: string; start: string; end: string; reason: string }
 export interface BookingPreview {
   preview_id: string; can_confirm: boolean; problems: string[]; conflicts: BusyInterval[]; expires_at: string; notice: string;
+  alternatives?: BookingAlternative[];
   summary: { room_id: string; room_code: string; room_name: string; starts_at: string; ends_at: string; purpose: string; attendees: number };
 }
 export interface Booking {

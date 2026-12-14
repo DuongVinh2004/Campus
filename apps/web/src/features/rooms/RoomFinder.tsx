@@ -786,6 +786,34 @@ export function RoomFinder() {
                   </div>
                 )}
 
+                {/* SVC-JRN-005: a taken slot comes with other choices that are free now */}
+                {preview && !preview.can_confirm && (preview.alternatives?.length ?? 0) > 0 && (
+                  <div className="campus-alert flex-col gap-2 text-xs" data-tone="info" data-testid="booking-alternatives">
+                    <p className="font-semibold">{t("rooms3.12")}</p>
+                    <ul className="space-y-1.5">
+                      {preview.alternatives!.map((alt) => (
+                        <li key={`${alt.room_id}-${alt.start}`} className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                            onClick={() => {
+                              const next = roomList?.items.find((r) => r.id === alt.room_id);
+                              if (next) setDialogRoom(next);
+                              setDate(alt.date);
+                              setStart(alt.start);
+                              setEnd(alt.end);
+                              setPreview(null);
+                            }}
+                          >
+                            {t("rooms3.13", { room: alt.room_code, start: alt.start, end: alt.end })}
+                          </button>
+                          <span className="text-[var(--text-secondary)]">{alt.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {preview && preview.can_confirm && (
                   <div className="campus-alert flex-col gap-1 text-xs" data-tone="success">
                     <p className="font-semibold">{t("rooms.17")}</p>

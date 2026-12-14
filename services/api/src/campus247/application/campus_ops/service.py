@@ -235,9 +235,42 @@ class CampusOpsService:
         with self.store.tx() as c:
             c.execute("INSERT INTO ops_booking_previews(id,owner_subject_id,payload,payload_hash,expires_at) VALUES(?,?,?,?,?)",
                       (preview_id, identity.subject_id, json.dumps(payload), digest, _iso(expires)))
+        alternatives = self._alternatives(room, starts, ends, attendees) if conflicts else []
         return {"preview_id": preview_id, "can_confirm": not problems, "problems": problems, "conflicts": conflicts,
+                "alternatives": alternatives,
                 "expires_at": _iso(expires), "summary": {**payload, "room_code": room["code"], "room_name": room["name"]},
                 "notice": "Chưa ghi nhận cho đến khi bạn xác nhận."}
+
+    def _alternatives(self, room: dict[str, Any], starts: datetime, ends: datetime, attendees: int, limit: int = 3) -> list[dict[str, Any]]:
+        """When the slot is taken, offer other choices (SVC-JRN-005 step 6): free rooms for the same time that fit the group,
+        same building first, then the nearest free times of the same length in the same room on the same day."""
+        def option(r: dict[str, Any], s: datetime, e: datetime, why: str) -> dict[str, Any]:
+            return {"room_id": r["id"], "room_code": r["code"], "room_name": r["name"], "building": r["building"],
+                    "date": s.astimezone(ICT).date().isoformat(), "start": s.astimezone(ICT).strftime("%H:%M"),
+                    "end": e.astimezone(ICT).strftime("%H:%M"), "reason": why}
+        out: list[dict[str, Any]] = []
+        others = [r for r in self.store.query("SELECT * FROM ops_rooms WHERE status='ACTIVE' AND id<>? AND capacity>=?",
+                                              (room["id"], attendees))]
+        others.sort(key=lambda r: (r["building"] != room["building"], r["capacity"], r["code"]))
+        for r in others:
+            if len(out) >= limit - 1:
+                break
+            if not self._busy(r, starts, ends):
+                out.append(option(r, starts, ends, "Phòng khác trống cùng khung giờ"))
+        length, day = ends - starts, starts.astimezone(ICT).date()
+        opens = datetime.combine(day, OPEN_TIME, tzinfo=ICT).astimezone(timezone.utc)
+        closes = datetime.combine(day, CLOSE_TIME, tzinfo=ICT).astimezone(timezone.utc)
+        now, step = datetime.now(timezone.utc), timedelta(minutes=STEP_MINUTES)
+        candidates = []
+        k = 1
+        while len(candidates) < 2 and k * step <= closes - opens:
+            for s in (starts + k * step, starts - k * step):
+                if opens <= s and s + length <= closes and s > now and not self._busy(room, s, s + length):
+                    candidates.append(s)
+            k += 1
+        for s in candidates[:max(0, limit - len(out))]:
+            out.append(option(room, s, s + length, "Cùng phòng, giờ gần nhất còn trống"))
+        return out[:limit]
 
     def confirm_booking(self, identity: IdentityContext, preview_id: str, idempotency_key: str) -> dict[str, Any]:
         if not idempotency_key or len(idempotency_key) > 120:

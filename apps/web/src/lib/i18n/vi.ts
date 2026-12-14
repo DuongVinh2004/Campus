@@ -154,6 +154,8 @@ export const vi = {
   "rooms3.9": "Mã:",
   "rooms3.10": "Tòa {b}",
   "rooms3.11": "Mục đích: {purpose} ({n} người)",
+  "rooms3.12": "Gợi ý còn trống",
+  "rooms3.13": "Chọn {room} · {start}–{end}",
   "week.1": "Lịch học",
   "week.2": "Thời khóa biểu, lịch thi và kế hoạch học tập theo tuần.",
   "week.3": "Đang tải lịch học…",

@@ -155,6 +155,8 @@ export const en: Record<MessageKey, string> = {
   "rooms3.9": "Code:",
   "rooms3.10": "Building {b}",
   "rooms3.11": "Purpose: {purpose} ({n} people)",
+  "rooms3.12": "Free choices",
+  "rooms3.13": "Choose {room} · {start}–{end}",
   "week.1": "Timetable",
   "week.2": "Classes, exams and your study plan by week.",
   "week.3": "Loading the timetable…",
