@@ -46,6 +46,35 @@ from campus247.domain.retrieval import RetrievalContext
 from campus247.infrastructure.llm.fake import DeterministicFakeProvider
 from campus247.ports.llm import LlmGateway
 from campus247.agent.nodes import async_io
+from campus247.rag_v2.understanding.normalize import fold as _fold
+
+import re as _re
+
+# When the assistant cannot act, it points to the page of this app that does the job (2026-12-14: "lịch thi khi nào có"
+# was told to use the HUCE portal while /schedule shows the exam list). Each page says itself when its data is mock.
+OPERATIONAL_POINTERS = {
+    Route.PERSONAL_SCHEDULE: "Trợ lý chưa kết nối lịch cá nhân của bạn nên không tự đọc được. Bạn xem lịch học và lịch thi ở trang "
+                             "[Lịch học](/schedule); lịch chính thức vẫn là cổng sinh viên HUCE.",
+    Route.ROOM_BOOKING: "Trợ lý chưa tự đặt phòng thay bạn. Bạn tìm phòng trống và đặt ở trang [Phòng học](/rooms).",
+    Route.DOCUMENT_REQUEST: "Trợ lý chưa tự tạo hồ sơ thay bạn. Bạn chuẩn bị và gửi giấy tờ, phúc khảo ở trang "
+                            "[Dịch vụ học vụ](/services); hồ sơ chỉ được gửi khi bạn tự bấm gửi.",
+    Route.TICKET_CREATE: "Trợ lý chưa tự gửi yêu cầu thay bạn. Bạn gửi yêu cầu hỗ trợ ở trang [Dịch vụ học vụ](/services) "
+                         "và theo dõi ở [Hồ sơ của tôi](/tickets).",
+}
+# A model may call a follow-up such as "còn C+ thì sao" a personal-schedule request. That route reads the student's own
+# data, so it is kept only when the sentence names a schedule; otherwise the question goes to the sources.
+_SCHEDULE_WORDS = _re.compile(r"\b(?:lich|thoi khoa bieu|tkb|gio hoc|ca hoc|tiet hoc|phong thi|ngay thi|buoi hoc|"
+                              r"hoc o dau|hoc phong|thi phong|may gio|hoc gi|thi gi|thi mon|"
+                              r"schedule|timetable|exams?|class(?:es)? today|"
+                              r"(?:hom nay|ngay mai|mai|tuan nay|tuan sau|thu \d|chu nhat)\s+(?:em |minh |toi )?(?:hoc|thi))\b")
+
+
+def _trust_operational_route(state: AgentState) -> AgentState:
+    if state.route == Route.PERSONAL_SCHEDULE and state.terminal is None:
+        query = " ".join(_fold(getattr(state.request, "query", "") or "").split())
+        if query and not _SCHEDULE_WORDS.search(query):
+            return dataclasses.replace(state, route=Route.GROUNDED_FAQ)
+    return state
 
 
 def build_agent_graph(
@@ -95,6 +124,7 @@ def build_agent_graph(
     builder.add_node("merge_safety", merge_safety_node)
     intent = partial(async_io.route_intent_node if async_mode else route_intent_node, gateway=gateway)
     def constrain_intent(state):
+        state = _trust_operational_route(state)
         if knowledge_only and rag_v2_node is None and state.route == Route.GROUNDED_FAQ and state.terminal is None:
             from campus247.application.knowledge.question_scope import tuition_clarification
             from campus247.agent.state import DraftResponse
@@ -107,7 +137,7 @@ def build_agent_graph(
                 Route.DOCUMENT_REQUEST, Route.ROOM_BOOKING}:
             from campus247.agent.state import DraftResponse
             return dataclasses.replace(state,terminal=Terminal.ABSTAINED,
-                draft=DraftResponse(text="Chức năng này chưa kết nối dữ liệu hoặc hệ thống xử lý HUCE. Tôi chưa đọc lịch cá nhân, tạo hồ sơ hay gửi yêu cầu. Bạn cần dùng cổng HUCE chính thức.",is_grounded=True),
+                draft=DraftResponse(text=OPERATIONAL_POINTERS[state.route],is_grounded=True),
                 errors=(*state.errors,"OPERATIONAL_CAPABILITY_UNAVAILABLE"))
         return state
     async def operational_async_intent(state):

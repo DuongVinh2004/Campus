@@ -42,7 +42,8 @@ export function ReadAloud({ text }: { text: string }) {
   const stop = useCallback(() => { window.speechSynthesis.cancel(); setSpeaking(false); }, []);
 
   if (!ready) return null;
-  if (!voice) return <p className="text-xs">Thiết bị chưa có giọng đọc tiếng Việt.</p>;
+  // No on-device Vietnamese voice: show nothing. A note under every answer repeated what the student cannot change.
+  if (!voice) return null;
   return (
     <div role="group" aria-label="Đọc to câu trả lời">
       {speaking ? <button onClick={stop}>Dừng đọc</button> : <button onClick={start}>Đọc to</button>}

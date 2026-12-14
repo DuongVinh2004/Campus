@@ -112,16 +112,25 @@ def _joins_previous(question, previous, rewritten):
     return False
 
 
+# A correction withdraws a code it names ("à nhầm, K70 chứ không phải K69"): the rewrite applies it by leaving the
+# withdrawn code (and its "không phải") out. Only codes with a digit: "không phải đóng" (need not pay) stays protected.
+_CORRECTION = re.compile(r"(?:\bchứ\s+|\bchu\s+)?\b(?:không|khong|hông|ko|k)\s+(?:phải|phai)(?:\s+(?:là|la))?\s+"
+                         r"(?=\w*\d)\w+(?:[./–—-]\w+)*", re.I)
+
+
 def _safe_rewrite(question, previous, rewritten, entities=()):
     if _joins_previous(question, previous, rewritten):
         return False
-    protected = _protected(question)
-    # Count occurrences too: dropping one of two negations changes the question.
-    if any(len(re.findall(r"(?<!\w)" + re.escape(value) + r"(?!\w)", rewritten)) < count
+    protected = _protected(_CORRECTION.sub(" ", question))
+    # Count occurrences too: dropping one of two negations changes the question. A code keeps its meaning in either
+    # case ("k70" typed, "K70" restated).
+    if any(len(re.findall(r"(?<!\w)" + re.escape(value) + r"(?!\w)", rewritten,
+                          re.I if _ATOM.fullmatch(value) else 0)) < count
            for value, count in protected.items()):
         return False
-    available = {m.group() for text in (question, *previous) for m in _ATOM.finditer(text)} | set(entities)
-    return all(m.group() in available for m in _ATOM.finditer(rewritten))
+    available = {m.group().casefold() for text in (question, *previous) for m in _ATOM.finditer(text)}
+    available |= {value.casefold() for value in entities}
+    return all(m.group().casefold() in available for m in _ATOM.finditer(rewritten))
 
 
 async def rewrite_question(gateway: LlmGateway, question: str, history: Sequence[str], *, deadline_ms: int,

@@ -76,6 +76,12 @@ class CampusOpsStore:
             for statement in [s for s in SCHEMA.split(";") if s.strip()]:
                 c.execute(statement)
             c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('schema_version',?)", (str(self.schema_version),))
+            # Additive columns (2026-12-14): the SLA clock stops while the student is asked for information or the case
+            # is resolved (SLA_CATALOG §5), and a resolved case can be reopened within a window.
+            have = {r["name"] for r in c.execute("PRAGMA table_info(ops_tickets)").fetchall()}
+            for column, ddl in (("paused_at", "TEXT"), ("paused_seconds", "INTEGER NOT NULL DEFAULT 0"), ("resolved_at", "TEXT")):
+                if column not in have:
+                    c.execute(f"ALTER TABLE ops_tickets ADD COLUMN {column} {ddl}")
         self.seed()
 
     def _connect(self) -> sqlite3.Connection:

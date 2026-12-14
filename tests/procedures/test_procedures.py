@@ -81,6 +81,14 @@ def test_extraction_keeps_only_values_found_in_the_sentence():
     assert {(e["field"], e["code"]) for e in errors} == {("course_code", "BAD_FORMAT"), ("reason", "TOO_SHORT")}
 
 
+def test_a_choice_named_in_the_sentence_is_proposed_and_two_named_choices_are_not(svc):
+    service, _, _ = svc
+    found = service.from_text(student(), "e muon xin giay xac nhan sinh vien de vay von ngan hang", "student-certificate")
+    assert [(e["field"], e["value"]) for e in found["extracted"]] == [("purpose", "Vay vốn")]
+    both = service.from_text(student(), "giấy xác nhận sinh viên để vay vốn hoặc xin visa", "student-certificate")
+    assert both["extracted"] == []
+
+
 def test_full_run_creates_exactly_one_ticket_after_explicit_confirmation(svc):
     s, store, clock = svc
     me = student(1)

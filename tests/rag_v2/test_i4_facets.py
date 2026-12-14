@@ -56,7 +56,7 @@ async def test_missing_part_is_requested_once_and_merged():
 async def test_part_the_sources_cannot_cover_is_named_in_the_users_words():
     result = await answer(gateway=TwoPart(second=False), index=index(), question=QUESTION)
     assert result.kind == "partial" and CONDITION in result.text
-    assert "Chưa tìm thấy căn cứ cho: hồ sơ bảo lưu" in result.text
+    assert "Chưa tìm thấy căn cứ cho ý: “hồ sơ bảo lưu”" in result.text
 
 
 @pytest.mark.asyncio

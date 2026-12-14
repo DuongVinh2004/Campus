@@ -269,6 +269,15 @@ def test_match_finds_topic_and_only_verbatim_values(svc):
         svc.match("   ")
 
 
+def test_match_offers_no_check_for_a_question_about_another_subject(svc):
+    # Found on the cloud 2026-12-14: folded words collide ("đóng"/"đọng", "chính sách"/"chính đáng").
+    for q in ["thoi bo qua. hoc phi k68 ky su xay dung dan dung bao nhieu 1 tin, dong han cuoi ngay nao",
+              "e muon xin giay xac nhan sv de vay von ngan hang chinh sach thi lam the nao"]:
+        assert svc.match(q)["topic"] is None, q
+    # A question naming the rule's own subject keeps its check even beside another subject.
+    assert svc.match("bị cảnh báo học tập có bị cắt học bổng không, cảnh báo mấy lần thì buộc thôi học")["topic"] is not None
+
+
 def test_match_values_are_literally_in_the_sentence(svc):
     for q in ["Em có 120 tín chỉ tích lũy, điểm trung bình 2,6 thì có đủ điều kiện tốt nghiệp không?",
               "điểm quá trình 6 điểm, thi 4 điểm thì có đạt học phần không"]:

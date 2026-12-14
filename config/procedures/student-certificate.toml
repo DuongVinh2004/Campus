@@ -12,6 +12,7 @@ label = "Mục đích sử dụng"
 type = "enum"
 values = ["Xin visa", "Vay vốn", "Hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan", "Khác"]
 required = true
+extract = true
 
 [[fields]]
 key = "copies"

@@ -96,7 +96,7 @@ export interface ChatPanelProps {
   onRetry?: (messageId: string) => void;
   onHandover?: () => void;
   onCitationClick?: (citationId: string) => void;
-  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating) => Promise<void> | void;
+  onFeedbackSubmit?: (answerId: string, rating: FeedbackRating, comment?: string) => Promise<void> | void;
   onClearMessages?: () => void;
   citationCount?: number;
   onOpenCitations?: () => void;
@@ -1062,8 +1062,12 @@ export function ChatPanel({
                     </button>
                   )}
             </form>
-            {!disabled && <FeatureGate feature="input.image"><ImageInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
-            {!disabled && <FeatureGate feature="input.voice"><VoiceInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
+            {!disabled && (
+              <div className="mt-2 flex flex-wrap items-start gap-2">
+                <FeatureGate feature="input.image"><ImageInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>
+                <FeatureGate feature="input.voice"><VoiceInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>
+              </div>
+            )}
 
             <p className="mt-1.5 mb-1 text-center text-xs text-slate-500 dark:text-slate-400">
               {t("chat.37")}

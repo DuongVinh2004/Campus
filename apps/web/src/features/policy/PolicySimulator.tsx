@@ -3,9 +3,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyField, type PolicyForm, type PolicyResult, type PolicyTopic, type ProofNode } from "../../lib/policy-api";
 
+// The conclusion may be bad news ("Bị cảnh báo học tập"), so the verdict says whether it applies to the student
+// instead of "Đạt điều kiện", which read as a success.
 const OUTCOME_LABEL: Record<PolicyResult["outcome"], string> = {
-  SATISFIED: "Đạt điều kiện", NOT_SATISFIED: "Chưa đạt điều kiện", UNDETERMINED: "Chưa đủ thông tin để kết luận",
+  SATISFIED: "Có — trường hợp của bạn thuộc diện này", NOT_SATISFIED: "Không — trường hợp của bạn không thuộc diện này",
+  UNDETERMINED: "Chưa đủ thông tin để kết luận",
 };
+const UNIT_LABEL: Record<string, string> = {
+  credit: "tín chỉ", point4: "thang điểm 4", point10: "thang điểm 10", period: "tiết", percent: "%", year: "năm", semester: "học kỳ",
+};
+const INPUT = "fluent-input mt-1 w-full text-sm";
 const VALUE_MARK: Record<string, { mark: string; word: string }> = {
   T: { mark: "✓", word: "đúng" }, F: { mark: "✗", word: "sai" }, U: { mark: "?", word: "chưa biết" },
 };
@@ -45,30 +52,40 @@ function Proof({ node }: { node: ProofNode }) {
 
 function FieldInput({ field, value, onChange }: { field: PolicyField; value: unknown; onChange: (v: unknown) => void }) {
   const id = `pf-${field.var}`;
+  const source = field.source.path ? <small className="mt-1 block text-xs text-[var(--text-secondary)]">Nguồn: {field.source.path}</small> : null;
   if (field.type === "boolean") {
+    // A checkbox cannot say "chưa biết": unticked was sent as unknown while it reads as "không".
     return (
-      <label htmlFor={id}>
-        <input id={id} type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)} /> {field.label}
+      <label htmlFor={id} className="block text-sm font-medium">{field.label}
+        <select id={id} className={INPUT} value={value === true ? "yes" : value === false ? "no" : ""}
+          onChange={e => onChange(e.target.value === "yes" ? true : e.target.value === "no" ? false : undefined)}>
+          <option value="">Chưa biết</option>
+          <option value="yes">Có</option>
+          <option value="no">Không</option>
+        </select>
+        {source}
       </label>
     );
   }
   if (field.type === "enum") {
     return (
-      <label htmlFor={id}>{field.label}
-        <select id={id} value={(value as string) ?? ""} onChange={e => onChange(e.target.value || undefined)}>
+      <label htmlFor={id} className="block text-sm font-medium">{field.label}
+        <select id={id} className={INPUT} value={(value as string) ?? ""} onChange={e => onChange(e.target.value || undefined)}>
           <option value="">Chưa biết</option>
           {field.values.map(v => <option key={v} value={v}>{v}</option>)}
         </select>
+        {source}
       </label>
     );
   }
   const numeric = field.type === "number" || field.type === "integer";
+  const unit = field.unit ? UNIT_LABEL[field.unit] ?? field.unit : "";
   return (
-    <label htmlFor={id}>{field.label}{field.unit ? ` (${field.unit})` : ""}
-      <input id={id} type={numeric ? "number" : "text"} inputMode={numeric ? "decimal" : undefined} min={field.min ?? undefined} max={field.max ?? undefined}
-        step={field.step ?? undefined} value={value === undefined ? "" : String(value)}
+    <label htmlFor={id} className="block text-sm font-medium">{field.label}{unit ? ` (${unit})` : ""}
+      <input id={id} className={INPUT} type={numeric ? "number" : "text"} inputMode={numeric ? "decimal" : undefined} min={field.min ?? undefined} max={field.max ?? undefined}
+        step={field.step ?? undefined} value={value === undefined ? "" : String(value)} placeholder="Để trống nếu chưa biết"
         onChange={e => onChange(e.target.value === "" ? undefined : numeric ? Number(e.target.value) : e.target.value)} />
-      {field.source.path && <small> Nguồn: {field.source.path}</small>}
+      {source}
     </label>
   );
 }
@@ -83,6 +100,11 @@ export function PolicySimulator() {
   const [busy, setBusy] = useState(false);
   const [slider, setSlider] = useState<{ field: PolicyField; value: number } | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const resultRef = useRef<HTMLElement | null>(null);
+  // The form and the verdict render below the topic list: bring each into view when it appears.
+  useEffect(() => { formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, [form]);
+  useEffect(() => { resultRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, [result]);
 
   useEffect(() => { policyApi.topics().then(r => setTopics(r.topics)).catch(e => setError(message(e))); }, []);
   // Values the chat card found in the student's own sentence; they only pre-fill the form and are never evaluated until the student presses the button.
@@ -145,25 +167,31 @@ export function PolicySimulator() {
         </section>
       )}
       {form && (
-        <form className="campus-card space-y-3" onSubmit={e => { e.preventDefault(); void run(values); }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
-          <h2>{form.conclusion}</h2>
-          <p>Nhập số liệu của bạn. Những ô để trống nghĩa là chưa biết; hệ thống sẽ không đoán thay bạn.</p>
+        <form ref={formRef} className="campus-card space-y-3" onSubmit={e => { e.preventDefault(); void run(values); }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
+          <h2 className="text-lg font-semibold">Bạn có thuộc diện «{form.conclusion}» không?</h2>
+          <p className="text-sm">Nhập số liệu của bạn. Những ô để trống nghĩa là chưa biết; hệ thống sẽ không đoán thay bạn.</p>
           {form.fields.map(f => (
             <div key={f.var}><FieldInput field={f} value={values[f.var]} onChange={v => setValues(prev => {
               const next = { ...prev }; if (v === undefined) delete next[f.var]; else next[f.var] = v; return next; })} /></div>
           ))}
-          <button type="submit" disabled={busy}>{busy ? "Đang kiểm tra…" : "Kiểm tra"}</button>
+          <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? "Đang kiểm tra…" : "Kiểm tra"}</button>
         </form>
       )}
       {result && (
-        <section className="campus-card space-y-3" aria-live="polite" aria-label="Kết quả mô phỏng">
-          <h2 data-testid="policy-outcome">{OUTCOME_LABEL[result.outcome]}</h2>
-          {result.conclusion && <p>{result.conclusion.label}</p>}
+        <section ref={resultRef} className="campus-card space-y-3" aria-live="polite" aria-label="Kết quả mô phỏng">
+          {result.conclusion && <p className="text-sm text-[var(--text-secondary)]">Kết luận được kiểm: «{result.conclusion.label}»</p>}
+          <h2 className="text-lg font-semibold" data-testid="policy-outcome">{OUTCOME_LABEL[result.outcome]}</h2>
           {result.reason && REASON_TEXT[result.reason] && result.outcome === "UNDETERMINED" && <p>{REASON_TEXT[result.reason]}</p>}
           {result.missing.length > 0 && (
             <p>Còn thiếu: {result.missing.map(m => form?.fields.find(f => f.var === m)?.label ?? m).join("; ")}.</p>
           )}
-          {result.proof && <ul role="tree" aria-label="Chứng minh từng điều kiện"><Proof node={result.proof} /></ul>}
+          {result.proof && (
+            <div>
+              <h3 className="font-medium">Từng điều kiện</h3>
+              <p className="text-xs text-[var(--text-secondary)]">✓ đúng với số liệu của bạn · ✗ không đúng · ? chưa biết</p>
+              <ul role="tree" aria-label="Chứng minh từng điều kiện"><Proof node={result.proof} /></ul>
+            </div>
+          )}
           {result.thresholds.length > 0 && (
             <div>
               <h3>Ngưỡng</h3>
@@ -175,7 +203,7 @@ export function PolicySimulator() {
             <div>
               <h3>Nếu thay đổi</h3>
               <label>Chọn đại lượng
-                <select value={slider?.field.var ?? ""} onChange={e => { const f = numericFields.find(x => x.var === e.target.value); if (f) pickSlider(f); else setSlider(null); }}>
+                <select className={INPUT} value={slider?.field.var ?? ""} onChange={e => { const f = numericFields.find(x => x.var === e.target.value); if (f) pickSlider(f); else setSlider(null); }}>
                   <option value="">—</option>
                   {numericFields.map(f => <option key={f.var} value={f.var}>{f.label}</option>)}
                 </select>

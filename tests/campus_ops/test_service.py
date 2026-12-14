@@ -193,7 +193,8 @@ def test_the_claim_action_disappears_once_the_viewer_is_the_assignee(svc, studen
     assert "claim" in svc.ticket_detail(staff, ticket["id"])["allowed_actions"]
     svc.staff_claim(staff, ticket["id"])
     assert "claim" not in svc.ticket_detail(staff, ticket["id"])["allowed_actions"]
-    assert "claim" in svc.ticket_detail(other, ticket["id"])["allowed_actions"]
+    # Business audit 2026-12-14: "claim" here was refused with ALREADY_CLAIMED; another officer is offered a takeover instead.
+    assert svc.ticket_detail(other, ticket["id"])["allowed_actions"] == ["takeover", "note"]
 
 
 def test_events_say_who_wrote_them_and_use_vietnamese_status_labels(svc, student, staff):

@@ -10,7 +10,8 @@ from campus247.rag_v2.understanding.normalize import fold, normalize_query
 _TOPICS = {
     "hoc_phi": ("hoc phi", "muc thu", "dong tien hoc"),
     "hoc_bong": ("hoc bong",), "hoc_phan": ("hoc phan", "dang ky", "rut mon", "tin chi"),
-    "quy_che": ("quy che", "quy dinh", "buoc thoi hoc", "canh bao hoc", "bao luu", "nghi hoc"),
+    # "bị cảnh báo" said by a student is the academic warning ("em bị cảnh báo rồi thì sao").
+    "quy_che": ("quy che", "quy dinh", "buoc thoi hoc", "canh bao hoc", "bi canh bao", "bao luu", "nghi hoc"),
     "tot_nghiep": ("tot nghiep",), "ky_tuc_xa": ("ky tuc xa",),
     "thu_vien": ("thu vien",), "chuong_trinh": ("chuong trinh", "nganh", "tien quyet", "song hanh"),
     "thu_tuc": ("thu tuc", "ho so", "bang diem", "giay xac nhan"),
@@ -120,17 +121,24 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     exemption = bool(re.search(r"\bmien\b(?!\s+phi\b)", text))
     unnamed_exemption = exemption and not _exemption_object(query)
     topics = tuple(key for key, phrases in _TOPICS.items() if any(contains(text, p) for p in phrases))
-    cohort, program, year = _scope(text, vocabulary)
-    many_cohort, many_year, many_program = _many(text, vocabulary)
+    # A correction ("à nhầm, em K70 chứ không phải K69") names the value it withdraws: that value is not the scope.
+    scope_text = re.sub(r"\b(?:chu\s+)?khong phai(?:\s+la)?\s+(?:k\s*\d{2,3}|khoa\s+\d{2}|20\d{2}-20\d{2})\b", " ", text)
+    correction = bool(re.match(r"(?:a\s+|a ma\s+|oi\s+)?nham\b", text)) or scope_text != text
+    cohort, program, year = _scope(scope_text, vocabulary)
+    many_cohort, many_year, many_program = _many(scope_text, vocabulary)
     semester = bool(re.search(r"\bhoc ky\s*(?:[123]|i{1,3})\b", text))
-    # Carry context only for elliptical follow-ups, never for a new named topic.
+    # Carry context only for elliptical follow-ups and corrections, never for a new named topic.
     elliptical = bool(re.fullmatch(
         r"(?:con |the con |vay )?(?:k\s*\d{2,3}|20\d{2}-20\d{2}|hoc ky\s*[123]|bao nhieu|khi nao|bao gio)[?!. ]*", text))
-    followup = bool(history_turns) and (elliptical or unnamed_exemption or text.startswith(("con ", "the con ", "vay ")))
+    followup = bool(history_turns) and (elliptical or unnamed_exemption or correction
+                                        or text.startswith(("con ", "the con ", "vay ")))
     if followup:
         for previous in reversed(history_turns[-4:]):
             prior = analyze(previous, ())
-            if (not prior.topics and not _exemption_object(prior.search_query)) or prior.out_of_scope:
+            # An earlier exemption question ("được miễn GDTC không") has a subject without a topic. Unaccented "thì sao"
+            # folds to the exam word "thi", so only a turn that speaks of miễn/giảm counts as one.
+            exempting = bool(re.search(r"\b(?:mien|giam)\b", fold(prior.search_query))) and _exemption_object(prior.search_query)
+            if (not prior.topics and not exempting) or prior.out_of_scope:
                 continue
             if topics and not set(topics).intersection(prior.topics):
                 break
@@ -208,9 +216,20 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     dangling = (not topics and not history_turns and len(subject) <= 4 and not re.search(r"\d", text)
                 # "tự do" (freedom) is not the pointer "đó"; any other "cái này / điểm đó / nó" is.
                 and bool(re.search(r"\b(?:do|nay|kia|no)\b", re.sub(r"\btu do\b", " ", text))))
-    unclear = dangling or not topics and (not subject or (len(subject) == 1 and subject[0] in {"diem", "thi", "hoc", "phi", "lop", "mon"})
-                              or (len(subject) <= 2 and not re.search(r"\d", text)))
-    if not out and unnamed_exemption:
+    # A letter grade ("điểm B+ là từ bao nhiêu", "điểm C là mấy") is a complete subject: the grading scale.
+    letter_grade = bool(re.search(r"\bdiem\s+(?:chu\s+)?[a-f]\b", text))
+    unclear = not letter_grade and (dangling or not topics and (
+        not subject or (len(subject) == 1 and subject[0] in {"diem", "thi", "hoc", "phi", "lop", "mon"})
+        or (len(subject) <= 2 and not re.search(r"\d", text))))
+    # The total credits of a programme differ by major and degree (kỹ sư / cử nhân): with neither named there is no one
+    # answer, so ask instead of searching. A per-semester load or a debt count is a different, answerable question.
+    total_credits = (contains(text, "tin chi") and any(contains(text, p) for p in ("tong", "toan khoa", "ra truong"))
+                     and not any(contains(text, p) for p in ("hoc ky", "ky nay", "dang ky", "toi da", "toi thieu", "no",
+                                                             "hoc phi", "tien", "mien")))
+    if not out and not prompt and total_credits and not (program or degree or many_program):
+        qtype, prompt = "unclear", ("Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn học ngành nào, "
+                                    "hệ kỹ sư, kiến trúc sư hay cử nhân, khóa nào? Bạn cho biết để mình tra đúng chương trình.")
+    elif not out and unnamed_exemption:
         qtype, prompt = "unclear", "Bạn muốn hỏi điều kiện miễn học phí, miễn thi, miễn học phần, ngoại ngữ hay giáo dục thể chất?"
     elif not out and qtype != "smalltalk" and unclear:
         qtype, prompt = "unclear", "Câu hỏi chưa rõ nội dung. " + _SUGGEST

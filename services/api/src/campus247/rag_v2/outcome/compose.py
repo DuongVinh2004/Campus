@@ -122,7 +122,8 @@ def build_outcome(
         note = PARTIAL_NOTE
         if missing_parts:
             # The parts are the user's own words from the question, never model-authored text.
-            note += " Chưa tìm thấy căn cứ cho: " + "; ".join(missing_parts) + "."
+            # Quoted, so an unaccented part ("dong han cuoi ngay nao") reads as the question, not as the reply.
+            note += " Chưa tìm thấy căn cứ cho ý: " + "; ".join(f"“{part}”" for part in missing_parts) + "."
         if open_scope:
             note += " " + understanding.ask_back
     elif open_scope:

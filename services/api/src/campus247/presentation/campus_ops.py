@@ -179,6 +179,10 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     def ticket_cancel(ticket_id: str, body: ReasonBody, request: Request):
         return _json(service.cancel_ticket(get_current_identity(request), ticket_id, body.reason))
 
+    @r.post("/v1/tickets/{ticket_id}/reopen")
+    def ticket_reopen(ticket_id: str, body: TextBody, request: Request):
+        return _json(service.reopen_ticket(get_current_identity(request), ticket_id, body.body))
+
     # ------------------------------------------------------------------ staff
     @r.get("/v1/staff/tickets")
     def staff_queue(request: Request, status: Optional[str] = Query(None, max_length=20), mine: bool = Query(False), q: Optional[str] = Query(None, max_length=80)):
@@ -194,6 +198,10 @@ def create_campus_ops_router(service: CampusOpsService) -> APIRouter:
     @r.post("/v1/staff/tickets/{ticket_id}/claim")
     def staff_claim(ticket_id: str, request: Request):
         return _json(service.staff_claim(get_current_identity(request), ticket_id))
+
+    @r.post("/v1/staff/tickets/{ticket_id}/takeover")
+    def staff_takeover(ticket_id: str, body: ReasonBody, request: Request):
+        return _json(service.staff_takeover(get_current_identity(request), ticket_id, body.reason))
 
     @r.post("/v1/staff/tickets/{ticket_id}/reply")
     def staff_reply(ticket_id: str, body: TextBody, request: Request):

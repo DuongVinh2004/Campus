@@ -1,0 +1,29 @@
+{"id": "M01", "kind": "messy", "turns": ["con anh hung luc luong vu trang thi dc mien hp bn % v ad"], "gold": "Miễn 100%.", "unit": "a167eba31164b85e", "evidence": ["miễn học phí 100%", "con của anh hùng lực lượng vũ trang nhân dân"]}
+{"id": "M02", "kind": "messy", "turns": ["pdt bao lau sau khi het hk thi gui ds sv het han khoa hoc z"], "gold": "Không muộn hơn 04 tuần kể từ khi kết thúc học kỳ.", "unit": "0d30b224b85c87ed", "evidence": ["không muộn hơn 04 tuần kể từ khi kết thúc học kỳ"]}
+{"id": "M03", "kind": "messy", "turns": ["nha e o xa dac biet kho khan, giay xac nhan cua xa thi nop luc nao a"], "gold": "Giấy xác nhận do UBND xã cấp, nộp vào đầu năm tài chính hằng năm.", "unit": "e11499d52d64cb31", "evidence": ["do ubnd xã cấp", "vào đầu năm tài chính hằng năm"]}
+{"id": "M04", "kind": "messy", "turns": ["muon hoc song song 2 bang o truong thi xem dk o dau v"], "gold": "Quy trình, điều kiện chương trình thứ hai xem Phụ lục 11.", "unit": "e13dba0e4884ae5d", "evidence": ["xem phụ lục 11"]}
+{"id": "M05", "kind": "messy", "turns": ["thi phan loai ta dau vao dc 44d thi anh ngu 1 co phai hoc ko"], "gold": "Điểm 43–45 thuộc Nhóm 3: Anh ngữ 1 được quy đổi 10 (không phải học).", "unit": "8bafc355bc765c25", "evidence": ["điểm43–45: nhóm3; anh ngữ1=10"]}
+{"id": "M06", "kind": "messy", "turns": ["e hoc o truong khac r chuyen qua thi may mon hoc r co dc cong nhan tc ko"], "gold": "Được Trường xem xét công nhận, chuyển đổi sang tín chỉ.", "unit": "25e60931b86ea9c7", "evidence": ["được trường xem xét công nhận, chuyển đổi sang tín chỉ"]}
+{"id": "M07", "kind": "messy", "turns": ["truong co kenh nao dang tin tuyen dung cho sv ko ad"], "gold": "Có Cổng thông tin việc làm (Sổ tay mục 3.7).", "unit": "c168c5bb7a2586c7", "evidence": ["cổng thông tin việc làm"]}
+{"id": "M08", "kind": "messy", "turns": ["me e huong tro cap tai nan ld hang thang, giay to do nop 1 lan hay ky nao cung nop"], "gold": "Quyết định hưởng trợ cấp do BHXH cấp; chỉ nộp minh chứng 01 lần.", "unit": "36d149f6320b1526", "evidence": ["do cơ quan bảo hiểm xã hội cấp", "chỉ cần nộp hồ sơ minh chứng 01 lần"]}
+{"id": "M09", "kind": "messy", "turns": ["the sv het han khi nao vay"], "gold": "Hết hạn khi tốt nghiệp (hoặc khi thôi học).", "unit": "c0147edd77f0bc28", "evidence": ["hết hạn khi tốt nghiệp"]}
+{"id": "M10", "kind": "messy", "turns": ["sdt tuyen sinh lien thong chinh quy la so may ad"], "gold": "(024) 3869 1455; hotline 096 1589613.", "unit": "4e80e650a2b4d3be", "evidence": ["điện thoại: (024) 3869 1455"]}
+{"id": "M11", "kind": "messy", "turns": ["diem B+ la tu bn den bn"], "gold": "Từ 8,0 đến 8,4.", "unit": "686c639234150b83", "evidence": ["b+: từ 8,0 đến 8,4"]}
+{"id": "M12", "kind": "messy", "turns": ["e la dang vien, vao truong thi nop ho so dang o dau"], "gold": "Văn phòng Đảng ủy, Phòng 102 - Nhà A1 (Chi bộ Sinh viên tiếp nhận).", "unit": "9acad6c547ae8c64", "evidence": ["văn phòng đảng ủy, phòng 102 - nhà a1"]}
+{"id": "M13", "kind": "messy", "turns": ["sv he cu tuyen co dc mien hp ko"], "gold": "Có, miễn 100%.", "unit": "dde18a643588c62b", "evidence": ["sinh viên hệ cử tuyển"]}
+{"id": "M14", "kind": "messy", "turns": ["ke hoach hoc ky gom nhung j"], "gold": "Kế hoạch mở lớp, hình thức dạy học, lịch học, lịch thi các học phần.", "unit": "1f22480973b514a6", "evidence": ["kế hoạch mở lớp, hình thức dạy và học"]}
+{"id": "M15", "kind": "messy", "turns": ["1 tc = bn gio hoc vay"], "gold": "50 giờ học tập định mức (trên lớp tối thiểu 15 giờ giảng hoặc 30 giờ thực hành; 1 giờ = 50 phút).", "unit": "35ae0a26c6463eeb", "evidence": ["50 giờ học tập định mức"]}
+{"id": "M16", "kind": "messy", "turns": ["nam 2 gpa tich luy duoi bn thi bi canh bao"], "gold": "Dưới 1,4.", "unit": "3d08c940e5d91b6f", "evidence": ["dưới 1,4 đối với sinh viên trình độ năm thứ hai"]}
+{"id": "M17", "kind": "messy", "turns": ["khoa cong trinh bien va dau khi o phong nao"], "gold": "Phòng 405, nhà A1.", "unit": "f7fab4e9bc2dcd97", "evidence": ["phòng 405, nhà a1"]}
+{"id": "M18", "kind": "messy", "turns": ["ielts 4.0 thi tuong duong bac may khung nang luc"], "gold": "Bậc 3.1 (CEFR B1).", "unit": "920f8c809ebc4ef4", "evidence": ["ielts academic4.0"]}
+{"id": "A1", "kind": "ambiguous", "turns": ["han nop la khi nao a"]}
+{"id": "A2", "kind": "ambiguous", "turns": ["bao nhieu tien 1 tin vay ad"]}
+{"id": "A3", "kind": "ambiguous", "turns": ["e bi canh bao roi thi sao"]}
+{"id": "A4", "kind": "ambiguous", "turns": ["don do nop o dau a"]}
+{"id": "A5", "kind": "ambiguous", "turns": ["co dc mien ko ad"]}
+{"id": "A6", "kind": "ambiguous", "turns": ["tong bn tin chi vay"]}
+{"id": "A7", "kind": "ambiguous", "turns": ["lich thi khi nao co"]}
+{"id": "A8", "kind": "ambiguous", "turns": ["the con k70 thi sao"]}
+{"id": "L1", "kind": "long", "turns": ["hoc phi nam nay bn 1 tin vay ad", "e k69 cu nhan chinh quy", "the con ky su thi sao", "a nham, e k70 chu ko phai k69", "vay ky sư k70 thi bn"]}
+{"id": "L2", "kind": "long", "turns": ["nha e ho ngheo, muon xin mien giam hp", "can nhung giay to gi", "nop o dau, han cuoi khi nao", "giay ho ngheo nam sau co phai nop lai ko", "con neu bo e la thuong binh thi sao"]}
+{"id": "L3", "kind": "long", "turns": ["diem B la bao nhieu", "con C+", "nam 3 gpa tich luy bn thi bi canh bao", "bi canh bao may lan thi bi buoc thoi hoc", "ok cam on. cho e hoi them the sv het han khi nao"]}

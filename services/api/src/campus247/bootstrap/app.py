@@ -375,11 +375,15 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         version="1.0.0",
         effective_at=datetime.now(timezone.utc),
         status="ACTIVE",
-        disclaimer={"statement": ("Nguồn HUCE công khai trong phạm vi release đã duyệt kỹ thuật; chưa kết nối SSO hoặc dịch vụ hồ sơ HUCE."
-            if knowledge_runtime is not None else "HUCE demo synthetic data only")},
+        disclaimer={"statement": ("Trợ lý chỉ trả lời từ tài liệu công khai của HUCE đã được kiểm tra trước khi đưa vào. "
+                                  "Hệ thống chưa kết nối tài khoản trường (SSO) hay hồ sơ sinh viên của HUCE."
+            if knowledge_runtime is not None else "Bản trình diễn: chỉ dùng dữ liệu mô phỏng, không có dữ liệu thật của HUCE.")},
         data_categories=["ACCOUNT_CONTEXT", "CONVERSATION_CONTENT", "REQUEST_METADATA", "AUDIT_METADATA"],
         purposes=["SERVICE_DELIVERY", "SAFETY_HANDOVER", "QUALITY_FEEDBACK", "SECURITY_AUDIT"],
-        retention_summary=[{"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
+        # The 30 days are what ConversationService enforces (retention_days must be 30); the account rule has no
+        # duration configured, so none is stated.
+        retention_summary=[{"data_class": "CONVERSATION_CONTENT", "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu"},
+                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
     )
     consent_service = PrivacyConsentService(active_notice=notice, audit_writer=audit_writer,repository=consent_repository)
     app.state.consent_storage = consent_profile

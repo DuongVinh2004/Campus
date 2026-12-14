@@ -249,3 +249,13 @@ it("keeps earlier-role drafts separate and restores them for the exact original 
   await screen.findByText(/student-a ·/);
   expect(reason().value).toBe("Private original permission scope");
 });
+
+it("opens the support form with the question the assistant could not answer, and sends nothing by itself", async () => {
+  // Business audit 2026-12-14: "Chuyển cán bộ" in the chat was never wired, so an unanswered question was a dead end.
+  window.sessionStorage.setItem("campus:handover-question", "Học bổng khuyến khích xét theo điểm nào?");
+  window.history.replaceState(null, "", "/tickets?kind=GENERAL_SUPPORT");
+  render(<View />);
+  await waitFor(() => expect(reason().value).toContain("Học bổng khuyến khích xét theo điểm nào?"));
+  expect(window.sessionStorage.getItem("campus:handover-question")).toBeNull();
+  expect(calls.post).not.toHaveBeenCalled();
+});

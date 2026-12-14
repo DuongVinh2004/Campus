@@ -28,7 +28,9 @@ describe("PolicySimulator", () => {
     const input = await screen.findByLabelText(/Số tiết nghỉ/);
     fireEvent.change(input, { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
-    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Chưa đạt điều kiện"));
+    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Không — trường hợp của bạn không thuộc diện này"));
+    expect(screen.getByText("Kết luận được kiểm: «Không bị điểm F do nghỉ học»")).toBeTruthy();
+    expect(screen.getByLabelText(/Số tiết nghỉ \(tiết\)/)).toBeTruthy();
     expect(api.evaluate).toHaveBeenCalledWith("ATTENDANCE_REQUIREMENT", { "attendance.absent_periods": 7 });
     expect(screen.getByRole("tree")).toBeTruthy();
     expect(screen.getByText(/Xem điều khoản: Điều 9 > Khoản 3/)).toBeTruthy();
@@ -52,5 +54,22 @@ describe("PolicySimulator", () => {
     await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Chưa đủ thông tin để kết luận"));
     expect(screen.getByText(/Còn thiếu: Giá trị A/)).toBeTruthy();
     expect(screen.getByText(/hỏi phòng chức năng/)).toBeTruthy();
+  });
+
+  it("asks yes / no / unknown for a yes-no condition, so an untouched one is not read as no", async () => {
+    api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
+    api.form.mockResolvedValue({ topic: "T", conclusion: "Bị cảnh báo học tập", needs_cohort: false, fields: [
+      { var: "b", label: "Đã bị kỷ luật", type: "boolean", unit: null, min: null, max: null, step: null, values: [], input: "USER", help: "", source: { path: null } }] });
+    api.evaluate.mockResolvedValue(result({ outcome: "SATISFIED", conclusion: { code: "W", label: "Bị cảnh báo học tập" } }));
+    render(<PolicySimulator />);
+    fireEvent.click(await screen.findByRole("button", { name: /Chủ đề/ }));
+    const select = await screen.findByLabelText(/Đã bị kỷ luật/) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    await waitFor(() => expect(api.evaluate).toHaveBeenCalledWith("T", {}));
+    fireEvent.change(select, { target: { value: "no" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    await waitFor(() => expect(api.evaluate).toHaveBeenLastCalledWith("T", { b: false }));
+    expect(screen.getByTestId("policy-outcome").textContent).toBe("Có — trường hợp của bạn thuộc diện này");
   });
 });

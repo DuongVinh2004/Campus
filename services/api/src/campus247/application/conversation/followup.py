@@ -75,6 +75,10 @@ def question_topics(value: str) -> frozenset[str]:
         topics.add("nghi hoc tam thoi")
     if "xac nhan sinh vien" in text or "xac nhan" in text and "vay von" in text:
         topics.add("giay xac nhan")
+    # "thẻ sv" typed without diacritics folds to "the sv", the same letters as the follow-up opener "thế": the
+    # student card is named, so the question has its own topic.
+    if " the sv " in text:
+        topics.add("the sinh vien")
     return frozenset(topics)
 
 

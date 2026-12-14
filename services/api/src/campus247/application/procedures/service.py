@@ -131,6 +131,12 @@ class ProcedureService:
                     m = re.search(f.pattern.strip("^$").join(["(?<![A-Za-z0-9])", "(?![A-Za-z0-9])"]), text)
                     if m:
                         candidates[f.key] = m.group(0)
+                # A choice whose own words are in the sentence ("xin giấy xác nhận để vay vốn") is the student's own
+                # answer; only when exactly one choice is named, so nothing is picked for them.
+                if f.extract and f.key not in candidates and f.type == "enum":
+                    named = [v for v in f.values if re.search(rf"(?<![a-z0-9]){re.escape(_fold(v))}(?![a-z0-9])", _fold(text))]
+                    if len(named) == 1:
+                        candidates[f.key] = named[0]
             extracted, dropped = verbatim_extraction(text, candidates, chosen)
         return {"suggestions": suggestions, "procedure_id": chosen.id if chosen else None,
                 "extracted": [{"field": k, **v} for k, v in extracted.items()], "dropped": dropped}

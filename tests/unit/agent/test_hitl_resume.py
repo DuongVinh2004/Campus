@@ -188,4 +188,6 @@ def test_non_crisis_high_without_contact_does_not_claim_maintenance() -> None:
         request=state.request,
         safety=SafetyDecision(is_crisis=True, severity=SafetySeverity.CRITICAL),
     )
-    assert "bảo trì" in execute_handover_node(crisis, contact_port=None).draft.text
+    # 2026-12-14: a crisis gets the safe template, never an untrue "maintenance" notice (test_cloud_rag_check_20261214).
+    crisis_text = execute_handover_node(crisis, contact_port=None).draft.text
+    assert "bảo trì" not in crisis_text and "không phải đối mặt" in crisis_text

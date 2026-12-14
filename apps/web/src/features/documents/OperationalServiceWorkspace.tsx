@@ -20,6 +20,15 @@ type Pending = { preview_id: string; confirmation_token: string; client_id: stri
 const titles: Record<Kind, string> = { STUDENT_CERTIFICATE: "Giấy xác nhận sinh viên đang học", GRADE_APPEAL: "Phúc khảo kết quả học tập", GENERAL_SUPPORT: "Hỗ trợ thủ tục học vụ" };
 const blank = (kind: Kind): Form => ({ kind, purpose: "", recipient: "", course: "", reason: "" });
 const endpoint = "/v1/student-preparations";
+// The chat's "Chuyển cán bộ" leaves the question here so the support form opens with it; the student still reviews and sends.
+export const HANDOVER_QUESTION_KEY = "campus:handover-question";
+function takeHandoverQuestion(): string {
+  try {
+    const value = window.sessionStorage.getItem(HANDOVER_QUESTION_KEY) || "";
+    window.sessionStorage.removeItem(HANDOVER_QUESTION_KEY);
+    return value.trim().slice(0, 1500);
+  } catch { return ""; }
+}
 const SENT_KEY = "campus:sent-drafts";
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
@@ -138,6 +147,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           setPreview(null); setPending(null); setReviewed(false);
         } else if (switchKind && requestedKind) {
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
+          const asked = requestedKind === "GENERAL_SUPPORT" ? takeHandoverQuestion() : "";
+          if (asked && !restored.form.reason.trim()) {
+            restored.form = { ...restored.form, reason: `Em đã hỏi trợ lý nhưng chưa có câu trả lời: "${asked}"\nEm cần cán bộ hỗ trợ: ` };
+          }
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }
@@ -302,10 +315,12 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         <fieldset disabled={busy || uncertain} className="space-y-4">
           {form.kind === "STUDENT_CERTIFICATE" && <><label className="block">{t("osw.17")}<input className="fluent-input mt-1 w-full" maxLength={2000} value={form.purpose} onChange={e => edit({ purpose: e.target.value })} /></label><label className="block">{t("osw.18")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.recipient} onChange={e => edit({ recipient: e.target.value })} /></label></>}
           {form.kind === "GRADE_APPEAL" && <label className="block">{t("osw.19")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.course} onChange={e => edit({ course: e.target.value })} /></label>}
-          <label className="block">{t("osw.20")}<textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
+          <label className="block">{t("osw.20")}<span aria-hidden="true" className="text-[var(--color-danger,#b91c1c)]"> *</span><textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} required aria-label={t("osw.20")} aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
           <button type="button" className="fluent-btn-primary" disabled={!form.reason.trim()} onClick={() => void prepare()}>{t("osw.21")}</button>
+          {/* The button stayed grey with no reason given; say what it waits for. */}
+          {!form.reason.trim() && <p id="osw-reason-hint" className="text-xs text-[var(--text-secondary)]">{t("osw.36")}</p>}
         </fieldset>
-        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t("osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save()}>{uncertain ? t("osw.31") : t("osw.32")}</button></section>}
+        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{actor?.display_name && <p>{t("osw.37")}: {actor.display_name}</p>}{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t("osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save()}>{uncertain ? t("osw.31") : t("osw.32")}</button></section>}
         <Link href="/chat" className="underline">{t("osw.25")}</Link>
       </section>}
     </div>

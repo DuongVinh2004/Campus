@@ -258,4 +258,23 @@ describe("RoomFinder", () => {
     });
     expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
   });
+  it("offers free choices when the slot is taken and picking one asks for a new preview", async () => {
+    // Business audit 2026-12-14, SVC-JRN-005 step 6: a conflict comes with other choices.
+    vi.mocked(roomsApi.preview).mockResolvedValue({
+      preview_id: "prev-x", can_confirm: false, problems: ["Khung giờ trùng với lịch đã có của phòng."], conflicts: [],
+      expires_at: "2025-05-10T09:15:00+07:00", notice: "",
+      summary: { room_id: "room-101", room_code: "H1-101", room_name: "Phòng học 101 H1", starts_at: "2025-05-10T09:00:00+07:00",
+                 ends_at: "2025-05-10T11:00:00+07:00", purpose: "Họp nhóm", attendees: 1 },
+      alternatives: [{ room_id: "room-102", room_code: "H1-102", room_name: "Phòng 102", building: "H1", date: "2025-05-10",
+                       start: "09:00", end: "11:00", reason: "Phòng khác trống cùng khung giờ" }],
+    });
+    render(<RoomFinder />);
+    fireEvent.click(await screen.findByTestId("room-book-H1-101"));
+    fireEvent.change(screen.getByLabelText(/Mục đích sử dụng/), { target: { value: "Họp nhóm đồ án" } });
+    fireEvent.click(screen.getByTestId("booking-preview-button"));
+    const choice = await screen.findByRole("button", { name: "Chọn H1-102 · 09:00–11:00" });
+    fireEvent.click(choice);
+    await waitFor(() => expect(screen.queryByTestId("booking-alternatives")).toBeNull());
+    expect(screen.getByTestId("booking-confirm-button")).toBeDisabled();
+  });
 });
