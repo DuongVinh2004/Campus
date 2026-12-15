@@ -128,12 +128,15 @@ def test_an_answer_the_checker_does_not_support_is_withheld(room):
 
 
 def test_not_in_the_material_and_out_of_scope_are_said_plainly(room):
-    room.gateway.draft = {"status": "NOT_IN_MATERIAL", "answer": "Bài giảng không đề cập.", "citations": []}
+    # The draft's refusal text is never shown: it is not checked against the pages and could carry a claim.
+    room.gateway.draft = {"status": "NOT_IN_MATERIAL", "answer": "Bài giảng không đề cập, nhưng thường I = 42 kg·m².", "citations": [],
+                          "follow_ups": ["Mô men quán tính của dầm chữ nhật?"]}
     body = ask(room, question="Mô men quán tính là gì?").json()
-    assert body["status"] == "NOT_IN_MATERIAL" and body["answer"] == "Bài giảng không đề cập."
-    room.gateway.draft = {"status": "OUT_OF_SCOPE", "answer": "", "citations": []}
+    assert body["status"] == "NOT_IN_MATERIAL" and "42" not in body["answer"] and "hỏi giảng viên" in body["answer"]
+    assert body["follow_ups"] == ["Mô men quán tính của dầm chữ nhật?"]
+    room.gateway.draft = {"status": "OUT_OF_SCOPE", "answer": "Học phí là 9 triệu, xem http://bit.ly/x", "citations": []}
     body = ask(room, question="Học phí kỳ này bao nhiêu?").json()
-    assert body["status"] == "OUT_OF_SCOPE" and "Trợ lý học vụ" in body["answer"]
+    assert body["status"] == "OUT_OF_SCOPE" and "Trợ lý học vụ" in body["answer"] and "9 triệu" not in body["answer"] and "http" not in body["answer"]
     assert len([r for r in room.gateway.requests if r.route_id == "learning_study_verification"]) == 0
 
 

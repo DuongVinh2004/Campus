@@ -3,7 +3,8 @@
 What is kept: the redacted question, the time, an expiry 90 days later and a hash of a delete code the student receives.
 A knowledge manager can record what was done about a report (needs a source, out of scope, resolved in release X): that closes
 the loop from a question students could not get answered to the release that answers it. The decision names the manager, never
-the student. A report deleted or expired takes its decision with it.
+the student; RESOLVED must name a release that was served and built after the reports. The student reads the decision (not
+the note) with the receipt code, so the loop closes for them too. A report deleted or expired takes its decision with it.
 NOT kept: who reported, which conversation, the answer. Because nothing links a report to a person, the delete code is the only way
 for a student to withdraw it. A question that still looks personal after redaction is counted but its text is dropped.
 """
@@ -19,7 +20,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from campus247.application.knowledge.answer_quality import GAP_ACTIONS
+from campus247.application.knowledge.answer_quality import (
+    GAP_ACTIONS,
+    require_answering_release,
+)
 from campus247.application.knowledge.crawl.pii import CCCD, EMAIL, PHONE, _fold
 
 CONSENT_VERSION = "p2-2026-11-21"
@@ -108,10 +112,13 @@ class GapReportStore:
             self._drop_orphan_decisions(db)
             return count
 
-    def decide(self, report_ids: list[int], *, action: str, note: str, release_ref: str, actor: str, now: datetime) -> int:
+    def decide(self, report_ids: list[int], *, action: str, note: str, release_ref: str, actor: str, now: datetime,
+               release_at: datetime | None = None) -> int:
         """Record a manager's decision on reports still kept. Returns how many reports it applies to.
 
         ValueError: bad action, empty or long note, too many ids, or RESOLVED without the release that changed.
+        ReleaseRejected (a ValueError): RESOLVED with a release that was not served (`release_at` None) or was built before
+        the newest of these reports, so it cannot be the change that answers them.
         LookupError: none of the ids is a report still kept.
         """
         ids = sorted({i for i in report_ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})
@@ -122,14 +129,27 @@ class GapReportStore:
             raise ValueError("a resolved report needs the release that changed")
         with closing(self._connect()) as db, db:
             marks = ",".join("?" * len(ids))
-            kept = [row[0] for row in db.execute(f"SELECT id FROM gap_reports WHERE id IN ({marks}) AND expires_at > ?", (*ids, _stamp(now)))]  # noqa: S608 -- placeholders only
+            rows = db.execute(f"SELECT id, at FROM gap_reports WHERE id IN ({marks}) AND expires_at > ?", (*ids, _stamp(now))).fetchall()  # noqa: S608 -- placeholders only
+            kept = [row[0] for row in rows]
             if not kept:
                 raise LookupError("no such report")
+            if action == "RESOLVED":
+                require_answering_release(release_at, max(datetime.fromisoformat(row[1]) for row in rows))
             db.executemany("""INSERT INTO gap_report_decisions(report_id, at, action, note, release_ref, actor) VALUES (?,?,?,?,?,?)
                               ON CONFLICT(report_id) DO UPDATE SET at=excluded.at, action=excluded.action, note=excluded.note,
                               release_ref=excluded.release_ref, actor=excluded.actor""",
                            [(i, _stamp(now), action, note.strip(), release_ref.strip(), actor) for i in kept])
         return len(kept)
+
+    def status(self, delete_code: str, *, now: datetime) -> dict[str, Any] | None:
+        """What happened to one report, for the student who holds its receipt code; None when no such report is kept.
+        Says the decision and when, never the manager's note or name (the note is written for colleagues)."""
+        with closing(self._connect()) as db:
+            row = db.execute("""SELECT r.at, r.expires_at, d.at, d.action FROM gap_reports r LEFT JOIN gap_report_decisions d ON d.report_id = r.id
+                                WHERE r.code_hash = ? AND r.expires_at > ?""", (_hash(delete_code), _stamp(now))).fetchone()
+        if row is None:
+            return None
+        return {"reported_at": row[0], "expires_at": row[1], "decision": {"action": row[3], "at": row[2]} if row[2] else None}
 
     def total(self, *, now: datetime) -> int:
         with closing(self._connect()) as db:

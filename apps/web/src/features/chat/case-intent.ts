@@ -11,14 +11,29 @@ export type Handover = { question: string; answered: boolean };
 
 const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
-const GRADE_APPEAL = [/phuc khao/, /cham lai/, /xem lai (bai|diem)/, /khieu nai (ve )?(diem|ket qua)/, /(sai|nham|thieu) diem/, /diem .{0,40}\b(bi )?(sai|nham)\b/];
-const CERTIFICATE = [/giay xac nhan/, /xac nhan (la )?(sinh vien|dang hoc)/, /chung nhan (la )?(sinh vien|dang hoc)/];
+// Conduct points (rèn luyện) are not grades; "xem lại điểm" alone is checking one's grades, so only a request to review
+// the exam counts; internship, graduation and enrolment papers are not the student certificate.
+const NOT_GRADE = "(?! ren luyen)";
+const GRADE_APPEAL = [/phuc khao/g, /cham lai/g, /cham (sai|thieu|nham)/g, /xin xem lai (bai|diem)/g, /xem lai bai thi/g,
+  new RegExp(`khieu nai (ve )?(diem|ket qua)${NOT_GRADE}`, "g"), new RegExp(`(sai|nham|thieu) diem${NOT_GRADE}`, "g"),
+  /diem .{0,40}\b(bi )?(sai|nham)\b/g];
+const CERTIFICATE = [/giay xac nhan(?! (thuc tap|tot nghiep|hoan thanh|nhap hoc|tam thoi))/g,
+  /xac nhan (la )?(sinh vien|dang hoc)/g, /chung nhan (la )?(sinh vien|dang hoc)/g];
+// "không muốn / không cần / chưa định ..." in the same clause, just before the words, takes the request back.
+const NEGATION = /\b(khong|chua|chang) (muon|can|dinh|co y dinh|phai|xin)\b/;
+
+function asks(patterns: RegExp[], text: string): boolean {
+  return patterns.some((pattern) => [...text.matchAll(pattern)].some((match) => {
+    const clause = text.slice(Math.max(0, match.index - 30), match.index).split(/[,.;!?]/).pop() ?? "";
+    return !NEGATION.test(clause);
+  }));
+}
 
 /** The case form a question asks for, or null when it reads as a plain information question. */
 export function caseIntent(question: string): Exclude<CaseKind, "GENERAL_SUPPORT"> | null {
   const text = fold(question);
-  if (GRADE_APPEAL.some((pattern) => pattern.test(text))) return "GRADE_APPEAL";
-  if (CERTIFICATE.some((pattern) => pattern.test(text))) return "STUDENT_CERTIFICATE";
+  if (asks(GRADE_APPEAL, text)) return "GRADE_APPEAL";
+  if (asks(CERTIFICATE, text)) return "STUDENT_CERTIFICATE";
   return null;
 }
 

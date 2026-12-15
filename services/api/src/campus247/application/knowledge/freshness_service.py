@@ -7,6 +7,7 @@ changes what retrieval returns.
 from __future__ import annotations
 
 import sqlite3
+import uuid
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -114,6 +115,22 @@ class FreshnessService:
             has_dispositions = await conn.fetchval("SELECT to_regclass('knowledge_source_disposition') IS NOT NULL")
             sql = CURRENT_SOURCES_SQL if has_dispositions else CURRENT_SOURCES_SQL_NO_DISPOSITION
             return [dict(row) for row in await conn.fetch(sql, self._tenant, self._campus)]
+
+    async def release_served_at(self, release_id: str) -> datetime | None:
+        """When a release was built, if it is the release being served or one of the releases served before it (the chain of
+        predecessors of the current pointer); None for an unknown id, a release that was never served, or not a UUID."""
+        try:
+            identifier = uuid.UUID(release_id)
+        except (ValueError, TypeError, AttributeError):
+            return None
+        async with self._pool.acquire() as conn:
+            return await conn.fetchval("""WITH RECURSIVE served(id, predecessor_id, created_at, depth) AS (
+                    SELECT r.id, r.predecessor_id, r.created_at, 0 FROM knowledge_release r
+                    JOIN knowledge_release_pointer p ON p.release_id = r.id WHERE p.tenant_id = $2 AND p.campus_id = $3
+                    UNION ALL
+                    SELECT r.id, r.predecessor_id, r.created_at, s.depth + 1 FROM knowledge_release r
+                    JOIN served s ON r.id = s.predecessor_id WHERE s.depth < 10000)
+                SELECT created_at FROM served WHERE id = $1 LIMIT 1""", identifier, self._tenant, self._campus)
 
     async def review_states(self, source_ids: list[str], *, now: datetime | None = None) -> dict[str, str]:
         """State (OK, DUE_SOON, OVERDUE, EXPIRED) of each requested source of the current release; others are left out.

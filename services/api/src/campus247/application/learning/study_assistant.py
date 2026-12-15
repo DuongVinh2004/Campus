@@ -105,6 +105,11 @@ def _settings_view(settings) -> dict:
             "updated_at": (settings or {}).get("updated_at")}
 
 
+REFUSALS = {
+    "NOT_IN_MATERIAL": "Bài giảng không đề cập nội dung này. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+    "OUT_OF_SCOPE": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+}
+
 class LearningStudyAssistant:
     study_real_materials = False
     study_storage = True
@@ -423,11 +428,9 @@ class LearningStudyAssistant:
             return {"status": "UNVERIFIED", "answer": None, "citations": [], "follow_ups": []}
         follow = [_clip(q, 160) for q in (value.get("follow_ups") or []) if isinstance(q, str) and clean(q)][:3]
         if status != "ANSWERED":
-            message = value.get("answer") if isinstance(value.get("answer"), str) and clean(value["answer"]) else None
-            default = ("Bài giảng không đề cập nội dung này. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp."
-                       if status == "NOT_IN_MATERIAL" else
-                       "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.")
-            return {"status": status, "answer": _clip(message or default, 600), "citations": [],
+            # A refusal shows the server's own sentence, never the draft's text: nothing checks a refusal against the pages, so a
+            # draft that says "not in the lecture, but usually X is ..." would reach the student as an unchecked claim.
+            return {"status": status, "answer": REFUSALS[status], "citations": [],
                     "follow_ups": follow if status == "NOT_IN_MATERIAL" else []}
         answer = value.get("answer")
         if not (isinstance(answer, str) and 0 < len(answer.strip()) <= 6000):
