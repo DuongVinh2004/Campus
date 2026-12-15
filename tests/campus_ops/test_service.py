@@ -84,12 +84,17 @@ def test_booking_conflict_and_rules(svc, student):
 
 def test_class_occupancy_blocks_booking(svc, student):
     student = identity(IdentityRole.LECTURER, "Giảng viên D")  # lecture halls are requested by lecturers (UAM)
-    rows = svc.store.query("SELECT starts_at, ends_at FROM ops_schedule WHERE location='H3-301' AND kind='CLASS' ORDER BY starts_at")
-    future = next(r for r in rows if r["starts_at"] > (datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    # The next seeded lesson in any bookable room (the semester ends in December: a fixed room may have none left).
+    rooms = {r["room_code"] for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"]}
+    rows = svc.store.query("SELECT starts_at, location FROM ops_schedule WHERE kind='CLASS' AND starts_at > ? ORDER BY starts_at",
+                           ((datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),))
+    future = next((r for r in rows if r["location"] in rooms), None)
+    if future is None:
+        pytest.skip("no seeded lesson left after tomorrow")
     start = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)
     if start > datetime.now(ICT) + timedelta(days=13):
         pytest.skip("timetable seed ends before the booking horizon")
-    preview = svc.preview_booking(student, {"room_id": room(svc, "H3-301")["id"], "date": start.date().isoformat(),
+    preview = svc.preview_booking(student, {"room_id": room(svc, future["location"])["id"], "date": start.date().isoformat(),
                                             "start": start.strftime("%H:%M"), "end": (start + timedelta(minutes=60)).strftime("%H:%M"),
                                             "purpose": "Thử trùng lịch lớp", "attendees": 3})
     assert preview["conflicts"][0]["type"] == "CLASS" and not preview["can_confirm"]

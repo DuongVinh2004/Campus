@@ -4,6 +4,7 @@
     python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers
     python scripts/seed_demo_campus.py ops         # rooms, timetables, exams, requests, bookings, notifications
     python scripts/seed_demo_campus.py lecturers   # every lecturer's account and teaching timetable (same catalog)
+    python scripts/seed_demo_campus.py align       # students' class/exam rows follow the catalog (lecturer, room, sitting)
     python scripts/seed_demo_campus.py verify      # counts of the batch in every store
 
 Rules: existing accounts, keys and rows are never changed or removed. Every file touched is first copied to
@@ -560,6 +561,54 @@ def lecturers(args) -> None:
                       "replaced_local_student_rows": len(receipt["replaced_local_student_rows"])}))
 
 
+def align(args) -> None:
+    """Keep every simulated student's seeded class and exam rows equal to the catalog: when a section's lecturer, room,
+    course name or exam sitting changes in demo_semester.py, the rows of that class's students follow it (a lesson is
+    matched by course and start time, an exam by course and midterm/final). Only the differing fields change; their old values go to a receipt and the database is copied first. A rerun changes nothing."""
+    con = sqlite3.connect(OPS_DB, timeout=30, isolation_level=None)
+    owners = {s.student_code: s.class_code for s in students()}
+    owners[LOCAL_STUDENT_OWNER] = LOCAL_STUDENT_CLASS
+    fields = ("course_name", "starts_at", "ends_at", "location", "instructor")
+
+    def key(row: dict) -> tuple:
+        # A lesson is the course at its start time; an exam is the course's midterm or final (its sitting may move).
+        if row["kind"] == "EXAM":
+            return ("EXAM", row["course_code"], row["course_name"].split(" — ")[0])
+        return ("CLASS", row["course_code"], row["starts_at"])
+
+    changes = []
+    for owner, class_code in owners.items():
+        expected = {key(r): r for r in sem.timetable(class_code)}
+        for row in _rows(con, owner):
+            want = expected.get(key(row))
+            if want is None:
+                continue
+            diff = {f: (row[f], want[f]) for f in fields if row[f] != want[f]}
+            if diff:
+                changes.append({"id": row["id"], "owner_key": owner, "course_code": row["course_code"], "starts_at": row["starts_at"],
+                                "before": {f: old for f, (old, _) in diff.items()}, "after": {f: new for f, (_, new) in diff.items()}})
+    summary = {"rows_to_align": len(changes), "by_field": {f: sum(f in c["after"] for c in changes) for f in fields}}
+    if args.dry_run or not changes:
+        print(json.dumps({**summary, "dry_run": bool(args.dry_run)}))
+        return
+    backup(OPS_DB)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for c in changes:
+            sets = ", ".join(f"{f}=?" for f in c["after"])
+            con.execute(f"UPDATE ops_schedule SET {sets}, updated_at=? WHERE id=? AND source='LOCAL_SYNTHETIC'",
+                        (*c["after"].values(), sem.iso(NOW), c["id"]))
+        con.execute("INSERT INTO ops_audit(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                    (sem.iso(NOW), "system", "seed.timetable.align", sem.BATCH, json.dumps(summary)))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    RECEIPTS.mkdir(parents=True, exist_ok=True)
+    write_new(RECEIPTS / ("align-receipt-" + NOW.strftime("%Y%m%dT%H%M%SZ") + ".json"), {"seed_batch": sem.BATCH, "changes": changes})
+    print(json.dumps(summary))
+
+
 def _rows(con, owner: str) -> list[dict]:
     cursor = con.execute("SELECT * FROM ops_schedule WHERE owner_key=? AND source='LOCAL_SYNTHETIC' AND kind IN ('CLASS','EXAM')", (owner,))
     names = [d[0] for d in cursor.description]
@@ -610,6 +659,9 @@ if __name__ == "__main__":
     lec = sub.add_parser("lecturers", help="lecturer accounts and teaching timetables; local student follows class 66IT1")
     lec.add_argument("--dry-run", action="store_true")
     lec.set_defaults(run=lecturers)
+    al = sub.add_parser("align", help="students' seeded class and exam rows follow the catalog (lecturer, room, exam sitting)")
+    al.add_argument("--dry-run", action="store_true")
+    al.set_defaults(run=align)
     sub.add_parser("verify").set_defaults(run=verify)
     sub.add_parser("remove-ops", help="delete only the rows recorded in this batch's receipt").set_defaults(run=remove_ops)
     parsed = parser.parse_args()

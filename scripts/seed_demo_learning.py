@@ -26,14 +26,17 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import os
+
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "services/api/src")]
 from demo import campus_2026hk1 as sem  # noqa: E402
 
-BASE = "http://127.0.0.1:8015"
-RECEIPTS = ROOT / "infra/local/seed-demo-2026hk1"
+# Another runtime (the cloud server) is seeded by pointing BASE at it, with its own receipt folder so ids never mix.
+BASE = os.environ.get("CAMPUS_SEED_BASE", "http://127.0.0.1:8015").rstrip("/")
+RECEIPTS = ROOT / os.environ.get("CAMPUS_SEED_RECEIPTS", "infra/local/seed-demo-2026hk1")
 RECEIPT = RECEIPTS / "learning-receipt.json"
 PDF_DIR = ROOT / ".tooling/demo-learning-pdfs-2026hk1"
 LEARNING_CREDENTIALS = ROOT / "infra/local/learning-materials-20261104-01/credentials.json"
@@ -61,7 +64,11 @@ class Api:
         self.username = username
         self.client = httpx.Client(base_url=BASE, trust_env=False, timeout=60,
                                    headers={"Origin": BASE, "X-Campus-Request": "learning"})
-        reply = self.client.post("/v1/knowledge/platform/session", json={"username": username, "password": password})
+        for _ in range(8):  # sign-ins are rate limited per address
+            reply = self.client.post("/v1/knowledge/platform/session", json={"username": username, "password": password})
+            if reply.status_code != 429:
+                break
+            time.sleep(int(reply.headers.get("Retry-After", "30")) + 1)
         if reply.status_code != 200:
             raise SystemExit(f"sign-in refused for {username} (HTTP {reply.status_code})")
 

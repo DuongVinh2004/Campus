@@ -59,3 +59,45 @@ def test_every_room_the_timetable_names_is_a_bookable_room_of_the_base_seed():
     codes = {r["code"] for r in campus_ops_seed.ROOMS}
     assert len(codes) == len(campus_ops_seed.ROOMS)
     assert {row["location"] for c in sem.CLASSES for row in sem.timetable(c)} <= codes
+
+
+def test_align_moves_students_seeded_rows_onto_the_catalog_and_a_rerun_changes_nothing(tmp_path, monkeypatch, capsys):
+    import json
+    import sqlite3
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import seed_demo_campus as seed
+
+    db = tmp_path / "ops.sqlite3"
+    con = sqlite3.connect(db)
+    con.executescript("""CREATE TABLE ops_schedule(id TEXT PRIMARY KEY, owner_key TEXT, kind TEXT, course_code TEXT, course_name TEXT,
+        starts_at TEXT, ends_at TEXT, location TEXT, instructor TEXT, note TEXT, source TEXT, created_at TEXT, updated_at TEXT,
+        deleted_at TEXT);
+        CREATE TABLE ops_audit(at TEXT, actor TEXT, action TEXT, resource TEXT, detail TEXT);""")
+    student = seed.students()[0]
+    rows = sem.timetable(student.class_code)
+    lesson = next(r for r in rows if r["kind"] == "CLASS")
+    exam = next(r for r in rows if r["kind"] == "EXAM")
+    stale = [("a", {**lesson, "instructor": "Old lecturer"}), ("b", {**exam, "starts_at": "2000-01-01T00:00:00Z"}),
+             ("c", {**lesson, "starts_at": "2000-01-02T00:00:00Z"})]  # c is no meeting of the catalog: left alone
+    for row_id, r in stale:
+        con.execute("INSERT INTO ops_schedule VALUES(?,?,?,?,?,?,?,?,?,?,'LOCAL_SYNTHETIC','t','t',NULL)",
+                    (row_id, student.student_code, r["kind"], r["course_code"], r["course_name"], r["starts_at"], r["ends_at"],
+                     r["location"], r["instructor"], r["note"]))
+    con.commit()
+    written = {}
+    monkeypatch.setattr(seed, "OPS_DB", db)
+    monkeypatch.setattr(seed, "backup", lambda *paths: None)
+    monkeypatch.setattr(seed, "RECEIPTS", tmp_path)
+    monkeypatch.setattr(seed, "write_new", lambda path, value: written.update(value))
+
+    seed.align(SimpleNamespace(dry_run=False))
+    got = {r[0]: r[1:] for r in con.execute("SELECT id, instructor, starts_at FROM ops_schedule")}
+    assert got["a"] == (lesson["instructor"], lesson["starts_at"])
+    assert got["b"][1] == exam["starts_at"]
+    assert got["c"][1] == "2000-01-02T00:00:00Z"
+    assert [c["id"] for c in written["changes"]] == ["a", "b"] and written["changes"][0]["before"] == {"instructor": "Old lecturer"}
+    capsys.readouterr()
+    seed.align(SimpleNamespace(dry_run=False))
+    assert json.loads(capsys.readouterr().out)["rows_to_align"] == 0
