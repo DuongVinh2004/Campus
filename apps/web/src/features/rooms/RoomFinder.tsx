@@ -53,7 +53,7 @@ export function viDate(iso: string): string {
 }
 
 const KIND_KEYS: Record<RoomKind, MessageKey> = {
-  lecture: "rooms.7", lab: "rooms.8", meeting: "rooms.9", study: "rooms.10", hall: "rooms.11",
+  lecture: "rooms.7", lab: "rooms.8", meeting: "rooms.9", study: "rooms.10", hall: "rooms.11", studio: "rooms4.1",
 };
 
 function getHcmToday(): string {
@@ -164,6 +164,7 @@ export function RoomFinder() {
   const [networkUncertain, setNetworkUncertain] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [bookingSuccessCode, setBookingSuccessCode] = useState<string | null>(null);
+  const [bookingPending, setBookingPending] = useState(false);
 
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [mineLoading, setMineLoading] = useState(false);
@@ -315,6 +316,7 @@ export function RoomFinder() {
     try {
       const res = await roomsApi.confirm(preview.preview_id, idempotencyKey);
       setBookingSuccessCode(res.code);
+      setBookingPending(res.status === "PENDING");
       window.dispatchEvent(new Event("campus:notifications-changed"));
       fetchRooms();
       fetchMine();
@@ -432,6 +434,7 @@ export function RoomFinder() {
               <option value="meeting">{t("rooms.9")}</option>
               <option value="study">{t("rooms.10")}</option>
               <option value="hall">{t("rooms.11")}</option>
+              <option value="studio">{t("rooms4.1")}</option>
             </select>
           </div>
 
@@ -570,10 +573,15 @@ export function RoomFinder() {
               const avail = availabilityMap[room.id];
               const isMaintenance = room.status === "MAINTENANCE";
               const busy = isMaintenance ? false : isRoomBusy(avail?.busy, start, end);
-              const cannotBook = isMaintenance || busy || isTimeInvalid || Boolean(dayClosed);
+              // UAM: a room the person may not take at all (a student and a lecture hall) says so and who can.
+              const notForMe = room.booking_mode === null;
+              const asRequest = room.booking_mode === "REQUEST";
+              const cannotBook = notForMe || isMaintenance || busy || isTimeInvalid || Boolean(dayClosed);
 
               let disabledReason = "";
-              if (dayClosed) {
+              if (notForMe) {
+                disabledReason = t("rooms4.3");
+              } else if (dayClosed) {
                 disabledReason = dayClosed;
               } else if (isMaintenance) {
                 disabledReason = t("rooms.31");
@@ -697,8 +705,9 @@ export function RoomFinder() {
                       onClick={(e) => openBookingDialog(room, e.currentTarget)}
                       className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                     >
-                      {t("rooms2.17")}
+                      {asRequest ? t("rooms4.2") : t("rooms2.17")}
                     </button>
+                    {notForMe && <p className="mt-2 text-xs text-[var(--text-secondary)]">{t("rooms4.3")}</p>}
                   </div>
                 </div>
               );
@@ -739,9 +748,9 @@ export function RoomFinder() {
               <div className="space-y-4 py-4 text-center">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-[var(--color-success)]" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h4 className="text-base font-semibold text-[var(--text-primary)]">{t("rooms.15")}</h4>
+                  <h4 className="text-base font-semibold text-[var(--text-primary)]">{bookingPending ? t("rooms4.5") : t("rooms.15")}</h4>
                   <p className="text-sm text-[var(--text-secondary)]">
-                    {t("rooms3.7")} <strong className="text-[var(--text-primary)]">{bookingSuccessCode}</strong>
+                    {bookingPending ? t("rooms4.6") : t("rooms3.7")} <strong className="text-[var(--text-primary)]">{bookingSuccessCode}</strong>
                   </p>
                 </div>
                 <button
@@ -879,7 +888,7 @@ export function RoomFinder() {
                     onClick={handleConfirm}
                     className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                   >
-                    {confirmLoading ? t("rooms.39") : t("rooms.40")}
+                    {confirmLoading ? t("rooms.39") : preview?.approval_required ? t("rooms4.4") : t("rooms.40")}
                   </button>
                 </div>
               </div>
@@ -939,6 +948,7 @@ export function RoomFinder() {
           <div className="divide-y divide-[var(--border-color)]">
             {myBookings.map((b) => {
               const isConfirmed = b.status === "CONFIRMED";
+              const isPending = b.status === "PENDING";
               return (
                 <div key={b.id} className="py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1 min-w-0">
@@ -950,6 +960,16 @@ export function RoomFinder() {
                         <span className="campus-pill" data-tone="success">
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                           {t("rooms2.24")}
+                        </span>
+                      ) : isPending ? (
+                        <span className="campus-pill" data-tone="warning">
+                          <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                          {t("rooms4.7")}
+                        </span>
+                      ) : b.status === "REJECTED" ? (
+                        <span className="campus-pill" data-tone="danger">
+                          <XCircle className="h-3 w-3" aria-hidden="true" />
+                          {t("rooms4.8")}
                         </span>
                       ) : (
                         <span className="campus-pill" data-tone="neutral">
@@ -967,9 +987,12 @@ export function RoomFinder() {
                     <p className="text-xs text-[var(--text-secondary)] italic break-words">
                       {t("rooms3.11", { purpose: b.purpose, n: b.attendees })}
                     </p>
+                    {b.decision_note && (
+                      <p className="text-xs text-[var(--text-secondary)] break-words">{t("rooms4.9", { note: b.decision_note })}</p>
+                    )}
                   </div>
 
-                  {b.can_cancel && isConfirmed && (
+                  {b.can_cancel && (isConfirmed || isPending) && (
                     <div className="shrink-0">
                       {cancellingCode === b.code ? (
                         <div className="flex items-center gap-2">
@@ -998,7 +1021,7 @@ export function RoomFinder() {
                           onClick={() => setCancellingCode(b.code)}
                           className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] text-xs font-semibold text-[var(--color-danger)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                         >
-                          {t("rooms2.28")}
+                          {isPending ? t("rooms4.10") : t("rooms2.28")}
                         </button>
                       )}
                     </div>

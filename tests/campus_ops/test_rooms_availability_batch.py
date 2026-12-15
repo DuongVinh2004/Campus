@@ -71,7 +71,7 @@ def busy_days(store):
 
 
 def book_tomorrow(service, room):
-    who = identity("booker")
+    who = identity("booker", IdentityRole.LECTURER, None)  # any room kind: a lecturer's request holds the slot too
     day = (datetime.now(ICT) + timedelta(days=3)).date().isoformat()
     preview = service.preview_booking(who, {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:30",
                                             "purpose": "Họp nhóm đồ án", "attendees": 2})

@@ -1,0 +1,132 @@
+"""UAM: the one table of which role may do what (user access matrix).
+
+Every permission names the roles that hold it and how far it reaches:
+
+  ALL      the whole function, for every record it covers
+  OWN      only the person's own records (their requests, bookings, conversations, schedule)
+  MEMBER   only classes the person belongs to (a lecturer teaching the class section, a student enrolled in it)
+  REQUEST  may ask; the request waits for someone holding the matching approval permission
+  OTHERS   may act on other people's records, never on their own (separation of duties: no self-approval)
+
+Pure domain code: no I/O. Services read it through `scope()`/`allows()`; older services keep their own role sets, and
+`tests/domain/test_access_matrix.py` pins every one of those sets to this table, so the table and the code cannot drift.
+`scripts/uam_matrix.py` writes the readable copy in `docs/00-governance/UAM_MATRIX.md` from this module.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+STUDENT, LECTURER, OFFICER = "STUDENT", "LECTURER", "SUPPORT_OFFICER"
+CONTRIBUTOR, KNOWLEDGE_ADMIN, SYSTEM_ADMIN = "KNOWLEDGE_CONTRIBUTOR", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"
+ROLES = (STUDENT, LECTURER, OFFICER, CONTRIBUTOR, KNOWLEDGE_ADMIN, SYSTEM_ADMIN)
+ROLE_LABELS = {
+    STUDENT: "Sinh viên", LECTURER: "Giảng viên", OFFICER: "Cán bộ phòng ban",
+    CONTRIBUTOR: "Cộng tác viên tri thức", KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
+}
+
+ALL, OWN, MEMBER, REQUEST, OTHERS = "ALL", "OWN", "MEMBER", "REQUEST", "OTHERS"
+SCOPE_LABELS = {ALL: "Toàn bộ", OWN: "Của mình", MEMBER: "Lớp mình", REQUEST: "Gửi yêu cầu, chờ duyệt",
+                OTHERS: "Của người khác (không tự duyệt)"}
+# When a person holds several roles, the widest reach wins.
+_ORDER = (REQUEST, OWN, MEMBER, OTHERS, ALL)
+
+# Rooms a person books for themself, confirmed at once; every other kind is a teaching room that needs approval.
+SELF_SERVICE_ROOM_KINDS = frozenset({"study", "meeting"})
+TEACHING_ROOM_KINDS = frozenset({"lecture", "lab", "hall", "studio"})
+
+
+@dataclass(frozen=True)
+class Permission:
+    key: str
+    area: str
+    title: str
+    grants: tuple[tuple[str, str], ...]  # (role, scope)
+    note: str = ""
+
+
+def _p(key: str, area: str, title: str, note: str = "", **grants: str) -> Permission:
+    unknown = set(grants) - set(ROLES)
+    if unknown:
+        raise ValueError(f"unknown roles in {key}: {sorted(unknown)}")
+    return Permission(key, area, title, tuple(grants.items()), note)
+
+
+_EVERYONE_OWN = {r: OWN for r in ROLES}
+
+MATRIX: tuple[Permission, ...] = (
+    # ---- Trợ lý học vụ
+    _p("chat.ask", "Trợ lý học vụ", "Hỏi trợ lý, xem lịch sử hội thoại", **_EVERYONE_OWN,
+       note="Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng."),
+    _p("chat.gap_report", "Trợ lý học vụ", "Báo câu trả lời thiếu thông tin", **_EVERYONE_OWN),
+    # ---- Thủ tục một cửa
+    _p("service.submit", "Thủ tục một cửa", "Gửi yêu cầu thủ tục, theo dõi, nhắc, hủy, mở lại", STUDENT=OWN),
+    _p("service.handle", "Thủ tục một cửa", "Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, ghi chú, mẫu trả lời",
+       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+    _p("service.case_brief", "Thủ tục một cửa", "Tóm tắt hồ sơ bằng AI cho người xử lý",
+       SUPPORT_OFFICER=ALL, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    # ---- Lịch
+    _p("schedule.view", "Lịch", "Xem lịch học, lịch dạy, lịch thi; xuất ICS", STUDENT=OWN, LECTURER=OWN,
+       note="Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ."),
+    _p("schedule.personal_event", "Lịch", "Thêm, sửa, xóa sự kiện cá nhân", STUDENT=OWN, LECTURER=OWN),
+    # ---- Phòng
+    _p("room.view", "Phòng", "Xem danh sách phòng và lịch trống", **{r: ALL for r in ROLES}),
+    _p("room.book_self_service", "Phòng", "Đặt phòng tự học, phòng họp nhóm (xác nhận ngay)",
+       STUDENT=OWN, LECTURER=OWN, SUPPORT_OFFICER=OWN, SYSTEM_ADMIN=OWN),
+    _p("room.request_teaching", "Phòng", "Yêu cầu giảng đường, phòng thí nghiệm, xưởng, hội trường",
+       LECTURER=REQUEST, SUPPORT_OFFICER=REQUEST, SYSTEM_ADMIN=REQUEST,
+       note="Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu."),
+    _p("room.approve", "Phòng", "Duyệt hoặc từ chối yêu cầu phòng", SUPPORT_OFFICER=OTHERS, SYSTEM_ADMIN=OTHERS),
+    _p("room.cancel", "Phòng", "Hủy lượt đặt hoặc yêu cầu phòng", STUDENT=OWN, LECTURER=OWN,
+       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL, note="Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo."),
+    # ---- Học liệu
+    _p("learning.catalog", "Học liệu", "Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp",
+       SYSTEM_ADMIN=ALL),
+    _p("learning.teach", "Học liệu", "Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp",
+       LECTURER=MEMBER, note="Chỉ giảng viên được xếp dạy lớp học phần đó."),
+    _p("learning.read", "Học liệu", "Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp",
+       STUDENT=MEMBER, LECTURER=MEMBER),
+    _p("learning.idea_cards", "Học liệu", "Thẻ ý chính và luyện tập", STUDENT=MEMBER),
+    # ---- Thông báo
+    _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **{r: OWN for r in ROLES}),
+    _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",
+       LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,
+       note="Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo."),
+    # ---- Tri thức
+    _p("knowledge.add_document", "Tri thức", "Thêm tài liệu nguồn cho trợ lý",
+       KNOWLEDGE_CONTRIBUTOR=REQUEST, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,
+       note="Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố."),
+    _p("knowledge.publish", "Tri thức", "Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập",
+       KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS),
+    _p("policy.author", "Tri thức", "Soạn luật chính sách (bản nháp)",
+       KNOWLEDGE_CONTRIBUTOR=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    # ---- Quản trị
+    _p("admin.features", "Quản trị", "Bật, tắt tính năng", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    _p("admin.overview", "Quản trị", "Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản",
+       KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+)
+BY_KEY = {p.key: p for p in MATRIX}
+if len(BY_KEY) != len(MATRIX):
+    raise ValueError("duplicate permission keys")
+
+
+def _names(roles: Iterable[object]) -> set[str]:
+    return {str(getattr(r, "value", r)) for r in roles}
+
+
+def scope(roles: Iterable[object], key: str) -> str | None:
+    """The widest reach any of these roles has for the permission, or None."""
+    held = dict(BY_KEY[key].grants)
+    found = [held[r] for r in _names(roles) if r in held]
+    return max(found, key=_ORDER.index) if found else None
+
+
+def allows(roles: Iterable[object], key: str, *scopes: str) -> bool:
+    """True when one of the roles holds the permission (with one of `scopes`, when given)."""
+    held = dict(BY_KEY[key].grants)
+    return any(r in held and (not scopes or held[r] in scopes) for r in _names(roles))
+
+
+def roles_with(key: str, *scopes: str) -> frozenset[str]:
+    return frozenset(r for r, s in BY_KEY[key].grants if not scopes or s in scopes)

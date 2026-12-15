@@ -38,7 +38,7 @@ def future_day(days=3):
     return (datetime.now(ICT) + timedelta(days=days)).date().isoformat()
 
 
-def slot(svc, who, start="09:00", end="10:30", code="H3-205", purpose="Họp nhóm đồ án", days=3, attendees=5):
+def slot(svc, who, start="09:00", end="10:30", code="A1-M01", purpose="Họp nhóm đồ án", days=3, attendees=5):
     return svc.preview_booking(who, {"room_id": room(svc, code)["id"], "date": future_day(days), "start": start, "end": end,
                                      "purpose": purpose, "attendees": attendees})
 
@@ -75,7 +75,7 @@ def test_booking_conflict_and_rules(svc, student):
     assert e.value.code == "SLOT_TAKEN"
     cases = [({"start": "06:00", "end": "07:30"}, "OUTSIDE_HOURS"), ({"start": "09:00", "end": "09:10"}, "INVALID_DURATION"),
              ({"start": "09:07", "end": "10:07"}, "INVALID_DURATION"), ({"attendees": 999}, "CAPACITY_EXCEEDED"),
-             ({"days": -1}, "IN_THE_PAST"), ({"days": 30}, "TOO_FAR"), ({"code": "L2-04"}, "ROOM_UNAVAILABLE")]
+             ({"days": -1}, "IN_THE_PAST"), ({"days": 30}, "TOO_FAR"), ({"code": "L2-04"}, "ROOM_KIND_FORBIDDEN")]
     for kwargs, code in cases:
         with pytest.raises(OpsError) as e:
             slot(svc, other, **kwargs)
@@ -83,6 +83,7 @@ def test_booking_conflict_and_rules(svc, student):
 
 
 def test_class_occupancy_blocks_booking(svc, student):
+    student = identity(IdentityRole.LECTURER, "Giảng viên D")  # lecture halls are requested by lecturers (UAM)
     rows = svc.store.query("SELECT starts_at, ends_at FROM ops_schedule WHERE location='H3-301' AND kind='CLASS' ORDER BY starts_at")
     future = next(r for r in rows if r["starts_at"] > (datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
     start = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)

@@ -1,0 +1,49 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { RoomRequestsQueue } from "./RoomRequestsQueue";
+import { roomsApi, type RoomRequest } from "@/lib/campus-ops-api";
+import { ApiClientError } from "@/lib/api/client";
+
+vi.mock("@/lib/campus-ops-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/campus-ops-api")>();
+  return { ...actual, roomsApi: { requests: vi.fn(), decide: vi.fn() } };
+});
+
+const request = (over: Partial<RoomRequest> = {}): RoomRequest => ({
+  id: "b1", booking_id: "b1", code: "BK-261218-AB12", room_id: "r1", room_code: "H3-204", room_name: "Phòng 204",
+  building: "H3", starts_at: "2026-12-18T06:00:00+00:00", ends_at: "2026-12-18T07:00:00+00:00", purpose: "Dạy bù",
+  attendees: 40, status: "PENDING", created_at: "2026-12-15T00:00:00+00:00", cancelled_at: null, can_cancel: true,
+  owner_display: "TS. Lê Minh Châu", conflicts: [], can_decide: true, ...over,
+});
+
+describe("RoomRequestsQueue", () => {
+  beforeEach(() => vi.mocked(roomsApi.decide).mockResolvedValue(request({ status: "CONFIRMED" })));
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("shows nothing to people who may not approve", async () => {
+    vi.mocked(roomsApi.requests).mockRejectedValue(new ApiClientError({ type: "about:blank", title: "Forbidden", status: 403 } as never));
+    const { container } = render(<RoomRequestsQueue />);
+    await waitFor(() => expect(roomsApi.requests).toHaveBeenCalled());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("approves a request and asks a reason before rejecting", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValueOnce({ items: [request()] }).mockResolvedValue({ items: [] });
+    render(<RoomRequestsQueue />);
+    expect(await screen.findByText(/TS. Lê Minh Châu/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Từ chối/ }));
+    const send = screen.getByRole("button", { name: "Gửi từ chối" });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/Lý do từ chối/), { target: { value: "Phòng đang sửa" } });
+    fireEvent.click(send);
+    await waitFor(() => expect(roomsApi.decide).toHaveBeenCalledWith("b1", "REJECT", "Phòng đang sửa"));
+  });
+
+  it("does not offer a decision on one's own request", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValue({ items: [request({ can_decide: false })] });
+    render(<RoomRequestsQueue />);
+    expect(await screen.findByText(/cán bộ khác sẽ duyệt/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Duyệt/ })).toBeNull();
+  });
+});

@@ -110,6 +110,11 @@ class CampusOpsStore:
             # A case closed before resolved_at existed has none, so the on-time SLA rate counted none of them (0/0 on the
             # server's 172 closed cases). Its closing moment is the last status change on its timeline; a case with no such
             # event keeps its last update. Only empty values are filled, so this runs once in effect.
+            # 2026-12-15 (UAM room.request_teaching / room.approve): who decided a teaching-room request, when and why.
+            booked = {r["name"] for r in c.execute("PRAGMA table_info(ops_room_bookings)").fetchall()}
+            for column in ("decided_by", "decided_by_display", "decided_at", "decision_note"):
+                if column not in booked:
+                    c.execute(f"ALTER TABLE ops_room_bookings ADD COLUMN {column} TEXT")
             c.execute("""UPDATE ops_tickets SET resolved_at = COALESCE(
                              (SELECT MAX(e.created_at) FROM ops_ticket_events e WHERE e.ticket_id = ops_tickets.id AND e.kind = 'STATUS_CHANGE'),
                              updated_at)

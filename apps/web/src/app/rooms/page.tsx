@@ -9,6 +9,7 @@ import { CheckCircle2, AlertTriangle, X } from "lucide-react";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
 import { UnavailableStudentSurface } from "../../features/assistance/UnavailableStudentSurface";
 import { RoomFinder } from "../../features/rooms/RoomFinder";
+import { RoomRequestsQueue } from "../../features/rooms/RoomRequestsQueue";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
@@ -36,6 +37,7 @@ function OpsRoomsPage() {
   return (
     <AppShell activeNav="rooms">
       <div className="campus-page space-y-6">
+        <RoomRequestsQueue />
         <RoomFinder />
       </div>
     </AppShell>

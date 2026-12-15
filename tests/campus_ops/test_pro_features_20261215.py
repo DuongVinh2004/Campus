@@ -119,7 +119,7 @@ def test_the_resolution_target_counts_working_days_and_a_pause_keeps_the_remaini
 def test_rooms_cannot_be_booked_on_a_closed_day(store, student):
     cal = BusinessCalendar.from_dict({**CALENDAR, "holidays": [{"date": (datetime.now(ICT).date() + timedelta(days=2)).isoformat(), "name": "Nghỉ thử"}]})
     svc = CampusOpsService(store, calendar=cal)
-    room = svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"][0]
+    room = svc.list_rooms(building=None, kind="study", min_capacity=None, q=None)["items"][0]
     closed_day = (datetime.now(ICT).date() + timedelta(days=2)).isoformat()
     with pytest.raises(OpsError) as e:
         svc.preview_booking(student, {"room_id": room["id"], "date": closed_day, "start": "09:00", "end": "10:00", "purpose": "Học nhóm", "attendees": 2})

@@ -2,7 +2,7 @@
 
 No ``from __future__ import annotations`` here: FastAPI resolves the request models by annotation.
 """
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, FastAPI, Header, Query, Request
@@ -36,6 +36,11 @@ class RoomConfirmBody(_Body):
 
 class ReasonBody(_Body):
     reason: str = Field(default="", max_length=500)
+
+
+class RoomDecisionBody(_Body):
+    decision: Literal["APPROVE", "REJECT"]
+    note: str = Field(default="", max_length=300)
 
 
 class EventBody(_Body):
@@ -138,8 +143,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     @r.get("/v1/rooms")
     def list_rooms(request: Request, building: Optional[str] = Query(None, max_length=80), kind: Optional[str] = Query(None, max_length=20),
                    min_capacity: Optional[int] = Query(None, ge=1, le=1000), q: Optional[str] = Query(None, max_length=80)):
-        get_current_identity(request)
-        return _json(service.list_rooms(building=building, kind=kind, min_capacity=min_capacity, q=q))
+        identity = get_current_identity(request)
+        return _json(service.list_rooms(building=building, kind=kind, min_capacity=min_capacity, q=q, identity=identity))
 
     @r.get("/v1/rooms/bookings/mine")
     def my_bookings(request: Request):
@@ -163,6 +168,14 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     def confirm_booking(body: RoomConfirmBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
         key = idempotency_key or body.idempotency_key or ""
         return _json(service.confirm_booking(get_current_identity(request), body.preview_id, key), 201)
+
+    @r.get("/v1/rooms/requests")
+    def room_requests(request: Request, status: str = Query("PENDING", max_length=12)):
+        return _json(service.room_requests(get_current_identity(request), status))
+
+    @r.post("/v1/rooms/requests/{booking_id}/decision")
+    def decide_room_request(booking_id: str, body: RoomDecisionBody, request: Request):
+        return _json(service.decide_room_request(get_current_identity(request), booking_id, body.decision, body.note))
 
     @r.post("/v1/rooms/bookings/{booking_id}/cancel")
     def cancel_booking(booking_id: str, body: ReasonBody, request: Request):

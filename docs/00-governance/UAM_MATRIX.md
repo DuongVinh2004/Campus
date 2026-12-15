@@ -1,0 +1,100 @@
+# Ma trận phân quyền (UAM) — Campus 24/7
+
+Bản đọc của bảng quyền trong `services/api/src/campus247/domain/access_matrix.py`. Bảng trong code là nguồn
+chuẩn; tệp này được sinh bằng `python scripts/uam_matrix.py`, đừng sửa tay. `tests/unit/test_access_matrix.py`
+kiểm các tập vai trong code khớp bảng.
+
+## Vai
+
+- **Sinh viên** (`STUDENT`)
+- **Giảng viên** (`LECTURER`)
+- **Cán bộ phòng ban** (`SUPPORT_OFFICER`)
+- **Cộng tác viên tri thức** (`KNOWLEDGE_CONTRIBUTOR`)
+- **Quản trị tri thức** (`KNOWLEDGE_ADMIN`)
+- **Quản trị hệ thống** (`SYSTEM_ADMIN`)
+
+## Phạm vi
+
+- **✔** — Toàn bộ
+- **Của mình** — Của mình
+- **Lớp mình** — Lớp mình
+- **Yêu cầu** — Gửi yêu cầu, chờ duyệt
+- **Người khác** — Của người khác (không tự duyệt)
+- **—** — không có quyền
+
+Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giảng đường, phòng thí nghiệm, xưởng, hội trường: hall, lab, lecture, studio (gửi yêu cầu, cán bộ duyệt).
+
+
+## Trợ lý học vụ
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Hỏi trợ lý, xem lịch sử hội thoại [1] | `chat.ask` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
+| Báo câu trả lời thiếu thông tin | `chat.gap_report` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
+
+## Thủ tục một cửa
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Gửi yêu cầu thủ tục, theo dõi, nhắc, hủy, mở lại | `service.submit` | Của mình | — | — | — | — | — |
+| Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, ghi chú, mẫu trả lời | `service.handle` | — | — | ✔ | — | — | ✔ |
+| Tóm tắt hồ sơ bằng AI cho người xử lý | `service.case_brief` | — | — | ✔ | — | ✔ | ✔ |
+
+## Lịch
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Xem lịch học, lịch dạy, lịch thi; xuất ICS [2] | `schedule.view` | Của mình | Của mình | — | — | — | — |
+| Thêm, sửa, xóa sự kiện cá nhân | `schedule.personal_event` | Của mình | Của mình | — | — | — | — |
+
+## Phòng
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Xem danh sách phòng và lịch trống | `room.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Đặt phòng tự học, phòng họp nhóm (xác nhận ngay) | `room.book_self_service` | Của mình | Của mình | Của mình | — | — | Của mình |
+| Yêu cầu giảng đường, phòng thí nghiệm, xưởng, hội trường [3] | `room.request_teaching` | — | Yêu cầu | Yêu cầu | — | — | Yêu cầu |
+| Duyệt hoặc từ chối yêu cầu phòng | `room.approve` | — | — | Người khác | — | — | Người khác |
+| Hủy lượt đặt hoặc yêu cầu phòng [4] | `room.cancel` | Của mình | Của mình | ✔ | — | — | ✔ |
+
+## Học liệu
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp | `learning.catalog` | — | — | — | — | — | ✔ |
+| Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp [5] | `learning.teach` | — | Lớp mình | — | — | — | — |
+| Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp | `learning.read` | Lớp mình | Lớp mình | — | — | — | — |
+| Thẻ ý chính và luyện tập | `learning.idea_cards` | Lớp mình | — | — | — | — | — |
+
+## Thông báo
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Đọc thông báo gửi tới mình | `announcement.read` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
+| Soạn và gửi thông báo (có xem trước, xác nhận) [6] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ |
+
+## Tri thức
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Thêm tài liệu nguồn cho trợ lý [7] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ |
+| Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập | `knowledge.publish` | — | — | — | — | Người khác | Người khác |
+| Soạn luật chính sách (bản nháp) | `policy.author` | — | — | — | Của mình | ✔ | ✔ |
+| Duyệt luật chính sách | `policy.review` | — | — | — | — | ✔ | ✔ |
+
+## Quản trị
+
+| Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
+|---|---|---|---|---|---|---|---|
+| Bật, tắt tính năng | `admin.features` | — | — | — | — | ✔ | ✔ |
+| Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản | `admin.overview` | — | — | — | — | ✔ | ✔ |
+
+## Ghi chú
+
+1. `chat.ask`: Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng.
+2. `schedule.view`: Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ.
+3. `room.request_teaching`: Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu.
+4. `room.cancel`: Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo.
+5. `learning.teach`: Chỉ giảng viên được xếp dạy lớp học phần đó.
+6. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
+7. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.

@@ -174,7 +174,7 @@ def test_the_new_columns_are_added_to_an_existing_store(tmp_path):
 def test_a_booking_cancelled_by_an_officer_tells_the_student_who_and_why(svc, store, student, officer):
     from campus247.infrastructure.repositories.sqlite_campus_ops import ICT
     day = (datetime.now(ICT) + timedelta(days=3)).date().isoformat()
-    room = next(r for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"] if r["status"] == "ACTIVE")
+    room = next(r for r in svc.list_rooms(building=None, kind="meeting", min_capacity=None, q=None)["items"] if r["status"] == "ACTIVE")
     preview = svc.preview_booking(student, {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:00",
                                             "purpose": "Họp nhóm đồ án", "attendees": 1})
     booking = svc.confirm_booking(student, preview["preview_id"], "bk-1")
@@ -187,7 +187,8 @@ def test_a_taken_slot_comes_with_other_choices_that_are_really_free(svc, student
     """SVC-JRN-005 step 6: a conflict is explained and other choices are offered."""
     from campus247.infrastructure.repositories.sqlite_campus_ops import ICT
     day = (datetime.now(ICT) + timedelta(days=4)).date().isoformat()
-    rooms = [r for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"] if r["status"] == "ACTIVE"]
+    rooms = [r for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"]
+             if r["status"] == "ACTIVE" and r["kind"] in ("study", "meeting")]
     room = rooms[0]
     body = {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:00", "purpose": "Họp nhóm", "attendees": 1}
     first = svc.preview_booking(student, body)
