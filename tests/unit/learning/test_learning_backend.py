@@ -656,6 +656,17 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(unsupported.exception.code, "INSUFFICIENT_SOURCE")
         self.assertEqual(gateway.calls, 5)
 
+        class SidecarFailure(RuntimeError):   # how the gateway sidecar client reports a provider timeout
+            pass
+
+        async def failing(request):
+            raise SidecarFailure("provider call failed: TimeoutError")
+
+        gateway.generate = failing
+        with self.assertRaises(LearningError) as busy:
+            await self.service.explain(self.student, version["id"], page_no=1, question="What is JOIN?", gateway=gateway, verifier=verifier)
+        self.assertEqual(busy.exception.code, "LEARNING_AI_UNAVAILABLE")
+
     async def test_job_total_timeout_cancels_scanner_and_limits_retries(self):
         from unittest.mock import patch
         cancelled = []
