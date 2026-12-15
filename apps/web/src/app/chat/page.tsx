@@ -4,6 +4,8 @@ import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { ApiCertificateGateway, CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
 import { CertificateWorkspace } from "../../features/documents/CertificateWorkspace";
 import { ApiServiceGateway, SERVICE_DEMO, type ServiceKind } from "../../lib/data/api/service-gateway";
+import { caseIntent, leaveHandover, type CaseKind } from "../../features/chat/case-intent";
+import { readableLocator } from "../../features/chat/locator";
 import Link from "next/link";
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
@@ -43,7 +45,7 @@ function citationItems(citations: StreamCitation[], conversationId?: string | nu
     id: citation.citation_id, sourceId: citation.source_id, title: citation.source_title, documentRef: citation.version_label,
     quote: citation.quote || "", isSimulation: citation.source_status === "SYNTHETIC",
     validityStatus: ["CURRENT", "SYNTHETIC"].includes(citation.source_status) ? "active" : "stale",
-    locator: citation.locator.section_path || citation.locator.paragraph_id || `Trang ${citation.locator.page_start}`,
+    locator: readableLocator(citation.locator, citation.source_title),
     canonicalUrl: citation.canonical_uri.startsWith("https://") ? citation.canonical_uri : undefined,
     ...(conversationId && messageId && UUID7.test(conversationId) && UUID7.test(messageId)
       ? { sourceBinding: { conversationId, messageId, citation } } : {}),
@@ -472,6 +474,11 @@ function ExistingChatPage() {
     }
   }, []);
 
+  function prepareCase(question: string, kind: CaseKind, answered: boolean) {
+    if (question.trim()) leaveHandover({ question, answered });
+    window.location.assign(`/tickets?kind=${kind}`);
+  }
+
   return (
     <AppShell activeNav="chat" publicKnowledge>
       <div className="flex flex-col h-full w-full relative overflow-hidden bg-white dark:bg-[#212121]">
@@ -519,13 +526,14 @@ function ExistingChatPage() {
             onOpenCitations={() => setIsDrawerOpen(true)}
             onClearMessages={() => switchConversation(null)}
             onHandover={() => {
-              // Not a dead end: open the support request with the last question filled in; nothing is sent until the student confirms.
-              const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
-              try {
-                if (lastUserMsg) window.sessionStorage.setItem("campus:handover-question", lastUserMsg.content.slice(0, 1500));
-              } catch { /* storage blocked: the form opens empty */ }
-              window.location.assign("/tickets?kind=GENERAL_SUPPORT");
+              // Not a dead end: open the case form that fits the last question, filled in; nothing is sent until the student confirms.
+              const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
+              const question = lastUserIndex >= 0 ? messages[lastUserIndex].content : "";
+              const reply = messages.slice(lastUserIndex + 1).find((m) => m.role === "assistant");
+              const answered = !!reply && !["abstained", "failed", "unknown", "stopped", "streaming"].includes(reply.status ?? "");
+              prepareCase(question, caseIntent(question) ?? "GENERAL_SUPPORT", answered);
             }}
+            onPrepareCase={prepareCase}
             onFeedbackSubmit={submitFeedback}
             onCitationClick={(citationId) => {
               const selected = Object.values(citationSetsRef.current).find((items) => items.some((item) => item.id === citationId));

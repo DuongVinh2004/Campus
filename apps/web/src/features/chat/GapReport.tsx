@@ -11,7 +11,8 @@ const MAX_QUESTION = 500;
 type Receipt = { delete_code: string; question: string | null; text_kept: boolean; expires_at: string };
 
 /** "Report missing information": the student chooses to send one question, after reading what happens to it (P2). */
-export function GapReport({ question, client = new ApiClient() }: { question: string; client?: Pick<ApiClient, "post"> }) {
+// variant "abstain": under a refusal, where a missing source is most likely, the trigger is a labelled button rather than a small link.
+export function GapReport({ question, client = new ApiClient(), variant = "inline" }: { question: string; client?: Pick<ApiClient, "post">; variant?: "inline" | "abstain" }) {
   const t = useT();
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -47,7 +48,11 @@ export function GapReport({ question, client = new ApiClient() }: { question: st
   };
 
   return <>
-    <button type="button" className="text-[11px] bg-transparent border-0 cursor-pointer rounded-md px-1.5 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100" onClick={() => { setText(question); setReceipt(null); setDeleted(false); setOpen(true); }}>{t("gapx.open")}</button>
+    <button type="button" data-testid={`gap-report-${variant}`}
+      className={variant === "abstain"
+        ? "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+        : "text-[11px] bg-transparent border-0 cursor-pointer rounded-md px-1.5 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"}
+      onClick={() => { setText(question); setReceipt(null); setDeleted(false); setOpen(true); }}>{t(variant === "abstain" ? "gapx.abstain" : "gapx.open")}</button>
     <AccessibleDialog open={open} onClose={close} preventClose={busy} labelledBy={titleId}>
       {/* The dialog sets the width; a max-w here squeezed the text into a narrow left column of a wide modal. */}
       <div className="w-full space-y-3 p-5">

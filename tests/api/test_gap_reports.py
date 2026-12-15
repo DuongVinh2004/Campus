@@ -160,3 +160,84 @@ class TestGrouping:
             client.post("/v1/answer-gap-reports", headers=auth("student"), json={"question": question, "consent": True, "consent_version": CONSENT_VERSION})
         data = client.get("/v1/knowledge/gap-reports", headers=auth("kadmin")).json()
         assert [g["count"] for g in data["groups"]] == [2]
+
+
+class TestDecisions:
+    """Closing the loop (core feature 3): a manager records what was done about reported questions."""
+
+    def test_a_decision_applies_to_kept_reports_and_names_no_student(self, store, tmp_path):
+        first = store.submit("Học phí kỳ này nộp ở đâu?", at=NOW)
+        second = store.submit("Nộp học phí kỳ này ở đâu ạ", at=NOW)
+        assert store.decide([first.report_id, second.report_id, 999], action="RESOLVED", note="Đã thêm thông báo học phí",
+                            release_ref="rel-31", actor="manager-1", now=NOW) == 2
+        group = __import__("campus247.application.knowledge.gap_reports", fromlist=["group_samples"]).group_samples(store.samples(now=NOW))[0]
+        assert group["decision"]["action"] == "RESOLVED" and group["decision"]["release_ref"] == "rel-31" and group["open"] is False
+        columns = [c[1] for c in sqlite3.connect(tmp_path / "gap-reports.sqlite3").execute("PRAGMA table_info(gap_report_decisions)")]
+        assert columns == ["report_id", "at", "action", "note", "release_ref", "actor"]
+
+    @pytest.mark.parametrize("change", [{"action": "DONE"}, {"note": " "}, {"note": "x" * 501}, {"action": "RESOLVED", "release_ref": " "},
+                                        {"release_ref": "r" * 101}])
+    def test_a_bad_decision_is_refused(self, store, change):
+        report = store.submit("Học phí kỳ này nộp ở đâu?", at=NOW)
+        args = {"action": "NEEDS_SOURCE", "note": "Cần nguồn", "release_ref": "", **change}
+        with pytest.raises(ValueError):
+            store.decide([report.report_id], actor="m", now=NOW, **args)
+
+    def test_unknown_expired_or_too_many_ids_are_refused(self, store):
+        old = store.submit("Câu hỏi cũ về lịch thi", at=NOW - 91 * D)
+        with pytest.raises(LookupError):
+            store.decide([old.report_id, 12345], action="NEEDS_SOURCE", note="n", release_ref="", actor="m", now=NOW)
+        with pytest.raises(ValueError):
+            store.decide(list(range(1, 202)), action="NEEDS_SOURCE", note="n", release_ref="", actor="m", now=NOW)
+        with pytest.raises(ValueError):
+            store.decide([True], action="NEEDS_SOURCE", note="n", release_ref="", actor="m", now=NOW)
+
+    def test_a_new_report_on_a_handled_question_reopens_the_group(self, store):
+        from campus247.application.knowledge.gap_reports import group_samples
+        first = store.submit("Học phí kỳ này nộp ở đâu?", at=NOW - D)
+        store.decide([first.report_id], action="OUT_OF_SCOPE", note="Không thuộc phạm vi", release_ref="", actor="m", now=NOW - D)
+        assert group_samples(store.samples(now=NOW))[0]["open"] is False
+        store.submit("Nộp học phí kỳ này ở đâu ạ", at=NOW)
+        group = group_samples(store.samples(now=NOW))[0]
+        assert group["count"] == 2 and group["decision"] is None and group["open"] is True
+
+    def test_needs_source_is_acknowledged_but_still_open_and_open_groups_come_first(self, store):
+        from campus247.application.knowledge.gap_reports import group_samples
+        handled = [store.submit(q, at=NOW) for q in ("Lịch thi cuối kỳ lớp SQL khi nào", "Lich thi cuoi ky lop SQL khi nao")]
+        waiting = store.submit("Học phí kỳ này nộp ở đâu?", at=NOW - D)
+        store.decide([r.report_id for r in handled], action="RESOLVED", note="Đã có lịch thi", release_ref="rel-32", actor="m", now=NOW)
+        store.decide([waiting.report_id], action="NEEDS_SOURCE", note="Chờ phòng tài chính", release_ref="", actor="m", now=NOW)
+        groups = group_samples(store.samples(now=NOW))
+        assert [(g["count"], g["open"]) for g in groups] == [(1, True), (2, False)]
+        assert groups[0]["decision"]["action"] == "NEEDS_SOURCE"
+
+    def test_deleting_a_report_removes_its_decision(self, store, tmp_path):
+        report = store.submit("Học phí kỳ này nộp ở đâu?", at=NOW)
+        store.decide([report.report_id], action="NEEDS_SOURCE", note="n", release_ref="", actor="m", now=NOW)
+        store.delete(report.delete_code)
+        assert sqlite3.connect(tmp_path / "gap-reports.sqlite3").execute("SELECT COUNT(*) FROM gap_report_decisions").fetchone()[0] == 0
+
+
+class TestDecisionApi:
+    body = {"question": "Học phí kỳ này nộp ở đâu?", "consent": True, "consent_version": CONSENT_VERSION}
+
+    def test_only_a_manager_decides_and_the_list_shows_it(self, client):
+        report_id = client.post("/v1/answer-gap-reports", headers=auth("student"), json=self.body).json()["report_id"]
+        decision = {"ids": [report_id], "action": "RESOLVED", "note": "Đã thêm thông báo", "release_ref": "rel-31"}
+        assert client.post("/v1/knowledge/gap-reports/decision", json=decision).status_code == 401
+        for token in ("student", "officer"):
+            assert client.post("/v1/knowledge/gap-reports/decision", headers=auth(token), json=decision).status_code == 403
+        reply = client.post("/v1/knowledge/gap-reports/decision", headers=auth("kadmin"), json=decision)
+        assert reply.status_code == 200 and reply.json() == {"decided": 1, "action": "RESOLVED"} and reply.headers["Cache-Control"] == "no-store"
+        group = client.get("/v1/knowledge/gap-reports", headers=auth("kadmin")).json()["groups"][0]
+        assert group["open"] is False and group["decision"]["release_ref"] == "rel-31" and "actor" not in group["decision"]
+
+    @pytest.mark.parametrize("change", [{"action": "DONE"}, {"note": ""}, {"ids": []}, {"ids": [0]}, {"action": "RESOLVED", "release_ref": ""}])
+    def test_a_bad_decision_is_422(self, client, change):
+        report_id = client.post("/v1/answer-gap-reports", headers=auth("student"), json=self.body).json()["report_id"]
+        decision = {"ids": [report_id], "action": "NEEDS_SOURCE", "note": "n", "release_ref": "", **change}
+        assert client.post("/v1/knowledge/gap-reports/decision", headers=auth("kadmin"), json=decision).status_code == 422
+
+    def test_an_unknown_report_is_404(self, client):
+        decision = {"ids": [4242], "action": "NEEDS_SOURCE", "note": "n"}
+        assert client.post("/v1/knowledge/gap-reports/decision", headers=auth("kadmin"), json=decision).status_code == 404

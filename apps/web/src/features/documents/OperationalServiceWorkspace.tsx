@@ -12,6 +12,7 @@ import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind } from "@/lib
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { handoverReason, takeHandover } from "../chat/case-intent";
 
 type Kind = "STUDENT_CERTIFICATE" | "GRADE_APPEAL" | "GENERAL_SUPPORT";
 type Form = { kind: Kind; purpose: string; recipient: string; course: string; reason: string };
@@ -21,15 +22,10 @@ type Pending = { preview_id: string; confirmation_token: string; client_id: stri
 const titles: Record<Kind, string> = { STUDENT_CERTIFICATE: "Giấy xác nhận sinh viên đang học", GRADE_APPEAL: "Phúc khảo kết quả học tập", GENERAL_SUPPORT: "Hỗ trợ thủ tục học vụ" };
 const blank = (kind: Kind): Form => ({ kind, purpose: "", recipient: "", course: "", reason: "" });
 const endpoint = "/v1/student-preparations";
-// The chat's "Chuyển cán bộ" leaves the question here so the support form opens with it; the student still reviews and sends.
-export const HANDOVER_QUESTION_KEY = "campus:handover-question";
-function takeHandoverQuestion(): string {
-  try {
-    const value = window.sessionStorage.getItem(HANDOVER_QUESTION_KEY) || "";
-    window.sessionStorage.removeItem(HANDOVER_QUESTION_KEY);
-    return value.trim().slice(0, 1500);
-  } catch { return ""; }
-}
+// The chat leaves the question (see features/chat/case-intent.ts) so the case form opens with it; the student still reviews and sends.
+export { HANDOVER_KEY as HANDOVER_QUESTION_KEY } from "../chat/case-intent";
+type Sent = { ok: boolean; message: string; ticketId?: string; code?: string; dueAt?: string | null; provisional?: boolean };
+const dueText = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
 const SENT_KEY = "campus:sent-drafts";
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
@@ -91,7 +87,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [focusRequest, setFocusRequest] = useState(0);
   const [confirmSubmitId, setConfirmSubmitId] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] = useState<{ ok: boolean; message: string; ticketId?: string } | null>(null);
+  const [submitResult, setSubmitResult] = useState<Sent | null>(null);
   const [ticketsRefresh, setTicketsRefresh] = useState(0);
   // Notifications (in-app and push) link to /tickets?id=<case>; open that case.
   const [linkedTicketId, setLinkedTicketId] = useState<string | null>(null);
@@ -100,6 +96,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [sent, setSent] = useState<Record<string, string>>({});
   useEffect(() => { setSent(readSentDrafts()); }, []);
   const formPanel = useRef<HTMLElement>(null);
+  const sendIntent = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const student = actor?.roles.includes("STUDENT");
@@ -151,10 +148,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           setPreview(null); setPending(null); setReviewed(false);
         } else if (switchKind && requestedKind) {
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
-          const asked = requestedKind === "GENERAL_SUPPORT" ? takeHandoverQuestion() : "";
-          if (asked && !restored.form.reason.trim()) {
-            restored.form = { ...restored.form, reason: `Em đã hỏi trợ lý nhưng chưa có câu trả lời: "${asked}"\nEm cần cán bộ hỗ trợ: ` };
-          }
+          const handover = takeHandover();
+          if (handover && !restored.form.reason.trim()) restored.form = { ...restored.form, reason: handoverReason(handover) };
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }
@@ -177,7 +172,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   function choose(kind: Kind) { activate(kind); }
   // Sends a saved draft to the internal one-stop workflow. The key is derived from the draft id and version, so a
   // retry (or a second click) of the same version replays the same ticket instead of creating a duplicate.
-  async function submitDraft(row: Draft) {
+  async function submitDraft(row: Draft): Promise<boolean> {
     const lines = [
       row.form.purpose.trim() && `Mục đích: ${row.form.purpose.trim()}`,
       row.form.recipient.trim() && `Đơn vị nhận: ${row.form.recipient.trim()}`,
@@ -188,19 +183,22 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     if (summary.length < 10) {
       setSubmitResult({ ok: false, message: "Nháp còn quá ngắn. Hãy mở nháp, bổ sung nội dung rồi lưu lại trước khi gửi." });
       setConfirmSubmitId(null);
-      return;
+      return false;
     }
     setSubmittingId(row.id); setSubmitResult(null);
     try {
       const fields = Object.fromEntries(Object.entries({ purpose: row.form.purpose, recipient: row.form.recipient, course: row.form.course, reason: row.form.reason })
         .filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
       const ticket = await ticketsApi.submit({ service_kind: row.form.kind as ServiceKind, title: titles[row.form.kind], summary, fields }, `draft-${row.id}-v${row.version}`);
-      setSubmitResult({ ok: true, message: `Đã gửi hồ sơ ${ticket.code} đến bộ phận Một cửa. Theo dõi tiến trình ở mục “Hồ sơ đã gửi” bên dưới.`, ticketId: ticket.id });
+      setSubmitResult({ ok: true, message: `Đã gửi hồ sơ ${ticket.code} đến bộ phận Một cửa.`, ticketId: ticket.id, code: ticket.code,
+        dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
       setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: ticket.code }; writeSentDrafts(next); return next; });
       setTicketsRefresh(value => value + 1);
       window.dispatchEvent(new Event("campus:notifications-changed"));
+      return true;
     } catch (e) {
       setSubmitResult({ ok: false, message: problemMessage(e, "Chưa gửi được hồ sơ. Nháp của bạn vẫn được giữ nguyên.") });
+      return false;
     } finally { setSubmittingId(null); setConfirmSubmitId(null); }
   }
   function edit(patch: Partial<Form>) { setHasDraft(true); setForm(current => ({ ...current, ...patch })); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
@@ -214,7 +212,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     } catch (e) { setError(e instanceof Error ? e.message : "Chưa xem trước được; nội dung được giữ"); }
     finally { setWorking(false); }
   }
-  async function save() {
+  // send: after the reviewed draft is saved, it goes straight to the one-stop queue (one confirmation, same idempotent key
+  // as the "Gửi hồ sơ" button of the drafts list). Without send it stays a draft in the student's account.
+  async function save(send = false) {
     if (!pending || !reviewed || busy) return;
     setWorking(true); setUncertain(true); setError("");
     try {
@@ -225,8 +225,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         ...(!selected ? { ["new:" + result.document.form.kind]: { selected: null, form: blank(result.document.form.kind) } } : {}) }));
       setRows(current => [result.document, ...current.filter(r => r.id !== result.document.id)]);
       setPreview(null); setPending(null); setUncertain(false); setShowHistory(true);
-      setNotice(`Đã lưu nháp · Biên nhận ${result.receipt_id}. Chưa gửi đến trường.`);
+      setNotice(send ? "" : `Đã lưu nháp · Biên nhận ${result.receipt_id}. Chưa gửi đến trường.`);
       if (mounted.current) window.history.replaceState(window.history.state, "", `${window.location.pathname}?request=${result.document.id}`);
+      if (send && await submitDraft(result.document) && mounted.current) setEditing(false);
     } catch (e) {
       setUncertain(!(e instanceof ApiClientError && e.problem.status >= 400 && e.problem.status < 500));
       setError(e instanceof Error ? e.message : "Chưa rõ kết quả lưu; đọc lại bằng cùng mã lưu");
@@ -243,10 +244,38 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       {error && <p role="alert" className="campus-alert text-xs" data-tone="danger">{error} {t("oswx.3")}</p>}
       {busy && <p role="status" className="text-sm text-[var(--text-secondary)]">{t("osw.2")}</p>}
       {notice && <p role="status" className="campus-alert text-xs" data-tone="success">{notice}</p>}
+      {submitResult && <div role={submitResult.ok ? "status" : "alert"} data-testid="draft-submit-result"
+        className={"space-y-1 rounded-xl border p-3 text-sm " + (submitResult.ok ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]" : "border-[var(--border-color)]")}>
+        <p className="font-medium">{submitResult.message}</p>
+        {submitResult.ok && submitResult.dueAt && <p data-testid="draft-submit-due">{t("oswx.7")}: <strong>{dueText(submitResult.dueAt)}</strong>{submitResult.provisional ? ` · ${t("stx.45")}` : ""}</p>}
+        {submitResult.ok && submitResult.ticketId && !history && <Link className="underline" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}</Link>}
+        {submitResult.ok && history && <p className="text-xs text-[var(--text-secondary)]">{t("oswx.9")}</p>}
+      </div>}
       {!actor && !busy && <Link href="/login" className="fluent-btn-primary">{t("osw.3")}</Link>}
       {actor && !student && <p>{t("osw.4")} <Link href="/knowledge/sources" className="underline">{t("osw.5")}</Link> {t("osw.6")} <Link href="/login" className="underline">{t("osw.7")}</Link> {t("osw.8")}</p>}
       {!editing && history && !!student && <Link href="/services" className="fluent-btn-primary w-fit">{t("osw.9")}</Link>}
       {!editing && !history && <ServiceCatalog preparationOnly authenticated={!!student} onChoose={choose} onCertificate={() => choose("STUDENT_CERTIFICATE")} onHistory={() => setShowHistory(true)} />}
+      {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
+        <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
+        <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>
+        {!selected && <OpenRequestNotice kind={form.kind} />}
+        {selected && <p className="text-sm">{t("oswx.6", { id: selected.id, v: selected.version })}</p>}
+        {form.kind === "GRADE_APPEAL" && <p>{t("osw.15")}</p>}
+        {form.kind === "STUDENT_CERTIFICATE" && <p>{t("osw.16")}</p>}
+        <fieldset disabled={busy || uncertain} className="space-y-4">
+          {form.kind === "STUDENT_CERTIFICATE" && <><label className="block">{t("osw.17")}<input className="fluent-input mt-1 w-full" maxLength={2000} value={form.purpose} onChange={e => edit({ purpose: e.target.value })} /></label><label className="block">{t("osw.18")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.recipient} onChange={e => edit({ recipient: e.target.value })} /></label></>}
+          {form.kind === "GRADE_APPEAL" && <label className="block">{t("osw.19")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.course} onChange={e => edit({ course: e.target.value })} /></label>}
+          <label className="block">{t("osw.20")}<span aria-hidden="true" className="text-[var(--color-danger,#b91c1c)]"> *</span><textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} required aria-label={t("osw.20")} aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
+          <button type="button" className="fluent-btn-primary" disabled={!form.reason.trim()} onClick={() => void prepare()}>{t("osw.21")}</button>
+          {/* The button stayed grey with no reason given; say what it waits for. */}
+          {!form.reason.trim() && <p id="osw-reason-hint" className="text-xs text-[var(--text-secondary)]">{t("osw.36")}</p>}
+        </fieldset>
+        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{actor?.display_name && <p>{t("osw.37")}: {actor.display_name}</p>}{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t(OPS_ENABLED ? "osw.40" : "osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><div className="flex flex-wrap gap-2">{uncertain
+          ? <button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save(sendIntent.current)}>{t("osw.31")}</button>
+          : <>{OPS_ENABLED && <button type="button" className="fluent-btn-primary" data-testid="preview-send" disabled={busy || !reviewed} onClick={() => { sendIntent.current = true; void save(true); }}>{submittingId ? t("osw.28") : t("osw.38")}</button>}
+            <button type="button" className={OPS_ENABLED ? "fluent-btn-secondary" : "fluent-btn-primary"} data-testid="preview-save" disabled={busy || !reviewed} onClick={() => { sendIntent.current = false; void save(false); }}>{OPS_ENABLED ? t("osw.39") : t("osw.32")}</button></>}</div></section>}
+        <Link href="/chat" className="underline">{t("osw.25")}</Link>
+      </section>}
       {student && showHistory && (
         <section className="campus-panel space-y-4">
           <h2 className="text-lg font-semibold">{t("osw.10")}</h2>
@@ -306,28 +335,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
               </li>
             ))}
           </ul>
-          {submitResult && <p role={submitResult.ok ? "status" : "alert"} className={"rounded-xl border p-3 text-sm " + (submitResult.ok ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]" : "border-[var(--border-color)]")} data-testid="draft-submit-result">{submitResult.message}</p>}
         </section>
       )}
       {student && history && OPS_ENABLED && <SubmittedTickets headingLevel={2} initialId={submitResult?.ticketId ?? linkedTicketId} refreshToken={ticketsRefresh} />}
-      {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
-        <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
-        <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>
-        {!selected && <OpenRequestNotice kind={form.kind} />}
-        {selected && <p className="text-sm">{t("oswx.6", { id: selected.id, v: selected.version })}</p>}
-        {form.kind === "GRADE_APPEAL" && <p>{t("osw.15")}</p>}
-        {form.kind === "STUDENT_CERTIFICATE" && <p>{t("osw.16")}</p>}
-        <fieldset disabled={busy || uncertain} className="space-y-4">
-          {form.kind === "STUDENT_CERTIFICATE" && <><label className="block">{t("osw.17")}<input className="fluent-input mt-1 w-full" maxLength={2000} value={form.purpose} onChange={e => edit({ purpose: e.target.value })} /></label><label className="block">{t("osw.18")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.recipient} onChange={e => edit({ recipient: e.target.value })} /></label></>}
-          {form.kind === "GRADE_APPEAL" && <label className="block">{t("osw.19")}<input className="fluent-input mt-1 w-full" maxLength={500} value={form.course} onChange={e => edit({ course: e.target.value })} /></label>}
-          <label className="block">{t("osw.20")}<span aria-hidden="true" className="text-[var(--color-danger,#b91c1c)]"> *</span><textarea className="fluent-input mt-1 w-full" rows={5} maxLength={6000} required aria-label={t("osw.20")} aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} /></label>
-          <button type="button" className="fluent-btn-primary" disabled={!form.reason.trim()} onClick={() => void prepare()}>{t("osw.21")}</button>
-          {/* The button stayed grey with no reason given; say what it waits for. */}
-          {!form.reason.trim() && <p id="osw-reason-hint" className="text-xs text-[var(--text-secondary)]">{t("osw.36")}</p>}
-        </fieldset>
-        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{actor?.display_name && <p>{t("osw.37")}: {actor.display_name}</p>}{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t("osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save()}>{uncertain ? t("osw.31") : t("osw.32")}</button></section>}
-        <Link href="/chat" className="underline">{t("osw.25")}</Link>
-      </section>}
     </div>
   </>;
 }
