@@ -254,3 +254,38 @@ def test_strong_lexical_hit_is_kept_inside_the_packing_window():
     finally:
         hybrid.LEXICAL_PIN = previous
     assert "20" not in [c.unit_id for c in result.candidates][:hybrid.PACK_WINDOW]
+
+
+def _fee_corpus(fee_first=False):
+    """25 curriculum documents that match the programme words, and two fee documents that only their titles tie to
+    "học phí" (the fee table speaks of programme types and cohorts, never of the faculty asked about)."""
+    from campus247.rag_v2.types import Unit as U
+    curricula = [U(f"c{i}", (f"cc{i}",), f"plan-{i}", "v1", f"Chương trình đào tạo Công nghệ thông tin {i}", "chuong_trinh",
+                   "clause", "Học phần", 1, f"Học phần Công nghệ thông tin {i}", scope=Scope()) for i in range(25)]
+    fees = [U("fee-table", ("f1",), "qd-924", "v1", "Quyết định 924: học phí năm học 2026-2027", "hoc_phi", "clause",
+              "Bảng", 1, "Kỹ sư chính quy K70: 610.000 đồng/tín chỉ", scope=Scope()),
+            U("fee-exempt", ("f2",), "tb-mien", "v1", "Thông báo tiếp nhận hồ sơ miễn, giảm học phí", "hoc_phi", "clause",
+              "Mục 1", 1, "Đối tượng miễn, giảm học phí", scope=Scope())]
+    units = fees + curricula if fee_first else curricula + fees
+    return Index(units, lexical=[(u.unit_id, 100 - i) for i, u in enumerate(units)],
+                 vector=[(u.unit_id, 100 - i) for i, u in enumerate(units)])
+
+
+def test_a_document_titled_with_the_asked_topic_gets_into_the_packed_rows():
+    from campus247.rag_v2.retrieval.hybrid import PACK_WINDOW
+    result = asyncio.run(retrieve(analyze("học phí khoa công nghệ thông tin", ()), _fee_corpus(), Reranker(),
+                                  rerank_deadline_s=0, final_limit=12))
+    head = [c.unit_id for c in result.candidates[:PACK_WINDOW]]
+    # both fee documents are kept; the one about the fee itself comes before the one about exemptions
+    assert head.index("fee-table") < head.index("fee-exempt") and result.trace["topic_pinned"] == 2
+
+
+def test_no_topic_pin_when_the_topic_documents_already_rank_or_were_not_asked_about():
+    already = asyncio.run(retrieve(analyze("học phí khoa công nghệ thông tin", ()), _fee_corpus(fee_first=True), Reranker(),
+                                   rerank_deadline_s=0, final_limit=12))
+    from campus247.rag_v2.retrieval.hybrid import PACK_WINDOW
+    assert "topic_pinned" not in already.trace
+    assert "fee-table" in [c.unit_id for c in already.candidates[:PACK_WINDOW]]
+    other = asyncio.run(retrieve(analyze("các học phần công nghệ thông tin", ()), _fee_corpus(), Reranker(),
+                                 rerank_deadline_s=0, final_limit=12))
+    assert "topic_pinned" not in other.trace

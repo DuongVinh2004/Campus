@@ -4,7 +4,8 @@ import React, { useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { useT } from "@/lib/i18n";
-import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
+import { createPortal } from "react-dom";
+import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_ICON, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SIDE = 2000;
 export const MAX_TEXT = 2000;
@@ -42,8 +43,13 @@ export function composeMessage(question: string, confirmedText: string): string 
   return text ? `${question.trim()}\n\nNội dung từ ảnh (đã xác nhận):\n${text}` : question.trim();
 }
 
-export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage }: {
+/**
+ * Ask with a photo: read its text, let the user correct it, then send. `compact` draws only a camera icon (inside the chat
+ * composer); what follows the pick (status, error, the check card) then opens in `panelHost`, above the composer.
+ */
+export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage, compact = false, panelHost = null }: {
   onSend: (message: string) => void; convert?: (file: Blob) => Promise<Blob>; recognize?: (png: Blob) => Promise<OcrResult>;
+  compact?: boolean; panelHost?: HTMLElement | null;
 }) {
   const t = useT();
   const [result, setResult] = useState<OcrResult | null>(null);
@@ -63,15 +69,18 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage 
   };
 
   const open = busy || Boolean(error) || Boolean(result);
-  return (
-    <section aria-label={t("inp.imageLabel")} className={open ? "w-full space-y-2" : undefined}>
-      {/* The native file control stays in the page for keyboard and screen readers but is drawn as a small button. */}
-      <label className={`${INPUT_TOOL_BUTTON} cursor-pointer focus-within:ring-2 focus-within:ring-blue-500`}>
-        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>{t("inp.pick")}</span>
-        <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
-          onChange={e => void pick(e.target.files?.[0])} />
-      </label>
+  // The native file control stays in the page for keyboard and screen readers but is drawn as a small button or an icon.
+  const trigger = (
+    <label className={compact ? INPUT_TOOL_ICON : `${INPUT_TOOL_BUTTON} cursor-pointer focus-within:ring-2 focus-within:ring-blue-500`}
+      title={compact ? t("inp.pick") : undefined}>
+      <Camera className={compact ? "h-[18px] w-[18px]" : "h-3.5 w-3.5"} aria-hidden="true" />
+      <span className={compact ? "sr-only" : undefined}>{t("inp.pick")}</span>
+      <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
+        onChange={e => void pick(e.target.files?.[0])} />
+    </label>
+  );
+  const details = (
+    <>
       {busy && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.reading")}</p>}
       {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {result && (
@@ -90,6 +99,16 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage 
           </div>
         </div>
       )}
+    </>
+  );
+  if (compact) {
+    const card = open && <section aria-label={t("inp.imageLabel")} className="campus-input-panel w-full space-y-2">{details}</section>;
+    return <>{trigger}{card && (panelHost ? createPortal(card, panelHost) : card)}</>;
+  }
+  return (
+    <section aria-label={t("inp.imageLabel")} className={open ? "w-full space-y-2" : undefined}>
+      {trigger}
+      {details}
     </section>
   );
 }

@@ -17,6 +17,7 @@ from campus247.domain.shared.values import generate_uuid7
 from campus247.application.knowledge.platform_models import json_value
 from campus247.application.knowledge.values import public_row
 from campus247.ports.identity import IdentityRole
+from campus247.domain.access_matrix import allows
 
 
 class KnowledgePlatform:
@@ -43,7 +44,7 @@ class KnowledgePlatform:
     def reader(self, actor):
         if (not actor.is_active or actor.expires_at <= datetime.now(UTC)
             or actor.tenant_id != self.repo.tenant or not actor.session_id
-            or not any(actor.has_role(r) for r in (IdentityRole.STUDENT, IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN))):
+            or not allows(actor.roles, "chat.ask")):  # UAM: every signed-in role asks the assistant
             raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần phiên đọc tri thức đúng tenant.")
 
     async def upload(self, actor, metadata: IntakeMetadata, upload, key: str, *, artifact=None, _connection=None):

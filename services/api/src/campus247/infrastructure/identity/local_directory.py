@@ -1,4 +1,4 @@
-"""Password-authenticated simulated campus accounts (students and support officers) from one directory file.
+"""Password-authenticated simulated campus accounts (students, lecturers, support officers) from one directory file.
 
 The single-account student and staff files stay as they are; this directory adds many simulated people for the
 local demo semester. Accounts are invented (``simulated`` is required) and never HUCE SSO identities. Every account
@@ -21,7 +21,7 @@ from campus247.ports.identity import IdentityContext, IdentityRole
 
 ISSUER = "urn:campus247:issuer:local-directory"
 SCHEMA = "local-campus-directory-v1"
-_ROLES = {"STUDENT": IdentityRole.STUDENT, "SUPPORT_OFFICER": IdentityRole.SUPPORT_OFFICER}
+_ROLES = {"STUDENT": IdentityRole.STUDENT, "LECTURER": IdentityRole.LECTURER, "SUPPORT_OFFICER": IdentityRole.SUPPORT_OFFICER}
 
 
 class LocalDirectoryIdentityAdapter:

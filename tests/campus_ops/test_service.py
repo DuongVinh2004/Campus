@@ -38,7 +38,7 @@ def future_day(days=3):
     return (datetime.now(ICT) + timedelta(days=days)).date().isoformat()
 
 
-def slot(svc, who, start="09:00", end="10:30", code="H3-205", purpose="Họp nhóm đồ án", days=3, attendees=5):
+def slot(svc, who, start="09:00", end="10:30", code="A1-M01", purpose="Họp nhóm đồ án", days=3, attendees=5):
     return svc.preview_booking(who, {"room_id": room(svc, code)["id"], "date": future_day(days), "start": start, "end": end,
                                      "purpose": purpose, "attendees": attendees})
 
@@ -75,7 +75,7 @@ def test_booking_conflict_and_rules(svc, student):
     assert e.value.code == "SLOT_TAKEN"
     cases = [({"start": "06:00", "end": "07:30"}, "OUTSIDE_HOURS"), ({"start": "09:00", "end": "09:10"}, "INVALID_DURATION"),
              ({"start": "09:07", "end": "10:07"}, "INVALID_DURATION"), ({"attendees": 999}, "CAPACITY_EXCEEDED"),
-             ({"days": -1}, "IN_THE_PAST"), ({"days": 30}, "TOO_FAR"), ({"code": "L2-04"}, "ROOM_UNAVAILABLE")]
+             ({"days": -1}, "IN_THE_PAST"), ({"days": 30}, "TOO_FAR"), ({"code": "L2-04"}, "ROOM_KIND_FORBIDDEN")]
     for kwargs, code in cases:
         with pytest.raises(OpsError) as e:
             slot(svc, other, **kwargs)
@@ -83,12 +83,18 @@ def test_booking_conflict_and_rules(svc, student):
 
 
 def test_class_occupancy_blocks_booking(svc, student):
-    rows = svc.store.query("SELECT starts_at, ends_at FROM ops_schedule WHERE location='H3-301' AND kind='CLASS' ORDER BY starts_at")
-    future = next(r for r in rows if r["starts_at"] > (datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    student = identity(IdentityRole.LECTURER, "Giảng viên D")  # lecture halls are requested by lecturers (UAM)
+    # The next seeded lesson in any bookable room (the semester ends in December: a fixed room may have none left).
+    rooms = {r["room_code"] for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"]}
+    rows = svc.store.query("SELECT starts_at, location FROM ops_schedule WHERE kind='CLASS' AND starts_at > ? ORDER BY starts_at",
+                           ((datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),))
+    future = next((r for r in rows if r["location"] in rooms), None)
+    if future is None:
+        pytest.skip("no seeded lesson left after tomorrow")
     start = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)
     if start > datetime.now(ICT) + timedelta(days=13):
         pytest.skip("timetable seed ends before the booking horizon")
-    preview = svc.preview_booking(student, {"room_id": room(svc, "H3-301")["id"], "date": start.date().isoformat(),
+    preview = svc.preview_booking(student, {"room_id": room(svc, future["location"])["id"], "date": start.date().isoformat(),
                                             "start": start.strftime("%H:%M"), "end": (start + timedelta(minutes=60)).strftime("%H:%M"),
                                             "purpose": "Thử trùng lịch lớp", "attendees": 3})
     assert preview["conflicts"][0]["type"] == "CLASS" and not preview["can_confirm"]

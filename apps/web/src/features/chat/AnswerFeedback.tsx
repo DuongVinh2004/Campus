@@ -50,23 +50,23 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
   }
 
   return (
-    <div className="flex flex-col gap-1 mt-2">
-      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <span>{t("c3AnswerFeedback.3")}</span>
+    // `contents`: the two thumbs sit in the answer's action row; the reason form and errors wrap to a line of their own.
+    <div className="contents">
+      <div role="group" aria-label={t("c3AnswerFeedback.3")} className="inline-flex items-center gap-0.5">
         <button
           type="button"
           onClick={() => handleVote("helpful")}
           disabled={isSubmitting}
           aria-label={t("c3AnswerFeedback.4")}
           aria-pressed={selectedRating === "helpful"}
-          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+          title={t("c3AnswerFeedback.4")}
+          className={`p-1.5 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
             selectedRating === "helpful"
-              ? "border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 shadow-none"
-              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs"
+              ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
           } ${isSubmitting ? "cursor-not-allowed opacity-60" : ""}`}
         >
-          <ThumbsUp className="w-3.5 h-3.5" />
-          <span>{t("c3AnswerFeedback.4")}</span>
+          <ThumbsUp className="w-4 h-4" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -74,19 +74,19 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
           disabled={isSubmitting}
           aria-label={t("c3AnswerFeedback.5")}
           aria-pressed={selectedRating === "not_helpful"}
-          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
+          title={t("c3AnswerFeedback.5")}
+          className={`p-1.5 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
             selectedRating === "not_helpful"
-              ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 shadow-none"
-              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs"
+              ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
           } ${isSubmitting ? "cursor-not-allowed opacity-60" : ""}`}
         >
-          <ThumbsDown className="w-3.5 h-3.5" />
-          <span>{t("c3AnswerFeedback.5")}</span>
+          <ThumbsDown className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       {askingWhy && (
-        <fieldset className="mt-1 space-y-2 rounded-xl border border-[var(--border-color)] p-3 text-xs" disabled={isSubmitting}>
+        <fieldset className="basis-full mt-1 space-y-2 rounded-xl border border-[var(--border-color)] p-3 text-xs" disabled={isSubmitting}>
           <legend className="px-1 font-medium">{t("c3AnswerFeedback.why")}</legend>
           <div className="flex flex-wrap gap-1.5">
             {REASON_KEYS.map(key => (
@@ -112,7 +112,7 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-center gap-2 text-xs text-rose-600 dark:text-rose-400 mt-1"
+          className="basis-full flex items-center gap-2 text-xs text-rose-600 dark:text-rose-400 mt-1"
         >
           <span>{errorMessage}</span>
           {selectedRating && (

@@ -1,11 +1,11 @@
-"""Synthetic local seed for rooms and a sample student timetable.
+"""Synthetic local seed for rooms and the local student's timetable.
 
 Everything here is invented for the local campus workspace. It is labelled ``LOCAL_SYNTHETIC`` in the
 store and the UI says so; it is not data from HUCE systems.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import timedelta, timezone
 
 ICT = timezone(timedelta(hours=7))
 
@@ -44,53 +44,25 @@ def _build_rooms():
         _room("TV-02", "Phòng học nhóm Thư viện 02", "Thư viện", 2, 8, "study", ["WIFI", "BANG_TRANG"]),
         _room("TV-03", "Phòng học nhóm Thư viện 03", "Thư viện", 2, 10, "study", ["WIFI", "BANG_TRANG", "MAN_HINH"]),
     ]
+    # Rooms the semester catalog adds (lecture halls of other faculties, studios, a library hall...): one room list for
+    # the timetable, the room finder and the occupancy check.
+    from campus247.infrastructure.repositories.demo_semester import EXTRA_ROOMS
+    known = {r["code"] for r in rooms}
+    for code, name, building, floor, capacity, kind, features, *status in EXTRA_ROOMS:
+        if code not in known:
+            rooms.append(_room(code, name, building, floor, capacity, kind, list(features), *status))
     return rooms
 
 
 ROOMS = _build_rooms()
 
-# (weekday 0=Mon, period, code, name, location, instructor)
-_PERIODS = {1: (time(7, 0), time(9, 25)), 2: (time(9, 35), time(11, 55)),
-            3: (time(13, 0), time(15, 25)), 4: (time(15, 35), time(17, 55))}
-_WEEKLY = [
-    (0, 1, "IT3080", "Mạng máy tính", "H3-301", "ThS. Trần Quang Huy"),
-    (1, 1, "IT3090", "Cơ sở dữ liệu", "H3-204", "TS. Lê Minh Châu"),
-    (1, 3, "MI2020", "Xác suất thống kê", "A2-402", "TS. Vũ Hồng Nhung"),
-    (2, 1, "IT3095", "Thực hành cơ sở dữ liệu", "L2-01", "ThS. Bùi Gia Bảo"),
-    (2, 3, "IT3120", "Trí tuệ nhân tạo", "H3-301", "TS. Phạm Thu Hà"),
-    (3, 1, "IT3150", "Kỹ thuật phần mềm", "H5-102", "ThS. Đỗ Anh Tuấn"),
-    (4, 2, "EN2010", "Tiếng Anh chuyên ngành", "A1-205", "ThS. Ngô Lan Phương"),
-]
-_FIRST_MONDAY = date(2026, 9, 7)
-_WEEKS = 15
-_EXAMS = [
-    # (date, start, end, code, name, location, note)
-    (date(2026, 10, 17), time(8, 0), time(9, 30), "IT3080", "Thi giữa kỳ — Mạng máy tính", "H3-204", "Mang theo thẻ sinh viên."),
-    (date(2026, 10, 24), time(8, 0), time(9, 30), "IT3090", "Thi giữa kỳ — Cơ sở dữ liệu", "H3-301", "Được dùng tài liệu in một mặt A4."),
-    (date(2027, 1, 5), time(7, 30), time(9, 30), "IT3090", "Thi cuối kỳ — Cơ sở dữ liệu", "H3-301", "Có mặt trước giờ thi 15 phút."),
-    (date(2027, 1, 7), time(13, 0), time(15, 0), "IT3120", "Thi cuối kỳ — Trí tuệ nhân tạo", "H3-204", "Thi viết, không dùng tài liệu."),
-    (date(2027, 1, 9), time(7, 30), time(9, 30), "IT3080", "Thi cuối kỳ — Mạng máy tính", "A2-402", "Có mặt trước giờ thi 15 phút."),
-]
 
-
-def _utc(day: date, at: time) -> str:
-    return datetime.combine(day, at, tzinfo=ICT).astimezone(timezone.utc).isoformat(timespec="seconds")
+# The local student account studies in class 66IT1 of the one semester catalog (demo_semester.py): the schedule page,
+# room occupancy and the learning area all read that catalog, so the account's timetable is that class's timetable.
+LOCAL_STUDENT_CLASS = "66IT1"
 
 
 def student_timetable(owner_key: str) -> list[dict]:
-    """Weekly classes for 15 teaching weeks plus mid-term and final exams (all synthetic)."""
-    rows: list[dict] = []
-    for week in range(_WEEKS):
-        monday = _FIRST_MONDAY + timedelta(weeks=week)
-        for weekday, period, code, name, location, instructor in _WEEKLY:
-            if code == "IT3095" and week % 2 == 1:  # lab sessions every other week
-                continue
-            start, end = _PERIODS[period]
-            day = monday + timedelta(days=weekday)
-            rows.append(dict(kind="CLASS", course_code=code, course_name=name, starts_at=_utc(day, start),
-                             ends_at=_utc(day, end), location=location, instructor=instructor,
-                             note=f"Tuần {week + 1} · Lịch mô phỏng học kỳ 1 năm học 2026–2027"))
-    for day, start, end, code, name, location, note in _EXAMS:
-        rows.append(dict(kind="EXAM", course_code=code, course_name=name, starts_at=_utc(day, start),
-                         ends_at=_utc(day, end), location=location, instructor="Phòng Đào tạo (mô phỏng)", note=note))
-    return rows
+    """Weekly classes for 15 teaching weeks plus mid-term and final exams of the local student's class (all synthetic)."""
+    from campus247.infrastructure.repositories.demo_semester import timetable
+    return timetable(LOCAL_STUDENT_CLASS)

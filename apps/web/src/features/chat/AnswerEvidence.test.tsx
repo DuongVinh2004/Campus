@@ -24,7 +24,8 @@ describe("AnswerEvidence", () => {
   it("counts the checked points and hides reason codes from a student", async () => {
     api.forMessage.mockResolvedValue(receipt({ rejected_counts: { NUMBER_NOT_IN_SOURCE: 1 } }));
     render(<AnswerEvidence conversationId="c1" messageId="m1" />);
-    expect(await screen.findByText(/2 ý đã kiểm với nguồn · 1 ý bị loại vì không đủ nguồn/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /2 ý đã kiểm với nguồn · 1 ý bị loại vì không đủ nguồn/ })).toBeTruthy();
+    expect(screen.getByText("2 ý đã kiểm · 1 bị loại")).toBeTruthy();   // short on screen, in full for screen readers
     expect(document.body.textContent).not.toContain("NUMBER_NOT_IN_SOURCE");
     expect(document.body.textContent).not.toContain("số không có trong nguồn");
   });
@@ -38,7 +39,7 @@ describe("AnswerEvidence", () => {
   it("opens the receipt with each point's check and the source status now", async () => {
     api.forMessage.mockResolvedValue(receipt());
     render(<AnswerEvidence conversationId="c1" messageId="m1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Xem biên nhận" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Xem biên nhận/ }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Biên nhận câu trả lời");
     expect(dialog.textContent).toContain("Nguyên văn");

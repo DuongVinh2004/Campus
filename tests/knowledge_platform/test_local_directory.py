@@ -81,6 +81,17 @@ def test_each_directory_account_gets_its_own_role_and_profile(retained_directory
     assert a.subject_id in listed and staff.subject_id not in listed
 
 
+
+def test_directory_lecturers_sign_in_as_lecturers_and_can_be_enrolled(retained_directory):
+    adapter, value = _setup(retained_directory, [
+        _account("gv.a", "LECTURER", "pw-l", staff_code="SIM-GV-007", faculty_code="CNTT"),
+        _account("nv.a", "SUPPORT_OFFICER", "pw-c", staff_code="SIM-NV-001")])
+    lecturer = adapter.resolve_token(adapter.authenticate("gv.a", "pw-l"))
+    assert lecturer.roles == (IdentityRole.LECTURER,) and lecturer.student_code is None
+    # the learning admin assigns a section's lecturer from the same directory the students come from
+    rows = {row["subject_id"]: row["roles"] for row in adapter.learning_directory()}
+    assert rows[lecturer.subject_id] == ["LECTURER"] and value["accounts"][1]["subject_id"] not in rows
+
 def test_wrong_password_other_users_password_and_rate_limit(retained_directory):
     adapter, _ = _setup(retained_directory, [
         _account("sv.a", "STUDENT", "pw-a", student_code="SIM-1"),

@@ -115,7 +115,9 @@ class LocalCampusIdentityAdapter:
                     "roles": ["STUDENT"], "is_synthetic": False})
         if self.directory is not None:
             known = {row["subject_id"] for row in rows}
-            rows += [row for row in self.directory.public_directory("STUDENT") if row["subject_id"] not in known]
+            # The semester's students and lecturers come from the one campus directory (demo_semester.py catalog).
+            rows += [row for role in ("STUDENT", "LECTURER") for row in self.directory.public_directory(role)
+                     if row["subject_id"] not in known]
         return rows
 
     def resolve_token(self, token):

@@ -103,6 +103,7 @@ export function WeekSchedule() {
   const [holidays, setHolidays] = useState<{ date: string; name: string; approved: boolean }[]>([]);
   const [upcomingItems, setUpcomingItems] = useState<ScheduleItem[]>([]);
   const [sources, setSources] = useState<string[]>([]);
+  const [teaching, setTeaching] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -184,6 +185,7 @@ export function WeekSchedule() {
 
       setScheduleItems(weekRes.items || []);
       setSources(weekRes.sources || []);
+      setTeaching(weekRes.view === "TEACHING");
       setHolidays(weekRes.holidays || []);
 
       const sortedUpcoming = (upcomingRes.items || []).slice().sort(
@@ -353,8 +355,8 @@ export function WeekSchedule() {
       {/* Tiêu đề trang */}
       <header className="campus-page-heading">
         <div data-eyebrow={t("weekx.2")}>
-          <h1 className="text-2xl font-semibold">{t("week.1")}</h1>
-          <p>{t("week.2")}</p>
+          <h1 className="text-2xl font-semibold">{t(teaching ? "rooms4.23" : "week.1")}</h1>
+          <p>{t(teaching ? "rooms4.24" : "week.2")}</p>
         </div>
         <nav>
           <button
@@ -377,7 +379,7 @@ export function WeekSchedule() {
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" aria-hidden="true" />
           <p className="min-w-0 break-words leading-relaxed">
-            {t("week.11")}
+            {t(teaching ? "rooms4.25" : "week.11")}
           </p>
         </div>
       )}
@@ -658,7 +660,8 @@ export function WeekSchedule() {
             )}
           </div>
 
-          {/* Lịch thi sắp tới */}
+          {/* Lịch thi sắp tới — a lecturer's teaching view has no exams of their own */}
+          {!teaching && (
           <div className="border-t border-[var(--border-color)] pt-4 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-[var(--text-secondary)]">
               <GraduationCap className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
@@ -712,6 +715,7 @@ export function WeekSchedule() {
               </ul>
             )}
           </div>
+          )}
         </aside>
       </div>
 

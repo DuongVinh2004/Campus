@@ -3,6 +3,8 @@
     python scripts/seed_demo_campus.py plan        # what would be created, writes nothing
     python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers
     python scripts/seed_demo_campus.py ops         # rooms, timetables, exams, requests, bookings, notifications
+    python scripts/seed_demo_campus.py lecturers   # every lecturer's account and teaching timetable (same catalog)
+    python scripts/seed_demo_campus.py align       # students' class/exam rows follow the catalog (lecturer, room, sitting)
     python scripts/seed_demo_campus.py verify      # counts of the batch in every store
 
 Rules: existing accounts, keys and rows are never changed or removed. Every file touched is first copied to
@@ -28,6 +30,7 @@ sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "scripts")]
 
 from demo import campus_2026hk1 as sem  # noqa: E402
 from campus247.domain.shared.values import generate_uuid7  # noqa: E402
+from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS  # noqa: E402
 from campus247.infrastructure.identity.local_directory import ISSUER as DIRECTORY_ISSUER, SCHEMA as DIRECTORY_SCHEMA  # noqa: E402
 
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
@@ -456,11 +459,167 @@ def remove_ops(args) -> None:
     print("removed:", json.dumps(removed))
 
 
+# ----------------------------------------------------------------------------------------------------- lecturers
+STUDENT_IDENTITY = STATE / "student-identity.json"
+LOCAL_STUDENT_OWNER = "LOCAL-STUDENT-001"
+
+
+def lecturer_accounts() -> dict[str, dict]:
+    """display name -> account (username, subject_id) for every lecturer of the semester, wherever the account lives:
+    gv.demo01-06 were created in the learning identity file (their learning data is kept), the others in the directory."""
+    found = {}
+    learning = {a["username"]: a for a in json.loads((LEARNING / "identity.json").read_text(encoding="utf-8"))["accounts"]}
+    directory = {a["username"]: a for a in json.loads(DIRECTORY.read_text(encoding="utf-8"))["accounts"]} if DIRECTORY.exists() else {}
+    for person in sem.instructors():
+        account = learning.get(person["username"]) or directory.get(person["username"])
+        if account is not None:
+            if account["display_name"] != person["display_name"]:
+                raise ValueError(f"{person['username']} is {account['display_name']}, the catalog says {person['display_name']}")
+            found[person["display_name"]] = account
+    return found
+
+
+def lecturers(args) -> None:
+    """Every lecturer of the semester gets an account and a teaching timetable from the same catalog the students'
+    timetables and the learning offerings use; the local student account follows its class 66IT1."""
+    sem.check_instructor_clashes()
+    existing = lecturer_accounts()
+    missing = [p for p in sem.instructors() if p["display_name"] not in existing]
+    if missing and not args.dry_run:
+        backup(DIRECTORY, DIRECTORY_CREDENTIALS)
+        directory = json.loads(DIRECTORY.read_text(encoding="utf-8"))
+        credentials = json.loads(DIRECTORY_CREDENTIALS.read_text(encoding="utf-8"))
+        taken = {a["username"] for a in directory["accounts"]}
+        for person in missing:
+            if person["username"] in taken:
+                raise ValueError(f"username taken by another account: {person['username']}")
+            password = secrets.token_urlsafe(12)
+            salt, digest = hashed(password)
+            unit = sem.FACULTIES[person["faculty"]]
+            directory["accounts"].append({"username": person["username"], "role": "LECTURER", "subject_id": generate_uuid7(),
+                                          "display_name": person["display_name"], "staff_code": person["staff_code"],
+                                          "faculty_code": person["faculty"], "unit": unit, "salt": salt, "password_hash": digest})
+            credentials["accounts"].append({"username": person["username"], "password": password, "role": "LECTURER",
+                                            "display_name": person["display_name"], "unit": unit})
+        replace_json(DIRECTORY_CREDENTIALS, credentials)
+        replace_json(DIRECTORY, directory)
+        print(f"lecturers: {len(missing)} lecturer accounts added to {DIRECTORY.name} (passwords in {DIRECTORY_CREDENTIALS.name})")
+    elif missing:
+        print(f"lecturers: would add {len(missing)} accounts: {', '.join(p['username'] for p in missing)}")
+        return
+
+    con = sqlite3.connect(OPS_DB, timeout=30, isolation_level=None)
+    receipt_path = RECEIPTS / "lecturer-receipt.json"
+    marker = "seed_lecturer_timetable:" + sem.BATCH
+    if con.execute("SELECT 1 FROM ops_meta WHERE key=?", (marker,)).fetchone():
+        print("lecturer timetables: already seeded")
+        return
+    people = lecturer_accounts()
+    created = sem.iso(datetime(2026, 9, 1, 2, 0, tzinfo=timezone.utc))
+    student = json.loads(STUDENT_IDENTITY.read_text(encoding="utf-8")) if STUDENT_IDENTITY.exists() else None
+    columns = "id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at"
+    plan = [("GV:" + people[name]["subject_id"], row) for name in people for row in sem.lecturer_timetable(name)]
+    local_rows = sem.timetable(LOCAL_STUDENT_CLASS) if student else []
+    if args.dry_run:
+        print(json.dumps({"lecturer_rows": len(plan), "lecturers": len(people), "local_student_rows": len(local_rows)}))
+        return
+    backup(OPS_DB)
+    receipt = {"seed_batch": sem.BATCH, "created_at": sem.iso(NOW), "ops_schedule": [], "replaced_local_student_rows": []}
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for owner, row in plan:
+            row_id = generate_uuid7()
+            con.execute(f"INSERT INTO ops_schedule({columns}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (row_id, owner, row["kind"], row["course_code"], row["course_name"], row["starts_at"], row["ends_at"],
+                         row["location"], row["instructor"], row["note"], "LOCAL_SYNTHETIC", created, created))
+            receipt["ops_schedule"].append(row_id)
+        if student:
+            # The first local seed gave this account a timetable of its own (other courses, rooms and lecturers than any
+            # class of the semester). Its seeded class and exam rows are replaced by class 66IT1's; the rows it removes
+            # are kept whole in the receipt, and the database was copied above. Events the person added stay.
+            receipt["replaced_local_student_rows"] = _rows(con, LOCAL_STUDENT_OWNER)
+            con.execute("DELETE FROM ops_schedule WHERE owner_key=? AND source='LOCAL_SYNTHETIC' AND kind IN ('CLASS','EXAM')",
+                        (LOCAL_STUDENT_OWNER,))
+            for row in local_rows:
+                row_id = generate_uuid7()
+                con.execute(f"INSERT INTO ops_schedule({columns}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (row_id, LOCAL_STUDENT_OWNER, row["kind"], row["course_code"], row["course_name"], row["starts_at"],
+                             row["ends_at"], row["location"], row["instructor"], row["note"], "LOCAL_SYNTHETIC", created, created))
+                receipt["ops_schedule"].append(row_id)
+        con.execute("INSERT INTO ops_meta(key,value) VALUES(?,?)", (marker, sem.iso(NOW)))
+        con.execute("INSERT INTO ops_audit(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                    (sem.iso(NOW), "system", "seed.timetable", sem.BATCH,
+                     json.dumps({"lecturer_rows": len(plan), "local_student_rows": len(local_rows),
+                                 "replaced_local_student_rows": len(receipt["replaced_local_student_rows"])})))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    RECEIPTS.mkdir(parents=True, exist_ok=True)
+    write_new(receipt_path, receipt)
+    print(json.dumps({"lecturer_rows": len(plan), "lecturers": len(people), "local_student_rows": len(local_rows),
+                      "replaced_local_student_rows": len(receipt["replaced_local_student_rows"])}))
+
+
+def align(args) -> None:
+    """Keep every simulated student's seeded class and exam rows equal to the catalog: when a section's lecturer, room,
+    course name or exam sitting changes in demo_semester.py, the rows of that class's students follow it (a lesson is
+    matched by course and start time, an exam by course and midterm/final). Only the differing fields change; their old values go to a receipt and the database is copied first. A rerun changes nothing."""
+    con = sqlite3.connect(OPS_DB, timeout=30, isolation_level=None)
+    owners = {s.student_code: s.class_code for s in students()}
+    owners[LOCAL_STUDENT_OWNER] = LOCAL_STUDENT_CLASS
+    fields = ("course_name", "starts_at", "ends_at", "location", "instructor")
+
+    def key(row: dict) -> tuple:
+        # A lesson is the course at its start time; an exam is the course's midterm or final (its sitting may move).
+        if row["kind"] == "EXAM":
+            return ("EXAM", row["course_code"], row["course_name"].split(" — ")[0])
+        return ("CLASS", row["course_code"], row["starts_at"])
+
+    changes = []
+    for owner, class_code in owners.items():
+        expected = {key(r): r for r in sem.timetable(class_code)}
+        for row in _rows(con, owner):
+            want = expected.get(key(row))
+            if want is None:
+                continue
+            diff = {f: (row[f], want[f]) for f in fields if row[f] != want[f]}
+            if diff:
+                changes.append({"id": row["id"], "owner_key": owner, "course_code": row["course_code"], "starts_at": row["starts_at"],
+                                "before": {f: old for f, (old, _) in diff.items()}, "after": {f: new for f, (_, new) in diff.items()}})
+    summary = {"rows_to_align": len(changes), "by_field": {f: sum(f in c["after"] for c in changes) for f in fields}}
+    if args.dry_run or not changes:
+        print(json.dumps({**summary, "dry_run": bool(args.dry_run)}))
+        return
+    backup(OPS_DB)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for c in changes:
+            sets = ", ".join(f"{f}=?" for f in c["after"])
+            con.execute(f"UPDATE ops_schedule SET {sets}, updated_at=? WHERE id=? AND source='LOCAL_SYNTHETIC'",
+                        (*c["after"].values(), sem.iso(NOW), c["id"]))
+        con.execute("INSERT INTO ops_audit(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                    (sem.iso(NOW), "system", "seed.timetable.align", sem.BATCH, json.dumps(summary)))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    RECEIPTS.mkdir(parents=True, exist_ok=True)
+    write_new(RECEIPTS / ("align-receipt-" + NOW.strftime("%Y%m%dT%H%M%SZ") + ".json"), {"seed_batch": sem.BATCH, "changes": changes})
+    print(json.dumps(summary))
+
+
+def _rows(con, owner: str) -> list[dict]:
+    cursor = con.execute("SELECT * FROM ops_schedule WHERE owner_key=? AND source='LOCAL_SYNTHETIC' AND kind IN ('CLASS','EXAM')", (owner,))
+    names = [d[0] for d in cursor.description]
+    return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
 def verify(_args) -> None:
     out = {}
     if DIRECTORY.exists():
         value = json.loads(DIRECTORY.read_text(encoding="utf-8"))
-        out["directory_accounts"] = {role: sum(a["role"] == role for a in value["accounts"]) for role in ("STUDENT", "SUPPORT_OFFICER")}
+        out["directory_accounts"] = {role: sum(a["role"] == role for a in value["accounts"]) for role in ("STUDENT", "LECTURER", "SUPPORT_OFFICER")}
     identity = json.loads((LEARNING / "identity.json").read_text(encoding="utf-8"))
     out["learning_demo_accounts"] = sum(a["username"] in {u for u, _, _ in LEARNING_ACCOUNTS} for a in identity["accounts"])
     con = sqlite3.connect(f"file:{OPS_DB.as_posix()}?mode=ro", uri=True)
@@ -497,6 +656,12 @@ if __name__ == "__main__":
     o = sub.add_parser("ops")
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(run=ops)
+    lec = sub.add_parser("lecturers", help="lecturer accounts and teaching timetables; local student follows class 66IT1")
+    lec.add_argument("--dry-run", action="store_true")
+    lec.set_defaults(run=lecturers)
+    al = sub.add_parser("align", help="students' seeded class and exam rows follow the catalog (lecturer, room, exam sitting)")
+    al.add_argument("--dry-run", action="store_true")
+    al.set_defaults(run=align)
     sub.add_parser("verify").set_defaults(run=verify)
     sub.add_parser("remove-ops", help="delete only the rows recorded in this batch's receipt").set_defaults(run=remove_ops)
     parsed = parser.parse_args()

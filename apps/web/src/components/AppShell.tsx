@@ -83,17 +83,17 @@ const navigation: NavigationItem[] = [
 ];
 const knowledgeNavigation: NavigationItem[] = [
   { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin"] },
-  { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "guest", "staff", "admin", "contributor"] },
+  { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor"] },
   { key: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2, roles: ["admin", "contributor"] },
   { key: "crawl", label: "nav.crawl", href: "/knowledge/crawl", icon: RefreshCw, roles: ["admin"] },
   { key: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList, roles: ["student", "guest", "admin"] },
   { key: "tickets", label: "nav.myTickets", href: "/tickets", icon: FolderOpen, roles: ["student"] },
-  { key: "schedule", label: "nav.schedule", href: "/schedule", icon: CalendarDays, roles: ["student"] },
-  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "staff"] },
+  { key: "schedule", label: "nav.schedule", href: "/schedule", icon: CalendarDays, roles: ["student", "lecturer"] },
+  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin"] },
   { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff"] },
-  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "staff", "admin"] },
-  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "staff", "admin"] },
-  { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["staff", "admin"] },
+  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin"] },
+  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin"] },
+  { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["lecturer", "staff", "admin"] },
   { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "staff", "admin"] },
   { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
@@ -208,7 +208,10 @@ export function AppShell({
       .catch(() => { if (active) setLocalActor(previous => checkSessionOnResume && previous ? previous : null); });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
-  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)) : isPublic
+  // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
+  const teachingLabel = (item: NavigationItem): NavigationItem =>
+    userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
+  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)).map(teachingLabel) : isPublic
     ? publicNavigation
     : navigation
         .filter((item) => item.roles.includes(userRole))
@@ -406,7 +409,7 @@ export function AppShell({
             </button>
             <span className="campus-breadcrumb-brand">Campus 24/7</span>
             <ChevronRight size={14} className="campus-breadcrumb-chevron" aria-hidden="true" />
-            <span className="campus-breadcrumb-title">{makeTitles(t)[activeNav] || t("shellx.37")}</span>
+            <span className="campus-breadcrumb-title">{(userRole === "lecturer" && activeNav === "schedule" ? t("rooms4.23") : makeTitles(t)[activeNav]) || t("shellx.37")}</span>
           </div>
 
           <div className="campus-toolbar-actions">

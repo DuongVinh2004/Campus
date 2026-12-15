@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); document.cookie = "lang=; path=/; max-age=0"; });
 describe("chat parts in English", () => {
   it("translates the rating question and buttons", () => {
     render(<LanguageProvider><AnswerFeedback answerId="m" onFeedbackSubmit={vi.fn()} /></LanguageProvider>);
-    expect(screen.getByText("Was this answer helpful?")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Was this answer helpful?" })).toBeInTheDocument();   // the question names the icon pair
     expect(screen.getByRole("button", { name: "Helpful" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not helpful" })).toBeInTheDocument();
   });

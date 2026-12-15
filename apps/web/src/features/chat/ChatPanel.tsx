@@ -26,6 +26,7 @@ import {
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AnswerFeedback, type FeedbackRating } from "./AnswerFeedback";
 import { GapReport } from "./GapReport";
+import { groupCitations } from "./citation-groups";
 import { ChatSuggestionCards } from "./ChatSuggestionCards";
 import { AnswerEvidence } from "./AnswerEvidence";
 import { ImageInput } from "../input/ImageInput";
@@ -448,6 +449,7 @@ export function ChatPanel({
   }, [initialDraft]);
   const [isMobile, setIsMobile] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [toolPanel, setToolPanel] = useState<HTMLDivElement | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(initialSidebarOpen);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -881,20 +883,21 @@ export function ChatPanel({
 
                         {/* Citations Preview Pills */}
                         {!isProvisional && !isFailed && !isStopped && message.citations && message.citations.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5 items-center">
-                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1 flex items-center gap-1">
-                              <FileText className="w-3 h-3 text-blue-600 dark:text-blue-400" /> {t("chatm.7")}
+                          <div className="campus-answer-sources mt-2 flex flex-wrap gap-1 items-center">
+                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5 flex items-center gap-1">
+                              <FileText className="w-3 h-3 text-blue-600 dark:text-blue-400" aria-hidden="true" /> {t("chatm.7")}
                             </span>
-                            {message.citations.map((citation) => (
+                            {groupCitations(message.citations).map((citation) => (
                               <button
                                 key={citation.id}
                                 type="button"
                                 onClick={() => onCitationClick?.(citation.id)}
-                                aria-label={t("chatm.8", { index: citation.index, title: citation.title })}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 text-xs font-medium transition-colors cursor-pointer shadow-2xs"
+                                aria-label={t("chatm.8", { index: citation.indexes.join(", "), title: citation.title })}
+                                title={citation.title}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-blue-50 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 text-[11px] font-medium leading-5 transition-colors cursor-pointer"
                               >
-                                <span className="font-bold text-blue-600 dark:text-blue-400">[{citation.index}]</span>
-                                <span className="truncate max-w-[220px]">{citation.title}</span>
+                                <span className="font-bold text-blue-600 dark:text-blue-400">[{citation.indexes.join(",")}]</span>
+                                <span className="truncate max-w-[160px]">{citation.title}</span>
                               </button>
                             ))}
                           </div>
@@ -962,13 +965,9 @@ export function ChatPanel({
                           </div>
                         )}
 
-                        {conversationId && SERVER_ID.test(message.id) && !isFailed && !isAbstained && !isProvisional && !isStopped && (
-                          <FeatureGate feature="chat.evidence_ui"><AnswerEvidence conversationId={conversationId} messageId={message.id} /></FeatureGate>
-                        )}
-
-                        {/* Bottom Actions Toolbar */}
+                        {/* Bottom Actions Toolbar: one compact row at the right edge (copy, read aloud, rating, evidence, gap report). */}
                         {!isFailed && !isAbstained && !isProvisional && !isStopped && (
-                          <div className="mt-3 flex items-center gap-2 text-slate-400 dark:text-slate-500">
+                          <div className="campus-answer-actions mt-1.5 flex flex-wrap items-center justify-end gap-x-0.5 gap-y-1 text-slate-400 dark:text-slate-500">
                             <button
                               type="button"
                               onClick={() => handleCopyMessage(message.content, message.id)}
@@ -987,6 +986,9 @@ export function ChatPanel({
                               answerId={message.id}
                               onFeedbackSubmit={onFeedbackSubmit}
                             />}
+                            {conversationId && SERVER_ID.test(message.id) && (
+                              <FeatureGate feature="chat.evidence_ui"><AnswerEvidence conversationId={conversationId} messageId={message.id} /></FeatureGate>
+                            )}
                             {onFeedbackSubmit && SERVER_ID.test(message.id) && (() => {
                               const asked = messages.slice(0, messageIndex).reverse().find((item) => item.role === "user")?.content;
                               return asked ? <GapReport question={asked} /> : null;
@@ -1020,6 +1022,8 @@ export function ChatPanel({
         {/* Floating Bottom Composer */}
         <div className="campus-composer shrink-0 w-full px-4 pb-3 pt-1 bg-transparent z-10">
           <div className="max-w-3xl mx-auto w-full">
+            {/* The photo and voice check cards open here, above the bar, while their icons stay inside it. */}
+            <div ref={setToolPanel} className="campus-input-panels empty:hidden mb-2 space-y-2" />
             <form
               onSubmit={handleSubmit}
               className="campus-composer-bar"
@@ -1041,6 +1045,8 @@ export function ChatPanel({
                 className="w-full max-h-44 min-h-[44px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-[15px] leading-relaxed resize-none focus:outline-none border-0 p-0"
               />
 
+              {!disabled && <FeatureGate feature="input.image"><ImageInput compact panelHost={toolPanel} onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
+              {!disabled && <FeatureGate feature="input.voice"><VoiceInput compact panelHost={toolPanel} onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
               {onComposerSettings && <button type="button" className="campus-composer-settings" aria-label={t("chat.45")} title={t("chat.45")} onClick={onComposerSettings}><span>{t("chat.22")}</span><ChevronDown size={14} aria-hidden="true" /></button>}
                   {isStreaming ? (
                     <button
@@ -1064,14 +1070,7 @@ export function ChatPanel({
                     </button>
                   )}
             </form>
-            {!disabled && (
-              <div className="mt-2 flex flex-wrap items-start gap-2">
-                <FeatureGate feature="input.image"><ImageInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>
-                <FeatureGate feature="input.voice"><VoiceInput onSend={(text) => onSendMessage?.(text)} /></FeatureGate>
-              </div>
-            )}
-
-            <p className="mt-1.5 mb-1 text-center text-xs text-slate-500 dark:text-slate-400">
+            <p className="campus-composer-note mt-1 text-center text-[11px] leading-4 text-slate-500 dark:text-slate-400">
               {t("chat.37")}
             </p>
           </div>

@@ -15,10 +15,12 @@ export function problemMessage(error: unknown, fallback = "Không thực hiện 
 }
 
 // ---------------------------------------------------------------- rooms
-export type RoomKind = "lecture" | "lab" | "meeting" | "study" | "hall";
+export type RoomKind = "lecture" | "lab" | "meeting" | "study" | "hall" | "studio";
 export interface Room {
   id: string; room_code: string; display_name: string; building: string; floor: number; capacity: number;
   kind: RoomKind; features: string[]; status: "ACTIVE" | "MAINTENANCE"; source: string;
+  // How the signed-in person may take it (UAM): BOOK = confirmed at once, REQUEST = waits for approval, null = not allowed.
+  booking_mode?: "BOOK" | "REQUEST" | null;
 }
 export interface BookingLimits { open: string; close: string; min_minutes: number; max_minutes: number; step_minutes: number; horizon_days: number; max_active_bookings: number; closed_weekdays?: number[]; closed_on_holidays?: boolean }
 export interface RoomList { items: Room[]; buildings: string[]; source: string; limits: BookingLimits }
@@ -30,14 +32,16 @@ export interface BookingPreviewRequest { room_id: string; date: string; start: s
 export interface BookingAlternative { room_id: string; room_code: string; room_name: string; building: string; date: string; start: string; end: string; reason: string }
 export interface BookingPreview {
   preview_id: string; can_confirm: boolean; problems: string[]; conflicts: BusyInterval[]; expires_at: string; notice: string;
-  alternatives?: BookingAlternative[];
+  alternatives?: BookingAlternative[]; approval_required?: boolean;
   summary: { room_id: string; room_code: string; room_name: string; starts_at: string; ends_at: string; purpose: string; attendees: number };
 }
 export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
-  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED";
+  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
+  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null;
 }
+export interface RoomRequest extends Booking { conflicts?: BusyInterval[]; can_decide?: boolean }
 
 export const roomsApi = {
   list: (params: { building?: string; kind?: string; min_capacity?: number; q?: string } = {}) => {
@@ -55,6 +59,11 @@ export const roomsApi = {
     client().post<Booking>("/v1/rooms/book", { preview_id: previewId }, { "Idempotency-Key": idempotencyKey }),
   mine: () => client().get<{ items: Booking[] }>("/v1/rooms/bookings/mine"),
   cancel: (bookingId: string, reason = "") => client().post<Booking>(`/v1/rooms/bookings/${encodeURIComponent(bookingId)}/cancel`, { reason }),
+  // Teaching-room requests for the officers who approve them (403 for everyone else).
+  requests: (status: "PENDING" | "CONFIRMED" | "REJECTED" = "PENDING") =>
+    client().get<{ items: RoomRequest[] }>(`/v1/rooms/requests?status=${status}`),
+  decide: (bookingId: string, decision: "APPROVE" | "REJECT", note = "") =>
+    client().post<Booking>(`/v1/rooms/requests/${encodeURIComponent(bookingId)}/decision`, { decision, note }),
   newKey,
 };
 
@@ -64,7 +73,7 @@ export interface ScheduleItem {
   id: string; kind: ScheduleKind; course_code: string; course_name: string; starts_at: string; ends_at: string;
   location_label: string; instructor_display_name: string; note: string; source_system: string; editable: boolean;
 }
-export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[] }
+export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
 export const scheduleApi = {

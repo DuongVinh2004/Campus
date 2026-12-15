@@ -14,7 +14,7 @@ from campus247.rag_v2.observability.vector_stats import VECTOR_STATS
 from campus247.rag_v2.ports import Reranker, UnitIndex
 from campus247.rag_v2.scope_ranges import covers
 from campus247.rag_v2.types import Candidate, Understanding, Unit
-from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TRACKS, contains, program_key
+from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TOPICS, _TRACKS, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 
 
@@ -22,6 +22,12 @@ RRF_K = 60
 # Without a reranker, lexical hits at this rank or better stay inside the packed rows (0 disables).
 LEXICAL_PIN = 4
 PACK_WINDOW = 6
+# Topic-titled documents kept in the packed rows (see _topic_titled); an environment switch to measure both ways.
+TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
+# Best hits of a topic-titled document kept inside the packed rows when no such document reached them (0 disables).
+TOPIC_PIN = 2
+# A topic whose words appear in the titles of more than this share of documents adds no list ("chương trình", "ngành").
+TOPIC_TITLE_SHARE = 0.1
 
 
 def label_only_page(unit: Unit) -> bool:
@@ -180,9 +186,58 @@ def _programme_titled(u: Understanding, index: UnitIndex, allowed: set[str], lim
         # A major the documents themselves name (plan 6.6.2): its folded name is its key; tracks are not majors.
         folded = fold(u.program)
         names = () if folded in _TRACKS else (folded,)
-    if not names:
-        return []
-    titled = set()
+    return _titled(u, index, allowed, names, limit)
+
+
+# Words that name the kind of document or its issuer, not what it is about.
+_TITLE_FRAME = set("huce dhxdhn qd tb quyet dinh thong bao quy dinh huong dan ke hoach van ban ve viec v v nam hoc "
+                   "ngay thang so tep lien quan toan bo cua va cho cac".split())
+
+
+def _title_extra_words(title: str, query: str) -> int:
+    """How many content words of a title the question does not use: the title's own narrower subject."""
+    asked = set(re.findall(r"[a-z]+", fold(query)))
+    words = set(re.findall(r"[a-z]+", fold(title)))
+    return len({w for w in words if len(w) > 1 and w not in asked and w not in _TITLE_FRAME})
+
+
+_DOCUMENT_COUNTS: "WeakKeyDictionary[object, dict[int, int]]" = WeakKeyDictionary()
+
+
+def _document_count(index: UnitIndex, allowed: set[str]) -> int:
+    try:
+        cache = _DOCUMENT_COUNTS.setdefault(index, {})
+    except TypeError:  # an index that cannot be weakly referenced is simply not cached
+        cache = {}
+    key = len(allowed)
+    if key not in cache:
+        cache[key] = len({index.get(uid).document_id for uid in allowed})
+    return cache[key]
+
+
+def _topic_titled(u: Understanding, index: UnitIndex, allowed: set[str], limit: int) -> list[list]:
+    """Per topic phrase the question uses, the best lexical hits among documents whose title names that phrase.
+
+    "Học phí khoa Công nghệ thông tin" shares the programme words with every curriculum of that programme, so the
+    curricula fill the shortlist and the fee schedule (set per programme type and cohort, not per faculty) drops out.
+    A document whose title names what was asked about ("học phí") is where the answer is likely to be; retrieve() keeps
+    its best hits in the packed rows when no such document got there on its own. Only phrases the question itself
+    says count (a title saying "hồ sơ" is no match for "giấy xác nhận"), and a phrase that a large share of titles
+    name ("chương trình", "ngành") says nothing specific. Questions without such a phrase add nothing.
+    """
+    asked = fold(u.search_query)
+    lists = []
+    for topic in u.topics:
+        names = tuple(p for p in _TOPICS.get(topic, ()) if contains(asked, p))
+        rows = _titled(u, index, allowed, names, limit, max_share=TOPIC_TITLE_SHARE) if names else []
+        if rows:
+            lists.append(rows)
+    return lists
+
+
+def _titled(u: Understanding, index: UnitIndex, allowed: set[str], names: tuple[str, ...], limit: int, *,
+            max_share: float = 1.0) -> list:
+    titled, documents = set(), set()
     for uid in allowed:
         unit = index.get(uid)
         title = _FOLDED_TITLES.get(unit.doc_title)
@@ -190,7 +245,10 @@ def _programme_titled(u: Understanding, index: UnitIndex, allowed: set[str], lim
             title = _FOLDED_TITLES[unit.doc_title] = fold(unit.doc_title)
         if any(contains(title, name) for name in names):
             titled.add(uid)
+            documents.add(unit.document_id)
     if not titled or len(titled) == len(allowed):
+        return []
+    if max_share < 1.0 and len(documents) > max_share * _document_count(index, allowed):
         return []
     return index.lexical(u.search_query, limit, allowed=titled)
 
@@ -225,13 +283,15 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     ranks = {}
     anchored = index.anchored(u.search_query, lexical_k, allowed=allowed) if hasattr(index, "anchored") else []
     titled = _programme_titled(u, index, allowed, lexical_k)
-    for branch, rows in enumerate((lexical, vector, anchored, titled)):
+    topical = _topic_titled(u, index, allowed, lexical_k) if TOPIC_TITLED else []
+    branches = (lexical, vector, anchored, titled)
+    for branch, rows in enumerate(branches):
         seen = set()
         for rank, (uid, _) in enumerate(rows, 1):
             if uid not in allowed or uid in seen:
                 continue
             seen.add(uid)
-            ranks.setdefault(uid, [None, None, None, None])[branch] = rank
+            ranks.setdefault(uid, [None] * len(branches))[branch] = rank
     k = RRF_K
     ranked = [Candidate(uid, pair[0], pair[1], sum(1 / (k + rank) for rank in pair if rank is not None))
               for uid, pair in ranks.items()]
@@ -279,6 +339,31 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
             head = head[:max(0, PACK_WINDOW - len(missing))] + missing
             kept = {c.unit_id for c in head}
             chosen = head + [c for c in chosen if c.unit_id not in kept]
+    if TOPIC_PIN and chosen:
+        # When no document titled with what the question asks about reaches the packed rows, the best hit of each
+        # of its best such documents takes one of the window's last places (fusion would leave it far below them).
+        by_id, pins = {c.unit_id: c for c in ranked}, []
+        for rows in topical:
+            head_docs = {index.get(c.unit_id).document_id for c in chosen[:PACK_WINDOW]}
+            topic_docs = {index.get(uid).document_id for uid, _ in rows}
+            if head_docs & topic_docs:
+                continue
+            best = {}
+            for uid, _ in rows:
+                document = index.get(uid).document_id
+                if uid not in labels and not label_only_page(index.get(uid)) and document not in best:
+                    best[document] = uid
+            # A title about the topic as a whole ("học phí năm học 2026-2027") before one about an aspect the
+            # question did not ask for ("tiếp nhận hồ sơ miễn, giảm học phí"); ties keep the lexical order.
+            order = sorted(best.values(), key=lambda uid: _title_extra_words(index.get(uid).doc_title, u.search_query))
+            pins.extend(by_id.get(uid) or Candidate(uid, None, None, 0.0) for uid in order[:TOPIC_PIN])
+        pins = list({c.unit_id: c for c in pins}.values())[:PACK_WINDOW // 2]
+        if pins:
+            head = [c for c in chosen[:PACK_WINDOW] if c.unit_id not in {p.unit_id for p in pins}]
+            head = head[:max(0, PACK_WINDOW - len(pins))] + pins
+            kept = {c.unit_id for c in head}
+            chosen = head + [c for c in chosen if c.unit_id not in kept]
+            trace["topic_pinned"] = len(pins)
     final = tuple(replace(c, final_rank=i) for i, c in enumerate(chosen[:final_limit], 1))
     trace["returned"] = len(final)
     return RetrievalResult(final, fallback, trace)

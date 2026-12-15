@@ -60,4 +60,20 @@ describe("VoiceInput", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Không nghe thấy lời nói");
     expect(screen.queryByLabelText("Câu hỏi nghe được (bạn có thể sửa)")).toBeNull();
   });
+
+  it("compact: a microphone icon named for screen readers, its card opens in the host", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const rec = fakeRecorder();
+    const recognize = vi.fn().mockResolvedValue({ text: "lịch thi", segments: [], language: "vi", duration_s: 2 });
+    render(<VoiceInput compact panelHost={host} onSend={vi.fn()} recorder={rec.make} recognize={recognize} />);
+    const mic = screen.getByRole("button", { name: "Ghi âm câu hỏi" });
+    expect(mic.textContent).toBe("");
+    expect(mic.getAttribute("aria-describedby")).toBeTruthy();
+    fireEvent.click(mic);
+    fireEvent.click(await screen.findByRole("button", { name: /Dừng ghi/ }));
+    await screen.findByLabelText("Câu hỏi nghe được (bạn có thể sửa)");
+    expect(host.querySelector("textarea")).toBeTruthy();
+    host.remove();
+  });
 });

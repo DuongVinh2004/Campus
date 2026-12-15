@@ -4,7 +4,8 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { useT } from "@/lib/i18n";
-import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
+import { createPortal } from "react-dom";
+import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_ICON, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SECONDS = 60;
 // Measured on the D6b set (evals/results/asr-20261126): WebM/Opus at 32 kbit/s keeps the word error rate under 20 %.
@@ -50,8 +51,10 @@ export function microphoneRecorder(): Recorder {
 }
 
 /** Speak a question: record (at most 60 s), see the recognised text, correct it, then send it yourself. Nothing is sent alone. */
-export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder, recognize = transcribe }: {
+/** `compact` draws only a microphone icon (inside the chat composer); the note, status and check card then open in `panelHost`. */
+export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder, recognize = transcribe, compact = false, panelHost = null }: {
   onSend: (message: string) => void; recorder?: () => Recorder; recognize?: (audio: Blob) => Promise<VoiceResult>;
+  compact?: boolean; panelHost?: HTMLElement | null;
 }) {
   const t = useT();
   const NOTE = t("inp.voiceNote");
@@ -103,15 +106,24 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
   }
 
   const open = state !== "idle" || Boolean(error);
-  return (
-    <section aria-label={t("inp.voiceLabel")} className={open ? "w-full space-y-2" : undefined}>
-      {state !== "recording"
+  const stopLabel = t("inp.stop", { s: seconds, max: MAX_SECONDS });
+  const trigger = compact
+    ? (state !== "recording"
+        ? <button type="button" className={INPUT_TOOL_ICON} disabled={state === "working"} onClick={() => void start()}
+            aria-label={t("inp.record")} aria-describedby={noteId} title={t("inp.record")}><Mic className="h-[18px] w-[18px]" aria-hidden="true" /></button>
+        : <button type="button" className={`${INPUT_TOOL_ICON} campus-input-recording text-red-600 dark:text-red-400`} aria-label={stopLabel}
+            title={stopLabel} onClick={() => void stop()}><Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" /></button>)
+    : (state !== "recording"
         ? <button type="button" className={INPUT_TOOL_BUTTON} disabled={state === "working"} onClick={() => void start()}
             aria-describedby={noteId} title={NOTE}><Mic className="h-3.5 w-3.5" aria-hidden="true" />{t("inp.record")}</button>
         : <button type="button" className={`${INPUT_TOOL_BUTTON} border-red-300 text-red-700 dark:border-red-800 dark:text-red-300`}
-            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />{t("inp.stop", { s: seconds, max: MAX_SECONDS })}</button>}
-      {/* Said before the microphone opens (screen readers through aria-describedby, sighted users on hover); shown in full while recording. */}
-      <p id={noteId} className={open ? "text-xs text-slate-500 dark:text-slate-400" : "sr-only"}>{NOTE}</p>
+            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />{stopLabel}</button>);
+  // The note is said before the microphone opens (screen readers through aria-describedby, sighted users on hover); shown in
+  // full while recording. In compact mode it stays next to the icon so aria-describedby always resolves.
+  const note = <p id={noteId} className={open ? "text-xs text-slate-500 dark:text-slate-400" : "sr-only"}>
+    {state === "recording" && compact ? `${stopLabel} · ${NOTE}` : NOTE}</p>;
+  const details = (
+    <>
       {state === "working" && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.recognising")}</p>}
       {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {state === "ready" && (
@@ -126,6 +138,17 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
           </div>
         </div>
       )}
+    </>
+  );
+  if (compact) {
+    const card = open && <section aria-label={t("inp.voiceLabel")} className="campus-input-panel w-full space-y-2">{note}{details}</section>;
+    return <>{trigger}{!open && note}{card && (panelHost ? createPortal(card, panelHost) : card)}</>;
+  }
+  return (
+    <section aria-label={t("inp.voiceLabel")} className={open ? "w-full space-y-2" : undefined}>
+      {trigger}
+      {note}
+      {details}
     </section>
   );
 }

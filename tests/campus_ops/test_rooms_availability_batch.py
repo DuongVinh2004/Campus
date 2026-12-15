@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from campus247.application.campus_ops.service import CampusOpsService
+from campus247.application.campus_ops.service import MAX_BATCH_ROOMS, CampusOpsService
 from campus247.domain.shared.values import generate_uuid7
 from campus247.infrastructure.repositories.sqlite_campus_ops import ICT, CampusOpsStore, OpsError
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -71,7 +71,7 @@ def busy_days(store):
 
 
 def book_tomorrow(service, room):
-    who = identity("booker")
+    who = identity("booker", IdentityRole.LECTURER, None)  # any room kind: a lecturer's request holds the slot too
     day = (datetime.now(ICT) + timedelta(days=3)).date().isoformat()
     preview = service.preview_booking(who, {"room_id": room["id"], "date": day, "start": "09:00", "end": "10:30",
                                             "purpose": "Họp nhóm đồ án", "attendees": 2})
@@ -85,18 +85,21 @@ def test_batch_equals_the_single_room_answer_for_every_room(env):
     booked_day = book_tomorrow(service, rooms[0])
     days = {booked_day, *busy_days(store)[:3]}
     for day in days:
-        batch = service.availability_many([r["id"] for r in rooms], day)
+        # the room finder asks in chunks of MAX_BATCH_ROOMS (RoomFinder MAX_AVAILABILITY_BATCH)
+        ids = [r["id"] for r in rooms]
+        parts = [service.availability_many(ids[i:i + MAX_BATCH_ROOMS], day) for i in range(0, len(ids), MAX_BATCH_ROOMS)]
+        batch = parts[0] | {"missing": [m for p in parts for m in p["missing"]], "items": [x for p in parts for x in p["items"]]}
         assert batch["missing"] == [] and len(batch["items"]) == len(rooms)
         for item in batch["items"]:
             single = service.availability(item["room"]["id"], day)
             assert item["busy"] == single["busy"] and item["room"] == single["room"]
         assert batch["open"] == "07:00" and batch["close"] == "21:00" and batch["limits"] == service.booking_limits()
-    assert any(item["busy"] for day in days for item in service.availability_many([r["id"] for r in rooms], day)["items"])
+    assert any(item["busy"] for day in days for item in service.availability_many([r["id"] for r in rooms][:MAX_BATCH_ROOMS], day)["items"])
 
 
 def test_batch_uses_a_constant_number_of_queries(env):
     client, service, store = env
-    ids = [r["id"] for r in all_rooms(service)]
+    ids = [r["id"] for r in all_rooms(service)][:MAX_BATCH_ROOMS]
     assert len(ids) > 20
     day = busy_days(store)[0]
     store.counting = True

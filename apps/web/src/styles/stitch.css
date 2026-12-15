@@ -286,7 +286,7 @@ html.dark { --color-border: #243050; --border-color: #243050; --text-secondary: 
 .campus-prompt-suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
 [data-campus-ui] .campus-chat-welcome button :is(h2,p) { white-space: normal; overflow: visible; }
 [data-campus-ui] .campus-composer { background: transparent; border-top: 0; padding: 8px 24px 12px; }
-[data-campus-ui] .campus-composer > div { max-width: 760px; display: flex; flex-direction: column-reverse; }
+[data-campus-ui] .campus-composer > div { max-width: 760px; display: flex; flex-direction: column; }
 [data-campus-ui] .campus-composer form { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 64px; border: 1px solid var(--border-color); border-radius: 34px; background: var(--surface-card); box-shadow: 0 2px 14px #00000008; padding: 8px 10px; }
 [data-campus-ui] .campus-composer textarea { display: block; flex: 1; width: 0; min-width: 0; height: 28px; min-height: 28px; max-height: 140px; padding: 2px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font-size: 16px; line-height: 24px; resize: none; }
 [data-campus-ui] .campus-composer button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
@@ -298,8 +298,17 @@ html.dark { --color-border: #243050; --border-color: #243050; --text-secondary: 
 [data-campus-ui] .campus-composer .campus-composer-send { width: 44px; background: var(--color-primary); color: var(--color-on-primary); }
 [data-campus-ui] .campus-composer .campus-composer-send:hover { background: var(--color-primary-hover); }
 [data-campus-ui] .campus-composer .campus-composer-send:disabled { background: var(--surface-subtle); color: var(--text-secondary); opacity: .65; }
-[data-campus-ui] .campus-composer > div > p { margin: 0 0 6px; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
-@media (max-width: 480px) { [data-campus-ui] .campus-composer-settings span { display: none; } [data-campus-ui] .campus-composer form { gap: 4px; min-height: 60px; padding: 6px 8px; } }
+[data-campus-ui] .campus-composer > div > p { margin: 4px 0 0; font-size: 11px; line-height: 16px; color: var(--text-secondary); }
+/* Photo and voice: icons inside the bar; their check card opens above it (2026-12-15: smaller composer). */
+[data-campus-ui] .campus-composer .campus-input-icon { width: 40px; min-width: 40px; height: 40px; min-height: 40px; color: var(--text-secondary); cursor: pointer; }
+[data-campus-ui] .campus-composer .campus-input-icon:hover { color: var(--text-primary); background: var(--surface-subtle); }
+[data-campus-ui] .campus-composer .campus-input-recording { color: var(--color-danger, #dc2626); background: color-mix(in srgb, var(--color-danger, #dc2626) 10%, transparent); }
+[data-campus-ui] .campus-composer .campus-input-panels { margin: 0 0 8px; }
+[data-campus-ui] .campus-composer .campus-input-panels:empty { display: none; }
+[data-campus-ui] .campus-composer .campus-input-panel button { width: auto; height: auto; min-width: 0; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--surface-card); font-size: 13px; }
+[data-campus-ui] .campus-composer .campus-input-panel button.campus-input-primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+[data-campus-ui] .campus-composer .campus-input-panel button:disabled { opacity: .5; }
+@media (max-width: 480px) { [data-campus-ui] .campus-composer-settings span { display: none; } [data-campus-ui] .campus-composer form { gap: 4px; min-height: 60px; padding: 6px 8px; } [data-campus-ui] .campus-composer .campus-input-icon { width: 36px; min-width: 36px; height: 36px; min-height: 36px; } }
 [data-campus-ui] .campus-chat-user-bubble { background: var(--color-primary-light); color: var(--text-primary); border: 1px solid var(--color-primary-border); border-radius: 12px 12px 2px 12px; box-shadow: none; }
 [data-campus-ui] .campus-assistant-message > .w-full { border: 1px solid var(--border-color); background: var(--surface-card); border-radius: 2px 12px 12px 12px; padding: 20px; width: calc(100% - 36px); margin-left: 36px; }
 [data-campus-ui] .campus-chat-controls { background: var(--surface-card); padding: 8px 16px; }
@@ -481,3 +490,15 @@ html.dark { --color-border: #243050; --border-color: #243050; --text-secondary: 
   .campus-auth-footer { padding: 16px; }
   .campus-citation-sheet { inset: auto 0 0; width: 100%; height: min(82dvh, 760px); border-radius: 16px 16px 0 0; padding: 20px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
+
+/* Answer footer: sources and actions in quiet, short rows (2026-12-15). With a mouse the targets are 30 px (WCAG 2.5.8 asks
+   24 px); on touch screens they stay 40 px. The global 44 px rule (UX-A11Y-008) still applies everywhere else. */
+.campus-answer-sources button, .campus-answer-actions button { min-width: 30px; min-height: 30px; }
+@media (pointer: coarse) { .campus-answer-sources button, .campus-answer-actions button { min-width: 40px; min-height: 40px; } }
+/* Narrow screens: the sources stay on one line and scroll sideways instead of stacking. */
+@media (max-width: 640px) { .campus-answer-sources { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .campus-answer-sources > * { flex-shrink: 0; } }
+/* The bar itself shows focus (border and glow on :focus-within), so the field inside it draws no second ring. */
+/* Focus is shown once, on the whole bar (the stitch bar rule above overrode the older :focus-within one). */
+[data-campus-ui] .campus-composer form:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent); }
+/* The id outranks identity.css's field focus ring (html [data-campus-ui] :is(...textarea):focus). */
+[data-campus-ui] .campus-composer #chat-input:focus, [data-campus-ui] .campus-composer #chat-input:focus-visible { outline: none; box-shadow: none; }
