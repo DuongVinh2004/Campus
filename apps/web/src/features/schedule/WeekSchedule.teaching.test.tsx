@@ -19,11 +19,13 @@ describe("WeekSchedule title follows whose timetable it is", () => {
     vi.mocked(scheduleApi.list).mockResolvedValue({ ...empty, view: "TEACHING" } as never);
     render(<LanguageProvider><WeekSchedule /></LanguageProvider>);
     expect(await screen.findByRole("heading", { name: "Lịch dạy" })).toBeInTheDocument();
+    expect(screen.queryByText("Lịch thi sắp tới")).not.toBeInTheDocument();
   });
 
   it("keeps Lịch học for a student", async () => {
     vi.mocked(scheduleApi.list).mockResolvedValue({ ...empty, view: "STUDY" } as never);
     render(<LanguageProvider><WeekSchedule /></LanguageProvider>);
     expect(await screen.findByRole("heading", { name: "Lịch học" })).toBeInTheDocument();
+    expect(screen.getByText("Lịch thi sắp tới")).toBeInTheDocument();
   });
 });

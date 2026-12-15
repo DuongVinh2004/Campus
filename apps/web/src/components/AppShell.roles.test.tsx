@@ -45,3 +45,11 @@ it.each([null, ["KNOWLEDGE_ADMIN", 7]])("conceals cached content when role verif
   await screen.findByText(/Quyền truy cập của tài khoản đã thay đổi/);
   expect(screen.queryByRole("textbox", { name: "Private source draft" })).toBeNull();
 });
+
+it("names the schedule Lịch dạy for a lecturer, in the menu and the breadcrumb", async () => {
+  roles = ["LECTURER"];
+  render(<AppShell activeNav="schedule"><p>page</p></AppShell>);
+  expect((await screen.findAllByRole("link", { name: "Lịch dạy" })).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("link", { name: "Lịch học" })).toBeNull();
+  expect(document.querySelector(".campus-breadcrumb-title")?.textContent).toBe("Lịch dạy");
+});

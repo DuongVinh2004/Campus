@@ -208,7 +208,10 @@ export function AppShell({
       .catch(() => { if (active) setLocalActor(previous => checkSessionOnResume && previous ? previous : null); });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
-  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)) : isPublic
+  // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
+  const teachingLabel = (item: NavigationItem): NavigationItem =>
+    userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
+  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)).map(teachingLabel) : isPublic
     ? publicNavigation
     : navigation
         .filter((item) => item.roles.includes(userRole))
@@ -406,7 +409,7 @@ export function AppShell({
             </button>
             <span className="campus-breadcrumb-brand">Campus 24/7</span>
             <ChevronRight size={14} className="campus-breadcrumb-chevron" aria-hidden="true" />
-            <span className="campus-breadcrumb-title">{makeTitles(t)[activeNav] || t("shellx.37")}</span>
+            <span className="campus-breadcrumb-title">{(userRole === "lecturer" && activeNav === "schedule" ? t("rooms4.23") : makeTitles(t)[activeNav]) || t("shellx.37")}</span>
           </div>
 
           <div className="campus-toolbar-actions">

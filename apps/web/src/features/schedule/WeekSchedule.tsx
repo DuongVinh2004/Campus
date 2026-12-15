@@ -379,7 +379,7 @@ export function WeekSchedule() {
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" aria-hidden="true" />
           <p className="min-w-0 break-words leading-relaxed">
-            {t("week.11")}
+            {t(teaching ? "rooms4.25" : "week.11")}
           </p>
         </div>
       )}
@@ -660,7 +660,8 @@ export function WeekSchedule() {
             )}
           </div>
 
-          {/* Lịch thi sắp tới */}
+          {/* Lịch thi sắp tới — a lecturer's teaching view has no exams of their own */}
+          {!teaching && (
           <div className="border-t border-[var(--border-color)] pt-4 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-[var(--text-secondary)]">
               <GraduationCap className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
@@ -714,6 +715,7 @@ export function WeekSchedule() {
               </ul>
             )}
           </div>
+          )}
         </aside>
       </div>
 

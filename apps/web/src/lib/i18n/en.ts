@@ -170,6 +170,7 @@ export const en: Record<MessageKey, string> = {
   "rooms4.22": "Back",
   "rooms4.23": "Teaching timetable",
   "rooms4.24": "The classes you teach this semester, by week.",
+  "rooms4.25": "The teaching timetable is internal simulated data, not connected to the HUCE training portal.",
   "rooms3.1": "The number of people must be from 1 to {max}.",
   "rooms3.2": "Building {b}",
   "rooms3.3": "Room list",
