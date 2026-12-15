@@ -1,4 +1,5 @@
 "use client";
+import { readableLocator } from "./locator";
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
@@ -86,7 +87,7 @@ export function CitationSource({ binding }: { binding: CitationSourceBinding }) 
         <p>{t("cite.4")} {binding.citation.version_label}</p>
         {!source.applicability_note && <p>{t("cite.5")} {new Date(source.effective_from).toLocaleString("vi-VN", { timeZone: "Asia/Bangkok" })}{source.effective_until ? ` ${t("cite.6")} ${new Date(source.effective_until).toLocaleString("vi-VN", { timeZone: "Asia/Bangkok" })}` : ""} (UTC+7)</p>}
       </>}
-      <p>{t("cite.7")} {binding.citation.locator.section_path || binding.citation.locator.paragraph_id || t("cite.8", { n: binding.citation.locator.page_start ?? "" })}</p>
+      <p>{t("cite.7")} {readableLocator(binding.citation.locator, binding.citation.source_title) || t("cite.8", { n: binding.citation.locator.page_start ?? "" })}</p>
       <p>{t("c3CitationSource.23")}</p>
       <div className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded border p-3" data-testid="original-source-text">{source.content_text}</div>
     </section>}

@@ -25,7 +25,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "services/api/src")
     str(ROOT / ".tooling/knowledge-platform-20261023/site-packages")]
 from campus247.infrastructure.knowledge.storage import FileKnowledgeStorage, ReadThroughKnowledgeStorage, checked_path
 from knowledge_parser_runtime import resolve_parser_python
-from runtime_routes import api_path_allowed, apply_security_headers, is_served_path, not_found_response
+from runtime_routes import api_path_allowed, apply_security_headers, foreign_origin_write, is_served_path, not_found_response
 
 STATE = checked_path(ROOT / "infra/local/knowledge-platform-20261023", ROOT)
 PGROOT = checked_path(ROOT / ".tooling/knowledge-postgres-20261023/pgsql", ROOT)
@@ -285,7 +285,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -512,6 +512,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             raise ValueError("Learning AI requires the explicitly enabled guarded generation runtime")
         from campus247.bootstrap.learning import configure_learning_ai
         configure_learning_ai(learning_service, gateway, enabled=True)
+        # The lecture assistant reuses the local bge-m3 server for dense search inside one lecture; vectors stay on this
+        # machine, next to the learning blobs (not inside the blob folder, whose size is the storage quota).
+        from campus247.infrastructure.learning.lecture_embeddings import LectureEmbedder
+        learning_service.study_embedder = LectureEmbedder(runtime.embedding, learning_service.blobs.root.parent / "lecture-index")
     factory = RetrievalContextFactory(scope_resolver=LocalScope(), configured_tenant_id=TENANT, configured_campus_id="HUCE")
     # Feature flags (F0): values from the profile file, the legacy environment variables and admin overrides saved in the state folder.
     from campus247.application.features.service import FeatureService
@@ -794,7 +798,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3")))
+    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3"), release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):
@@ -1096,6 +1100,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             return JSONResponse({"detail":"Chức năng này chưa kết nối dữ liệu vận hành."}, status_code=404)
         if path in {"/v1/auth/demo-session", "/v1/knowledge/platform/local-session"}:
             return JSONResponse({"detail":"Đăng nhập thử không được dùng trong phiên vận hành."}, status_code=404)
+        if foreign_origin_write(request.method, path, request.headers.get("origin"), str(request.base_url)):
+            refused = JSONResponse({"code":"ORIGIN_REJECTED","detail":"Yêu cầu ghi phải được gửi từ chính trang Campus 24/7."}, status_code=403)
+            apply_security_headers(refused.headers)
+            return refused
         response = await call_next(request)
         if path.startswith("/v1/student-preparations"):
             response.headers["Cache-Control"] = "no-store"

@@ -143,6 +143,11 @@ def test_ticket_lifecycle_between_student_and_staff(svc, student, staff):
     ticket = svc.submit_ticket(student, body, "t-1")
     assert ticket["status"] == "SUBMITTED" and ticket["code"].startswith("HS-")
     assert svc.submit_ticket(student, body, "t-1")["replayed"] is True
+    for change in ({"summary": "Xin giấy xác nhận để làm hồ sơ học bổng."}, {"service_kind": "GRADE_APPEAL"}, {"fields": {"purpose": "Học bổng"}}):
+        with pytest.raises(OpsError) as e:  # the same key with other content is another case, not a replay
+            svc.submit_ticket(student, {**body, **change}, "t-1")
+        assert e.value.code == "IDEMPOTENCY_KEY_REUSED"
+    assert svc.submit_ticket(student, {**body, "summary": "  " + body["summary"] + " "}, "t-1")["replayed"] is True  # same after trimming
     with pytest.raises(OpsError) as e:
         svc.staff_queue(student, None, False, None)
     assert e.value.code == "FORBIDDEN"

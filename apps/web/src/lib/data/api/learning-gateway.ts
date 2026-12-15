@@ -7,7 +7,7 @@ export interface LearningVersion { id: string; version_id?: string; rendition_id
 export type LearningUploadAttempt = {intentKey:string;contentKey:string;completeKey:string;started?:boolean;intentId?:string;materialId?:string;file?:File};
 export const newLearningUploadAttempt = ():LearningUploadAttempt=>({intentKey:crypto.randomUUID(),contentKey:crypto.randomUUID(),completeKey:crypto.randomUUID()});
 export interface LearningMaterial { id: string; offering_id: string; title: string; description: string; visibility: string; current_published_version_id: string | null; revision: number; versions: LearningVersion[] }
-export interface LearningReaderMetadata extends LearningVersion { version_id: string; material_id: string; offering_id: string; title: string; content_path: string; current_published_version_id?: string|null; capabilities: { read: boolean; download: boolean; manage: boolean; explain?: boolean; page_feedback?: boolean; version_changes?: boolean; idea_cards?: boolean; accessible_text?: boolean; manage_accessible_text?: boolean } }
+export interface LearningReaderMetadata extends LearningVersion { version_id: string; material_id: string; offering_id: string; title: string; content_path: string; current_published_version_id?: string|null; capabilities: { read: boolean; download: boolean; manage: boolean; explain?: boolean; page_feedback?: boolean; version_changes?: boolean; idea_cards?: boolean; accessible_text?: boolean; manage_accessible_text?: boolean; study_assistant?: StudyCapability } }
 export interface LearningPreview {
   preview_id: string; confirmation_token: string; payload: Record<string, unknown>; expires_at: string;
   retraction?: { is_current: boolean; candidates: { id: string; version_no: number }[] };
@@ -17,7 +17,22 @@ export interface LearningPreview {
   exit_review?: { explanation: string; revision: number };
   idea_share?: LearningIdeaSharePreview;
   ocr_release?: { id: string; operation: "PUBLISH" | "WITHDRAW"; version_id: string; revision: number; pages: number[]; page_count: number };
+  study_assistant?: { material_title: string; before: StudySettings; after: { enabled: boolean; modes: StudyMode[] }; disclosure: string };
 }
+export const STUDY_MODES = ["ask", "explain", "example", "summary", "quiz", "check", "hint"] as const;
+export type StudyMode = typeof STUDY_MODES[number];
+export interface StudySettings { enabled: boolean; modes: StudyMode[]; revision: number; updated_at?: string | null }
+export interface StudyCapability { available: boolean; modes: StudyMode[]; manage?: boolean; settings?: StudySettings; real_materials_allowed?: boolean }
+export type StudyStatus = "ANSWERED" | "NOT_IN_MATERIAL" | "OUT_OF_SCOPE" | "UNVERIFIED";
+export interface StudyCitation { page_no: number; quote: string; kind: "PAGE" | "LECTURER_NOTE"; source: "PDF" | "OCR" | "LECTURER" }
+export interface StudyAnswer {
+  status: StudyStatus; mode: StudyMode; answer: string | null; citations: StudyCitation[]; follow_ups: string[];
+  quiz: { id: string; question: string; page_no: number }[]; verdict: "CORRECT" | "PARTIAL" | "INCORRECT" | null;
+  illustrative: boolean; related_pages?: { page_no: number; heading: string }[]; remaining_today: number; elapsed_ms?: number;
+}
+export interface StudyTurn { role: "student" | "assistant"; text: string }
+export interface StudyQuestion { mode: StudyMode; question: string; page_no: number; quote?: string; history?: StudyTurn[]; scope?: "page" | "section" | "document"; student_answer?: string }
+export interface StudyInsights { version_id: string; material_id: string; min_learners: number; pages: { page_no: number; asks: number; unanswered: number; learners: number }[]; asks_on_hidden_pages: number }
 export interface LearningOcrAnchor { x: number; y: number; width: number; height: number }
 export type LearningOcrBlockType = "PARAGRAPH" | "HEADING" | "LIST" | "TABLE" | "FORMULA" | "FIGURE" | "PLACEHOLDER";
 export interface LearningOcrDecision {
@@ -152,6 +167,10 @@ export class LearningGateway {
   write<T>(path: string, value: unknown, method = "POST", key = crypto.randomUUID(), extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
     return this.request(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
   }
+  studyAsk(versionId: string, body: StudyQuestion, signal?: AbortSignal) {
+    return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal);
+  }
+  studyInsights(versionId: string, signal?: AbortSignal) { return this.request<StudyInsights>(`/versions/${learningId(versionId)}/study-insights`, { signal }); }
   capabilities(signal?: AbortSignal) { return this.request<LearningCapabilities>("/capabilities", { signal }); }
   offerings(admin = false, signal?: AbortSignal) { return this.list<LearningOffering>(admin ? "/admin/offerings" : "/offerings", signal); }
   sessions(offeringId: string, signal?: AbortSignal) { return this.list<LearningSession>(`/offerings/${learningId(offeringId)}/sessions`, signal); }

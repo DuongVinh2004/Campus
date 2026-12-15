@@ -85,6 +85,24 @@ def test_runtime_middleware_applies_the_security_headers():
     assert "apply_security_headers(response.headers)" in boundary[:boundary.index("return response")]
 
 
+def test_a_write_from_another_site_is_refused_and_everything_else_passes():
+    own = "http://127.0.0.1:8015/"
+    assert rr.foreign_origin_write("POST", "/v1/tickets", "https://evil.example", own)
+    assert rr.foreign_origin_write("delete", "/v1/conversations/x", "http://127.0.0.1:8016", own)
+    assert rr.foreign_origin_write("PUT", "/v1/learning/materials/x/study-assistant", "null", own)
+    assert not rr.foreign_origin_write("POST", "/v1/tickets", "http://127.0.0.1:8015", own)  # our own page
+    assert not rr.foreign_origin_write("POST", "/v1/tickets", None, own)  # no Origin: not a browser write
+    assert not rr.foreign_origin_write("GET", "/v1/tickets", "https://evil.example", own)  # reads are not writes
+    assert not rr.foreign_origin_write("POST", "/chat", "https://evil.example", own)  # pages are not /v1
+
+
+def test_runtime_middleware_refuses_foreign_origin_writes_before_the_routes():
+    source = (ROOT / "scripts/knowledge_platform.py").read_text(encoding="utf-8")
+    boundary = source[source.index("async def operational_boundary"):]
+    guard = boundary.index("foreign_origin_write(request.method, path, request.headers.get(\"origin\"), str(request.base_url))")
+    assert guard < boundary.index("await call_next(request)")
+
+
 def test_modules_import_without_tzdata(monkeypatch):
     """The runtime Python on Windows has no tzdata: importing the reminder and alert modules must not crash."""
     import zoneinfo

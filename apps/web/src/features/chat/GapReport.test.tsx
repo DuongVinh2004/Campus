@@ -51,6 +51,38 @@ describe("report missing information (P2)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Chưa có gì được lưu");
   });
 
+  it("finds an earlier report by its code, says what staff did, and can still delete it", async () => {
+    const post = setup();
+    post.mockResolvedValueOnce({ reported_at: "2026-12-01T03:00:00Z", expires_at: "2027-03-01T03:00:00Z", decision: { action: "RESOLVED", at: "2026-12-05T03:00:00Z" } });
+    post.mockResolvedValueOnce({ deleted: true });
+    fireEvent.click(screen.getByRole("button", { name: "Báo thiếu thông tin" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Tra cứu bằng mã/ }));
+    const lookUp = screen.getByRole("button", { name: "Tra cứu" });
+    expect(lookUp).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Mã đã nhận khi gửi"), { target: { value: "  ma-cu-12345678  " } });
+    fireEvent.click(lookUp);
+    expect(await screen.findByText(/Đã bổ sung thông tin/)).toBeInTheDocument();
+    expect(screen.getByText(/Gửi lúc 1\/12\/2026/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/v1/answer-gap-reports/status", { delete_code: "ma-cu-12345678" });
+    fireEvent.click(screen.getByRole("button", { name: "Xóa báo cáo này" }));
+    await waitFor(() => expect(screen.getByText("Báo cáo đã được xóa.")).toBeInTheDocument());
+    expect(post).toHaveBeenLastCalledWith("/v1/answer-gap-reports/delete", { delete_code: "ma-cu-12345678" });
+  });
+
+  it("says plainly when no report has that code and shows a report nobody has looked at yet", async () => {
+    const { ApiClientError } = await import("../../lib/api/client");
+    const post = setup();
+    post.mockRejectedValueOnce(new ApiClientError({ status: 404, code: "NOT_FOUND", detail: "x" } as never));
+    post.mockResolvedValueOnce({ reported_at: "2026-12-01T03:00:00Z", expires_at: "2027-03-01T03:00:00Z", decision: null });
+    fireEvent.click(screen.getByRole("button", { name: "Báo thiếu thông tin" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Tra cứu bằng mã/ }));
+    fireEvent.change(screen.getByLabelText("Mã đã nhận khi gửi"), { target: { value: "ma-sai-12345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tra cứu" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tìm thấy báo cáo với mã này");
+    fireEvent.click(screen.getByRole("button", { name: "Tra cứu" }));
+    expect(await screen.findByText("Cán bộ chưa xem báo cáo này.")).toBeInTheDocument();
+  });
+
   it("is available in English", async () => {
     setup("en");
     fireEvent.click(screen.getByRole("button", { name: "Report missing information" }));

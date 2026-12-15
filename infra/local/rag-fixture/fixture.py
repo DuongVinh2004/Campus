@@ -88,6 +88,11 @@ REVIEWED_ADDITIONS = {
     # raises. Executed on a throwaway database by tests/learning_entry/test_tutor_postgres.py. Approved again explicitly on
     # 2026-11-27 ("duyệt migration 0033") after the source was re-read at this exact hash.
     "0033_learning_concepts_tutor.py": "94b852b5ab9063a25f8d989432751d8eec8b7140f569897ec5bf1c1461ad94fc",
+    # 0034 (lecture assistant counts) approved by the owner in chat on 2026-12-15 ("ok duyệt tất cả, làm tất cả các đợt cho
+    # đến khi xong", the plan listed this migration): linear 0033 -> 0034, creates two new learning.* tables (study_usage,
+    # study_insights) holding counts only (no question, answer or name), one index, one function and triggers; no
+    # DROP/DELETE/TRUNCATE/ALTER/UPDATE of existing data; downgrade() raises.
+    "0034_learning_study_assistant.py": "aa56206e13a91ebe88d7c6a376d1ffd0ddef2ab3413ec04317528dcb5c83e3ee",
 }
 SOURCE_ID = "019a0000-0000-7000-8000-000000000001"
 DOCUMENT_ID = "019a0000-0000-7000-8000-000000000002"

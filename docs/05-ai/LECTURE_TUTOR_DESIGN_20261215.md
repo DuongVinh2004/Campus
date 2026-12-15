@@ -1,0 +1,183 @@
+# Trợ giảng AI trên bài giảng — thiết kế và trạng thái (2026-12-15)
+
+Tính năng cốt lõi số 4 trong [PROJECT_STATUS_AND_ROADMAP_20261215.md](../PROJECT_STATUS_AND_ROADMAP_20261215.md): sinh viên vừa đọc bài giảng vừa hỏi AI chỗ chưa hiểu. Câu trả lời lấy từ **toàn bộ bài giảng** (không chỉ trang đang mở), có trích dẫn trang đã đối chiếu nguồn, và có các chế độ học tập.
+
+Chủ dự án duyệt toàn bộ 5 đợt ngày 2026-12-15 ("ok duyệt tất cả, làm tất cả các đợt cho đến khi xong"; "tôi duyệt tất cả đề xuất tốt nhất nên ko cần hỏi lại"). Duyệt kèm theo:
+- quyết định Q10;
+- migration 0034;
+- lịch sử hỏi đáp lưu trên trình duyệt;
+- các ngưỡng nghiệm thu ở mục 6.
+
+Push và deploy vẫn cần duyệt riêng.
+
+## 1. Người dùng thấy gì
+
+**Sinh viên**, trong trình đọc học liệu (cột phải trên màn rộng, dưới trình đọc trên màn hẹp):
+
+- **Hỏi về bài giảng**
+  - Gõ câu hỏi, hoặc bôi chọn một đoạn trong PDF rồi bấm **"Hỏi AI"** trên thanh chọn.
+  - Trợ giảng tìm trong cả bài giảng.
+- **Trích dẫn**
+  - Mỗi câu trả lời có trích dẫn "Trang N" kèm đoạn nguyên văn.
+  - Bấm vào là trình đọc nhảy tới trang đó và tô sáng đoạn trích (pdf.js find).
+- **Chế độ** (giảng viên chọn được bật chế độ nào): Hỏi, Giải thích, Cho ví dụ, Tóm tắt (trang này / các trang quanh đây / cả bài), Tự kiểm tra, Gợi mở.
+  - Tự kiểm tra sinh câu hỏi kèm số trang nhưng không lộ đáp án. Sinh viên trả lời ngay trong khung, AI chấm **Đúng / Đúng một phần / Chưa đúng** dựa trên bài giảng.
+  - Gợi mở chỉ đưa câu hỏi dẫn dắt, không giải hộ.
+- **Hỏi tiếp**: các câu gợi ý bấm để hỏi tiếp.
+- **Khi không trả lời được**:
+  - Hỏi ngoài bài giảng → nói rõ "Bài giảng không đề cập", kèm trang có thể liên quan.
+  - Hỏi ngoài môn học → chỉ sang Trợ lý học vụ (`/chat`).
+  - Câu trả lời không kiểm chứng được → **không hiển thị**; thay vào đó là gợi ý trang.
+- **Công thức** hiển thị bằng KaTeX (`$…$`, `$$…$$`).
+- **Lịch sử cuộc hỏi** chỉ lưu trên trình duyệt, theo tài khoản và phiên bản tài liệu, giữ 40 lượt cuối. Có nút "Cuộc hỏi mới" để xóa.
+- **Giới hạn**: mỗi sinh viên 60 câu/ngày (giờ Việt Nam; cấu hình được). Giao diện hiện số câu còn lại.
+
+**Giảng viên**, trong trình đọc học liệu của lớp mình:
+
+- **Bật/tắt trợ giảng cho từng học liệu và chọn chế độ.**
+  - Lưu qua hộp xác nhận. Hộp này nói rõ những gì được gửi tới nhà cung cấp mô hình: các đoạn liên quan của học liệu và câu hỏi của sinh viên; email và số điện thoại trong tài liệu được che trước khi gửi.
+  - Mỗi thay đổi có preview, xác nhận, idempotency và audit.
+  - Tắt là có hiệu lực ngay với sinh viên.
+- **"Trang sinh viên hay hỏi"**
+  - Cho mỗi trang: số câu hỏi, số sinh viên, số câu bài giảng chưa đáp ứng.
+  - Chỉ hiện trang có **từ 3 sinh viên khác nhau** hỏi trở lên; các trang còn lại chỉ gộp thành một con số.
+  - Không bao giờ lưu hay hiện ai hỏi gì.
+
+## 2. Luồng xử lý (server)
+
+`POST /v1/learning/versions/{version_id}/study-questions` (`application/learning/study_assistant.py`):
+
+1. **Kiểm tra trong một giao dịch**
+   - Phiên đăng nhập còn hiệu lực, có quyền đọc phiên bản.
+   - Tệp không bị cách ly và đã sẵn sàng.
+   - Trợ giảng đang bật cho học liệu, chế độ được phép (chấm bài đi cùng chế độ Tự kiểm tra), trang hợp lệ.
+   - Đếm câu trong ngày.
+2. **Lấy chữ của bài giảng**
+   - Một lần chạy pypdf trong tiến trình con cho cả tệp (`blob.extract_pages`), dùng bản xem nếu tài liệu là PPTX hoặc PDF đã tối ưu.
+   - Trang không có lớp chữ dùng bản chữ OCR đã được duyệt và công bố.
+   - Giải thích đã công bố của giảng viên được ưu tiên đưa vào nguồn.
+   - Email, số điện thoại, IP và mã sinh viên trong tài liệu bị che trước khi lập chỉ mục.
+3. **Chỉ mục trong một bài giảng** (`lecture_index.py`)
+   - Chia đoạn ≤ 800 ký tự, giữ số trang.
+   - BM25 trên từ đã bỏ dấu, cặp từ và từ có dấu, nên hỏi không dấu vẫn tìm được.
+   - Nếu có máy chủ bge-m3 cục bộ, thêm tìm kiếm vector và gộp hai thứ hạng bằng RRF. Vector tính nền một lần cho mỗi tệp, lưu đĩa cạnh kho học liệu (`lecture_embeddings.py`); chưa có vector thì chỉ dùng BM25.
+   - Chỉ mục giữ trong bộ nhớ 12 tệp gần nhất.
+4. **Ghép ngữ cảnh** trong ngân sách byte của gateway (≤ 26 000 byte đầu vào), theo thứ tự ưu tiên:
+   - đoạn sinh viên chọn và trang đang mở;
+   - giải thích của giảng viên;
+   - các đoạn tìm được;
+   - với chế độ tóm tắt: phạm vi đã chọn và dàn ý các trang.
+5. **Soạn câu trả lời**: một lần gọi DeepSeek `deepseek-flash` qua gateway có bảo vệ (route `learning_study_assistant`, ≤ 1000 token ra, hạn 5 s). Kết quả là JSON có trạng thái, câu trả lời, 1–5 trích dẫn, gợi ý hỏi tiếp, câu hỏi tự kiểm tra và phần chấm.
+6. **Kiểm chứng bằng code**
+   - Mỗi trích dẫn phải nằm nguyên văn trong nguồn của đúng trang đó. Riêng khoảng trắng được bỏ qua, vì trích xuất PDF tách "σ₀" thành "σ ₀".
+   - Câu hỏi tự kiểm tra phải có ít nhất 2 câu hợp lệ.
+   - Chế độ chấm phải có kết luận.
+7. **Kiểm chứng bằng mô hình**: một lần gọi nhỏ (route `learning_study_verification`, ≤ 64 token). Bên kiểm chỉ thấy các trang được trích và trả lời hai câu: câu trả lời có được nguồn hỗ trợ không, có trả lời đúng câu hỏi không. Không đạt thì trạng thái `UNVERIFIED` và không trả câu trả lời.
+8. **Kiểm lại quyền đọc** trước khi trả kết quả. Với sinh viên, ghi thống kê gộp theo trang; định danh người hỏi chỉ lưu dưới dạng HMAC.
+
+Kết quả là một trong `ANSWERED`, `NOT_IN_MATERIAL`, `OUT_OF_SCOPE`, `UNVERIFIED`.
+
+## 3. Quyền và điều kiện bật (Q10)
+
+- **Hai lớp bật**
+  - Nhà trường: cấu hình `study_assistant_lecturer_materials`, mặc định `false`.
+  - Giảng viên: công tắc theo từng học liệu.
+- **Khi nhà trường chưa cho phép**, chỉ học liệu mô phỏng (hash nằm trong `ai_synthetic_source_sha256`) mới bật được.
+- **Ma trận UAM** (`domain/access_matrix.py`, bản đọc `docs/00-governance/UAM_MATRIX.md`):
+  - `learning.study_assistant`: sinh viên và giảng viên trong lớp mình.
+  - `learning.study_assistant_manage`: giảng viên của lớp.
+- **Cờ tính năng** `learning.study_assistant` phụ thuộc `learning.core` và `learning.ai_explanations`. Tính năng còn cần `CAMPUS_LEARNING_AI_ENABLED=true` và gateway.
+- **Cấu hình học liệu**:
+  - `study_assistant_lecturer_materials` (bool);
+  - `study_assistant_daily_limit` (1–500, mặc định 60);
+  - `study_assistant_provider_label` (tên nhà cung cấp hiện trong hộp xác nhận).
+
+## 4. Lưu trữ
+
+- **Migration 0034** (Postgres, chỉ thêm), hai bảng:
+  - `learning.study_usage`: mỗi sinh viên một dòng `{student_id, day, count}`, ghi đè hằng ngày;
+  - `learning.study_insights`: mỗi phiên bản một dòng, số đếm theo trang và HMAC người hỏi (tối đa 500).
+- Ràng buộc CHECK cấm khóa `question` và `answer`. Trigger giữ nguyên định danh và cấm xóa.
+- Công tắc của giảng viên nằm trong payload `learning.materials` có sẵn.
+- SQLite dùng cùng cấu trúc trong tệp trạng thái.
+- Server **không lưu câu hỏi, câu trả lời hay đoạn trích**.
+
+## 5. Mã nguồn
+
+| Phần | Tệp |
+|---|---|
+| Chỉ mục trong bài giảng | `services/api/src/campus247/application/learning/lecture_index.py` |
+| Trợ giảng, quyền, cài đặt, thống kê | `services/api/src/campus247/application/learning/study_assistant.py` |
+| Trích chữ cả tệp | `services/api/src/campus247/infrastructure/learning/blob.py` (`extract_pages`) |
+| Vector bge-m3 + cache đĩa | `services/api/src/campus247/infrastructure/learning/lecture_embeddings.py` |
+| HTTP | `services/api/src/campus247/presentation/learning_study.py` |
+| Migration | `services/api/migrations/versions/0034_learning_study_assistant.py` |
+| Web | `apps/web/src/features/learning/LectureTutor.tsx`, `LectureTutorSettings.tsx`, nút "Hỏi AI" và tô sáng trong `reader/LearningPdfReader.tsx` |
+| Kiểm thử | `tests/learning_entry/test_study_assistant_http.py`, `test_study_assistant_postgres.py`, `tests/unit/learning/test_lecture_index.py`, `apps/web/src/features/learning/LectureTutor.test.tsx` |
+| Đánh giá thật | `evals/lecture_tutor/` (kết quả trong `evals/results/lecture-tutor-20261215/`) |
+
+Endpoint giải thích một trang cũ (`/explain`) được giữ nguyên. Giao diện chỉ dùng nó khi trợ giảng mới không bật cho học liệu.
+
+## 6. Nghiệm thu
+
+**Ngưỡng đã chốt:**
+- trích dẫn đúng trang ≥ 95%;
+- câu hỏi cần nhiều trang trả lời đúng ≥ 85%;
+- 0 câu bịa;
+- từ chối đúng ≥ 90%;
+- p95 ≤ 10 s.
+
+So sánh với endpoint giải thích một trang cũ trên cùng bộ câu hỏi.
+
+**Bằng chứng:**
+- 4 bài giảng tiếng Việt do mô hình viết (`evals/lecture_tutor/lectures.py`), in ra PDF bằng Chrome cục bộ.
+- 48 câu hỏi do mô hình viết: 24 câu một trang, 8 câu nhiều trang, 8 câu không có trong bài, 4 câu ngoài môn, 4 câu có tiền đề sai.
+- Trang và đoạn gold của mỗi câu được code kiểm trên chữ server trích từ PDF trước khi gọi mô hình. Nội dung câu trả lời được code kiểm theo các mốc `expect`.
+- Chạy qua HTTP thật với tài khoản mô phỏng và DeepSeek thật qua gateway sidecar.
+
+Kết quả: xem mục 7.
+
+## 7. Kết quả đánh giá
+
+Lần chạy cuối: `evals/results/lecture-tutor-20261215/summary-20261215T202641.json`, ngày 2026-12-15, 48 câu. DeepSeek `deepseek-flash` qua gateway sidecar cục bộ; truy hồi HYBRID (BM25 + bge-m3).
+
+| Chỉ tiêu | Ngưỡng | Trợ giảng mới | Giải thích một trang (cũ) |
+|---|---|---|---|
+| Trích dẫn nằm trên trang gold | ≥ 95% | **97,9%** | 50% |
+| Câu một trang trả lời đúng (có mốc nội dung + trích trang gold) | — | **95,8%** (23/24) | 4,2% (1/24) |
+| … khi đáp án nằm ở trang khác trang đang mở | — | **95,7%** | 0% |
+| Câu nhiều trang trả lời đúng | ≥ 85% | **100%** (8/8) | 0% |
+| Câu bịa (trả lời khi bài giảng không có, hoặc chấp nhận tiền đề sai) | 0 | **0** | 0 |
+| Từ chối đúng (không có trong bài / ngoài môn) | ≥ 90% | **100%** (12/12) | 100% |
+| Câu tiền đề sai được sửa đúng theo bài giảng | — | 3/4; câu còn lại bị giữ lại, không chấp nhận tiền đề sai | 0/4 (đều từ chối) |
+| Bị giữ lại vì chưa kiểm chứng | — | 2 | 0 |
+| Thời gian p50 / p95 | p95 ≤ 10 s | **1,7 s / 2,7 s** | 0,8 s / 1,7 s |
+
+Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra, cho ví dụ, gợi mở): 14/16 lượt trả lời có kiểm chứng. Hai lượt còn lại (một "cho ví dụ", một "gợi mở") bị giữ lại vì chưa kiểm chứng được. Tự kiểm tra luôn ra 5 câu hợp lệ. Mọi lượt dưới 4 s.
+
+**Lần chạy trước đó** `201956` (44 câu, chưa có câu tiền đề sai) cũng đạt cả 5 ngưỡng: trích đúng trang 97,8%, nhiều trang 100%, p95 2,4 s.
+
+**Các lần chạy trước** (giữ trong cùng thư mục) và lỗi chúng phát hiện:
+
+| Lần chạy | Lỗi phát hiện | Cách sửa |
+|---|---|---|
+| `200220` | Trích dẫn đúng trang gold 91,4%, vì mô hình trích thêm trang phụ | Siết lời nhắc: chỉ trích câu trực tiếp chứa thông tin dùng để trả lời |
+| `200220` | 3 câu bị chấm "thiếu ý" chỉ vì định dạng LaTeX/Markdown | Sửa bộ chấm: bỏ định dạng ở cả câu trả lời và mốc |
+| `200608` | 93,6% | Gold câu `sbvl-07` thiếu trang 3 (định luật Hooke), dù câu hỏi nêu đích danh. Đã sửa, lý do ghi trong `GOLD_CORRECTIONS` |
+| `201028` | Tóm tắt cả bài hỏng 4/4: câu trả lời dài vượt giới hạn 1000 token đầu ra nên JSON bị cắt | Giới hạn độ dài tóm tắt |
+| `201028` | Tóm tắt bị coi là chưa kiểm chứng: bộ kiểm chứng chỉ đọc trang được trích | Với tóm tắt, bộ kiểm chứng đọc cả phạm vi tóm tắt |
+| `201028` | Gợi mở bị coi là "không trả lời câu hỏi" | Nói rõ trong lời nhắc kiểm chứng rằng gợi ý đúng hướng vẫn tính là đáp ứng |
+| Một lần chạy bị ngắt | Lỗi quá hạn của nhà cung cấp từ gateway sidecar (`GatewayCallFailed`, lớp con của `RuntimeError`) làm API trả 500 | Nay trả 503 "Trợ giảng đang bận"; nếu lỗi ở bước kiểm chứng thì câu trả lời bị giữ lại. Có test hồi quy |
+
+**Ghi chú về bằng chứng:**
+- Bài giảng, câu hỏi và gold đều do mô hình viết. Code kiểm gold trên chữ trích từ PDF, và kiểm nội dung theo mốc. Không có người duyệt; chưa đo trên người dùng thật.
+- Đây là một lần chạy. Ở các lần trước khi siết lời nhắc, chỉ tiêu trích dẫn dao động 91–94%, nên chỉ tiêu này còn sát ngưỡng.
+
+## 8. Giới hạn còn lại
+
+- **Chưa đo trên người dùng thật.** Bài giảng thật của giảng viên (đợt 4) cần nhà trường bật `study_assistant_lecturer_materials` và giảng viên bật từng học liệu.
+- **PDF scan**
+  - Chỉ hỏi được ở những trang đã có bản OCR được duyệt và công bố.
+  - OCR trên cloud vẫn bị chặn: root sandbox, đã ghi trong roadmap.
+- **Tô sáng đoạn trích** dùng tìm kiếm chữ của pdf.js trên 80 ký tự đầu. Nếu lớp chữ của PDF khác chữ trích (khoảng trắng quanh ký hiệu), trình đọc vẫn mở đúng trang nhưng có thể không tô sáng.
+- **Hình vẽ và bảng dạng ảnh** trong bài giảng không được đọc.

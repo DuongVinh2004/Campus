@@ -35,6 +35,8 @@ html.dark .learning-pdf-reader{--lpr-desk:#0b1220}
 .learning-reader-selection span{flex:1 1 200px;overflow-wrap:anywhere}
 .learning-reader-selection button,.learning-reader-notice button{font:inherit;font-size:13px;min-height:44px;padding:4px 12px;border:1px solid var(--color-border-strong,#cbd3e1);border-radius:8px;background:var(--surface-card,#fff);color:inherit;cursor:pointer}
 .learning-reader-selection button:hover,.learning-reader-notice button:hover{background:var(--surface-subtle,#f2f5fa)}
+.learning-reader-selection .learning-reader-ask{background:var(--color-primary,#1d4ed8);border-color:var(--color-primary,#1d4ed8);color:#fff;font-weight:600}
+.learning-reader-selection .learning-reader-ask:hover{background:var(--color-primary-hover,#1e40af)}
 
 /* Body: page rail + desk. */
 .learning-reader-body{position:relative;display:flex;height:clamp(460px,78vh,960px);min-width:0;background:var(--lpr-desk)}

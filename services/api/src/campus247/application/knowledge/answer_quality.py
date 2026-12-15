@@ -30,6 +30,23 @@ def _stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
+class ReleaseRejected(ValueError):
+    """RESOLVED names a release that cannot have answered the question: unknown or never served (UNKNOWN_RELEASE), or built
+    before the last report or refusal it claims to fix (RELEASE_TOO_OLD). Without this rule the loop could be closed with any
+    text, or with the release that was already serving when students could not get an answer."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def require_answering_release(release_at: datetime | None, latest_problem: datetime) -> None:
+    if release_at is None:
+        raise ReleaseRejected("UNKNOWN_RELEASE")
+    if release_at <= latest_problem:
+        raise ReleaseRejected("RELEASE_TOO_OLD")
+
+
 class AnswerQualityStore:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -142,15 +159,21 @@ class AnswerQualityStore:
         clusters.sort(key=lambda g: (-g["count_7d"], -g["count"], g["cluster_key"]))
         return {"since": _stamp(since), "days": days, "minimum_count": min_count, "clusters": clusters}
 
-    def decide(self, cluster_key: str, *, action: str, note: str, release_ref: str, actor: str, at: datetime | None = None) -> None:
-        """Remember what a manager decided about a cluster. ValueError: bad action, note or no release for RESOLVED. LookupError: unknown cluster."""
+    def decide(self, cluster_key: str, *, action: str, note: str, release_ref: str, actor: str, at: datetime | None = None,
+               release_at: datetime | None = None) -> None:
+        """Remember what a manager decided about a cluster. ValueError: bad action, note or no release for RESOLVED.
+        ReleaseRejected (a ValueError): RESOLVED with a release that was not served (`release_at` None) or was built before the
+        cluster's latest refusal. LookupError: unknown cluster."""
         if action not in GAP_ACTIONS or not isinstance(note, str) or not 1 <= len(note.strip()) <= 500 or len(release_ref) > 100:
             raise ValueError("invalid decision")
         if action == "RESOLVED" and not release_ref.strip():
             raise ValueError("a resolved cluster needs the release that changed")
         with closing(self._connect()) as db, db:
-            if db.execute("SELECT 1 FROM answer_gaps WHERE cluster_key = ? LIMIT 1", (cluster_key,)).fetchone() is None:
+            latest = db.execute("SELECT MAX(at) FROM answer_gaps WHERE cluster_key = ?", (cluster_key,)).fetchone()[0]
+            if latest is None:
                 raise LookupError("unknown cluster")
+            if action == "RESOLVED":
+                require_answering_release(release_at, datetime.fromisoformat(latest))
             db.execute("""INSERT INTO answer_gap_decisions(cluster_key, at, action, note, release_ref, actor) VALUES (?,?,?,?,?,?)
                           ON CONFLICT(cluster_key) DO UPDATE SET at=excluded.at, action=excluded.action, note=excluded.note,
                           release_ref=excluded.release_ref, actor=excluded.actor""",

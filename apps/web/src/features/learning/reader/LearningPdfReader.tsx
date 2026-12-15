@@ -42,10 +42,12 @@ export interface LearningPdfReaderProps {
   onBookmark?: (page: number, label?: string) => void | Promise<void>;
   annotations?: ReaderAnnotation[];
   citation?: ReaderSelection;
-  navigation?: { sequence: number; page: number };
+  /** Go to a page; with `quote`, also find and highlight that text there (a citation of the lecture assistant). */
+  navigation?: { sequence: number; page: number; quote?: string };
   focusedAnnotationId?: string;
   onSelection?: (selection: ReaderSelection) => void;
   onIdeaSelection?: (selection: ReaderSelection) => void;
+  onAsk?: (selection: ReaderSelection) => void;
   onAnnotationClick?: (annotation: ReaderAnnotation) => void;
   presentation?: { presentation_id?: string; version_id: string; page_no: number; sequence: number; active?: boolean } | null;
   onPageChange?: (page: number) => void;
@@ -109,7 +111,7 @@ function PageThumbnail({ doc, pageNo, selected, onSelect }: { doc: PDFDocumentPr
   return <button ref={button} type="button" className="learning-reader-thumbnail" aria-label={t("pdfx.61", { p: pageNo })} aria-current={selected ? "page" : undefined} onClick={onSelect}><canvas ref={canvas} aria-hidden="true" /><span>Trang {pageNo}</span></button>;
 }
 
-export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, className = "" }: LearningPdfReaderProps) {
+export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAsk, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, className = "" }: LearningPdfReaderProps) {
   const t = useT();
   const shell = useRef<HTMLElement>(null), container = useRef<HTMLDivElement>(null), pages = useRef<HTMLDivElement>(null);
   const runtime = useRef<ReaderRuntime | null>(null);
@@ -290,6 +292,9 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
       setFollowing(false);
     }
     rt.viewer.currentPageNumber = clamp(navigation.page, 1, rt.doc.numPages);
+    const quote = navigation.quote?.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (quote) rt.bus.dispatch("find", { source: shell.current, type: "", query: quote, caseSensitive: false, entireWord: false,
+      highlightAll: true, findPrevious: false, matchDiacritics: false });
   }, [navigation, ready]);
 
   useEffect(() => {
@@ -436,7 +441,7 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     </div>}
     {error && <div role="alert" className="learning-reader-notice"><p>{error}</p><button type="button" onClick={() => setRetry(v => v + 1)}>{t("pdfx.41")}</button></div>}
     {regionMode && <p role="status" className="learning-reader-notice">{t("pdfx.42")}</p>}
-    {selection && <div className="learning-reader-selection" role="status"><span>{t("pdfx.70", { p: selection.page_no })}: {selection.anchor.text_quote?.exact.slice(0, 120) ?? t("pdfx.43")}</span><button type="button" onClick={() => { onSelection?.(selection); setSelection(null); }}>{t("pdfx.44")}</button>{onIdeaSelection && <button type="button" onClick={() => { onIdeaSelection(selection); setSelection(null); }}>{t("pdfx.45")}</button>}<button type="button" onClick={() => setSelection(null)}>{t("pdfx.46")}</button></div>}
+    {selection && <div className="learning-reader-selection" role="status"><span>{t("pdfx.70", { p: selection.page_no })}: {selection.anchor.text_quote?.exact.slice(0, 120) ?? t("pdfx.43")}</span><button type="button" onClick={() => { onSelection?.(selection); setSelection(null); }}>{t("pdfx.44")}</button>{onAsk && <button type="button" className="learning-reader-ask" onClick={() => { onAsk(selection); setSelection(null); }}>{t("sta.open")}</button>}{onIdeaSelection && <button type="button" onClick={() => { onIdeaSelection(selection); setSelection(null); }}>{t("pdfx.45")}</button>}<button type="button" onClick={() => setSelection(null)}>{t("pdfx.46")}</button></div>}
     {presentation && presentation.active !== false && <div className="learning-reader-selection"><span>{presentation.version_id !== version.version_id ? t("pdfx.47") : following ? t("pdfx.66", { p: presentation.page_no }) : t("pdfx.67", { p: presentation.page_no })}</span><button type="button" disabled={!ready || presentation.version_id !== version.version_id} onClick={following ? stopFollowing : startFollowing}>{following ? t("pdfx.48") : personalPosition.current ? t("pdfx.49") : t("pdfx.50")}</button></div>}
     <div className="learning-reader-body">
       {sidebar && <aside className="learning-reader-sidebar" aria-label={t("pdfx.51")}>

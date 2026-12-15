@@ -78,6 +78,18 @@ def apply_security_headers(headers) -> None:
             headers[name] = value
 
 
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def foreign_origin_write(method: str, path: str, origin: str | None, own_origin: str) -> bool:
+    """A browser write to /v1 sent from another site. The session cookie is SameSite, but a sub-site of the same registrable
+    domain (or a browser that ignores SameSite) could still carry it; refusing a write whose Origin is not ours closes that, as the
+    sign-in route and the learning routes already do. No Origin (curl, server-to-server) is not a browser write and passes."""
+    if method.upper() not in UNSAFE_METHODS or not path.startswith("/v1/") or origin is None:
+        return False
+    return origin.rstrip("/") != own_origin.rstrip("/")
+
+
 NOT_FOUND_HTML = (
     '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     "<title>Không tìm thấy trang — Campus 24/7</title>"

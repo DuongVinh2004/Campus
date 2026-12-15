@@ -14,6 +14,8 @@ import { ReadingInstructions, type ReadingInstruction } from "./ReadingInstructi
 import { LearningPresentation,type PresentationPosition } from "./LearningPresentation";
 import { LearningNotifications,type LearningUpdate } from "./LearningNotifications";
 import { LearningExplanation } from "./LearningExplanation";
+import { LectureTutor } from "./LectureTutor";
+import { LectureTutorSettings, StudySettingsPreview } from "./LectureTutorSettings";
 import { SessionPageFeedback, StudentPageFeedback } from "./PageFeedback";
 import { PageExplanations, explanationLabels } from "./PageExplanations";
 import { IdeaCards, IdeaShareSummary } from "./IdeaCards";
@@ -95,7 +97,8 @@ export function LearningWorkspace() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [syncIssues, setSyncIssues] = useState<Record<string, "conflict" | "retry">>({});
   const [readerGeneration, setReaderGeneration] = useState(0);
-  const [ocrNavigation, setOcrNavigation] = useState<{ generation: number; sequence: number; page: number }>();
+  const [ocrNavigation, setOcrNavigation] = useState<{ generation: number; sequence: number; page: number; quote?: string }>();
+  const [studyRequest, setStudyRequest] = useState<{ sequence: number; selection: ReaderSelection }>();
   const readerEpoch = useRef(0);
   const revalidateInterrupted = useRef(false);
   const [selection,setSelection]=useState<ReaderSelection|null>(null);
@@ -372,6 +375,11 @@ export function LearningWorkspace() {
   function beginIdea(selection: ReaderSelection) {
     setIdeaDraftRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection }));
   }
+  function openStudySource(page: number, quote?: string) {
+    if (!readerId || !reader || !Number.isInteger(page) || page < 1 || page > reader.page_count) return;
+    setOcrNavigation(previous => ({ generation: readerGeneration, sequence: (previous?.sequence ?? 0) + 1, page, quote }));
+    setIdeaCitation(undefined);
+  }
   function openOcrSource(page: number, anchor?: LearningOcrAnchor, focus = true) {
     if (!readerId || !reader || !Number.isInteger(page) || page < 1 || page > reader.page_count) return;
     setOcrNavigation(previous => ({ generation: readerGeneration, sequence: (previous?.sequence ?? 0) + 1, page }));
@@ -587,6 +595,7 @@ export function LearningWorkspace() {
     bookmarks={bookmarks} annotations={annotations} citation={ideaCitation}
     navigation={ocrNavigation?.generation === readerGeneration ? ocrNavigation : undefined} focusedAnnotationId={anchorId}
     onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards ? beginIdea : undefined}
+    onAsk={reader.capabilities.study_assistant?.available ? value => setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })) : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
     onBookmark={saveBookmark}/>;
 
@@ -828,6 +837,11 @@ export function LearningWorkspace() {
           : pdfReader}
         </div>
         <aside className={styles.readerSide} aria-label="Ghi chú và hỏi đáp">
+        {readerId && reader.capabilities.study_assistant?.available && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
+          versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource} />}
+        {readerId && reader.capabilities.study_assistant?.settings && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}
+          materialId={reader.material_id} versionId={readerId} capability={reader.capabilities.study_assistant} confirmWrite={reviewedWrite}
+          onSaved={() => openVersion(readerId, readerPage, undefined, readerSessionId)} onOpenPage={page => openStudySource(page)} />}
         {readerId && reader.capabilities.page_feedback && actorId && <StudentPageFeedback
           key={`${actorId}:${readerId}:${readerGeneration}`} actorId={actorId} versionId={readerId}
           versionNumber={reader.version_no} pageNo={readerPage} sourceSessionId={readerSessionId} timeZone={timeZone}
@@ -835,7 +849,7 @@ export function LearningWorkspace() {
         {readerId && reader.capabilities.idea_cards && <button type="button"
           onClick={() => beginIdea({ version_id: readerId, page_no: readerPage, anchor: { kind: "PAGE" } })}>{t("lwx.54")}</button>}
         <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} canManage={reader.capabilities.manage} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
-        <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available={reader.capabilities.explain===true} onSource={(id,page)=>void run(()=>openVersion(id,page))}/>
+        {!reader.capabilities.study_assistant?.available && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available={reader.capabilities.explain===true} onSource={(id,page)=>void run(()=>openVersion(id,page))}/>}
         </aside>
         </div>
       </section>}
@@ -888,7 +902,8 @@ export function LearningWorkspace() {
         <p>Lời giải sẽ hiển thị cho thành viên còn quyền đọc phiếu.</p>
         <p className={styles.exitAnswer}>{management.preview.exit_review.explanation}</p>
       </div> : management?.preview.idea_share ? <IdeaShareSummary value={management.preview.idea_share} />
-      : management?.preview.ocr_release ? <OcrReleasePreview value={management.preview.ocr_release} /> : <>
+      : management?.preview.ocr_release ? <OcrReleasePreview value={management.preview.ocr_release} />
+      : management?.preview.study_assistant ? <StudySettingsPreview value={management.preview.study_assistant} /> : <>
         <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTime(value,timeZone).replace("T"," ")} (${timeZone})`:String(value ?? "Không đặt"))}</dd></div>)}</dl>
         <p>{({
           create_term:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',

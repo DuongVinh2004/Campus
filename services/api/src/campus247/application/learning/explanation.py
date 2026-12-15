@@ -55,7 +55,8 @@ class LearningExplanation:
             require(await verifier.verify(source=source, question=question, answer=value["explanation"], quiz=value["questions"]), 409, "INSUFFICIENT_SOURCE", "Giải thích chưa vượt qua đối chiếu nguồn.")
         except EgressViolationError:
             raise LearningError(403, "LEARNING_AI_EGRESS_DENIED", "Nội dung này không được phép gửi đến dịch vụ giải thích.") from None
-        except (ValueError, TypeError, TimeoutError):
+        except (ValueError, TypeError, TimeoutError, RuntimeError):
+            # RuntimeError: the gateway sidecar reports a provider timeout or refusal (GatewayError) this way.
             raise LearningError(503, "LEARNING_AI_UNAVAILABLE", "Chưa kiểm chứng được giải thích.") from None
         # The inference result never grants access to a now-revoked source.
         await self.query(actor, "content", version_id)

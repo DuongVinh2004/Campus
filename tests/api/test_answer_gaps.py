@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from campus247.agent.nodes import rag_v2 as node
-from campus247.application.knowledge.answer_quality import AnswerQualityStore, attach_gap_recording
+from campus247.application.knowledge.answer_quality import AnswerQualityStore, ReleaseRejected, attach_gap_recording
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 from campus247.presentation.identity import IdentityMiddleware
@@ -89,7 +89,12 @@ class TestStore:
         store.decide(key, action="NEEDS_SOURCE", note="Cần thêm thông báo học phí", release_ref="", actor="u1", at=NOW)
         decision = store.gaps_report(now=NOW, min_count=1)["clusters"][0]["decision"]
         assert decision["action"] == "NEEDS_SOURCE" and decision["note"] == "Cần thêm thông báo học phí" and decision["actor"] == "u1"
-        store.decide(key, action="RESOLVED", note="Đã bổ sung", release_ref="rel-9", actor="u2", at=NOW)
+        for built, code in ((None, "UNKNOWN_RELEASE"), (NOW - 2 * D, "RELEASE_TOO_OLD"), (NOW - D, "RELEASE_TOO_OLD")):
+            with pytest.raises(ReleaseRejected) as refused:  # the refusal was at NOW - 1 day: a release built then or before cannot fix it
+                store.decide(key, action="RESOLVED", note="Đã bổ sung", release_ref="rel-9", actor="u2", at=NOW, release_at=built)
+            assert refused.value.code == code
+        assert store.gaps_report(now=NOW, min_count=1)["clusters"][0]["decision"]["action"] == "NEEDS_SOURCE"
+        store.decide(key, action="RESOLVED", note="Đã bổ sung", release_ref="rel-9", actor="u2", at=NOW, release_at=NOW)
         assert store.gaps_report(now=NOW, min_count=1)["clusters"][0]["decision"]["release_ref"] == "rel-9"
 
 
@@ -150,6 +155,9 @@ class FakeFreshness:
     async def current_rows(self):
         return [{"version_id": "v1", "title": "Thông báo học phí", "owner_unit": "Phòng Tài chính"}]
 
+    async def release_served_at(self, release_id):
+        return {"rel-new": NOW, "rel-old": NOW - 10 * D}.get(release_id)
+
 
 @pytest.fixture
 def client(store):
@@ -200,6 +208,14 @@ class TestApi:
         refuse(store, ["v1"])
         key = store.gaps_report(now=NOW, min_count=1)["clusters"][0]["cluster_key"]
         assert client.post(f"/v1/knowledge/answer-quality/gaps/{key}/decision", headers=auth("kadmin"), json=body).status_code == 422
+
+    @pytest.mark.parametrize("release_ref,status,code", [("rel-new", 200, None), ("rel-old", 422, "RELEASE_TOO_OLD"), ("bia-dat", 422, "UNKNOWN_RELEASE")])
+    def test_resolved_must_name_a_served_release_newer_than_the_refusals(self, client, store, release_ref, status, code):
+        refuse(store, ["v1"])
+        key = store.gaps_report(now=NOW, min_count=1)["clusters"][0]["cluster_key"]
+        reply = client.post(f"/v1/knowledge/answer-quality/gaps/{key}/decision", headers=auth("kadmin"),
+                            json={"action": "RESOLVED", "note": "Đã bổ sung nguồn", "release_ref": release_ref})
+        assert reply.status_code == status and (code is None or reply.json()["code"] == code)
 
     def test_a_decision_on_an_unknown_cluster_is_404(self, client):
         reply = client.post("/v1/knowledge/answer-quality/gaps/" + "0" * 40 + "/decision", headers=auth("kadmin"), json={"action": "NEEDS_SOURCE", "note": "ghi chú"})

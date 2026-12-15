@@ -278,6 +278,27 @@ print(json.dumps((r.pages[p].extract_text() or '')[:10000]))
         require(returncode == 0 and len(stdout) <= 80000, 503, "SOURCE_UNAVAILABLE", "Chưa đọc được nguồn trang.")
         return json.loads(stdout)
 
+    async def extract_pages(self, key, page_count):
+        """Text of every page in one bounded child process (at most 500 pages, 10,000 characters a page)."""
+        require(type(page_count) is int and 1 <= page_count <= 500, 422, "INVALID_PAGE", "Số trang không hợp lệ.")
+        script = """import json,sys
+from pypdf import PdfReader
+r=PdfReader(sys.argv[1],strict=True)
+n=int(sys.argv[2])
+if r.is_encrypted or len(r.pages)!=n: raise ValueError('pages')
+print(json.dumps([(p.extract_text() or '')[:10000] for p in r.pages]))
+"""
+        try:
+            returncode, stdout = await run_bounded([sys.executable, "-B", "-c", script, str(self.path(key)), str(page_count)],
+                                                   timeout=60, env=self._pdf_environment(), capture=True)
+        except TimeoutError:
+            raise LearningError(503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của tài liệu.") from None
+        require(returncode == 0 and len(stdout) <= 500 * 80000, 503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của tài liệu.")
+        pages = json.loads(stdout)
+        require(isinstance(pages, list) and len(pages) == page_count and all(isinstance(p, str) for p in pages),
+                503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của tài liệu.")
+        return pages
+
     async def chunks(self, key, start, length):
         with self.path(key).open("rb") as stream:
             stream.seek(start)

@@ -733,6 +733,9 @@ class CampusOpsService:
         with self.store.tx() as c:
             replay = c.execute("SELECT * FROM ops_tickets WHERE owner_subject_id=? AND idempotency_key=?", (identity.subject_id, idempotency_key)).fetchone()
             if replay is not None:
+                # The same key with other content is another case: answering with the first one would drop it without a word.
+                if (replay["service_kind"], replay["title"], replay["summary"], json.loads(replay["fields"] or "{}")) != (kind, title, summary, fields):
+                    raise OpsError(422, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một hồ sơ khác. Hãy tải lại trang rồi gửi lại.")
                 return {**self._ticket_view(dict(replay)), "replayed": True}
             open_count = c.execute("SELECT COUNT(*) n FROM ops_tickets WHERE owner_subject_id=? AND status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')",
                                    (identity.subject_id,)).fetchone()["n"]
