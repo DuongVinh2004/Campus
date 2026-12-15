@@ -99,9 +99,18 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
             raise HTTPException(422, "Cần Idempotency-Key để thử lại an toàn.")
         return value
 
+    # Public status (is the assistant answering, from how many documents). The model usage counters and the source backlog
+    # are operating figures: only a knowledge administrator gets them, not every visitor on the Internet.
+    PUBLIC_AVAILABILITY = ("ready", "answering_available", "serving_documents", "generation", "message", "identity")
+
     @router.get("/v1/knowledge/platform/availability")
-    async def availability():
-        return JSONResponse(await platform.availability(), headers={"Cache-Control": "no-store"})
+    async def availability(request: Request):
+        full = await platform.availability()
+        try:
+            platform.admin(get_current_identity(request))
+        except Exception:  # noqa: BLE001 -- signed out or not an administrator: the public part only
+            full = {k: full[k] for k in PUBLIC_AVAILABILITY if k in full}
+        return JSONResponse(full, headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/state")
     async def state(request: Request):

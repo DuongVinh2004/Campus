@@ -325,3 +325,45 @@ def test_http_draft_and_rule_views_for_the_authoring_page(svc):
     assert c.get("/v1/policy-rules/rules/khong-co").status_code == 404
     assert c.get("/v1/policy-rules/drafts/khong-co").status_code == 404
     assert client(svc, STUDENT).get(f"/v1/policy-rules/drafts/{draft['id']}").status_code == 403
+
+
+@pytest.mark.parametrize("as_of", ["x", "2026-13-01", "0001-01-01", "9999-12-31", "2026-01-01T08:00:00"])
+def test_a_bad_as_of_date_is_a_422_on_every_simulator_route(svc, as_of):
+    """Audit 16/12: as_of='x' crashed the request (500 and a reset connection); a naive time could not be compared either."""
+    c = client(svc, STUDENT)
+    body = {"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}, "as_of": as_of}
+    for reply in (c.post("/v1/policy-simulator/evaluate", json=body),
+                  c.post("/v1/policy-simulator/what-if", json=body | {"vary": "attendance.absent_periods"}),
+                  c.get("/v1/policy-simulator/topics/ATTENDANCE_REQUIREMENT/form", params={"as_of": as_of})):
+        assert reply.status_code == 422 and reply.json()["code"] == "POLICY_INPUT_INVALID", (reply.status_code, reply.text)
+    good = c.post("/v1/policy-simulator/evaluate", json=body | {"as_of": "2026-12-01"})
+    assert good.status_code == 200
+
+
+def nested(depth):
+    expr = {"kind": "var", "name": "x"}
+    for _ in range(depth):
+        expr = {"kind": "all", "children": [expr]}
+    return expr
+
+
+@pytest.mark.parametrize("body", [{"rule_id": "x" * 500}, {"rule_id": "Có Dấu"}, {"rule_id": "../../etc"},
+                                  {"rule_id": "deep-rule", "expr": nested(3000)}])
+def test_a_draft_that_can_never_validate_is_refused_when_saved(svc, body):
+    """Audit 16/12: an administrator could store a draft whose id breaks the published id rule, or an expression nested
+    thousands deep (the validator walks it recursively). Both are refused at the door, before they reach the store."""
+    with pytest.raises(OpsError) as e:
+        svc.create_draft(ADMIN, body)
+    assert (e.value.status, e.value.code) == (422, "RULE_DRAFT_INVALID")
+    draft = svc.create_draft(ADMIN, attendance_body(svc))
+    with pytest.raises(OpsError) as e:
+        svc.update_draft(ADMIN, draft["id"], body, 1)
+    assert (e.value.status, e.value.code) == (422, "RULE_DRAFT_INVALID")
+
+
+def test_vectors_of_an_unknown_rule_or_version_are_404(svc):
+    for rule_id, version in (("khong-co", 1), (attendance_body(svc)["rule_id"], 99)):
+        with pytest.raises(OpsError) as e:
+            svc.vectors(ADMIN, rule_id, version)
+        assert e.value.status == 404
+    assert svc.vectors(ADMIN, attendance_body(svc)["rule_id"], 1)["vectors"]

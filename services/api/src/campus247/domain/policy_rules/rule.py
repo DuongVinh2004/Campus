@@ -12,6 +12,21 @@ from campus247.domain.policy_rules.variables import Vocabulary
 
 OPS = frozenset({"<", "<=", ">", ">=", "=", "!=", "in", "not_in", "between"})
 EFFECTS = frozenset({"OVERRIDE_SATISFIED", "OVERRIDE_NOT_SATISFIED", "DEFER_TO_STAFF"})
+RULE_ID = re.compile(r"[a-z0-9][a-z0-9._-]{2,80}")
+MAX_BODY_DEPTH = 64  # far deeper than any regulation needs; the checks below walk the body recursively
+
+
+def body_depth(value) -> int:
+    """Nesting depth of a JSON value, counted without recursion so a hostile body cannot exhaust the stack."""
+    deepest, stack = 0, [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        deepest = max(deepest, depth)
+        if depth > MAX_BODY_DEPTH:
+            return depth
+        children = item.values() if isinstance(item, dict) else item if isinstance(item, list) else ()
+        stack.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
+    return deepest
 MAX_DEPTH = 6
 MAX_PREDICATES = 40
 
@@ -142,7 +157,7 @@ def structural_issues(body: dict, vocab: Vocabulary) -> list[dict]:
     def issue(code, target=None, **extra):
         issues.append({"code": code, "target": target, **extra})
 
-    if not isinstance(body.get("rule_id"), str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,80}", body["rule_id"]):
+    if not isinstance(body.get("rule_id"), str) or not RULE_ID.fullmatch(body["rule_id"]):
         issue("BAD_RULE_ID")
     if not isinstance(body.get("topic"), str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{2,60}", body["topic"]):
         issue("BAD_TOPIC")

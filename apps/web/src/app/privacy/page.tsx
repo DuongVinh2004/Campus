@@ -17,6 +17,28 @@ import { OperationalPrivacy } from "@/features/privacy/OperationalPrivacy";
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 
+interface PrivacyRequestItem {
+  request_id: string;
+  request_type: "EXPORT" | "CORRECTION" | "DELETION";
+  status: string;
+  received_at: string;
+}
+
+const REQUEST_TYPE: Record<PrivacyRequestItem["request_type"], PrivacyRequestStatus["requestType"]> = {
+  EXPORT: "EXPORT_DATA",
+  CORRECTION: "RECTIFY_DATA",
+  DELETION: "DELETE_DATA",
+};
+
+function toRequestStatus(item: PrivacyRequestItem): PrivacyRequestStatus {
+  return {
+    requestId: item.request_id,
+    requestType: REQUEST_TYPE[item.request_type] ?? "EXPORT_DATA",
+    status: "received",
+    submittedAt: new Date(item.received_at).toLocaleDateString("vi-VN"),
+  };
+}
+
 interface PrivacyNoticeResponse {
   notice_id: string;
   version: string;
@@ -93,35 +115,15 @@ function ExistingPrivacyPage() {
         }));
       }
 
-      // Sample privacy requests for synthetic demo
-      setRequests([
-        {
-          requestId: "req-001",
-          requestType: "EXPORT_DATA",
-          status: "completed",
-          submittedAt: "20/09/2026",
-        },
-      ]);
+      // Only the requests this account really filed; never sample rows (audit 16/12).
+      const mine = await client.get<{ items: PrivacyRequestItem[] }>("/v1/privacy/requests");
+      setRequests((mine?.items ?? []).map(toRequestStatus));
 
       setStatus("success");
     } catch {
-      // Demo fallback when API server is in offline simulation mode
-      setNotice({
-        version: "v2.1-2026",
-        effectiveDate: "01/09/2026",
-        purpose:
-          "Xử lý dữ liệu sinh viên phục vụ hỗ trợ đào tạo, thủ tục một cửa số và nâng cao chất lượng dịch vụ Campus 24/7 theo Nghị định 13/2023/NĐ-CP",
-        hasConsented: false,
-      });
-      setRequests([
-        {
-          requestId: "REQ-DATA-0192",
-          requestType: "EXPORT_DATA",
-          status: "completed",
-          submittedAt: "20/09/2026",
-        },
-      ]);
-      setStatus("success");
+      // No made-up notice or requests when the service cannot be read: say so and offer a retry.
+      setErrorMessage("Chưa đọc được thông tin quyền riêng tư. Vui lòng thử lại.");
+      setStatus("error");
     }
   }, []);
 
@@ -137,7 +139,8 @@ function ExistingPrivacyPage() {
           notice_version: notice.version,
         });
       } catch {
-        // Optimistic UI state maintained for demo mode
+        // Not saved: show the decision that is actually on record.
+        setNotice((prev) => ({ ...prev, hasConsented: !consented }));
       }
     },
     [notice.version]
@@ -146,19 +149,13 @@ function ExistingPrivacyPage() {
   const handleRequestErasure = useCallback(async () => {
     try {
       const client = new ApiClient({ baseUrl: API_BASE_URL });
-      await client.post("/v1/privacy/requests", { request_type: "DELETE_DATA" });
+      // The API accepts EXPORT, CORRECTION or DELETION; the old "DELETE_DATA" was always refused and the page still
+      // showed a request "in progress".
+      const receipt = await client.post<PrivacyRequestItem>("/v1/privacy/requests", { request_type: "DELETION" });
+      if (receipt) setRequests((prev) => [toRequestStatus(receipt), ...prev]);
     } catch {
-      // In demo mode, append a new request locally
+      window.alert("Chưa gửi được yêu cầu xóa dữ liệu. Vui lòng thử lại sau.");
     }
-    setRequests((prev) => [
-      {
-        requestId: `REQ-DEL-${Date.now().toString().slice(-4)}`,
-        requestType: "DELETE_DATA",
-        status: "processing",
-        submittedAt: new Date().toLocaleDateString("vi-VN"),
-      },
-      ...prev,
-    ]);
   }, []);
 
   useEffect(() => {

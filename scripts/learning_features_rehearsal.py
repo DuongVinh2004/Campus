@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "services/worker/src"), str(ROOT / "scripts")]
 
 FLAGS = ("page_feedback_offerings", "version_change_offerings", "exit_ticket_offerings",
-         "idea_card_offerings", "accessible_text_offerings")
+         "idea_card_offerings", "accessible_text_offerings", "practice_offerings")
 
 
 def bundle(name: str) -> Path:

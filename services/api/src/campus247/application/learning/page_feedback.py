@@ -1,6 +1,6 @@
 """Private, version-bound page feedback and its one-time collection window."""
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from campus247.domain.learning import require
 from campus247.domain.shared.values import generate_uuid7
@@ -8,6 +8,9 @@ from campus247.domain.shared.values import generate_uuid7
 
 def feedback_clock():
     return datetime.now(UTC)
+
+
+FEEDBACK_MAX_WINDOW = timedelta(days=180)
 
 
 def feedback_timestamp(instant):
@@ -174,6 +177,8 @@ class LearningPageFeedback:
             require(target not in windows, 409, "FEEDBACK_WINDOW_EXISTS", "Buổi đã có một cửa sổ báo vướng.")
             closes_at = datetime.fromisoformat(payload["closes_at"])
             require(closes_at > instant, 422, "FEEDBACK_INVALID_CUTOFF", "Giờ chốt phải ở trong tương lai.")
+            # A window cannot be edited or closed once open, so a mistyped year would keep it open for good: one term at most.
+            require(closes_at <= instant + FEEDBACK_MAX_WINDOW, 422, "FEEDBACK_INVALID_CUTOFF", "Giờ chốt phải trong vòng 180 ngày.")
             windows[target] = {
                 "session_id": target, "offering_id": state["sessions"][target]["offering_id"],
                 "opened_at": feedback_timestamp(instant), "closes_at": feedback_timestamp(closes_at), "revision": 1,

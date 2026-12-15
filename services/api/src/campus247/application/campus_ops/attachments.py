@@ -101,6 +101,9 @@ class TicketAttachmentService:
                 t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
                 if t is None or t["status"] not in TICKET_OPEN:  # closed while the scan ran
                     raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+                # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
+                if c.execute("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,)).fetchone()["n"] >= MAX_PER_TICKET:
+                    raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
                 c.execute("""INSERT INTO ops_ticket_attachments(id,ticket_id,uploader_subject_id,uploader_role,uploader_display,filename,
                              media_type,byte_size,sha256,storage_key,scan,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                           (attachment_id, ticket_id, identity.subject_id, _role_label(identity), identity.display_name, name, media,

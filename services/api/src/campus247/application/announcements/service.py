@@ -74,9 +74,11 @@ def _parse(value: Any, field: str) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
+        if not 2000 <= parsed.year <= 2200:  # year 1 or 9999 with an offset overflows on conversion
+            raise ValueError(value)
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         raise AnnouncementInvalid([{"field": field, "code": "DATETIME_INVALID"}]) from None
-    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
 class AnnouncementService:
@@ -512,6 +514,12 @@ class AnnouncementService:
         allowed = {"title", "body", "links", "expires_at", "ack_deadline", "change_note", "material"}
         if set(changes) - allowed:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Không được đổi trường này sau khi gửi.", [{"field": k, "code": "FIELD_LOCKED"} for k in set(changes) - allowed])
+        # The body is free JSON (only the changed fields are sent): check the types before any string method touches them.
+        wrong = [k for k in ("title", "body", "change_note", "expires_at", "ack_deadline") if k in changes and changes[k] is not None and not isinstance(changes[k], str)]
+        wrong += [k for k in ("links",) if k in changes and not isinstance(changes[k], list)]
+        wrong += [k for k in ("material",) if k in changes and not isinstance(changes[k], bool)]
+        if wrong:
+            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Kiểu dữ liệu không hợp lệ.", [{"field": k, "code": "TYPE"} for k in wrong])
         if len((changes.get("change_note") or "").strip()) < 5:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Cần ghi chú thay đổi.", [{"field": "change_note", "code": "NOTE_LENGTH"}])
         new_expiry = _parse(changes.get("expires_at"), "expires_at") if changes.get("expires_at") else None
@@ -650,6 +658,8 @@ class AnnouncementService:
         delivery = self.store.one("SELECT * FROM ann_deliveries WHERE announcement_id=? AND recipient_subject_id=?", (announcement_id, actor.subject_id))
         if delivery is None:
             raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Không tìm thấy thông báo.")
+        if row["status"] == "WITHDRAWN":  # same answer as reading it: a withdrawn notice is gone for its recipients
+            raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Thông báo đã được thu hồi.")
         if not row["requires_ack"]:
             raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo này không cần xác nhận.")
         with self.store.tx() as c:

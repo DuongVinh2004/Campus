@@ -10,7 +10,8 @@ from typing import Callable
 
 from campus247.domain.policy_rules import engine
 from campus247.domain.policy_rules.match import extract_values, outside_rule_subjects, rank_topics
-from campus247.domain.policy_rules.rule import canonical_sha256, source_hashes, structural_issues, verbatim_issues
+from campus247.domain.policy_rules.rule import (MAX_BODY_DEPTH, RULE_ID, body_depth, canonical_sha256, source_hashes,
+                                                structural_issues, verbatim_issues)
 from campus247.domain.policy_rules.variables import Vocabulary
 from campus247.domain.policy_rules.verify import check_vectors, generate_vectors, input_variables
 from campus247.ports.policy_rules import Conflict
@@ -27,6 +28,30 @@ class PolicyInputInvalid(OpsError):
     def __init__(self, errors: list[dict]):
         super().__init__(422, "POLICY_INPUT_INVALID", "Dữ liệu nhập không hợp lệ.")
         self.errors = errors
+
+
+def _check_draft_shape(body) -> None:
+    """A draft is work in progress (its content is checked by validate), but its id must follow the published id rule
+    and the body must be shallow enough to store and walk: a nesting thousands deep crashed the save (audit 16/12)."""
+    if (not isinstance(body, dict) or not isinstance(body.get("rule_id"), str) or not RULE_ID.fullmatch(body["rule_id"])
+            or body_depth(body) > MAX_BODY_DEPTH):
+        raise OpsError(422, "RULE_DRAFT_INVALID", "Bản nháp luật không hợp lệ (mã luật hoặc cấu trúc).")
+
+
+def _checked_as_of(value):
+    """The simulator's "as of" date comes from the request: a date or time the engine can read, in a real year, or a 422."""
+    if value is None:
+        return None
+    try:
+        text = str(value)
+        moment = datetime.fromisoformat(text)
+        if len(text) > 10 and moment.tzinfo is None:
+            raise ValueError(text)
+        if not 2000 <= moment.year <= 2200:
+            raise ValueError(text)
+    except (ValueError, OverflowError):
+        raise PolicyInputInvalid([{"var": "as_of", "code": "DATE_INVALID"}]) from None
+    return value
 
 
 def _iso(moment: datetime) -> str:
@@ -101,7 +126,7 @@ class PolicyRulesService:
         return {"matches": ranked, "topic": best, "label": ranked[0]["label"], "values": values, "evidence": evidence}
 
     def form(self, topic: str, as_of=None, cohort=None, program=None) -> dict:
-        chosen, _ = engine.select_rules(self.records(), topic, as_of, cohort, program)
+        chosen, _ = engine.select_rules(self.records(), topic, _checked_as_of(as_of), cohort, program)
         if not chosen:
             raise OpsError(404, "POLICY_TOPIC_NOT_FOUND", "Chưa có luật cho chủ đề này.")
         fields, seen = [], set()
@@ -127,7 +152,7 @@ class PolicyRulesService:
         clean, errors = self.vocab.validate_inputs(inputs or {})
         if errors:
             raise PolicyInputInvalid(errors)
-        result = engine.evaluate(self.vocab, self.records(), topic, clean, as_of=as_of, cohort=cohort, program=program)
+        result = engine.evaluate(self.vocab, self.records(), topic, clean, as_of=_checked_as_of(as_of), cohort=cohort, program=program)
         self.store.bump(datetime.now(engine.VN).date().isoformat(), topic, result["outcome"])
         return result
 
@@ -138,7 +163,7 @@ class PolicyRulesService:
             errors.append({"var": vary, "code": "NOT_VARIABLE_NUMERIC"})
         if errors:
             raise PolicyInputInvalid(errors)
-        return engine.what_if(self.vocab, self.records(), topic, clean, vary, points, as_of=as_of, cohort=cohort, program=program)
+        return engine.what_if(self.vocab, self.records(), topic, clean, vary, points, as_of=_checked_as_of(as_of), cohort=cohort, program=program)
 
     # ------------------------------------------------------------------ validation of a rule body
     def validate_body(self, body: dict, *, with_vectors: bool = True) -> dict:
@@ -190,8 +215,9 @@ class PolicyRulesService:
 
     def create_draft(self, actor: IdentityContext, body: dict, origin: str = "MANUAL") -> dict:
         self.require_author(actor)
-        if origin not in {"MANUAL", "MODEL_CANDIDATE"} or not isinstance(body, dict) or not isinstance(body.get("rule_id"), str):
+        if origin not in {"MANUAL", "MODEL_CANDIDATE"}:
             raise OpsError(422, "RULE_DRAFT_INVALID", "Bản nháp luật không hợp lệ.")
+        _check_draft_shape(body)
         draft_id = uuid7()
         now = _iso(self.clock())
         self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
@@ -203,6 +229,7 @@ class PolicyRulesService:
         draft = self._draft(draft_id)
         if draft["author_subject_id"] != actor.subject_id and not REVIEW_ROLES & self._roles(actor):
             raise OpsError(403, "FORBIDDEN", "Không sửa được bản nháp của người khác.")
+        _check_draft_shape(body)
         try:
             self.store.update_draft(draft_id, body, row_version, _iso(self.clock()))
         except Conflict:
@@ -347,6 +374,9 @@ class PolicyRulesService:
     def vectors(self, actor: IdentityContext, rule_id: str, version: int) -> dict:
         self.require_reviewer(actor)
         vectors = self.store.vectors(rule_id, version)
+        # A validated draft keeps vectors for its next version before it is published; anything else is unknown.
+        if not vectors and self.store.get_version(rule_id, version) is None:
+            raise OpsError(404, "RULE_NOT_FOUND", "Không có phiên bản luật này.")
         return {"rule_id": rule_id, "version": version, "vectors": vectors, "gold": self.gold_report(vectors)}
 
     # ------------------------------------------------------------------ seed + staleness

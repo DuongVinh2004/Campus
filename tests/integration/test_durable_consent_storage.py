@@ -54,7 +54,7 @@ def test_expired_inactive_or_wrong_tenant_identity_cannot_write_consent(tmp_path
     service,repository=make(tmp_path / "state.sqlite3")
     identity=actor()
     for invalid in [replace(identity,auth_time=datetime.now(timezone.utc)-timedelta(hours=2),expires_at=datetime.now(timezone.utc)-timedelta(seconds=1)),
-            replace(identity,tenant_id="other-tenant"),replace(identity,session_id=""),replace(identity,is_synthetic=False),
+            replace(identity,tenant_id="other-tenant"),replace(identity,session_id=""),
             replace(identity,account_state=AccountState.SUSPENDED)]:
         with pytest.raises(ValueError):service.record_consent(invalid,"QUALITY_FEEDBACK","GRANTED","fixture-v1")
     assert service.list_user_consents(OWNER)==[]
@@ -113,3 +113,12 @@ def test_factory_requires_correct_typed_tenant_binding_before_use(tmp_path):
         create_app(runtime_settings=settings,synthetic_tenant_id="other-tenant",consent_repository=repository,llm_gateway=DeterministicFakeProvider.default())
     with pytest.raises(ValueError,match="typed durable"):
         create_app(runtime_settings=settings,synthetic_tenant_id=TENANT,consent_repository=object(),llm_gateway=DeterministicFakeProvider.default())
+
+
+def test_an_owner_appointed_local_account_records_its_own_consent(tmp_path):
+    """Audit 16/12: owner-appointed local accounts (is_synthetic False) are the runtime's users; refusing them made the
+    privacy page fail for everyone. Tenant, session and expiry still bind the record to the signed-in owner."""
+    service,_=make(tmp_path / "state.sqlite3")
+    local=replace(actor(),is_synthetic=False)
+    service.record_consent(local,"QUALITY_FEEDBACK","GRANTED","fixture-v1")
+    assert service.has_active_consent(OWNER,"QUALITY_FEEDBACK") and not service.has_active_consent(OTHER,"QUALITY_FEEDBACK")
