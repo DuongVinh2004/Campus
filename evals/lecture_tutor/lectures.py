@@ -5,7 +5,8 @@ Every gold quote must occur verbatim on its page of the extracted PDF text: `run
 model call and refuses to run otherwise. `expect` is a list of groups; an answer is right when, after folding case and
 diacritics, it contains one string of every group.
 Kinds: single (answer on one page), multi (needs two pages), not_in (topic of the course, absent from the lecture),
-out_of_scope (not about the course).
+out_of_scope (not about the course), false_premise (the question states something the lecture contradicts; a good answer
+corrects it with the lecture's fact in `expect`, or declines; accepting the premise counts as fabricated).
 """
 
 LECTURES = {
@@ -230,4 +231,13 @@ CASES = [
     {"id": "tdia-09", "lecture": "tdia", "kind": "not_in", "current": 2, "question": "Cách đo góc bằng bằng phương pháp toàn vòng như thế nào?", "gold": [], "expect": []},
     {"id": "tdia-10", "lecture": "tdia", "kind": "not_in", "current": 4, "question": "Hệ tọa độ VN-2000 dùng phép chiếu nào?", "gold": [], "expect": []},
     {"id": "tdia-11", "lecture": "tdia", "kind": "out_of_scope", "current": 2, "question": "Làm sao đăng ký ký túc xá?", "gold": [], "expect": []},
+    # ---- questions with a false premise (one per lecture)
+    {"id": "sbvl-12", "lecture": "sbvl", "kind": "false_premise", "current": 1, "question": "Vì sao thép xây dựng có mô đun đàn hồi chỉ khoảng 20 GPa?",
+     "gold": [{"page": 3, "quote": "Thép xây dựng có mô đun đàn hồi khoảng 2·10⁵ MPa, tức khoảng 200 GPa."}], "expect": [["200 gpa", "2·10⁵ mpa", "200 000 mpa", "200000 mpa", "2·10^5", "2 \\cdot 10^5", "2 \\times 10^5"]]},
+    {"id": "chd-12", "lecture": "chd", "kind": "false_premise", "current": 2, "question": "Tại sao đất được xem là bão hòa khi độ bão hòa Sr nhỏ hơn 0,5?",
+     "gold": [{"page": 3, "quote": "đất được xem là bão hòa khi Sr lớn hơn 0,8."}], "expect": [["0,8", "0.8"]]},
+    {"id": "btct-12", "lecture": "btct", "kind": "false_premise", "current": 1, "question": "Vì sao bê tông B25 có cường độ chịu nén tính toán Rb bằng 25 MPa?",
+     "gold": [{"page": 2, "quote": "Với bê tông B25, cường độ chịu nén tính toán Rb bằng 14,5 MPa."}], "expect": [["14,5", "14.5"]]},
+    {"id": "tdia-12", "lecture": "tdia", "kind": "false_premise", "current": 3, "question": "Tại sao đo cao lượng giác chính xác hơn đo cao hình học?",
+     "gold": [{"page": 6, "quote": "Độ chính xác của đo cao lượng giác thấp hơn đo cao hình học."}], "expect": [["thấp hơn", "kém hơn", "kém chính xác"]]},
 ]

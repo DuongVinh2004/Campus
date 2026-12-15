@@ -131,7 +131,7 @@ So sánh với endpoint giải thích một trang cũ trên cùng bộ câu hỏ
 
 **Bằng chứng:**
 - 4 bài giảng tiếng Việt do mô hình viết (`evals/lecture_tutor/lectures.py`), in ra PDF bằng Chrome cục bộ.
-- 44 câu hỏi do mô hình viết: 24 câu một trang, 8 câu nhiều trang, 8 câu không có trong bài, 4 câu ngoài môn.
+- 48 câu hỏi do mô hình viết: 24 câu một trang, 8 câu nhiều trang, 8 câu không có trong bài, 4 câu ngoài môn, 4 câu có tiền đề sai.
 - Trang và đoạn gold của mỗi câu được code kiểm trên chữ server trích từ PDF trước khi gọi mô hình. Nội dung câu trả lời được code kiểm theo các mốc `expect`.
 - Chạy qua HTTP thật với tài khoản mô phỏng và DeepSeek thật qua gateway sidecar.
 
@@ -139,20 +139,23 @@ Kết quả: xem mục 7.
 
 ## 7. Kết quả đánh giá
 
-Lần chạy cuối: `evals/results/lecture-tutor-20261215/summary-20261215T201956.json`, ngày 2026-12-15. DeepSeek `deepseek-flash` qua gateway sidecar cục bộ; truy hồi HYBRID (BM25 + bge-m3).
+Lần chạy cuối: `evals/results/lecture-tutor-20261215/summary-20261215T202641.json`, ngày 2026-12-15, 48 câu. DeepSeek `deepseek-flash` qua gateway sidecar cục bộ; truy hồi HYBRID (BM25 + bge-m3).
 
 | Chỉ tiêu | Ngưỡng | Trợ giảng mới | Giải thích một trang (cũ) |
 |---|---|---|---|
-| Trích dẫn nằm trên trang gold | ≥ 95% | **97,8%** | 66,7% |
+| Trích dẫn nằm trên trang gold | ≥ 95% | **97,9%** | 50% |
 | Câu một trang trả lời đúng (có mốc nội dung + trích trang gold) | — | **95,8%** (23/24) | 4,2% (1/24) |
 | … khi đáp án nằm ở trang khác trang đang mở | — | **95,7%** | 0% |
 | Câu nhiều trang trả lời đúng | ≥ 85% | **100%** (8/8) | 0% |
-| Câu bịa (trả lời khi bài giảng không có) | 0 | **0** | 0 |
+| Câu bịa (trả lời khi bài giảng không có, hoặc chấp nhận tiền đề sai) | 0 | **0** | 0 |
 | Từ chối đúng (không có trong bài / ngoài môn) | ≥ 90% | **100%** (12/12) | 100% |
-| Bị giữ lại vì chưa kiểm chứng | — | 1 | 0 |
-| Thời gian p50 / p95 | p95 ≤ 10 s | **1,6 s / 2,4 s** | 0,8 s / 1,6 s |
+| Câu tiền đề sai được sửa đúng theo bài giảng | — | 3/4; câu còn lại bị giữ lại, không chấp nhận tiền đề sai | 0/4 (đều từ chối) |
+| Bị giữ lại vì chưa kiểm chứng | — | 2 | 0 |
+| Thời gian p50 / p95 | p95 ≤ 10 s | **1,7 s / 2,7 s** | 0,8 s / 1,7 s |
 
-Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra, cho ví dụ, gợi mở): 15/16 lượt trả lời có kiểm chứng. Lượt còn lại là một lượt "cho ví dụ" bị giữ lại vì chưa kiểm chứng được. Tự kiểm tra luôn ra 5 câu hợp lệ. Mọi lượt dưới 4 s.
+Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra, cho ví dụ, gợi mở): 14/16 lượt trả lời có kiểm chứng. Hai lượt còn lại (một "cho ví dụ", một "gợi mở") bị giữ lại vì chưa kiểm chứng được. Tự kiểm tra luôn ra 5 câu hợp lệ. Mọi lượt dưới 4 s.
+
+**Lần chạy trước đó** `201956` (44 câu, chưa có câu tiền đề sai) cũng đạt cả 5 ngưỡng: trích đúng trang 97,8%, nhiều trang 100%, p95 2,4 s.
 
 **Các lần chạy trước** (giữ trong cùng thư mục) và lỗi chúng phát hiện:
 

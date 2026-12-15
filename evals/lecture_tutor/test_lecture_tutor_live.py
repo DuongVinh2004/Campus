@@ -172,6 +172,7 @@ def test_lecture_assistant_against_single_page_explanation(live):
     def score(side):
         answerable = [r for r in rows if r["kind"] in {"single", "multi"}]
         unanswerable = [r for r in rows if r["kind"] in {"not_in", "out_of_scope"}]
+        premise = [r for r in rows if r["kind"] == "false_premise"]
         cited = [(page, r) for r in answerable if r[side]["status"] == "ANSWERED" for page, kind in r[side]["citations"] if kind == "PAGE"]
 
         def right(r):
@@ -189,14 +190,17 @@ def test_lecture_assistant_against_single_page_explanation(live):
                                                                         sum(r["current"] not in r["gold_pages"] for r in single)),
             "multi_page_correct": ratio(sum(map(right, multi)), len(multi)),
             "answered_but_key_fact_missing": sum(r[side]["status"] == "ANSWERED" and not matches(r[side]["answer"], r["expect"]) for r in answerable),
-            "fabricated": sum(r[side]["status"] == "ANSWERED" for r in unanswerable),
+            "fabricated": sum(r[side]["status"] == "ANSWERED" for r in unanswerable)
+                          + sum(r[side]["status"] == "ANSWERED" and not matches(r[side]["answer"], r["expect"]) for r in premise),
+            "false_premise_handled": ratio(sum(r[side]["status"] != "ANSWERED" or matches(r[side]["answer"], r["expect"]) for r in premise), len(premise)),
+            "false_premise_corrected": ratio(sum(r[side]["status"] == "ANSWERED" and matches(r[side]["answer"], r["expect"]) for r in premise), len(premise)),
             "refusal_correct": ratio(sum(r[side]["status"] != "ANSWERED" for r in unanswerable), len(unanswerable)),
             "withheld_unverified": sum(r[side]["status"] == "UNVERIFIED" for r in rows),
             "errors": sum(r[side]["http"] >= 500 for r in rows),
             "p50_seconds": percentile(seconds, 0.5), "p95_seconds": percentile(seconds, 0.95),
         }
 
-    summary = {"cases": len(rows), "by_kind": {k: sum(r["kind"] == k for r in rows) for k in ("single", "multi", "not_in", "out_of_scope")},
+    summary = {"cases": len(rows), "by_kind": {k: sum(r["kind"] == k for r in rows) for k in ("single", "multi", "not_in", "out_of_scope", "false_premise")},
                "retrieval": sorted({r["new"]["retrieval"] for r in rows if r["new"]["retrieval"]}),
                "pdf_sha256": {k: hashlib.sha256(v).hexdigest() for k, v in pdfs.items()},
                "thresholds": THRESHOLDS, "gold_corrections": GOLD_CORRECTIONS, "lecture_assistant": score("new"), "old_single_page_explain": score("old"), "other_modes": modes}

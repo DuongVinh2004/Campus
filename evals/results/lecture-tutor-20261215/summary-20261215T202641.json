@@ -1,0 +1,217 @@
+{
+  "cases": 48,
+  "by_kind": {
+    "single": 24,
+    "multi": 8,
+    "not_in": 8,
+    "out_of_scope": 4,
+    "false_premise": 4
+  },
+  "retrieval": [
+    "HYBRID"
+  ],
+  "pdf_sha256": {
+    "sbvl": "6d369b6e20cd4dada5c8c975b9db6be34fb20ab0ab5d5beb7d5380671711f0bf",
+    "chd": "884003903afda2a4c112ae82fe72bd57f42d1fb020f4ea3e5e8f4218252ce219",
+    "btct": "c728ef4bcb21f56e2af883cafca8e7a17533ff40dedfb8f98f10eda72cf43a25",
+    "tdia": "11ec97272fe50c6874da217a4bbff7120ad6bea5ffb05abb504dec35e0a0952a"
+  },
+  "thresholds": {
+    "citation_page_precision": 0.95,
+    "multi_page_correct": 0.85,
+    "fabricated": 0,
+    "refusal_correct": 0.9,
+    "p95_seconds": 10.0
+  },
+  "gold_corrections": [
+    {
+      "case": "sbvl-07",
+      "run": "summary-20261215T200608.json",
+      "change": "gold pages [2, 4] -> [2, 3, 4]",
+      "reason": "the question names Hooke's law, which is on page 3 (σ = E · ε); the gold left that page out"
+    }
+  ],
+  "lecture_assistant": {
+    "citation_page_precision": 0.9792,
+    "single_page_correct": 0.9583,
+    "single_page_correct_when_answer_is_on_another_page": 0.9565,
+    "multi_page_correct": 1.0,
+    "answered_but_key_fact_missing": 0,
+    "fabricated": 0,
+    "false_premise_handled": 1.0,
+    "false_premise_corrected": 0.75,
+    "refusal_correct": 1.0,
+    "withheld_unverified": 2,
+    "errors": 0,
+    "p50_seconds": 1.72,
+    "p95_seconds": 2.66
+  },
+  "old_single_page_explain": {
+    "citation_page_precision": 0.5,
+    "single_page_correct": 0.0417,
+    "single_page_correct_when_answer_is_on_another_page": 0.0,
+    "multi_page_correct": 0.0,
+    "answered_but_key_fact_missing": 1,
+    "fabricated": 0,
+    "false_premise_handled": 1.0,
+    "false_premise_corrected": 0.0,
+    "refusal_correct": 1.0,
+    "withheld_unverified": 0,
+    "errors": 0,
+    "p50_seconds": 0.75,
+    "p95_seconds": 1.69
+  },
+  "other_modes": [
+    {
+      "lecture": "sbvl",
+      "mode": "summary",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 4,
+      "seconds": 3.03
+    },
+    {
+      "lecture": "sbvl",
+      "mode": "quiz",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 5,
+      "citations": 0,
+      "seconds": 2.67
+    },
+    {
+      "lecture": "sbvl",
+      "mode": "example",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 3,
+      "seconds": 2.58
+    },
+    {
+      "lecture": "sbvl",
+      "mode": "hint",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 3,
+      "seconds": 2.65
+    },
+    {
+      "lecture": "chd",
+      "mode": "summary",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 4,
+      "seconds": 3.15
+    },
+    {
+      "lecture": "chd",
+      "mode": "quiz",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 5,
+      "citations": 0,
+      "seconds": 2.4
+    },
+    {
+      "lecture": "chd",
+      "mode": "example",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 4,
+      "seconds": 2.42
+    },
+    {
+      "lecture": "chd",
+      "mode": "hint",
+      "http": 200,
+      "status": "UNVERIFIED",
+      "quiz_items": 0,
+      "citations": 0,
+      "seconds": 1.5
+    },
+    {
+      "lecture": "btct",
+      "mode": "summary",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 4,
+      "seconds": 3.6
+    },
+    {
+      "lecture": "btct",
+      "mode": "quiz",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 4,
+      "citations": 0,
+      "seconds": 2.53
+    },
+    {
+      "lecture": "btct",
+      "mode": "example",
+      "http": 200,
+      "status": "UNVERIFIED",
+      "quiz_items": 0,
+      "citations": 0,
+      "seconds": 2.37
+    },
+    {
+      "lecture": "btct",
+      "mode": "hint",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 2,
+      "seconds": 2.19
+    },
+    {
+      "lecture": "tdia",
+      "mode": "summary",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 4,
+      "seconds": 2.91
+    },
+    {
+      "lecture": "tdia",
+      "mode": "quiz",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 5,
+      "citations": 0,
+      "seconds": 2.37
+    },
+    {
+      "lecture": "tdia",
+      "mode": "example",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 2,
+      "seconds": 2.22
+    },
+    {
+      "lecture": "tdia",
+      "mode": "hint",
+      "http": 200,
+      "status": "ANSWERED",
+      "quiz_items": 0,
+      "citations": 3,
+      "seconds": 2.53
+    }
+  ],
+  "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": true,
+    "fabricated": true,
+    "refusal_correct": true,
+    "p95_seconds": true
+  }
+}
