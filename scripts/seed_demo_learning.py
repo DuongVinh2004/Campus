@@ -2,12 +2,16 @@
 
     python scripts/seed_demo_learning.py pdfs        # render the simulated lecture PDFs (local Chrome)
     python scripts/seed_demo_learning.py classes     # term, courses, class sections, members (admin, preview+confirm)
-    python scripts/seed_demo_learning.py materials   # sessions, uploads (ClamAV scan), publication (lecturers)
+    python scripts/seed_demo_learning.py sessions    # one session per timetable meeting of every section (lecturers)
+    python scripts/seed_demo_learning.py materials   # uploads (ClamAV scan), publication, attached to their session
     python scripts/seed_demo_learning.py activity    # reading progress, bookmarks, notes, class questions and replies
 
 Each step records what it created in infra/local/seed-demo-2026hk1/learning-receipt.json and skips what is already
-there, so a rerun continues where it stopped. Nothing existing is changed. Credentials are read from the local
-credentials files and never printed. All content is simulated (see scripts/demo/campus_2026hk1.py).
+there, so a rerun continues where it stopped. Credentials are read from the local credentials files and never printed.
+All content is simulated. Every class section of the semester catalog (demo_semester.py: the same sections, lecturers,
+rooms and hours the timetable shows) becomes one learning offering taught by its section lecturer; its sessions are the
+timetable's meetings, so a material attached to a session sits on the day the class meets. Sessions this seed created
+earlier on other dates are moved onto their meeting (the only change made to existing rows).
 """
 from __future__ import annotations
 
@@ -19,13 +23,13 @@ import subprocess
 import sys
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "scripts")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "services/api/src")]
 from demo import campus_2026hk1 as sem  # noqa: E402
 
 BASE = "http://127.0.0.1:8015"
@@ -96,7 +100,71 @@ def directory() -> tuple[dict, dict]:
 
 def class_students(class_code: str) -> list[dict]:
     accounts, _ = directory()
-    return [a for a in accounts.values() if a.get("class_code") == class_code]
+    return [a for a in accounts.values() if a.get("class_code") == class_code and a["role"] == "STUDENT"]
+
+
+STUDENT_IDENTITY = ROOT / "infra/local/knowledge-platform-20261023/student-identity.json"
+
+
+def local_student_subject(class_code: str) -> str | None:
+    """The local student account studies in the class its timetable comes from (campus_ops_seed.LOCAL_STUDENT_CLASS)."""
+    from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS
+    if class_code != LOCAL_STUDENT_CLASS or not STUDENT_IDENTITY.exists():
+        return None
+    return json.loads(STUDENT_IDENTITY.read_text(encoding="utf-8"))["subject_id"]
+
+
+_APIS: dict[str, Api] = {}
+
+
+def lecturer_api(name: str) -> Api:
+    """Signed in as the lecturer the catalog names; gv.demo01-06 live in the learning identity, the others in the
+    campus directory (seed_demo_campus.py lecturers)."""
+    username = next(p["username"] for p in sem.instructors() if p["display_name"] == name)
+    if username not in _APIS:
+        creds = learning_accounts()
+        password = creds[username]["password"] if username in creds else directory()[1][username]
+        _APIS[username] = Api(username, password)
+    return _APIS[username]
+
+
+def lecturer_subject(name: str) -> str:
+    username = next(p["username"] for p in sem.instructors() if p["display_name"] == name)
+    creds = learning_accounts()
+    return creds[username]["subject_id"] if username in creds else directory()[0][username]["subject_id"]
+
+
+def meetings(code: str, class_code: str) -> list[dict]:
+    return [r for r in sem.timetable(class_code) if r["kind"] == "CLASS" and r["course_code"] == code]
+
+
+def local_day(row: dict):
+    return datetime.fromisoformat(row["starts_at"]).astimezone(sem.ICT).date()
+
+
+def week_of(row: dict) -> int:
+    return (local_day(row) - sem.SEMESTER_START).days // 7 + 1
+
+
+def material_plan(code: str) -> list[tuple[int | None, str]]:
+    """(lecture index or None for the syllabus, title) of every material of a course, in teaching order."""
+    lectures = sem.LEARNING[code][3] if code in sem.LEARNING else []
+    return [(None, "Đề cương học phần " + code)] + [(i, f"Bài {i + 1}: {lectures[i][0]}") for i in range(len(lectures))]
+
+
+def material_meeting(code: str, class_code: str, n: int) -> int:
+    """Material n is taught at the section's first meeting of week 2n+1 (syllabus in week 1, then every other week)."""
+    rows = meetings(code, class_code)
+    return next(i for i, r in enumerate(rows) if week_of(r) >= 2 * n + 1)
+
+
+def session_text(code: str, class_code: str, lecturer: str, i: int, row: dict) -> tuple[str, str]:
+    topics = {material_meeting(code, class_code, n): (sem.LEARNING[code][3][index][0] if index is not None
+                                                      else "Giới thiệu học phần và đề cương")
+              for n, (index, _) in enumerate(material_plan(code))}
+    title = f"Tuần {week_of(row)}: {topics.get(i, 'Học trên lớp')}"
+    description = f"{sem.COURSES[code][0]} · lớp {class_code} · phòng {row['location']} · {lecturer}"
+    return title, description + (f" · {row['note']}" if row["note"] else "")
 
 
 # ------------------------------------------------------------------------------------------------------------ pdfs
@@ -113,17 +181,25 @@ def page(title: str, body: str) -> str:
 
 
 def syllabus_html(code: str) -> str:
-    lecturer_key, classes, goals, lectures = sem.LEARNING[code]
     name, credits = sem.COURSES[code]
-    teacher = sem.LECTURERS[lecturer_key][0]
-    rows = "".join(f"<tr><td>{w}</td><td>{html.escape(t)}</td><td>Đọc tài liệu buổi {w}, làm bài tập cuối chương</td></tr>"
-                   for w, (t, _) in enumerate(lectures, start=1))
+    sections = [(c, teacher) for c, k, teacher in sem.sections() if k == code]
+    classes = [c for c, _ in sections]
+    teacher = "; ".join(f"{t} ({', '.join(c for c, x in sections if x == t)})" for t in dict.fromkeys(x for _, x in sections))
+    if code in sem.LEARNING:
+        _, _, goals, lectures = sem.LEARNING[code]
+        rows = "".join(f"<tr><td>{2 * w - 1}</td><td>{html.escape(t)}</td><td>Đọc tài liệu bài {w}, làm bài tập cuối chương</td></tr>"
+                       for w, (t, _) in enumerate(lectures, start=1))
+    else:
+        goals = [f"Nắm được kiến thức nền tảng của học phần {name}.", "Vận dụng kiến thức vào bài tập và đồ án của ngành.",
+                 "Rèn kỹ năng tự học và làm việc nhóm."]
+        rows = "".join(f"<tr><td>{w}</td><td>Học trên lớp theo thời khóa biểu</td><td>Ôn bài tuần {w}, làm bài tập được giao</td></tr>"
+                       for w in range(1, sem.WEEKS + 1))
     goals_html = "".join(f"<li>{html.escape(g)}</li>" for g in goals)
     body = f"""<section class="cover"><p class="meta">{html.escape(sem.TERM_NAME)}</p><h1>Đề cương học phần {code}<br>{html.escape(name)}</h1>
 <p>Số tín chỉ: {credits} · Giảng viên: {html.escape(teacher)}</p><p>Lớp học phần: {", ".join(classes)}</p>
 <p class="sim">Tài liệu mô phỏng phục vụ chạy thử Campus 24/7; không phải đề cương chính thức của trường.</p></section>
 <section><h2>1. Mục tiêu học phần</h2><ul>{goals_html}</ul>
-<h2>2. Kế hoạch giảng dạy</h2><table><tr><th>Buổi</th><th>Nội dung</th><th>Chuẩn bị của sinh viên</th></tr>{rows}</table>
+<h2>2. Kế hoạch giảng dạy</h2><table><tr><th>Tuần</th><th>Nội dung</th><th>Chuẩn bị của sinh viên</th></tr>{rows}</table>
 <h2>3. Đánh giá</h2><table><tr><th>Thành phần</th><th>Trọng số</th><th>Hình thức</th></tr>
 <tr><td>Chuyên cần</td><td>10%</td><td>Điểm danh, tham gia trên lớp</td></tr><tr><td>Giữa kỳ</td><td>30%</td><td>Bài kiểm tra viết 60 phút</td></tr>
 <tr><td>Cuối kỳ</td><td>60%</td><td>Thi viết 90 phút</td></tr></table>
@@ -132,7 +208,8 @@ def syllabus_html(code: str) -> str:
 
 
 def lecture_html(code: str, index: int) -> str:
-    lecturer_key, _, _, lectures = sem.LEARNING[code]
+    _, _, _, lectures = sem.LEARNING[code]
+    teachers = ", ".join(dict.fromkeys(t for _, k, t in sem.sections() if k == code))
     title, points = lectures[index]
     name = sem.COURSES[code][0]
     example = next((p for p in points if p.startswith("Ví dụ")), None)
@@ -141,7 +218,7 @@ def lecture_html(code: str, index: int) -> str:
     if example:
         sections += f"<h2>Ví dụ minh họa</h2><p>{html.escape(example)}</p>"
     body = f"""<section class="cover"><p class="meta">{code} · {html.escape(name)} · {html.escape(sem.TERM_NAME)}</p>
-<h1>Bài {index + 1}: {html.escape(title)}</h1><p>Giảng viên: {html.escape(sem.LECTURERS[lecturer_key][0])}</p>
+<h1>Bài {index + 1}: {html.escape(title)}</h1><p>Giảng viên: {html.escape(teachers)}</p>
 <p class="sim">Tài liệu mô phỏng phục vụ chạy thử Campus 24/7.</p></section>
 <section><h2>Nội dung chính</h2><ol>{"".join(f"<li>{html.escape(p)}</li>" for p in points)}</ol>{sections}</section>
 <section><h2>Câu hỏi ôn tập</h2><ol>{"".join(f"<li>Giải thích bằng lời của bạn: {html.escape(p)}</li>" for p in points[:3])}</ol>
@@ -155,8 +232,9 @@ def pdf_name(code: str, index: int | None) -> str:
 
 def pdfs(_args) -> None:
     specs = []
-    for code, (_, _, _, lectures) in sem.LEARNING.items():
+    for code in dict.fromkeys(k for _, k, _ in sem.sections()):
         specs.append({"file": pdf_name(code, None), "html": syllabus_html(code)})
+        lectures = sem.LEARNING[code][3] if code in sem.LEARNING else []
         specs += [{"file": pdf_name(code, i), "html": lecture_html(code, i)} for i in range(len(lectures))]
     PDF_DIR.mkdir(parents=True, exist_ok=True)
     spec_path = PDF_DIR / "specs.json"
@@ -173,40 +251,88 @@ def classes(_args) -> None:
         receipt["term"] = admin.call("POST", "/terms", json=admin.confirmed("term-create", None, {
             "name": sem.TERM_NAME, "start_date": sem.TERM_START.isoformat(), "end_date": sem.TERM_END.isoformat()}))["id"]
         save(receipt)
-    for code in sem.LEARNING:
+    for code in dict.fromkeys(k for _, k, _ in sem.sections()):
         if code not in receipt["courses"]:
             receipt["courses"][code] = admin.call("POST", "/courses", json=admin.confirmed("course-create", None, {
                 "code": code, "name": sem.COURSES[code][0]}))["id"]
             save(receipt)
-    for code, (lecturer_key, class_codes, _, _) in sem.LEARNING.items():
-        lecturer = creds[f"gv.demo{list(sem.LECTURERS).index(lecturer_key) + 1:02d}"]
-        for class_code in class_codes:
-            key = f"{code}/{class_code}"
-            if key not in receipt["offerings"]:
-                payload = {"course_id": receipt["courses"][code], "term_id": receipt["term"], "section_code": class_code,
-                           "title": f"{sem.COURSES[code][0]} — {class_code}"}
-                receipt["offerings"][key] = admin.call("POST", "/offerings", json=admin.confirmed("offering-create", None, payload))["id"]
-                save(receipt)
-            offering = receipt["offerings"][key]
-            people = [(lecturer["subject_id"], "INSTRUCTOR")] + [(s["subject_id"], "STUDENT") for s in class_students(class_code)]
-            done = set(receipt["members"].get(key, []))
-            for subject, role in people:
-                if subject in done:
-                    continue
-                payload = {"actor_subject_id": subject, "role": role}
-                admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
-                done.add(subject)
-                receipt["members"][key] = sorted(done)
-                save(receipt)
+    for class_code, code, lecturer_name in sem.sections():
+        key = f"{code}/{class_code}"
+        if key not in receipt["offerings"]:
+            payload = {"course_id": receipt["courses"][code], "term_id": receipt["term"], "section_code": class_code,
+                       "title": f"{sem.COURSES[code][0]} — {class_code}"}
+            receipt["offerings"][key] = admin.call("POST", "/offerings", json=admin.confirmed("offering-create", None, payload))["id"]
+            save(receipt)
+        offering = receipt["offerings"][key]
+        people = [(lecturer_subject(lecturer_name), "INSTRUCTOR")] + [(s["subject_id"], "STUDENT") for s in class_students(class_code)]
+        if local_student_subject(class_code):
+            people.append((local_student_subject(class_code), "STUDENT"))
+        done = set(receipt["members"].get(key, []))
+        for subject, role in people:
+            if subject in done:
+                continue
+            payload = {"actor_subject_id": subject, "role": role}
+            admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
+            done.add(subject)
+            receipt["members"][key] = sorted(done)
+            save(receipt)
     print(json.dumps({"term": 1, "courses": len(receipt["courses"]), "offerings": len(receipt["offerings"]),
                       "memberships": sum(len(v) for v in receipt["members"].values())}))
 
 
 # ------------------------------------------------------------------------------------------------------- materials
-def lecturer_for(code: str) -> Api:
-    creds = learning_accounts()
-    username = f"gv.demo{list(sem.LECTURERS).index(sem.LEARNING[code][0]) + 1:02d}"
-    return Api(username, creds[username]["password"])
+def lecturer_for(code: str, class_code: str) -> Api:
+    return lecturer_api(sem.section_instructor(code, class_code))
+
+
+# -------------------------------------------------------------------------------------------------------- sessions
+def all_sessions(api: Api, offering: str) -> list[dict]:
+    value = api.call("GET", f"/offerings/{offering}/sessions", params={"limit": 100})
+    if isinstance(value, dict) and (value.get("page") or {}).get("has_more"):
+        raise RuntimeError(f"offering {offering} has more than 100 sessions")
+    return items(value)
+
+
+def sessions(_args) -> None:
+    receipt = load_receipt()
+    made = moved = ordered = 0
+    for class_code, code, lecturer in sem.sections():
+        key = f"{code}/{class_code}"
+        offering = receipt["offerings"][key]
+        api = lecturer_api(lecturer)
+        rows = meetings(code, class_code)
+        # sessions an earlier run created for materials (on other dates) become the meeting their material belongs to
+        for n in range(len(material_plan(code))):
+            entry = receipt["materials"].get(f"{key}/{n}", {})
+            if entry.get("session"):
+                receipt["sessions"].setdefault(f"{key}/{material_meeting(code, class_code, n)}", entry["session"])
+        current = {r["id"]: r for r in all_sessions(api, offering)}
+        for i, row in enumerate(rows):
+            skey = f"{key}/{i}"
+            title, description = session_text(code, class_code, lecturer, i, row)
+            if skey not in receipt["sessions"]:
+                receipt["sessions"][skey] = api.call("POST", f"/offerings/{offering}/sessions", json={
+                    "title": title, "description": description, "starts_at": row["starts_at"]})["id"]
+                made += 1
+                save(receipt)
+                continue
+            have = current.get(receipt["sessions"][skey])
+            if have is None:
+                raise RuntimeError(f"{skey}: session {receipt['sessions'][skey]} is not in offering {key}")
+            at = have.get("starts_at")
+            if (not at or datetime.fromisoformat(at.replace("Z", "+00:00")) != datetime.fromisoformat(row["starts_at"])
+                    or have.get("title") != title or have.get("description") != description):
+                api.call("PATCH", f"/sessions/{have['id']}", json={"title": title, "description": description,
+                                                                   "starts_at": row["starts_at"], "revision": have["revision"]})
+                moved += 1
+        listed = all_sessions(api, offering)
+        far = "9999-12-31T00:00:00+00:00"
+        want = [r["id"] for r in sorted(listed, key=lambda r: (r.get("starts_at") or far, r["sequence_no"]))]
+        if want != [r["id"] for r in sorted(listed, key=lambda r: r["sequence_no"])]:
+            api.call("PUT", f"/offerings/{offering}/session-order", json={"session_ids": want})
+            ordered += 1
+        print(f"sessions {key}: {len(rows)}", flush=True)
+    print(json.dumps({"sessions": len(receipt["sessions"]), "created": made, "moved": moved, "reordered_offerings": ordered}))
 
 
 def wait_ready(api: Api, version_id: str, limit_s: int = 240) -> dict:
@@ -225,23 +351,20 @@ def wait_ready(api: Api, version_id: str, limit_s: int = 240) -> dict:
 
 def materials(args) -> None:
     receipt = load_receipt()
-    for key, offering in receipt["offerings"].items():
-        code, class_code = key.split("/")
-        lectures = sem.LEARNING[code][3]
-        first = sem.LEARNING[code][1][0] == class_code
-        count = len(lectures) if first else 2  # second sections get the syllabus and the first two lectures
-        api = lecturer_for(code)
-        plan = [(None, "Giới thiệu học phần và đề cương", "Đề cương học phần " + code)] + [
-            (i, f"Buổi {i + 1}: {lectures[i][0]}", f"Bài {i + 1}: {lectures[i][0]}") for i in range(count)]
-        for n, (index, session_title, material_title) in enumerate(plan):
+    for class_code, code, lecturer in sem.sections():
+        key = f"{code}/{class_code}"
+        offering = receipt["offerings"][key]
+        api = lecturer_api(lecturer)
+        for n, (index, material_title) in enumerate(material_plan(code)):
             mkey = f"{key}/{n}"
             entry = receipt["materials"].get(mkey, {})
             if entry.get("published"):
                 continue
             if "session" not in entry:
-                start = datetime.combine(sem.SEMESTER_START + timedelta(weeks=2 * n), datetime.min.time(), tzinfo=sem.ICT) + timedelta(hours=7)
-                entry["session"] = api.call("POST", f"/offerings/{offering}/sessions", json={
-                    "title": session_title, "description": f"{sem.COURSES[code][0]} · {class_code}", "starts_at": start.isoformat()})["id"]
+                skey = f"{key}/{material_meeting(code, class_code, n)}"
+                if skey not in receipt["sessions"]:
+                    raise SystemExit("run the sessions step first")
+                entry["session"] = receipt["sessions"][skey]
                 receipt["materials"][mkey] = entry
                 save(receipt)
             if "material" not in entry:
@@ -322,7 +445,7 @@ def activity(_args) -> None:
                 done[tag] = True
                 save(receipt)
         # Class questions with the lecturer's reply
-        lecturer = lecturer_for(code)
+        lecturer = lecturer_for(code, class_code)
         for index, question, reply in sem.LEARNING_QA.get(code, []):
             n = index + 1
             mkey = f"{key}/{n}"
@@ -348,7 +471,7 @@ def activity(_args) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, run in (("pdfs", pdfs), ("classes", classes), ("materials", materials), ("activity", activity)):
+    for name, run in (("pdfs", pdfs), ("classes", classes), ("sessions", sessions), ("materials", materials), ("activity", activity)):
         sub.add_parser(name).set_defaults(run=run)
     parsed = parser.parse_args()
     parsed.run(parsed)

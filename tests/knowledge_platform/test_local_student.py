@@ -83,7 +83,7 @@ def test_reader_revalidates_tenant_expiry_account_and_role_without_relaxing_admi
         platform.admin(actor)
     for change in ({"tenant_id":"different"},{"session_id":""},{"account_state":AccountState.SUSPENDED},
         {"auth_time":datetime.now(UTC)-timedelta(hours=2),"expires_at":datetime.now(UTC)-timedelta(hours=1)},
-        {"roles":(IdentityRole.SUPPORT_OFFICER,)}):
+        {"roles":()}):  # every signed-in role may ask (UAM chat.ask); an actor with no role may not
         with pytest.raises(PlatformError):
             platform.reader(replace(actor,**change))
 

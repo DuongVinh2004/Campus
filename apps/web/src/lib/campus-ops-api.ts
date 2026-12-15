@@ -73,7 +73,7 @@ export interface ScheduleItem {
   id: string; kind: ScheduleKind; course_code: string; course_name: string; starts_at: string; ends_at: string;
   location_label: string; instructor_display_name: string; note: string; source_system: string; editable: boolean;
 }
-export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[] }
+export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
 export const scheduleApi = {

@@ -113,7 +113,7 @@ def test_a_lecturer_reads_the_timetable_rows_of_their_own_classes(svc):
                      source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                   (generate_uuid7(), "GV:" + lecturer.subject_id, "CLASS", "IT3090", "Cơ sở dữ liệu", start.isoformat(),
                    (start + timedelta(hours=2)).isoformat(), "H3-204", "GV", "", "LOCAL_SYNTHETIC", start.isoformat(), start.isoformat()))
-    rows = svc.list_schedule(lecturer, datetime.now(timezone.utc).isoformat(), (start + timedelta(days=1)).isoformat())["items"]
-    assert [r["course_code"] for r in rows] == ["IT3090"]
+    listed = svc.list_schedule(lecturer, datetime.now(timezone.utc).isoformat(), (start + timedelta(days=1)).isoformat())
+    assert [r["course_code"] for r in listed["items"]] == ["IT3090"] and listed["view"] == "TEACHING"
     with pytest.raises(OpsError):
         svc.list_schedule(person(IdentityRole.SUPPORT_OFFICER, "CB"), datetime.now(timezone.utc).isoformat(), start.isoformat())

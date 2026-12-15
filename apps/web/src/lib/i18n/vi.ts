@@ -167,6 +167,8 @@ export const vi = {
   "rooms4.20": "Yêu cầu của bạn — cán bộ khác sẽ duyệt",
   "rooms4.21": "Đang tải yêu cầu…",
   "rooms4.22": "Bỏ",
+  "rooms4.23": "Lịch dạy",
+  "rooms4.24": "Các buổi bạn dạy theo thời khóa biểu học kỳ, theo tuần.",
   "rooms3.1": "Số người phải từ 1 đến {max}.",
   "rooms3.2": "Tòa {b}",
   "rooms3.3": "Danh sách phòng học",

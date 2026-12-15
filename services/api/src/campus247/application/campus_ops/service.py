@@ -519,7 +519,8 @@ class CampusOpsService:
         rows = self.store.query("""SELECT * FROM ops_schedule WHERE owner_key=? AND deleted_at IS NULL AND starts_at<? AND ends_at>?
                                    ORDER BY starts_at LIMIT 2000""", (code, _iso(end), _iso(start)))
         return {"items": [self._event_view(r) for r in rows], "page": {"next_cursor": None, "has_more": False, "limit": 2000},
-                "sources": sorted({r["source"] for r in rows}), "holidays": self._holidays_between(start, end)}
+                "sources": sorted({r["source"] for r in rows}), "holidays": self._holidays_between(start, end),
+                "view": "TEACHING" if code.startswith("GV:") else "STUDY"}
 
     def _holidays_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """Days off from the working calendar that fall in the range (Vietnam dates), labelled with whether the calendar
