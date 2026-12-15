@@ -103,6 +103,13 @@ class DeleteBody(BaseModel):
     delete_code: str = Field(min_length=1, max_length=100)
 
 
+class ReportDecisionBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+    action: str = Field(max_length=20)
+    note: str = Field(min_length=1, max_length=500)
+    release_ref: str = Field(default="", max_length=100)
+
+
 def create_gap_report_router(store: GapReportStore, *, clock=None) -> APIRouter:
     """P2: a student sends one redacted question after agreeing; managers read the kept texts. See application/knowledge/gap_reports.py."""
     from datetime import UTC, datetime
@@ -138,5 +145,19 @@ def create_gap_report_router(store: GapReportStore, *, clock=None) -> APIRouter:
         moment = now()
         samples = store.samples(now=moment)
         return JSONResponse({"total": store.total(now=moment), "samples": samples, "groups": group_samples(samples)}, headers=NO_STORE)
+
+    @router.post("/v1/knowledge/gap-reports/decision")
+    async def decide(body: ReportDecisionBody, request: Request):
+        identity = get_current_identity(request)
+        if not MANAGERS.intersection(identity.roles):
+            return _problem(403, "FORBIDDEN", "Chỉ quản trị tri thức mới ghi nhận được quyết định này.")
+        try:
+            count = store.decide(body.ids, action=body.action, note=body.note, release_ref=body.release_ref, actor=identity.subject_id, now=now())
+        except ValueError:
+            return _problem(422, "VALIDATION_FAILED", "Cần hành động hợp lệ và ghi chú (tối đa 500 ký tự); trạng thái đã xử lý cần mã bản phát hành.")
+        except LookupError:
+            return _problem(404, "NOT_FOUND", "Các báo cáo này không còn được lưu.")
+        LOG.info("gap_report_decision action=%s reports=%d", body.action, count)
+        return JSONResponse({"decided": count, "action": body.action}, headers=NO_STORE)
 
     return router

@@ -3,22 +3,10 @@
 import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../lib/api/client";
-import { answerQualityApi, type AnswerQualityReport, type GapAction, type GapCluster } from "../../lib/answer-quality-api";
+import { CLOSED_ACTIONS, GAP_DECIDED_EVENT, answerQualityApi, type AnswerQualityReport, type GapCluster, type GapDecision } from "../../lib/answer-quality-api";
+import { GapDecisionForm } from "./GapDecisionForm";
+import { ACTION_LABEL, gapReason } from "./gap-reasons";
 
-const REASON: Record<string, string> = {
-  no_source: "Không tìm thấy nguồn phù hợp",
-  out_of_scope: "Ngoài phạm vi trợ lý",
-  unverified: "Chưa kiểm chứng được nội dung",
-  unsafe: "Bị chặn vì an toàn",
-  unspecified: "Không rõ lý do",
-};
-const ACTION: Record<GapAction, string> = {
-  NEEDS_SOURCE: "Cần thêm nguồn",
-  SOURCE_OUTDATED: "Nguồn đã cũ",
-  OUT_OF_SCOPE: "Ngoài phạm vi",
-  RESOLVED: "Đã xử lý",
-};
-const ACTIONS = Object.keys(ACTION) as GapAction[];
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 
 function day(iso: string): string {
@@ -26,78 +14,46 @@ function day(iso: string): string {
   return Number.isNaN(value.getTime()) ? iso : new Intl.DateTimeFormat("vi-VN", { timeZone: TIME_ZONE, day: "2-digit", month: "2-digit" }).format(value);
 }
 
+/** A decision in one line: what, when, why and, once resolved, which release answers it. */
+export function DecisionLine({ decision }: { decision: GapDecision }) {
+  const closed = CLOSED_ACTIONS.includes(decision.action);
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+      <span className="campus-pill" data-tone={closed ? "success" : "warning"}>{closed ? "Đã đóng" : "Đang xử lý"}</span>
+      <span>{ACTION_LABEL[decision.action]} ({day(decision.at)}): {decision.note}{decision.release_ref ? ` · bản phát hành ${decision.release_ref}` : ""}</span>
+    </p>
+  );
+}
+
 function Cluster({ cluster, onSaved }: { cluster: GapCluster; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
-  const [action, setAction] = useState<GapAction>("NEEDS_SOURCE");
-  const [note, setNote] = useState("");
-  const [release, setRelease] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const valid = note.trim().length > 0 && (action !== "RESOLVED" || release.trim().length > 0);
-
-  async function save() {
-    if (!valid || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await answerQualityApi.decide(cluster.cluster_key, { action, note: note.trim(), release_ref: release.trim() });
-      setOpen(false);
-      setNote("");
-      setRelease("");
-      onSaved();
-    } catch (caught) {
-      setError(caught instanceof ApiClientError ? caught.message : "Không ghi nhận được. Hãy thử lại.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const names = cluster.sources.map((s) => s.title ?? "Nguồn không còn trong bản phát hành").join("; ") || "Không có nguồn nào được nêu";
+  const reason = gapReason(cluster.reason);
+  const names = cluster.sources.map((s) => s.title ?? "Nguồn không còn trong bản phát hành").join("; ");
   return (
     <li data-testid={`gap-${cluster.cluster_key}`} className="campus-panel space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="break-words font-semibold text-[var(--text-primary)]">{REASON[cluster.reason] ?? cluster.reason}</p>
-          <p className="break-words text-xs text-[var(--text-secondary)]">{names}</p>
+          <p className="break-words font-semibold text-[var(--text-primary)]">{reason.label}</p>
+          <p className="break-words text-xs text-[var(--text-secondary)]">{names ? `Nguồn liên quan: ${names}` : "Lần từ chối không chỉ tới nguồn nào"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {cluster.is_new_trend ? <span className="campus-pill" data-tone="warning">Mới tăng</span> : null}
           <span className="campus-pill" data-tone="neutral">{cluster.count} lần · {cluster.count_7d} trong 7 ngày · gần nhất {day(cluster.last_at)}</span>
         </div>
       </div>
-      {cluster.decision ? (
-        <p className="text-xs text-[var(--text-secondary)]">
-          {ACTION[cluster.decision.action]} ({day(cluster.decision.at)}): {cluster.decision.note}
-          {cluster.decision.release_ref ? ` · bản phát hành ${cluster.decision.release_ref}` : ""}
-        </p>
-      ) : null}
+      <p className="text-sm text-[var(--text-secondary)]">{reason.hint}</p>
+      {cluster.decision ? <DecisionLine decision={cluster.decision} /> : null}
       <div className="flex flex-wrap gap-2">
-        <Link href="/knowledge/documents" className="fluent-btn-primary">Thêm nguồn</Link>
-        {!open ? <button type="button" onClick={() => setOpen(true)} className="fluent-btn-secondary">Ghi nhận xử lý</button> : null}
+        {reason.addSource ? <Link href="/knowledge/documents" className="fluent-btn-primary">Thêm nguồn</Link> : null}
+        {!open ? <button type="button" onClick={() => setOpen(true)} className={reason.addSource ? "fluent-btn-secondary" : "fluent-btn-primary"}>Ghi nhận xử lý</button> : null}
       </div>
       {open ? (
-        <div className="space-y-2.5 pt-1">
-          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`action-${cluster.cluster_key}`}>Quyết định</label>
-          <select id={`action-${cluster.cluster_key}`} value={action} onChange={(event) => setAction(event.target.value as GapAction)} className="fluent-input text-sm">
-            {ACTIONS.map((value) => <option key={value} value={value}>{ACTION[value]}</option>)}
-          </select>
-          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`note-${cluster.cluster_key}`}>Ghi chú (tối đa 500 ký tự)</label>
-          <textarea id={`note-${cluster.cluster_key}`} value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} className="fluent-input w-full text-sm" />
-          {action === "RESOLVED" ? (
-            <>
-              <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`release-${cluster.cluster_key}`}>Mã bản phát hành đã thay đổi</label>
-              <input id={`release-${cluster.cluster_key}`} value={release} onChange={(event) => setRelease(event.target.value)} maxLength={100} className="fluent-input w-full text-sm" />
-            </>
-          ) : null}
-          {error ? <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p> : null}
-          <div className="flex gap-2">
-            <button type="button" disabled={!valid || busy} onClick={() => void save()}
-                    className="fluent-btn-primary">
-              {busy ? "Đang ghi…" : "Ghi nhận"}
-            </button>
-            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="fluent-btn-secondary">Hủy</button>
-          </div>
-        </div>
+        <GapDecisionForm defaultAction={reason.defaultAction} onCancel={() => setOpen(false)} onSave={async (body) => {
+          await answerQualityApi.decide(cluster.cluster_key, body);
+          setOpen(false);
+          window.dispatchEvent(new Event(GAP_DECIDED_EVENT));
+          onSaved();
+        }} />
       ) : null}
     </li>
   );
@@ -138,7 +94,7 @@ export function AnswerQualityPanel() {
         <header>
           <h2 id="gaps-heading" className="text-xl font-semibold">Câu hỏi bị từ chối</h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Gom theo nguồn mà lần từ chối nhắc tới. Hệ thống không lưu nội dung câu hỏi hay người hỏi; chỉ hiện nhóm có từ {report.gaps.minimum_count} lần trong {report.gaps.days} ngày.
+            Gom theo lý do và nguồn mà lần từ chối nhắc tới. Hệ thống không lưu nội dung câu hỏi hay người hỏi; chỉ hiện nhóm có từ {report.gaps.minimum_count} lần trong {report.gaps.days} ngày. Câu hỏi cụ thể nằm ở mục báo cáo của sinh viên phía trên.
           </p>
         </header>
         {report.gaps.clusters.length === 0 ? (

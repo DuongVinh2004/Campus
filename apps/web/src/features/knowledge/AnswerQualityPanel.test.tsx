@@ -21,7 +21,7 @@ describe("AnswerQualityPanel", () => {
     fetchMock.mockResolvedValue(json(200, report()));
     render(<AnswerQualityPanel />);
     expect(await screen.findByText("Không tìm thấy nguồn phù hợp")).toBeTruthy();
-    expect(screen.getByText("Thông báo học phí")).toBeTruthy();
+    expect(screen.getByText("Nguồn liên quan: Thông báo học phí")).toBeTruthy();
     expect(screen.getByText("Mới tăng")).toBeTruthy();
     expect(screen.getByText(/5 lần · 4 trong 7 ngày/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Thêm nguồn" }).getAttribute("href")).toBe("/knowledge/documents");

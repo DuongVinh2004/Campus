@@ -26,6 +26,8 @@ import {
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AnswerFeedback, type FeedbackRating } from "./AnswerFeedback";
 import { GapReport } from "./GapReport";
+import { CaseSuggestion } from "./CaseSuggestion";
+import type { CaseKind } from "./case-intent";
 import { groupCitations } from "./citation-groups";
 import { ChatSuggestionCards } from "./ChatSuggestionCards";
 import { AnswerEvidence } from "./AnswerEvidence";
@@ -97,6 +99,8 @@ export interface ChatPanelProps {
   onStopStreaming?: () => void;
   onRetry?: (messageId: string) => void;
   onHandover?: () => void;
+  /** Open the case form of `kind`, filled from `question` (answered: the assistant gave a grounded answer). */
+  onPrepareCase?: (question: string, kind: CaseKind, answered: boolean) => void;
   onCitationClick?: (citationId: string) => void;
   onFeedbackSubmit?: (answerId: string, rating: FeedbackRating, comment?: string) => Promise<void> | void;
   onClearMessages?: () => void;
@@ -427,6 +431,7 @@ export function ChatPanel({
   onStopStreaming,
   onRetry,
   onHandover,
+  onPrepareCase,
   onCitationClick,
   onFeedbackSubmit,
   onClearMessages,
@@ -943,6 +948,12 @@ export function ChatPanel({
                           </div>
                         )}
 
+                        {/* A refusal is where a missing source shows: let the student report it right here (opt-in, redacted). */}
+                        {isAbstained && message.responseClass !== "clarification_request" && !isProvisional && onFeedbackSubmit && (() => {
+                          const asked = messages.slice(0, messageIndex).reverse().find((item) => item.role === "user")?.content;
+                          return asked ? <FeatureGate feature="chat.gap_report"><div className="mt-2"><GapReport question={asked} variant="abstain" /></div></FeatureGate> : null;
+                        })()}
+
                         {/* Next steps when the assistant could not ground an answer */}
                         {isAbstained && message.responseClass !== "clarification_request" && !isProvisional && (
                           <div role="note" className="campus-abstain-help mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 p-3 text-sm text-slate-600 dark:text-slate-300">
@@ -964,6 +975,11 @@ export function ChatPanel({
                             )}
                           </div>
                         )}
+
+                        {onPrepareCase && !isFailed && !isAbstained && !isProvisional && !isStopped && audience !== "staff" && (() => {
+                          const asked = messages.slice(0, messageIndex).reverse().find((item) => item.role === "user")?.content;
+                          return asked ? <CaseSuggestion question={asked} onPrepare={(kind) => onPrepareCase(asked, kind, true)} /> : null;
+                        })()}
 
                         {/* Bottom Actions Toolbar: one compact row at the right edge (copy, read aloud, rating, evidence, gap report). */}
                         {!isFailed && !isAbstained && !isProvisional && !isStopped && (
