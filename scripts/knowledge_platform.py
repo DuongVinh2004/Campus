@@ -285,7 +285,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -512,6 +512,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             raise ValueError("Learning AI requires the explicitly enabled guarded generation runtime")
         from campus247.bootstrap.learning import configure_learning_ai
         configure_learning_ai(learning_service, gateway, enabled=True)
+        # The lecture assistant reuses the local bge-m3 server for dense search inside one lecture; vectors stay on this
+        # machine, next to the learning blobs (not inside the blob folder, whose size is the storage quota).
+        from campus247.infrastructure.learning.lecture_embeddings import LectureEmbedder
+        learning_service.study_embedder = LectureEmbedder(runtime.embedding, learning_service.blobs.root.parent / "lecture-index")
     factory = RetrievalContextFactory(scope_resolver=LocalScope(), configured_tenant_id=TENANT, configured_campus_id="HUCE")
     # Feature flags (F0): values from the profile file, the legacy environment variables and admin overrides saved in the state folder.
     from campus247.application.features.service import FeatureService

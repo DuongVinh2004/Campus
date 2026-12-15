@@ -117,6 +117,9 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _learning("learning.presentations", "Trình chiếu", rf"^{_LRN}/presentations/.*$", rf"^{_LRN}/offerings/[^/]+/presentations$"),
     _learning("learning.ai_explanations", "Giải thích trang bằng AI", rf"^{_LRN}/page-explanations/.*$", rf"^{_LRN}/sessions/[^/]+/page-explanations$",
               rf"^{_LRN}/versions/[^/]+/explain$", default=False, kind="ai", startup_wired=True, env_alias="CAMPUS_LEARNING_AI_ENABLED", cost="model_calls"),
+    _learning("learning.study_assistant", "Trợ giảng AI trên bài giảng", rf"^{_LRN}/versions/[^/]+/study-(questions|insights)$",
+              rf"^{_LRN}/materials/[^/]+/study-assistant$", depends_on=("learning.core", "learning.ai_explanations"), kind="ai",
+              cost="model_calls", description="Sinh viên hỏi trên toàn bộ bài giảng, có trích dẫn trang và kiểm chứng nguồn; giảng viên bật theo từng học liệu."),
     # ---- knowledge
     _f("knowledge.sources", "Nguồn tri thức", "knowledge",
        api_prefixes=("/v1/knowledge/sources", "/v1/knowledge/source-review-status", "/v1/knowledge/document-versions", "/v1/knowledge/platform/availability", "/v1/knowledge/platform/state"),

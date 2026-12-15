@@ -87,6 +87,12 @@ MATRIX: tuple[Permission, ...] = (
     _p("learning.read", "Học liệu", "Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp",
        STUDENT=MEMBER, LECTURER=MEMBER),
     _p("learning.idea_cards", "Học liệu", "Thẻ ý chính và luyện tập", STUDENT=MEMBER),
+    _p("learning.study_assistant", "Học liệu", "Hỏi trợ giảng AI trên bài giảng (trích dẫn trang, kiểm chứng nguồn)",
+       STUDENT=MEMBER, LECTURER=MEMBER,
+       note="Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày."),
+    _p("learning.study_assistant_manage", "Học liệu", "Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi",
+       LECTURER=MEMBER,
+       note="Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi."),
     # ---- Thông báo
     _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **{r: OWN for r in ROLES}),
     _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",

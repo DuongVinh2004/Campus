@@ -37,6 +37,7 @@ from campus247.application.learning.page_feedback import (
 )
 from campus247.application.learning.scan_lifecycle import QUARANTINED, LearningScanLifecycle
 from campus247.application.learning.version_changes import LearningVersionChanges
+from campus247.application.learning.study_assistant import STUDY_READS, STUDY_WRITES, LearningStudyAssistant
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
 from campus247.application.learning.scanner import UnavailableScanner
@@ -71,7 +72,7 @@ def reserved_upload_bytes(uploads, offering):
                if row["offering_id"] == offering and not row.get("reservation_released"))
 
 
-class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText):
+class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText, LearningStudyAssistant):
     def __init__(self, repository, blob_store, *, tenant_id, signing_key, scanner=None, directory=None, ai_gateway=None, ai_verifier=None, ai_source_hashes=(), optimize_pdf=False, pptx_converter=None, page_feedback_offerings=(), page_explanations_available=True, version_change_offerings=(), exit_ticket_offerings=(), practice_offerings=(), idea_card_offerings=(), accessible_text_offerings=(), accessible_text_ocr_paused_offerings=(), accessible_text_pipeline=None, accessible_text_byte_quota=12 * 1024**3, tutor_available=True):
         require(bool(signing_key) and bool(tenant_id), 503, "LEARNING_UNAVAILABLE", "Chưa cấu hình học liệu.")
         self.repository, self.blobs, self.tenant_id = repository, blob_store, tenant_id
@@ -177,7 +178,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 "accessible_text": ocr_available and material["visibility"] == "VISIBLE" and version["publication_state"] == "PUBLISHED",
                 "manage_accessible_text": ocr_available and member["role"] == "INSTRUCTOR",
                 "page_feedback": offering["id"] in self.page_feedback_offerings and member["role"] == "STUDENT"
-                    and version["processing_state"] == "READY" and version["publication_state"] == "PUBLISHED"})
+                    and version["processing_state"] == "READY" and version["publication_state"] == "PUBLISHED",
+                "study_assistant": self.study_capability(actor, version, material, member)})
         return result
 
     def ai_allowed(self, actor, digest=None):
@@ -236,6 +238,10 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             require(bool(self.version_change_offerings))
             async with self.repository.transaction() as s:
                 return self.read_version_changes(s, actor, target)
+        if kind in STUDY_READS:
+            require(self.study_storage, 404, "NOT_FOUND", "Không tìm thấy.")
+            async with self.repository.transaction() as s:
+                return copy.deepcopy(self.read_study_insights(s, actor, target))
         if kind == "page_explanations":
             require(self.page_explanations_available and bool(self.page_feedback_offerings))
             async with self.repository.transaction() as s:
@@ -404,6 +410,9 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 details = self.preview_exit_action(s, actor, action, target, payload)
             elif action in PRACTICE_WRITES | TUTOR_WRITES:
                 raise LearningError(422, "PREVIEW_UNSUPPORTED", "Preview is not needed for this action.")
+            elif action in STUDY_WRITES:
+                self.authorize_study_action(s, actor, action, target)
+                details = self.preview_study_action(s, actor, action, target, payload)
             elif action in EXIT_TICKET_WRITES:
                 raise LearningError(422, "PREVIEW_UNSUPPORTED", "Thao tác này không cần bản xem trước.")
             elif action == "idea-share-create":
@@ -466,7 +475,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                         return {field: live[field] for field in ("id", "card_id", "status", "revision")}
                     return copy.deepcopy(existing["result"])
             self.authorize_action(s, actor, action, target)
-            mandatory_preview = {"term-create", "course-create", "offering-create", "member-create", "annotation-share", "feedback-window-open"}
+            mandatory_preview = {"term-create", "course-create", "offering-create", "member-create", "annotation-share", "feedback-window-open",
+                                 "study-assistant-settings"}
             internally_verified = {"publish", "retract", "cancel-publication", "archive", "member-update", "question-update", "page-explanation-update", "version-change-save", "exit-ticket-update", "exit-review-save", "idea-share-create", "ocr-release-update"}
             if action in mandatory_preview or (supplied and action not in internally_verified and not (action == "material-update" and "visibility" in payload)):
                 self.verify_preview(s, actor, action, target, payload, supplied)
@@ -539,6 +549,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         elif action in TUTOR_WRITES:
             require(bool(self.practice_offerings) and self.tutor_available)
             self.authorize_tutor_action(s, actor, action, target)
+        elif action in STUDY_WRITES:
+            self.authorize_study_action(s, actor, action, target)
         elif action in EXIT_TICKET_WRITES:
             self.authorize_exit_action(s, actor, action, target)
         elif action in IDEA_WRITES:
@@ -557,6 +569,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             return self.command_practice(s, actor, action, target, p, supplied)
         if action in TUTOR_WRITES:
             return self.command_tutor(s, actor, action, target, p, supplied)
+        if action in STUDY_WRITES:
+            return self.command_study(s, actor, action, target, p, supplied)
         if action in EXIT_TICKET_WRITES:
             return self.command_exit_ticket(s, actor, action, target, p, supplied)
         if action == "version-change-save":

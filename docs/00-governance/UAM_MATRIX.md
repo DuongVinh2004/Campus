@@ -65,19 +65,21 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp [5] | `learning.teach` | — | Lớp mình | — | — | — | — |
 | Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp | `learning.read` | Lớp mình | Lớp mình | — | — | — | — |
 | Thẻ ý chính và luyện tập | `learning.idea_cards` | Lớp mình | — | — | — | — | — |
+| Hỏi trợ giảng AI trên bài giảng (trích dẫn trang, kiểm chứng nguồn) [6] | `learning.study_assistant` | Lớp mình | Lớp mình | — | — | — | — |
+| Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi [7] | `learning.study_assistant_manage` | — | Lớp mình | — | — | — | — |
 
 ## Thông báo
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
 |---|---|---|---|---|---|---|---|
 | Đọc thông báo gửi tới mình | `announcement.read` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
-| Soạn và gửi thông báo (có xem trước, xác nhận) [6] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ |
+| Soạn và gửi thông báo (có xem trước, xác nhận) [8] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ |
 
 ## Tri thức
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
 |---|---|---|---|---|---|---|---|
-| Thêm tài liệu nguồn cho trợ lý [7] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ |
+| Thêm tài liệu nguồn cho trợ lý [9] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ |
 | Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập | `knowledge.publish` | — | — | — | — | Người khác | Người khác |
 | Soạn luật chính sách (bản nháp) | `policy.author` | — | — | — | Của mình | ✔ | ✔ |
 | Duyệt luật chính sách | `policy.review` | — | — | — | — | ✔ | ✔ |
@@ -96,5 +98,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 3. `room.request_teaching`: Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu.
 4. `room.cancel`: Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo.
 5. `learning.teach`: Chỉ giảng viên được xếp dạy lớp học phần đó.
-6. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
-7. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
+6. `learning.study_assistant`: Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày.
+7. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi.
+8. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
+9. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.

@@ -1,0 +1,162 @@
+"""Search inside one lecture file, for the lecture assistant (study assistant).
+
+A published version is immutable (its bytes are pinned by sha256), so the index of a version never changes: it is built
+once from the page text (the PDF text layer, or the lecturer-reviewed OCR text of a scanned page) and kept.
+
+Retrieval is hybrid:
+  - lexical BM25 over Vietnamese syllables, with and without diacritics (students often type without them), plus
+    syllable bigrams, because most Vietnamese terms are two syllables ("ứng suất", "mô men");
+  - dense vectors (bge-m3) when an embedder is configured and the vectors of this version are ready.
+The two rankings are fused with reciprocal rank fusion. Nothing here calls a language model.
+"""
+from __future__ import annotations
+
+import math
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+
+PASSAGE_CHARS = 800
+_WORD = re.compile(r"\w+", re.UNICODE)
+_SENTENCE = re.compile(r"(?<=[.!?;:])\s+")
+# Function words of a question; dropped from the query only, never from the index.
+_STOP = frozenset("""
+la cua va cac co duoc trong cho voi mot nhung nay khi thi de ve theo tu den khong gi nao sao nhu the
+ban em minh toi hay giup giai thich nghia ra o day do nhe a vay the nao lam bao nhieu tai vi
+""".split())
+
+
+def fold(text: str) -> str:
+    """Lower case, no diacritics, đ -> d. Used for matching only; citations always keep the original text."""
+    text = unicodedata.normalize("NFC", text).casefold().replace("đ", "d")
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
+
+
+def clean(text: str) -> str:
+    """The form both sides are compared in when a quote is checked: NFC and single spaces."""
+    return " ".join(unicodedata.normalize("NFC", text or "").split())
+
+
+def quote_in(quote: str, source: str) -> bool:
+    """Verbatim, except for whitespace: PDF text extraction adds or drops spaces around subscripts, symbols and line
+    breaks ("σ ₀" for "σ₀"), so a quote of at least 8 visible characters may also match with all whitespace removed."""
+    quote, source = clean(quote), clean(source)
+    if not quote:
+        return False
+    if quote in source:
+        return True
+    dense = "".join(quote.split())
+    return len(dense) >= 8 and dense in "".join(source.split())
+
+
+def terms(text: str, *, query: bool = False) -> list[str]:
+    words = _WORD.findall(fold(text))
+    if query:
+        content = [w for w in words if w not in _STOP]
+        words = content or words
+    exact = [w for w in _WORD.findall(unicodedata.normalize("NFC", text).casefold())]
+    bigrams = [a + "_" + b for a, b in zip(words, words[1:])]
+    # Accented syllables count as their own terms so "bê tông" outranks "be tong" lookalikes when the student typed accents.
+    return words + bigrams + ["~" + w for w in exact if not w.isascii()]
+
+
+@dataclass(frozen=True)
+class Passage:
+    index: int
+    page_no: int
+    text: str
+    source: str  # PDF | OCR
+
+
+@dataclass
+class LectureIndex:
+    version_id: str
+    pages: dict[int, str]
+    sources: dict[int, str]
+    passages: list[Passage] = field(default_factory=list)
+    vectors: list[list[float]] | None = None
+    _tf: list[Counter] = field(default_factory=list, repr=False)
+    _df: Counter = field(default_factory=Counter, repr=False)
+    _avg: float = 0.0
+
+    @classmethod
+    def build(cls, version_id: str, pages: dict[int, str], sources: dict[int, str] | None = None) -> "LectureIndex":
+        index = cls(version_id, {n: t for n, t in pages.items()}, dict(sources or {}))
+        for page_no in sorted(pages):
+            for text in split_page(pages[page_no]):
+                index.passages.append(Passage(len(index.passages), page_no, text, index.sources.get(page_no, "PDF")))
+        for passage in index.passages:
+            counts = Counter(terms(passage.text))
+            index._tf.append(counts)
+            index._df.update(counts.keys())
+        index._avg = sum(sum(c.values()) for c in index._tf) / max(1, len(index._tf))
+        return index
+
+    @property
+    def page_count(self) -> int:
+        return max(self.pages, default=0)
+
+    def heading(self, page_no: int) -> str:
+        for line in (self.pages.get(page_no) or "").splitlines():
+            line = clean(line)
+            if len(line) >= 3:
+                return line[:120]
+        return ""
+
+    def outline(self) -> list[tuple[int, str]]:
+        return [(n, h) for n in sorted(self.pages) if (h := self.heading(n))]
+
+    def lexical(self, query: str) -> list[tuple[int, float]]:
+        wanted = Counter(terms(query, query=True))
+        if not wanted or not self.passages:
+            return []
+        total, k1, b = len(self.passages), 1.2, 0.75
+        scores = []
+        for i, counts in enumerate(self._tf):
+            length = sum(counts.values())
+            score = 0.0
+            for term, q in wanted.items():
+                f = counts.get(term)
+                if not f:
+                    continue
+                idf = math.log(1 + (total - self._df[term] + 0.5) / (self._df[term] + 0.5))
+                score += q * idf * f * (k1 + 1) / (f + k1 * (1 - b + b * length / max(1.0, self._avg)))
+            if score > 0:
+                scores.append((i, score))
+        return sorted(scores, key=lambda row: (-row[1], row[0]))
+
+    def dense(self, vector: list[float] | None) -> list[tuple[int, float]]:
+        if vector is None or self.vectors is None or len(self.vectors) != len(self.passages):
+            return []
+        scores = [(i, sum(a * b for a, b in zip(vector, row))) for i, row in enumerate(self.vectors)]
+        return sorted(scores, key=lambda row: (-row[1], row[0]))
+
+    def search(self, query: str, *, vector: list[float] | None = None, k: int = 8) -> list[Passage]:
+        """Reciprocal rank fusion of the lexical and the dense ranking (k=60), top k passages."""
+        fused: dict[int, float] = {}
+        for ranking in (self.lexical(query)[:50], self.dense(vector)[:50]):
+            for rank, (i, _score) in enumerate(ranking):
+                fused[i] = fused.get(i, 0.0) + 1.0 / (60 + rank + 1)
+        best = sorted(fused.items(), key=lambda row: (-row[1], row[0]))[:k]
+        return [self.passages[i] for i, _ in best]
+
+
+def split_page(text: str) -> list[str]:
+    """Paragraph-first chunks of at most PASSAGE_CHARS; a long paragraph is cut at sentence ends, then hard."""
+    paragraphs = [clean(p) for p in re.split(r"\n\s*\n|\n(?=\s*(?:[-•*]|\d+[.)])\s)", text or "")]
+    out: list[str] = []
+    current = ""
+    for paragraph in (p for p in paragraphs if p):
+        pieces = [paragraph] if len(paragraph) <= PASSAGE_CHARS else _SENTENCE.split(paragraph)
+        for piece in pieces:
+            while len(piece) > PASSAGE_CHARS:
+                out.append(piece[:PASSAGE_CHARS])
+                piece = piece[PASSAGE_CHARS:]
+            if current and len(current) + 1 + len(piece) > PASSAGE_CHARS:
+                out.append(current)
+                current = ""
+            current = f"{current} {piece}".strip()
+    if current:
+        out.append(current)
+    return out

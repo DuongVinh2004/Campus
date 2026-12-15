@@ -1,0 +1,203 @@
+"use client";
+// The lecture assistant beside the PDF reader: a conversation about the whole lecture, answered by the server from the
+// lecture only, with every quote checked against the page it names. The conversation is kept in this browser only
+// (per account and version); the server keeps no question or answer.
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { Eraser, Send, Sparkles } from "lucide-react";
+import {
+  LearningApiError, LearningGateway,
+  type StudyAnswer, type StudyCapability, type StudyMode, type StudyQuestion, type StudyTurn,
+} from "../../lib/data/api/learning-gateway";
+import { useT, type MessageKey } from "../../lib/i18n";
+import type { ReaderSelection } from "./reader/LearningPdfReader";
+import styles from "./learning.module.css";
+
+export type TutorMessage = {
+  id: string; role: "student" | "assistant"; text: string; mode: StudyMode; page: number; quote?: string;
+  answer?: StudyAnswer; error?: string;
+};
+const CHOOSABLE: StudyMode[] = ["ask", "explain", "example", "summary", "quiz", "hint"];
+const KEEP = 40;
+const storageKey = (actorId: string, versionId: string) => `campus247.lecture-tutor.v1:${actorId}:${versionId}`;
+
+export function loadTutorHistory(actorId: string | undefined, versionId: string): TutorMessage[] {
+  if (!actorId || typeof window === "undefined") return [];
+  try {
+    const value = JSON.parse(window.localStorage.getItem(storageKey(actorId, versionId)) || "[]");
+    return Array.isArray(value) ? value.filter(m => m && typeof m.id === "string" && (m.role === "student" || m.role === "assistant")
+      && typeof m.text === "string" && Number.isInteger(m.page)).slice(-KEEP) : [];
+  } catch { return []; }
+}
+function saveTutorHistory(actorId: string | undefined, versionId: string, messages: TutorMessage[]) {
+  if (!actorId || typeof window === "undefined") return;
+  try {
+    if (messages.length) window.localStorage.setItem(storageKey(actorId, versionId), JSON.stringify(messages.slice(-KEEP)));
+    else window.localStorage.removeItem(storageKey(actorId, versionId));
+  } catch { /* Storage full or blocked: the conversation still works for this visit. */ }
+}
+
+/** Markdown with formulas ($…$ and $$…$$); raw HTML and images are never rendered. */
+export function StudyMarkdown({ text }: { text: string }) {
+  return <div className={styles.tutorMarkdown}>
+    <ReactMarkdown skipHtml remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: "ignore", trust: false }]]}
+      components={{ img: ({ alt }) => <span>{alt}</span>, a: ({ children }) => <span>{children}</span> }}>{text}</ReactMarkdown>
+  </div>;
+}
+
+function newId() { return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now() + Math.random()); }
+
+export function LectureTutor({ actorId, versionId, pageNo, capability, request, onSource }: {
+  actorId?: string; versionId: string; pageNo: number; capability: StudyCapability;
+  request?: { sequence: number; selection: ReaderSelection };
+  onSource: (page: number, quote?: string) => void;
+}) {
+  const t = useT();
+  const api = useMemo(() => new LearningGateway(undefined, actorId), [actorId]);
+  const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorHistory(actorId, versionId));
+  const [mode, setMode] = useState<StudyMode>("ask");
+  const [scope, setScope] = useState<"page" | "section" | "document">("document");
+  const [question, setQuestion] = useState("");
+  const [selected, setSelected] = useState<{ page: number; quote: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const input = useRef<HTMLTextAreaElement>(null), thread = useRef<HTMLDivElement>(null);
+  const generation = useRef(0), handled = useRef(0);
+  const modes = CHOOSABLE.filter(m => capability.modes.includes(m));
+
+  useEffect(() => { generation.current++; setMessages(loadTutorHistory(actorId, versionId)); setSelected(null); setBusy(false); }, [actorId, versionId]);
+  useEffect(() => { saveTutorHistory(actorId, versionId, messages); }, [actorId, versionId, messages]);
+  useEffect(() => { if (!modes.includes(mode) && modes.length) setMode(modes[0]); }, [modes.join(","), mode]);
+  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy]);
+  useEffect(() => {
+    if (!request || request.sequence <= handled.current || request.selection.version_id !== versionId) return;
+    handled.current = request.sequence;
+    const quote = request.selection.anchor.text_quote?.exact?.trim();
+    setSelected(quote ? { page: request.selection.page_no, quote: quote.slice(0, 2000) } : null);
+    if (modes.includes("explain") && !question.trim()) setMode("explain");
+    requestAnimationFrame(() => input.current?.focus());
+  }, [request, versionId]);
+
+  function history(): StudyTurn[] {
+    return messages.filter(m => m.role === "student" ? m.text : m.answer?.answer).slice(-6)
+      .map(m => ({ role: m.role, text: (m.role === "student" ? m.text : m.answer?.answer || "").slice(0, 900) }));
+  }
+
+  async function send(body: Omit<StudyQuestion, "history">, shown: string) {
+    if (busy) return;
+    const ask: TutorMessage = { id: newId(), role: "student", text: shown, mode: body.mode, page: body.page_no, quote: body.quote };
+    const turn = generation.current;
+    const past = history();
+    setMessages(list => [...list, ask]); setBusy(true);
+    try {
+      const answer = await api.studyAsk(versionId, { ...body, history: past });
+      if (generation.current !== turn) return;
+      setRemaining(answer.remaining_today);
+      setMessages(list => [...list, { id: newId(), role: "assistant", text: answer.answer || "", mode: body.mode, page: body.page_no, answer }]);
+    } catch (error) {
+      if (generation.current !== turn) return;
+      const code = error instanceof LearningApiError ? error.code : "";
+      const key: MessageKey = code === "STUDY_DAILY_LIMIT" ? "sta.limit" : code === "STUDY_ASSISTANT_OFF" || code === "STUDY_MODE_OFF" ? "sta.off"
+        : code === "NO_TEXT_SOURCE" ? "sta.noText" : "sta.error";
+      if (code === "STUDY_DAILY_LIMIT") setRemaining(0);
+      setMessages(list => [...list, { id: newId(), role: "assistant", text: "", mode: body.mode, page: body.page_no, error: t(key) }]);
+    } finally { if (generation.current === turn) setBusy(false); }
+  }
+
+  function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const text = question.trim();
+    if (!text && !selected && mode === "ask") return;
+    const page = selected?.page ?? pageNo;
+    const chosen: StudyMode = !text && mode === "ask" ? (modes.includes("explain") ? "explain" : "ask") : mode;
+    const shown = text || (selected ? `${t(`sta.mode.${chosen}` as MessageKey)}: “${selected.quote.slice(0, 140)}”` : t(`sta.mode.${chosen}` as MessageKey));
+    void send({ mode: chosen, question: text, page_no: page, quote: selected?.quote, scope: chosen === "summary" ? scope : undefined }, shown);
+    setQuestion(""); setSelected(null);
+  }
+
+  function grade(message: TutorMessage, item: { id: string; question: string; page_no: number }) {
+    const key = `${message.id}:${item.id}`, answer = (drafts[key] || "").trim();
+    if (!answer || !capability.modes.includes("quiz")) return;
+    void send({ mode: "check", question: item.question, page_no: item.page_no, student_answer: answer.slice(0, 2000) },
+      `${item.question}\n${t("sta.quiz.answer")}: ${answer}`);
+    setDrafts(value => ({ ...value, [key]: "" }));
+  }
+
+  function clear() { generation.current++; setMessages([]); setBusy(false); setSelected(null); }
+
+  const starters: { mode: StudyMode; label: MessageKey; scope?: "document" }[] = [
+    { mode: "explain", label: "sta.starter.explain" }, { mode: "summary", label: "sta.starter.summary", scope: "document" }, { mode: "quiz", label: "sta.starter.quiz" },
+  ];
+
+  return <section className={styles.tutor} aria-label={t("sta.title")}>
+    <header className={styles.tutorHead}>
+      <div><h3><Sparkles size={16} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
+      <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={16} aria-hidden="true" /></button>
+    </header>
+    <div ref={thread} className={styles.tutorThread} role="log" aria-live="polite" aria-busy={busy}>
+      {!messages.length && <div className={styles.tutorEmpty}><p>{t("sta.empty")}</p><div className={styles.tutorChips}>
+        {starters.filter(s => capability.modes.includes(s.mode)).map(s => <button type="button" key={s.label} disabled={busy}
+          onClick={() => void send({ mode: s.mode, question: "", page_no: pageNo, scope: s.scope }, t(s.label))}>{t(s.label)}</button>)}
+      </div></div>}
+      {messages.map(message => message.role === "student"
+        ? <div key={message.id} className={styles.tutorAsk}><span className={styles.tutorWho}>{t("sta.you")} · {t(`sta.mode.${message.mode}` as MessageKey)} · {t("sta.page", { p: message.page })}</span><p>{message.text}</p></div>
+        : <TutorReply key={message.id} message={message} t={t} busy={busy} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade}
+          onFollow={text => void send({ mode: "ask", question: text, page_no: message.page }, text)} />)}
+      {busy && <p className={styles.tutorThinking} role="status">{t("sta.thinking")}</p>}
+    </div>
+    {selected && <div className={styles.tutorSelected}><span>{t("sta.selected", { p: selected.page })}: “{selected.quote.slice(0, 160)}{selected.quote.length > 160 ? "…" : ""}”</span>
+      <button type="button" onClick={() => setSelected(null)} aria-label={t("sta.clearSelection")}>×</button></div>}
+    <div className={styles.tutorModes} role="radiogroup" aria-label={t("sta.modes")}>
+      {modes.map(m => <button type="button" role="radio" aria-checked={mode === m} key={m} className={mode === m ? styles.tutorModeOn : undefined} onClick={() => setMode(m)}>{t(`sta.mode.${m}` as MessageKey)}</button>)}
+    </div>
+    {mode === "summary" && <label className={styles.tutorScope}>{t("sta.scope")}<select value={scope} onChange={e => setScope(e.target.value as typeof scope)}>
+      <option value="page">{t("sta.scope.page")}</option><option value="section">{t("sta.scope.section")}</option><option value="document">{t("sta.scope.document")}</option></select></label>}
+    <form className={styles.tutorForm} onSubmit={submit}>
+      <label className="sr-only" htmlFor="lecture-tutor-question">{t("sta.question")}</label>
+      <textarea id="lecture-tutor-question" ref={input} rows={2} maxLength={2000} value={question} disabled={remaining === 0}
+        placeholder={mode === "hint" ? t("sta.placeholder.hint") : t("sta.placeholder")} onChange={e => setQuestion(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+      <button type="submit" className={styles.tutorSend} disabled={busy || remaining === 0 || (!question.trim() && !selected && mode === "ask")} aria-label={t("sta.send")} title={t("sta.send")}><Send size={16} aria-hidden="true" /></button>
+    </form>
+    <p className={styles.tutorFoot}>{remaining !== null && <strong>{t("sta.remaining", { n: remaining })} · </strong>}{t("sta.disclaimer")} {t("sta.localHistory")}</p>
+  </section>;
+}
+
+function TutorReply({ message, t, busy, drafts, setDrafts, onSource, onGrade, onFollow }: {
+  message: TutorMessage; t: ReturnType<typeof useT>; busy: boolean; drafts: Record<string, string>;
+  setDrafts: (update: (value: Record<string, string>) => Record<string, string>) => void;
+  onSource: (page: number, quote?: string) => void; onGrade: (message: TutorMessage, item: { id: string; question: string; page_no: number }) => void;
+  onFollow: (text: string) => void;
+}) {
+  if (message.error || !message.answer) return <div className={styles.tutorReply} data-status="ERROR"><p role="alert">{message.error || t("sta.error")}</p></div>;
+  const a = message.answer;
+  return <div className={styles.tutorReply} data-status={a.status}>
+    <span className={styles.tutorWho}>{t("sta.ai")} · <span className={styles.tutorStatus} data-status={a.status}>{t(`sta.status.${a.status}` as MessageKey)}</span>
+      {a.verdict && <> · <span className={styles.tutorStatus} data-verdict={a.verdict}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span></>}</span>
+    {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
+    {a.status === "OUT_OF_SCOPE" && <a className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</a>}
+    {a.illustrative && <p className={styles.tutorNote}>{t("sta.illustrative")}</p>}
+    {a.quiz.length > 0 && <ol className={styles.tutorQuiz}>{a.quiz.map(item => {
+      const key = `${message.id}:${item.id}`;
+      return <li key={item.id}><p>{item.question}</p>
+        <label className="sr-only" htmlFor={`quiz-${key}`}>{t("sta.quiz.answer")}</label>
+        <textarea id={`quiz-${key}`} rows={2} maxLength={2000} placeholder={t("sta.quiz.answer")} value={drafts[key] || ""}
+          onChange={e => { const value = e.target.value; setDrafts(d => ({ ...d, [key]: value })); }} />
+        <div className={styles.tutorChips}><button type="button" disabled={busy || !(drafts[key] || "").trim()} onClick={() => onGrade(message, item)}>{t("sta.quiz.check")}</button>
+          <button type="button" onClick={() => onSource(item.page_no)}>{t("sta.quiz.see", { p: item.page_no })}</button></div></li>;
+    })}</ol>}
+    {a.citations.length > 0 && <div className={styles.tutorSources}><span>{t("sta.sources")}</span><ul>{a.citations.map((c, i) => <li key={i}>
+      <button type="button" onClick={() => onSource(c.page_no, c.kind === "PAGE" && c.source === "PDF" ? c.quote : undefined)} aria-label={t("sta.openPage", { p: c.page_no })}>
+        {t("sta.page", { p: c.page_no })}{c.source === "OCR" ? ` · ${t("sta.ocrSource")}` : c.source === "LECTURER" ? ` · ${t("sta.lecturerNote")}` : ""}</button>
+      <blockquote>{c.quote.length > 220 ? `${c.quote.slice(0, 220)}…` : c.quote}</blockquote></li>)}</ul></div>}
+    {(a.related_pages?.length ?? 0) > 0 && <div className={styles.tutorSources}><span>{t("sta.related")}</span><div className={styles.tutorChips}>
+      {a.related_pages!.map(p => <button type="button" key={p.page_no} onClick={() => onSource(p.page_no)}>{t("sta.page", { p: p.page_no })}{p.heading ? ` · ${p.heading.slice(0, 40)}` : ""}</button>)}</div></div>}
+    {a.follow_ups.length > 0 && <div className={styles.tutorSources}><span>{t("sta.followUps")}</span><div className={styles.tutorChips}>
+      {a.follow_ups.map((f, i) => <button type="button" key={i} disabled={busy} onClick={() => onFollow(f)}>{f}</button>)}</div></div>}
+  </div>;
+}
