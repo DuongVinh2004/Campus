@@ -47,7 +47,7 @@ export function GapReport({ question, client = new ApiClient() }: { question: st
   };
 
   return <>
-    <button type="button" className="text-xs underline bg-transparent border-0 cursor-pointer px-1 py-0.5 text-slate-600 dark:text-slate-300" onClick={() => { setText(question); setReceipt(null); setDeleted(false); setOpen(true); }}>{t("gapx.open")}</button>
+    <button type="button" className="text-[11px] bg-transparent border-0 cursor-pointer rounded-md px-1.5 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100" onClick={() => { setText(question); setReceipt(null); setDeleted(false); setOpen(true); }}>{t("gapx.open")}</button>
     <AccessibleDialog open={open} onClose={close} preventClose={busy} labelledBy={titleId}>
       {/* The dialog sets the width; a max-w here squeezed the text into a narrow left column of a wide modal. */}
       <div className="w-full space-y-3 p-5">

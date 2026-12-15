@@ -34,6 +34,26 @@ describe("image input", () => {
     fireEvent.change(screen.getByLabelText(/Chọn hoặc chụp ảnh/), { target: { files: [new File([new Uint8Array([1])], "a.png")] } });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("chưa sẵn sàng"));
   });
+
+  it("compact: only a named camera icon in the bar, the check card opens in the host above it", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const onSend = vi.fn();
+    const recognize = vi.fn().mockResolvedValue({ text: "Học phí 15/12", lines: [], mean_confidence: 0.9, warnings: [] });
+    const { container } = render(<form><ImageInput compact panelHost={host} onSend={onSend} convert={async f => f} recognize={recognize} /></form>);
+    const picker = screen.getByLabelText("Chọn hoặc chụp ảnh");
+    expect(container.querySelector("label")?.getAttribute("title")).toBe("Chọn hoặc chụp ảnh");
+    expect(container.textContent).toBe("Chọn hoặc chụp ảnh");   // the visible bar holds the icon; the words are for screen readers
+    fireEvent.change(picker, { target: { files: [new File([new Uint8Array([1])], "a.png", { type: "image/png" })] } });
+    await screen.findByLabelText(/Chữ đọc được/);
+    expect(host.querySelector("textarea")).toBeTruthy();
+    expect(container.querySelector("textarea")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Câu hỏi của bạn/), { target: { value: "Hạn nộp?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toBe("");
+    host.remove();
+  });
 });
 
 describe("read aloud", () => {
