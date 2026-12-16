@@ -18,6 +18,7 @@ def request(headers=()):
 def upstream(monkeypatch, handler):
     client = httpx.AsyncClient
     monkeypatch.setattr(proxy.httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setattr(proxy, "_client", None)
 
 
 def test_navigation_protocol_and_response_metadata_survive_without_forwarding_credentials(monkeypatch):
@@ -60,3 +61,19 @@ def test_existing_response_size_limit_is_preserved(monkeypatch):
     with pytest.raises(proxy.HTTPException) as error:
         asyncio.run(proxy.proxy_frontend("services", request(), 3015))
     assert error.value.status_code == 502
+
+
+def test_pages_share_one_client_instead_of_building_one_per_request(monkeypatch):
+    made = []
+    client = httpx.AsyncClient
+
+    def counted(**kwargs):
+        made.append(kwargs)
+        return client(transport=httpx.MockTransport(lambda incoming: httpx.Response(200, content=b"ok")), **kwargs)
+    monkeypatch.setattr(proxy.httpx, "AsyncClient", counted)
+    monkeypatch.setattr(proxy, "_client", None)
+
+    async def three_pages():
+        return [await proxy.proxy_frontend(page, request(), 3015) for page in ("services", "chat", "schedule")]
+    assert [r.body for r in asyncio.run(three_pages())] == [b"ok"] * 3
+    assert len(made) == 1 and made[0]["trust_env"] is False

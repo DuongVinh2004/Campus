@@ -238,12 +238,18 @@ def _topic_titled(u: Understanding, index: UnitIndex, allowed: set[str], limit: 
 def _titled(u: Understanding, index: UnitIndex, allowed: set[str], names: tuple[str, ...], limit: int, *,
             max_share: float = 1.0) -> list:
     titled, documents = set(), set()
+    # Thousands of units share a few hundred titles: match each title once per call (the per-unit regex was the
+    # largest CPU cost of retrieval in the 2026-12-16 load test).
+    matched: dict[str, bool] = {}
     for uid in allowed:
         unit = index.get(uid)
-        title = _FOLDED_TITLES.get(unit.doc_title)
-        if title is None:
-            title = _FOLDED_TITLES[unit.doc_title] = fold(unit.doc_title)
-        if any(contains(title, name) for name in names):
+        hit = matched.get(unit.doc_title)
+        if hit is None:
+            title = _FOLDED_TITLES.get(unit.doc_title)
+            if title is None:
+                title = _FOLDED_TITLES[unit.doc_title] = fold(unit.doc_title)
+            hit = matched[unit.doc_title] = any(contains(title, name) for name in names)
+        if hit:
             titled.add(uid)
             documents.add(unit.document_id)
     if not titled or len(titled) == len(allowed):

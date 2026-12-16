@@ -289,3 +289,17 @@ def test_no_topic_pin_when_the_topic_documents_already_rank_or_were_not_asked_ab
     other = asyncio.run(retrieve(analyze("các học phần công nghệ thông tin", ()), _fee_corpus(), Reranker(),
                                  rerank_deadline_s=0, final_limit=12))
     assert "topic_pinned" not in other.trace
+
+
+def test_titled_matching_runs_once_per_title_and_keeps_the_same_rows(monkeypatch):
+    # 9 000 units share a few hundred titles; matching every unit was the largest CPU cost of retrieval (2026-12-16).
+    from campus247.rag_v2.retrieval import hybrid
+    units = [Unit(f"u{i}", (f"c{i}",), f"d{i % 3}", "v1", ("Quy định học phí", "Quy chế đào tạo", "Học phí hệ CLC")[i % 3],
+                  "quy_che", "clause", "Điều 1", 1, f"Nội dung {i}.", scope=Scope()) for i in range(30)]
+    index = Index(units)
+    calls = []
+    real = hybrid.contains
+    monkeypatch.setattr(hybrid, "contains", lambda text, phrase: (calls.append(text), real(text, phrase))[1])
+    rows = hybrid._titled(analyze("học phí", ()), index, {u.unit_id for u in units}, ("hoc phi",), 40)
+    assert len(calls) == 3
+    assert {uid for uid, _ in rows} == {u.unit_id for u in units if u.document_id in {"d0", "d2"}}

@@ -73,15 +73,22 @@ class LearningScanLifecycle:
                                            "session_id": None, "version_id": version["id"], "material_id": material["id"],
                                            "title": material["title"], "read_at": None, "created_at": created, "revision": 1}
 
-    async def rescan_due(self, *, limit=RESCAN_BATCH, interval=RESCAN_INTERVAL):
-        """Scan up to `limit` of the versions whose last scan is oldest and older than `interval`."""
+    def _rescan_candidate(self, version, cutoff):
+        return (version["processing_state"] == "READY" and version["publication_state"] not in EXCLUDED_FROM_RESCAN
+                and self.last_scan_at(version) < cutoff)
+
+    async def rescan_due(self, *, limit=RESCAN_BATCH, interval=RESCAN_INTERVAL, seen=None):
+        """Scan up to `limit` of the versions whose last scan is oldest and older than `interval`.
+
+        `seen`: versions read without the write lock by the worker; when none is due the transaction is skipped."""
         if not self.scan_receipts_enabled or time.monotonic() < getattr(self, "_rescan_wait_until", 0.0):
             return {"scanned": 0, "quarantined": 0}
         cutoff = (self.rescan_clock() - interval).isoformat().replace("+00:00", "Z")
+        if seen is not None and not any(self._rescan_candidate(v, cutoff) for v in seen.get("versions", {}).values()):
+            return {"scanned": 0, "quarantined": 0}
         async with self.repository.transaction() as s:
             due = sorted((self.last_scan_at(v), v["id"]) for v in s["versions"].values()
-                         if v["processing_state"] == "READY" and v["publication_state"] not in EXCLUDED_FROM_RESCAN
-                         and self.last_scan_at(v) < cutoff)[:limit]
+                         if self._rescan_candidate(v, cutoff))[:limit]
             targets = []
             for _, version_id in due:
                 version = s["versions"][version_id]

@@ -194,7 +194,8 @@ async def bootstrap_local():
 
 
 def migrate(revision="0018"):
-    if revision not in {"0018", "0022", "0023", "0024"}:
+    # 0034: the last learning migration, so the learning store can move from SQLite to PostgreSQL (load plan W2).
+    if revision not in {"0018", "0022", "0023", "0024", "0034"}:
         raise ValueError("Explicit reviewed local migration revision required")
     value = connection()
     from alembic import command
@@ -246,6 +247,14 @@ def models():
     return embedding, reranker
 
 
+# Accounting-only snapshots per namespace: (monotonic time, value). Every chat turn asks for the budget, and reading it
+# lists the model server's record folder (tens of thousands of files, one more per inference) on the event loop: about
+# 1 s per call on the cloud copy (load test 2026-12-16). In accounting-only mode the answer never limits a turn
+# (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
+BUDGET_SNAPSHOT_SECONDS = 60
+_budget_snapshots: dict[str, tuple[float, dict]] = {}
+
+
 def model_budget():
     policy_path=checked_path(STATE / "model-accounting.json", ROOT)
     if policy_path.is_file():
@@ -257,12 +266,17 @@ def model_budget():
             live=sorted((ROOT / "infra/local").glob("campus-run-*/models"))
             if live:
                 namespace=checked_path(live[-1], ROOT)
+        cached=_budget_snapshots.get(str(namespace))
+        if cached is not None and time.monotonic()-cached[0]<BUDGET_SNAPSHOT_SECONDS:
+            return json.loads(json.dumps(cached[1]))
         from model_usage_accounting import native_snapshot
         latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
         if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
             raise ValueError("Accounting-only runtime binding mismatch")
-        return {"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
+        value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
             "usage_counts":latest["counts"]}
+        _budget_snapshots[str(namespace)]=(time.monotonic(), value)
+        return json.loads(json.dumps(value))
     namespace=checked_path(ROOT / "infra/local/rag-advanced-models-20261013-18", ROOT)
     reservations=sorted(namespace.glob("native-*-reservation.json"))
     if not reservations:
@@ -285,7 +299,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024", "0034"})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -1244,7 +1258,7 @@ def main():
     parser.add_argument("--rehearsal", help="Exact successful new local test DB manifest; serving DB remains unchanged")
     parser.add_argument("--learning-rehearsal", help="Exact isolated Campus learning bundle; never uses the retained database or provider")
     parser.add_argument("--worker-heartbeat", help="Exact new worker pulse log within a retained runtime resume directory")
-    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024"), default="0018", help="Explicit additive local migrate target; default is unchanged")
+    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024", "0034"), default="0018", help="Explicit additive local migrate target; default is unchanged")
     args = parser.parse_args()
     if args.learning_rehearsal and args.command != "serve":
         parser.error("--learning-rehearsal is only valid with serve")

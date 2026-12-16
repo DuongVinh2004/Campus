@@ -71,9 +71,11 @@ WantedBy=multi-user.target
         "campus247-api.service": f"""[Unit]
 Description=Campus 24/7 API ({profile.api_workers} workers)
 After=network.target postgresql@17-campus247.service campus247-models.service campus247-gateway.service clamav-daemon.service
-Requires=campus247-gateway.service
+# Wants, not Requires: with Requires every `systemctl restart campus247-gateway` restarted the API too, and the whole
+# site answered 502 for about a minute (failure test under load, 2026-12-16). Without the gateway only chat stops:
+# provider calls go nowhere else, so answers fail closed.
 # Without the scanner the API still starts (chat does not need it) but every upload is refused: they fail closed.
-Wants=campus247-models.service clamav-daemon.service campus247-asr.service
+Wants=campus247-gateway.service campus247-models.service clamav-daemon.service campus247-asr.service
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
 # Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
@@ -87,12 +89,20 @@ SupplementaryGroups=clamav
 Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
+# One BLAS thread per worker. numpy's OpenBLAS otherwise starts a spinning thread per core in every worker for the
+# query-vector product (a few ms on one core): at 1000 load-test users on 16 vCPU the API used 12-13 cores with
+# its default and 3-4 with this, and chat p95 fell from 10.5 s to 6.1 s (docs/LOAD_CAPACITY_PLAN_20261216.md).
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}
 Environment=CAMPUS247_GATEWAY_TOKEN_FILE={root}/infra/local/public-rag-20261013/gateway-sidecar.token
 # Image questions (input.image): the distribution's Tesseract with the Vietnamese language pack (apt tesseract-ocr-vie).
 Environment=CAMPUS247_INPUT_OCR_TESSERACT=/usr/bin/tesseract
 ExecStart={python_cmd} scripts/knowledge_platform.py serve --generation --port 8015 --frontend-port 3015{f' --workers {profile.api_workers}' if profile.api_workers > 1 else ''}
 TimeoutStartSec=300
+# When one worker fails during startup, uvicorn stops the parent with exit status 0 (by design since 0.30), which
+# Restart=on-failure does not restart: the API stayed down on 2026-12-16. Restart after any exit; `systemctl stop` still stops.
+Restart=always
 # The workers are children of this process; stop them all together.
 KillMode=control-group
 

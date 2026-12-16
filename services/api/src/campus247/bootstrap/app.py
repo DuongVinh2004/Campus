@@ -275,8 +275,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=10, window_seconds=60, fail_closed=True),
     ]
     if settings.remote_password_login:
-        # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit.
-        abuse_rules.append(RateLimitRule(path_prefix="/v1/knowledge/platform/session", max_requests=20,
+        # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit (5 a minute).
+        # 300 per 5 minutes lets a whole building behind one address sign in at the start of a class (owner, 2026-12-16).
+        abuse_rules.append(RateLimitRule(path_prefix="/v1/knowledge/platform/session", max_requests=300,
                                          window_seconds=300, fail_closed=True))
     if settings.rate_limit_store == "postgres":
         if knowledge_runtime is None:

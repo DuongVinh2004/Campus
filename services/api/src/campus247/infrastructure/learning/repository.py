@@ -100,6 +100,19 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
         if study_schema:
             self.collections += STUDY_COLLECTIONS
 
+    async def peek(self, collections):
+        """Read-only copy of whole (small) collections without the tenant write lock: lets the background worker see
+        whether anything is due before it takes the whole-tenant transaction (3 of them every 5 s otherwise)."""
+        state = {}
+        async with self.pool.acquire() as db:
+            for collection in collections:
+                if collection not in self.collections:
+                    continue
+                records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
+                state[collection] = {r["record_key"]: json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
+                                     for r in records}
+        return state
+
     async def provision_tenant(self):
         async with self.pool.acquire() as db:
             await db.execute("INSERT INTO learning.tenant_state(tenant_id,revision) VALUES($1,1) ON CONFLICT DO NOTHING", self.tenant_id)
@@ -323,10 +336,44 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
     async def exit_submission_transaction(self, actor_id, ticket_id, receipt_key):
         require("exit_tickets" in self.collections)
         try:
-            async with self._write_transaction((actor_id, ticket_id, receipt_key)) as state:
+            async with self._write_transaction(("exit_submission", (actor_id, ticket_id, receipt_key))) as state:
                 yield state
         except (asyncpg.PostgresError, ConnectionError, TimeoutError):
             raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
+
+    @asynccontextmanager
+    async def reader_state_transaction(self, actor_id, version_id, receipt_key):
+        """Save one reader's position without loading the whole tenant.
+
+        Every page turn of every student saves a position; through the whole-tenant transaction each save read all
+        learning rows of the school. Only what the reader-state command checks and writes enters this one: the version,
+        its material and class, the reader's own memberships of that class, the reader's position and receipt."""
+        try:
+            async with self._write_transaction(("reader_state", (actor_id, version_id, receipt_key))) as state:
+                yield state
+        except (asyncpg.PostgresError, ConnectionError, TimeoutError):
+            raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
+
+    async def _load_reader_state(self, db, actor_id, version_id, receipt_key):
+        # Called after locking the same tenant row as publication, retraction and enrollment.
+        return await db.fetch("""
+            WITH source AS (
+                SELECT record_key, payload, material_id FROM learning.versions WHERE tenant_id=$1 AND record_key=$3
+            ), material AS (
+                SELECT m.record_key, m.payload, m.offering_id FROM learning.materials m
+                JOIN source v ON m.record_key=v.material_id WHERE m.tenant_id=$1
+            )
+            SELECT 'versions' AS collection, record_key, payload FROM source
+            UNION ALL SELECT 'materials', record_key, payload FROM material
+            UNION ALL SELECT 'offerings', o.record_key, o.payload FROM learning.offerings o
+                JOIN material m ON o.record_key=m.offering_id WHERE o.tenant_id=$1
+            UNION ALL SELECT 'members', mb.record_key, mb.payload FROM learning.members mb
+                JOIN material m ON mb.offering_id=m.offering_id WHERE mb.tenant_id=$1 AND mb.actor_subject_id=$2
+            UNION ALL SELECT 'reader_states', record_key, payload FROM learning.reader_states
+                WHERE tenant_id=$1 AND record_key=$2 || ':' || $3
+            UNION ALL SELECT 'receipts', record_key, payload FROM learning.receipts
+                WHERE tenant_id=$1 AND record_key=$4
+            """, self.tenant_id, actor_id, version_id, receipt_key)
 
     async def _load_exit_submission(self, db, actor_id, ticket_id, receipt_key):
         # Called after locking the same tenant row as publication and enrollment.
@@ -359,20 +406,26 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
             """, self.tenant_id, actor_id, ticket_id, receipt_key)
 
     @asynccontextmanager
-    async def _write_transaction(self, exit_submission=None):
+    async def _write_transaction(self, scope=None):
+        """The whole tenant, or with ``scope`` (kind, arguments) only the rows one narrow command reads; a scoped
+        transaction may write only its own collections and fails if anything else in its state changed."""
+        loaders = {"exit_submission": (self._load_exit_submission, ("exit_tickets", "exit_submissions"),
+                                       ("exit_submissions", "receipts", "audit")),
+                   "reader_state": (self._load_reader_state, (), ("reader_states", "receipts", "audit"))}
         async with self.pool.acquire() as db, db.transaction():
             row = await db.fetchrow("SELECT revision FROM learning.tenant_state WHERE tenant_id=$1 FOR UPDATE", self.tenant_id)
             require(row is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa được cấp phát.")
             state = empty_state()
-            if exit_submission is None:
+            if scope is None:
                 for collection in self.collections:
                     state.setdefault(collection, {})
                     records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
                     for record in records:
                         state[collection][record["record_key"]] = json.loads(record["payload"]) if isinstance(record["payload"], str) else record["payload"]
             else:
-                state.update(exit_tickets={}, exit_submissions={})
-                for record in await self._load_exit_submission(db, *exit_submission):
+                load, extra, writable = loaders[scope[0]]
+                state.update({name: {} for name in extra})
+                for record in await load(db, *scope[1]):
                     payload = record["payload"]
                     state[record["collection"]][record["record_key"]] = json.loads(payload) if isinstance(payload, str) else payload
             before = json.dumps(state, sort_keys=True, separators=(",", ":"))
@@ -380,8 +433,8 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
             yield state
             after = json.dumps(state, sort_keys=True, separators=(",", ":"))
             if before != after:
-                collections = self.collections if exit_submission is None else ("exit_submissions", "receipts", "audit")
-                if exit_submission is not None:
+                collections = self.collections if scope is None else writable
+                if scope is not None:
                     require(all(state[name] == original.get(name) for name in state.keys() - set(collections)),
                             503, "INVALID_COLLECTION", "Thao tác ghi vượt phạm vi kho học liệu.")
                 for collection in collections:

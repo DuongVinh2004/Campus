@@ -32,6 +32,8 @@ def test_units_carry_the_profile_values():
     api = units["campus247-api.service"]
     assert f"--workers {cloud.api_workers}" in api and f"CAMPUS247_CHAT_MAX_IN_FLIGHT={cloud.max_in_flight_per_worker}" in api
     assert "CAMPUS247_RATE_LIMIT_STORE=postgres" in api and "CAMPUS247_GATEWAY_URL=http://127.0.0.1:8025" in api
+    # Spinning OpenBLAS threads in every worker took most of the API's CPU under load (2026-12-16).
+    assert "Environment=OPENBLAS_NUM_THREADS=1" in api and "Environment=OMP_NUM_THREADS=1" in api
     gateway = units["campus247-gateway.service"]
     assert f"--concurrency {cloud.provider_concurrency}" in gateway and f"--daily-usd-cap {cloud.daily_usd_cap}" in gateway
     assert float(cloud.daily_usd_cap) > 0 and f"--daily-call-cap {cloud.daily_call_cap}" in gateway
@@ -97,7 +99,10 @@ def test_one_worker_profile_does_not_pass_workers_flag():
 def test_caddy_exposes_only_https_and_install_opens_only_22_and_443():
     caddy = (ROOT / "infra/cloud/Caddyfile.example").read_text(encoding="utf-8")
     # The API is the single browser origin (it serves /v1 and /health and proxies the pages); 3015 would 404 on both.
-    assert "reverse_proxy 127.0.0.1:8015" in caddy and "reverse_proxy 127.0.0.1:3015" not in caddy
+    assert "reverse_proxy 127.0.0.1:8015" in caddy
+    # Only the content-hashed build files go straight to the frontend; every page, /v1 and /health still go to the API.
+    assert caddy.count("reverse_proxy 127.0.0.1:3015") == 1
+    assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015\n\t}" in caddy
     assert "auto_https disable_redirects" in caddy
     install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
     assert "ufw allow 22/tcp" in install and "ufw allow 443/tcp" in install and "ufw allow 80" not in install
@@ -310,7 +315,8 @@ def test_backup_keeps_the_reservation_records_of_unsettled_attempts(tmp_path, mo
 def test_api_unit_wires_the_packaged_scanner_through_a_group_and_the_shared_environment_names():
     api = render()["campus247-api.service"]
     assert "clamav-daemon.service" in api.split("[Service]")[0]  # ordered after it and wants it, but does not require it
-    assert "Requires=campus247-gateway.service" in api and "Requires=clamav-daemon" not in api
+    assert "Requires=" not in api  # a gateway restart must not restart the API (a minute of 502 on every page)
+    assert "Wants=campus247-gateway.service" in api and "campus247-gateway.service clamav" in api.split("Wants=")[0]
     assert "SupplementaryGroups=clamav" in api and "CAMPUS247_PROFILE=cloud" in api
     assert "CAMPUS_LEARNING_ENABLED=true" in api  # still needs CAMPUS_LEARNING_CONFIG from the environment file to load
     # The names in the unit are exactly the ones the application reads, and the cloud profile refuses to run without them.
@@ -364,3 +370,38 @@ def test_the_vm_acceptance_script_exists_and_measures_what_the_design_left_open(
     assert (ROOT / "scripts/scanner_soak.py").is_file()
     readme = (ROOT / "infra/cloud/README.md").read_text(encoding="utf-8")
     assert "verify_scanner.sh" in readme
+
+
+def _restart_policy(unit: str) -> str:
+    # systemd keeps the last assignment of a key in a section, so read the last Restart= line.
+    return [line for line in unit.splitlines() if line.startswith("Restart=")][-1]
+
+
+def test_api_restarts_after_any_exit_because_uvicorn_stops_the_parent_with_status_zero():
+    """Deploy 16/12: one worker failed during startup, uvicorn stopped the parent with exit 0 and Restart=on-failure
+    left the API down for 7 minutes. The API restarts on any exit; `systemctl stop` still stops it."""
+    units = render()
+    assert _restart_policy(units["campus247-api.service"]) == "Restart=always"
+    assert "RestartSec=" in units["campus247-api.service"]
+    for name in ("campus247-models.service", "campus247-gateway.service", "campus247-frontend.service"):
+        assert _restart_policy(units[name]) == "Restart=on-failure"
+
+
+def test_models_start_from_the_newest_state_that_holds_accounting_not_an_empty_failed_one(tmp_path):
+    # A start that failed before writing any accounting left an empty state directory; taking it as the predecessor made
+    # every later start fail too (fresh clone of the cloud disk, 2026-12-16).
+    import shutil
+    import subprocess
+    bash = shutil.which("bash")
+    if bash is None or sys.platform == "win32":
+        pytest.skip("needs a POSIX bash")
+    local = tmp_path / "infra/local"
+    for name, files in {"campus-run-cloud-20261212062046": ["resource-transition.json", "native-00001-reservation.json"],
+                        "campus-run-cloud-20261216120657": ["launch.json", "exit.json", "stderr.log"]}.items():
+        (local / name / "models").mkdir(parents=True)
+        for file in files:
+            (local / name / "models" / file).write_text("{}", encoding="utf-8")
+    script = (ROOT / "infra/cloud/start_models.sh").read_text(encoding="utf-8").replace('exec "$PY"', 'echo "$PREDECESSOR" #')
+    (tmp_path / "start.sh").write_text(script, encoding="utf-8")
+    out = subprocess.run([bash, str(tmp_path / "start.sh"), "python", str(tmp_path)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == str(local / "campus-run-cloud-20261212062046/models")

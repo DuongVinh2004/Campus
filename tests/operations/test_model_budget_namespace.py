@@ -47,3 +47,22 @@ def test_missing_policy_namespace_falls_back_to_the_newest_model_run(workspace):
 def test_no_records_anywhere_still_refuses(workspace):
     with pytest.raises(ValueError, match="Retained accounting is required"):
         platform_script.model_budget()
+
+
+def test_an_accounting_only_snapshot_is_reused_for_a_minute_instead_of_listing_the_folder_per_turn(workspace, monkeypatch):
+    # Every chat turn asks for the budget; listing the record folder each time blocked the event loop ~1 s (2026-12-16).
+    import model_usage_accounting
+    namespace = workspace / "infra/local/rag-advanced-models-20261027-accounting-01"
+    record(namespace, 10001, 20001)
+    calls = []
+    real = model_usage_accounting.native_snapshot
+    monkeypatch.setattr(model_usage_accounting, "native_snapshot", lambda *a: (calls.append(1), real(*a))[1])
+    clock = [1000.0]
+    monkeypatch.setattr(platform_script.time, "monotonic", lambda: clock[0])
+    first = platform_script.model_budget()
+    first["usage_counts"]["inference"] = -1  # a caller changing its copy does not change the snapshot
+    record(namespace, 10002, 20002)
+    clock[0] += platform_script.BUDGET_SNAPSHOT_SECONDS - 1
+    assert platform_script.model_budget()["usage_counts"]["inference"] == 10001 and len(calls) == 1
+    clock[0] += 2
+    assert platform_script.model_budget()["usage_counts"]["inference"] == 10002 and len(calls) == 2

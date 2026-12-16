@@ -284,8 +284,12 @@ class LearningPageFeedback:
                 self.capture_feedback_window(state, window, instant)
 
     @staticmethod
+    def feedback_window_due(window, instant):
+        return "published_summary" not in window and instant >= datetime.fromisoformat(window["closes_at"])
+
+    @staticmethod
     def finalize_feedback_windows(state, instant):
         for window in state.get("feedback_windows", {}).values():
-            if "published_summary" not in window and instant >= datetime.fromisoformat(window["closes_at"]):
+            if LearningPageFeedback.feedback_window_due(window, instant):
                 history = window.get("projection_history")
                 window["published_summary"] = history[-1]["pages"] if history else None
