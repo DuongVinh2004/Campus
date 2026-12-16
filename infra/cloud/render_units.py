@@ -71,9 +71,11 @@ WantedBy=multi-user.target
         "campus247-api.service": f"""[Unit]
 Description=Campus 24/7 API ({profile.api_workers} workers)
 After=network.target postgresql@17-campus247.service campus247-models.service campus247-gateway.service clamav-daemon.service
-Requires=campus247-gateway.service
+# Wants, not Requires: with Requires every `systemctl restart campus247-gateway` restarted the API too, and the whole
+# site answered 502 for about a minute (failure test under load, 2026-12-16). Without the gateway only chat stops:
+# provider calls go nowhere else, so answers fail closed.
 # Without the scanner the API still starts (chat does not need it) but every upload is refused: they fail closed.
-Wants=campus247-models.service clamav-daemon.service campus247-asr.service
+Wants=campus247-gateway.service campus247-models.service clamav-daemon.service campus247-asr.service
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
 # Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config

@@ -315,7 +315,8 @@ def test_backup_keeps_the_reservation_records_of_unsettled_attempts(tmp_path, mo
 def test_api_unit_wires_the_packaged_scanner_through_a_group_and_the_shared_environment_names():
     api = render()["campus247-api.service"]
     assert "clamav-daemon.service" in api.split("[Service]")[0]  # ordered after it and wants it, but does not require it
-    assert "Requires=campus247-gateway.service" in api and "Requires=clamav-daemon" not in api
+    assert "Requires=" not in api  # a gateway restart must not restart the API (a minute of 502 on every page)
+    assert "Wants=campus247-gateway.service" in api and "campus247-gateway.service clamav" in api.split("Wants=")[0]
     assert "SupplementaryGroups=clamav" in api and "CAMPUS247_PROFILE=cloud" in api
     assert "CAMPUS_LEARNING_ENABLED=true" in api  # still needs CAMPUS_LEARNING_CONFIG from the environment file to load
     # The names in the unit are exactly the ones the application reads, and the cloud profile refuses to run without them.
