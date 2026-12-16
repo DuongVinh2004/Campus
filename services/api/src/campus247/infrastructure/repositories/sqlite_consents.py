@@ -17,7 +17,7 @@ class SQLiteConsentRepository:
         self.store,self.tenant=store,tenant
 
     def record_consent(self,actor,purpose,decision,notice_version):
-        if (not isinstance(actor,IdentityContext) or not actor.is_synthetic or not actor.is_active
+        if (not isinstance(actor,IdentityContext) or not actor.is_active
                 or actor.expires_at<=datetime.now(timezone.utc) or not actor.session_id or actor.tenant_id!=self.tenant):
             raise ValueError("active server-bound consent identity required")
         scope=StateScope(self.tenant,actor.subject_id)

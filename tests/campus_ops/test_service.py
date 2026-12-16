@@ -91,7 +91,8 @@ def test_class_occupancy_blocks_booking(svc, student):
     future = next((r for r in rows if r["location"] in rooms), None)
     if future is None:
         pytest.skip("no seeded lesson left after tomorrow")
-    start = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)
+    lesson = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)
+    start = lesson.replace(minute=lesson.minute - lesson.minute % 15)  # bookings sit on the 15-minute grid; lessons need not (09:35)
     if start > datetime.now(ICT) + timedelta(days=13):
         pytest.skip("timetable seed ends before the booking horizon")
     preview = svc.preview_booking(student, {"room_id": room(svc, future["location"])["id"], "date": start.date().isoformat(),

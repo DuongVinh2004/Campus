@@ -154,3 +154,21 @@ def test_the_instructor_cannot_open_a_student_session_and_stats_are_hidden_for_a
 
 def test_the_class_page_reports_the_capability(room):
     assert call(room.client, "GET", f"/offerings/{room.oid}", room.student).json()["capabilities"]["practice"] is True
+
+
+def test_a_big_class_still_hides_the_rate_of_a_question_few_students_answered(room):
+    """Audit 16/12: k >= 5 holds per question too. Five enrolled students but one answer must not show that student's result."""
+    set_id, choice_id, _ = published_set(room)
+    call(room.client, "POST", f"/practice-items/{choice_id}/attempts", room.student, json={"choices": ["b"]})  # a wrong answer
+
+    async def enrol_four_more():
+        async with room.service.repository.transaction() as state:
+            for n in range(4):
+                state["members"][f"audit-extra-{n}"] = {"id": f"audit-extra-{n}", "offering_id": room.oid, "role": "STUDENT",
+                                                       "status": "ACTIVE", "actor_subject_id": f"audit-extra-subject-{n}", "revision": 1}
+
+    room.client.portal.call(enrol_four_more)
+    stats = call(room.client, "GET", f"/practice-sets/{set_id}/stats", room.teacher).json()
+    assert stats["suppressed"] is False and stats["students"] >= 5
+    row = next(i for i in stats["items"] if i["item_id"] == choice_id)
+    assert row["correct_rate"] is None and row["students"] == "<5" and row["attempts"] == "<5"

@@ -49,7 +49,10 @@ def map_csv(result: dict[str, Any]) -> str:
     writer.writerow(["khai_niem", "so_sinh_vien", "nam_vung", "dang_tien_bo", "can_on", "chua_du_du_lieu", "ti_le_can_on"])
     for row in result.get("concepts", []):
         bands = row.get("bands") or {}
-        writer.writerow([row["label"], row["students"], bands.get("MASTERED", ""), bands.get("PROGRESSING", ""), bands.get("NEEDS_REVIEW", ""),
+        label = row["label"]
+        # A label is typed by a lecturer; a spreadsheet would run "=..." as a formula (same rule as the audit log export).
+        label = "'" + label if label[:1] in ("=", "+", "-", "@", "\t", "\r") else label
+        writer.writerow([label, row["students"], bands.get("MASTERED", ""), bands.get("PROGRESSING", ""), bands.get("NEEDS_REVIEW", ""),
                          bands.get("NOT_ENOUGH_DATA", ""), "" if row.get("needs_review_rate") is None else row["needs_review_rate"]])
     return out.getvalue()
 

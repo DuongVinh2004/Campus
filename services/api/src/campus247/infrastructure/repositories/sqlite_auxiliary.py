@@ -30,6 +30,9 @@ SYSTEM_REVOCATION_OWNER = "019a0000-0000-7000-8000-000000000007"
 FAILURES = (StorageUnavailable, StorageCorrupt, StorageConflict)
 
 
+PRIVACY_NEXT_ACTION = ("Đã ghi nhận trên Campus 24/7. Quy trình xử lý của trường chưa nối với hệ thống nên trạng thái chưa tự cập nhật; nếu cần gấp, hãy liên hệ trực tiếp phòng phụ trách.")
+
+
 class ActorRepository:
     def __init__(self, store, *, tenant):
         if not isinstance(store, SQLiteActorStateStore):
@@ -38,7 +41,9 @@ class ActorRepository:
         self.store, self.tenant = store, tenant
 
     def scope(self, actor):
-        if (not isinstance(actor, IdentityContext) or not actor.is_synthetic or not actor.is_active
+        # Any signed-in account (synthetic or owner-appointed local) reaches only its own records; tenant, session and
+        # expiry still bind the scope. Synthetic-only refused every real account with a bare 403 (audit 16/12).
+        if (not isinstance(actor, IdentityContext) or not actor.is_active
                 or actor.tenant_id != self.tenant or not actor.session_id or actor.expires_at <= datetime.now(UTC)):
             raise PermissionError("active server identity in configured tenant required")
         return StateScope(self.tenant, actor.subject_id)
@@ -63,19 +68,28 @@ class SQLitePrivacyRequestRepository(ActorRepository):
     def read(self, actor, identifier):
         try:
             state = self.store.get(self.scope(actor), "privacy_request", identifier)
-            if state is None:
-                return None
-            value = state.payload
-            if value["request_id"] != identifier:
-                raise StorageCorrupt("PRIVACY_REQUEST_BINDING_INVALID")
-            timestamp = datetime.fromisoformat(state.committed_at)
-            return PrivacyRequestRecord(id=identifier, requester_user_id=actor.subject_id,
-                request_type=value["request_type"], status=value["status"],
-                tracking_reference="PRIV-" + hashlib.sha256(identifier.encode()).hexdigest()[:12].upper(),
-                received_at=timestamp, updated_at=timestamp, correction_summary=value["correction_summary"],
-                requester_note=value["requester_note"], next_action="Yêu cầu đang chờ cán bộ phụ trách quyền riêng tư xác minh thông tin.")
+            return None if state is None else self._record(actor, identifier, state)
         except FAILURES:
             raise ServiceUnavailableError("PRIVACY_STORAGE_UNAVAILABLE") from None
+
+    def list_mine(self, actor, limit=50):
+        try:
+            states = self.store.list_current(self.scope(actor), "privacy_request", limit=limit)
+            return sorted((self._record(actor, state.key, state) for state in states), key=lambda r: r.received_at, reverse=True)
+        except FAILURES:
+            raise ServiceUnavailableError("PRIVACY_STORAGE_UNAVAILABLE") from None
+
+    @staticmethod
+    def _record(actor, identifier, state):
+        value = state.payload
+        if value["request_id"] != identifier:
+            raise StorageCorrupt("PRIVACY_REQUEST_BINDING_INVALID")
+        timestamp = datetime.fromisoformat(state.committed_at)
+        return PrivacyRequestRecord(id=identifier, requester_user_id=actor.subject_id,
+            request_type=value["request_type"], status=value["status"],
+            tracking_reference="PRIV-" + hashlib.sha256(identifier.encode()).hexdigest()[:12].upper(),
+            received_at=timestamp, updated_at=timestamp, correction_summary=value["correction_summary"],
+            requester_note=value["requester_note"], next_action=PRIVACY_NEXT_ACTION)
 
 
 class SQLiteFeedbackRepository(ActorRepository):

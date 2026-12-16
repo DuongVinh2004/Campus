@@ -65,17 +65,22 @@ DEFAULT_TEMPLATES = (
     ("Đã giải quyết, hẹn nhận kết quả", "Chào {ho_ten}, hồ sơ {ma_ho_so} đã được giải quyết. "
      "Bạn mang thẻ sinh viên đến nhận kết quả tại ... trong giờ hành chính."),
 )
-ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER"}
+# Lecturers hold class materials, room requests and lecture settings, so an administrator must be able to stop a
+# compromised lecturer account too; administrators stay unlockable here (no one locks out the people who unlock).
+ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER", "LECTURER"}
 
 
 def _parse(value: str, field: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ICT)
+        # Year 1 or 9999 with an offset overflows on conversion; nothing in the timetable, cases or audit is that far away.
+        if not 2000 <= parsed.year <= 2200:
+            raise ValueError(value)
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, AttributeError, OverflowError):
         raise OpsError(422, "INVALID_DATETIME", f"Giá trị '{field}' không phải thời điểm hợp lệ.") from None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=ICT)
-    return parsed.astimezone(timezone.utc)
 
 
 def _iso(value: datetime) -> str:
@@ -565,8 +570,12 @@ class CampusOpsService:
         start, end = _parse(str(body.get("starts_at", "")), "starts_at"), _parse(str(body.get("ends_at", "")), "ends_at")
         if end <= start or end - start > timedelta(hours=24):
             raise OpsError(422, "INVALID_RANGE", "Giờ kết thúc phải sau giờ bắt đầu và không quá 24 giờ.")
-        return {"title": title, "starts_at": _iso(start), "ends_at": _iso(end),
-                "location": str(body.get("location", "")).strip()[:120], "note": str(body.get("note", "")).strip()[:500]}
+        location, note = str(body.get("location", "")).strip()[:120], str(body.get("note", "")).strip()[:500]
+        # Control characters (NUL, escape, bell...) are never typed text; stored, they would ride into every export of the
+        # calendar. Tabs and line breaks stay: the calendar export escapes them.
+        if any((ord(ch) < 32 and ch not in "\t\n\r") or ord(ch) == 127 for ch in title + location + note):
+            raise OpsError(422, "INVALID_TEXT", "Nội dung có ký tự điều khiển không hợp lệ.")
+        return {"title": title, "starts_at": _iso(start), "ends_at": _iso(end), "location": location, "note": note}
 
     def create_event(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, Any]:
         code = schedule_owner(identity)
@@ -877,6 +886,8 @@ class CampusOpsService:
         require_staff(identity)
         if unit and unit not in UNITS:
             raise OpsError(422, "INVALID_UNIT", "Đơn vị không hợp lệ.")
+        if status and status != "OPEN" and status not in TICKET_STATUSES:
+            raise OpsError(422, "INVALID_STATUS", "Trạng thái lọc không hợp lệ.")
         rows = self.store.query("""SELECT * FROM ops_tickets ORDER BY (status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')) DESC,
                                    (priority='HIGH') DESC, due_at, created_at LIMIT 500""")
         unit_counts = {u: 0 for u in UNITS}

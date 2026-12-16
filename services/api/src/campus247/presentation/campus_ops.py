@@ -9,7 +9,7 @@ from fastapi import APIRouter, FastAPI, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.responses import JSONResponse, Response
 
-from campus247.application.campus_ops.service import CampusOpsService
+from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
 from campus247.ports.campus_ops import OpsError
 from campus247.presentation.identity import get_current_identity
 
@@ -392,7 +392,7 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         rows = [a for a in _accounts() if (not role or role in a["roles"])
                 and (not q or q.casefold() in f"{a['display_name']} {a.get('code', '')} {a.get('username', '')}".casefold())]
         items = [{**a, "locked": a["subject_id"] in locks, "lock_reason": locks.get(a["subject_id"], {}).get("reason"),
-                  "lockable": set(a["roles"]) <= {"STUDENT", "SUPPORT_OFFICER"} and a["subject_id"] != identity.subject_id}
+                  "lockable": set(a["roles"]) <= ACCOUNT_LOCKABLE_ROLES and a["subject_id"] != identity.subject_id}
                  for a in rows[:500]]
         return _json({"items": items, "total": len(rows), "roles": sorted({x for a in _accounts() for x in a["roles"]}),
                       "note": "Tài khoản mô phỏng; vai trò lấy từ tệp danh bạ, không đổi được trên trang này."})

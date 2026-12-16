@@ -229,8 +229,10 @@ def parse(action, raw):
             item = getattr(validated, field)
             if isinstance(item, datetime):
                 require(item.tzinfo is not None, 422, "INVALID_TIMESTAMP", "Thời gian phải có múi giờ.")
+                # Year 1 or 9999 with an offset overflows on conversion; no learning time is outside these years.
+                require(2000 <= item.year <= 2200, 422, "INVALID_TIMESTAMP", "Thời gian nằm ngoài khoảng cho phép.")
                 value[field] = item.astimezone(UTC).isoformat().replace("+00:00", "Z")
-    except (ValidationError, KeyError):
+    except (ValidationError, KeyError, OverflowError):
         raise LearningError(422, "VALIDATION_FAILED", "Trường dữ liệu học liệu không hợp lệ.") from None
     for key, text in value.items():
         if key in {"title", "name", "code", "section_code", "filename"}:

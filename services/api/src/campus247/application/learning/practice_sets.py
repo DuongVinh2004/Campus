@@ -127,8 +127,14 @@ class LearningPractice:
         result = []
         for item in self.practice_items_of(state, target):
             mine = [a for a in attempts if a["item_id"] == item["id"]]
-            result.append({"item_id": item["id"], "prompt": item["prompt"], "attempts": len(mine), "students": len({a["student_id"] for a in mine}),
-                           "correct_rate": round(sum(a["correct"] for a in mine) / len(mine), 3) if mine else None})
+            answered = len({a["student_id"] for a in mine})
+            if answered < MIN_CLASS_FOR_STATS:
+                # A big class still has questions only one or two students answered: their rate would show how they did.
+                result.append({"item_id": item["id"], "prompt": item["prompt"], "attempts": f"<{MIN_CLASS_FOR_STATS}",
+                               "students": f"<{MIN_CLASS_FOR_STATS}", "correct_rate": None})
+                continue
+            result.append({"item_id": item["id"], "prompt": item["prompt"], "attempts": len(mine), "students": answered,
+                           "correct_rate": round(sum(a["correct"] for a in mine) / len(mine), 3)})
         return {"set_id": target, "students": students, "suppressed": False, "items": result}
 
     # ------------------------------------------------------------------------------------------------ writes

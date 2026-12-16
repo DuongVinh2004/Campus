@@ -73,8 +73,9 @@ class LocalStudentIdentityAdapter:
 
 class LocalCampusIdentityAdapter:
     """An unverified issuer only selects a verifier; each verifier checks its own signature."""
-    def __init__(self, owner, student, learning=None, staff=None, directory=None):
+    def __init__(self, owner, student, learning=None, staff=None, directory=None, throttle=None):
         self.owner, self.student = owner, student
+        self.throttle = throttle  # shared across API processes; each adapter below still keeps its own count
         self.learning = learning
         self.staff = staff
         self.directory = directory if directory is not None and directory.path.is_file() else None
@@ -93,6 +94,16 @@ class LocalCampusIdentityAdapter:
             raise ValueError("Directory accounts must not replace existing accounts")
 
     def authenticate(self, username, password):
+        if self.throttle is None:
+            return self._authenticate(username, password)
+        if not isinstance(username, str) or len(username) > 100:
+            raise ValueError("Invalid credentials")
+        self.throttle.record(username)
+        token = self._authenticate(username, password)
+        self.throttle.clear(username)
+        return token
+
+    def _authenticate(self, username, password):
         if self.learning is not None and any(a["username"] == username for a in self.learning.directory()["accounts"]):
             return self.learning.authenticate(username, password)
         if username == self.owner.directory()["username"]:

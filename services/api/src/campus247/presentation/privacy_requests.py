@@ -62,6 +62,20 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
             },
         )
 
+    @router.get("/v1/privacy/requests")
+    async def list_my_privacy_requests(request: Request) -> JSONResponse:
+        identity = get_current_identity(request)
+        try:
+            views = service.list_my_requests(identity)
+        except ServiceUnavailableError:
+            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+        except PermissionError:
+            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+        return JSONResponse(status_code=200, headers={"Cache-Control": "no-store"},
+            content={"items": [{"request_id": v.request_id, "request_type": v.request_type, "status": v.status,
+                                "received_at": v.received_at, "updated_at": v.updated_at, "next_action": v.next_action}
+                               for v in views]})
+
     @router.get("/v1/privacy/requests/{privacy_request_id}")
     async def get_my_privacy_request_status(
         privacy_request_id: str,

@@ -92,7 +92,7 @@ class PrivacyRequestService:
             updated_at=now,
             correction_summary=correction_summary.strip() if correction_summary else None,
             requester_note=requester_note.strip() if requester_note else None,
-            next_action="Yêu cầu đang chờ cán bộ phụ trách quyền riêng tư xác minh thông tin.",
+            next_action="Đã ghi nhận trên Campus 24/7. Quy trình xử lý của trường chưa nối với hệ thống nên trạng thái chưa tự cập nhật; nếu cần gấp, hãy liên hệ trực tiếp phòng phụ trách.",
         )
         self._requests[req_id] = record
 
@@ -114,6 +114,20 @@ class PrivacyRequestService:
             tracking_reference=record.tracking_reference,
         )
         return record, receipt
+
+    def list_my_requests(self, actor: IdentityContext) -> list[PrivacyRequestStatusView]:
+        if self._repository is not None:
+            records = self._repository.list_mine(actor)
+        else:
+            records = sorted((r for r in self._requests.values() if r.requester_user_id == actor.subject_id),
+                             key=lambda r: r.received_at, reverse=True)[:50]
+        return [self._view(r) for r in records if r.requester_user_id == actor.subject_id]
+
+    @staticmethod
+    def _view(rec: PrivacyRequestRecord) -> PrivacyRequestStatusView:
+        return PrivacyRequestStatusView(request_id=rec.id, request_type=rec.request_type, status=rec.status,
+                                        received_at=rec.received_at.isoformat(), updated_at=rec.updated_at.isoformat(),
+                                        next_action=rec.next_action)
 
     def get_my_request_status(
         self,
