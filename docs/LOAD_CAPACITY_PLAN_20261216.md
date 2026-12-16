@@ -224,3 +224,21 @@ Ba chỗ tốn CPU tìm bằng bộ lấy mẫu stack trong tiến trình API tr
 3. `77b74ab` — worker học liệu mở tới 3 transaction ghi toàn tenant mỗi 5 s dù không có việc; giờ đọc trước 4 collection nhỏ không khóa, chỉ mở transaction khi có việc (vẫn kiểm lại dưới khóa).
 
 Trần thật của máy hiện tại: khoảng 300 người dùng cùng lúc với tỉ lệ nhóm của mục 2 (CPU trung bình 64 %, đỉnh 91 %); 1000 người cần máy lớn hơn (W12).
+
+**16/12 — mốc 1000 (3 máy phát tải, mỗi máy một địa chỉ và một phần ba tài khoản: `load_mixed.py --part K/3`), provider giả.** Mỗi lần: 10 phút tăng dần + 10 phút tải đều, tỉ lệ nhóm như mục 2 (402 người chat, 250 đọc học liệu, 201 xem trang, 48 ghi, 99 cán bộ/giảng viên).
+
+| Máy staging | Thiết lập | Request / lỗi | Chat trả lời | Chat p50 / p95 | CPU máy TB / lúc tải đều / đỉnh | API / Postgres (lõi đỉnh) |
+|---|---|---|---|---|---|---|
+| 16 vCPU / 64 GB | 8 worker, BLAS mặc định | 58 287 / 2 | 4960/4962 | 6,4 s / 10,5 s | 66 % / 85–96 % / 97 % | 16,5 / 2,6 |
+| 16 vCPU / 64 GB | 8 worker, **1 luồng BLAS** | 58 853 / **0** | 5103/5103 | **4,6 s / 6,1 s** | 25 % / 30–44 % / 57 % | 6,5 / 3,8 |
+| **8 vCPU / 32 GB** | 6 worker, 1 luồng BLAS | 58 813 / **1** | 5097/5098 | **4,65 s / 6,2 s** | 46 % / 60–76 % / 86 % | 4,4 / 2,6 |
+| 4 vCPU / 12 GB (máy hiện tại), **mốc 500** | 2 worker, 1 luồng BLAS, cấu hình như production | 24 320 / 197 | 1780/1975 (190 lượt bị từ chối vì bận) | 11 s / 21 s | 65 % / 80–86 % / 93 % | 3,0 / 1,4 |
+
+Thiết lập Postgres khi đo 8–16 vCPU (W9): `shared_buffers` 4–8 GB, `effective_cache_size` 20–40 GB, `max_connections` 150, `work_mem` 16 MB, `pg_stat_statements`. Gateway: đồng thời 64 (W7) với provider giả.
+
+Kết luận đo được:
+1. **Luồng BLAS là chỗ tốn CPU lớn nhất** (`457e644`): numpy/OpenBLAS mở một luồng quay vòng cho mỗi lõi trong mỗi worker để nhân vector truy vấn (vài ms trên một lõi). Một luồng mỗi worker: API từ 12–13 lõi xuống 3–4 lõi ở mốc 1000. Áp dụng cho cả máy hiện tại.
+2. **Máy hiện tại (4 vCPU)** sau các bản sửa: khoảng 300–400 người cùng lúc. Mốc 500 quá tải (API dùng hết 2 worker, 10 % lượt chat bị từ chối vì bận).
+3. **1000 người: máy 8 vCPU / 32 GB là đủ** (`e2-standard-8`), không cần 16 vCPU như ước lượng ở mục 3: 1 lỗi trên 58 813 request, chat p95 6,2 s, CPU lúc tải đều 60–76 %. Chi phí ước khoảng một nửa máy 16 vCPU (giá niêm yết, chưa tra lại hôm nay). Đổi máy production vẫn là quyết định của chủ dự án (W12).
+4. Truy vấn tốn nhất của Postgres ở mốc 1000 là đọc nội dung chunk để kiểm nguồn RAG (khoảng 24 lần mỗi lượt chat, 9–18 ms mỗi lần). Có thể gộp thành ít lần đọc hơn, nhưng đó là đường kiểm nguồn của RAG: chưa sửa, cần chủ dự án đồng ý.
+5. Chưa đo với DeepSeek thật (chủ dự án hoãn phần trả phí): độ trễ provider thật, hạn mức lời gọi/token mỗi phút của tài khoản và trần ngày của gateway ở mức 1000 người vẫn là việc phải làm khi có hạn mức.
