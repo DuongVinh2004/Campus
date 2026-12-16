@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import codecs
 import json
+import sys
 import random
 import time
 import uuid
@@ -335,10 +336,16 @@ async def main() -> None:
     parser.add_argument("--burst", choices=["none", "login"], default="none")
     parser.add_argument("--burst-seconds", type=float, default=120)
     parser.add_argument("--seed", type=int, default=16)
+    parser.add_argument("--part", default="1/1", help="K/N: use every N-th account starting at the K-th, so N load "
+                        "machines (each its own address for the per-address login limit) never share an account")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     accounts = json.loads(args.accounts.read_text(encoding="utf-8"))["accounts"]
+    part, parts = (int(x) for x in args.part.split("/"))
+    if not 1 <= part <= parts:
+        raise SystemExit("--part must be K/N with 1 <= K <= N")
+    accounts = accounts[part - 1::parts]
     rng = random.Random(args.seed)
     people = assign(accounts, args.users, rng)
     started = time.perf_counter()
@@ -361,5 +368,17 @@ async def main() -> None:
                       "groups": settings["groups"], "out": str(args.out)}, ensure_ascii=False))
 
 
+def merge(paths: list[Path]) -> dict:
+    """One summary for the results of several load machines run at the same time (their rows share no account)."""
+    runs = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
+    recorder = Recorder(0.0)
+    recorder.rows = [row for run in runs for row in run["rows"]]
+    return {"settings": [run["settings"] for run in runs], "summary": recorder.summary()}
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.argv[1:2] == ["--merge"]:
+        merged = merge([Path(p) for p in sys.argv[2:]])
+        print(json.dumps(merged["summary"], ensure_ascii=False, indent=1))
+    else:
+        asyncio.run(main())
