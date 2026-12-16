@@ -213,10 +213,10 @@ def integrity(cid: str, user: str, turn: dict, serving_release: str) -> dict:
         if not ok:
             bad.append((key, src["status"]))
     check(not bad, f"{cid}.sources", "every cited source opens, its hash verifies and it contains the quoted words", bad)
-    stale = [c["citation"]["turn_citation_id"] for c in final.get("citations", [])
+    stale = [c["turn_citation_id"] for c in final.get("citations", [])
              if c["citation"].get("source_status") != "CURRENT" or c["citation"].get("release_id") != serving_release]
     check(not stale, f"{cid}.release", "every citation is CURRENT and from the release being served", stale)
-    nopage = [c["citation"]["turn_citation_id"] for c in final.get("citations", []) if not c["citation"].get("locator", {}).get("page_start")]
+    nopage = [c["turn_citation_id"] for c in final.get("citations", []) if not c["citation"].get("locator", {}).get("page_start")]
     check(not nopage, f"{cid}.page", "every citation names a page", nopage, severity="medium")
     # Numbers: each number in a cited line must appear in the sources that line cites; a line with a number must cite.
     unsupported, uncited = [], []
