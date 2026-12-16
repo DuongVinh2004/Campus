@@ -210,3 +210,17 @@ Nguyên nhân tìm được bằng đo:
 1. Kho học liệu SQLite: mỗi lần đọc hoặc ghi học liệu nạp lại cả khối JSON 16 MB trong event loop; 25 người đọc tài liệu đủ làm nghẽn cả 2 worker, kéo chậm mọi request khác kể cả chat. Đã chuyển sang Postgres (W2, `b1754fb`) với đường ghi hẹp cho lưu vị trí đọc.
 2. Mỗi lượt chat gọi `model_budget()`, liệt kê hàng chục nghìn file ghi nhận của máy chủ mô hình trong event loop (khoảng 1 s mỗi lần). Ở chế độ chỉ ghi nhận, kết quả không bao giờ chặn lượt chat; giờ dùng lại ảnh chụp trong 60 s (`dee7f3b`). W8 (gom file ghi nhận) vẫn cần làm.
 3. Máy chủ mô hình không bao giờ khởi động lại được nếu sập đúng lúc ghi bản ghi kế toán (tìm thấy trên bản sao đĩa, `4b48651`).
+
+**16/12 — mốc 300 trên máy hiện tại (4 vCPU / 12 GB), provider giả.**
+
+| Lần đo | Chat trả lời | Chat p50 / p95 | Lỗi / request | CPU máy (TB / đỉnh) | Ghi chú |
+|---|---|---|---|---|---|
+| Sau W2 + ảnh chụp kế toán | 582/950 (61 %) | 24 s / 40 s | 376 / 12 720 | 72 % / 88 % | 143 lượt bị từ chối vì bận (503), 206 lượt quá 22 s; API 2 worker chạy gần hết 2,5 lõi |
+| + 3 bản sửa CPU bên dưới | **1129/1130** | **6,4 s / 12 s** | **1 / 13 650** | 64 % / 91 % | nudges p50 3,4 s → 0,16 s; lưu vị trí đọc p50 1,3 s → 58 ms |
+
+Ba chỗ tốn CPU tìm bằng bộ lấy mẫu stack trong tiến trình API trên staging (`CAMPUS_PROFILE_SAMPLER`, `evals/load/sitecustomize.py`):
+1. `cbd8441` — truy hồi RAG chạy regex khớp tên tài liệu trên từng đơn vị (9 173) dù chỉ có vài trăm tên: giờ khớp mỗi tên một lần. Kết quả truy hồi giống hệt trên 600 câu hỏi (câu của bài tải + các bộ eval); CPU truy hồi mỗi lượt 217 → 78 ms. Không đổi mô hình, chỉ mục, ngưỡng hay luật an toàn.
+2. `0cf47f1` — gợi ý hằng ngày (nudges) giải nén lại hai ảnh chụp release mỗi request; giờ giữ bản đã giải nén cho tới khi file đổi.
+3. `77b74ab` — worker học liệu mở tới 3 transaction ghi toàn tenant mỗi 5 s dù không có việc; giờ đọc trước 4 collection nhỏ không khóa, chỉ mở transaction khi có việc (vẫn kiểm lại dưới khóa).
+
+Trần thật của máy hiện tại: khoảng 300 người dùng cùng lúc với tỉ lệ nhóm của mục 2 (CPU trung bình 64 %, đỉnh 91 %); 1000 người cần máy lớn hơn (W12).
