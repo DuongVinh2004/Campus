@@ -87,6 +87,11 @@ SupplementaryGroups=clamav
 Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
+# One BLAS thread per worker. numpy's OpenBLAS otherwise starts a spinning thread per core in every worker for the
+# query-vector product (a few ms on one core): at 1000 load-test users on 16 vCPU the API used 12-13 cores with
+# its default and 3-4 with this, and chat p95 fell from 10.5 s to 6.1 s (docs/LOAD_CAPACITY_PLAN_20261216.md).
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
 Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}
 Environment=CAMPUS247_GATEWAY_TOKEN_FILE={root}/infra/local/public-rag-20261013/gateway-sidecar.token
 # Image questions (input.image): the distribution's Tesseract with the Vietnamese language pack (apt tesseract-ocr-vie).

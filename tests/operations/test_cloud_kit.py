@@ -32,6 +32,8 @@ def test_units_carry_the_profile_values():
     api = units["campus247-api.service"]
     assert f"--workers {cloud.api_workers}" in api and f"CAMPUS247_CHAT_MAX_IN_FLIGHT={cloud.max_in_flight_per_worker}" in api
     assert "CAMPUS247_RATE_LIMIT_STORE=postgres" in api and "CAMPUS247_GATEWAY_URL=http://127.0.0.1:8025" in api
+    # Spinning OpenBLAS threads in every worker took most of the API's CPU under load (2026-12-16).
+    assert "Environment=OPENBLAS_NUM_THREADS=1" in api and "Environment=OMP_NUM_THREADS=1" in api
     gateway = units["campus247-gateway.service"]
     assert f"--concurrency {cloud.provider_concurrency}" in gateway and f"--daily-usd-cap {cloud.daily_usd_cap}" in gateway
     assert float(cloud.daily_usd_cap) > 0 and f"--daily-call-cap {cloud.daily_call_cap}" in gateway
