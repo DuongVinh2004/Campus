@@ -170,8 +170,13 @@ class Admin:
 def learning(_args) -> None:
     people = [a for a in load_credentials()["accounts"] if a["role"] == "STUDENT"]
     admin = Admin()
-    offerings = admin.call("GET", "/admin/offerings", params={"limit": 200})
-    offerings = offerings.get("items", offerings) if isinstance(offerings, dict) else offerings
+    offerings, cursor = [], None
+    while True:  # pages of at most 100
+        page = admin.call("GET", "/admin/offerings", params={"limit": 100} | ({"cursor": cursor} if cursor else {}))
+        offerings += page.get("items", [])
+        cursor = (page.get("page") or {}).get("next_cursor")
+        if not cursor:
+            break
     by_class: dict[str, list[str]] = {}
     for offering in offerings:
         by_class.setdefault(offering.get("section_code"), []).append(offering["id"])

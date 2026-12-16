@@ -30,7 +30,6 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[2]
 ICT = timezone(timedelta(hours=7))
 LEARNING = {"X-Campus-Request": "learning"}
 TAG = "[ĐO TẢI]"

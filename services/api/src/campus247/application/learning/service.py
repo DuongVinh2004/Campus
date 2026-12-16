@@ -440,6 +440,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         receipt_key = actor.subject_id + ":" + action + ":" + str(key or "")
         if action == "exit-submission-save" and not supplied and hasattr(self.repository, "exit_submission_transaction"):
             transaction = self.repository.exit_submission_transaction(actor.subject_id, target, receipt_key)
+        elif action == "reader-state" and not supplied and hasattr(self.repository, "reader_state_transaction"):
+            transaction = self.repository.reader_state_transaction(actor.subject_id, target, receipt_key)
         else:
             transaction = self.repository.transaction()
         async with transaction as s:

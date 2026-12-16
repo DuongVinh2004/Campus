@@ -194,7 +194,8 @@ async def bootstrap_local():
 
 
 def migrate(revision="0018"):
-    if revision not in {"0018", "0022", "0023", "0024"}:
+    # 0034: the last learning migration, so the learning store can move from SQLite to PostgreSQL (load plan W2).
+    if revision not in {"0018", "0022", "0023", "0024", "0034"}:
         raise ValueError("Explicit reviewed local migration revision required")
     value = connection()
     from alembic import command
@@ -285,7 +286,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024", "0034"})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -1244,7 +1245,7 @@ def main():
     parser.add_argument("--rehearsal", help="Exact successful new local test DB manifest; serving DB remains unchanged")
     parser.add_argument("--learning-rehearsal", help="Exact isolated Campus learning bundle; never uses the retained database or provider")
     parser.add_argument("--worker-heartbeat", help="Exact new worker pulse log within a retained runtime resume directory")
-    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024"), default="0018", help="Explicit additive local migrate target; default is unchanged")
+    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024", "0034"), default="0018", help="Explicit additive local migrate target; default is unchanged")
     args = parser.parse_args()
     if args.learning_rehearsal and args.command != "serve":
         parser.error("--learning-rehearsal is only valid with serve")
