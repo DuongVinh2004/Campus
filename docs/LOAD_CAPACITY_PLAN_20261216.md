@@ -7,7 +7,7 @@
 **Kết luận ngắn:** 1000 người cùng lúc **làm được**, nhưng không chỉ bằng cấu hình. Cần ba việc:
 - sửa các kho dữ liệu ghi nhiều để không còn ghi lần lượt từng lần một (phần lớn đã có sẵn bản Postgres, chỉ cần chuyển);
 - tăng phần cứng khoảng 4 lần;
-- tăng ngân sách gọi mô hình khoảng 10 lần.
+- tăng ngân sách gọi mô hình (DeepSeek) lên khoảng 400–750 USD/tháng.
 
 Mọi con số ước tính dưới đây suy từ số đo hiện có. Mốc 100 và 300 sẽ thay chúng bằng số đo thật.
 
@@ -74,7 +74,7 @@ Các đợt dồn đột biến, chạy riêng từng đợt:
 | Embedding | 360 lần/phút, trong khi 1 máy chủ tối đa khoảng 380 | **2–3 bản máy chủ mô hình** chạy song song (2,5 GB mỗi bản), hoặc INT8 (cần duyệt, vì đụng RAG) |
 | RAM | 3 bản máy chủ mô hình 7,5 GB + 6–8 API worker khoảng 5 GB + Postgres 6–8 GB + ClamAV 1 GB + ASR 0,5 GB + hệ điều hành và cache | **khoảng 32 GB** (64 GB nếu muốn dư thoải mái) |
 | Provider | khoảng 45 lời gọi đồng thời; hạn mức tài khoản provider phải ≥ khoảng 2000 lời gọi/phút | gateway `--concurrency` khoảng 64; kiểm hạn mức của provider |
-| Chi phí gọi mô hình | 1000 người × 5 câu/ngày × 5 lời gọi × khoảng 0,0025 USD | **khoảng 60 USD/ngày, khoảng 1.300 USD/tháng** (22 ngày học). 10 câu/ngày thì gấp đôi |
+| Chi phí gọi mô hình (DeepSeek, trả riêng, không qua GCP) | 1000 người × 5 câu/ngày × 5 lời gọi × khoảng 0,00066 USD. Đơn giá là trung bình thật từ sổ chi của gateway: 66,41 USD cho 100.527 lời gọi, gồm cả các lần chạy eval | **khoảng 16,5 USD/ngày, khoảng 360 USD/tháng** (22 ngày học). 10 câu/ngày thì khoảng 725 USD/tháng |
 | Máy | Một VM khoảng 16 vCPU / 64 GB (ví dụ `e2-standard-16` hoặc `n2-standard-16`) | **khoảng 400–600 USD/tháng** (giá niêm yết, chưa tra lại hôm nay) |
 
 ## 4. Kiến trúc mục tiêu
@@ -174,7 +174,7 @@ Tổng khoảng **4–6 tuần** công kỹ thuật. Phần lớn nằm ở giai
 |---|---|---|
 | Q1 | Đo trên staging nhân bản (tổng khoảng 30–55 USD cho cả 3 mốc)? | **Có**, không đo trên production |
 | Q2 | Giới hạn đăng nhập mới cho mỗi IP? | 300 lần / 5 phút / IP, dùng chung qua Postgres; giữ 5 lần/phút/tài khoản |
-| Q3 | Ngân sách gọi mô hình khi mở cho 1000 người? | Dự toán khoảng 1.300 USD/tháng ở mức 5 câu/người/ngày. Bắt đầu với trần 30 USD/ngày, nâng theo số thật của 2 tuần đầu. Kiểm hạn mức của tài khoản provider trước |
+| Q3 | Ngân sách gọi mô hình khi mở cho 1000 người? | Dự toán khoảng 360 USD/tháng ở mức 5 câu/người/ngày (khoảng 725 USD ở 10 câu). Bắt đầu với trần 25 USD / 40.000 lời gọi mỗi ngày, nâng theo số thật của 2 tuần đầu. Kiểm hạn mức của tài khoản provider trước |
 | Q4 | Ngân sách máy hằng tháng? | Khoảng 400–600 USD/tháng cho một máy 16 vCPU / 64 GB; chốt loại máy sau mốc 300 |
 | Q5 | Một máy lớn (đề xuất) hay nhiều máy không có điểm hỏng đơn lẻ (đắt hơn, thêm khoảng 2–3 tuần công)? | Một máy lớn, kèm khởi động lại tự động và quy trình dựng lại từ snapshot |
 | Q6 | Có cho chuyển các kho SQLite sang Postgres trên production (giai đoạn 2, có sao lưu và đường quay lui)? | **Có**: bắt buộc cho mốc 1000 |
