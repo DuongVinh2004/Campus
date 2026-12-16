@@ -242,3 +242,17 @@ Kết luận đo được:
 3. **1000 người: máy 8 vCPU / 32 GB là đủ** (`e2-standard-8`), không cần 16 vCPU như ước lượng ở mục 3: 1 lỗi trên 58 813 request, chat p95 6,2 s, CPU lúc tải đều 60–76 %. Chi phí ước khoảng một nửa máy 16 vCPU (giá niêm yết, chưa tra lại hôm nay). Đổi máy production vẫn là quyết định của chủ dự án (W12).
 4. Truy vấn tốn nhất của Postgres ở mốc 1000 là đọc nội dung chunk để kiểm nguồn RAG (khoảng 24 lần mỗi lượt chat, 9–18 ms mỗi lần). Có thể gộp thành ít lần đọc hơn, nhưng đó là đường kiểm nguồn của RAG: chưa sửa, cần chủ dự án đồng ý.
 5. Chưa đo với DeepSeek thật (chủ dự án hoãn phần trả phí): độ trễ provider thật, hạn mức lời gọi/token mỗi phút của tài khoản và trần ngày của gateway ở mức 1000 người vẫn là việc phải làm khi có hạn mức.
+
+**16/12 — quá tải và chịu lỗi (staging 8 vCPU / 32 GB, 6 worker, provider giả).**
+
+- **Quá tải 1,5×** (1000 người với thời gian nghỉ còn 2/3, tương đương lượng request của khoảng 1500 người; chỉ có 1000 tài khoản sinh viên): 82 151 request, tỉ lệ lỗi 0,8 %. Khoảng 10 % lượt chat bị từ chối có kiểm soát (503 "bận", giới hạn 16 lượt mỗi worker), chat p50 12 s / p95 23 s. Các trang khác vẫn nhanh (p50 0,2 s); không tiến trình nào sập. Hệ thống hạ tải chứ không đổ.
+- **Chịu lỗi dưới 600 người** (20 phút, gây lỗi theo giờ):
+
+| Lúc | Gây lỗi | Ảnh hưởng thấy ở phía người dùng |
+|---|---|---|
+| phút 8 | `kill -9` một worker API | Không có lỗi: uvicorn dựng lại worker (6 worker sau 20 s) |
+| phút 12 | khởi động lại Postgres | 2 lỗi 503, hồi phục sau 1 s |
+| phút 16 | khởi động lại máy chủ mô hình | Không có lỗi |
+| phút 18 | khởi động lại gateway | **Khoảng 60 s mọi trang trả 502**: unit API `Requires=` gateway nên systemd khởi động lại cả API |
+
+  Sửa ở `43ffe8a` (API `Wants=` gateway, vẫn khởi động sau nó). Đo lại dưới 150 người: tiến trình API giữ nguyên, không có 502, chỉ 5 lượt chat đang chạy dở trả lỗi (đóng an toàn).
