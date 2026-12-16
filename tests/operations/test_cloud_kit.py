@@ -382,3 +382,23 @@ def test_api_restarts_after_any_exit_because_uvicorn_stops_the_parent_with_statu
     assert "RestartSec=" in units["campus247-api.service"]
     for name in ("campus247-models.service", "campus247-gateway.service", "campus247-frontend.service"):
         assert _restart_policy(units[name]) == "Restart=on-failure"
+
+
+def test_models_start_from_the_newest_state_that_holds_accounting_not_an_empty_failed_one(tmp_path):
+    # A start that failed before writing any accounting left an empty state directory; taking it as the predecessor made
+    # every later start fail too (fresh clone of the cloud disk, 2026-12-16).
+    import shutil
+    import subprocess
+    bash = shutil.which("bash")
+    if bash is None or sys.platform == "win32":
+        pytest.skip("needs a POSIX bash")
+    local = tmp_path / "infra/local"
+    for name, files in {"campus-run-cloud-20261212062046": ["resource-transition.json", "native-00001-reservation.json"],
+                        "campus-run-cloud-20261216120657": ["launch.json", "exit.json", "stderr.log"]}.items():
+        (local / name / "models").mkdir(parents=True)
+        for file in files:
+            (local / name / "models" / file).write_text("{}", encoding="utf-8")
+    script = (ROOT / "infra/cloud/start_models.sh").read_text(encoding="utf-8").replace('exec "$PY"', 'echo "$PREDECESSOR" #')
+    (tmp_path / "start.sh").write_text(script, encoding="utf-8")
+    out = subprocess.run([bash, str(tmp_path / "start.sh"), "python", str(tmp_path)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == str(local / "campus-run-cloud-20261212062046/models")

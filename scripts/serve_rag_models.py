@@ -67,8 +67,18 @@ def checked(path: Path) -> Path:
 
 
 def retain(state: Path, name: str, data: dict):
-    with checked(state / (name + ".json")).open("x", encoding="utf-8") as stream:
+    """Write a record whole or not at all. A crash, or a disk snapshot taken while a record was being written, left an
+    empty newest record that every later start refused ("Expecting value"; a clone of the cloud disk, 2026-12-16). The
+    record is written beside its name, flushed to disk, then renamed; a name already taken is still refused."""
+    final = checked(state / (name + ".json"))
+    if final.exists():
+        raise FileExistsError(final)
+    partial = checked(state / (name + ".json.partial"))
+    with partial.open("x", encoding="utf-8") as stream:
         json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.rename(partial, final)
 
 
 def worker(state: Path, predecessor: Path | None = None, resource_authorization: Path | None = None,

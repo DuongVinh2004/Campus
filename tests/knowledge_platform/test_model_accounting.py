@@ -24,3 +24,30 @@ def test_snapshot_orders_six_digit_ordinals_and_rejects_regression(retained_dire
     record(100001,150002,6000000)
     with pytest.raises(ValueError,match="regressed"):
         native_snapshot(retained_directory,lambda p:p)
+
+
+def test_a_record_is_written_whole_and_a_taken_name_is_refused(tmp_path, monkeypatch):
+    # A crash or disk snapshot mid-write left an empty newest record that every later start refused (2026-12-16).
+    import os
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import serve_rag_models
+    monkeypatch.setattr(serve_rag_models, "checked", lambda p: p)
+    synced = []
+    real_fsync = os.fsync
+    monkeypatch.setattr(serve_rag_models.os, "fsync", lambda fd: (synced.append(fd), real_fsync(fd)))
+    seen_before_rename = []
+    real_rename = os.rename
+    def rename(src, dst):
+        seen_before_rename.append((Path(dst).exists(), json.loads(Path(src).read_text(encoding="utf-8"))))
+        real_rename(src, dst)
+    monkeypatch.setattr(serve_rag_models.os, "rename", rename)
+    value = {"counts": {"http": 0, "inference": 7, "tokens": 70}}
+    serve_rag_models.retain(tmp_path, "native-00007-reservation", value)
+    assert seen_before_rename == [(False, value)] and len(synced) == 1
+    assert json.loads((tmp_path / "native-00007-reservation.json").read_text(encoding="utf-8")) == value
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["native-00007-reservation.json"]
+    with pytest.raises(FileExistsError):
+        serve_rag_models.retain(tmp_path, "native-00007-reservation", value)
+    assert native_snapshot(tmp_path, lambda p: p)["counts"]["inference"] == 7
