@@ -247,6 +247,14 @@ def models():
     return embedding, reranker
 
 
+# Accounting-only snapshots per namespace: (monotonic time, value). Every chat turn asks for the budget, and reading it
+# lists the model server's record folder (tens of thousands of files, one more per inference) on the event loop: about
+# 1 s per call on the cloud copy (load test 2026-12-16). In accounting-only mode the answer never limits a turn
+# (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
+BUDGET_SNAPSHOT_SECONDS = 60
+_budget_snapshots: dict[str, tuple[float, dict]] = {}
+
+
 def model_budget():
     policy_path=checked_path(STATE / "model-accounting.json", ROOT)
     if policy_path.is_file():
@@ -258,12 +266,17 @@ def model_budget():
             live=sorted((ROOT / "infra/local").glob("campus-run-*/models"))
             if live:
                 namespace=checked_path(live[-1], ROOT)
+        cached=_budget_snapshots.get(str(namespace))
+        if cached is not None and time.monotonic()-cached[0]<BUDGET_SNAPSHOT_SECONDS:
+            return json.loads(json.dumps(cached[1]))
         from model_usage_accounting import native_snapshot
         latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
         if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
             raise ValueError("Accounting-only runtime binding mismatch")
-        return {"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
+        value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
             "usage_counts":latest["counts"]}
+        _budget_snapshots[str(namespace)]=(time.monotonic(), value)
+        return json.loads(json.dumps(value))
     namespace=checked_path(ROOT / "infra/local/rag-advanced-models-20261013-18", ROOT)
     reservations=sorted(namespace.glob("native-*-reservation.json"))
     if not reservations:
