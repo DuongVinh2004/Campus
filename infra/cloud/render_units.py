@@ -93,6 +93,9 @@ Environment=CAMPUS247_GATEWAY_TOKEN_FILE={root}/infra/local/public-rag-20261013/
 Environment=CAMPUS247_INPUT_OCR_TESSERACT=/usr/bin/tesseract
 ExecStart={python_cmd} scripts/knowledge_platform.py serve --generation --port 8015 --frontend-port 3015{f' --workers {profile.api_workers}' if profile.api_workers > 1 else ''}
 TimeoutStartSec=300
+# When one worker fails during startup, uvicorn stops the parent with exit status 0 (by design since 0.30), which
+# Restart=on-failure does not restart: the API stayed down on 2026-12-16. Restart after any exit; `systemctl stop` still stops.
+Restart=always
 # The workers are children of this process; stop them all together.
 KillMode=control-group
 

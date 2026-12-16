@@ -18,11 +18,11 @@ Mọi con số ước tính dưới đây suy từ số đo hiện có. Mốc 10
 | Máy | `e2-custom-4-12288`: 4 vCPU AMD EPYC 2,0 GHz, 12 GB RAM, swap 2 GB, đĩa 96 GB (đã dùng 35 %) |
 | RAM lúc nhàn rỗi | đã dùng 6,0 GB, **swap đã dùng 1,2 GB**. Máy chủ mô hình 2,5 GB, ClamAV 1,0 GB, 2 API worker khoảng 0,6 GB mỗi cái, ASR 0,44 GB |
 | API | 2 worker uvicorn |
-| Postgres 17 | cấu hình mặc định: `shared_buffers=128MB`, `max_connections=100` |
+| Postgres 17 | `conf.d` của cụm `campus247`: `shared_buffers=256MB`, `max_connections=40`; mỗi API worker một pool 1–5 kết nối |
 | Embedding | 1 máy chủ mô hình, khóa toàn cục, mỗi lần khoảng 160 ms, tức tối đa khoảng 380 lần/phút |
 | Gateway provider | đồng thời 24, **trần 5 USD và 2000 lời gọi mỗi ngày** |
-| Giới hạn đăng nhập | 20 lần / 5 phút / IP; 5 lần/phút/tài khoản (dùng chung giữa các worker từ PR #88) |
-| Bộ giới hạn tốc độ | lưu trong bộ nhớ từng worker (`CAMPUS247_RATE_LIMIT_STORE` chưa đặt) |
+| Giới hạn đăng nhập | 20 lần / 5 phút / IP (giai đoạn 0 nâng lên 300, xem W4); 5 lần/phút/tài khoản (dùng chung giữa các worker từ PR #88) |
+| Bộ giới hạn tốc độ | **đã dùng chung qua Postgres** (unit API đặt `CAMPUS247_RATE_LIMIT_STORE=postgres`; bản trước của kế hoạch ghi nhầm là đếm riêng từng worker) |
 
 Kho dữ liệu đang dùng trên VM:
 
@@ -30,7 +30,7 @@ Kho dữ liệu đang dùng trên VM:
 |---|---|---|---|
 | **Học liệu** `learning.sqlite3` | **cả trường trong một khối JSON** (3,99 MB). Mỗi lần ghi phải đọc, sửa rồi ghi lại toàn bộ dưới khóa độc quyền: **84 ms CPU mỗi lần ghi** (đo trên VM) | 7,8 MB, và lớn dần (audit 2403, receipts 2532…) | **Có** (`PostgresLearningRepository`: lưu theo dòng, chỉ đọc phạm vi của người dùng) |
 | Hội thoại | SQLite | **210 MB**, 53.013 hội thoại, 96.206 tin | **Có** (`repositories/conversations.py`) |
-| Bộ giới hạn tốc độ | bộ nhớ từng worker | — | **Có** (`rate_limit/postgres_store.py`) |
+| Bộ giới hạn tốc độ | Postgres | — | **Đang dùng** (`rate_limit/postgres_store.py`) |
 | Campus ops (phòng, lịch, hồ sơ, thông báo) | SQLite | 4,1 MB | Không |
 | Trạng thái người dùng, idempotency, xem trước | SQLite | dưới 1 MB | Không |
 | Chất lượng câu trả lời, biên nhận, báo thiếu | SQLite | 1,6 MB | Không |
@@ -101,7 +101,7 @@ So với tách nhiều máy (load balancer, Postgres riêng, file tải lên lê
 | W1 | **API tự lên lại khi một worker chết** (R1): `Restart=always` hoặc launcher thoát với mã lỗi khi một worker con khởi động hỏng; thêm test | Sự cố deploy 16/12 làm API ngừng 7 phút | Nhỏ | Không |
 | W2 | **Kho học liệu sang Postgres:** bật `PostgresLearningRepository`, chuyển dữ liệu khối JSON sang bảng (có bản thử, kiểm đếm, quay lui được), chạy lại bộ test học liệu và harness LEARN/LEARNCLASS | 84 ms CPU mỗi lần ghi dưới khóa toàn trường; trần khoảng 12 lần ghi/giây cho cả hệ thống | Vừa | Không (giữ bản sao lưu cũ) |
 | W3 | **Hội thoại sang Postgres** (đã có bản), chuyển 53.013 hội thoại | 210 MB SQLite, mỗi lượt chat đều ghi | Vừa | Không |
-| W4 | **Bộ giới hạn tốc độ sang Postgres** (`CAMPUS247_RATE_LIMIT_STORE=postgres`). Đổi giới hạn đăng nhập theo IP sang mức chứa được cả tòa nhà, ví dụ 300 lần / 5 phút / IP; giữ 5 lần/phút/tài khoản | Hiện mỗi worker đếm riêng; với 8 worker, giới hạn nhân lên 8 lần | Nhỏ | **Có**: con số giới hạn đăng nhập |
+| W4 | **Giới hạn đăng nhập theo IP** lên 300 lần / 5 phút / IP (chủ dự án chọn 16/12); giữ 5 lần/phút/tài khoản. Bộ giới hạn tốc độ đã dùng chung qua Postgres trên cloud, không phải đổi | 20 lần / 5 phút chặn cả một tòa nhà dùng chung Wi-Fi khi vào lớp | Nhỏ | Đã duyệt |
 | W5 | **Campus ops, trạng thái người dùng, idempotency, chất lượng câu trả lời, biên nhận, bộ đếm đăng nhập sang Postgres:** viết bản Postgres theo cùng port, test chạy cho cả hai bản | SQLite cho phép một người ghi một lúc; 6–8 worker sẽ tranh khóa (cùng loại với sự cố 16/12) | **Lớn** (6 kho) | Không |
 | W6 | **Nhiều máy chủ mô hình:** khởi động 2–3 bản; adapter embedding chia đều và tránh bản đang hỏng; làm nóng trước khi báo sẵn sàng (R5) | Một bản chỉ khoảng 380 lần/phút, đúng bằng nhu cầu ở mốc 1000 | Vừa | Không (không đổi model hay index) |
 | W7 | **Gateway:** đồng thời 24 → khoảng 64; trần ngày theo ngân sách; kiểm hạn mức lời gọi và token mỗi phút của tài khoản provider | Khoảng 45 lời gọi đồng thời ở mốc 1000 | Nhỏ | **Có**: ngân sách |
@@ -186,3 +186,12 @@ Làm được ngay mà không cần chờ quyết định: giai đoạn 0 trừ 
 - Hành vi của người dùng thật (tỉ lệ nhóm, nhịp hỏi, giờ cao điểm) là giả định; phải đo lại sau khi mở.
 - Hạn mức lời gọi và token mỗi phút của provider ở 2000 lời gọi/phút chưa kiểm; có thể phải nâng gói tài khoản provider.
 - Các con số ở mục 3 suy từ số đo trên máy khác; mốc 100 và 300 sẽ thay bằng số đo thật trước khi chốt máy và ngân sách.
+
+## 12. Tiến độ
+
+**16/12 — giai đoạn 0 (mã nguồn, chưa deploy).** Chủ dự án duyệt các đề xuất ở mục 10; phần trả phí DeepSeek (canary thật, nâng trần gateway) để lại tới khi nạp hạn mức, mọi lần đo dùng provider giả.
+- W1: unit API `Restart=always` (test trong `test_cloud_kit.py`).
+- W4: giới hạn đăng nhập theo IP 300 / 5 phút.
+- W10: Caddy chuyển thẳng `/_next/static/*` sang frontend (Next đã đặt cache một năm, `immutable`); proxy trang của API dùng chung một httpx client mỗi worker thay vì tạo mới mỗi request (đo: tạo một client tốn khoảng 16 ms CPU). Caddyfile mới đã qua `caddy validate` trên VM.
+- W13 và công cụ: `scripts/qa/load_mixed.py` (người dùng ảo theo tỉ lệ mục 2, đợt đăng nhập dồn), `scripts/qa/load_sampler.py` (CPU, RAM, swap từng unit qua cgroup, kết nối Postgres, đếm traceback và `database is locked`), `scripts/qa/seed_load_accounts.py` (tài khoản `lt.*` chỉ chạy được trên bản sao staging có `/etc/campus247/STAGING-LOADTEST`). Chạy thử 12 người trên runtime local: 242 request, 0 lỗi; sampler chạy chỉ đọc trên VM.
+- W9 (tinh chỉnh Postgres) làm cùng lúc chọn máy, vì các con số phụ thuộc RAM của máy đích; máy hiện tại đã dùng swap lúc nhàn rỗi nên không tăng `shared_buffers` trên máy này.

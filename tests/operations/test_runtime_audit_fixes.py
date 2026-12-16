@@ -144,7 +144,9 @@ def test_remote_login_setting_adds_a_per_address_limit():
         return [r for r in rules if r.path_prefix == "/v1/knowledge/platform/session"]
     assert login_rules(Settings(_env_file=None)) == []
     [rule] = login_rules(Settings(_env_file=None, remote_password_login=True))
-    assert (rule.max_requests, rule.window_seconds, rule.fail_closed) == (20, 300, True)
+    # Owner decision 2026-12-16 (1000-user plan): a building behind one address must be able to sign in at the start of a
+    # class, so the per-address bound is 300 per 5 minutes; guesses stay bounded at 5 a minute per username.
+    assert (rule.max_requests, rule.window_seconds, rule.fail_closed) == (300, 300, True)
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])

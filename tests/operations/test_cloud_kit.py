@@ -97,7 +97,10 @@ def test_one_worker_profile_does_not_pass_workers_flag():
 def test_caddy_exposes_only_https_and_install_opens_only_22_and_443():
     caddy = (ROOT / "infra/cloud/Caddyfile.example").read_text(encoding="utf-8")
     # The API is the single browser origin (it serves /v1 and /health and proxies the pages); 3015 would 404 on both.
-    assert "reverse_proxy 127.0.0.1:8015" in caddy and "reverse_proxy 127.0.0.1:3015" not in caddy
+    assert "reverse_proxy 127.0.0.1:8015" in caddy
+    # Only the content-hashed build files go straight to the frontend; every page, /v1 and /health still go to the API.
+    assert caddy.count("reverse_proxy 127.0.0.1:3015") == 1
+    assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015\n\t}" in caddy
     assert "auto_https disable_redirects" in caddy
     install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
     assert "ufw allow 22/tcp" in install and "ufw allow 443/tcp" in install and "ufw allow 80" not in install
@@ -364,3 +367,18 @@ def test_the_vm_acceptance_script_exists_and_measures_what_the_design_left_open(
     assert (ROOT / "scripts/scanner_soak.py").is_file()
     readme = (ROOT / "infra/cloud/README.md").read_text(encoding="utf-8")
     assert "verify_scanner.sh" in readme
+
+
+def _restart_policy(unit: str) -> str:
+    # systemd keeps the last assignment of a key in a section, so read the last Restart= line.
+    return [line for line in unit.splitlines() if line.startswith("Restart=")][-1]
+
+
+def test_api_restarts_after_any_exit_because_uvicorn_stops_the_parent_with_status_zero():
+    """Deploy 16/12: one worker failed during startup, uvicorn stopped the parent with exit 0 and Restart=on-failure
+    left the API down for 7 minutes. The API restarts on any exit; `systemctl stop` still stops it."""
+    units = render()
+    assert _restart_policy(units["campus247-api.service"]) == "Restart=always"
+    assert "RestartSec=" in units["campus247-api.service"]
+    for name in ("campus247-models.service", "campus247-gateway.service", "campus247-frontend.service"):
+        assert _restart_policy(units[name]) == "Restart=on-failure"
