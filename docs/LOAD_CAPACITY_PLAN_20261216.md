@@ -297,3 +297,35 @@ Cấu hình:
 **Phụ:** thao tác xem trước `member-create` của admin trên Postgres mất khoảng 3 s, vì nó nạp cả kho. Thao tác này không nằm trong tải người dùng. Bước seed cho staging nay ghi trực tiếp qua giao dịch của repository (`e966a23`): 6000 thành viên trong 6 s.
 
 **Ước lượng khi vượt 2000:** cần sửa hai điểm trên rồi đo lại, hoặc chuyển sang nhiều máy cùng Postgres riêng (Cloud SQL). Giới hạn đồng thời và độ trễ thật của DeepSeek vẫn chưa đo.
+
+**17/12 — sửa khóa toàn trường của kho học liệu, đo lại mốc 2000** (cùng staging 16 vCPU, cùng tham số, cùng seed tải; thống kê Postgres được reset trước khi chạy).
+
+Đính chính: số liệu `pg_stat_statements` dùng ở mục trên là số cộng dồn qua mọi lượt đo trước và bước seed qua API. Vì vậy con số "610 lần nạp toàn bộ kho" không thuộc riêng lượt đo 2000. Kết luận về khóa vẫn đúng, vì nó dựa trên code và trên p95 của thao tác lưu vị trí đọc.
+
+Sửa ở `c1f5d4d`:
+- **Giao dịch toàn trường:** giữ độc quyền khóa advisory của trường, và vẫn khóa dòng `tenant_state` như cũ.
+- **Giao dịch hẹp** (lưu vị trí đọc, nộp phiếu ra lớp): giữ khóa đó ở chế độ chia sẻ cùng khóa độc quyền theo từng người, và không tăng `revision`.
+
+Test trên Postgres thật (`tests/learning_entry/test_learning_locks_postgres.py`) cho thấy:
+- Người khác nhau không chờ nhau.
+- Cùng một người thì ghi lần lượt.
+- Giao dịch toàn trường chờ các giao dịch hẹp đang chạy, và giao dịch hẹp chờ nó rồi thấy dữ liệu nó đã commit.
+
+Với bản code cũ, 2 trong 6 test fail (đúng 2 test thể hiện thay đổi); 4 test về an toàn đạt trên cả hai bản. Bộ test học liệu đạt 242 passed, 1 skipped, gồm cả test Postgres thật.
+
+| Mốc 2000, giai đoạn tải đều | Trước khi sửa | Sau khi sửa |
+|---|---|---|
+| Lỗi / request | 133 / 172 941 | **2 / 174 395** |
+| Lưu vị trí đọc p95 / p99 | 1,7 s / 3,5 s | **0,3 s / 1,0 s** |
+| Chat p50 / p95 / p99 | 5,8 / 10,6 / 18,2 s | **5,6 / 8,6 / 11,5 s** |
+| Chat 503 "bận" | 14 | 1 |
+| Trang khác p95 | 0,41 s | 0,31 s |
+| Chat p95 ở cuối giai đoạn tăng tải (phút 10–15) | 20 s | 6,9 s |
+| CPU máy cả lượt: trung bình / đỉnh | 56 % / 91 % | 54 % / 91 % |
+
+**Truy vấn Postgres tốn nhiều nhất trong lượt đo sạch:**
+1. Đọc chunk kiểm nguồn RAG: 364 nghìn lần, 12 ms mỗi lần, khoảng 2,5 lõi Postgres. Đây là việc tiếp theo, cần chủ dự án duyệt.
+2. Chờ khóa chia sẻ của giao dịch hẹp: 18,8 nghìn lần, trung bình 20 ms.
+3. `knowledge_release_pointer ... FOR UPDATE`: 20 nghìn lần, 5,8 ms mỗi lần.
+
+CPU vẫn là giới hạn của máy 16 vCPU: API khoảng 8 lõi, Postgres khoảng 4 lõi khi tải đều.
