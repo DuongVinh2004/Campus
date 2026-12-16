@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { FormEvent, useRef, useState } from "react";
 import { usePreviewImages } from "./use-preview-images";
 
@@ -12,7 +13,7 @@ const base = "/v1/knowledge/platform";
 async function request(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store",
     headers: init.headers });
-  if (!response.ok) { const problem = await response.json().catch(() => ({})); throw new Error(typeof problem.detail === "string" ? problem.detail : `Chưa thực hiện được (${response.status}).`); }
+  if (!response.ok) { const problem = await response.json().catch(() => ({})); throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof problem.detail === "string" ? problem.detail : `Chưa thực hiện được (${response.status}).`); }
   return response;
 }
 

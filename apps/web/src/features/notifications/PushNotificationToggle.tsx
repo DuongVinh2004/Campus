@@ -46,7 +46,9 @@ export function PushNotificationToggle() {
   useEffect(() => { setAvailable(supported()); }, []);
   useEffect(() => { if (available && featuresLoaded && featureOn) void load(); }, [available, featuresLoaded, featureOn, load]);
 
-  if (available === null || (available && !featuresLoaded)) return <p role="status" className="text-sm">Đang tải cài đặt thông báo đẩy…</p>;
+  // Loading sits in the same panel as every answer below, so the page does not jump when it arrives (audit 2026-12-17).
+  const loading = <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy"><p role="status">Đang tải cài đặt thông báo đẩy…</p></section>;
+  if (available === null || (available && !featuresLoaded)) return loading;
   if (!featureOn) {
     return (
       <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy" data-testid="push-feature-off">
@@ -61,7 +63,7 @@ export function PushNotificationToggle() {
       </section>
     );
   }
-  if (!config) return <p role="status" className="text-sm">Đang tải cài đặt thông báo đẩy…</p>;
+  if (!config) return loading;
 
   const turnOn = async () => {
     setBusy(true); setMessage(null);

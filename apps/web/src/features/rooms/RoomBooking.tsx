@@ -260,7 +260,7 @@ export function RoomBooking({
             type="text"
             value={bookingPurpose}
             onChange={(e) => setBookingPurpose(e.target.value)}
-            placeholder="VD: Họp nhóm đồ án, Sinh hoạt CLB..."
+            placeholder="VD: Họp nhóm đồ án, Sinh hoạt CLB…"
             className="fluent-input min-h-[38px] text-xs"
           />
         </div>

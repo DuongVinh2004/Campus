@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "@/lib/use-polling";
 import { usePreviewImages } from "./use-preview-images";
@@ -34,7 +35,7 @@ async function request(path: string, init: RequestInit = {}) {
     headers: init.headers });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : `Không thể tiếp nhận tài liệu (${response.status}).`);
+    throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail : `Không thể tiếp nhận tài liệu (${response.status}).`);
   }
   return response;
 }

@@ -111,7 +111,7 @@ function LegacyStaffPage() {
       // Fail honestly: NEVER fabricate demo tickets!
       const detail =
         err instanceof ApiClientError
-          ? err.problem.detail || err.problem.title
+          ? err.message
           : "Không thể tải danh sách hàng đợi. Vui lòng thử lại.";
 
       setErrorMessage(detail);
@@ -256,7 +256,7 @@ function LegacyStaffPage() {
         {/* Queue Content inside AsyncState */}
         <AsyncState
           status={status}
-          loadingMessage="Đang tải hàng đợi chuyển giao..."
+          loadingMessage="Đang tải hàng đợi chuyển giao…"
           emptyMessage="Không có yêu cầu hỗ trợ nào đang chờ tiếp nhận."
           errorMessage={errorMessage}
           onRetry={fetchStaffQueue}

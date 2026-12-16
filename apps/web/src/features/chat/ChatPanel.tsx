@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -178,26 +178,27 @@ const QUICK_TOPICS = [
   "Quy chế hoãn thi học kỳ",
   "Tra cứu phòng tự học thư viện",
 ];
-const OPERATIONAL_PROMPTS = [
-  { title: "Học phí theo khóa và chương trình", prompt: "Tôi cần tra học phí CNTT theo khóa và chương trình" },
-  { title: "QĐ 2114: bảo vệ tài khoản", prompt: "Theo Quyết định 2114, người dùng cần bảo vệ tài khoản thế nào?" },
+// Titles are translated; the question sent stays Vietnamese because the published sources are Vietnamese.
+const OPERATIONAL_PROMPTS: { titleKey: MessageKey; prompt: string }[] = [
+  { titleKey: "chat.starter.q1", prompt: "Tôi cần tra học phí CNTT theo khóa và chương trình" },
+  { titleKey: "chat.starter.q8", prompt: "Theo Quyết định 2114, người dùng cần bảo vệ tài khoản thế nào?" },
 ];
 
 // Starter questions grouped by what students actually come to ask; every one is answerable from the published sources.
-const STARTER_GROUPS: { label: string; items: { title: string; prompt: string }[] }[] = [
-  { label: "Học phí & miễn giảm", items: [
-    { title: "Học phí theo khóa và chương trình", prompt: "Tôi cần tra học phí CNTT theo khóa và chương trình" },
-    { title: "Giấy tờ để được miễn học phí", prompt: "Sinh viên khuyết tật cần giấy tờ gì để được miễn học phí?" },
+const STARTER_GROUPS: { labelKey: MessageKey; items: { titleKey: MessageKey; prompt: string }[] }[] = [
+  { labelKey: "chat.starter.fees", items: [
+    { titleKey: "chat.starter.q1", prompt: "Tôi cần tra học phí CNTT theo khóa và chương trình" },
+    { titleKey: "chat.starter.q2", prompt: "Sinh viên khuyết tật cần giấy tờ gì để được miễn học phí?" },
   ] },
-  { label: "Quy chế đào tạo", items: [
-    { title: "Cảnh báo học tập bao nhiêu lần thì buộc thôi học", prompt: "Bị cảnh báo học tập mấy lần thì buộc thôi học?" },
-    { title: "Số tín chỉ đăng ký mỗi học kỳ", prompt: "Khối lượng đăng ký tối thiểu và tối đa trong một học kỳ là bao nhiêu?" },
-    { title: "Điều kiện xếp loại tốt nghiệp giỏi", prompt: "Điểm tích lũy bao nhiêu thì xếp loại tốt nghiệp giỏi?" },
+  { labelKey: "chat.starter.rules", items: [
+    { titleKey: "chat.starter.q3", prompt: "Bị cảnh báo học tập mấy lần thì buộc thôi học?" },
+    { titleKey: "chat.starter.q4", prompt: "Khối lượng đăng ký tối thiểu và tối đa trong một học kỳ là bao nhiêu?" },
+    { titleKey: "chat.starter.q5", prompt: "Điểm tích lũy bao nhiêu thì xếp loại tốt nghiệp giỏi?" },
   ] },
-  { label: "Đời sống sinh viên", items: [
-    { title: "Quay lại học sau khi nghỉ tạm thời", prompt: "Hết thời gian nghỉ học tạm thời thì nộp đơn nhập học lại ở đâu?" },
-    { title: "Khám bệnh ở Trạm Y tế trường", prompt: "Khám ở Trạm Y tế trường có cần mang thẻ BHYT không?" },
-    { title: "QĐ 2114: bảo vệ tài khoản", prompt: "Theo Quyết định 2114, người dùng cần bảo vệ tài khoản thế nào?" },
+  { labelKey: "chat.starter.life", items: [
+    { titleKey: "chat.starter.q6", prompt: "Hết thời gian nghỉ học tạm thời thì nộp đơn nhập học lại ở đâu?" },
+    { titleKey: "chat.starter.q7", prompt: "Khám ở Trạm Y tế trường có cần mang thẻ BHYT không?" },
+    { titleKey: "chat.starter.q8", prompt: "Theo Quyết định 2114, người dùng cần bảo vệ tài khoản thế nào?" },
   ] },
 ];
 
@@ -731,19 +732,19 @@ export function ChatPanel({
                 {operational ? (
                   <div className="campus-starters">
                     {STARTER_GROUPS.map((group) => (
-                      <section key={group.label} className="campus-starter-group">
-                        <h2>{group.label}</h2>
+                      <section key={group.labelKey} className="campus-starter-group">
+                        <h2>{t(group.labelKey)}</h2>
                         <div className="campus-prompt-suggestions">
                           {group.items.map((promptCard) => (
                             <button
                               key={promptCard.prompt}
                               type="button"
-                              aria-label={promptCard.title}
+                              aria-label={t(promptCard.titleKey)}
                               disabled={disabled}
                               onClick={() => handlePromptClick(promptCard.prompt)}
                               className="campus-prompt-chip"
                             >
-                              {promptCard.title}
+                              {t(promptCard.titleKey)}
                             </button>
                           ))}
                         </div>
@@ -968,7 +969,7 @@ export function ChatPanel({
                                 {OPERATIONAL_PROMPTS.map(item => (
                                   <button key={item.prompt} type="button" disabled={isStreaming || disabled} onClick={() => handlePromptClick(item.prompt)}
                                     className="rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer">
-                                    {item.title}
+                                    {t(item.titleKey)}
                                   </button>
                                 ))}
                               </div>
@@ -1086,7 +1087,7 @@ export function ChatPanel({
                     </button>
                   )}
             </form>
-            <p className="campus-composer-note mt-1 text-center text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+            <p className="campus-composer-note mt-1 text-center text-xs leading-4 text-slate-500 dark:text-slate-400">
               {t("chat.37")}
             </p>
           </div>

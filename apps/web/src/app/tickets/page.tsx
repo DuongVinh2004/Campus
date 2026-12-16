@@ -148,7 +148,7 @@ function LegacyTicketsPage() {
       // Fail honestly: NEVER fabricate success or fake demo tickets!
       const detail =
         err instanceof ApiClientError
-          ? err.problem.detail || err.problem.title
+          ? err.message
           : "Không thể kết nối cơ sở dữ liệu phiếu hỗ trợ. Vui lòng thử lại.";
 
       setErrorMessage(detail);
@@ -273,7 +273,7 @@ function LegacyTicketsPage() {
           setSubmitError({
             type: "no_effect",
             message:
-              err.problem.detail ||
+              (err.status === 401 ? err.message : err.problem.detail) ||
               "Gửi yêu cầu thất bại. Dữ liệu chưa được ghi nhận trên máy chủ.",
           });
         }
@@ -340,7 +340,7 @@ function LegacyTicketsPage() {
 
         <AsyncState
           status={status}
-          loadingMessage="Đang tải danh sách hồ sơ của bạn..."
+          loadingMessage="Đang tải danh sách hồ sơ của bạn…"
           emptyMessage="Bạn chưa có hồ sơ nào. Khi cần hỗ trợ thủ tục, bạn hãy bấm 'Tạo yêu cầu mới' nhé."
           errorMessage={errorMessage}
           onRetry={fetchTickets}
@@ -491,7 +491,7 @@ function LegacyTicketsPage() {
                         if (validationError) setValidationError(null);
                         if (submitError) setSubmitError(null);
                       }}
-                      placeholder="Ví dụ: Vay vốn sinh viên, hồ sơ xin thực tập..."
+                      placeholder="Ví dụ: Vay vốn sinh viên, hồ sơ xin thực tập…"
                       className="fluent-input w-full p-3 text-xs leading-relaxed"
                     />
                   </div>
@@ -572,7 +572,7 @@ function LegacyTicketsPage() {
                       disabled={isSubmitting || submitError?.type === "result_unknown"}
                       className="fluent-btn-primary min-h-[42px] text-xs font-semibold"
                     >
-                      {isSubmitting ? "Đang gửi..." : "Gửi yêu cầu"}
+                      {isSubmitting ? "Đang gửi…" : "Gửi yêu cầu"}
                     </button>
                   </div>
                 </div>

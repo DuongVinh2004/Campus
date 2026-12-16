@@ -143,7 +143,7 @@ function LegacySchedulePage() {
           </div>
 
           <IconButton
-            label={status === "loading" ? "Đang đồng bộ..." : "Đồng bộ lại"}
+            label={status === "loading" ? "Đang đồng bộ…" : "Đồng bộ lại"}
             variant="outline"
             onClick={fetchSchedule}
             disabled={status === "loading"}
@@ -176,7 +176,7 @@ function LegacySchedulePage() {
 
         <AsyncState
           status={status}
-          loadingMessage="Đang đồng bộ thời khóa biểu của bạn..."
+          loadingMessage="Đang đồng bộ thời khóa biểu của bạn…"
           emptyMessage="Bạn hiện không có lịch học hoặc lịch thi nào trong khoảng thời gian này."
           errorMessage={errorMessage}
           onRetry={fetchSchedule}

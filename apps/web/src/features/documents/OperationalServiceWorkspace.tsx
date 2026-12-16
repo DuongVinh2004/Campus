@@ -34,6 +34,17 @@ function writeSentDrafts(value: Record<string, string>) {
   try { window.localStorage.setItem(SENT_KEY, JSON.stringify(value)); } catch { /* private mode: the badge is session-only */ }
 }
 
+/** A signed-in account that is not a student sees the catalogue only. Audit 2026-12-17: every such account was told it
+ * "manages sources" and sent to source administration, and the cards asked an already signed-in officer to sign in. */
+function NonStudentNotice({ roles }: { roles: readonly string[] }) {
+  const t = useT();
+  const own = roles.includes("SUPPORT_OFFICER") ? { href: "/staff", label: t("osw.5q") }
+    : roles.some(role => role === "KNOWLEDGE_ADMIN" || role === "SYSTEM_ADMIN") ? { href: "/knowledge/sources", label: t("osw.5") }
+      : roles.includes("KNOWLEDGE_CONTRIBUTOR") ? { href: "/knowledge/documents", label: t("osw.5d") } : null;
+  return <p data-testid="non-student-notice">{t("osw.4")} {own && <><Link href={own.href} className="underline">{own.label}</Link> {t("osw.6")} </>}
+    <Link href="/login" className="underline">{t(own ? "osw.7" : "osw.7b")}</Link> {t("osw.8")}</p>;
+}
+
 export function OperationalServiceWorkspace({ history = false }: { history?: boolean }) {
   const t = useT();
   return <AppShell activeNav={history ? "tickets" : "services"} userRole="guest"><ScopedServiceContent history={history} /></AppShell>;
@@ -252,9 +263,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         {submitResult.ok && history && <p className="text-xs text-[var(--text-secondary)]">{t("oswx.9")}</p>}
       </div>}
       {!actor && !busy && <Link href="/login" className="fluent-btn-primary">{t("osw.3")}</Link>}
-      {actor && !student && <p>{t("osw.4")} <Link href="/knowledge/sources" className="underline">{t("osw.5")}</Link> {t("osw.6")} <Link href="/login" className="underline">{t("osw.7")}</Link> {t("osw.8")}</p>}
+      {actor && !student && <NonStudentNotice roles={actor.roles} />}
       {!editing && history && !!student && <Link href="/services" className="fluent-btn-primary w-fit">{t("osw.9")}</Link>}
-      {!editing && !history && <ServiceCatalog preparationOnly authenticated={!!student} onChoose={choose} onCertificate={() => choose("STUDENT_CERTIFICATE")} onHistory={() => setShowHistory(true)} />}
+      {!editing && !history && <ServiceCatalog preparationOnly authenticated={!!student} signedIn={!!actor} onChoose={choose} onCertificate={() => choose("STUDENT_CERTIFICATE")} onHistory={() => setShowHistory(true)} />}
       {student && editing && <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="campus-panel space-y-4">
         <button type="button" className="fluent-btn-secondary" disabled={busy || uncertain} onClick={() => { setEditing(false); setPreview(null); setPending(null); }}>{history ? t("osw.26") : t("osw.27")}</button>
         <h2 className="text-xl font-semibold">Chuẩn bị {titles[form.kind].toLocaleLowerCase("vi")}</h2>

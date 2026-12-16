@@ -527,7 +527,7 @@ export function DocumentRequestForm({
           onChange={(e) => handleReasonChange(e.target.value)}
           aria-invalid={error ? "true" : "false"}
           aria-describedby={error ? "reason-error" : undefined}
-          placeholder="Ví dụ: Vay vốn sinh viên chính sách tại địa phương, bổ sung hồ sơ xin thực tập..."
+          placeholder="Ví dụ: Vay vốn sinh viên chính sách tại địa phương, bổ sung hồ sơ xin thực tập…"
           className={`w-full rounded-xl border p-3 text-xs leading-relaxed transition focus:outline-none ${
             error
               ? "border-[var(--color-danger)] bg-[var(--color-danger-subtle)] text-[var(--text-primary)] focus:border-[var(--color-danger)]"

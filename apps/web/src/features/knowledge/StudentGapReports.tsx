@@ -41,20 +41,29 @@ function Group({ group, onSaved }: { group: StudentGapGroup; onSaved: () => void
 export function StudentGapReports() {
   const [data, setData] = useState<Reports | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
 
   const load = useCallback(() => {
     let active = true;
     answerQualityApi.studentReports().then((value) => { if (active) { setData(value); setError(null); } }).catch((caught) => {
       if (!active) return;
-      if (caught instanceof ApiClientError && caught.problem.status === 403) return;
+      if (caught instanceof ApiClientError && caught.problem.status === 403) { setDenied(true); return; }
       setError("Không tải được các báo cáo của sinh viên.");
     });
     return () => { active = false; };
   }, []);
   useEffect(() => load(), [load]);
 
+  if (denied) return null;
   if (error) return <p role="alert" data-testid="student-reports-error" className="campus-panel p-4 text-sm">{error}</p>;
-  if (!data) return null;
+  // Keep the heading in place while loading, so the panels below do not jump when the list arrives.
+  if (!data) return (
+    <section aria-labelledby="student-reports-heading" className="space-y-3" data-testid="student-reports-loading">
+      <h2 id="student-reports-heading" className="text-xl font-semibold">Báo thiếu thông tin do sinh viên gửi</h2>
+      {/* The list is often longer than a screen: the panels below wait off screen while it loads. */}
+      <p role="status" className="campus-panel min-h-[100dvh] p-4 text-sm">Đang tải…</p>
+    </section>
+  );
   const samples = Array.isArray(data.samples) ? data.samples : [];
   const groups: StudentGapGroup[] = Array.isArray(data.groups) && data.groups.length ? data.groups
     : samples.map((sample) => ({ question: sample.question, count: 1, ids: [sample.id], last_at: sample.at, decision: sample.decision ?? null }));

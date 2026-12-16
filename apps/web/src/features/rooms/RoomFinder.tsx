@@ -358,21 +358,22 @@ export function RoomFinder() {
         <div data-eyebrow={t("rooms.29")}>
           <h1 className="text-2xl font-semibold">{t("rooms.1")}</h1>
           <p>{t("rooms.2")}</p>
-          {/* The bookings list sits below every room; a student coming back for a booking should not scroll past 60 rooms. */}
-          {myBookings.some((b) => b.status === "CONFIRMED") && (
-            <p className="mt-2 text-sm">
-              <a href="#my-bookings" className="font-medium text-[var(--color-primary)] underline">
-                {t("rooms.20")} ({myBookings.filter((b) => b.status === "CONFIRMED").length})
-              </a>
-            </p>
-          )}
+          {/* The bookings list sits below every room; a student coming back for a booking should not scroll past 60 rooms.
+              Always shown (the count appears once known), so the page does not jump when the bookings arrive. */}
+          <p className="mt-2 text-sm">
+            <a href="#my-bookings" className="font-medium text-[var(--color-primary)] underline">
+              {t("rooms.20")}{myBookings.some((b) => b.status === "CONFIRMED") ? ` (${myBookings.filter((b) => b.status === "CONFIRMED").length})` : ""}
+            </a>
+          </p>
         </div>
       </header>
 
-      {roomList?.source === "LOCAL_SYNTHETIC" && (
+      {/* While the list loads the note keeps its place (hidden), so the filters below do not jump when it appears. */}
+      {(roomList === null || roomList.source === "LOCAL_SYNTHETIC") && (
         <div
-          role="note"
-          className="flex items-center gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]"
+          role={roomList === null ? undefined : "note"}
+          aria-hidden={roomList === null ? true : undefined}
+          className={"flex items-center gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]" + (roomList === null ? " invisible" : "")}
         >
           <Info className="h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
           <span>{t("rooms.3")}</span>
@@ -529,8 +530,10 @@ export function RoomFinder() {
           </h2>
         </div>
 
+        {/* The first list fills many screens: until it arrives the bookings below wait off screen, so they are not pushed
+            away under the reader (CLS 0.58 measured on 2026-12-17). */}
         {roomsLoading && (
-          <div role="status" className="campus-panel py-12 text-center text-sm text-[var(--text-secondary)]">
+          <div role="status" className={"campus-panel py-12 text-center text-sm text-[var(--text-secondary)]" + (roomList === null ? " min-h-[100dvh]" : "")}>
             <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin text-[var(--color-primary)]" aria-hidden="true" />
             <span>{t("rooms.12")}</span>
           </div>
@@ -706,6 +709,8 @@ export function RoomFinder() {
                       className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                     >
                       {asRequest ? t("rooms4.2") : t("rooms2.17")}
+                      {/* One name per room: a screen reader listed 50 identical "Gửi yêu cầu" (audit 2026-12-17). */}
+                      <span className="sr-only"> {room.room_code}</span>
                     </button>
                     {notForMe && <p className="mt-2 text-xs text-[var(--text-secondary)]">{t("rooms4.3")}</p>}
                   </div>

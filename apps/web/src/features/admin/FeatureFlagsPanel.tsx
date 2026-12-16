@@ -133,13 +133,13 @@ export function FeatureFlagsPanel() {
           {items.length === 0 && <p>Không có tính năng nào khớp bộ lọc.</p>}
           {areas.map(area => (
             <div key={area}>
-              <h3>{AREA_LABEL[area] ?? "Khác"}</h3>
+              <h2 className="text-base font-semibold">{AREA_LABEL[area] ?? "Khác"}</h2>
               <table className="campus-table">
                 <thead><tr><th>Tính năng</th><th>Trạng thái</th><th>Nguồn</th><th>Lối vào</th><th /></tr></thead>
                 <tbody>{items.filter(i => i.area === area).map(item => (
                   <tr key={item.key}>
                     <td>{item.title}<br /><code>{item.key}</code>
-                      {item.limitation && <><br /><small className="campus-muted">Chưa có cài đặt đầy đủ: {item.limitation}</small></>}</td>
+                      {item.limitation && <><br /><small className="campus-muted text-xs">Chưa có cài đặt đầy đủ: {item.limitation}</small></>}</td>
                     <td>{statusLabel(item)}{item.off_reasons.length > 0 && !item.locked ? ` (${item.off_reasons.map(r => reasonText(r, titles)).join("; ")})` : ""}</td>
                     <td>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}</td>
                     <td>{[...item.entry_points.pages.map(p => "/" + p), ...item.entry_points.jobs].join(", ") || "—"}</td>
@@ -156,7 +156,7 @@ export function FeatureFlagsPanel() {
       {editing && (
         <div role="dialog" aria-modal="true" aria-label={`Đổi ${editing.title}`} className="campus-card" ref={dialog}
           onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); close(); } }}>
-          <h3>Đổi: {editing.title}</h3>
+          <h2 className="text-base font-semibold">Đổi: {editing.title}</h2>
           {editing.limitation && <p role="note">Lưu ý: {editing.limitation}</p>}
           {editing.variants.length ? (
             <select aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}>{editing.variants.map(v => <option key={v}>{v}</option>)}</select>

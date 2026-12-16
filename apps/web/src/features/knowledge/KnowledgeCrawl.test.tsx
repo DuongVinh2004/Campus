@@ -66,3 +66,21 @@ it("creating a source posts the seed addresses, one per line, always as approval
   const body = JSON.parse(calls.find(c => c.url === "/v1/knowledge/platform/crawl-sources" && c.body)!.body!);
   expect(body.seed_urls).toEqual(["https://huce.edu.vn/a", "https://huce.edu.vn/b"]); expect(body.mode).toBe("REVIEW");
 });
+
+it("an account that may not manage crawl sources gets the reason once: no form, no endless loading, no polling (audit 2026-12-17)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      calls.push({ url: String(url) });
+      return new Response(JSON.stringify({ detail: "Cần phiên quản trị tri thức đúng tenant." }), { status: 403 });
+    });
+    render(<KnowledgeCrawl />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cần phiên quản trị tri thức đúng tenant.");
+    expect(screen.queryByText("Thêm nguồn tự động")).toBeNull();
+    expect(screen.queryByText("Đang tải…")).toBeNull();
+    vi.advanceTimersByTime(30_000);
+    expect(calls).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

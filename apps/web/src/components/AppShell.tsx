@@ -9,6 +9,7 @@ import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { GlobalSearch } from "./GlobalSearch";
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { ShellActorContext } from "../lib/shell-actor";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -158,6 +159,7 @@ export function AppShell({
   const runtime = useOptionalUnifiedAssistant();
   const [localActor, setLocalActor] = useState<{ user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[] } | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [actorLoaded, setActorLoaded] = useState(false);
   const currentActor = localActor ?? runtime?.actor;
   const actorRoles = currentActor?.roles ?? [];
   const inferredRole: Role = actorRoles.some(role => ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"].includes(role))
@@ -204,8 +206,8 @@ export function AppShell({
         if (active) setSessionExpired(response.status === 401);
         return response.ok ? response.json() : null;
       })
-      .then(actor => { if (active) setLocalActor(previous => checkSessionOnResume && previous ? previous : actor); })
-      .catch(() => { if (active) setLocalActor(previous => checkSessionOnResume && previous ? previous : null); });
+      .then(actor => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : actor); setActorLoaded(true); } })
+      .catch(() => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : null); setActorLoaded(true); } });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
   // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
@@ -380,6 +382,7 @@ export function AppShell({
       destinationLabel={t("shellx.30")} />
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: actorRoles } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2">
       <a href="#main-content" className="skip-link">
@@ -415,7 +418,9 @@ export function AppShell({
           <div className="campus-toolbar-actions">
             <GlobalSearch
               pages={navItems.map(item => ({ label: t(item.label), href: item.href, external: (item as { external?: boolean }).external }))}
-              scope={operational && localActor ? (userRole === "student" ? "student" : userRole === "staff" || userRole === "admin" ? "staff" : "none") : "none"}
+              scope={operational && localActor ? (userRole === "student" ? "student"
+                // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
+                : localActor.roles.some(role => role === "SUPPORT_OFFICER" || role === "SYSTEM_ADMIN") ? "staff" : "none") : "none"}
             />
 
             <LanguageToggle className="campus-theme-toggle" />
@@ -490,6 +495,7 @@ export function AppShell({
       </AccessibleDialog>
     </div>
     </ChatMenuContext.Provider>
+    </ShellActorContext.Provider>
     </ChatDraftActor>
     </PreservedActivity></>
   );

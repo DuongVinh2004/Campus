@@ -44,7 +44,7 @@ it("retains loaded links and retries the same cursor after a later page fails", 
 it("distinguishes forbidden history from a network failure", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 403 } as Response);
   render(<ConversationHistory activeId={null} revision={0} />);
-  await screen.findByText("Tài khoản này không có quyền xem danh sách hội thoại.");
+  await screen.findByText("Lịch sử hội thoại hiện chỉ lưu cho tài khoản sinh viên; bạn vẫn hỏi được trợ lý.");
   expect(screen.queryByText(/Chưa tải được lịch sử/)).toBeNull();
 });
 

@@ -110,7 +110,7 @@ function LegacyRoomsPage() {
       } else {
         const detail =
           err instanceof ApiClientError
-            ? err.problem.detail || err.problem.title
+            ? err.message
             : "Không thể tải danh sách phòng học. Vui lòng thử lại.";
         setErrorMessage(detail);
         setRooms((prev) => {
@@ -177,7 +177,7 @@ function LegacyRoomsPage() {
             setBookingNotice({
               type: "no_effect",
               message:
-                err.problem.detail ||
+                (err.status === 401 ? err.message : err.problem.detail) ||
                 "Đăng ký mượn phòng thất bại. Yêu cầu chưa được ghi nhận trên máy chủ.",
             });
           }
@@ -254,7 +254,7 @@ function LegacyRoomsPage() {
 
         <AsyncState
           status={status}
-          loadingMessage="Đang tải danh sách phòng học và trạng thái khả dụng..."
+          loadingMessage="Đang tải danh sách phòng học và trạng thái khả dụng…"
           emptyMessage="Hiện tại không có phòng học nào khả dụng để đăng ký"
           errorMessage={errorMessage}
           onRetry={fetchRooms}

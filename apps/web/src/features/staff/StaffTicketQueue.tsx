@@ -379,7 +379,7 @@ export function StaffTicketQueue({
     if (!businessActionsAvailable || !onRequestSupplement) return;
     if (!supplementMsg.trim()) return;
     onRequestSupplement?.(ticketId, { requestMessage: supplementMsg.trim() });
-    addAuditEntry(ticketId, "SUPPLEMENT_REQUEST", `Yêu cầu SV bổ sung: ${supplementMsg.trim().slice(0, 80)}...`);
+    addAuditEntry(ticketId, "SUPPLEMENT_REQUEST", `Yêu cầu SV bổ sung: ${supplementMsg.trim().slice(0, 80)}…`);
     setSupplementModalId(null);
     setSupplementMsg("");
   };
@@ -466,7 +466,7 @@ export function StaffTicketQueue({
           <Search className="absolute left-3 top-3 h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
           <input
             type="search"
-            placeholder="Tìm theo mã, tên sinh viên hoặc tiêu đề..."
+            placeholder="Tìm theo mã, tên sinh viên hoặc tiêu đề…"
             aria-label="Tìm theo mã, tên sinh viên hoặc tiêu đề"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -956,7 +956,7 @@ export function StaffTicketQueue({
                                 <input
                                   id={`ex-${item.id}`}
                                   type="text"
-                                  placeholder="Ví dụ: Lãnh đạo phê duyệt trực tiếp qua giấy..."
+                                  placeholder="Ví dụ: Lãnh đạo phê duyệt trực tiếp qua giấy…"
                                   value={exceptionReasons[item.id] || ""}
                                   onChange={(e) =>
                                     setExceptionReasons((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -1056,7 +1056,7 @@ export function StaffTicketQueue({
               <textarea
                 id="transfer-reason"
                 rows={3}
-                placeholder="Nhập ghi chú chuyển ca giải thích thẩm quyền..."
+                placeholder="Nhập ghi chú chuyển ca giải thích thẩm quyền…"
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 className={staffField}
@@ -1099,7 +1099,7 @@ export function StaffTicketQueue({
               <textarea
                 id="supp-msg"
                 rows={4}
-                placeholder="Nêu rõ loại giấy tờ hoặc thông tin cần bổ sung..."
+                placeholder="Nêu rõ loại giấy tờ hoặc thông tin cần bổ sung…"
                 value={supplementMsg}
                 onChange={(e) => setSupplementMsg(e.target.value)}
                 className={staffField}

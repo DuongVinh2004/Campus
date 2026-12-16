@@ -110,12 +110,12 @@ export function AuditLogPanel() {
                   <tr>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">{when(item.at)}</td>
                     <td className="px-3 py-2"><button type="button" className="text-left underline-offset-2 hover:underline" title="Lọc theo người này"
-                      onClick={() => { setActor(item.actor_id); setFilters((f) => ({ ...f, actor: item.actor_id })); }}>{item.actor}</button></td>
+                      onClick={() => { setActor(item.actor_id); setFilters((f) => ({ ...f, actor: item.actor_id })); }}><span className="sr-only">Lọc theo </span>{item.actor}</button></td>
                     <td className="px-3 py-2 font-medium">{auditActionLabel(item.action)}</td>
                     <td className="break-all px-3 py-2 text-xs text-[var(--text-secondary)]">{item.resource}</td>
                     <td className="px-3 py-2 text-right">
                       <button type="button" aria-expanded={open === item.id} onClick={() => setOpen(open === item.id ? null : item.id)}
-                        className="min-h-9 rounded px-2 text-xs underline">{open === item.id ? "Ẩn" : "Chi tiết"}</button>
+                        className="min-h-9 rounded px-2 text-xs underline">{open === item.id ? "Ẩn" : "Chi tiết"}<span className="sr-only"> {auditActionLabel(item.action)}{item.resource && item.resource !== "—" ? ` ${item.resource}` : ""} · {when(item.at)}</span></button>
                     </td>
                   </tr>
                   {open === item.id && (

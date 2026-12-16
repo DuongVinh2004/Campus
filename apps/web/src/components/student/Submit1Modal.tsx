@@ -173,7 +173,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
               required
               aria-invalid={validationError ? "true" : "false"}
               aria-describedby={validationError ? "gate1-reason-error" : undefined}
-              placeholder="Nhập mục đích xin giấy hoặc nhờ trợ lý chỉnh sửa..."
+              placeholder="Nhập mục đích xin giấy hoặc nhờ trợ lý chỉnh sửa…"
               className={`w-full p-2.5 rounded-xl text-xs border transition-all duration-300 text-slate-900 dark:text-white backdrop-blur-sm ${
                 lastUpdatedField === "reason"
                   ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30"

@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
@@ -34,7 +35,7 @@ export async function ocrImage(png: Blob): Promise<OcrResult> {
   form.append("image", png, "image.png");
   const response = await fetch(`${CAMPUS_API_BASE_URL.replace(/\/$/, "")}/v1/input/image:ocr`, { method: "POST", body: form, credentials: "include" });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || "Không đọc được ảnh.");
+  if (!response.ok) throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : body.detail || "Không đọc được ảnh.");
   return body as OcrResult;
 }
 

@@ -157,6 +157,17 @@ describe("StaffTicketsConsole", () => {
     });
   });
 
+  it("offers no retry and stops asking when the account may not work the queue", async () => {
+    vi.mocked(staffApi.queue).mockClear();
+    vi.mocked(staffApi.queue).mockRejectedValue(new ApiClientError({ type: "x", title: "Không có quyền", status: 403, detail: "Chỉ cán bộ hỗ trợ xem được hàng chờ.", code: "FORBIDDEN" }));
+    render(<StaffTicketsConsole />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ cán bộ hỗ trợ");
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Làm mới" }) as HTMLButtonElement).disabled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(vi.mocked(staffApi.queue)).toHaveBeenCalledTimes(1);
+  });
+
   it("claims ticket on button click and fires notification event", async () => {
     const dispatchSpy = vi.spyOn(window, "dispatchEvent");
     vi.mocked(staffApi.claim).mockResolvedValueOnce({

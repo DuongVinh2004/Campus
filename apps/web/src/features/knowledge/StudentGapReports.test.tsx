@@ -43,6 +43,13 @@ describe("StudentGapReports", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("keeps its heading in place while the reports load", () => {
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    render(<StudentGapReports />);
+    expect(screen.getByTestId("student-reports-loading").textContent).toContain("Đang tải…");
+    expect(screen.getByRole("heading", { name: "Báo thiếu thông tin do sinh viên gửi" })).toBeTruthy();
+  });
+
   it("says so when the reports cannot be loaded", async () => {
     fetchMock.mockResolvedValue(json(500, { type: "x", title: "t", status: 500, detail: "boom", code: "X" }));
     render(<StudentGapReports />);

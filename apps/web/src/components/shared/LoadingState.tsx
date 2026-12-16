@@ -6,7 +6,7 @@ interface LoadingStateProps {
   description?: string;
 }
 
-export function LoadingState({ title = "Đang tải dữ liệu...", description }: LoadingStateProps) {
+export function LoadingState({ title = "Đang tải dữ liệu…", description }: LoadingStateProps) {
   return (
     <div className="flex flex-col items-center justify-center p-8 space-y-4 text-center animate-in fade-in">
       <Loader2 className="w-8 h-8 text-[var(--color-primary)] animate-spin" />

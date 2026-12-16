@@ -167,7 +167,7 @@ function ExistingPrivacyPage() {
       <div className="campus-settings-page">
         <AsyncState
           status={status}
-          loadingMessage="Đang tải chính sách quyền riêng tư..."
+          loadingMessage="Đang tải chính sách quyền riêng tư…"
           errorMessage={errorMessage}
           onRetry={fetchPrivacyData}
         >

@@ -51,7 +51,7 @@ export function SkeletonCard() {
 
 export function SkeletonList({ count = 3 }: { count?: number }) {
   return (
-    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Đang tải dữ liệu...">
+    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Đang tải dữ liệu…">
       {Array.from({ length: count }, (_, i) => (
         <SkeletonCard key={`skel-${i}`} />
       ))}
