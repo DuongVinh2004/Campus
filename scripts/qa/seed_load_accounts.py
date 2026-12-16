@@ -189,7 +189,13 @@ def learning(_args) -> None:
             if key in done:
                 continue
             payload = {"actor_subject_id": person["subject_id"], "role": "STUDENT"}
-            admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
+            try:
+                admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
+            except RuntimeError as error:  # added earlier by learning-direct, which keeps no progress file
+                if "MEMBER_EXISTS" not in str(error):
+                    raise
+                done.add(key)
+                continue
             done.add(key)
             added += 1
             if added % 100 == 0:
