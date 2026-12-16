@@ -70,7 +70,7 @@ export function GapLoopSummary() {
         {STEPS.map((step, index) => (
           <li key={step} className="flex items-center gap-2">
             <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-primary-light)] font-semibold text-[var(--color-primary)]">{index + 1}</span>
-            {index === 1 ? <Link className="underline" href="/knowledge/documents">{step}</Link> : <span>{step}</span>}
+            {index === 1 ? <Link className="inline-flex min-h-6 items-center underline" href="/knowledge/documents">{step}</Link> : <span>{step}</span>}
             {index < STEPS.length - 1 ? <span aria-hidden="true">→</span> : null}
           </li>
         ))}
