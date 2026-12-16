@@ -100,6 +100,19 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
         if study_schema:
             self.collections += STUDY_COLLECTIONS
 
+    async def peek(self, collections):
+        """Read-only copy of whole (small) collections without the tenant write lock: lets the background worker see
+        whether anything is due before it takes the whole-tenant transaction (3 of them every 5 s otherwise)."""
+        state = {}
+        async with self.pool.acquire() as db:
+            for collection in collections:
+                if collection not in self.collections:
+                    continue
+                records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
+                state[collection] = {r["record_key"]: json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
+                                     for r in records}
+        return state
+
     async def provision_tenant(self):
         async with self.pool.acquire() as db:
             await db.execute("INSERT INTO learning.tenant_state(tenant_id,revision) VALUES($1,1) ON CONFLICT DO NOTHING", self.tenant_id)

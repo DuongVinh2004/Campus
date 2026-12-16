@@ -988,22 +988,44 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 record("learning.ocr_worker_error", error_type=type(error).__name__)
             await asyncio.sleep(2)
 
+    @staticmethod
+    def _job_pending(job):
+        return (job["state"] in {"QUEUED", "FAILED"} or (job["state"] == "PROCESSING" and job.get("lease_until", "") <= now())) and job["attempt"] < 3
+
+    @staticmethod
+    def _schedule_due(version):
+        return version["publication_state"] == "SCHEDULED" and version.get("scheduled_at", "z") <= now()
+
+    async def _peek(self):
+        """The small collections the worker decides on, read without the tenant write lock, or None when the store
+        cannot do that (then every step takes its transaction as before). Each step still re-checks under the lock."""
+        peek = getattr(self.repository, "peek", None)
+        return None if peek is None else await peek(("feedback_windows", "uploads", "jobs", "versions"))
+
     async def tick(self):
         """Explicit caller-owned scheduler; no identities or authority are minted."""
-        async with self.repository.transaction() as s:
-            instant = datetime.now(UTC)
-            self.finalize_feedback_windows(s, feedback_clock())
-            for upload in s["uploads"].values():
-                if upload_expired(upload, instant):
-                    expire_upload(upload)
-            pending = [job["id"] for job in s["jobs"].values() if (job["state"] in {"QUEUED", "FAILED"} or (job["state"] == "PROCESSING" and job.get("lease_until", "") <= now())) and job["attempt"] < 3]
+        seen = await self._peek()
+        pending = []
+        if seen is None or (
+                any(self.feedback_window_due(w, feedback_clock()) for w in seen.get("feedback_windows", {}).values())
+                or any(upload_expired(u, datetime.now(UTC)) for u in seen.get("uploads", {}).values())
+                or any(self._job_pending(j) for j in seen.get("jobs", {}).values())):
+            async with self.repository.transaction() as s:
+                instant = datetime.now(UTC)
+                self.finalize_feedback_windows(s, feedback_clock())
+                for upload in s["uploads"].values():
+                    if upload_expired(upload, instant):
+                        expire_upload(upload)
+                pending = [job["id"] for job in s["jobs"].values() if self._job_pending(job)]
         for version_id in pending[:2]:
             await self.process_version(version_id)
         published = 0
+        if seen is not None and not any(self._schedule_due(v) for v in seen.get("versions", {}).values()):
+            return await self._after_publication(published, seen)
         async with self.repository.transaction() as s:
             directory = self.directory_items()
             for version in s["versions"].values():
-                if version["publication_state"] != "SCHEDULED" or version.get("scheduled_at", "z") > now():
+                if not self._schedule_due(version):
                     continue
                 material = s["materials"][version["material_id"]]
                 offering = s["offerings"][material["offering_id"]]
@@ -1029,8 +1051,11 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     material["revision"] += 1
                     self.track_feedback_scope_change(s, "publish", version["id"], version)
                     published += 1
+        return await self._after_publication(published, seen)
+
+    async def _after_publication(self, published, seen):
         if published:
             record("learning.publication", count=published, mode="scheduled")
-        outcome = await self.rescan_due()
+        outcome = await self.rescan_due(seen=seen)
         if outcome["scanned"] or outcome["quarantined"]:
             record("learning.rescan", **outcome)
