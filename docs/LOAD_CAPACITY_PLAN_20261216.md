@@ -256,3 +256,76 @@ Kết luận đo được:
 | phút 18 | khởi động lại gateway | **Khoảng 60 s mọi trang trả 502**: unit API `Requires=` gateway nên systemd khởi động lại cả API |
 
   Sửa ở `43ffe8a` (API `Wants=` gateway, vẫn khởi động sau nó). Đo lại dưới 150 người: tiến trình API giữ nguyên, không có 502, chỉ 5 lượt chat đang chạy dở trả lỗi (đóng an toàn).
+
+**16/12 — chạy dài 4 giờ, 600 người (staging 8 vCPU).** Không thấy rò rỉ bộ nhớ:
+- API tăng khoảng 40 MB/giờ (4,57 lên 4,69 GB trong 3 giờ cuối).
+- Gateway lên 3,3 GB rồi đứng yên; đó là page cache của sổ ghi.
+- Bộ nhớ còn trống giảm 1,2 GB sau 4 giờ, còn 20,8 GB.
+
+Nhưng chat chỉ chạy thật trong giờ đầu. Phiên đăng nhập hết hạn sau 1 giờ, và `chat()` của công cụ đo không đăng nhập lại như các thao tác khác, nên từ phút 60 mọi lượt chat nhận 401 rồi 429; các nhóm khác không lỗi. Đã sửa công cụ ở `f5b81b0`, có test. Kết luận độ bền của đường chat qua nhiều giờ vẫn **chưa đo**.
+
+**16/12 — mốc 2000 người (staging 16 vCPU / 64 GB).**
+
+Cấu hình:
+- 12 worker API, gateway giả với giới hạn đồng thời 128.
+- Postgres: shared_buffers 8 GB, max_connections 150.
+- 2000 tài khoản sinh viên, 120 cán bộ, 80 giảng viên.
+- 6 tiến trình phát tải trên 3 máy: mỗi máy dùng 8 % CPU (đỉnh 15 %), nên không phải nút nghẽn.
+- Tăng dần trong 15 phút, rồi tải đều 15 phút.
+
+| | Kết quả |
+|---|---|
+| Lỗi / request | 133 / 172 941 (0,08 %) |
+| Chat lúc tải đều | 9905 / 9963 trả lời, khoảng 660 lượt/phút; p50 5,8 s, p95 10,6 s, p99 18 s |
+| Chat 5 phút cuối | p50 5,5 s, p95 7,3 s |
+| Chat cuối giai đoạn tăng tải (phút 10–20) | p95 16–20 s, 54 lượt 503 "bận" |
+| Trang khác lúc tải đều | p50 0,05 s, p95 0,41 s |
+| Lưu vị trí đọc | p95 2,5 s, p99 4,6 s (ở mốc 1000 là dưới 0,5 s) |
+| CPU máy | trung bình khi tải đều 75–90 %, đỉnh 91 %. API khoảng 8 lõi (đỉnh 16), Postgres khoảng 3,6–4,7 lõi |
+
+**Kết luận:**
+- Máy 16 vCPU chịu được 2000 người, nhưng sát trần: CPU 75–90 % và chat chậm gấp khoảng 1,7 lần so với mốc 1000 trên 8 vCPU.
+- Không đo được máy lớn hơn vì quota của dự án GCP là 32 vCPU cho tất cả các máy.
+
+**Hai nút nghẽn kế tiếp, cả hai ở Postgres:**
+1. **Đọc chunk kiểm nguồn RAG.** Khoảng 1,13 triệu lần gọi, 12 ms mỗi lần, chiếm phần lớn CPU Postgres. Gộp lại thành một truy vấn mỗi lượt sẽ giảm mạnh, nhưng việc này chạm vào kiểm nguồn nên cần chủ dự án duyệt.
+2. **Khóa toàn trường của kho học liệu.** `SELECT revision FROM learning.tenant_state ... FOR UPDATE`: 106 nghìn lần, trung bình 88 ms, chủ yếu là chờ khóa.
+   - Mọi giao dịch ghi học liệu, kể cả giao dịch hẹp như lưu vị trí đọc, đều giữ khóa trên dòng của cả trường cho đến khi commit.
+   - Một giao dịch nạp toàn bộ kho có thể kéo dài hàng trăm ms (riêng đọc bảng audit trung bình 261 ms, 610 lần).
+   - Hướng sửa: giao dịch hẹp không giữ khóa toàn trường (dùng khóa theo dòng và kiểm phiên bản của chính bản ghi), và tìm xem ai còn mở giao dịch nạp toàn bộ khi có tải. Việc này đổi cách khóa của kho nên cần thiết kế và test kỹ, chưa làm.
+
+**Phụ:** thao tác xem trước `member-create` của admin trên Postgres mất khoảng 3 s, vì nó nạp cả kho. Thao tác này không nằm trong tải người dùng. Bước seed cho staging nay ghi trực tiếp qua giao dịch của repository (`e966a23`): 6000 thành viên trong 6 s.
+
+**Ước lượng khi vượt 2000:** cần sửa hai điểm trên rồi đo lại, hoặc chuyển sang nhiều máy cùng Postgres riêng (Cloud SQL). Giới hạn đồng thời và độ trễ thật của DeepSeek vẫn chưa đo.
+
+**17/12 — sửa khóa toàn trường của kho học liệu, đo lại mốc 2000** (cùng staging 16 vCPU, cùng tham số, cùng seed tải; thống kê Postgres được reset trước khi chạy).
+
+Đính chính: số liệu `pg_stat_statements` dùng ở mục trên là số cộng dồn qua mọi lượt đo trước và bước seed qua API. Vì vậy con số "610 lần nạp toàn bộ kho" không thuộc riêng lượt đo 2000. Kết luận về khóa vẫn đúng, vì nó dựa trên code và trên p95 của thao tác lưu vị trí đọc.
+
+Sửa ở `c1f5d4d`:
+- **Giao dịch toàn trường:** giữ độc quyền khóa advisory của trường, và vẫn khóa dòng `tenant_state` như cũ.
+- **Giao dịch hẹp** (lưu vị trí đọc, nộp phiếu ra lớp): giữ khóa đó ở chế độ chia sẻ cùng khóa độc quyền theo từng người, và không tăng `revision`.
+
+Test trên Postgres thật (`tests/learning_entry/test_learning_locks_postgres.py`) cho thấy:
+- Người khác nhau không chờ nhau.
+- Cùng một người thì ghi lần lượt.
+- Giao dịch toàn trường chờ các giao dịch hẹp đang chạy, và giao dịch hẹp chờ nó rồi thấy dữ liệu nó đã commit.
+
+Với bản code cũ, 2 trong 6 test fail (đúng 2 test thể hiện thay đổi); 4 test về an toàn đạt trên cả hai bản. Bộ test học liệu đạt 242 passed, 1 skipped, gồm cả test Postgres thật.
+
+| Mốc 2000, giai đoạn tải đều | Trước khi sửa | Sau khi sửa |
+|---|---|---|
+| Lỗi / request | 133 / 172 941 | **2 / 174 395** |
+| Lưu vị trí đọc p95 / p99 | 1,7 s / 3,5 s | **0,3 s / 1,0 s** |
+| Chat p50 / p95 / p99 | 5,8 / 10,6 / 18,2 s | **5,6 / 8,6 / 11,5 s** |
+| Chat 503 "bận" | 14 | 1 |
+| Trang khác p95 | 0,41 s | 0,31 s |
+| Chat p95 ở cuối giai đoạn tăng tải (phút 10–15) | 20 s | 6,9 s |
+| CPU máy cả lượt: trung bình / đỉnh | 56 % / 91 % | 54 % / 91 % |
+
+**Truy vấn Postgres tốn nhiều nhất trong lượt đo sạch:**
+1. Đọc chunk kiểm nguồn RAG: 364 nghìn lần, 12 ms mỗi lần, khoảng 2,5 lõi Postgres. Đây là việc tiếp theo, cần chủ dự án duyệt.
+2. Chờ khóa chia sẻ của giao dịch hẹp: 18,8 nghìn lần, trung bình 20 ms.
+3. `knowledge_release_pointer ... FOR UPDATE`: 20 nghìn lần, 5,8 ms mỗi lần.
+
+CPU vẫn là giới hạn của máy 16 vCPU: API khoảng 8 lõi, Postgres khoảng 4 lõi khi tải đều.

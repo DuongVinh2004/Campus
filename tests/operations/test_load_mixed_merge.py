@@ -25,3 +25,33 @@ def test_merged_percentiles_come_from_all_rows(tmp_path):
     assert total["count"] == 18 and total["errors"] == 0
     assert total["p50"] in (0.1, 5.0) and total["p95"] == 5.0
     assert [s["part"] for s in merged["settings"]] == ["a", "b"]
+
+
+def test_chat_signs_in_again_when_the_one_hour_session_has_run_out():
+    import asyncio
+    import random
+    from types import SimpleNamespace
+
+    import httpx
+
+    signed_in = {"value": False}
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.url.path == "/v1/knowledge/platform/session":
+            signed_in["value"] = True
+            return httpx.Response(200, json={})
+        if not signed_in["value"]:
+            return httpx.Response(401, json={})
+        if request.url.path == "/v1/conversations":
+            return httpx.Response(201, json={"id": "c1"})
+        return httpx.Response(200, text='event: delta\ndata: {"text": "ok"}\n\n')
+
+    recorder = load_mixed.Recorder(0.0)
+    person = load_mixed.Person({"username": "lt.sv0001", "password": "x"}, "chat", "http://test", recorder,
+                               random.Random(1), SimpleNamespace(chat=True))
+    person.client = httpx.AsyncClient(base_url="http://test", transport=httpx.MockTransport(handler))
+    asyncio.run(person.chat())
+    assert seen == ["/v1/conversations", "/v1/knowledge/platform/session", "/v1/conversations", "/v1/conversations/c1/messages:stream"]
+    assert recorder.rows[-1]["status"] == 200 and recorder.rows[-1]["outcome"] == "answered"

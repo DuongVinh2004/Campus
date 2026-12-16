@@ -59,7 +59,7 @@ def test_a_page_turn_saves_the_position_without_reading_the_whole_tenant(env, da
     assert whole_tenant_reads(repository.pool.statements) == []
     assert any("learning.reader_states" in s and "learning.versions" in s for s in repository.pool.statements)
 
-    # The row, its audit entry and the tenant revision are written as before.
+    # The row and its audit entry are written as before (a narrow save leaves the tenant revision alone).
     student = room.accounts["STUDENT"]["subject_id"]
     [row] = query(database, "SELECT payload->>'page_no' AS page FROM learning.reader_states WHERE record_key=$1",
                   f"{student}:{room.version_id}")

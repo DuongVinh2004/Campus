@@ -14,6 +14,7 @@ backs up what it changes first, is idempotent, and passwords go only to infra/lo
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -189,7 +190,13 @@ def learning(_args) -> None:
             if key in done:
                 continue
             payload = {"actor_subject_id": person["subject_id"], "role": "STUDENT"}
-            admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
+            try:
+                admin.call("POST", f"/offerings/{offering}/members", json=admin.confirmed("member-create", offering, payload))
+            except RuntimeError as error:  # added earlier by learning-direct, which keeps no progress file
+                if "MEMBER_EXISTS" not in str(error):
+                    raise
+                done.add(key)
+                continue
             done.add(key)
             added += 1
             if added % 100 == 0:
@@ -200,65 +207,100 @@ def learning(_args) -> None:
           f"{len(by_class)} classes, {time.monotonic() - started:.0f} s")
 
 
-def learning_direct(_args) -> None:
-    """Staging only, much faster: the memberships still missing, all in ONE transaction on the SQLite learning store.
-
-    Through the API every membership is a preview and a confirmation, each loading and rewriting the whole store; at
-    1000 students that took over an hour on the staging copy. Rows are shaped as the service's member-create makes them,
-    with its audit entry; the store's own locking (BEGIN IMMEDIATE) and revision check apply, so the API may keep running.
-    """
+def add_memberships(state: dict, people: list[dict], names: dict, admin_id: str) -> int:
+    """The memberships still missing, shaped as the service's member-create makes them, each with its audit entry."""
     from campus247.application.learning.service import now
+    by_class: dict[str, list[str]] = {}
+    for offering in state["offerings"].values():
+        if offering.get("status") == "ACTIVE":
+            by_class.setdefault(offering["section_code"], []).append(offering["id"])
+    have = {(m["offering_id"], m["actor_subject_id"]) for m in state["members"].values()}
+    added = 0
+    for person in people:
+        for offering in by_class.get(person["class_code"], []):
+            if (offering, person["subject_id"]) in have:
+                continue
+            identifier, at = generate_uuid7(), now()
+            state["members"][identifier] = {"id": identifier, "revision": 1, "created_at": at,
+                                            "actor_subject_id": person["subject_id"], "role": "STUDENT", "offering_id": offering,
+                                            "status": "ACTIVE", "display_name": names.get(person["subject_id"])}
+            audit = generate_uuid7()
+            state["audit"][audit] = {"id": audit, "actor_id": admin_id, "action": "member-create", "target_id": offering, "at": at}
+            added += 1
+    return added
+
+
+def learning_direct(_args) -> None:
+    """Staging only, much faster: the memberships still missing, all in ONE transaction of the learning store.
+
+    Through the API every membership is a preview and a confirmation, each loading the whole store: at 1000 students
+    that took over an hour on the SQLite store, and on PostgreSQL a preview still takes about 3 s. The store's own
+    transaction applies (SQLite: BEGIN IMMEDIATE and the revision check; PostgreSQL: the repository's whole-tenant
+    transaction, the path the API writes with), so the API may keep running.
+    """
     config_path = Path(os.environ["CAMPUS_LEARNING_CONFIG"])
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    if config.get("storage") != "sqlite":
-        raise SystemExit("learning --direct works on the SQLite store only")
-    store = config_path.parent / config["database_file"]
     admin = next(a for a in json.loads((config_path.parent / "credentials.json").read_text(encoding="utf-8"))["accounts"]
                  if a["role"] == "SYSTEM_ADMIN")
     names = {a["subject_id"]: a.get("display_name") for a in json.loads(DIRECTORY.read_text(encoding="utf-8"))["accounts"]}
     people = [a for a in load_credentials()["accounts"] if a["role"] == "STUDENT"]
+    started = time.monotonic()
+    if config.get("storage") == "postgres":
+        added, members = asyncio.run(_learning_direct_postgres(config, people, names, admin["subject_id"]))
+    elif config.get("storage") == "sqlite":
+        added, members = _learning_direct_sqlite(config_path, config, people, names, admin["subject_id"])
+    else:
+        raise SystemExit(f"learning --direct: unknown storage {config.get('storage')!r}")
+    if not added:
+        print(f"learning --direct: every student already has their class memberships ({members} members)")
+        return
+    print(f"learning --direct: {added} memberships added for {len(people)} students in {time.monotonic() - started:.1f} s; "
+          f"members now {members}")
+
+
+async def _learning_direct_postgres(config: dict, people: list[dict], names: dict, admin_id: str) -> tuple[int, int]:
+    import asyncpg
+    import knowledge_platform
+    from campus247.infrastructure.learning.repository import PostgresLearningRepository
+    from learning_move_to_postgres import SCHEMA
+    dsn = {k: v for k, v in knowledge_platform.connection().items() if k in {"host", "port", "user", "password", "database"}}
+    if dsn.get("database") != config.get("database_name"):
+        raise SystemExit("learning --direct: the learning config names another database")
+    pool = await asyncpg.create_pool(**dsn, min_size=1, max_size=2, command_timeout=600)
+    try:
+        repository = PostgresLearningRepository(pool, tenant_id=config["tenant_id"], **SCHEMA)
+        async with repository.transaction() as state:
+            added = add_memberships(state, people, names, admin_id)
+            members = len(state["members"])
+        return added, members
+    finally:
+        await pool.close()
+
+
+def _learning_direct_sqlite(config_path: Path, config: dict, people: list[dict], names: dict, admin_id: str) -> tuple[int, int]:
+    store = config_path.parent / config["database_file"]
     backup(store)
     con = sqlite3.connect(store, timeout=60, isolation_level=None)
-    started = time.monotonic()
     con.execute("BEGIN IMMEDIATE")
     try:
         revision, payload = con.execute("SELECT revision,payload FROM learning_state WHERE tenant_id=?", (config["tenant_id"],)).fetchone()
         state = json.loads(payload)
-        by_class: dict[str, list[str]] = {}
-        for offering in state["offerings"].values():
-            if offering.get("status") == "ACTIVE":
-                by_class.setdefault(offering["section_code"], []).append(offering["id"])
-        have = {(m["offering_id"], m["actor_subject_id"]) for m in state["members"].values()}
-        added = 0
-        for person in people:
-            for offering in by_class.get(person["class_code"], []):
-                if (offering, person["subject_id"]) in have:
-                    continue
-                identifier, at = generate_uuid7(), now()
-                state["members"][identifier] = {"id": identifier, "revision": 1, "created_at": at,
-                                                "actor_subject_id": person["subject_id"], "role": "STUDENT", "offering_id": offering,
-                                                "status": "ACTIVE", "display_name": names.get(person["subject_id"])}
-                audit = generate_uuid7()
-                state["audit"][audit] = {"id": audit, "actor_id": admin["subject_id"], "action": "member-create",
-                                         "target_id": offering, "at": at}
-                added += 1
+        added = add_memberships(state, people, names, admin_id)
         if not added:
             con.execute("ROLLBACK")
-            print(f"learning --direct: every student already has their class memberships ({len(state['members'])} members)")
-            return
+            return 0, len(state["members"])
         changed = con.execute("UPDATE learning_state SET payload=?,revision=revision+1 WHERE tenant_id=? AND revision=?",
                               (json.dumps(state, sort_keys=True, separators=(",", ":")), config["tenant_id"], revision)).rowcount
         if changed != 1:
             raise RuntimeError("the learning store changed underneath; nothing written")
         con.execute("COMMIT")
+        return added, len(state["members"])
     except BaseException:
         if con.in_transaction:
             con.execute("ROLLBACK")
         raise
     finally:
         con.close()
-    print(f"learning --direct: {added} memberships added for {len(people)} students in {time.monotonic() - started:.1f} s; "
-          f"members now {len(state['members'])}")
 
 
 def main() -> None:

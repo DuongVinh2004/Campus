@@ -237,6 +237,8 @@ class Person:
         status: int | str = "error"
         try:
             conversation = await self.client.post("/v1/conversations", json={"mode": "temporary"})
+            if conversation.status_code == 401 and await self.login(record=False):  # the one-hour session ran out
+                conversation = await self.client.post("/v1/conversations", json={"mode": "temporary"})
             status = conversation.status_code
             if conversation.status_code in (200, 201):
                 path = f"/v1/conversations/{conversation.json()['id']}/messages:stream"
