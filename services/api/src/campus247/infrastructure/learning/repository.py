@@ -355,7 +355,7 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
             raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
 
     async def _load_reader_state(self, db, actor_id, version_id, receipt_key):
-        # Called after locking the same tenant row as publication, retraction and enrollment.
+        # Called under the tenant lock shared (publication, retraction and enrollment hold it exclusively) and the actor lock.
         return await db.fetch("""
             WITH source AS (
                 SELECT record_key, payload, material_id FROM learning.versions WHERE tenant_id=$1 AND record_key=$3
@@ -376,7 +376,7 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
             """, self.tenant_id, actor_id, version_id, receipt_key)
 
     async def _load_exit_submission(self, db, actor_id, ticket_id, receipt_key):
-        # Called after locking the same tenant row as publication and enrollment.
+        # Called under the tenant lock shared (publication and enrollment hold it exclusively) and the actor lock.
         # Only the student's own submission and idempotency receipt enter this transaction.
         return await db.fetch("""
             WITH ticket AS (
@@ -408,12 +408,25 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
     @asynccontextmanager
     async def _write_transaction(self, scope=None):
         """The whole tenant, or with ``scope`` (kind, arguments) only the rows one narrow command reads; a scoped
-        transaction may write only its own collections and fails if anything else in its state changed."""
+        transaction may write only its own collections and fails if anything else in its state changed.
+
+        Locks: a whole-tenant transaction holds the tenant's advisory lock exclusively (and its tenant_state row), so it
+        runs alone. A scoped one holds that lock shared plus an exclusive lock of its actor, and leaves the tenant
+        revision alone: scoped commands of different people run side by side, while a whole-tenant command (a lecturer
+        retracting a version, an admin removing a member) still waits for those in flight and they wait for it. Every
+        scoped write is the actor's own rows (position, submission, receipt) plus new audit entries."""
         loaders = {"exit_submission": (self._load_exit_submission, ("exit_tickets", "exit_submissions"),
                                        ("exit_submissions", "receipts", "audit")),
                    "reader_state": (self._load_reader_state, (), ("reader_states", "receipts", "audit"))}
         async with self.pool.acquire() as db, db.transaction():
-            row = await db.fetchrow("SELECT revision FROM learning.tenant_state WHERE tenant_id=$1 FOR UPDATE", self.tenant_id)
+            if scope is None:
+                await db.execute("SELECT pg_advisory_xact_lock(hashtextextended('learning-tenant:' || $1, 0))", self.tenant_id)
+                row = await db.fetchrow("SELECT revision FROM learning.tenant_state WHERE tenant_id=$1 FOR UPDATE", self.tenant_id)
+            else:
+                await db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended('learning-tenant:' || $1, 0))", self.tenant_id)
+                await db.execute("SELECT pg_advisory_xact_lock(hashtextextended('learning-actor:' || $1 || ':' || $2, 0))",
+                                 self.tenant_id, scope[1][0])
+                row = await db.fetchrow("SELECT revision FROM learning.tenant_state WHERE tenant_id=$1", self.tenant_id)
             require(row is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa được cấp phát.")
             state = empty_state()
             if scope is None:
@@ -442,4 +455,5 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                     for key, value in state[collection].items():
                         if original[collection].get(key) != value:
                             await db.execute(f"INSERT INTO learning.{collection}(tenant_id,record_key,payload) VALUES($1,$2,$3::jsonb) ON CONFLICT(tenant_id,record_key) DO UPDATE SET payload=excluded.payload", self.tenant_id, key, json.dumps(value))
-                await db.execute("UPDATE learning.tenant_state SET revision=revision+1,updated_at=clock_timestamp() WHERE tenant_id=$1 AND revision=$2", self.tenant_id, row["revision"])
+                if scope is None:
+                    await db.execute("UPDATE learning.tenant_state SET revision=revision+1,updated_at=clock_timestamp() WHERE tenant_id=$1 AND revision=$2", self.tenant_id, row["revision"])
