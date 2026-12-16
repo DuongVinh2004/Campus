@@ -133,8 +133,13 @@ def main() -> int:
 
     # 4. Audit trail for writes.
     audit = Counter(r["action"] for r in q("SELECT action FROM ops_audit"))
-    submitted = audit["ticket.submit"] + audit["PROCEDURE_SUBMITTED"]
-    check("one audit record per created ticket", [] if submitted == len(tickets) else [f"tickets {len(tickets)} vs audit {submitted}"], len(tickets))
+    # Matched by id, not counted: a procedure submission audits the procedure record and names its ticket in the detail.
+    submits = q("SELECT action, resource, detail FROM ops_audit WHERE action IN ('ticket.submit', 'PROCEDURE_SUBMITTED')")
+    audited = {json.loads(r["detail"] or "{}").get("ticket") if r["action"] == "PROCEDURE_SUBMITTED" else r["resource"] for r in submits}
+    ids = {t["id"] for t in tickets}
+    check("every submit audit record names an existing ticket", sorted(a for a in audited if a not in ids), len(submits))
+    check("one submit audit record per ticket", [t["code"] for t in tickets if t["id"] not in audited], len(tickets),
+          note="tickets created before submissions were audited (early November) show here as history, not as a new defect")
     booked = audit["room.book"] + audit["room.request"]
     check("one audit record per booking", [] if booked == len(bookings) else [f"bookings {len(bookings)} vs audit {booked}"], len(bookings))
     cancelled = sum(b["status"] == "CANCELLED" for b in bookings)

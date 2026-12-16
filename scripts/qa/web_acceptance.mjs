@@ -47,7 +47,8 @@ const FLAGGED_OFF = { owner: ["/knowledge/policy-graph", "/knowledge/policy-rule
 // owner: the policy graph back end is not part of the operational runtime, and its page says so.
 const EXPECTED_REFUSALS = { staff: [/\/v1\/assistant\/conversations/], anon: [/\/v1\/users\/me/], owner: [/\/v1\/policy-graph\//] };
 
-const browser = await chromium.launch();
+// CHROMIUM_PATH may name an installed Chromium when the bundled revision is not downloaded.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const credentials = (role) => JSON.parse(fs.readFileSync(path.join(CREDS, role + "-credentials.json"), "utf8"));
 
 async function signIn(context, role) {
@@ -199,6 +200,9 @@ async function chatFlow() {
   if (await rate.count()) {
     const sent = page.waitForResponse((r) => /\/feedback$/.test(r.url()) && r.request().method() === "POST", { timeout: 8000 });
     await rate.click();
+    // "Chưa hữu ích" first asks why (optional); the rating is sent with the chosen reason.
+    await page.getByRole("button", { name: "Khó hiểu" }).last().click();
+    await page.getByRole("button", { name: "Gửi phản hồi" }).last().click();
     const response = await sent;
     check(response.status() === 201, `chat: rating saved (HTTP ${response.status()})`);
   }
@@ -230,7 +234,8 @@ async function roomsFlow() {
   await visit(page, "/rooms");
   await page.getByText(/Danh sách phòng học \(\d+\)/).waitFor({ timeout: 15000 });
   check(availabilityCalls.length >= 1 && availabilityCalls.length <= 2, `rooms: availability of every room is fetched in at most 2 requests (saw ${availabilityCalls.length})`);
-  await page.getByRole("button", { name: /^Đặt phòng / }).first().click();
+  // The first rooms are lecture rooms a student may not book (their button is disabled): take the first one that is open.
+  await page.locator("[data-testid^=room-book-]:enabled").first().click();
   const dialog = page.locator("[role=dialog]");
   await dialog.locator("textarea").fill(`${TAG} họp nhóm`);
   await dialog.locator("input[type=number]").fill("2");
@@ -305,7 +310,8 @@ async function ticketFlow() {
   await sp.locator("main textarea").fill(`${TAG} cần giấy xác nhận.`);
   await sp.getByRole("button", { name: /Xem trước/ }).click();
   await sp.getByLabel(/Tôi đã xem/).check();
-  await sp.getByRole("button", { name: /Lưu nháp đã xem/ }).click();
+  // The draft is saved for later ("Chỉ lưu nháp") and sent from the case list, so both steps are exercised.
+  await sp.getByRole("button", { name: "Chỉ lưu nháp" }).click();
   await sp.waitForTimeout(2000);
   await visit(sp, "/tickets");
   await sp.getByRole("button", { name: "Gửi hồ sơ" }).first().click();
@@ -330,7 +336,7 @@ async function ticketFlow() {
   check(!/Bạn \(Cán bộ/.test(studentText), "tickets: the student's timeline does not call the officer 'Bạn'");
   check(/Cán bộ/.test(studentText) && !/SUBMITTED|NEED_INFO|IN_REVIEW|SUPPORT_OFFICER/.test(studentText), "tickets: the student's timeline uses Vietnamese labels");
   await tp.getByPlaceholder(/Nhập nội dung phản hồi/).fill(`${TAG} đã xong.`);
-  await tp.locator("main select").selectOption({ label: "Đã giải quyết" });
+  await tp.locator("#staff-status-select").selectOption({ label: "Đã giải quyết" });
   await tp.getByRole("button", { name: "Gửi phản hồi" }).click();
   await tp.getByRole("button", { name: "Xác nhận", exact: true }).click();
   await tp.waitForTimeout(1500);

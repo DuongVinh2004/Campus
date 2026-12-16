@@ -175,7 +175,12 @@ def iter_pages(paths: list[Path]):
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
         role = path.stem
-        for page in data:
+        # ui_strict_crawl.mjs writes {"username", "pages": [...]}, one record per page and mode; the Vietnamese
+        # text is the same in every Vietnamese mode, so only desktop-light is read (desktop-en is not Vietnamese).
+        pages = data["pages"] if isinstance(data, dict) else data
+        for page in pages:
+            if page.get("mode", "desktop-light") != "desktop-light" or page.get("status", 200) != 200:
+                continue
             text = page.get("text") or ""
             for i, line in enumerate(text.splitlines()):
                 if line.strip():
