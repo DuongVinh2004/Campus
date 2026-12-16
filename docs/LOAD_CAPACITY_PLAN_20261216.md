@@ -195,3 +195,18 @@ Làm được ngay mà không cần chờ quyết định: giai đoạn 0 trừ 
 - W10: Caddy chuyển thẳng `/_next/static/*` sang frontend (Next đã đặt cache một năm, `immutable`); proxy trang của API dùng chung một httpx client mỗi worker thay vì tạo mới mỗi request (đo: tạo một client tốn khoảng 16 ms CPU). Caddyfile mới đã qua `caddy validate` trên VM.
 - W13 và công cụ: `scripts/qa/load_mixed.py` (người dùng ảo theo tỉ lệ mục 2, đợt đăng nhập dồn), `scripts/qa/load_sampler.py` (CPU, RAM, swap từng unit qua cgroup, kết nối Postgres, đếm traceback và `database is locked`), `scripts/qa/seed_load_accounts.py` (tài khoản `lt.*` chỉ chạy được trên bản sao staging có `/etc/campus247/STAGING-LOADTEST`). Chạy thử 12 người trên runtime local: 242 request, 0 lỗi; sampler chạy chỉ đọc trên VM.
 - W9 (tinh chỉnh Postgres) làm cùng lúc chọn máy, vì các con số phụ thuộc RAM của máy đích; máy hiện tại đã dùng swap lúc nhàn rỗi nên không tăng `shared_buffers` trên máy này.
+
+**16/12 — staging và mốc 100 (provider giả, không tốn tiền DeepSeek).** Staging là bản sao đĩa production (`campus247-staging`, cùng máy `e2-custom-4-12288`), không IP ngoài, không NAT, không service account: không ra được internet, không gọi được DeepSeek hay bucket sao lưu. Gateway dùng `evals/load/fake_provider.py` (trễ như provider thật); trần ngày của gateway chỉ được nâng trên staging vì trần đếm cả lời gọi giả. Máy phát tải riêng (`campus247-loadgen`, 4 vCPU) gọi qua HTTPS với chứng chỉ thật. 1000 sinh viên `lt.sv*`, 60 cán bộ, 40 giảng viên; mỗi sinh viên có thời khóa biểu và 6 lớp học liệu của lớp mình (6297 thành viên; kho học liệu 16 MB).
+
+Mốc 100 người, 10 phút tải đều sau 2 phút tăng dần, tỉ lệ nhóm như mục 2:
+
+| Lần đo | Chat trả lời | Chat p50 / p95 | Thao tác khác p50 / p95 | API (2 worker) | Ghi chú |
+|---|---|---|---|---|---|
+| Mã hiện tại (học liệu SQLite) | 225/292 (77 %) | 25 s / 59 s | 1–2 s / 4–5 s | 2,6 lõi đỉnh, event loop nghẽn | 19 lần graph quá 22 s |
+| + W2 học liệu sang Postgres | (trần gateway của staging) | — | **20–30 ms / 0,3–0,4 s** | | lưu vị trí đọc p50 25 ms |
+| + bỏ liệt kê thư mục kế toán mỗi lượt chat | **379/380 (99,7 %)** | **5,3 s / 7,7 s** | 30 ms / dưới 1 s | 1,5 lõi trung bình, 3,1 đỉnh | 1 lỗi 502 trên 4443 request |
+
+Nguyên nhân tìm được bằng đo:
+1. Kho học liệu SQLite: mỗi lần đọc hoặc ghi học liệu nạp lại cả khối JSON 16 MB trong event loop; 25 người đọc tài liệu đủ làm nghẽn cả 2 worker, kéo chậm mọi request khác kể cả chat. Đã chuyển sang Postgres (W2, `b1754fb`) với đường ghi hẹp cho lưu vị trí đọc.
+2. Mỗi lượt chat gọi `model_budget()`, liệt kê hàng chục nghìn file ghi nhận của máy chủ mô hình trong event loop (khoảng 1 s mỗi lần). Ở chế độ chỉ ghi nhận, kết quả không bao giờ chặn lượt chat; giờ dùng lại ảnh chụp trong 60 s (`dee7f3b`). W8 (gom file ghi nhận) vẫn cần làm.
+3. Máy chủ mô hình không bao giờ khởi động lại được nếu sập đúng lúc ghi bản ghi kế toán (tìm thấy trên bản sao đĩa, `4b48651`).
