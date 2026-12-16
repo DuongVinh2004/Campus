@@ -79,3 +79,64 @@ def test_an_oversized_name_is_refused_before_it_is_counted(tmp_path):
     with pytest.raises(ValueError, match="Invalid credentials"):
         worker.authenticate("a" * 5000, "x")
     assert sqlite3.connect(tmp_path / "t.sqlite3").execute("SELECT COUNT(*) FROM login_attempt").fetchone()[0] == 0
+
+
+def _open_and_report(path, ready, start, out):
+    ready.put(1)
+    start.wait()
+    try:
+        out.put(SharedLoginThrottle(path)._salt.hex())
+    except Exception as exc:  # the parent asserts on what each worker saw
+        out.put(f"error {type(exc).__name__}: {exc}")
+
+
+def test_workers_starting_together_share_one_file_and_one_salt(tmp_path):
+    """Deploy 16/12: two API workers created the file at the same moment, one got `database is locked` while switching
+    the journal mode and the whole API stopped. Every process that starts at once must open the store and agree on
+    one salt, or the same name would count under two keys."""
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    ready, start, out, path = ctx.Queue(), ctx.Event(), ctx.Queue(), tmp_path / "login-throttle.sqlite3"
+    workers = [ctx.Process(target=_open_and_report, args=(path, ready, start, out)) for _ in range(8)]
+    for w in workers:
+        w.start()
+    for _ in workers:
+        ready.get(timeout=60)  # every worker waits at the line, so they open the new file together
+    start.set()
+    seen = [out.get(timeout=60) for _ in workers]
+    for w in workers:
+        w.join(timeout=60)
+    assert not [s for s in seen if s.startswith("error")], seen
+    assert len(set(seen)) == 1
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM login_salt").fetchone()[0] == 1
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_a_worker_that_meets_a_lock_while_setting_up_tries_again(tmp_path, monkeypatch):
+    """The losing worker of the deploy 16/12 race: its first switch to WAL is refused; it must wait and open the store."""
+    real, calls = sqlite3.connect, []
+
+    class Locked:
+        in_transaction = False
+
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, *args):
+            raise sqlite3.OperationalError("database is locked")
+
+        def close(self):
+            self.conn.close()
+
+    def connect(*args, **kwargs):
+        calls.append(1)
+        conn = real(*args, **kwargs)
+        return Locked(conn) if len(calls) == 1 else conn
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+    throttle = SharedLoginThrottle(tmp_path / "login-throttle.sqlite3")
+    monkeypatch.setattr(sqlite3, "connect", real)
+    assert len(calls) == 2 and len(throttle._salt) == 32
+    throttle.record("sv.demo39")
