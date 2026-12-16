@@ -139,3 +139,20 @@ def test_announcement_draft_over_http_is_admin_only_and_uses_the_author(tmp_path
     assert ok.status_code == 201 and ok.json()["announcement_id"] == "ann-9" and Announcements.authors == [sid(1)]
     who["actor"] = person(sid(2), IdentityRole.STUDENT)
     assert client.post("/v1/policy-impact/announcement-draft", json={"release": "r2", "unit_ids": ["a2"]}).status_code == 403
+
+
+def test_a_snapshot_is_unpacked_once_until_its_file_changes(tmp_path, monkeypatch):
+    # The daily nudges read the same two snapshots on every request; unpacking them each time cost ~1 s CPU under load.
+    import gzip as gzip_module
+    from campus247.application.policy_impact import service as service_module
+    store = service_module.SnapshotStore(tmp_path)
+    row = {"unit_id": "u1", "document_id": "d1", "version_id": "v1", "doc_title": "Quy chế", "path": "Điều 1", "text": "A"}
+    store.save("r1", [row])
+    opened = []
+    real_open = gzip_module.open
+    monkeypatch.setattr(service_module.gzip, "open", lambda *a, **k: (opened.append(1), real_open(*a, **k))[1])
+    first = store.load("r1")
+    first.clear()  # a caller changing its list does not change the next answer
+    assert [u.text for u in store.load("r1")] == ["A"] and len(opened) == 1
+    store.save("r1", [dict(row, text="B is longer")])
+    assert [u.text for u in store.load("r1")] == ["B is longer"] and len(opened) == 2

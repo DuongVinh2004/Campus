@@ -26,6 +26,9 @@ class SnapshotStore:
     def __init__(self, directory: Path):
         self.dir = Path(directory)
         self.dir.mkdir(parents=True, exist_ok=True)
+        # release id -> (file identity, units). The daily nudges read the same two snapshots on every request; unpacking
+        # them each time took about a second of CPU under load (2026-12-16). A rewritten file has a new identity.
+        self._loaded: dict[str, tuple[tuple[int, int, int], tuple[Unit, ...]]] = {}
 
     def _path(self, release_id: str) -> Path:
         if not release_id or any(c in release_id for c in "/\\.:"):
@@ -50,8 +53,18 @@ class SnapshotStore:
         return n
 
     def load(self, release_id: str) -> list[Unit]:
-        with gzip.open(self._path(release_id), "rt", encoding="utf-8") as fh:
-            return [Unit.from_row(json.loads(line)) for line in fh]
+        path = self._path(release_id)
+        stat = path.stat()
+        identity = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+        cached = self._loaded.get(release_id)
+        if cached is not None and cached[0] == identity:
+            return list(cached[1])
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            units = tuple(Unit.from_row(json.loads(line)) for line in fh)
+        if len(self._loaded) >= 4 and release_id not in self._loaded:
+            self._loaded.pop(next(iter(self._loaded)))
+        self._loaded[release_id] = (identity, units)
+        return list(units)
 
     def releases(self) -> list[str]:
         files = sorted(self.dir.glob("*.jsonl.gz"), key=lambda p: p.stat().st_mtime)
