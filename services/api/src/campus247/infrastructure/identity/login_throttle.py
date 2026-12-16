@@ -13,25 +13,45 @@ from pathlib import Path
 
 WINDOW_SECONDS = 60
 PER_NAME = 5
+SETUP_SECONDS = 30
 
 
 class SharedLoginThrottle:
     def __init__(self, path: Path, *, per_name: int = PER_NAME, window_seconds: int = WINDOW_SECONDS, clock=time.time):
         self.path, self.per_name, self.window, self.clock = Path(path), per_name, window_seconds, clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS login_attempt (name TEXT NOT NULL, at REAL NOT NULL)")
-            conn.execute("CREATE INDEX IF NOT EXISTS login_attempt_name ON login_attempt(name, at)")
-            conn.execute("CREATE TABLE IF NOT EXISTS login_salt (salt BLOB NOT NULL)")
-            if conn.execute("SELECT COUNT(*) FROM login_salt").fetchone()[0] == 0:
-                import secrets
-                conn.execute("INSERT INTO login_salt VALUES (?)", (secrets.token_bytes(32),))
-            self._salt = conn.execute("SELECT salt FROM login_salt").fetchone()[0]
+        self._salt = self._set_up()
+
+    def _set_up(self) -> bytes:
+        """Every API worker opens the file as it starts. On a new file two of them can wait on each other to switch it to
+        WAL until one times out (deploy 16/12 stopped the API that way), so a worker that meets a lock tries again."""
+        import secrets
+
+        deadline = time.monotonic() + SETUP_SECONDS
+        while True:
+            conn = sqlite3.connect(self.path, timeout=1, isolation_level=None)
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("BEGIN IMMEDIATE")  # one worker at a time creates the tables and the salt
+                conn.execute("CREATE TABLE IF NOT EXISTS login_attempt (name TEXT NOT NULL, at REAL NOT NULL)")
+                conn.execute("CREATE INDEX IF NOT EXISTS login_attempt_name ON login_attempt(name, at)")
+                conn.execute("CREATE TABLE IF NOT EXISTS login_salt (salt BLOB NOT NULL)")
+                conn.execute("INSERT INTO login_salt SELECT ? WHERE NOT EXISTS (SELECT 1 FROM login_salt)",
+                             (secrets.token_bytes(32),))
+                salt = conn.execute("SELECT salt FROM login_salt ORDER BY rowid LIMIT 1").fetchone()[0]
+                conn.execute("COMMIT")
+                return salt
+            except sqlite3.OperationalError:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+            finally:
+                conn.close()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=5, isolation_level=None)
-        conn.execute("PRAGMA journal_mode=WAL")
-        return conn
+        return sqlite3.connect(self.path, timeout=5, isolation_level=None)  # WAL is set once, in _set_up
 
     def _key(self, username: str) -> str:
         return hmac.new(self._salt, username.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
