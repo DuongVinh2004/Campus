@@ -29,7 +29,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
 |---|---|---|---|---|---|---|---|
-| Hỏi trợ lý, xem lịch sử hội thoại [1] | `chat.ask` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
+| Hỏi trợ lý [1] | `chat.ask` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
 | Báo câu trả lời thiếu thông tin | `chat.gap_report` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
 
 ## Thủ tục một cửa
@@ -93,7 +93,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 
 ## Ghi chú
 
-1. `chat.ask`: Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng.
+1. `chat.ask`: Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng. Danh sách lịch sử hội thoại hiện chỉ có cho sinh viên; tài khoản khác hỏi được nhưng chưa xem lại hội thoại cũ.
 2. `schedule.view`: Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ.
 3. `room.request_teaching`: Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu.
 4. `room.cancel`: Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo.

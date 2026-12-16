@@ -28,7 +28,7 @@ class KnowledgePlatform:
         if (not actor.is_active or actor.expires_at <= datetime.now(UTC)
             or actor.tenant_id != self.repo.tenant or not actor.session_id
             or not any(actor.has_role(r) for r in (IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN))):
-            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần phiên quản trị tri thức đúng tenant.")
+            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Chỉ tài khoản quản trị tri thức đang đăng nhập mới dùng được chức năng này.")
 
     @staticmethod
     def is_admin(actor):
@@ -39,13 +39,13 @@ class KnowledgePlatform:
         if (not actor.is_active or actor.expires_at <= datetime.now(UTC)
             or actor.tenant_id != self.repo.tenant or not actor.session_id
             or not (self.is_admin(actor) or actor.has_role(IdentityRole.KNOWLEDGE_CONTRIBUTOR))):
-            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần quyền thêm tài liệu đúng tenant.")
+            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Chỉ tài khoản quản trị hoặc cộng tác viên tri thức đang đăng nhập mới thêm được tài liệu.")
 
     def reader(self, actor):
         if (not actor.is_active or actor.expires_at <= datetime.now(UTC)
             or actor.tenant_id != self.repo.tenant or not actor.session_id
             or not allows(actor.roles, "chat.ask")):  # UAM: every signed-in role asks the assistant
-            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần phiên đọc tri thức đúng tenant.")
+            raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần đăng nhập để đọc tài liệu tri thức.")
 
     async def upload(self, actor, metadata: IntakeMetadata, upload, key: str, *, artifact=None, _connection=None):
         self.contributor(actor)  # administrators and contributors; every other command stays administrator-only

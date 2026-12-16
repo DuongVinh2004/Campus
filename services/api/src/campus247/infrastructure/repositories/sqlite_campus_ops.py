@@ -201,8 +201,11 @@ class CampusOpsStore:
         """A few clearly synthetic tickets from invented students so the staff queue is not empty on first use."""
         now = datetime.now(timezone.utc)
         iso = lambda dt: dt.isoformat(timespec="seconds")
-        # Codes continue after any ticket that already exists, so seeding never collides with real data.
-        existing = c.execute("SELECT COUNT(*) FROM ops_tickets").fetchone()[0]
+        # Same numbering rule as a submitted case: the current year, after the highest number already used in that year,
+        # so seeding never collides with real data and a store created in a later year does not get last year's codes.
+        prefix = f"HS-{now.astimezone(ICT).year}-"
+        existing = c.execute("SELECT MAX(CAST(substr(code, ?) AS INTEGER)) FROM ops_tickets WHERE code LIKE ?",
+                             (len(prefix) + 1, prefix + "%")).fetchone()[0] or 0
         samples = [
             ("Sinh viên mô phỏng 01", "LOCAL-SYNTH-001", "STUDENT_CERTIFICATE", "Giấy xác nhận sinh viên đang học",
              "Mục đích: Xin tạm hoãn nghĩa vụ quân sự\nĐơn vị nhận: Ban chỉ huy quân sự quận\nNội dung: Em cần giấy xác nhận đang theo học để nộp cho địa phương.",
@@ -226,7 +229,7 @@ class CampusOpsStore:
             ticket_id, owner = uuid7(), uuid7()
             c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,
                          assignee_subject_id,assignee_display,created_at,updated_at,due_at,idempotency_key) VALUES(?,?,?,?,?,?,?,?,?,?,'NORMAL',?,?,?,?,?,?)""",
-                      (ticket_id, f"HS-2026-{existing + index:06d}", owner, name, code, kind, title, summary, json.dumps(fields, ensure_ascii=False),
+                      (ticket_id, f"{prefix}{existing + index:06d}", owner, name, code, kind, title, summary, json.dumps(fields, ensure_ascii=False),
                        status, assignee[0] if assignee else None, assignee[1] if assignee else None, iso(created),
                        iso(created + timedelta(hours=2 if status != 'SUBMITTED' else 0)), iso(created + timedelta(days=7)), f"seed-{index}"))
             def event(kind_, who, role, body, offset, visibility="PUBLIC"):

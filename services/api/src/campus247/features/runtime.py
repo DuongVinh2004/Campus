@@ -28,6 +28,19 @@ def value(key: str, fallback: Any) -> Any:
         return fallback
 
 
+def page_open(link: str | None, actor=None) -> bool:
+    """False when an in-app link leads to a page whose feature is switched off (the runtime answers it with 404).
+    True for anything else, and whenever no service is installed or the lookup fails."""
+    if _service is None or not link or not link.startswith("/"):
+        return True
+    try:
+        from campus247.features.registry import feature_for_page
+        key = feature_for_page(link.split("?", 1)[0].split("#", 1)[0])
+        return key is None or _service.enabled(key, actor)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def tool_allowed(tool_id: str) -> bool:
     if _service is None:
         return True

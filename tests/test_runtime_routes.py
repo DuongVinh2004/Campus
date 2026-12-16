@@ -116,3 +116,24 @@ def test_modules_import_without_tzdata(monkeypatch):
         assert module.VN.utcoffset(None).total_seconds() == 7 * 3600
     importlib.reload(importlib.import_module("campus247.application.campus_ops.reminders"))
     importlib.reload(importlib.import_module("campus247.application.knowledge.freshness_reminders"))
+
+
+def _contrast(fg: str, bg: str) -> float:
+    def lum(hex_colour: str) -> float:
+        channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_not_found_page_text_is_readable_in_light_and_dark():
+    """Audit 2026-12-17: the 'LỖI 404' line used the brand blue on the dark card (2.6:1). Every text colour must reach 4.5:1."""
+    light, dark = re.search(r":root\{color-scheme:light dark;([^}]*)\}", rr.NOT_FOUND_HTML).group(1), \
+        re.search(r"prefers-color-scheme:dark\)\{:root\{([^}]*)\}", rr.NOT_FOUND_HTML).group(1)
+    tokens = {"light": dict(t.split(":") for t in light.split(";"))}
+    tokens["dark"] = {**tokens["light"], **dict(t.split(":") for t in dark.split(";"))}
+    for scheme, v in tokens.items():
+        for text in ("--text", "--muted", "--brand-text"):
+            assert _contrast(v[text], v["--card"]) >= 4.5, (scheme, text)
+    assert ".code{margin:1rem 0 0;color:var(--brand-text)" in rr.NOT_FOUND_HTML
