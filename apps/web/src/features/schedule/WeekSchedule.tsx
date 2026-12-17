@@ -3,6 +3,7 @@
 import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ApiClientError } from "@/lib/api/client";
 import {
   AlertCircle,
   AlertTriangle,
@@ -106,6 +107,11 @@ export function WeekSchedule() {
   const [teaching, setTeaching] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // 403: this account has no schedule (officer, admin). Retrying or adding events cannot help (audit 2026-12-17).
+  const [forbidden, setForbidden] = useState(false);
+  // Until the first answer, the data-source note keeps its place (every schedule is simulated today); it appearing after the
+  // load pushed the whole timetable down (audit 2026-12-17, CLS 0.37).
+  const [answered, setAnswered] = useState(false);
 
   // Dialog state
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
@@ -193,9 +199,11 @@ export function WeekSchedule() {
       );
       setUpcomingItems(sortedUpcoming);
     } catch (err) {
+      setForbidden(err instanceof ApiClientError && err.problem.status === 403);
       setErrorMessage(problemMessage(err, t("week.35")));
     } finally {
       setIsLoading(false);
+      setAnswered(true);
     }
   }, [mondayEpoch, nextMondayEpoch]);
 
@@ -358,7 +366,7 @@ export function WeekSchedule() {
           <h1 className="text-2xl font-semibold">{t(teaching ? "rooms4.23" : "week.1")}</h1>
           <p>{t(teaching ? "rooms4.24" : "week.2")}</p>
         </div>
-        <nav>
+        {!forbidden && <nav>
           <button
             type="button"
             data-testid="add-event-button"
@@ -368,14 +376,15 @@ export function WeekSchedule() {
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
             {t("week.10")}
           </button>
-        </nav>
+        </nav>}
       </header>
 
       {/* Banner dữ liệu mô phỏng nếu có LOCAL_SYNTHETIC */}
-      {sources.includes("LOCAL_SYNTHETIC") && (
+      {(sources.includes("LOCAL_SYNTHETIC") || !answered) && (
         <div
-          role="note"
-          className="flex items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-sm text-[var(--text-secondary)]"
+          role={answered ? "note" : undefined}
+          aria-hidden={answered ? undefined : true}
+          className={"flex items-start gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-sm text-[var(--text-secondary)]" + (answered ? "" : " invisible")}
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" aria-hidden="true" />
           <p className="min-w-0 break-words leading-relaxed">
@@ -391,16 +400,17 @@ export function WeekSchedule() {
           {/* Thanh điều hướng tuần */}
           <div className="campus-panel flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="flex items-center gap-2">
-              <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={18} />} data-testid="week-prev" onClick={handlePrevWeek} />
+              <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={18} />} data-testid="week-prev" disabled={forbidden} onClick={handlePrevWeek} />
               <button
                 type="button"
                 data-testid="week-today"
+                disabled={forbidden}
                 onClick={handleToday}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
               >
                 {t("week.4")}
               </button>
-              <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={18} />} data-testid="week-next" onClick={handleNextWeek} />
+              <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={18} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
             </div>
 
             <div className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">
@@ -428,13 +438,13 @@ export function WeekSchedule() {
             >
               <AlertCircle className="h-8 w-8 text-red-500" aria-hidden="true" />
               <p className="max-w-md text-sm font-medium text-red-600">{errorMessage}</p>
-              <button
+              {!forbidden && <button
                 type="button"
                 onClick={() => void loadData()}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-medium text-[var(--color-on-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
               >
                 {t("week.14")}
-              </button>
+              </button>}
             </div>
           )}
 
@@ -465,8 +475,8 @@ export function WeekSchedule() {
                     data-today={day.isToday ? "true" : undefined}
                     className="campus-timetable-day min-w-0"
                   >
-                    {/* Tiêu đề ngày */}
-                    <div className="campus-timetable-date">
+                    {/* Tiêu đề ngày: h2, so each event title (h3) sits under its day instead of jumping h1 -> h4 (audit 2026-12-17) */}
+                    <h2 className="campus-timetable-date">
                       <span className="campus-timetable-dow">{day.dayName}</span>
                       <span className="campus-timetable-dom">{day.dateFormatted}</span>
                       {day.isToday && <span className="campus-timetable-today">{t("week.4")}</span>}
@@ -476,7 +486,7 @@ export function WeekSchedule() {
                           {t("week.52", { name: day.holiday.name })}{day.holiday.approved ? "" : " *"}
                         </span>
                       )}
-                    </div>
+                    </h2>
 
                     {/* Danh sách thẻ sự kiện trong ngày */}
                     {day.events.length === 0 ? (
@@ -533,9 +543,9 @@ export function WeekSchedule() {
 
                               {/* Tên môn / Sự kiện */}
                               <div className="min-w-0">
-                                <h4 className="font-semibold text-[var(--text-primary)] leading-snug break-words">
+                                <h3 className="font-semibold text-[var(--text-primary)] leading-snug break-words">
                                   {item.course_name}
-                                </h4>
+                                </h3>
                                 {item.course_code && !isPersonal && item.course_code !== "CÁ NHÂN" && (
                                   <span className="font-mono text-xs text-[var(--text-secondary)]">
                                     {item.course_code}

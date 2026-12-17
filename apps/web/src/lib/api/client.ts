@@ -16,12 +16,15 @@ export interface ProblemDetails {
   errors?: FieldError[];
 }
 
+/** Shown for every 401: the API's own English detail ("A valid Bearer token…") never reaches the screen. */
+export const SESSION_EXPIRED_MESSAGE = "Phiên đăng nhập đã hết hạn hoặc chưa hợp lệ. Vui lòng đăng nhập lại.";
+
 export class ApiClientError extends Error {
   readonly problem: ProblemDetails;
 
   constructor(problem: ProblemDetails) {
     super(problem.status === 401 || problem.code === "AUTHENTICATION_REQUIRED"
-      ? "Phiên đăng nhập đã hết hạn hoặc chưa hợp lệ. Vui lòng đăng nhập lại."
+      ? SESSION_EXPIRED_MESSAGE
       : problem.detail || problem.title || "API Error");
     this.name = "ApiClientError";
     this.problem = problem;

@@ -94,6 +94,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [queue, setQueue] = useState<StaffQueue | null>(null);
   const [queueLoading, setQueueLoading] = useState<boolean>(true);
   const [queueError, setQueueError] = useState<string | null>(null);
+  // 403: this account may not work the queue. Retrying or polling cannot change that.
+  const [queueForbidden, setQueueForbidden] = useState(false);
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>("open");
   const [mineOnly, setMineOnly] = useState<boolean>(false);
@@ -126,6 +128,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       });
       setQueue(res);
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 403) setQueueForbidden(true);
       if (!isPolling) setQueueError(problemMessage(err));
     } finally {
       if (!isPolling) setQueueLoading(false);
@@ -147,12 +150,13 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   }, []);
 
   useEffect(() => {
+    if (queueForbidden) return;
     loadQueue();
     const interval = setInterval(() => {
       loadQueue(true);
     }, 30000);
     return () => clearInterval(interval);
-  }, [loadQueue]);
+  }, [loadQueue, queueForbidden]);
 
   useEffect(() => {
     if (initialId) {
@@ -356,7 +360,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 />
                 <span className="font-medium">Của tôi</span>
               </label>
-              <IconButton label="Làm mới" onClick={() => loadQueue()} icon={<RefreshCw size={18} />} />
+              <IconButton label="Làm mới" disabled={queueForbidden} onClick={() => loadQueue()} icon={<RefreshCw size={18} />} />
             </div>
 
             <div className="relative">
@@ -368,7 +372,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm mã hồ sơ, tiêu đề, sinh viên..."
+                placeholder="Tìm mã hồ sơ, tiêu đề, sinh viên…"
                 aria-label="Tìm hồ sơ theo mã, tiêu đề hoặc sinh viên"
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[44px]"
               />
@@ -428,13 +432,13 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
           {!queueLoading && queueError && (
             <div role="alert" className="p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-color)] text-sm space-y-2">
               <p className="text-[var(--text-primary)]">{queueError}</p>
-              <button
+              {!queueForbidden && <button
                 type="button"
                 onClick={() => loadQueue()}
                 className="inline-flex items-center justify-center min-h-[44px] px-4 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
               >
                 Thử lại
-              </button>
+              </button>}
             </div>
           )}
 
@@ -479,7 +483,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                     {item.title}
                   </h2>
                   <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] gap-2 flex-wrap">
-                    <span className="truncate">
+                    {/* Wraps instead of truncating: the student code at the end was cut off with no way to read it (audit 2026-12-17). */}
+                    <span className="min-w-0 break-words">
                       {item.owner_display} · {item.owner_code}
                     </span>
                     <span>{item.assignee_display ? item.assignee_display : "Chưa phân công"}</span>
@@ -698,7 +703,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       onChange={(e) => setReplyText(e.target.value)}
                       maxLength={2000}
                       rows={3}
-                      placeholder="Nhập nội dung phản hồi gửi tới sinh viên (1 - 2000 ký tự)..."
+                      placeholder="Nhập nội dung phản hồi gửi tới sinh viên (1 - 2000 ký tự)…"
                       className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[96px]"
                       disabled={isSubmitting}
                     />
@@ -783,7 +788,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                       onChange={(e) => setNoteText(e.target.value)}
                       maxLength={2000}
                       rows={2}
-                      placeholder="Ghi chú nội bộ cho cán bộ xử lý (sinh viên không thấy)..."
+                      placeholder="Ghi chú nội bộ cho cán bộ xử lý (sinh viên không thấy)…"
                       className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[80px]"
                       disabled={isSubmitting}
                     />

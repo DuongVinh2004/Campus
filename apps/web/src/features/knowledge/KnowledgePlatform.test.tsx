@@ -70,4 +70,18 @@ describe("Real knowledge administration", () => {
     await screen.findByText("Evidence nguyên văn.");
     expect(calls.some(call => call.url.endsWith("/versions/version/rendition"))).toBe(true);
   });
+
+  it("says a version without a rendition is not processed yet instead of showing an error", async () => {
+    setup();
+    const originalFetch = global.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/rendition")) return new Response(JSON.stringify({ code: "ARTIFACT_NOT_FOUND", detail: "Chưa có artifact này." }),
+        { status: 404, headers: { "Content-Type": "application/json" } });
+      return originalFetch(url, init);
+    }));
+    render(<KnowledgePlatform />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Văn bản/ }));
+    expect((await screen.findByTestId("rendition-missing")).textContent).toContain("chưa xử lý xong");
+    expect(screen.queryByText("Chưa có artifact này.")).toBeNull();
+  });
 });

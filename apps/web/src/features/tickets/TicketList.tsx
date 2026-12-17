@@ -418,7 +418,7 @@ export function TicketList({
                           <div className="mt-3 flex flex-col gap-2.5">
                             <textarea
                               rows={3}
-                              placeholder="Nhập nội dung phản hồi hoặc làm rõ thông tin theo yêu cầu cán bộ..."
+                              placeholder="Nhập nội dung phản hồi hoặc làm rõ thông tin theo yêu cầu cán bộ…"
                               value={supplementTexts[ticket.id] || ""}
                               onChange={(e) =>
                                 setSupplementTexts((prev) => ({
@@ -499,7 +499,7 @@ export function TicketList({
 
                             <textarea
                               rows={2}
-                              placeholder="Ý kiến đóng góp cải tiến chất lượng phục vụ (không bắt buộc)..."
+                              placeholder="Ý kiến đóng góp cải tiến chất lượng phục vụ (không bắt buộc)…"
                               value={comments[ticket.id] || ""}
                               onChange={(e) =>
                                 setComments((prev) => ({

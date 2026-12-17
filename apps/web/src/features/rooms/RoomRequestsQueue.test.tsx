@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { RoomRequestsQueue } from "./RoomRequestsQueue";
 import { roomsApi, type RoomRequest } from "@/lib/campus-ops-api";
 import { ApiClientError } from "@/lib/api/client";
+import { ShellActorContext } from "@/lib/shell-actor";
 
 vi.mock("@/lib/campus-ops-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/campus-ops-api")>();
@@ -38,6 +39,26 @@ describe("RoomRequestsQueue", () => {
     fireEvent.change(screen.getByPlaceholderText(/Lý do từ chối/), { target: { value: "Phòng đang sửa" } });
     fireEvent.click(send);
     await waitFor(() => expect(roomsApi.decide).toHaveBeenCalledWith("b1", "REJECT", "Phòng đang sửa"));
+  });
+
+  it("does not ask the API when the shell says the person may not approve", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValue({ items: [request()] });
+    const { container } = render(
+      <ShellActorContext.Provider value={{ loaded: true, roles: ["STUDENT"] }}><RoomRequestsQueue /></ShellActorContext.Provider>);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(roomsApi.requests).not.toHaveBeenCalled();
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("waits for the shell to know the roles, then loads for an officer", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValue({ items: [request()] });
+    const { rerender } = render(
+      <ShellActorContext.Provider value={{ loaded: false, roles: [] }}><RoomRequestsQueue /></ShellActorContext.Provider>);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(roomsApi.requests).not.toHaveBeenCalled();
+    rerender(<ShellActorContext.Provider value={{ loaded: true, roles: ["SUPPORT_OFFICER"] }}><RoomRequestsQueue /></ShellActorContext.Provider>);
+    expect(await screen.findByText(/TS. Lê Minh Châu/)).toBeInTheDocument();
+    expect(roomsApi.requests).toHaveBeenCalledTimes(1);
   });
 
   it("does not offer a decision on one's own request", async () => {

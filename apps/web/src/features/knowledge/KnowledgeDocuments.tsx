@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, FileUp, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
@@ -23,7 +24,7 @@ async function call(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này."
+    throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này."
       : response.status === 401 ? "Cần đăng nhập lại." : `Không thể thực hiện (${response.status}).`);
   }
   return response;
@@ -52,6 +53,8 @@ export function KnowledgeDocuments() {
   }, [load]);
 
   const canDirect = !!listing?.can_publish_directly;
+  // Until the listing says whether this account may publish directly, the form cannot know which way it would send.
+  const modeKnown = listing !== null || error !== "";
   const publishDirectly = canDirect && direct;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -86,7 +89,11 @@ export function KnowledgeDocuments() {
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
+  // Approving publishes the document to the chatbot, so it takes a second, explicit click (audit 2026-12-17).
+  const [confirmApprove, setConfirmApprove] = useState<string | null>(null);
+
   async function act(item: PipelineItem, action: "approve" | "reject" | "retry" | "revoke") {
+    setConfirmApprove(null);
     const note = (notes[item.version_id] || "").trim();
     if ((action === "reject" || action === "revoke") && note.length < 5) { setError(action === "revoke" ? "Nhập lý do thu hồi (ít nhất 5 ký tự)." : "Nhập lý do từ chối (ít nhất 5 ký tự)."); return; }
     setBusy(true); setError(""); setNotice("");
@@ -102,7 +109,7 @@ export function KnowledgeDocuments() {
   return <div className="space-y-6" data-testid="knowledge-documents">
     <form noValidate className="campus-panel space-y-4" onSubmit={submit} onChange={() => { key.current = null; }}>
       <h2 className="font-semibold">Thêm tài liệu</h2>
-      <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
+      <fieldset disabled={busy || !modeKnown} className="grid gap-4 md:grid-cols-2">
         <label>Tên tài liệu<input name="title" className="fluent-input w-full" required minLength={3} maxLength={300} /></label>
         <label>Đơn vị ban hành<input name="owner_unit" className="fluent-input w-full" required minLength={2} maxLength={160} /></label>
         <label>Địa chỉ nguồn (URI)<input name="canonical_uri" className="fluent-input w-full" required pattern="https://.*" placeholder="https://…huce.edu.vn/…" title="Địa chỉ nguồn phải bắt đầu bằng https://" /></label>
@@ -120,7 +127,7 @@ export function KnowledgeDocuments() {
           ? "Sau khi bấm Đăng, hệ thống tự kiểm tra, phát hành và cập nhật chatbot (khoảng 1–2 phút). Bạn có thể thu hồi bất cứ lúc nào."
           : "Tài liệu cần một người duyệt khác bạn. Sau khi họ bấm Duyệt, mọi bước còn lại tự chạy."}</p>
         <button type="submit" className="fluent-btn-primary" disabled={busy || (publishDirectly && !attested)}>
-          {busy ? "Đang gửi…" : publishDirectly ? "Đăng" : "Gửi duyệt"}</button>
+          {busy ? "Đang gửi…" : !modeKnown ? "Đang tải…" : publishDirectly ? "Đăng" : "Gửi duyệt"}</button>
       </fieldset>
     </form>
     {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
@@ -149,7 +156,12 @@ export function KnowledgeDocuments() {
           {(item.can_approve || item.can_reject || item.can_retry || item.can_revoke) && <div className="flex flex-wrap items-center gap-2">
             {(item.can_approve || item.can_reject || item.can_revoke) && <input aria-label={`Ghi chú cho ${item.title}`} className="fluent-input flex-1 min-w-48" placeholder={item.can_revoke ? "Lý do thu hồi (bắt buộc)" : "Ghi chú (bắt buộc khi từ chối)"}
               value={notes[item.version_id] || ""} onChange={event => setNotes(previous => ({ ...previous, [item.version_id]: event.target.value }))} />}
-            {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Duyệt</button>}
+            {item.can_approve && confirmApprove !== item.version_id && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => setConfirmApprove(item.version_id)}>Duyệt</button>}
+            {item.can_approve && confirmApprove === item.version_id && <span role="group" aria-label={`Xác nhận duyệt ${item.title}`} className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-medium">Duyệt xong, hệ thống tự phát hành và chatbot dùng tài liệu này.</span>
+              <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Xác nhận duyệt và phát hành</button>
+              <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => setConfirmApprove(null)}>Hủy</button>
+            </span>}
             {item.can_reject && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "reject")}>Từ chối</button>}
             {item.can_retry && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
             {item.can_revoke && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "revoke")}>Thu hồi</button>}

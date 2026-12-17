@@ -22,6 +22,8 @@ describe("AuditLogPanel", () => {
       .mockResolvedValueOnce({ items: [], next_before_id: null, actions: ["ticket.transfer", "ticket.submit"] });
     render(<AuditLogPanel />);
     expect(await screen.findByRole("cell", { name: "Chuyển đơn vị" })).toBeTruthy();
+    const details = screen.getAllByRole("button", { name: /^Chi tiết / }).map((b) => b.textContent);
+    expect(new Set(details).size).toBe(details.length);
     fireEvent.click(screen.getByRole("button", { name: "Tải thêm" }));
     expect(await screen.findByRole("cell", { name: "Gửi hồ sơ" })).toBeTruthy();
     expect(vi.mocked(adminApi.audit).mock.calls[1]).toEqual([{}, 9]);

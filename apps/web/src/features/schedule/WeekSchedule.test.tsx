@@ -145,6 +145,16 @@ describe("WeekSchedule", () => {
     });
   });
 
+  it("an account without a schedule (403) gets the reason, no retry and no add-event button", async () => {
+    const denied = new ApiClientError({ type: "x", title: "Từ chối", status: 403, detail: "Lịch dành cho tài khoản sinh viên và giảng viên.", code: "FORBIDDEN" });
+    mockList.mockRejectedValue(denied);
+    render(<WeekSchedule />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Lịch dành cho tài khoản sinh viên và giảng viên.");
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    expect(screen.queryByTestId("add-event-button")).toBeNull();
+    for (const id of ["week-prev", "week-today", "week-next"]) expect(screen.getByTestId(id)).toBeDisabled();
+  });
+
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
     render(<WeekSchedule />);

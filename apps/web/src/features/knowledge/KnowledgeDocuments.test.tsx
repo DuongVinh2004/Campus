@@ -29,6 +29,16 @@ it("a contributor can only send for approval: no direct publish option, button s
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
+it("cannot be sent before the account's publishing mode is known", async () => {
+  let release: (value: Response) => void = () => undefined;
+  vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+  render(<KnowledgeDocuments />);
+  const waiting = screen.getByRole("button", { name: "Đang tải…" }) as HTMLButtonElement;
+  expect(waiting.closest("fieldset")?.disabled).toBe(true);
+  release(new Response(JSON.stringify(listing)));
+  expect(await screen.findByRole("button", { name: "Gửi duyệt" })).toBeTruthy();
+});
+
 it("a direct publisher must tick the attestation before Đăng is possible", async () => {
   listing.can_publish_directly = true;
   render(<KnowledgeDocuments />);
@@ -61,6 +71,12 @@ it("shows approve only where the API allows it and sends the note", async () => 
   render(<KnowledgeDocuments />);
   fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu." } });
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  // The first click only asks: approving publishes to the chatbot.
+  expect(calls.some(c => c.url.endsWith("/approve"))).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+  expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận duyệt và phát hành" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/approve"))!.init!.body))).toEqual({ note: "Đã đối chiếu." });
 });

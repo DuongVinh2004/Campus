@@ -56,8 +56,9 @@ _EVERYONE_OWN = {r: OWN for r in ROLES}
 
 MATRIX: tuple[Permission, ...] = (
     # ---- Trợ lý học vụ
-    _p("chat.ask", "Trợ lý học vụ", "Hỏi trợ lý, xem lịch sử hội thoại", **_EVERYONE_OWN,
-       note="Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng."),
+    _p("chat.ask", "Trợ lý học vụ", "Hỏi trợ lý", **_EVERYONE_OWN,
+       note="Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng. "
+            "Danh sách lịch sử hội thoại hiện chỉ có cho sinh viên; tài khoản khác hỏi được nhưng chưa xem lại hội thoại cũ."),
     _p("chat.gap_report", "Trợ lý học vụ", "Báo câu trả lời thiếu thông tin", **_EVERYONE_OWN),
     # ---- Thủ tục một cửa
     _p("service.submit", "Thủ tục một cửa", "Gửi yêu cầu thủ tục, theo dõi, nhắc, hủy, mở lại", STUDENT=OWN),

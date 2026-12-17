@@ -876,6 +876,13 @@ class CampusOpsService:
             self._add_event(c, ticket_id, identity, "STUDENT_REPLY", text)
             self._add_event(c, ticket_id, identity, "STATUS_CHANGE",
                             f"Sinh viên mở lại hồ sơ. Trạng thái: {STATUS_LABELS['RESOLVED']} → {STATUS_LABELS['IN_REVIEW']}")
+            # A rating judged the result the student now says is not done: keep it in the internal history and let the
+            # case be rated again on its final result, so the satisfaction figure never counts a superseded verdict.
+            earlier = c.execute("SELECT score, comment FROM ops_ticket_ratings WHERE ticket_id=?", (ticket_id,)).fetchone()
+            if earlier is not None:
+                note = f"Đánh giá trước khi mở lại: {earlier['score']}/5" + (f" — {earlier['comment']}" if earlier["comment"] else "")
+                self._add_event(c, ticket_id, identity, "NOTE", note, visibility="INTERNAL")
+                c.execute("DELETE FROM ops_ticket_ratings WHERE ticket_id=?", (ticket_id,))
             self._set_status(c, t, "IN_REVIEW")
             self._notify_assignee(c, t, f"Hồ sơ {t['code']} được mở lại", text[:140])
             self.store.audit(c, identity.subject_id, "ticket.reopen", ticket_id, {})
@@ -1179,7 +1186,9 @@ class CampusOpsService:
         closed = self.store.query("""SELECT id, due_at, resolved_at, created_at FROM ops_tickets
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
-        ratings = self.store.query("SELECT score FROM ops_ticket_ratings")
+        # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
+        ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets t ON t.id=r.ticket_id
+                                      WHERE t.status IN ('RESOLVED','REJECTED')""")
         distribution = {str(n): 0 for n in range(1, 6)}
         for r in ratings:
             distribution[str(r["score"])] += 1

@@ -17,7 +17,7 @@ export interface AsyncStateProps {
 
 export function AsyncState({
   status,
-  loadingMessage = "Đang tải dữ liệu...",
+  loadingMessage = "Đang tải dữ liệu…",
   emptyMessage = "Không có dữ liệu",
   errorMessage = "Đã xảy ra lỗi khi tải dữ liệu",
   onRetry,

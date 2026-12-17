@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse, Response
 from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
 from campus247.ports.campus_ops import OpsError
 from campus247.presentation.identity import get_current_identity
+from campus247.features import runtime as feature_runtime
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -207,7 +208,13 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     # ---------------------------------------------------------- notifications
     @r.get("/v1/notifications")
     def notifications(request: Request, unread_only: bool = Query(False), limit: int = Query(50, ge=1, le=100)):
-        return _json(service.list_notifications(get_current_identity(request), unread_only, limit))
+        identity = get_current_identity(request)
+        result = service.list_notifications(identity, unread_only, limit)
+        # A notice keeps its record when its feature is switched off, but its link would open a 404 page (audit 2026-12-17).
+        for item in result["items"]:
+            if not feature_runtime.page_open(item.get("link"), identity):
+                item["link"] = None
+        return _json(result)
 
     @r.post("/v1/notifications/read-all")
     def read_all(request: Request):

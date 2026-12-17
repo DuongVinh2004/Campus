@@ -6,6 +6,8 @@ import { NotificationsInbox } from "@/features/notifications/NotificationsInbox"
 import { ReminderPreferencesForMe } from "@/features/notifications/ReminderPreferences";
 import { PushNotificationToggle } from "@/features/notifications/PushNotificationToggle";
 import { OPS_ENABLED } from "@/lib/campus-ops-api";
+import { useT } from "@/lib/i18n";
 export default function NotificationsPage() {
+  const t = useT();
   if (OPS_ENABLED) return <AppShell activeNav="notifications"><div className="campus-page space-y-6"><NotificationsInbox /><ReminderPreferencesForMe /><PushNotificationToggle /></div></AppShell>;
-  return <AppShell activeNav="notifications"><div className="campus-settings-page"><header className="campus-page-heading"><div data-eyebrow="Hộp thư của bạn"><h1>Trung tâm thông báo</h1><p>Theo dõi cập nhật hồ sơ và thông tin dành cho bạn.</p></div></header><SettingsNavigation active="notifications" /><NotificationCenter /></div></AppShell>; }
+  return <AppShell activeNav="notifications"><div className="campus-settings-page"><header className="campus-page-heading"><div data-eyebrow={t("notifc.eyebrow")}><h1>{t("notifc.title")}</h1><p>{t("notifc.lead")}</p></div></header><SettingsNavigation active="notifications" /><NotificationCenter /></div></AppShell>; }

@@ -21,6 +21,23 @@ describe("one main student service workspace", () => {
     await screen.findByRole("alert");
     expect(screen.getByRole("link", { name: "Lịch sử yêu cầu" }).getAttribute("href")).toBe("/login?redirect=%2Ftickets");
   });
+  it.each([
+    [["SUPPORT_OFFICER"], "Mở hàng đợi xử lý hồ sơ", "/staff"],
+    [["KNOWLEDGE_ADMIN"], "Mở quản trị nguồn", "/knowledge/sources"],
+    [["SYSTEM_ADMIN"], "Mở quản trị nguồn", "/knowledge/sources"],
+    [["KNOWLEDGE_CONTRIBUTOR"], "Mở tài liệu nguồn", "/knowledge/documents"],
+    [["LECTURER"], null, null],
+  ])("tells a signed-in %j account where its own work is instead of asking it to sign in", async (roles, label, href) => {
+    calls.get.mockResolvedValue({ display_name: "Tài khoản khác", roles });
+    render(<OperationalServiceWorkspace />);
+    const notice = await screen.findByTestId("non-student-notice");
+    if (label) expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
+    else expect(notice.querySelectorAll("a")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /Đăng nhập để tiếp tục/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Lịch sử yêu cầu" })).toBeNull();
+    expect(screen.getAllByText("Dành cho tài khoản sinh viên")).toHaveLength(3);
+    expect(calls.get).toHaveBeenCalledTimes(1);
+  });
   it("shows all three preparations and the actual university connection limit", async () => {
     ready(); render(<OperationalServiceWorkspace />);
     await screen.findByText(/Sinh viên local/);

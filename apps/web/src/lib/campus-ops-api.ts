@@ -2,7 +2,7 @@
 // All calls use the same-origin entry point and the session cookie; state-changing calls that must not be
 // repeated carry an Idempotency-Key.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
-import { ApiClient, ApiClientError } from "./api/client";
+import { ApiClient, ApiClientError, SESSION_EXPIRED_MESSAGE } from "./api/client";
 
 export { ApiClientError };
 
@@ -10,7 +10,8 @@ const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 export function problemMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
-  if (error instanceof ApiClientError) return error.problem.detail || error.message || fallback;
+  // The error's message is the API detail, except for a 401, where it is the sign-in text instead of the raw English.
+  if (error instanceof ApiClientError) return error.message || fallback;
   return fallback;
 }
 
@@ -85,7 +86,8 @@ export const scheduleApi = {
 };
 
 // -------------------------------------------------------- notifications
-export interface AppNotification { id: string; kind: string; title: string; body: string; link: string; created_at: string; read: boolean }
+/** `link` is null when its page belongs to a feature that is switched off (the notice itself stays). */
+export interface AppNotification { id: string; kind: string; title: string; body: string; link: string | null; created_at: string; read: boolean }
 export interface NotificationList { items: AppNotification[]; unread_count: number }
 
 export interface PushConfig { enabled: boolean; public_key: string | null; subscriptions: number; reason: string | null; privacy?: string }
@@ -142,7 +144,7 @@ export async function uploadTicketAttachment(ticketId: string, file: File): Prom
   });
   const value = await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Vui lòng thử lại.";
+    const detail = response.status === 401 ? SESSION_EXPIRED_MESSAGE : value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Vui lòng thử lại.";
     throw new Error(detail);
   }
   return value as TicketAttachment;

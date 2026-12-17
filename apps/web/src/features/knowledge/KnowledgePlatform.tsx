@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "@/lib/use-polling";
 import { jobStateLabel, knowledgeErrorLabel } from "@/lib/knowledge-errors";
@@ -42,7 +43,7 @@ async function checkedFetch(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
-    throw new Error(typeof problem.detail === "string" ? problem.detail : response.status === 404
+    throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof problem.detail === "string" ? problem.detail : response.status === 404
       ? "Runtime quản trị tri thức chưa được bật trên địa chỉ hiện tại."
       : response.status === 401 ? "Cần đăng nhập bằng phiên hợp lệ." : `Không thể thực hiện (${response.status}).`);
   }
@@ -59,6 +60,8 @@ export function KnowledgePlatform() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState("");
   const [rendition, setRendition] = useState<Rendition | null>(null);
+  // A version still waiting for (or failed in) processing has no rendition yet: say so, it is not an error.
+  const [renditionMissing, setRenditionMissing] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [releaseId, setReleaseId] = useState("");
   const [versionDrafts, setVersionDrafts] = useState<Record<string, VersionDraft>>({});
@@ -112,10 +115,13 @@ export function KnowledgePlatform() {
     const controller = new AbortController(); selectionRequest.current = controller;
     const current = () => !controller.signal.aborted && selectionRequest.current === controller;
     selectedRef.current = identifier;
-    setSelected(identifier); setPreview(null); setRendition(null); setBusy(true); setError(""); setNotice("");
+    setSelected(identifier); setPreview(null); setRendition(null); setRenditionMissing(false); setBusy(true); setError(""); setNotice("");
     try {
-      const response = await checkedFetch(`${base}/versions/${identifier}/rendition`, { signal: controller.signal });
-      const data: Rendition = await response.json();
+      const response = await fetch(`${base}/versions/${identifier}/rendition`, { signal: controller.signal, credentials: "include", cache: "no-store" });
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 404 && body?.code === "ARTIFACT_NOT_FOUND") { await load(); if (current()) setRenditionMissing(true); return; }
+      if (!response.ok) throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body?.detail === "string" ? body.detail : `Không thể thực hiện (${response.status}).`);
+      const data: Rendition = body;
       if (!current()) return;
       await load();
       if (current()) setRendition(data);
@@ -261,6 +267,7 @@ export function KnowledgePlatform() {
               const url = URL.createObjectURL(await response.blob()); const link = document.createElement("a");
               link.href = url; link.download = version.filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
             })}>Tải original để đối chiếu</button>
+            {renditionMissing && <p role="status" className="campus-alert text-sm" data-tone="info" data-testid="rendition-missing">Chưa có bản văn bản để đối chiếu: tài liệu này chưa xử lý xong hoặc xử lý lỗi. Xem trạng thái xử lý ở danh sách tài liệu.</p>}
             {rendition && <><p className="text-sm text-[var(--text-secondary)]">Rendition: {rendition.pages.length} trang/khối · {rendition.issues.length} lỗi cần xử lý</p>
               <div className="max-h-96 overflow-auto rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3">{rendition.pages.map((p, i) => <section key={i} className="mb-4">
                 <h3 className="text-sm font-semibold">{p.page ? `Trang ${p.page}` : `Khối văn bản ${i + 1}`}</h3><pre className="whitespace-pre-wrap text-sm">{p.text}</pre></section>)}</div></>}

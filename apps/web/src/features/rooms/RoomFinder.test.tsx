@@ -140,6 +140,14 @@ describe("RoomFinder", () => {
     expect(screen.getByTestId("room-book-H1-102")).toBeDisabled();
   });
 
+  it("names every booking button after its room, so a screen reader can tell them apart", async () => {
+    render(<RoomFinder />);
+    await screen.findByTestId("room-card-H1-101");
+    const names = mockRoomList.items.map((r) => screen.getByTestId(`room-book-${r.room_code}`).textContent?.trim());
+    expect(names).toEqual(mockRoomList.items.map((r) => expect.stringMatching(new RegExp(`${r.room_code}$`))));
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it("hỏi khả dụng của mọi phòng bằng một yêu cầu duy nhất", async () => {
     render(<RoomFinder />);
     await screen.findByTestId("room-card-H1-101");

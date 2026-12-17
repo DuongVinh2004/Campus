@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Play, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
@@ -16,11 +17,13 @@ export type CrawlSource = { id: string; name: string; seed_urls: string[]; kind:
   interval_hours: number; owner_unit: string; mode: "REVIEW" | "DIRECT"; active: boolean; ingest_enabled: boolean; next_run_at: string | null;
   last_run_at: string | null; last_status: string | null; pending_run: string | null; last_run: Run | null };
 
+class CallError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+
 async function call(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : response.status === 403 ? "Chỉ quản trị tri thức được quản lý nguồn tự động." : `Không thể thực hiện (${response.status}).`);
+    throw new CallError(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail : response.status === 403 ? "Chỉ quản trị tri thức được quản lý nguồn tự động." : `Không thể thực hiện (${response.status}).`, response.status);
   }
   return response;
 }
@@ -34,11 +37,21 @@ export function KnowledgeCrawl() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ source: CrawlSource; runs: Run[] } | null>(null);
+  // 403: the account cannot manage crawl sources. Audit 2026-12-17: the page kept the form, showed "Đang tải…" forever
+  // and asked the server again every 8 seconds.
+  const [denied, setDenied] = useState(false);
 
   const load = useCallback(async () => {
-    try { setSources((await (await call(base)).json()).items); setError(""); } catch (failure) { setError((failure as Error).message); }
+    try { setSources((await (await call(base)).json()).items); setError(""); } catch (failure) {
+      setError((failure as Error).message);
+      if (failure instanceof CallError && failure.status === 403) setDenied(true);
+    }
   }, []);
-  useEffect(() => { void load(); const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 8000); return () => window.clearInterval(timer); }, [load]);
+  useEffect(() => {
+    if (denied) return;
+    void load(); const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 8000); return () => window.clearInterval(timer);
+  }, [load, denied]);
+  if (denied) return <div className="space-y-6" data-testid="knowledge-crawl"><p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p></div>;
 
   async function run<T>(work: () => Promise<T>, done: string) {
     setBusy(true); setError(""); setNotice("");

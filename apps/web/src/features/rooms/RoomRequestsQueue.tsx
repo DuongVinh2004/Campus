@@ -1,13 +1,16 @@
 "use client";
 
-// Teaching-room requests waiting for approval (UAM room.approve). The list comes from the API, which answers 403 to
-// anyone who may not approve: then this section renders nothing. Nobody approves their own request (the API says
+// Teaching-room requests waiting for approval (UAM room.approve: SUPPORT_OFFICER, SYSTEM_ADMIN). When the app shell
+// knows the roles, the list is only requested for those roles; without a shell the API decides (403 renders nothing). Nobody approves their own request (the API says
 // so per row with can_decide), and a rejection needs a reason that the requester is shown.
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { ApiClientError } from "../../lib/api/client";
 import { roomsApi, type RoomRequest } from "../../lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
+import { shellAllows, useShellActor } from "@/lib/shell-actor";
+
+const APPROVER_ROLES = ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] as const;
 
 function when(iso: string): string {
   return new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit",
@@ -16,6 +19,8 @@ function when(iso: string): string {
 
 export function RoomRequestsQueue({ onDecided }: { onDecided?: () => void }) {
   const t = useT();
+  const actor = useShellActor();
+  const mayApprove = shellAllows(actor, APPROVER_ROLES);
   const [items, setItems] = useState<RoomRequest[] | null>(null);
   const [allowed, setAllowed] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -28,11 +33,13 @@ export function RoomRequestsQueue({ onDecided }: { onDecided?: () => void }) {
       setItems((await roomsApi.requests("PENDING")).items);
     } catch (err) {
       if (err instanceof ApiClientError && (err.status === 403 || err.status === 401)) setAllowed(false);
-      else setError(err instanceof ApiClientError ? err.problem.detail || err.problem.title : String(err));
+      else setError(err instanceof ApiClientError ? err.message : String(err));
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  // Shell still loading the roles: wait. Shell says the person may not approve: do not ask the API at all.
+  const waiting = actor !== null && mayApprove === undefined;
+  useEffect(() => { if (!waiting && mayApprove !== false) void load(); }, [load, waiting, mayApprove]);
 
   const decide = async (id: string, decision: "APPROVE" | "REJECT") => {
     setBusyId(id);
@@ -45,13 +52,13 @@ export function RoomRequestsQueue({ onDecided }: { onDecided?: () => void }) {
       await load();
       onDecided?.();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.problem.detail || err.problem.title : String(err));
+      setError(err instanceof ApiClientError ? err.message : String(err));
     } finally {
       setBusyId(null);
     }
   };
 
-  if (!allowed) return null;
+  if (!allowed || mayApprove === false || waiting) return null;
   return (
     <section className="campus-panel space-y-3" aria-labelledby="room-requests-title" data-testid="room-requests">
       <div>

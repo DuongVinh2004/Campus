@@ -42,12 +42,23 @@ export function ReminderPreferencesForMe() {
       cancelled = true;
     };
   }, []);
-  if (!known) return <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>;
+  if (!known) return <ReminderFrame rows={1} />;
   return <>
     <ReminderPreferences kinds={reminderKindsFor(roles)} />
     {/* F6: which proactive reminders reach this person (only while the feature is on) */}
     <FeatureGate feature="proactive.nudges"><NudgePreferences defaultOpen /></FeatureGate>
   </>;
+}
+
+/** The panel as it will look, while it loads: the loaded switches no longer push the page down (audit 2026-12-17, CLS 0.13). */
+function ReminderFrame({ rows }: { rows: number }) {
+  return (
+    <section aria-label="Nhắc việc" className="campus-panel space-y-3 p-4">
+      <h2 className="text-base font-semibold">Nhắc việc</h2>
+      <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>
+      <ul aria-hidden="true" className="space-y-3">{Array.from({ length: rows }, (_, i) => <li key={i} className="min-h-[44px]" />)}</ul>
+    </section>
+  );
 }
 
 /** On/off switches for the reminders a person receives. `kinds` lists which ones to show (students: exam; knowledge managers: sources). */
@@ -83,7 +94,7 @@ export function ReminderPreferences({ kinds = ["exam"] }: { kinds?: Kind[] }) {
     }
   }
 
-  if (!prefs) return error ? <p role="alert" className="text-sm">{error}</p> : <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>;
+  if (!prefs) return error ? <p role="alert" className="text-sm">{error}</p> : <ReminderFrame rows={kinds.length} />;
   return (
     <section aria-labelledby="reminder-prefs-heading" data-testid="reminder-preferences" className="campus-panel space-y-3 p-4">
       <h2 id="reminder-prefs-heading" className="text-base font-semibold">Nhắc việc</h2>

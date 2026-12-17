@@ -132,6 +132,31 @@ def test_a_resolved_case_reopens_within_the_window_and_keeps_its_history(svc, st
     assert store.one("SELECT resolved_at FROM ops_tickets WHERE id=?", (t["id"],))["resolved_at"] is None
 
 
+def test_reopening_a_rated_case_moves_the_rating_to_history_and_allows_a_new_one(svc, store, student, officer):
+    """Audit 2026-12-17: a rating given before a reopen stayed on the case and kept counting in the satisfaction KPI."""
+    t = submit(svc, student)
+    svc.staff_set_status(officer, t["id"], "RESOLVED", "Đã cập nhật học phần cho em.")
+    svc.rate_ticket(student, t["id"], 2, "Chưa đúng")
+    reopened = svc.reopen_ticket(student, t["id"], "Học phần vẫn chưa hiện trong thời khóa biểu.")
+    assert reopened["rating"] is None
+    assert svc.service_kpis()["csat"]["count"] == 0
+    internal = store.query("SELECT body FROM ops_ticket_events WHERE ticket_id=? AND visibility='INTERNAL'", (t["id"],))
+    assert any("Đánh giá trước khi mở lại: 2/5 — Chưa đúng" in e["body"] for e in internal)
+    assert all("Đánh giá trước" not in e["body"] for e in reopened["events"])  # the student's view shows public events only
+    svc.staff_set_status(officer, t["id"], "RESOLVED", "Đã thêm học phần.")
+    assert svc.rate_ticket(student, t["id"], 5, "")["rating"]["score"] == 5
+    assert svc.service_kpis()["csat"]["count"] == 1
+
+
+def test_satisfaction_counts_only_cases_that_stand_closed(svc, store, student, officer):
+    t = submit(svc, student)
+    svc.staff_set_status(officer, t["id"], "RESOLVED", "Đã xong.")
+    svc.rate_ticket(student, t["id"], 4, "")
+    with store.tx() as c:  # a rating left on a case that is no longer closed (rows written before the fix)
+        c.execute("UPDATE ops_tickets SET status='CANCELLED' WHERE id=?", (t["id"],))
+    assert svc.service_kpis()["csat"]["count"] == 0
+
+
 def test_a_case_resolved_too_long_ago_or_rejected_cannot_be_reopened(svc, store, student, officer):
     old = submit(svc, student, "k-old")
     svc.staff_set_status(officer, old["id"], "RESOLVED", "Đã xong.")

@@ -84,7 +84,8 @@ html [data-campus-ui] a:not([class]) { color: var(--color-primary); text-underli
 .campus-timetable-date { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .campus-timetable-dow { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .campus-timetable-dom { font-size: 24px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--text-primary); }
-.campus-timetable-today { margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--accent-ochre); color: #fff; font-size: 12px; font-weight: 600; }
+/* #C2410C, not the ochre accent: white 12px text on #E8590C is 3.6:1, below the 4.5:1 AA needs (audit 2026-12-17). */
+.campus-timetable-today { margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: #C2410C; color: #fff; font-size: 12px; font-weight: 600; }
 .campus-timetable-empty { align-self: center; margin: 0; font-size: 13px; color: var(--text-muted); }
 .campus-timetable-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .campus-timetable-event { padding: 12px 14px; border: 1px solid #d9e2fa; border-radius: 12px; background: #eef2fd; }
