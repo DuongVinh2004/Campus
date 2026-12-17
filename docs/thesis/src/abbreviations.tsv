@@ -1,15 +1,14 @@
+AI	Artificial Intelligence	Trí tuệ nhân tạo
 API	Application Programming Interface	Giao diện lập trình ứng dụng
 ASGI	Asynchronous Server Gateway Interface	Giao diện cổng máy chủ bất đồng bộ của Python
 ASVS	Application Security Verification Standard	Tiêu chuẩn kiểm định bảo mật ứng dụng của OWASP
 BM25	Best Matching 25	Hàm xếp hạng từ vựng theo mô hình xác suất
-CI	Continuous Integration	Tích hợp liên tục
 CPU	Central Processing Unit	Bộ xử lý trung tâm
 CSRF	Cross-Site Request Forgery	Giả mạo yêu cầu liên trang
-CTSV	–	Công tác sinh viên
-ERD	Entity–Relationship Diagram	Sơ đồ thực thể – liên kết
 GPU	Graphics Processing Unit	Bộ xử lý đồ họa
 HMAC	Hash-based Message Authentication Code	Mã xác thực thông điệp dựa trên hàm băm
 HTTP	Hypertext Transfer Protocol	Giao thức truyền siêu văn bản
+HTTPS	Hypertext Transfer Protocol Secure	Giao thức HTTP chạy trên kênh mã hóa TLS
 HUCE	Hanoi University of Civil Engineering	Trường Đại học Xây dựng Hà Nội
 JSON	JavaScript Object Notation	Định dạng dữ liệu dạng văn bản
 LLM	Large Language Model	Mô hình ngôn ngữ lớn
@@ -19,15 +18,14 @@ OIDC	OpenID Connect	Giao thức đăng nhập một lần dựa trên OAuth 2.0
 OWASP	Open Worldwide Application Security Project	Tổ chức cộng đồng về bảo mật ứng dụng
 PDF	Portable Document Format	Định dạng tài liệu di động
 RAG	Retrieval-Augmented Generation	Sinh văn bản có tăng cường truy xuất
+RAM	Random Access Memory	Bộ nhớ truy cập ngẫu nhiên
 REST	Representational State Transfer	Phong cách kiến trúc API dựa trên tài nguyên
 RQ	Research Question	Câu hỏi nghiên cứu
 RRF	Reciprocal Rank Fusion	Gộp thứ hạng nghịch đảo
 SLA	Service Level Agreement	Cam kết mức dịch vụ (ở đây: hạn xử lý hồ sơ)
 SSE	Server-Sent Events	Luồng sự kiện máy chủ gửi tới trình duyệt
-SSO	Single Sign-On	Đăng nhập một lần
 SUS	System Usability Scale	Thang đo khả dụng hệ thống
 TLS	Transport Layer Security	Giao thức bảo mật tầng truyền tải
-UAM	User Access Matrix	Ma trận phân quyền người dùng
 UC	Use Case	Ca sử dụng
 UML	Unified Modeling Language	Ngôn ngữ mô hình hóa thống nhất
 vCPU	Virtual CPU	Lõi xử lý ảo

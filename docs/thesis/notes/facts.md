@@ -54,7 +54,7 @@ Cổng cuối trên chỉ mục ngữ cảnh: run 20261130-024347 PASSED 0 sai (
 
 ## Tải (16–17/12, staging bản sao production, provider giả, `docs/LOAD_CAPACITY_PLAN_20261216.md`)
 - Mốc 100 (4 vCPU/12 GB): trước sửa chat 77%, p95 59 s; sau W2 + bỏ liệt kê thư mục: 379/380 (99,7%), p50/p95 5,3/7,7 s; thao tác khác p50 30 ms.
-- Mốc 1000: 16 vCPU 1 luồng BLAS 58 853 req/0 lỗi, chat p95 6,1 s; 8 vCPU/32 GB 6 worker 58 813/1 lỗi, chat p50/p95 4,65/6,2 s. Máy hiện tại 4 vCPU: trần ~300–400 người; mốc 500 quá tải (190 lượt 503).
+- Mốc 1000: 16 vCPU 1 luồng BLAS 58 853 req/0 lỗi, chat p95 6,1 s; 8 vCPU/32 GB 6 worker 58 813/1 lỗi, chat p50/p95 4,65/6,2 s. Máy hiện tại 4 vCPU: trần ~300 người (đạt 300; mốc 400 chưa đo); mốc 500 quá tải (190 lượt 503).
 - Quá tải 1,5×: 82 151 req, lỗi 0,8%, ~10% chat 503 có kiểm soát; không sập.
 - Chịu lỗi 600 người: kill -9 worker → không lỗi (dựng lại sau 20 s); restart Postgres → 2 lỗi 503, hồi 1 s; restart máy chủ mô hình → không lỗi.
 - Mốc 2000 (16 vCPU/64 GB) sau sửa khóa học liệu: 2/174 395 lỗi; chat p50/p95/p99 5,6/8,6/11,5 s; trang khác p95 0,31 s; CPU TB 54%, đỉnh 91%.

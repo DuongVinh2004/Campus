@@ -27,8 +27,10 @@ alt nội dung khác bản đã xem trước
   S --> API : 422 PAYLOAD_HASH_MISMATCH
 else khóa đã dùng cho yêu cầu khác
   S --> API : 409 IDEMPOTENCY_CONFLICT
-else mã xác nhận sai, sai phiên, hết hạn
-  S --> API : 422 mã lỗi xác nhận
+else sai phiên hoặc bản xem trước hết hạn
+  S --> API : 409 SESSION_MISMATCH / TOKEN_EXPIRED
+else mã xác nhận không hợp lệ
+  S --> API : 422 INVALID_TOKEN
 else gửi lại cùng khóa
   S --> API : Kết quả cũ (is_replay = true)
 else hợp lệ, bản xem trước chưa dùng
