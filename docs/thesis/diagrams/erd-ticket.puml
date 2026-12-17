@@ -1,0 +1,47 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+entity "ops_tickets" as T {
+  * id <<PK>>
+  --
+  * code (HS-năm-số) <<UNIQUE>>
+  * owner_subject_id
+  service_kind, title, summary, fields
+  status, priority
+  assignee_subject_id, unit
+  due_at, paused_at, paused_seconds
+  resolved_at
+  * idempotency_key
+  UNIQUE(owner_subject_id, idempotency_key)
+}
+entity "ops_ticket_events" as E {
+  * id <<PK>>
+  --
+  * ticket_id <<FK>>
+  actor_subject_id, actor_role
+  kind, body
+  visibility (PUBLIC | INTERNAL)
+}
+entity "ops_ticket_attachments" as A {
+  * id <<PK>>
+  --
+  * ticket_id <<FK>>
+  filename, media_type, byte_size
+  sha256, storage_key, scan
+}
+entity "ops_ticket_ratings" as R {
+  * ticket_id <<PK, FK>>
+  --
+  owner_subject_id, score, comment
+}
+entity "ops_audit" as AU {
+  * id <<PK>>
+  --
+  at, actor, action
+  resource, detail
+}
+T ||--o{ E
+T ||--o{ A
+T ||--o| R
+@enduml

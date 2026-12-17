@@ -1,0 +1,32 @@
+@startuml
+!include _style.iuml
+hide empty description
+state "PROCESSING\nđang xử lý tài liệu" as P
+state "AWAITING_REVIEW\nchờ người duyệt" as AR
+state "WAITING_EFFECTIVE\nchờ ngày hiệu lực" as WE
+state "READY_TO_PUBLISH\nđang phát hành" as RP
+state "INDEXING\nđang cập nhật chỉ mục" as IX
+state "ACTIVE\nchatbot đã dùng được" as AC
+state "NEEDS_ATTENTION\ncần xử lý" as NA
+state "REJECTED\nđã từ chối" as RJ
+state "REVOKED\nđã thu hồi" as RV
+[*] --> P : tải tài liệu lên
+P --> AR : kiểm tra tự động đạt\n[gửi duyệt]
+P --> RP : kiểm tra tự động đạt\n[đăng trực tiếp, có hiệu lực]
+P --> WE : kiểm tra tự động đạt\n[đăng trực tiếp, hiệu lực tương lai]
+P --> NA : xử lý lỗi hoặc\nkiểm tra không đạt
+AR --> RP : người khác tác giả duyệt\n[đã có hiệu lực]
+AR --> WE : người khác tác giả duyệt\n[hiệu lực tương lai]
+AR --> RJ : quản trị từ chối
+WE --> RP : đến ngày hiệu lực
+RP --> IX : gom lô, dựng bản phát hành
+RP --> NA : phát hành lỗi
+IX --> AC : chỉ mục mới đã nạp
+NA --> P : thử lại\n[lỗi ở bước xử lý]
+NA --> RP : thử lại\n[lỗi ở bước phát hành]
+NA --> RJ : quản trị từ chối
+IX --> RV : quản trị thu hồi
+AC --> RV : quản trị thu hồi
+RJ --> [*]
+RV --> [*]
+@enduml

@@ -1,0 +1,19 @@
+@startuml
+!include _style.iuml
+top to bottom direction
+rectangle "<b>presentation</b>\nrouter FastAPI, SSE, kiểm tra Origin, giới hạn tốc độ\n(chat, campus_ops, knowledge_quality, learning_study, …)" as P
+rectangle "<b>agent</b>\nđồ thị LangGraph: an toàn đầu vào, định tuyến,\nnút RAG v2, xem trước/xác nhận, bộ lọc đầu ra" as AG
+rectangle "<b>application</b>\nca sử dụng: campus_ops.service, knowledge.gap_reports,\nlearning.study_assistant, rag_v2.service" as APP
+rectangle "<b>domain</b>\nluật nghiệp vụ thuần: access_matrix,\nbusiness_calendar, verification" as D
+rectangle "<b>ports</b>\ngiao diện trừu tượng: CampusOpsStorePort,\nLlmGateway, EmbeddingPort, RetrievalPort" as PO
+rectangle "<b>infrastructure</b>\nadapter: PostgreSQL/SQLite, gateway DeepSeek,\nmáy chủ bge-m3, ClamAV, Redis" as INF
+rectangle "<b>bootstrap</b>\nlắp ráp phụ thuộc, cấu hình, cờ tính năng" as BS
+P -down-> AG
+P -down-> APP
+AG -down-> APP
+APP -down-> D
+APP -down-> PO
+INF .up.|> PO : hiện thực
+BS .right.> INF : khởi tạo
+BS .right.> P : đăng ký router
+@enduml

@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+start
+:Phân tích câu hỏi (tất định): chủ đề,\nkhóa, ngành, năm học, thông tin thiếu;
+switch (Kết quả phân tích?)
+case ([thiếu thông tin\nbắt buộc])
+  :Hỏi lại để làm rõ;
+  stop
+case ([ngoài phạm vi])
+  :Từ chối, nêu\nphạm vi hỗ trợ;
+  stop
+case ([khớp dữ kiện\ncó cấu trúc])
+  :Trả lời từ dữ kiện\nkèm nguồn;
+  stop
+case ([cần truy hồi])
+endswitch
+fork
+  :BM25 (có dấu,\nbỏ dấu, cặp từ);
+fork again
+  :Vector bge-m3;
+fork again
+  :Nhánh neo theo mã,\ntên văn bản, ngành;
+end fork
+:Gộp bằng RRF (k = 60), giữ 12 đơn vị;
+:Ghép ngữ cảnh theo đơn vị cha (≤ 27 000 byte);
+:Soạn bản nháp JSON (DeepSeek, ≤ 5 s/lời gọi);
+repeat
+:Kiểm chứng tất định từng câu\n(số, mã, ngày, phủ định, đơn vị, phạm vi);
+backward:Soạn lại một lần\n(chế độ sửa);
+repeat while (Nháp hỏng hoặc thiếu câu có nguồn,\nlần đầu và còn đủ thời gian?) is ([có]) not ([không])
+:Kiểm chứng ngữ nghĩa bằng mô hình\n(bỏ qua với câu trích nguyên văn);
+switch (Mức được nguồn hỗ trợ?)
+case ([mọi câu])
+  :Trả lời đầy đủ\nkèm trích dẫn;
+case ([một phần])
+  :Trả lời một phần,\nnêu phần chưa có nguồn;
+case ([không câu nào])
+  :Từ chối an toàn;
+endswitch
+stop
+@enduml

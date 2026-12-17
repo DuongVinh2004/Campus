@@ -1,0 +1,38 @@
+@startuml
+!include _style.iuml
+|Sinh viên|
+start
+:Hỏi, hoặc bôi chọn\nđoạn rồi bấm "Hỏi AI";
+|Hệ thống|
+:Kiểm tra phiên, quyền đọc,\ntrợ giảng đã bật, chế độ,\nhạn mức trong ngày;
+if (Hợp lệ?) then ([không])
+  :Trả lỗi kèm mã;
+  stop
+else ([có])
+endif
+:Lấy chữ cả bài, che dữ liệu\ncá nhân, tìm đoạn liên quan\n(BM25 + bge-m3, RRF);
+:Ghép ngữ cảnh\n(≤ 26 000 byte);
+|Mô hình ngôn ngữ|
+:Soạn bản nháp JSON;
+|Hệ thống|
+switch (Trạng thái?)
+case ([không có\ntrong bài /\nngoài môn])
+  :Câu từ chối cố định\ncủa máy chủ;
+case ([đã trả lời])
+  :Giữ trích dẫn khớp\nnguyên văn đúng trang;
+  |Mô hình ngôn ngữ|
+  :Kiểm chứng câu trả lời\n(khi còn trích dẫn);
+  |Hệ thống|
+  if (Còn trích dẫn và\nkiểm chứng đạt?) then ([có])
+    :Câu trả lời\nkèm trích dẫn;
+  else ([không])
+    :UNVERIFIED,\nkhông hiện\ncâu trả lời;
+  endif
+case ([không\nhợp lệ])
+  :UNVERIFIED;
+endswitch
+:Kiểm lại quyền đọc,\nghi thống kê theo trang;
+|Sinh viên|
+:Xem kết quả, mở\ntrang được trích;
+stop
+@enduml

@@ -1,0 +1,32 @@
+@startuml
+!include _style.iuml
+top to bottom direction
+node "Trình duyệt" as B
+cloud "DeepSeek API" as DS
+node "VM campus247-server (GCP, asia-southeast1-b, 4 vCPU, 12 GB)" as VM {
+  component "Caddy\n(TLS, cổng 443)" as CADDY
+  component "Next.js\n(frontend)" as FE
+  component "API FastAPI\n(2 worker)" as API
+  component "Gateway\nmô hình" as GW
+  component "Máy chủ\nbge-m3" as EMB
+  component "Worker\nnhập liệu" as WK
+  component "ClamAV" as AV
+  database "PostgreSQL\n+ pgvector" as PG
+  database "SQLite" as SQ
+  folder "Chỉ mục\nRAG v2" as IDX
+}
+cloud "Kho sao lưu\n(restic)" as BK
+B --> CADDY : HTTPS
+CADDY --> FE
+CADDY --> API : /v1/*
+API --> GW
+GW --> DS
+API --> EMB
+API --> AV
+API --> PG
+API --> SQ
+API --> IDX
+WK --> PG
+WK --> EMB
+PG ..> BK : sao lưu\nhằng đêm
+@enduml

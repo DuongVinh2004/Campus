@@ -1,0 +1,39 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 18
+|Người dùng|
+start
+:Gặp câu trả lời\nchưa đủ thông tin;
+:Báo thiếu,\nđồng ý gửi câu hỏi;
+|Hệ thống|
+:Che email, điện thoại,\nCCCD, dãy số dài;
+if (Còn chuỗi giống\nmã sinh viên?) then ([có])
+  :Chỉ đếm,\nbỏ nội dung;
+else ([không])
+  :Lưu câu hỏi đã che\n(giữ 90 ngày);
+endif
+:Trả mã biên nhận;
+|Quản trị tri thức|
+:Xem các nhóm\ncâu hỏi chưa\ntrả lời được;
+switch (Quyết định?)
+case ([thiếu nguồn])
+  :Ghi cần nguồn\n(NEEDS_SOURCE);
+  :Bổ sung tài liệu,\nphát hành;
+  :Ghi đã xử lý\n(RESOLVED) kèm\nmã bản phát hành;
+  |Hệ thống|
+  if (Bản phát hành\nđã phục vụ và\ndựng sau báo cáo?) then ([có])
+    :Đóng báo cáo;
+  else ([không])
+    :Từ chối\nquyết định;
+    stop
+  endif
+case ([nguồn cũ])
+  |Quản trị tri thức|
+  :Ghi nguồn đã cũ\n(còn mở);
+case ([ngoài\nphạm vi])
+  :Ghi ngoài\nphạm vi (đóng);
+endswitch
+|Người dùng|
+:Tra quyết định\nbằng mã biên nhận;
+stop
+@enduml

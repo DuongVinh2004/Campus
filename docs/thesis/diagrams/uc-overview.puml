@@ -1,0 +1,50 @@
+@startuml
+!include _style.iuml
+left to right direction
+skinparam packageStyle rectangle
+actor "Người dùng\nđã đăng nhập" as ND
+actor "Sinh viên" as SV
+actor "Giảng viên" as GV
+actor "Cán bộ\nphòng ban" as CB
+actor "Cộng tác viên\ntri thức" as CTV
+actor "Quản trị\ntri thức" as QTT
+actor "Quản trị\nhệ thống" as QTHT
+actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
+SV -up-|> ND
+GV -up-|> ND
+CB -up-|> ND
+CTV -up-|> ND
+QTT -up-|> CTV
+QTHT -up-|> QTT
+QTHT -up-|> CB
+rectangle "Hệ thống Campus 24/7" {
+  usecase "Hỏi đáp học vụ\ncó trích dẫn" as UC1
+  usecase "Báo câu trả lời\nthiếu thông tin" as UC2
+  usecase "Gửi và theo dõi\nhồ sơ thủ tục" as UC3
+  usecase "Xử lý hàng đợi\nhồ sơ" as UC4
+  usecase "Thêm tài liệu nguồn" as UC5
+  usecase "Duyệt, công bố,\ngỡ tài liệu nguồn" as UC6
+  usecase "Ghi quyết định\ncho báo cáo thiếu" as UC7
+  usecase "Đọc học liệu,\nhỏi trợ giảng AI" as UC8
+  usecase "Đăng học liệu,\nbật trợ giảng AI" as UC9
+  usecase "Xem phòng trống,\nđọc thông báo" as UC10
+  usecase "Xem lịch học,\nlịch dạy, lịch thi" as UC12
+  usecase "Quản trị tính năng,\nkiểm toán, tài khoản" as UC11
+}
+ND -- UC1
+ND -- UC2
+ND -- UC10
+SV -- UC3
+SV -- UC8
+SV -- UC12
+GV -- UC12
+GV -- UC8
+GV -- UC9
+CB -- UC4
+CTV -- UC5
+QTT -- UC6
+QTT -- UC7
+QTT -- UC11
+UC1 -- LLM
+UC8 -- LLM
+@enduml

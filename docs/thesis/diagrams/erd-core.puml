@@ -1,0 +1,80 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+entity "user_identity" as U {
+  * id : uuid <<PK>>
+  --
+  display_name
+  primary_email
+  status
+  is_synthetic
+}
+entity "role_binding" as RB {
+  * id : uuid <<PK>>
+  --
+  * user_id <<FK>>
+  role, scope_type, scope_key
+  valid_from, valid_until
+}
+entity "student_profile" as SP {
+  * user_id <<PK, FK>>
+  --
+  student_code, program_code
+  cohort_year, academic_status
+}
+entity "conversation" as C {
+  * id : uuid <<PK>>
+  --
+  * owner_user_id <<FK>>
+  status, retention_expires_at
+}
+entity "message" as M {
+  * id : uuid <<PK>>
+  --
+  * conversation_id <<FK>>
+  sequence_no, sender_type
+  content_redacted, citation_set_id
+}
+entity "handover" as H {
+  * id : uuid <<PK>>
+  --
+  * conversation_id <<FK>>
+  queue_key, risk_level, status
+}
+entity "action_preview" as AP {
+  * id : uuid <<PK>>
+  --
+  * actor_user_id <<FK>>
+  action_type, payload_hash
+  expires_at, consumed_at
+}
+entity "action_confirmation" as ACF {
+  * id : uuid <<PK>>
+  --
+  * preview_id <<FK>>
+  confirmation_token_hash
+}
+entity "action_execution" as AE {
+  * id : uuid <<PK>>
+  --
+  * preview_id <<FK>>
+  status, target_type, target_id
+}
+entity "idempotency_record" as IR {
+  * id : uuid <<PK>>
+  --
+  * actor_user_id <<FK>>
+  idempotency_key
+  request_fingerprint, state
+}
+U ||--o{ RB
+U ||--o| SP
+U ||--o{ C
+C ||--o{ M
+C ||--o{ H
+U ||--o{ AP
+AP ||--o| ACF
+AP ||--o{ AE
+U ||--o{ IR
+@enduml
