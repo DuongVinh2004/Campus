@@ -2,11 +2,12 @@
 
 ## Supported versions
 
-Campus 24/7 has no tagged release yet. Only the `main` branch receives security fixes.
+Security fixes go to `main` and ship in the next tagged release. The latest release is `v0.1.0` (19 Dec 2026); an older release gets no separate fix.
 
 | Version | Supported |
 | ------- | --------- |
 | `main`  | Yes       |
+| `v0.1.0` (latest release) | Yes, through the next release |
 | Anything else (old branches, forks, local snapshots) | No |
 
 ## Reporting a vulnerability

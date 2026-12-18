@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project intends to follow [Semantic Versioning](https://semver.org/) once it has tagged releases. Commits follow [Conventional Commits](https://www.conventionalcommits.org/), so entries can be derived from them.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Commits follow [Conventional Commits](https://www.conventionalcommits.org/), so entries can be derived from them.
 
 ## [Unreleased]
 
-The project has no tagged release yet; everything on `main` is pre-release.
+## [0.1.0] - 2026-12-19
+
+First tagged release: the code the cloud server (campus247.duckdns.org) runs since 19 Dec 2026. Everything before it was unversioned work on `main`, listed here as one release.
 
 ### Added
 
@@ -48,3 +50,6 @@ The project has no tagged release yet; everything on `main` is pre-release.
 1. Move the entries under *Unreleased* to a new `## [x.y.z] - YYYY-MM-DD` heading.
 2. Tag the merge commit `vX.Y.Z` and publish a GitHub release with the same notes.
 3. Update the supported-versions table in `SECURITY.md`.
+
+[Unreleased]: https://github.com/DuongVinh2004/Campus/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/DuongVinh2004/Campus/releases/tag/v0.1.0
