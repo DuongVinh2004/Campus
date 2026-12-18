@@ -16,12 +16,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from math import log
 
-# The Lucene/pg_textsearch defaults. Measured through the runtime's own search (preview path, local
-# served release, student scope) on the 188 answerable questions of evals/datasets/rag-v2 whose gold
-# chunks are machine-checked, against ts_rank_cd on the same folded lexemes (2026-12-18): gold in the
-# lexical top-20 0.851 -> 0.947, gold among the five chunks sent to the reranker 0.915 -> 0.936. After the
-# reranker's -1.0 floor, gold kept 0.654 -> 0.660 and gold first 0.628 -> 0.612: the floor, not this
-# branch, is where most remaining gold is lost.
+# The Lucene/pg_textsearch defaults, not tuned per corpus. The 2026-12-18 measurement against
+# ts_rank_cd is in CHANGELOG.md.
 K1 = 1.2
 B = 0.75
 

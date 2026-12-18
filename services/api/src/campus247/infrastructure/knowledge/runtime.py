@@ -106,9 +106,9 @@ LEXICAL_STATS = """WITH q AS (SELECT ARRAY(SELECT DISTINCT term
          WHERE u.lexeme=ANY(CAST((SELECT terms FROM q) AS text[]))) AS term_counts """ + RELATION
 
 
-def term_counts(values):
+def term_counts(values: list[str] | None) -> dict[str, int]:
     """{"lexeme": frequency} from LEXICAL_STATS' "lexeme:frequency" strings (a lexeme may itself contain ':')."""
-    counts = {}
+    counts: dict[str, int] = {}
     for value in values or ():
         lexeme, _, frequency = value.rpartition(":")
         counts[lexeme] = int(frequency)
