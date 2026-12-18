@@ -92,6 +92,8 @@ The last command is the portable regression subset that CI runs. The **full loca
 
 ## Project status and limitations
 
+Current state, open owner decisions and the roadmap: [PROJECT_STATUS_AND_ROADMAP_20261218.md](docs/PROJECT_STATUS_AND_ROADMAP_20261218.md) (Vietnamese).
+
 Pre-release: there is no tagged version yet and only `main` is supported. It is developed by a single maintainer and has been run on one machine, with a cloud deployment kit prepared in `infra/cloud` but not operated in production. Answer quality and safety are measured on evaluation sets with machine-verified gold answers; behaviour with real users is **not measured**. Personal data in the demo (accounts, timetables, requests) is simulated.
 
 ## Contributing, security, license

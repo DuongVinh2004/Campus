@@ -1,0 +1,170 @@
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026
+
+Đây là điểm vào hiện hành để nắm toàn bộ dự án. Bản 15/12 (`PROJECT_STATUS_AND_ROADMAP_20261215.md`) chỉ nằm trên nhánh `docs/status-roadmap-20261215`, chưa từng merge; tài liệu này thay nó. Báo cáo kiểm định [17/12](08-quality/AUDIT_REPORT_20261217.md) và [bàn giao 14/12](08-quality/HANDOFF_20261214.md) giữ nguyên làm bằng chứng.
+
+Nguồn số liệu: `git` và `gh` trên repo chính thức; log deploy `/var/tmp/deploy-20261218.log` trên VM; các lệnh chỉ đọc lên máy chủ sau deploy (`GET /login`, `/v1/features`, `/health/ready`, header của `/login`); bảng băm từng tệp trên VM so với `main`. Khả năng dùng với người dùng thật **chưa được đo**.
+
+## 1. Tóm tắt
+
+- **Mã nguồn.** `main` = `967aba0`. Không còn PR mở. Hôm nay merge 7 PR (#93, #94, #95, #97, #98, #99, #100) và đóng 5 PR Dependabot đã được thay thế.
+- **Bản chạy thật.** https://campus247.duckdns.org chạy đúng mã của `main` (deploy 18/12 lúc 19:10). 69/71 cờ tính năng bật; chỉ tắt Web Push và SSO (OIDC).
+- **GCP.** Chỉ còn VM `campus247-server`. Bốn VM đo tải đã dừng (staging và 3 máy tạo tải) cùng đĩa của chúng đã được xóa theo duyệt của chủ dự án.
+- **Còn mở.** Các quyết định của chủ dự án ở mục 4.1, hai trở ngại kỹ thuật đã xác minh ở mục 4.2, và các mục chờ tác giả của báo cáo đồ án ở mục 4.3.
+- **Mốc dữ liệu demo.** Buổi học cuối của HK1 là 20/12/2026, lịch thi từ 05/01 đến 16/01/2027. Cần chuyển sang mùa thi và HK2 trước 05/01 (mục 5, giai đoạn 1).
+
+## 2. Việc đã làm ngày 18/12/2026
+
+| PR | Nội dung | Kiểm tra |
+|---|---|---|
+| #94 | Vá cảnh báo Dependabot: `ws` 8.23.0 (high, chỉ dùng khi phát triển), `katex` 0.18.2 (low) | CI 6/6; vitest 1.199 đạt; ghi chép ở `tests/unit/dependency_resolution/SECURITY_UPDATE_20261218.md` |
+| #93 | Lịch làm việc demo có đủ ngày nghỉ năm 2027 (Tết 04–10/02, Giỗ Tổ 16/04, nghỉ bù 03/05, 27/07, 02–03/09, 24/11); vẫn là `DEMO_UNAPPROVED` | CI 6/6 |
+| #95 | Trích dẫn đọc trong vòng 3 giây sau một lần kiểm phát hành không còn dùng bằng chứng cũ khi vừa có quyết định edition hoặc quan hệ mới; trả `EDITION_DECISIONS_CHANGED` | Test Postgres thật: trên `main` cũ hỏng ở dòng 99, sau khi sửa đạt 6/6 |
+| #97 | Bốn gói Python của #81 (langchain-core 1.8.5, uvicorn 0.55.0, httpx 0.29.0, openai 3.60.0), cổng phụ thuộc gắn với `uv.lock` mới (`DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001`) | Cổng phụ thuộc đạt; 34 test của cổng đạt; CI 6/6 |
+| #98 | Nhánh từ khóa của kho tri thức (tìm kiếm cho cán bộ và agent, xem trước phát hành) xếp hạng bằng BM25 thay cho `ts_rank_cd`. Trợ lý chat (RAG v2) không đổi | 188 câu có đáp án chuẩn kiểm bằng mã: tài liệu đúng lọt vào top 20 từ khóa tăng từ 0,851 lên 0,947; lọt vào 5 đoạn gửi reranker tăng từ 0,915 lên 0,936; đọc toàn kho p50 giảm từ 670 xuống 184 ms. `tests/knowledge_platform` có test Postgres thật: 574 đạt |
+| #99 | Nhóm gói npm (next 16.5.1, @playwright/test 1.66.0, lucide-react 1.92.0, postcss, @types/react), cùng override để cả ứng dụng chỉ dùng một bản `katex` 0.19.1 | `tsc` sạch; vitest 215 tệp, 1.199 test đạt; `next build` đạt; `pnpm audit` không còn lỗ hổng |
+| #100 | Nguồn báo cáo đồ án tốt nghiệp (`docs/thesis/`) | Chỉ thêm tệp trong `docs/thesis/` |
+
+PR đóng vì đã có PR thay: #81 (thay bằng #97), #96 (thay bằng #99). Dependabot tự đóng #85, #86, #87.
+
+**orjson (mục N5 của báo cáo 17/12) chưa nâng được.** `orjson` 3.12.0 dính PYSEC-2026-4403 đến 4406. OSV ghi bản cuối còn lỗi là 3.13.0, cũng là bản mới nhất trên PyPI, nên chưa có phiên bản nào gỡ được các cảnh báo này. Mã dự án không gọi `orjson`; chỉ thư viện client của `langsmith` và `langgraph-sdk` dùng nó.
+
+### Deploy lên cloud (18/12, 19:05–19:10)
+
+1. Sao lưu dữ liệu bằng `infra/cloud/backup.py` (giống bản sao lưu hằng đêm, 157 giây): `/var/backups/campus247/campus247-backup-20261218T120547Z`, gồm `pg_dump` và 13 kho SQLite.
+2. Sao lưu 74 tệp mã sắp bị thay: `/var/backups/campus247-code-before-20261218-190546.tar`. Lưu kèm tệp môi trường (`campus247-env-before-…`) và danh sách gói Python đang dùng (`campus247-venv-before-…txt`).
+3. Gửi 88 tệp mã thay đổi từ `c487b30` (bản deploy trước) đến `main`, gồm các sửa lỗi của đợt kiểm định 17/12 (PR #92) và toàn bộ PR hôm nay.
+4. Build frontend mới `frontend-knowledge-cloud-20261218-190824` (`pnpm install --frozen-lockfile`).
+5. `uv sync --frozen --no-dev --inexact`: đúng 4 gói Python đổi phiên bản.
+6. Khởi động lại API và frontend. Sẵn sàng sau 25 giây; 0 dòng lỗi hoặc traceback; 1 lần `leader_acquired`; `/login`, `/chat`, `/schedule`, `/knowledge/documents`, `/staff`, `/learning` đều trả 200.
+
+Kiểm sau deploy: mọi tệp mã đã đổi trên VM có mã băm trùng với `main`. Còn 6 tệp lệch từ trước, không tham gia lúc chạy: 4 tệp `scripts/*.ps1` khác kiểu xuống dòng, cùng `infra/gcp/README.md` và `infra/gcp/variables.tf`. Cách khôi phục bản trước ghi ở đầu script deploy: giải nén tar `code-before`, chạy lại `uv sync`, trả `CAMPUS247_FRONTEND_NAME` cũ về rồi khởi động lại.
+
+**Chưa kiểm trên cloud với người đã đăng nhập:** tìm kiếm tri thức BM25, các màn hình sửa theo kiểm định 17/12. Claude không nhập mật khẩu production; chủ dự án cần tự đăng nhập để kiểm.
+
+## 3. Trạng thái hiện tại
+
+### 3.1 Mã nguồn và GitHub
+
+| Mục | Trạng thái |
+|---|---|
+| `main` | `967aba0`. Bảo vệ nhánh: bắt buộc PR và 6 check, cấm force push; không bắt nhánh phải cập nhật trước khi merge; nhánh trên GitHub tự xóa sau khi merge |
+| PR mở | Không có |
+| Phát hành | Chưa có tag; `CHANGELOG.md` để mọi thứ dưới *Unreleased* |
+| Nhánh và worktree cục bộ | 112 nhánh và 8 worktree phụ được giữ nguyên theo ý chủ dự án ("các nhánh cứ để lại nếu không ảnh hưởng gì") |
+
+### 3.2 Bản chạy trên cloud
+
+- **Máy chủ.** GCP project `campus-516213`, VM `campus247-server` (`e2-custom-4-12288`, zone `asia-southeast1-b`), chỉ mở cổng 443. SSH phải đi qua `--tunnel-through-iap`.
+- **Sức chứa.** Đã đo ngày 16/12: máy hiện tại chịu khoảng 300–400 người dùng đồng thời; 1.000 người cần máy 8 vCPU/32 GB ([kế hoạch tải](LOAD_CAPACITY_PLAN_20261216.md)). Việc nâng máy chưa được duyệt.
+- **Sao lưu.** Hằng đêm, có bản offsite bằng restic, snapshot đĩa hằng ngày giữ 7 ngày.
+- **Tài nguyên sau deploy.** Đĩa dùng 35 % trên 96 GB. RAM còn khả dụng khoảng 5,7 GB trên 12 GB.
+
+### 3.3 Máy local
+
+- Runtime 8015 được bật lại ngày 18/12: Postgres 55437, máy chủ mô hình 18081/18082 (`infra/local/campus-run-20261218-01`), API và snapshot `frontend-knowledge-audit-20261217-08`. Runtime chạy từ thư mục làm việc chính, đang ở nhánh `docs/thesis-report-20261217`, tức mã `main` trước các PR của ngày 18/12.
+- Ổ C: dùng 96 %, còn khoảng 16 GB (N10).
+- Lỗi test có sẵn do môi trường máy, cần so với lần chạy trên bản gốc trước khi kết luận là hồi quy:
+  - `test_local_preparation.py`: kiểm đường dẫn workspace.
+  - `test_rendition_corrections.py`: thiếu bộ dựng ảnh xem trước, báo `PREVIEW_RENDERER_UNAVAILABLE`. Job `RUNNING` mà test này để lại giữ khóa "mỗi lúc một job nặng" trong 90 giây, làm hỏng các test Postgres chạy ngay sau nó.
+  - Worker nhập liệu chờ khi RAM trống dưới 2 GB (`RESOURCE_WAIT`).
+
+### 3.4 Dữ liệu demo theo ngày
+
+- Tuần 1 bắt đầu 07/09/2026, 15 tuần, buổi học cuối **20/12/2026**; lịch thi 05–16/01/2027; `TERM_END` 24/01/2027 (`demo_semester.py`, một nguồn duy nhất).
+- Đã rà ngày 18/12: từ 21/12, lưới tuần của trang Lịch học trống, đúng với dữ liệu kỳ nghỉ. Khung "Sắp tới" lấy 30 ngày nên vẫn hiện lịch thi từ 05/01. Kiểm định 17/12 đã chạy vitest ở 3 ngày giả lập, đạt 1.193/1.193 mỗi ngày.
+
+## 4. Việc đang chờ
+
+### 4.1 Quyết định của chủ dự án
+
+Gộp từ bản 15/12 (Q) và báo cáo kiểm định 17/12 (N). Các mục đã xong được ghi cuối bảng.
+
+| # | Quyết định | Ảnh hưởng nếu chưa quyết |
+|---|---|---|
+| Q3 | Bật Web Push: đặt `CAMPUS247_WEB_PUSH_SUBJECT` và bật cờ `notifications.web_push` | Chỉ có thông báo trong ứng dụng |
+| Q4 | Duyệt lịch làm việc: năm 2027 đã đủ ngày nghỉ, nhưng tệp vẫn ghi `DEMO_UNAPPROVED` | Hạn xử lý hồ sơ dựa trên lịch chưa được đơn vị nào duyệt |
+| Q5 | Phòng có mở Chủ nhật không (`closed_weekdays` đang trống) | Đang cho đặt phòng Chủ nhật |
+| Q6 | Tên đơn vị thật của HUCE (`UNITS` trong `campus_ops/service.py`) | Đang dùng đơn vị mô phỏng |
+| Q7 | Chọn một đường xin giấy xác nhận: biểu mẫu hồ sơ hay thủ tục | Hai đường song song |
+| Q8 | Có mở lịch sử hội thoại cho cán bộ và quản trị viên không | Hiện chỉ sinh viên có |
+| Q9 | Cho đổi RAG và dữ liệu: nạp lại Sổ tay trang 111–112, sửa lớp soạn câu trả lời, dọn mục "[Kiểm định]" trên VM, số khẩn cấp chính thức | Câu hỏi học bổng trả lời thiếu; mẫu khủng hoảng chưa có số liên hệ |
+| N1 | Chuẩn hóa số điện thoại trong bộ lọc riêng tư của lịch sử hội thoại | "0912 558 048" lọt qua; câu hỏi hotline chính thức bị từ chối oan |
+| N2–N4 | Xếp loại câu trả lời một phần, chuẩn hóa dấu cho câu hỏi, khoảng trắng trong tiêu đề tài liệu khi nạp | Một số câu trả lời bị đánh giá thấp hoặc bị từ chối |
+| N6 | Gọn header ở Caddy: bỏ header trùng (`Server`, `Referrer-Policy`, `X-Content-Type-Options`), thêm `Permissions-Policy`, đặt `Cache-Control: no-store` cho HTML | Đã kiểm lại sau deploy 18/12: vẫn trùng |
+| N7 | Chọn cách xử lý độ giật bố cục còn lại ở `/rooms` (người duyệt), `/knowledge/documents`, `/chat` | CLS 0,10–0,22 trên ba trang này |
+| N8, N9 | Giao diện tiếng Anh cho trang cán bộ và quản trị; nhãn thay cho mã trạng thái thô | Khoảng 1.800 chuỗi tiếng Việt viết cứng; hiện mã DRAFT, NEEDS_REVIEW |
+| N10 | Dọn ổ C (snapshot web cũ, `infra/local` cũ) | Ổ C còn khoảng 16 GB |
+| N11 | Seed lại học kỳ demo sạch cho local | DB local còn dữ liệu kiểm thử |
+| N12 | Cài `python-multipart` 0.0.34 vào `.venv` local | `test_image_ocr::test_http` lỗi trên máy local |
+| W12 | Nâng VM lên 8 vCPU/32 GB để chịu 1.000 người đồng thời | Máy hiện tại chịu khoảng 300–400 người |
+
+Đã xong: Q1 và Q2 (gói npm và Python, qua #99 và #97); Q10 (duyệt 15/12); N5 trừ `orjson`, vì chưa có bản sửa; N13 (deploy 18/12).
+
+### 4.2 Trở ngại kỹ thuật đã xác minh
+
+- **OCR và PowerPoint của Học liệu trên cloud.** Sandbox OCR hạ quyền bằng `setpriv`, mà việc này cần root, trong khi API trên cloud chạy không root với `NoNewPrivileges`. Bundle OCR lại được build cho Ubuntu 26.04 trong khi VM chạy 24.04. Cần một worker OCR có đặc quyền riêng, được chủ dự án duyệt thiết kế.
+- **Thư mục kế toán mô hình trên cloud** (`infra/local/campus-run-*/models`) tăng theo mỗi lượt suy luận, chưa có giới hạn.
+- **`orjson`**: chờ nhà phát triển ra bản sửa (mục 2).
+
+### 4.3 Báo cáo đồ án (`docs/thesis/`, đã ở `main`)
+
+PDF dày 144 trang. Danh sách đầy đủ ở [AUDIT_THESIS_20261217.md](thesis/AUDIT_THESIS_20261217.md) mục 3–4. Các mục chờ tác giả:
+- Tên đề tài, chức danh người hướng dẫn, ngày trên bìa, phiếu giao nhiệm vụ.
+- Hai hình `erd-core` và `act-gap-loop` có chữ khoảng 8,7 pt.
+- Câu trích trong lời cảm ơn.
+- Tên mô hình chấm ở mục 6.4.1.
+- Một giá GCP lấy từ trang của bên thứ ba.
+- Nguồn cho phần hiện trạng (3.1.1), thêm công trình liên quan, phần trùng giữa bảng công nghệ chương 2 và chương 5.
+
+Lệnh build và nguồn của từng hình ở [STATUS_20261217.md](thesis/STATUS_20261217.md).
+
+## 5. Lộ trình
+
+### Giai đoạn 1 — Chuyển mùa thi và học kỳ sau (trước 05/01/2027)
+
+1. **Mùa thi cho demo.** Khi tuần hiện tại không còn buổi học, trang Lịch học mở tuần có lịch thi gần nhất, và trang chủ ưu tiên lịch thi cùng nhắc thi.
+2. **HK2 2026–2027** thêm vào chính `demo_semester.py`, seed bằng `align`. Đây là thay đổi dữ liệu trên VM, nên cần duyệt trước khi deploy.
+3. **Kiểm trên production sau deploy 18/12:** chủ dự án đăng nhập các vai sinh viên, giảng viên, cán bộ và quản trị. Riêng giảng viên demo cần bật trợ giảng cho bài giảng mẫu.
+
+### Giai đoạn 2 — Nghiệp vụ theo quyết định
+
+Làm ngay khi có quyết định tương ứng ở mục 4.1: Q4/Q5 (lịch làm việc, Chủ nhật), Q6 (đơn vị thật), Q7 (một đường xin giấy), Q3 (Web Push, kiểm trên điện thoại thật), Q8 (lịch sử hội thoại cho cán bộ).
+
+### Giai đoạn 3 — Chất lượng trợ lý (cần duyệt đổi RAG: Q9, N1–N4)
+
+1. Nạp lại Sổ tay trang 111–112; lớp soạn câu trả lời bác tiền đề sai.
+2. Chuẩn hóa số điện thoại trong bộ lọc riêng tư; chuẩn hóa dấu của câu hỏi.
+3. Ngưỡng −1,0 của reranker trên đường kho tri thức loại mất tài liệu đúng ở 49–52 trên 188 câu, dù tài liệu đó đã nằm trong 5 đoạn được chọn (đo ngày 18/12 cùng đợt BM25). Chỉ chỉnh khi chủ dự án cho đổi ngưỡng.
+4. Sau mỗi thay đổi, đo bằng bộ câu hỏi mới chọn ngẫu nhiên từ chỉ mục đang phục vụ, không dùng lại bộ cũ.
+
+### Giai đoạn 4 — Vận hành
+
+1. Giới hạn thư mục kế toán mô hình trên cloud.
+2. Thiết kế worker OCR có đặc quyền riêng (mục 4.2).
+3. Header Caddy (N6); nâng VM nếu cần 1.000 người (W12).
+4. Gắn tag `v0.1.0` lên commit đang chạy trên VM, chuyển *Unreleased* trong `CHANGELOG.md` thành phiên bản. Cần duyệt vì phải push tag.
+
+### Giai đoạn 5 — Đo với người dùng thật
+
+Thử trên điện thoại thật (PWA, ghi âm, ảnh chụp thông báo). Cho một nhóm nhỏ sinh viên dùng, có đồng ý theo [bản nháp P2](P2_CONSENT_TEXT_DRAFT_20261121.md). Báo cáo kết quả đo tách riêng khỏi kết quả eval tổng hợp.
+
+## 6. Ràng buộc còn hiệu lực
+
+- Push, merge, PR và deploy chỉ khi chủ dự án duyệt. Không force push.
+- Không đổi RAG (splitter, embedding, ngưỡng, prompt, truy xuất) và không nạp lại chỉ mục khi chưa hỏi. Không nâng giới hạn 5 giây của provider.
+- Sửa phải tổng quát, không viết luật riêng cho từng văn bản.
+- Dữ liệu học kỳ chỉ có một nguồn; sau mỗi lần đổi catalog, chạy `seed_demo_campus.py align`.
+- Sao lưu trước khi ghi đè trên VM. Không xóa dữ liệu máy chủ khi chưa được phép.
+- Cập nhật gói Python phải được chủ dự án duyệt và gắn vào `uv.lock` qua cổng `scripts/verify_dependencies.py`.
+
+## 7. Cách tiếp tục trong phiên sau
+
+1. Đọc tài liệu này, chạy `git fetch`, so `main` với `967aba0`.
+2. Kiểm máy chủ bằng lệnh chỉ đọc: `GET /login` trả 200; `/v1/features` có 69/71 cờ bật; `/health/ready` có `rag_v2.enabled: true`.
+3. Chọn việc theo giai đoạn ở mục 5. Mỗi việc một nhánh mới tạo từ `main`.
+4. Deploy theo cách làm ngày 18/12:
+   - Kiểm kê mã băm trên VM.
+   - Lấy danh sách tệp đã đổi giữa bản đang chạy và `main`, chỉ trong các thư mục mã.
+   - Đóng gói bằng `git archive`.
+   - Chạy script deploy bằng `systemd-run`, theo thứ tự: sao lưu, giải nén, build frontend, `uv sync`, khởi động lại.
+   - Kiểm lại mã băm trên VM.

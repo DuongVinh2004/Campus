@@ -11,6 +11,8 @@ last_updated: "2026-10-07"
 
 ## Kế hoạch triển khai hiện tại
 
+Điểm vào hiện hành: [trạng thái dự án và lộ trình 18/12/2026](PROJECT_STATUS_AND_ROADMAP_20261218.md) (mã nguồn, bản chạy trên cloud, quyết định chờ chủ dự án, lộ trình).
+
 Thiết kế quản trị tri thức RAG mới (23/10/2026): [spec hệ thống](KNOWLEDGE_PLATFORM_SPEC_20261023.md) và [kế hoạch triển khai từng bước](KNOWLEDGE_PLATFORM_IMPLEMENTATION_PLAN_20261023.md). Giữ BGE, tối ưu RAM 16 GB, nối quản trị với kho chatbot thật và tự động hóa xử lý/phát hành; đây là tài liệu để thực hiện, chưa phải báo cáo đã triển khai.
 
 Đọc [kế hoạch đồ án tốt nghiệp](GRADUATION_PROJECT_PLAN_20261013.md) để xác định phạm vi, kiến trúc, lịch implementation theo giờ Codex và thực nghiệm RAG/agent/multi-agent trong bối cảnh học kỳ sáu tháng. [Bảng lưu trữ](../archive/legacy-plans-20261013/README.md) ghi vị trí mới, hash và cách phục hồi của sáu kế hoạch cũ.
