@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { KnowledgeDocuments, type PipelineItem } from "./KnowledgeDocuments";
+import { ShellActorContext } from "@/lib/shell-actor";
 
 const item = (over: Partial<PipelineItem>): PipelineItem => ({
   version_id: "v1", title: "Quy định thử", filename: "a.txt", canonical_uri: "https://huce.edu.vn/a", mode: "REVIEW", origin: "UPLOAD", state: "AWAITING_REVIEW",
@@ -29,14 +30,38 @@ it("a contributor can only send for approval: no direct publish option, button s
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
+const inShell = (roles: string[], loaded = true) =>
+  <ShellActorContext.Provider value={{ loaded, roles }}><KnowledgeDocuments /></ShellActorContext.Provider>;
+
 it("cannot be sent before the account's publishing mode is known", async () => {
   let release: (value: Response) => void = () => undefined;
   vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
-  render(<KnowledgeDocuments />);
+  render(inShell(["KNOWLEDGE_CONTRIBUTOR"]));
   const waiting = screen.getByRole("button", { name: "Đang tải…" }) as HTMLButtonElement;
   expect(waiting.closest("fieldset")?.disabled).toBe(true);
   release(new Response(JSON.stringify(listing)));
   expect(await screen.findByRole("button", { name: "Gửi duyệt" })).toBeTruthy();
+});
+
+// Audit N7: the publishing choice used to appear when the listing came and pushed the rest of the page down (CLS 0.22).
+it("draws the publishing choice from the shell's roles, before the listing comes", () => {
+  vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>(() => undefined));
+  render(inShell(["KNOWLEDGE_ADMIN"]));
+  expect(screen.getByRole("group", { name: "Cách đưa tài liệu vào hệ thống" })).toBeTruthy();
+  expect(screen.getByRole("checkbox")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Đang tải…" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Tiến độ tài liệu" })).toBeTruthy();
+});
+
+it("draws nothing below the fields while neither the roles nor the listing are known", async () => {
+  let release: (value: Response) => void = () => undefined;
+  vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+  render(inShell([], false));
+  expect(screen.queryByRole("button", { name: "Đang tải…" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Tiến độ tài liệu" })).toBeNull();
+  release(new Response(JSON.stringify(listing)));
+  expect(await screen.findByRole("button", { name: "Gửi duyệt" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Tiến độ tài liệu" })).toBeTruthy();
 });
 
 it("a direct publisher must tick the attestation before Đăng is possible", async () => {

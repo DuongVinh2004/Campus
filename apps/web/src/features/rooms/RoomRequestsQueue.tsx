@@ -17,7 +17,9 @@ function when(iso: string): string {
                                                 day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-export function RoomRequestsQueue({ onDecided }: { onDecided?: () => void }) {
+// onSettled: called once the queue's place on the page is known (not an approver, or the first list loaded), so a page
+// can hold what sits below it until then instead of letting the queue push it down (audit N7).
+export function RoomRequestsQueue({ onDecided, onSettled }: { onDecided?: () => void; onSettled?: () => void }) {
   const t = useT();
   const actor = useShellActor();
   const mayApprove = shellAllows(actor, APPROVER_ROLES);
@@ -40,6 +42,8 @@ export function RoomRequestsQueue({ onDecided }: { onDecided?: () => void }) {
   // Shell still loading the roles: wait. Shell says the person may not approve: do not ask the API at all.
   const waiting = actor !== null && mayApprove === undefined;
   useEffect(() => { if (!waiting && mayApprove !== false) void load(); }, [load, waiting, mayApprove]);
+  const settled = mayApprove === false || !allowed || items !== null || error !== null;
+  useEffect(() => { if (settled) onSettled?.(); }, [settled, onSettled]);
 
   const decide = async (id: string, decision: "APPROVE" | "REJECT") => {
     setBusyId(id);

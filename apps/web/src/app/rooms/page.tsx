@@ -36,11 +36,22 @@ interface RoomBookingApiResponse {
 function OpsRoomsPage() {
   return (
     <AppShell activeNav="rooms">
-      <div className="campus-page space-y-6">
-        <RoomRequestsQueue />
-        <RoomFinder />
-      </div>
+      <OpsRoomsContent />
     </AppShell>
+  );
+}
+
+// The approval queue sits above the room finder. The finder is drawn once the queue's height is known (the person is not
+// an approver, or the first list came), so the queue never pushes the finder down after it is on screen (audit N7: an
+// approver's /rooms had CLS 0.10-0.12). For everyone else the wait is the app shell's own sign-in check.
+function OpsRoomsContent() {
+  const [queueSettled, setQueueSettled] = useState(false);
+  const settle = useCallback(() => setQueueSettled(true), []);
+  return (
+    <div className="campus-page space-y-6">
+      <RoomRequestsQueue onSettled={settle} />
+      {queueSettled && <RoomFinder />}
+    </div>
   );
 }
 

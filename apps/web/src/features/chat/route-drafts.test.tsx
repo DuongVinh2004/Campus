@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ChatDraftActor, ChatDraftSessionProvider, chatDraftActorScope, RouteDraftChatPanel } from "./route-drafts";
+import { ShellActorContext } from "@/lib/shell-actor";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const actor = (id = "student-a", roles = ["STUDENT"]) => chatDraftActorScope({ user_id: id, roles });
@@ -48,6 +49,18 @@ it("does not expose saved text while the account has not been verified", () => {
   expect(screen.getByRole("status").textContent).toContain("Cần đăng nhập để hỏi trợ lý");
   view.rerender(<View />);
   expect(composer().value).toBe("Private A");
+});
+
+// Audit N7: the sign-in card drawn while the account was checked became the chat a moment later and moved it (CLS 0.18).
+it("shows no sign-in card while the app shell is still reading the account", () => {
+  const inShell = (loaded: boolean, scope: string | null) => <ShellActorContext.Provider value={{ loaded, roles: [] }}><View scope={scope} /></ShellActorContext.Provider>;
+  const view = render(inShell(false, null));
+  expect(screen.queryByRole("link", { name: "Đăng nhập để tiếp tục" })).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  view.rerender(inShell(true, actor()));
+  expect(composer()).toBeTruthy();
+  view.rerender(inShell(true, null));
+  expect(screen.getByRole("link", { name: "Đăng nhập để tiếp tục" })).toBeTruthy();
 });
 
 it("isolates changed permissions without treating role order as a new owner", () => {
