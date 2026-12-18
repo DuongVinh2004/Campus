@@ -6,9 +6,9 @@ readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "langgraph==1.2.24",
-    "langchain-core==1.8.4",
+    "langchain-core==1.8.5",
     "fastapi==0.165.0",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.55.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
     "sqlalchemy[asyncio]==2.1.9",
@@ -16,8 +16,8 @@ dependencies = [
     "alembic==1.20.1",
     "pgvector==0.5.1",
     "redis==6.4.0",
-    "httpx==0.28.1",
-    "openai==3.58.0",
+    "httpx==0.29.0",
+    "openai==3.60.0",
     "tiktoken==0.14.0",
     "tzdata==2026.6",
     "pypdf==6.21.4",
@@ -68,8 +68,8 @@ where = ['services/api/src', 'packages/synthetic/src']
 namespaces = true
 
 [tool.campus247.dependency-approval]
-reference = "DIRECT-HUMAN-2026-11-27-PYTHON-UPDATES-001"
-candidate-lock-sha256 = "bf93b531b7b15916eca11153820db99bcf64767c380430fdff4f5341e71af6ee"
+reference = "DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001"
+candidate-lock-sha256 = "35f5f3bd4f367332070c3721a46e8cc82f633ba93e223124c6dbafe87c97c0ca"
 review = "tests/unit/dependency_resolution/dependency-review.json"
 
 
