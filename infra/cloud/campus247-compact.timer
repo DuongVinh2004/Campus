@@ -1,0 +1,10 @@
+[Unit]
+Description=Campus 24/7 daily archive of old model-accounting records
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

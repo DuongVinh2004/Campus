@@ -136,6 +136,10 @@ if [ "$SKIP_SERVICES" != 1 ]; then
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
   systemctl enable --now campus247-backup.timer >/dev/null
+  # Model-accounting records: two or three files per inference, archived daily into one tar.gz per day (compact_ledgers.py).
+  install -m 0644 "$ROOT/infra/cloud/campus247-compact.service" /etc/systemd/system/
+  install -m 0644 "$ROOT/infra/cloud/campus247-compact.timer" /etc/systemd/system/
+  systemctl enable --now campus247-compact.timer >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.timer" /etc/systemd/system/
   systemctl enable --now campus247-rehearsal.timer >/dev/null
