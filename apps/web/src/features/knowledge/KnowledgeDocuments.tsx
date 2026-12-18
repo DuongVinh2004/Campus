@@ -6,8 +6,11 @@ import { AlertTriangle, CheckCircle2, Clock3, FileUp, Loader2, RefreshCw, Shield
 import { IconButton } from "@/components/shared/IconButton";
 import { AgentReview } from "./AgentReview";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
+import { shellAllows, useShellActor } from "@/lib/shell-actor";
 
 const base = "/v1/knowledge/platform/documents";
+// Same rule as the API (KnowledgePlatform.is_admin): these roles may publish without a second person.
+const DIRECT_ROLES = ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"] as const;
 const ATTEST = "Tôi xác nhận đây là văn bản chính thức, đúng nguồn và đúng phạm vi áp dụng.";
 const STEPS = ["PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "INDEXING", "ACTIVE"] as const;
 const STEP_LABELS: Record<string, string> = { PROCESSING: "Xử lý", AWAITING_REVIEW: "Duyệt", READY_TO_PUBLISH: "Phát hành", INDEXING: "Cập nhật chatbot", ACTIVE: "Dùng được" };
@@ -52,9 +55,13 @@ export function KnowledgeDocuments() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const canDirect = !!listing?.can_publish_directly;
+  const directByRole = shellAllows(useShellActor(), DIRECT_ROLES);
+  const canDirect = listing ? listing.can_publish_directly : directByRole === true;
   // Until the listing says whether this account may publish directly, the form cannot know which way it would send.
   const modeKnown = listing !== null || error !== "";
+  // Whether the publishing choice is shown is known once the app shell has the roles (or the listing came). Until then the
+  // part of the page below the fields is not drawn, so the choice cannot appear later and push it down (audit N7: CLS 0.22).
+  const layoutKnown = modeKnown || directByRole !== undefined;
   const publishDirectly = canDirect && direct;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -118,6 +125,7 @@ export function KnowledgeDocuments() {
           Tệp PDF hoặc TXT (UTF-8)
           <input name="file" type="file" accept=".pdf,.txt" required className="mt-1.5 flex h-11 min-h-[44px] w-full min-w-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-sm text-[var(--text-secondary)] file:mr-3 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-[var(--border-color)] file:bg-[var(--surface-subtle)] file:px-3 file:text-xs file:font-medium file:text-[var(--text-primary)] hover:file:bg-[var(--surface-card)]" />
         </label>
+        {layoutKnown && <>
         {canDirect && <div className="md:col-span-2 space-y-2" role="group" aria-label="Cách đưa tài liệu vào hệ thống">
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={direct} onChange={() => setDirect(true)} />Đăng trực tiếp — hệ thống tự phát hành, không cần người duyệt</label>
           <label className="flex items-center gap-2"><input type="radio" name="mode" checked={!direct} onChange={() => setDirect(false)} />Gửi duyệt — chờ một quản trị viên khác duyệt</label>
@@ -128,11 +136,12 @@ export function KnowledgeDocuments() {
           : "Tài liệu cần một người duyệt khác bạn. Sau khi họ bấm Duyệt, mọi bước còn lại tự chạy."}</p>
         <button type="submit" className="fluent-btn-primary" disabled={busy || (publishDirectly && !attested)}>
           {busy ? "Đang gửi…" : !modeKnown ? "Đang tải…" : publishDirectly ? "Đăng" : "Gửi duyệt"}</button>
+        </>}
       </fieldset>
     </form>
     {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
     {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
-    <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
+    {layoutKnown && <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
       {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
@@ -167,7 +176,7 @@ export function KnowledgeDocuments() {
             {item.can_revoke && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "revoke")}>Thu hồi</button>}
           </div>}
         </li>)}</ul>}
-    </section>
+    </section>}
   </div>;
 }
 

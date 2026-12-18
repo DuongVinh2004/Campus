@@ -61,6 +61,27 @@ describe("RoomRequestsQueue", () => {
     expect(roomsApi.requests).toHaveBeenCalledTimes(1);
   });
 
+  // Audit N7: the page draws what sits below the queue only once the queue's height is known.
+  it("is settled at once for a person who may not approve", async () => {
+    const onSettled = vi.fn();
+    render(<ShellActorContext.Provider value={{ loaded: true, roles: ["STUDENT"] }}><RoomRequestsQueue onSettled={onSettled} /></ShellActorContext.Provider>);
+    await waitFor(() => expect(onSettled).toHaveBeenCalled());
+  });
+
+  it("is settled for an officer only once the first list came", async () => {
+    let release: (value: { items: ReturnType<typeof request>[] }) => void = () => undefined;
+    vi.mocked(roomsApi.requests).mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    const onSettled = vi.fn();
+    const { rerender } = render(
+      <ShellActorContext.Provider value={{ loaded: false, roles: [] }}><RoomRequestsQueue onSettled={onSettled} /></ShellActorContext.Provider>);
+    rerender(<ShellActorContext.Provider value={{ loaded: true, roles: ["SUPPORT_OFFICER"] }}><RoomRequestsQueue onSettled={onSettled} /></ShellActorContext.Provider>);
+    await waitFor(() => expect(roomsApi.requests).toHaveBeenCalled());
+    expect(onSettled).not.toHaveBeenCalled();
+    release({ items: [request()] });
+    expect(await screen.findByText(/TS. Lê Minh Châu/)).toBeInTheDocument();
+    expect(onSettled).toHaveBeenCalled();
+  });
+
   it("does not offer a decision on one's own request", async () => {
     vi.mocked(roomsApi.requests).mockResolvedValue({ items: [request({ can_decide: false })] });
     render(<RoomRequestsQueue />);
