@@ -20,6 +20,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 - The daily cloud backup is copied off the server with restic when `/etc/campus247/offsite.env` exists.
 - The cloud VM is 4 vCPU / 12 GB (`e2-custom-4-12288`). At 8 GB only about 1 GB stayed free at rest once ClamAV was added.
 - The cloud server runs in `Asia/Ho_Chi_Minh` time, so the backup, retrieval check and restore rehearsal run at night in Vietnam. The nightly retrieval check is installed and can write its results.
+- The demo business calendar (`config/ops/business-calendar.json`, still `DEMO_UNAPPROVED`) has every 2027 day off: Tết 04-10/02, Giỗ Tổ 16/04, the 03/05 make-up day, 27/07, 03/09 and 24/11 were missing, so case due dates and room bookings treated them as working days.
 
 ### Fixed
 
