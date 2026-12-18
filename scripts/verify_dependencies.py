@@ -21,8 +21,11 @@ RUNTIME = ">=3.12,<3.14"
 # require new approval.
 # Owner approval in chat on 2026-11-16: the 2026-11-03 candidate plus tzdata==2026.6 (pure data package, needed for time-zone
 # aware tests on Windows). Earlier reference: DIRECT-HUMAN-2026-11-03-STACK-002 (sha256 251e0a8f...ce46, 133 packages).
-APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-11-27-PYTHON-UPDATES-001"
-APPROVED_CANDIDATE_SHA256 = "bf93b531b7b15916eca11153820db99bcf64767c380430fdff4f5341e71af6ee"
+# Owner approval in chat on 2026-12-18: the Python minor/patch group of pull request #81 (langchain-core 1.8.5,
+# uvicorn 0.55.0, httpx 0.29.0, openai 3.60.0), no package added or removed. Earlier reference:
+# DIRECT-HUMAN-2026-11-27-PYTHON-UPDATES-001 (sha256 bf93b531...f6ee). See SECURITY_UPDATE_20261218_PYTHON.md.
+APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001"
+APPROVED_CANDIDATE_SHA256 = "35f5f3bd4f367332070c3721a46e8cc82f633ba93e223124c6dbafe87c97c0ca"
 APPROVED_ADDITIONAL_PACKAGE_COUNT = 134
 # Owner approval in chat on 2026-11-21 ("Duyệt nâng cấp"): security updates only, the 2026-11-16 candidate with these
 # exact version changes and no added or removed package: pypdf 6.19.0->6.21.4, langgraph 1.2.12->1.2.14 (direct pins);
