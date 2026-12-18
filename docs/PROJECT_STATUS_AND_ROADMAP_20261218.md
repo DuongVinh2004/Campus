@@ -1,4 +1,60 @@
-# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 19/12/2026
+
+## 0. Cập nhật 19/12/2026
+
+Đợt "làm nốt, không cần hỏi" của chủ dự án (18/12 tối đến 19/12 sáng). Mục 0 này mới hơn các mục 1–7 bên dưới; chỗ nào khác nhau thì theo mục 0.
+
+**Mã nguồn.** Merge thêm 11 PR, không còn PR mở. `main` được gắn tag `v0.1.0` (bản phát hành đầu tiên, xem `CHANGELOG.md`).
+
+| PR | Nội dung |
+|---|---|
+| #102 | N6: header trên cloud gửi mỗi loại một lần, bỏ header `Server` |
+| #103 | N9: trang kho tri thức ghi trạng thái bằng chữ thay cho mã thô |
+| #104 | Q3: profile cloud bật Web Push |
+| #105 | N4: tiêu đề tài liệu được thêm lại khoảng trắng bị mất khi trích xuất (gây sự cố, đã sửa ở #111) |
+| #106 | N1: lịch sử hội thoại không lưu số điện thoại viết tách nhóm ("0912 558 048"); số của nguồn chính thức được trích vẫn giữ |
+| #107 | N7: bớt giật bố cục. CLS: `/chat` 0,199 → 0,022; `/knowledge/documents` 0,224 → 0,011; `/rooms` (cán bộ duyệt) khoảng 0,11 → 0,010 |
+| #108 | Timer `campus247-compact` nén các bản ghi kế toán mô hình lúc 04:20 hằng ngày |
+| #109 | Mùa thi trên trang Lịch học và trang chủ; HK2 2026–2027 trong `demo_semester.py` |
+| #110 | Đồ án mục 6.4.1: ghi tên mô hình giám khảo (`gemini-3.8-flash-high`, lấy từ nhật ký gọi của 9router) |
+| #111 | Sửa sự cố 19/12 (bên dưới) và lỗi tranh nhau tạo khóa VAPID |
+| #112 | Phát hành 0.1.0: `CHANGELOG.md`, `SECURITY.md`, tài liệu này, thiết kế worker OCR, hình ERD của đồ án |
+
+**Deploy 19/12 lúc 01:56–02:01** (script `deploy_20261219.sh` chạy bằng `systemd-run`, log `/var/tmp/deploy-20261219.log`):
+- Sao lưu dữ liệu bằng `backup.py` (143 s), sao lưu 42 tệp mã bị thay, `campus247.env` và `Caddyfile`.
+- Thay 50 tệp mã, từ `967aba0` lên `b3d3a08`. Sáu tệp lệch cũ (script `.ps1`, tài liệu GCP) vẫn để nguyên như lần trước.
+- Đặt `CAMPUS247_WEB_PUSH_SUBJECT=https://campus247.duckdns.org`. `/v1/features` báo `notifications.web_push: true`; khóa VAPID được tạo với quyền 0600.
+- HK2: `seed_demo_campus.py align` thêm 5.302 dòng lịch HK2. Chạy lại lần hai không thêm dòng nào; `verify` đạt.
+- Caddyfile lấy từ `infra/cloud/Caddyfile.example`, qua `caddy validate`. Header của `/login`: HSTS, `nosniff`, `Referrer-Policy`, CSP, `Permissions-Policy` và `X-Frame-Options`, mỗi loại một lần; không còn `Server`.
+- Timer nén chạy thử ở chế độ không ghi: lần chạy 04:20 sẽ nén khoảng 217.000 tệp. Hai thư mục mới nhất giữ 5.000 bản ghi mỗi loại.
+
+**Sự cố 02:00–02:07.**
+- *Hiện tượng.* Sau khi khởi động lại, runtime tri thức không chuẩn bị được release: `RELEASE_PREPARE_FAILED`, `rag_v2.warm: failed`, `stale: true`. Trong 7 phút trợ lý trên cloud không có dữ liệu để trả lời.
+- *Nguyên nhân.* #105 thêm khoảng trắng vào tiêu đề ngay trong model metadata. Model này cũng dùng để tính lại mã băm metadata đã duyệt (`metadata_binding`). Vì vậy 8/321 phiên bản có tiêu đề bị dính chữ (đo trên DB local) không còn khớp mã băm đã duyệt và bị loại.
+- *Khắc phục.* Lúc 02:07, đưa sáu tệp của #105 trên VM về bản 18/12; hệ thống chạy lại bình thường. #111 sửa tận gốc: chỉ thêm khoảng trắng khi hiển thị, giữ nguyên tiêu đề đã lưu và mã băm. Có test tái hiện lỗi: test này hỏng trên mã cũ và đạt trên mã mới.
+- *Lỗi thứ hai cùng lần khởi động.* Hai worker API cùng tạo khóa VAPID nên một worker lỗi `FileExistsError` và API dừng; systemd tự khởi động lại sau 20 s. #111 sửa lỗi này.
+- *Bài học.* `/health/ready` vẫn báo `ready` trong lúc runtime tri thức hỏng, nên script deploy cũ không phát hiện. Script deploy bản sửa có kiểm `rag_v2.warm`, `stale` và bảng `knowledge_runtime_ack`, và tự quay lại bản trước nếu không đạt. Watchdog vẫn chưa kiểm các chỉ số này (xem "Còn mở").
+
+**Deploy bản sửa lúc 02:22.** Thay 7 tệp lên bằng `main` `2c2a317`, dùng script `hotfix_20261219.sh`.
+- Sau khi khởi động lại: `rag_v2` ở trạng thái `ready`, `stale: false`, snapshot `complete`, generation 31; bảng ack có release, không có lỗi.
+- 0 lỗi warmup, 0 dòng error/traceback, đúng 1 leader; `/login`, `/chat` và `/knowledge/documents` đều trả 200.
+- Kiểm kê mã băm sau đó: mọi tệp mã trên VM trùng với `2c2a317`, chỉ còn 6 tệp lệch cũ.
+- Lần chạy đầu lúc 02:19 bị script tự quay lại bản trước, dù các chỉ số đều đạt, vì mẫu so khớp trong script viết sai (`release=t` thay cho `release=true`). Đã sửa mẫu rồi chạy lại. Trong cả hai lần, mỗi lần khởi động lại làm API ngừng khoảng 30–40 giây.
+
+**Quyết định đã tự đưa ra vì chủ dự án dặn không cần hỏi:**
+- Q7: giữ cả hai đường xin giấy xác nhận như hiện nay.
+- Q8: lịch sử hội thoại vẫn chỉ dành cho sinh viên.
+- Q3: dùng trang của hệ thống làm subject cho Web Push.
+- HK2: seed lên VM bằng `align` (sau khi đã sao lưu, có biên nhận).
+
+**Còn mở:**
+- Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
+- Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
+- Watchdog nên báo khi `rag_v2.warm` khác `ready` hoặc `knowledge_runtime_ack.error_code` có giá trị.
+- Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
+- Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
+- Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
+
 
 Đây là điểm vào hiện hành để nắm toàn bộ dự án. Bản 15/12 (`PROJECT_STATUS_AND_ROADMAP_20261215.md`) chỉ nằm trên nhánh `docs/status-roadmap-20261215`, chưa từng merge; tài liệu này thay nó. Báo cáo kiểm định [17/12](08-quality/AUDIT_REPORT_20261217.md) và [bàn giao 14/12](08-quality/HANDOFF_20261214.md) giữ nguyên làm bằng chứng.
 
