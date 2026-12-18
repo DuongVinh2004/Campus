@@ -1,4 +1,4 @@
-"""Release-bound PostgreSQL FTS + exact pgvector + real BGE rerank.
+"""Release-bound BM25 over PostgreSQL FTS lexemes + exact pgvector + real BGE rerank.
 
 Exact vector search is deliberate for the first small slice: authorization is
 applied before LIMIT without relying on filtered ANN recall. No JSON corpus is
@@ -21,6 +21,7 @@ from campus247.application.knowledge.platform_models import (
     EMBED_ARTIFACT, EMBED_MODEL, EMBED_REVISION, PlatformError, digest, metadata_binding,
 )
 from campus247.application.knowledge.release_members import MEMBERS_SQL
+from campus247.application.retrieval.bm25 import bm25_order
 from campus247.application.retrieval.filters import RetrievalFilterCompiler
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.domain.retrieval import RetrievalContext, RetrievalQuery
@@ -92,6 +93,26 @@ PROJECTION = """c.id,c.document_version_id,c.content_text,c.content_checksum,c.s
     ci.index_text,ci.input_sha256,ci.processor_profile,ci.provenance,
     s.id AS source_id,s.title,s.canonical_uri,s.owner_unit,s.is_synthetic,
     v.effective_from,v.effective_until,v.version_label,'PUBLISHED' AS document_status,'APPROVED' AS approval_status"""
+
+# lexical-bm25-v1 statistics: one row per chunk the caller may search (the same RELATION, scope values
+# and filters as the row read that follows), with its token count and "lexeme:frequency" for each
+# question term it contains. content_tsv is to_tsvector('simple', normalized(index_text)) and $1 is
+# normalized(question), so both sides are the same folded 'simple' lexemes.
+LEXICAL_STATS = """WITH q AS (SELECT ARRAY(SELECT DISTINCT term
+        FROM unnest(tsvector_to_array(to_tsvector('simple',$1))) term) AS terms)
+    SELECT c.id,
+        COALESCE((SELECT sum(COALESCE(array_length(u.positions,1),1)) FROM unnest(c.content_tsv) u),0)::int AS token_count,
+        (SELECT array_agg(u.lexeme || ':' || COALESCE(array_length(u.positions,1),1)) FROM unnest(c.content_tsv) u
+         WHERE u.lexeme=ANY(CAST((SELECT terms FROM q) AS text[]))) AS term_counts """ + RELATION
+
+
+def term_counts(values: list[str] | None) -> dict[str, int]:
+    """{"lexeme": frequency} from LEXICAL_STATS' "lexeme:frequency" strings (a lexeme may itself contain ':')."""
+    counts: dict[str, int] = {}
+    for value in values or ():
+        lexeme, _, frequency = value.rpartition(":")
+        counts[lexeme] = int(frequency)
+    return counts
 
 
 def source_locator(row):
@@ -313,6 +334,7 @@ class KnowledgeReleaseRuntime:
         if excluded_spans:
             values.append(excluded_spans)
             extra += f" AND NOT (v.id::text || ':' || c.content_checksum)=ANY(${len(values)}::text[])"
+        lexical_rank = None
         if vector is not None:
             order = "c.embedding_rag_v1 <=> $1::vector(1024)"
             sql = "SELECT " + PROJECTION + "," + order + " AS distance " + RELATION
@@ -322,14 +344,22 @@ class KnowledgeReleaseRuntime:
             # $1/$2 remain typed for stable bind numbering; no search predicate on source reads.
             sql = "SELECT " + PROJECTION + " " + RELATION + extra + " AND $1::text IS NOT NULL AND $2::int>0 ORDER BY c.id"
         else:
-            # Normalize lexical frequency by document length before LIMIT.
-            # Repeated syllables in a long diagram/report must not crowd a
-            # concise relevant clause out of the bounded candidate union.
-            sql = """WITH q AS (SELECT COALESCE((SELECT string_agg(quote_literal(term),' | ')::tsquery
-                FROM unnest(tsvector_to_array(to_tsvector('simple',$1))) term),''::tsquery) AS query)
-                SELECT """ + PROJECTION + ",ts_rank_cd(c.content_tsv,(SELECT query FROM q),2) AS rank_score " + RELATION
-            sql += " AND c.content_tsv @@ (SELECT query FROM q)" + extra + " ORDER BY rank_score DESC,c.id LIMIT $2"
+            # BM25 (application/retrieval/bm25.py): rare question terms outweigh the syllables every
+            # chunk shares, and length normalisation (b) keeps a long diagram/report from crowding a
+            # concise relevant clause out of the bounded candidate union. Statistics cover every chunk
+            # this caller may search; the rows are then read by id with the same scope and filters.
+            stats = await conn.fetch(LEXICAL_STATS + extra + " AND $2::int>0", *values)
+            ranked = bm25_order(((str(row["id"]), row["token_count"], term_counts(row["term_counts"])) for row in stats),
+                                values[1])
+            if not ranked:
+                return []
+            lexical_rank = {identifier: rank for rank, identifier in enumerate(ranked)}
+            values.append(ranked)
+            sql = ("SELECT " + PROJECTION + " " + RELATION + extra + f" AND c.id=ANY(${len(values)}::uuid[])"
+                   " AND $1::text IS NOT NULL AND $2::int>0")
         rows = [dict(row) for row in await conn.fetch(sql, *values)]
+        if lexical_rank is not None:
+            rows.sort(key=lambda row: lexical_rank[str(row["id"])])
         for row in rows:
             if edition_notes.get(str(row["document_version_id"])):
                 row["applicability_note"] = edition_notes[str(row["document_version_id"])]

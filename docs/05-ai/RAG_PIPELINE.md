@@ -145,6 +145,7 @@ Các giá trị baseline phải được tune bằng eval; thay đổi là behav
 
 - Dùng PostgreSQL `tsvector` và `websearch_to_tsquery` hoặc query builder được kiểm thử cho input người dùng.
 - Rank baseline bằng `ts_rank_cd` với weight title/section/body và normalization đã version hóa.
+- Từ 2026-12-18, runtime phát hành (`KnowledgeReleaseRuntime`) xếp nhánh từ khóa bằng BM25 (k1 1,2, b 0,75; `application/retrieval/bm25.py`) trên chính các lexeme đã bỏ dấu của `content_tsv`. IDF và độ dài trung bình tính trên mọi đoạn người hỏi được phép tìm; SQL vẫn áp đủ điều kiện quyền, phạm vi và ấn bản ở cả câu thống kê lẫn câu đọc đoạn.
 - GIN là index baseline cho `tsvector` thường xuyên được search.
 - Lấy `lexical_k = 30` theo `rag-prod-v1.0.0`, sau metadata/authorization filter trong SQL và trước `LIMIT`.
 
