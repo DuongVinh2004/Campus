@@ -4,7 +4,7 @@
     python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers
     python scripts/seed_demo_campus.py ops         # rooms, timetables, exams, requests, bookings, notifications
     python scripts/seed_demo_campus.py lecturers   # every lecturer's account and teaching timetable (same catalog)
-    python scripts/seed_demo_campus.py align       # students' class/exam rows follow the catalog (lecturer, room, sitting)
+    python scripts/seed_demo_campus.py align       # seeded timetables follow the catalog (fields; a new term such as HK2 is added)
     python scripts/seed_demo_campus.py verify      # counts of the batch in every store
 
 Rules: existing accounts, keys and rows are never changed or removed. Every file touched is first copied to
@@ -157,13 +157,7 @@ def directory_people():
 
 # ----------------------------------------------------------------------------------------------------------- ops
 def _check_timetable_clashes() -> None:
-    seen = {}
-    for class_code, (_, slots) in sem.CLASSES.items():
-        for weekday, period, code, room in slots:
-            key = (weekday, period, room)
-            if key in seen:
-                raise ValueError(f"room clash {key}: {seen[key]} and {class_code}")
-            seen[key] = class_code
+    sem.check_room_clashes()
 
 
 def ops(args) -> None:
@@ -561,13 +555,26 @@ def lecturers(args) -> None:
                       "replaced_local_student_rows": len(receipt["replaced_local_student_rows"])}))
 
 
+def _expected_timetables() -> dict[str, list[dict]]:
+    """owner key -> the catalog rows that owner's seeded timetable must hold: each simulated student and the local
+    student (their class), each lecturer with an account (the sections they teach; none before accounts exist)."""
+    expected = {s.student_code: sem.timetable(s.class_code) for s in students()}
+    expected[LOCAL_STUDENT_OWNER] = sem.timetable(LOCAL_STUDENT_CLASS)
+    if (LEARNING / "identity.json").exists():
+        for name, account in lecturer_accounts().items():
+            expected["GV:" + account["subject_id"]] = sem.lecturer_timetable(name)
+    return expected
+
+
 def align(args) -> None:
-    """Keep every simulated student's seeded class and exam rows equal to the catalog: when a section's lecturer, room,
-    course name or exam sitting changes in demo_semester.py, the rows of that class's students follow it (a lesson is
-    matched by course and start time, an exam by course and midterm/final). Only the differing fields change; their old values go to a receipt and the database is copied first. A rerun changes nothing."""
+    """Keep every seeded timetable (simulated students, the local student, lecturers) equal to the catalog.
+
+    When a section's lecturer, room, course name or exam sitting changes in demo_semester.py, the owner's rows follow it
+    (a lesson is matched by course and start time, an exam by course and midterm/final); only the differing fields change.
+    When the catalog gains a term the owner has no seeded row in yet (HK2), the whole term is added. A row that matches
+    no meeting is left alone, and an owner with no seeded row at all is not seeded here. Old values and the ids added go
+    to a receipt, and the database is copied first. A rerun changes nothing."""
     con = sqlite3.connect(OPS_DB, timeout=30, isolation_level=None)
-    owners = {s.student_code: s.class_code for s in students()}
-    owners[LOCAL_STUDENT_OWNER] = LOCAL_STUDENT_CLASS
     fields = ("course_name", "starts_at", "ends_at", "location", "instructor")
 
     def key(row: dict) -> tuple:
@@ -576,10 +583,17 @@ def align(args) -> None:
             return ("EXAM", row["course_code"], row["course_name"].split(" — ")[0])
         return ("CLASS", row["course_code"], row["starts_at"])
 
-    changes = []
-    for owner, class_code in owners.items():
-        expected = {key(r): r for r in sem.timetable(class_code)}
-        for row in _rows(con, owner):
+    def term_code(row: dict) -> str | None:
+        term = sem.term_of(datetime.fromisoformat(row["starts_at"]).astimezone(sem.ICT).date())
+        return term.code if term else None
+
+    changes, additions = [], []
+    for owner, catalog in _expected_timetables().items():
+        rows = _rows(con, owner)
+        if not rows:
+            continue
+        expected = {key(r): r for r in catalog}
+        for row in rows:
             want = expected.get(key(row))
             if want is None:
                 continue
@@ -587,17 +601,29 @@ def align(args) -> None:
             if diff:
                 changes.append({"id": row["id"], "owner_key": owner, "course_code": row["course_code"], "starts_at": row["starts_at"],
                                 "before": {f: old for f, (old, _) in diff.items()}, "after": {f: new for f, (_, new) in diff.items()}})
-    summary = {"rows_to_align": len(changes), "by_field": {f: sum(f in c["after"] for c in changes) for f in fields}}
-    if args.dry_run or not changes:
+        seeded_terms = {term_code(r) for r in rows}
+        additions += [{**r, "owner_key": owner} for r in catalog if term_code(r) not in seeded_terms]
+    summary = {"rows_to_align": len(changes), "by_field": {f: sum(f in c["after"] for c in changes) for f in fields},
+               "rows_to_add": len(additions),
+               "add_by_term": {t.code: sum(term_code(a) == t.code for a in additions) for t in sem.TERMS}}
+    if args.dry_run or not (changes or additions):
         print(json.dumps({**summary, "dry_run": bool(args.dry_run)}))
         return
     backup(OPS_DB)
+    columns = "id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at"
+    added = []
     con.execute("BEGIN IMMEDIATE")
     try:
         for c in changes:
             sets = ", ".join(f"{f}=?" for f in c["after"])
             con.execute(f"UPDATE ops_schedule SET {sets}, updated_at=? WHERE id=? AND source='LOCAL_SYNTHETIC'",
                         (*c["after"].values(), sem.iso(NOW), c["id"]))
+        for row in additions:
+            row_id = generate_uuid7()
+            con.execute(f"INSERT INTO ops_schedule({columns}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (row_id, row["owner_key"], row["kind"], row["course_code"], row["course_name"], row["starts_at"],
+                         row["ends_at"], row["location"], row["instructor"], row["note"], "LOCAL_SYNTHETIC", sem.iso(NOW), sem.iso(NOW)))
+            added.append(row_id)
         con.execute("INSERT INTO ops_audit(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
                     (sem.iso(NOW), "system", "seed.timetable.align", sem.BATCH, json.dumps(summary)))
         con.execute("COMMIT")
@@ -605,7 +631,8 @@ def align(args) -> None:
         con.execute("ROLLBACK")
         raise
     RECEIPTS.mkdir(parents=True, exist_ok=True)
-    write_new(RECEIPTS / ("align-receipt-" + NOW.strftime("%Y%m%dT%H%M%SZ") + ".json"), {"seed_batch": sem.BATCH, "changes": changes})
+    write_new(RECEIPTS / ("align-receipt-" + NOW.strftime("%Y%m%dT%H%M%SZ") + ".json"),
+              {"seed_batch": sem.BATCH, "changes": changes, "added": added})
     print(json.dumps(summary))
 
 
@@ -659,7 +686,7 @@ if __name__ == "__main__":
     lec = sub.add_parser("lecturers", help="lecturer accounts and teaching timetables; local student follows class 66IT1")
     lec.add_argument("--dry-run", action="store_true")
     lec.set_defaults(run=lecturers)
-    al = sub.add_parser("align", help="students' seeded class and exam rows follow the catalog (lecturer, room, exam sitting)")
+    al = sub.add_parser("align", help="seeded timetables (students, local student, lecturers) follow the catalog; a term not seeded yet is added")
     al.add_argument("--dry-run", action="store_true")
     al.set_defaults(run=align)
     sub.add_parser("verify").set_defaults(run=verify)

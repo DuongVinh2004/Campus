@@ -18,6 +18,7 @@ import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
 import { FeatureGate } from "../../lib/features";
 import { TodayTasks } from "../proactive/TodayTasks";
 import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
+import { ExamSeasonCard } from "./ExamSeasonCard";
 
 export interface UserSession {
   isAuthenticated: boolean;
@@ -153,6 +154,7 @@ export default function HomeOverview(props: HomePageProps) {
     <div className="campus-home">
       {systemStatus && <CapabilityBanner status={systemStatus} />}
       <header className="campus-home-intro"><h1>{t("homex.20")}</h1><p>{t("homex.21")}</p></header>
+      {isAuthenticated && <FeatureGate feature="schedule.personal"><ExamSeasonCard /></FeatureGate>}
       {isAuthenticated && <FeatureGate feature="proactive.nudges"><TodayTasks /></FeatureGate>}
       {isAuthenticated && <FeatureGate feature="announcements.inbox"><AnnouncementsHomeCard /></FeatureGate>}
       <section className="campus-home-assistant" aria-labelledby="home-assistant-title">

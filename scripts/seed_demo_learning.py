@@ -8,8 +8,9 @@
 
 Each step records what it created in infra/local/seed-demo-2026hk1/learning-receipt.json and skips what is already
 there, so a rerun continues where it stopped. Credentials are read from the local credentials files and never printed.
-All content is simulated. Every class section of the semester catalog (demo_semester.py: the same sections, lecturers,
-rooms and hours the timetable shows) becomes one learning offering taught by its section lecturer; its sessions are the
+All content is simulated. Every class section of the catalog's first term HK1 (demo_semester.py: the same sections,
+lecturers, rooms and hours the timetable shows; HK2 has no learning offerings yet) becomes one learning offering, in
+the learning term TERM_NAME, taught by its section lecturer; its sessions are the
 timetable's meetings, so a material attached to a session sits on the day the class meets. Sessions this seed created
 earlier on other dates are moved onto their meeting (the only change made to existing rows).
 """
@@ -189,7 +190,7 @@ def page(title: str, body: str) -> str:
 
 def syllabus_html(code: str) -> str:
     name, credits = sem.COURSES[code]
-    sections = [(c, teacher) for c, k, teacher in sem.sections() if k == code]
+    sections = [(c, teacher) for c, k, teacher in sem.sections(sem.HK1) if k == code]
     classes = [c for c, _ in sections]
     teacher = "; ".join(f"{t} ({', '.join(c for c, x in sections if x == t)})" for t in dict.fromkeys(x for _, x in sections))
     if code in sem.LEARNING:
@@ -216,7 +217,7 @@ def syllabus_html(code: str) -> str:
 
 def lecture_html(code: str, index: int) -> str:
     _, _, _, lectures = sem.LEARNING[code]
-    teachers = ", ".join(dict.fromkeys(t for _, k, t in sem.sections() if k == code))
+    teachers = ", ".join(dict.fromkeys(t for _, k, t in sem.sections(sem.HK1) if k == code))
     title, points = lectures[index]
     name = sem.COURSES[code][0]
     example = next((p for p in points if p.startswith("Ví dụ")), None)
@@ -239,7 +240,7 @@ def pdf_name(code: str, index: int | None) -> str:
 
 def pdfs(_args) -> None:
     specs = []
-    for code in dict.fromkeys(k for _, k, _ in sem.sections()):
+    for code in dict.fromkeys(k for _, k, _ in sem.sections(sem.HK1)):
         specs.append({"file": pdf_name(code, None), "html": syllabus_html(code)})
         lectures = sem.LEARNING[code][3] if code in sem.LEARNING else []
         specs += [{"file": pdf_name(code, i), "html": lecture_html(code, i)} for i in range(len(lectures))]
@@ -258,12 +259,12 @@ def classes(_args) -> None:
         receipt["term"] = admin.call("POST", "/terms", json=admin.confirmed("term-create", None, {
             "name": sem.TERM_NAME, "start_date": sem.TERM_START.isoformat(), "end_date": sem.TERM_END.isoformat()}))["id"]
         save(receipt)
-    for code in dict.fromkeys(k for _, k, _ in sem.sections()):
+    for code in dict.fromkeys(k for _, k, _ in sem.sections(sem.HK1)):
         if code not in receipt["courses"]:
             receipt["courses"][code] = admin.call("POST", "/courses", json=admin.confirmed("course-create", None, {
                 "code": code, "name": sem.COURSES[code][0]}))["id"]
             save(receipt)
-    for class_code, code, lecturer_name in sem.sections():
+    for class_code, code, lecturer_name in sem.sections(sem.HK1):
         key = f"{code}/{class_code}"
         if key not in receipt["offerings"]:
             payload = {"course_id": receipt["courses"][code], "term_id": receipt["term"], "section_code": class_code,
@@ -303,7 +304,7 @@ def all_sessions(api: Api, offering: str) -> list[dict]:
 def sessions(_args) -> None:
     receipt = load_receipt()
     made = moved = ordered = 0
-    for class_code, code, lecturer in sem.sections():
+    for class_code, code, lecturer in sem.sections(sem.HK1):
         key = f"{code}/{class_code}"
         offering = receipt["offerings"][key]
         api = lecturer_api(lecturer)
@@ -358,7 +359,7 @@ def wait_ready(api: Api, version_id: str, limit_s: int = 240) -> dict:
 
 def materials(args) -> None:
     receipt = load_receipt()
-    for class_code, code, lecturer in sem.sections():
+    for class_code, code, lecturer in sem.sections(sem.HK1):
         key = f"{code}/{class_code}"
         offering = receipt["offerings"][key]
         api = lecturer_api(lecturer)

@@ -1,17 +1,19 @@
-"""The simulated semester "HK1 2026-2027": the one catalog every local feature reads.
+"""The simulated school year 2026-2027 (HK1 and HK2): the one catalog every local feature reads.
 
-Courses, class sections, the lecturer of each section, the weekly timetable, exams and rooms are defined here and
-nowhere else. The timetable (schedule page, room occupancy), the learning area (one class section = one learning
-offering with the same lecturer and students), the accounts (students, lecturers) and the demo seeds all come from
-this module, so what one page shows agrees with the others. Everything is invented for demos and tests: it is not
-HUCE data. Generation is deterministic.
+Courses, class sections, the lecturer of each section, the weekly timetable of each term, exams and rooms are defined
+here and nowhere else. The timetable (schedule page, room occupancy), the learning area (one class section = one
+learning offering with the same lecturer and students), the accounts (students, lecturers) and the demo seeds all come
+from this module, so what one page shows agrees with the others. The same classes (cohorts) study both terms; each
+term has its own courses. Everything is invented for demos and tests: it is not HUCE data. Generation is deterministic.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, timezone
 
 BATCH = "DEMO-2026HK1-01"
 ICT = timezone(timedelta(hours=7))
+# HK1, the first term. These names keep meaning HK1: the learning area holds HK1's offerings (seed_demo_learning.py).
 SEMESTER_START = date(2026, 9, 7)  # Monday of week 1
 WEEKS = 15
 TERM_NAME = "Học kỳ 1 năm học 2026–2027"
@@ -36,6 +38,15 @@ COURSES = {
     "KT3030": ("Đồ án kiến trúc nhà ở", 4), "KT3040": ("Vẽ ghi kiến trúc", 2), "MI2010": ("Hình học họa hình", 2),
     "KX3010": ("Kinh tế xây dựng", 3), "KX3020": ("Dự toán công trình", 3), "KX3030": ("Quản lý dự án xây dựng", 3),
     "KX3040": ("Pháp luật xây dựng", 2),
+    # HK2
+    "IT3160": ("Hệ điều hành", 3), "IT3170": ("Phát triển ứng dụng web", 3), "IT3180": ("Học máy", 3),
+    "IT3190": ("An toàn thông tin", 3), "MI2030": ("Toán rời rạc", 3), "EN2020": ("Tiếng Anh chuyên ngành 2", 2),
+    "XD3050": ("Cơ học đất", 3), "XD3060": ("Nền và móng", 3), "XD3070": ("Kết cấu thép", 3),
+    "XD3080": ("Kỹ thuật thi công", 3), "MI2040": ("Phương pháp tính", 2),
+    "KT3050": ("Kiến trúc công trình công cộng", 3), "KT3060": ("Đồ án kiến trúc công cộng", 4),
+    "KT3070": ("Quy hoạch đô thị", 3), "KT3080": ("Vật lý kiến trúc", 2), "KT3090": ("Mỹ thuật kiến trúc", 2),
+    "KX3050": ("Kinh tế đầu tư xây dựng", 3), "KX3060": ("Đấu thầu xây dựng", 3), "KX3070": ("Định mức kỹ thuật xây dựng", 2),
+    "KX3080": ("Kế toán doanh nghiệp xây dựng", 3),
 }
 
 # Lecturers (schedule + learning). key -> (display name, faculty)
@@ -48,9 +59,16 @@ OTHER_INSTRUCTORS = {
     "XD3020": "TS. Bùi Văn Tiến", "XD3040": "ThS. Đinh Thị Hương", "KT3010": "PGS.TS. Lương Minh Đức",
     "KT3030": "ThS. KTS. Mai Thanh Tùng", "KT3040": "ThS. KTS. Phan Ngọc Ánh", "MI2010": "ThS. Lại Thị Thu",
     "KX3010": "TS. Đào Quang Vinh", "KX3020": "ThS. Tạ Thị Mai", "KX3040": "ThS. Kiều Văn Sơn",
+    # HK2: the same people teach other courses, so the term needs no new lecturer account
+    "IT3170": "ThS. Đỗ Anh Tuấn", "MI2030": "TS. Vũ Hồng Nhung", "EN2020": "ThS. Ngô Lan Phương",
+    "XD3050": "TS. Bùi Văn Tiến", "XD3080": "ThS. Đinh Thị Hương", "MI2040": "ThS. Lại Thị Thu",
+    "KT3060": "ThS. KTS. Mai Thanh Tùng", "KT3070": "PGS.TS. Lương Minh Đức", "KT3090": "ThS. KTS. Phan Ngọc Ánh",
+    "KX3050": "TS. Đào Quang Vinh", "KX3070": "ThS. Tạ Thị Mai", "KX3080": "ThS. Kiều Văn Sơn",
 }
 COURSE_LECTURER = {"IT3090": "gv01", "IT3080": "gv02", "IT3120": "gv03", "XD3010": "gv04", "XD3030": "gv04",
-                   "KT3020": "gv05", "KX3030": "gv06"}
+                   "KT3020": "gv05", "KX3030": "gv06",
+                   "IT3190": "gv01", "IT3160": "gv02", "IT3180": "gv03", "XD3060": "gv04", "XD3070": "gv04",
+                   "KT3050": "gv05", "KT3080": "gv05", "KX3060": "gv06"}
 
 
 def instructor(code: str) -> str:
@@ -86,7 +104,60 @@ CLASSES = {
 }
 STUDENTS_PER_CLASS = 5
 
-# Exams: course -> (midterm date or None, final date, period start/end, room, note)
+# HK2: class -> weekly slots (weekday 0=Mon, period, course, room); the faculty of a class is the one in CLASSES.
+CLASSES_HK2 = {
+    "66IT1": [(0, 1, "IT3160", "H3-301"), (0, 3, "MI2030", "A2-402"), (1, 1, "IT3170", "L2-01"), (2, 2, "IT3180", "H3-302"),
+              (3, 1, "IT3190", "H3-204"), (3, 3, "IT3170", "H3-301"), (4, 2, "EN2020", "A1-205")],
+    "66IT2": [(0, 2, "IT3160", "H3-301"), (1, 3, "MI2030", "A2-402"), (1, 2, "IT3170", "L2-02"), (2, 1, "IT3190", "H3-204"),
+              (2, 3, "IT3180", "H3-302"), (4, 3, "IT3170", "H3-301"), (4, 1, "EN2020", "A1-206")],
+    "66XD1": [(0, 1, "XD3060", "H6-201"), (0, 3, "XD3050", "H1-301"), (1, 2, "MI2040", "A2-401"), (2, 1, "XD3070", "H6-202"),
+              (2, 3, "XD3050", "TN-03"), (3, 2, "XD3080", "H6-203"), (4, 2, "EN2020", "A1-204")],
+    "66XD2": [(0, 2, "XD3060", "H6-201"), (1, 1, "XD3050", "H1-301"), (1, 3, "XD3070", "H6-202"), (2, 2, "MI2040", "A2-403"),
+              (3, 1, "XD3050", "TN-03"), (3, 3, "XD3080", "H6-203"), (4, 1, "EN2020", "A1-203")],
+    "66KT1": [(0, 1, "KT3050", "H4-301"), (0, 3, "KT3060", "XK-01"), (1, 1, "KT3070", "H4-302"), (2, 2, "KT3080", "H4-303"),
+              (2, 3, "KT3060", "XK-01"), (3, 2, "KT3090", "XK-02"), (4, 2, "EN2020", "A1-202")],
+    "66KT2": [(0, 2, "KT3050", "H4-301"), (1, 2, "KT3070", "H4-302"), (1, 3, "KT3060", "XK-02"), (2, 1, "KT3080", "H4-303"),
+              (3, 3, "KT3090", "XK-01"), (4, 1, "EN2020", "A1-201"), (4, 3, "KT3060", "XK-02")],
+    "66KX1": [(0, 1, "KX3050", "H5-101"), (1, 1, "KX3060", "H5-102"), (1, 3, "KX3070", "L2-03"), (2, 1, "MI2040", "A2-402"),
+              (3, 1, "KX3080", "H5-103"), (3, 3, "KX3060", "H5-101"), (4, 2, "EN2020", "A1-203")],
+    "66KX2": [(0, 2, "KX3060", "H5-102"), (1, 2, "KX3050", "H5-101"), (2, 1, "KX3070", "L2-03"), (2, 3, "MI2040", "A2-401"),
+              (3, 2, "KX3080", "H5-201"), (4, 1, "EN2020", "A1-202"), (4, 3, "KX3060", "H5-101")],
+}
+
+
+@dataclass(frozen=True)
+class Term:
+    """One term of the school year: the weekly slots of every class for `weeks` teaching weeks from `start` (a Monday),
+    then the exam weeks up to `end`, the term's last day. A course belongs to one term; its exams are in EXAMS. No lesson
+    takes place on `days_off`, the public holidays of config/ops/business-calendar.json inside the term (a unit test
+    keeps the two equal); every lesson of a day in `notes` carries that note."""
+    code: str
+    name: str
+    start: date
+    weeks: int
+    end: date
+    slots: dict[str, list[tuple[int, int, str, str]]]
+    days_off: dict[date, str] = field(default_factory=dict)
+    notes: dict[date, str] = field(default_factory=dict)
+
+    @property
+    def last_teaching_day(self) -> date:
+        return self.start + timedelta(weeks=self.weeks) - timedelta(days=1)
+
+    def courses(self) -> set[str]:
+        return {code for slots in self.slots.values() for _, _, code, _ in slots}
+
+
+HK1 = Term("HK1", TERM_NAME, SEMESTER_START, WEEKS, TERM_END, {c: slots for c, (_, slots) in CLASSES.items()},
+           days_off={date(2027, 1, 1): "Tết Dương lịch"},
+           notes={date(2026, 11, 20): "Nghỉ học bù ngày lễ, lịch học bù do giảng viên thông báo."})
+# HK2 starts on the first Monday after HK1 ends (24/01/2027) and after Tết (04-10/02/2027 in the business calendar).
+HK2 = Term("HK2", "Học kỳ 2 năm học 2026–2027", date(2027, 2, 15), 15, date(2027, 6, 27), CLASSES_HK2,
+           days_off={date(2027, 4, 16): "Giỗ Tổ Hùng Vương", date(2027, 4, 30): "Ngày Chiến thắng",
+                     date(2027, 5, 1): "Ngày Quốc tế Lao động", date(2027, 5, 3): "Nghỉ bù Ngày Quốc tế Lao động"})
+TERMS = (HK1, HK2)
+
+# Exams: course -> (midterm date or None, final date). The sitting, room and note are chosen in timetable().
 EXAMS = {
     "IT3090": (date(2026, 10, 24), date(2027, 1, 5)), "IT3080": (date(2026, 10, 17), date(2027, 1, 9)),
     "IT3120": (None, date(2027, 1, 7)), "IT3150": (None, date(2027, 1, 12)), "MI2020": (date(2026, 10, 31), date(2027, 1, 6)),
@@ -95,6 +166,14 @@ EXAMS = {
     "KT3020": (date(2026, 10, 23), date(2027, 1, 12)), "KT3030": (None, date(2027, 1, 16)), "KT3040": (None, date(2027, 1, 9)),
     "MI2010": (None, date(2027, 1, 5)), "KX3010": (None, date(2027, 1, 8)), "KX3020": (date(2026, 10, 28), date(2027, 1, 11)),
     "KX3030": (date(2026, 10, 21), date(2027, 1, 13)), "KX3040": (None, date(2027, 1, 14)),
+    # HK2: midterms in weeks 8-9 (around 16/04, a day off), finals 07-19/06/2027 after a week of revision
+    "IT3160": (date(2027, 4, 8), date(2027, 6, 8)), "IT3170": (None, date(2027, 6, 10)), "IT3180": (None, date(2027, 6, 14)),
+    "IT3190": (date(2027, 4, 13), date(2027, 6, 16)), "MI2030": (date(2027, 4, 10), date(2027, 6, 9)),
+    "EN2020": (None, date(2027, 6, 18)), "XD3050": (date(2027, 4, 7), date(2027, 6, 7)), "XD3060": (date(2027, 4, 14), date(2027, 6, 11)),
+    "XD3070": (None, date(2027, 6, 15)), "XD3080": (None, date(2027, 6, 17)), "MI2040": (date(2027, 4, 9), date(2027, 6, 12)),
+    "KT3050": (date(2027, 4, 12), date(2027, 6, 8)), "KT3060": (None, date(2027, 6, 19)), "KT3070": (None, date(2027, 6, 10)),
+    "KT3080": (None, date(2027, 6, 14)), "KT3090": (None, date(2027, 6, 16)), "KX3050": (date(2027, 4, 15), date(2027, 6, 9)),
+    "KX3060": (date(2027, 4, 6), date(2027, 6, 11)), "KX3070": (None, date(2027, 6, 15)), "KX3080": (date(2027, 4, 17), date(2027, 6, 17)),
 }
 EXAM_ROOMS = ["H3-204", "H3-301", "A2-402", "H6-201", "H4-301", "H5-101", "A2-401"]
 EXAM_NOTES = ["Có mặt trước giờ thi 15 phút, mang theo thẻ sinh viên.", "Thi viết, không dùng tài liệu.",
@@ -132,6 +211,9 @@ SECTION_INSTRUCTORS = {
     ("EN2010", "66XD1"): "ThS. Nguyễn Thu Trang", ("EN2010", "66XD2"): "ThS. Nguyễn Thu Trang",
     ("EN2010", "66KT1"): "ThS. Hoàng Minh Anh", ("EN2010", "66KT2"): "ThS. Hoàng Minh Anh",
     ("EN2010", "66KX1"): "ThS. Trịnh Hải Yến", ("EN2010", "66KX2"): "ThS. Trịnh Hải Yến",
+    ("EN2020", "66XD1"): "ThS. Nguyễn Thu Trang", ("EN2020", "66XD2"): "ThS. Nguyễn Thu Trang",
+    ("EN2020", "66KT1"): "ThS. Hoàng Minh Anh", ("EN2020", "66KT2"): "ThS. Hoàng Minh Anh",
+    ("EN2020", "66KX1"): "ThS. Trịnh Hải Yến", ("EN2020", "66KX2"): "ThS. Trịnh Hải Yến",
 }
 
 
@@ -140,19 +222,21 @@ def section_instructor(code: str, class_code: str) -> str:
     return SECTION_INSTRUCTORS.get((code, class_code)) or instructor(code)
 
 
-def sections() -> list[tuple[str, str, str]]:
-    """Every class section of the semester: (class, course, lecturer), in a stable order."""
+def sections(term: Term | None = None) -> list[tuple[str, str, str]]:
+    """Every class section of one term, or of every term in order (HK1 first): (class, course, lecturer), stable order."""
     seen = []
-    for class_code, (_, slots) in CLASSES.items():
-        for _, _, code, _ in slots:
-            if (class_code, code) not in {(c, k) for c, k, _ in seen}:
-                seen.append((class_code, code, section_instructor(code, class_code)))
+    for current in (term,) if term else TERMS:
+        for class_code, slots in current.slots.items():
+            for _, _, code, _ in slots:
+                if (class_code, code) not in {(c, k) for c, k, _ in seen}:
+                    seen.append((class_code, code, section_instructor(code, class_code)))
     return seen
 
 
 def instructors() -> list[dict]:
-    """One account per lecturer of the semester. The six named lecturers keep their usernames gv.demo01-06 (their
-    learning data already exists); the others follow in order of first section. Faculty = faculty of the first class."""
+    """One account per lecturer of the school year. The six named lecturers keep their usernames gv.demo01-06 (their
+    learning data already exists); the others follow in order of first section, HK1 before HK2, so a later term only
+    appends accounts and never renames one. Faculty = faculty of the first class."""
     named = {name: key for key, (name, _) in LECTURERS.items()}
     order = [LECTURERS[key][0] for key in LECTURERS]
     for class_code, code, name in sections():
@@ -180,14 +264,27 @@ def lecturer_timetable(name: str) -> list[dict]:
 
 
 def check_instructor_clashes() -> None:
-    """Nobody teaches two sections at the same hour; raises with the first clash found."""
-    seen = {}
-    for class_code, (_, slots) in CLASSES.items():
-        for weekday, period, code, room in slots:
-            key = (section_instructor(code, class_code), weekday, period)
-            if key in seen and seen[key] != (code, room):
-                raise ValueError(f"lecturer clash {key}: {seen[key]} and {(code, class_code, room)}")
-            seen[key] = (code, room)
+    """In every term, nobody teaches two sections at the same hour; raises with the first clash found."""
+    for term in TERMS:
+        seen = {}
+        for class_code, slots in term.slots.items():
+            for weekday, period, code, room in slots:
+                key = (section_instructor(code, class_code), weekday, period)
+                if key in seen and seen[key] != (code, room):
+                    raise ValueError(f"{term.code} lecturer clash {key}: {seen[key]} and {(code, class_code, room)}")
+                seen[key] = (code, room)
+
+
+def check_room_clashes() -> None:
+    """In every term, no room holds two classes at the same hour; raises with the first clash found."""
+    for term in TERMS:
+        seen = {}
+        for class_code, slots in term.slots.items():
+            for weekday, period, _, room in slots:
+                key = (weekday, period, room)
+                if key in seen:
+                    raise ValueError(f"{term.code} room clash {key}: {seen[key]} and {class_code}")
+                seen[key] = class_code
 
 
 def utc(day: date, at: time) -> datetime:
@@ -198,18 +295,27 @@ def iso(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
-def timetable(class_code: str) -> list[dict]:
-    """Weekly classes for the 15 weeks plus midterm and final exams, as ops_schedule rows (without owner)."""
-    faculty, slots = CLASSES[class_code]
+def term_of(day: date) -> Term | None:
+    """The term whose span (first teaching day to last day) holds this date, if any."""
+    return next((term for term in TERMS if term.start <= day <= term.end), None)
+
+
+def timetable(class_code: str, term: Term | None = None) -> list[dict]:
+    """One class's ops_schedule rows (without owner) for one term, or for every term in order: the weekly lessons of
+    the teaching weeks except days off, then each course's midterm and final exams."""
+    if term is None:
+        return [row for current in TERMS for row in timetable(class_code, current)]
+    slots = term.slots[class_code]
     rows = []
-    for week in range(WEEKS):
+    for week in range(term.weeks):
         for weekday, period, code, room in slots:
-            day = SEMESTER_START + timedelta(weeks=week, days=weekday)
+            day = term.start + timedelta(weeks=week, days=weekday)
+            if day in term.days_off:
+                continue
             start, end = PERIODS[period]
-            note = "Nghỉ học bù ngày lễ, lịch học bù do giảng viên thông báo." if day == date(2026, 11, 20) else ""
             rows.append({"kind": "CLASS", "course_code": code, "course_name": COURSES[code][0],
                          "starts_at": iso(utc(day, start)), "ends_at": iso(utc(day, end)), "location": room,
-                         "instructor": section_instructor(code, class_code), "note": note})
+                         "instructor": section_instructor(code, class_code), "note": term.notes.get(day, "")})
     courses = sorted({code for _, _, code, _ in slots})
     for n, code in enumerate(courses):
         midterm, final = EXAMS[code]
