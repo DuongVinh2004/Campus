@@ -50,7 +50,8 @@ function OpsRoomsContent() {
   return (
     <div className="campus-page space-y-6">
       <RoomRequestsQueue onSettled={settle} />
-      {queueSettled && <RoomFinder />}
+      {/* Until then a screen-high space holds the finder's place, so the footer is not drawn on screen and then pushed off. */}
+      {queueSettled ? <RoomFinder /> : <div aria-hidden="true" className="min-h-screen" />}
     </div>
   );
 }
