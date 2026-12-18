@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobStateLabel, knowledgeErrorLabel } from "./knowledge-errors";
+import { jobStageLabel, jobStateLabel, knowledgeErrorLabel, knowledgeStateLabel } from "./knowledge-errors";
 
 describe("knowledgeErrorLabel", () => {
   it("puts words before the code, by family, for codes seen on the admin pages", () => {
@@ -13,5 +13,16 @@ describe("knowledgeErrorLabel", () => {
   it("names job states", () => {
     expect(jobStateLabel("RUNNING")).toBe("Đang chạy");
     expect(jobStateLabel("odd")).toBe("odd");
+  });
+  it("names review, publication, decision and processing states and steps in words, and leaves an unknown code as it is", () => {
+    expect(knowledgeStateLabel("NEEDS_REVIEW")).toBe("Cần duyệt");
+    expect(knowledgeStateLabel("DRAFT")).toBe("Bản nháp");
+    expect(knowledgeStateLabel("PUBLISHED")).toBe("Đã phát hành");
+    expect(knowledgeStateLabel("PROPOSED")).toBe("Đề xuất");
+    expect(knowledgeStateLabel("WAITING_EFFECTIVE")).toBe("Chờ ngày hiệu lực");
+    expect(knowledgeStateLabel("NEW_STATE")).toBe("NEW_STATE");
+    expect(knowledgeStateLabel(undefined)).toBe("");
+    expect(jobStageLabel("CHUNK_EMBED")).toBe("Chia đoạn và lập vector");
+    expect(jobStageLabel("REVIEW")).toBe("REVIEW");
   });
 });

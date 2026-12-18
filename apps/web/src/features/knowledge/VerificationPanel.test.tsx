@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { VerificationPanel } from "./VerificationPanel";
 import { answerQualityApi } from "../../lib/answer-quality-api";
+import { ApiClientError } from "../../lib/api/client";
 
 vi.mock("../../lib/answer-quality-api", () => ({ answerQualityApi: { verification: vi.fn() } }));
 const api = vi.mocked(answerQualityApi);
@@ -30,6 +31,13 @@ describe("VerificationPanel", () => {
     api.verification.mockImplementation(() => Promise.reject(new Error("Chỉ quản trị tri thức mới xem được.")));
     render(<VerificationPanel />);
     expect((await screen.findByRole("alert")).textContent).toContain("Chỉ quản trị");
+  });
+
+  it("stays out of the way for a person without the role, whom the answer quality panel already tells", async () => {
+    api.verification.mockRejectedValue(new ApiClientError({ type: "x", title: "t", status: 403, detail: "Không có quyền.", code: "FORBIDDEN" }));
+    const { container } = render(<VerificationPanel />);
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
