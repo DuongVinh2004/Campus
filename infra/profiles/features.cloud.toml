@@ -33,3 +33,6 @@ profile = "cloud"
 "input.voice" = true
 "learning.tutor" = true
 "learning.mastery_map" = true
+# Push notifications to the devices people turn them on for (owner: "làm nốt", 2026-12-18). Needs CAMPUS247_WEB_PUSH_SUBJECT
+# in /etc/campus247/campus247.env; the VAPID key is created in the state directory on first start.
+"notifications.web_push" = true

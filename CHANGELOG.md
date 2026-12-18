@@ -14,6 +14,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Changed
 
+- The cloud profile turns on Web Push (`notifications.web_push`); the server needs `CAMPUS247_WEB_PUSH_SUBJECT` (an https: page or mailto: address) in its environment file, and creates its VAPID key on first start.
 - CI workflows run with read-only tokens and use actions pinned to commit SHAs.
 - The previous README (operating notes of the local runtime, 24-27 Oct 2026) moved to `docs/LOCAL_RUNTIME_HISTORY.md`.
 - Backups include every SQLite store in the state directory. Before this, the policy rules, feature flags, gap reports and answer receipts stores were left out of every backup.
