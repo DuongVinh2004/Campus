@@ -73,11 +73,15 @@ class AutoPublicationService:
         result = await self.platform.upload(actor, metadata, file, key, artifact=artifact)
         mode = "DIRECT" if publish_directly else "REVIEW"
         attestation = None
-        if publish_directly:
-            attestation = {"text": ATTEST_TEXT, "by": actor.subject_id, "role": [r.value for r in actor.roles],
-                           "at": datetime.now(UTC).isoformat(), "original_sha256": result["original_sha256"],
-                           "metadata_sha256": digest(metadata.model_dump(mode="json", exclude={"source_id"}))}
         async with self.repo.transaction() as conn:
+            if publish_directly:
+                # The hash the upload stored: a new version of an existing source binds that source's stored title,
+                # whose spacing may differ from the title typed here.
+                bound = await conn.fetchval("SELECT metadata_sha256 FROM knowledge_ingest_version WHERE version_id=$1 AND tenant_id=$2",
+                                            result["version_id"], self.repo.tenant)
+                attestation = {"text": ATTEST_TEXT, "by": actor.subject_id, "role": [r.value for r in actor.roles],
+                               "at": datetime.now(UTC).isoformat(), "original_sha256": result["original_sha256"],
+                               "metadata_sha256": bound}
             await self.store.create(conn, version_id=result["version_id"], source_id=result["source_id"], mode=mode,
                 state="PROCESSING", author_id=actor.subject_id, author_role=",".join(r.value for r in actor.roles),
                 attestation=attestation, flags=flags)

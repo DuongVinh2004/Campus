@@ -93,9 +93,19 @@ class VapidKey:
         if not self.path.is_file():
             key = ec.generate_private_key(ec.SECP256R1())
             pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(pem)
+            # Every API worker starts with the same state directory: write a private file, then link it into place in
+            # one step. A worker that loses the race reads the winner's complete key instead of failing to start.
+            temp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{os.urandom(4).hex()}")
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(pem)
+                try:
+                    os.link(temp, self.path)
+                except FileExistsError:
+                    pass
+            finally:
+                temp.unlink(missing_ok=True)
         self.key = serialization.load_pem_private_key(self.path.read_bytes(), password=None)
         if not isinstance(self.key, ec.EllipticCurvePrivateKey):
             raise ValueError("VAPID key must be an EC P-256 key")

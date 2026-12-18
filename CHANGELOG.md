@@ -27,6 +27,8 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Fixed
 
+- The knowledge release loads again after a restart when a stored document title lacks a space. The title fix above spaced titles inside the metadata model, which also rebuilds each reviewed version's hash; on the cloud 8 of 321 reviewed versions stopped binding and the assistant had no release for about 7 minutes on 19 Dec 2026. Titles are now spaced only where they are shown; stored titles and their hashes stay byte for byte, and a new version of an existing source binds the stored title.
+- With Web Push on, the first start of two API workers no longer stops the API: the VAPID key is written to a private file and linked into place in one step, and the worker that loses the race reads it.
 - The model server's accounting records no longer pile up on the cloud: `campus247-compact.timer` archives them daily into one verified tar.gz per day (`compact_ledgers.py --models-root`), keeping what a restart reads; a repeated run writes a new archive instead of stopping on its own earlier one.
 - Three pages no longer jump while they load (audit N7): /chat no longer draws a sign-in card that the chat replaced a moment later, /knowledge/documents draws the publishing choice from the account's roles before the list comes, and an approver's /rooms draws the room finder once the approval queue above it has its height.
 - Conversation history keeps out a phone number however its digits are grouped ("0912 558 048" was kept while "0912558048" was not), and no longer refuses an answer whose cited official source prints the number it gives (audit N1). What may be sent to the model is unchanged.

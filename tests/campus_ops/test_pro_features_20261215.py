@@ -510,3 +510,17 @@ def test_seeded_exams_never_sit_on_top_of_the_class_timetable():
         assert any(r["kind"] == "EXAM" for r in rows)
         for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
             assert e1 <= s2, f"{class_code}: {s1}-{e1} overlaps {s2}-{e2}"
+
+
+def test_two_workers_creating_the_vapid_key_at_once_both_start(tmp_path, monkeypatch):
+    """19 Dec 2026: the first start with Web Push on stopped the API, because the second worker's exclusive create of
+    the key file failed with FileExistsError. The worker that loses the race now reads the winner's key."""
+    from pathlib import Path
+    path = tmp_path / "vapid.pem"
+    first = VapidKey(path)
+    real_is_file = Path.is_file
+    # The second worker checked before the first had written the file.
+    monkeypatch.setattr(Path, "is_file", lambda self: False if self == path else real_is_file(self))
+    second = VapidKey(path)
+    assert second.public_key == first.public_key
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["vapid.pem"]  # no temporary file left behind
