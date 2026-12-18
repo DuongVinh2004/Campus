@@ -9,6 +9,7 @@ from campus247.application.conversation.messages import ConversationMessageServi
 from campus247.application.conversation.read import final_payload
 from campus247.application.retrieval.context import RetrievalContextFactory
 from campus247.domain.shared.values import is_valid_uuid7
+from campus247.domain.title_spacing import spaced_title
 from campus247.ports.citation_source import CitationSourceExcerpt, CitationSourceReader
 from campus247.ports.identity import IdentityContext
 
@@ -94,10 +95,12 @@ class CitationSourceService:
         if not isinstance(source, CitationSourceExcerpt):
             raise CitationSourceUnavailable()
         binding = {"source_id": source.source_id, "document_version_id": source.document_version_id,
-            "chunk_id": source.chunk_id, "source_title": source.title,
+            "chunk_id": source.chunk_id, "source_title": spaced_title(source.title),
             "canonical_uri": source.canonical_uri, "version_label": source.version_label,
             "source_status": source.source_status, "locator": source.locator}
         locator = {key: value for key, value in citation["locator"].items() if value is not None}
+        # A citation stored before titles were spaced (domain/title_spacing.py) still names the same source.
+        citation = {**citation, "source_title": spaced_title(citation["source_title"])}
         if any(citation[key] != value for key, value in binding.items() if key != "locator") or locator != source.locator:
             raise CitationSourceUnavailable()
         if (source.source_status not in {"CURRENT", "SYNTHETIC"}

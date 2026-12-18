@@ -26,6 +26,7 @@ from campus247.agent.streaming import StreamValidationResult
 from campus247.application.conversation.guidance_block import render_guidance
 from campus247.application.retrieval.simulation import label_grounded_answer
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.title_spacing import spaced_title
 
 UUID7_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 SAFE_ABSTENTION = (
@@ -112,7 +113,7 @@ def _grounded_citations(state: AgentState) -> tuple[StreamCitation, ...]:
         citation = ApiCitation(
             citation_id=generate_uuid7(), source_id=candidate["source_id"],
             document_version_id=candidate["document_version_id"], chunk_id=candidate["chunk_id"],
-            source_title=candidate["title"], canonical_uri=candidate["canonical_uri"],
+            source_title=spaced_title(candidate["title"]), canonical_uri=candidate["canonical_uri"],
             version_label=candidate["version_label"], source_status=candidate["source_status"],
             locator=candidate["locator"], quote=(candidate["quote"] if candidate.get("unit_id")
                                                else candidate["content_text"][:500]),
