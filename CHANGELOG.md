@@ -26,6 +26,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Fixed
 
+- A document title gets back the space PDF or web extraction dropped between a Vietnamese word and a number or an acronym ("Quyết định2114" → "Quyết định 2114", "PDFđính kèm" → "PDF đính kèm") when it is uploaded, and when the source list, the document list, a chat citation or the citation viewer shows a title stored before; codes such as A1, K66 or QĐ-ĐHXDHN stay as written, and an old citation still opens its source.
 - Response headers on the cloud: Caddy applies its headers after the API answers, so `X-Content-Type-Options` and `Referrer-Policy` are sent once and neither `Server` header is sent. Every response from the API carries a `Permissions-Policy` (microphone for this site only, no camera, location, payment or USB), and an HTML page is sent `Cache-Control: no-store` instead of the `s-maxage=31536000` Next gives prerendered pages such as `/login`.
 - A fresh server with two API workers no longer stops at start-up with `VERSION_EXISTS` while seeding the policy rules.
 - The GCP and cloud deploy kit, as found on the first real deploy: the IAM API and resource ordering, the index path, `config/` in the bundle, executable scripts, the restic password file mode, and the registry index snapshot (`--extra-index`).

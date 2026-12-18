@@ -14,6 +14,7 @@ from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.application.knowledge.release_members import canonical_members, member_reads, merge_members, split_members
 from campus247.domain.action.preview import create_action_preview
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.title_spacing import spaced_title
 from campus247.application.knowledge.platform_models import json_value
 from campus247.application.knowledge.values import public_row
 from campus247.ports.identity import IdentityRole
@@ -79,7 +80,7 @@ class KnowledgePlatform:
                     raise PlatformError(404, "SOURCE_NOT_FOUND", "Không tìm thấy nguồn.")
                 expected = (metadata.title, metadata.owner_unit, metadata.canonical_uri, metadata.authority_level,
                             metadata.campus, metadata.faculties, metadata.programs, metadata.audiences)
-                actual = tuple(source[k] for k in ("title", "owner_unit", "canonical_uri", "authority_level",
+                actual = tuple(spaced_title(source[k]) if k == "title" else source[k] for k in ("title", "owner_unit", "canonical_uri", "authority_level",
                                                    "campus_scope", "faculty_scope", "program_scope", "audiences"))
                 if actual != expected:
                     raise PlatformError(409, "SOURCE_SCOPE_CHANGED", "Nguồn mới cần giữ metadata/phạm vi của nguồn đã chọn.")
@@ -161,7 +162,7 @@ class KnowledgePlatform:
                        and str(a["release_id"]) == desired["release_id"] and a["generation"] == desired["generation"]
                        and a["policy_generation"] == desired["policy_generation"]]
             version_items=[public_row(r) for r in versions]
-            source_items=[public_row(r) for r in sources]
+            source_items=[{**public_row(r), "title": spaced_title(r["title"])} for r in sources]
             dispositions = []
             if await conn.fetchval("SELECT to_regclass('knowledge_source_disposition') IS NOT NULL"):
                 dispositions = await conn.fetch("""SELECT DISTINCT ON (source_id) source_id,original_sha256,category,

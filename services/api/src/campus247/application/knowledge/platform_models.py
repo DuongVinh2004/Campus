@@ -6,7 +6,8 @@ import json
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from campus247.domain.title_spacing import spaced_title
 
 PROCESSOR = "text-pdf-pages-v1:paragraph-1800-overlap-180:bge-m3"
 EMBED_MODEL = "BAAI/bge-m3"
@@ -46,6 +47,11 @@ class IntakeMetadata(BaseModel):
     effective_until: datetime | None = None
     authority_level: int = Field(default=50, ge=1, le=100)
     source_id: str | None = Field(default=None, pattern=r"^[0-9a-f-]{36}$")
+
+    @field_validator("title")
+    @classmethod
+    def restore_title_spaces(cls, value: str) -> str:
+        return spaced_title(value)
 
     @model_validator(mode="after")
     def validate_metadata(self):
