@@ -77,7 +77,7 @@ Lệnh kiểm lại: xem `STATUS_20261217.md` §6 (dựng docx, dựng PDF, xu�
 | 1 | Lớp 0: tên đề tài chính thức, học hàm học vị GVHD, ngày bìa, phiếu giao nhiệm vụ có chữ ký | Thông tin hành chính |
 | 2 | Hình `erd-core` và `act-gap-loop` chữ khoảng 8,7 pt, nhỏ hơn quy định thường gặp (≥ 10 pt) | Cần chọn tách hình hay chấp nhận |
 | 3 | Lời cảm ơn: câu trích "lấy gì làm bằng chứng" của GVHD; câu tham khảo đồ án của Đạt "cả về hướng tiếp cận lẫn cách trình bày" | Chỉ chủ đồ án xác nhận được |
-| 4 | 6.4.1 chưa nêu tên mô hình giám khảo. Tệp kết quả không lưu tên; runner lấy từ `NINEROUTER_MODEL` của máy chạy | Không có bằng chứng trong repo cho tên mô hình đã dùng ngày 27/11 |
+| 4 | [Đã làm 19/12] 6.4.1 chưa nêu tên mô hình giám khảo. Tệp kết quả không lưu tên; runner lấy từ `NINEROUTER_MODEL` của máy chạy | Bằng chứng tìm được ngoài repo: bảng `usageHistory` của 9router (`%APPDATA%/9router/db/data.sqlite`, đọc chỉ đọc). Trong 26/11 17:53–18:11Z và 27/11 00:04–00:24Z, lúc ghi các tệp `*.judged.jsonl` của `20261127-004107` và `20261127-065114`, mọi lượt gọi đều là `gemini-3.8-flash-high`; 6.4.1 nay ghi tên này |
 | 5 | "deepseek-flash" được trích tới báo cáo DeepSeek-V3 | Cần xác nhận mô hình này thuộc dòng V3 |
 | 6 | Giá máy 6.8 lấy từ trang tổng hợp giá (gcloud-compute.com), không phải trang của Google | Nên đối chiếu bằng Google Cloud Pricing Calculator; trang chính thức không hiện giá E2 khi tra |
 | 7 | Sửa bộ lọc số điện thoại (N1) | Chạm chính sách an toàn của gateway và RAG; chủ dự án đã dặn phải hỏi |
