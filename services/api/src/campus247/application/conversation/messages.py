@@ -7,6 +7,7 @@ from typing import Callable, Protocol
 
 from campus247.domain.shared.values import generate_uuid7, is_valid_uuid7
 from campus247.application.conversation.stream_result import FinalChatResult, StreamCitation
+from campus247.domain.contact_values import GROUPED_PHONE_PATTERN
 
 
 class ConversationStatus(StrEnum):
@@ -120,16 +121,53 @@ class InMemoryConversationRepository:
         return max(m.sequence_no for m in msgs) + 1
 
 
+def _digits(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def without_cited_phone_numbers(content: str, citations=()) -> str:
+    """The answer with every phone number that its own cited quotations print removed, however either side groups the digits.
+
+    A number in an official document the answer cites is the school's contact, not personal data (audit 2026-12-17, N1): the
+    question "which room is the faculty office in, and its phone number?" was refused because the office number was in the
+    answer. Only quotations of a real source count; a synthetic one does not, and nothing else in the answer is exempted.
+    Used for the history check only: the stored text keeps the number, and the model history filter still leaves it out."""
+    import json
+    cited = set()
+    for citation in citations:
+        try:
+            view = json.loads(citation.citation_json)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if isinstance(view, dict) and view.get("source_status") != "SYNTHETIC":
+            cited.update(_digits(m.group(0)) for m in GROUPED_PHONE_PATTERN.finditer(str(view.get("quote") or "")))
+    if not cited:
+        return content
+    return GROUPED_PHONE_PATTERN.sub(lambda m: "" if _digits(m.group(0)) in cited else m.group(0), content)
+
+
+def history_content_policy(minimize: Callable[[str], str | None]) -> Callable[[str], str | None]:
+    """The history persistence check: *minimize* (the model egress check), and no phone number written in groups either.
+
+    Used both to store a message and to pick the earlier turns a model may read, so "0912 558 048" is kept out of both, like
+    "0912558048" already was (audit 2026-12-17, N1)."""
+    def check(content: str) -> str | None:
+        return None if GROUPED_PHONE_PATTERN.search(content) else minimize(content)
+    return check
+
+
 class ConversationMessageService:
     def __init__(self, repository: ConversationRepository | None = None, *,
                  minimize_content: Callable[[str], str | None] | None = None) -> None:
         self._repo = repository if repository is not None else InMemoryConversationRepository()
         self._minimize_content = minimize_content
 
-    def can_persist_content(self, content: str) -> bool:
+    def can_persist_content(self, content: str, citations=()) -> bool:
         """Read-only preflight; append_message rechecks the same policy at commit."""
-        return isinstance(content, str) and bool(content.strip()) and (
-            self._minimize_content is None or self._minimize_content(content) == content)
+        if not isinstance(content, str) or not content.strip():
+            return False
+        checked = without_cited_phone_numbers(content, citations)
+        return self._minimize_content is None or self._minimize_content(checked) == checked
 
     async def create_conversation(
         self,
@@ -207,10 +245,12 @@ class ConversationMessageService:
         import hashlib
         intent_sha256 = hashlib.sha256(content.encode()).hexdigest() if turn_client_id and SenderType(sender_type) == SenderType.USER else None
         if self._minimize_content is not None:
-            minimized = self._minimize_content(content)
-            if final_result is not None and minimized != content:
-                raise ValueError("final result failed persistence content policy")
-            content = minimized or "[Nội dung đã loại khỏi lịch sử theo chính sách dữ liệu]"
+            if final_result is not None:
+                checked = without_cited_phone_numbers(content, final_result.citations)
+                if self._minimize_content(checked) != checked:
+                    raise ValueError("final result failed persistence content policy")
+            else:
+                content = self._minimize_content(content) or "[Nội dung đã loại khỏi lịch sử theo chính sách dữ liệu]"
 
         now = datetime.now(timezone.utc)
         seq_no = await self._repo.get_next_sequence_no(conversation_id)

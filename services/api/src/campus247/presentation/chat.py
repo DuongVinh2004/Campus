@@ -322,7 +322,7 @@ def create_chat_router(
                 result = prepare_chat_result(state)
                 # Apply the existing persistence policy before any content
                 # delta, including legacy callers without a client turn ID.
-                if not conv_service.can_persist_content(result.content):
+                if not conv_service.can_persist_content(result.content, result.citations):
                     from campus247.application.conversation.history_presentation import history_policy_alternative
                     result = history_policy_alternative(state, result)
                     if not conv_service.can_persist_content(result.content):
