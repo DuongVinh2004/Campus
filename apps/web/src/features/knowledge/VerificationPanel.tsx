@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { answerQualityApi, type VerificationReport } from "../../lib/answer-quality-api";
+import { ApiClientError } from "../../lib/api/client";
 
 const REASON_LABEL: Record<string, string> = {
   NUMBER_NOT_IN_SOURCE: "Số liệu không có trong nguồn", DATE_NOT_IN_SOURCE: "Ngày tháng không có trong nguồn", CODE_NOT_IN_SOURCE: "Mã không có trong nguồn",
@@ -35,12 +36,20 @@ export function VerificationPanel() {
   const [days, setDays] = useState(30);
   const [report, setReport] = useState<VerificationReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
   useEffect(() => {
     let alive = true;
     answerQualityApi.verification(days).then(r => { if (alive) { setReport(r); setError(null); } })
-      .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được số liệu kiểm chứng."); });
+      .catch(e => {
+        if (!alive) return;
+        // The answer quality panel on the same page already tells a person without the role that these numbers are not theirs.
+        if (e instanceof ApiClientError && e.problem.status === 403) { setDenied(true); return; }
+        setError(e instanceof Error ? e.message : "Không tải được số liệu kiểm chứng.");
+      });
     return () => { alive = false; };
   }, [days]);
+
+  if (denied) return null;
 
   return (
     <section aria-labelledby="verification-title" className="campus-card space-y-2">

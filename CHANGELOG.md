@@ -26,6 +26,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Fixed
 
+- The knowledge administration pages name review, publication, edition decision and processing states in words ("Cần duyệt · Bản nháp" instead of `NEEDS_REVIEW · DRAFT`), the processing step of a job, and the kind of an edition relation; the document filter finds a version by the words or by the code. `/knowledge/quality` tells a person without the role once instead of twice.
 - Response headers on the cloud: Caddy applies its headers after the API answers, so `X-Content-Type-Options` and `Referrer-Policy` are sent once and neither `Server` header is sent. Every response from the API carries a `Permissions-Policy` (microphone for this site only, no camera, location, payment or USB), and an HTML page is sent `Cache-Control: no-store` instead of the `s-maxage=31536000` Next gives prerendered pages such as `/login`.
 - A fresh server with two API workers no longer stops at start-up with `VERSION_EXISTS` while seeding the policy rules.
 - The GCP and cloud deploy kit, as found on the first real deploy: the IAM API and resource ordering, the index path, `config/` in the bundle, executable scripts, the restic password file mode, and the registry index snapshot (`--extra-index`).

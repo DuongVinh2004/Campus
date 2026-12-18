@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useRef, useState } from "react";
 import { ApiClient } from "../../lib/api/client";
+import { knowledgeStateLabel } from "../../lib/knowledge-errors";
 
 const base = "/v1/knowledge/platform";
 type Axis = { kind: "UNKNOWN" | "ALL" | "VALUES"; values: string[] };
@@ -10,6 +11,7 @@ type Interval = { from_day: string | null; until_day: string | null; end_kind: "
 type Identity = { tenant_id: string; family_id: string; issuer: string; document_number: string | null; issued_on: string | null;
   verification: "CANDIDATE" | "VERIFIED"; identity_basis: Witness | null; effective: Interval;
   scope: Record<"programmes" | "cohorts" | "academic_years", Axis> };
+const RELATION_KINDS: Record<string, string> = { REPLACES: "Thay thế toàn bộ", SUPPLEMENTS: "Bổ sung, giữ cả hai", ALIAS: "Cùng văn bản qua nguồn tương đương" };
 type Relation = { from_edition: string; to_edition: string; kind: string; effective: Interval; witness: Witness; target_unit_ids: string[] };
 type Workspace = { state: string; edition_id: string; source_id: string; identity: Identity; expected_revision: number; can_verify: boolean;
   basis_note?: string | null; recorded_at?: string;
@@ -120,7 +122,7 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
       <details className="border-t pt-3"><summary>Quan hệ với edition khác của cùng nguồn</summary>
         <form onSubmit={event => void relation(event)} onChange={() => { key.current = null; }}><fieldset disabled={busy} className="space-y-3 mt-3">
           <label className="block">Edition được tác động<select name="target" required><option value="">Chọn bản để đối chiếu</option>{workspace.related_editions.filter(item => item.id !== workspace.edition_id).map(item => <option key={item.id} value={item.id}>{item.id} · ghi nhận {item.recorded_at}</option>)}</select></label>
-          <label className="block">Loại quan hệ<select name="kind"><option value="REPLACES">Thay thế toàn bộ</option><option value="SUPPLEMENTS">Bổ sung, giữ cả hai</option><option value="ALIAS">Cùng văn bản qua nguồn tương đương</option></select></label>
+          <label className="block">Loại quan hệ<select name="kind">{Object.entries(RELATION_KINDS).map(([value, words]) => <option key={value} value={value}>{words}</option>)}</select></label>
           <p className="text-sm">Căn cứ là trang đang mở và khoảng hiệu lực đã khai phía trên. Sửa một phần cần bản đồ đơn vị và phụ thuộc đã xác minh.</p>
           <label className="block">Căn cứ đề xuất quan hệ<textarea name="note" required minLength={10} maxLength={2000} className="fluent-input w-full" /></label>
           <button disabled={!workspace.page_witness} type="submit">Lưu đề xuất quan hệ</button>
@@ -131,7 +133,7 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
             await post(`${base}/edition-relations/decisions`, { relation_id: item.relation_id, expected_revision: item.revision,
               from_edition, to_edition, kind, effective, witness, target_unit_ids, decision_state: data.get("verdict"), basis_note: data.get("note"), confirmed_source_basis: data.get("compared") === "on" });
             setNotice("Đã ghi quyết định quan hệ mới, giữ các quyết định cũ."); await load(); });
-        }}><p className="text-sm">{item.relation.kind} · {item.decision_state} · lần {item.revision}: {item.basis_note}</p>
+        }}><p className="text-sm">{RELATION_KINDS[item.relation.kind] ?? item.relation.kind} · {knowledgeStateLabel(item.decision_state)} · lần {item.revision}: {item.basis_note}</p>
           <pre className="whitespace-pre-wrap text-sm max-h-40 overflow-auto">{item.relation.witness.verbatim}</pre>
           {item.created_by === actorId || workspace.related_editions.some(edition => [item.relation.from_edition, item.relation.to_edition].includes(edition.id) && edition.created_by === actorId)
             ? <p>Cần người khác có quyền đối chiếu quan hệ này.</p>

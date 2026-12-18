@@ -28,11 +28,34 @@ export function knowledgeErrorLabel(code: string | null | undefined): string {
   return `${words} (mã ${code})`;
 }
 
-const JOB_STATES: Record<string, string> = {
+// One table for every state code the knowledge pages show (the 2026-12-17 audit found bare DRAFT and NEEDS_REVIEW in the
+// document list): review, publication, edition decision, automatic publication and processing job. A code not listed here is
+// shown as it is rather than with the wrong words.
+const STATES: Record<string, string> = {
+  DRAFT: "Bản nháp", NEEDS_REVIEW: "Cần duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối",
+  PUBLISHED: "Đã phát hành", SCHEDULED: "Đã hẹn phát hành", RETRACTED: "Đã rút", REVOKED: "Đã thu hồi",
+  PROPOSED: "Đề xuất", VERIFIED: "Đã xác minh",
+  PROCESSING: "Đang xử lý", AWAITING_REVIEW: "Chờ duyệt", READY_TO_PUBLISH: "Sẵn sàng phát hành",
+  WAITING_EFFECTIVE: "Chờ ngày hiệu lực", INDEXING: "Đang cập nhật chỉ mục", ACTIVE: "Đang phục vụ", NEEDS_ATTENTION: "Cần xử lý",
   QUEUED: "Đang chờ", RUNNING: "Đang chạy", SUCCEEDED: "Xong", COMPLETED: "Xong", FAILED: "Lỗi", CANCELLED: "Đã hủy",
-  PAUSED: "Tạm dừng", NEEDS_REVIEW: "Cần duyệt",
+  PAUSED: "Tạm dừng",
 };
 
-export function jobStateLabel(state: string): string {
-  return JOB_STATES[state] ?? state;
+export function knowledgeStateLabel(state: string | null | undefined): string {
+  if (!state) return "";
+  return STATES[state] ?? state;
+}
+
+export const jobStateLabel = knowledgeStateLabel;
+
+// The step a processing job is at. An unknown step stays as its code, which the operator can look up in the logs.
+const STAGES: Record<string, string> = {
+  FETCH: "Tải nguồn", EXTRACT: "Trích xuất nội dung", METADATA: "Đọc thông tin văn bản", METADATA_RESOLVED: "Đã xác định thông tin văn bản",
+  LINKED_EXISTING: "Trùng tài liệu đã có", DUPLICATE_REVIEW: "Chờ xét trùng lặp", CHUNK_EMBED: "Chia đoạn và lập vector",
+  EMBED: "Lập vector", INDEXING: "Cập nhật chỉ mục", DONE: "Xong",
+};
+
+export function jobStageLabel(stage: string | null | undefined): string {
+  if (!stage) return "";
+  return STAGES[stage] ?? stage;
 }

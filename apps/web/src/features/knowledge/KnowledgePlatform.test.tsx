@@ -43,6 +43,16 @@ describe("Real knowledge administration", () => {
     await screen.findByText("Đã ghi thay đổi; đang chờ xác nhận runtime.");
     expect(screen.queryByText("Runtime đã xác nhận phục vụ release hiện tại")).toBeNull();
   });
+  it("names the review and publication state of each document in words, and still finds it by code", async () => {
+    setup(); render(<KnowledgePlatform />);
+    expect(await screen.findByText("Đã duyệt · Bản nháp")).toBeTruthy();
+    expect(screen.queryByText(/APPROVED · DRAFT/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "ban nhap" } });
+    expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "DRAFT" } });
+    expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
+  });
+
   it("does not offer authors independent review", async () => {
     setup({ author: true }); render(<KnowledgePlatform />);
     fireEvent.click(await screen.findByRole("button", { name: /document.txt/ }));
