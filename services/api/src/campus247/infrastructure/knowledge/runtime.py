@@ -258,13 +258,28 @@ class KnowledgeReleaseRuntime:
                                     lambda: read_snapshot(self.platform, conn, version))
 
     # The release record (seal, members, edition decisions) is read and re-hashed by every authorization check, which a
-    # single turn makes half a dozen times. Two checks less than RELEASE_TTL_S apart share one read; a check made
-    # later (the one after generation always is) reads it again, so a decision revised during the turn is still caught.
+    # single turn makes half a dozen times. Two checks less than RELEASE_TTL_S apart share one read only while no
+    # identity or relation decision has been recorded in between: a decision changes no pointer generation, so the key
+    # also carries the tenant's decision counts (see _decision_counts). Elapsed time alone never stands in for that
+    # check; the TTL bounds only what is not in those tables (source witnesses re-read from storage, the business day).
     RELEASE_TTL_S = 3.0
+
+    async def _decision_counts(self, conn):
+        # Both decision tables are append-only (an immutable trigger rejects UPDATE and DELETE, migration 0021), so
+        # their row counts change with every decision recorded. They are read before the release, so a kept read
+        # never predates a decision these counts include.
+        if not getattr(self, "_decision_tables", False):
+            self._decision_tables = await conn.fetchval("SELECT to_regclass('knowledge_edition_relation_decision') IS NOT NULL")
+            if not self._decision_tables:
+                return None
+        row = await conn.fetchrow("""SELECT (SELECT count(*) FROM knowledge_edition_decision WHERE tenant_id=$1) AS editions,
+            (SELECT count(*) FROM knowledge_edition_relation_decision WHERE tenant_id=$1) AS relations""", self.repo.tenant)
+        return row["editions"], row["relations"]
 
     async def _edition_selection(self, conn, release_id, query, context):
         from campus247.application.knowledge.edition_release import resolved_versions
-        release, members = await self._memoized("release", (str(release_id), self._generation_key()), self.RELEASE_TTL_S,
+        key = (str(release_id), self._generation_key(), await self._decision_counts(conn))
+        release, members = await self._memoized("release", key, self.RELEASE_TTL_S,
                                                 lambda: self.platform._release(conn, release_id))
         binding, candidates, relations = release["_edition_state"]
         if binding is None:
