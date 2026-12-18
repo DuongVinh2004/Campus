@@ -63,6 +63,35 @@ async def test_a_kept_read_expires(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_recorded_decision_drops_the_kept_release_read_within_its_ttl(monkeypatch):
+    runtime, _ = build()
+    runtime.repo.tenant = "t"
+    reads, counts = [], {"editions": 1, "relations": 0}
+
+    async def release(conn, release_id):
+        reads.append(release_id)
+        return {"_edition_state": (None, (), ())}, []
+
+    class Conn:
+        async def fetchval(self, sql, *args):
+            return True
+
+        async def fetchrow(self, sql, *args):
+            return dict(counts)
+
+    runtime.platform = SimpleNamespace(_release=release)
+    monkeypatch.setattr(runtime_module.time, "monotonic", lambda: 1000.0)  # Well inside RELEASE_TTL_S throughout.
+    with turn():
+        await runtime._edition_selection(Conn(), "r1", None, None)
+        await runtime._edition_selection(Conn(), "r1", None, None)
+        assert reads == ["r1"]
+        for table in ("editions", "relations"):
+            counts[table] += 1  # Decisions change no pointer generation.
+            await runtime._edition_selection(Conn(), "r1", None, None)
+    assert reads == ["r1", "r1", "r1"]
+
+
+@pytest.mark.asyncio
 async def test_snapshot_key_follows_the_content_hashes_of_the_version():
     runtime, _ = build()
     runtime.platform = object()
