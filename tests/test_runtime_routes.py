@@ -74,9 +74,23 @@ def test_security_headers_are_added_without_replacing_a_stricter_route_header():
     assert page["x-frame-options"] == "DENY" and page["content-security-policy"] == "frame-ancestors 'none'"
     assert page["x-content-type-options"] == "nosniff" and page["referrer-policy"] == "strict-origin-when-cross-origin"
 
+    assert page["permissions-policy"] == "camera=(), geolocation=(), microphone=(self), payment=(), usb=()"
+
     download = MutableHeaders({"Content-Security-Policy": "sandbox"})
     rr.apply_security_headers(download)
     assert download["content-security-policy"] == "sandbox"
+
+
+def test_an_html_page_is_never_stored_and_other_responses_keep_their_cache_policy():
+    from starlette.datastructures import MutableHeaders
+
+    prerendered = MutableHeaders({"Content-Type": "text/html; charset=utf-8", "Cache-Control": "s-maxage=31536000"})
+    rr.apply_security_headers(prerendered)
+    assert prerendered.getlist("cache-control") == ["no-store"]
+
+    capabilities = MutableHeaders({"Content-Type": "application/json", "Cache-Control": "public, max-age=5"})
+    rr.apply_security_headers(capabilities)
+    assert capabilities["cache-control"] == "public, max-age=5"
 
 
 def test_runtime_middleware_applies_the_security_headers():
