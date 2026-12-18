@@ -1,0 +1,86 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 12
+skinparam ranksep 40
+hide empty members
+
+class CertificateService {
+  +save_draft(actor, form, document_id, ...)
+  +preview(actor, document_id, expected_version)
+  +confirm(actor, document_id, preview_id, token, ...)
+  +act(actor, document_id, action, ...)
+  +read(actor, document_id)
+}
+class DocumentRequest {
+  id
+  student_user_id
+  document_type, purpose_code
+  status: DocumentRequestStatus
+  version
+  +request_confirmation()
+  +revise_draft()
+  +confirm_submit(action_execution_id, ...)
+  +start_processing()
+  +mark_ready()
+  +fulfill()
+  +reject(reason_code)
+  +cancel()
+}
+enum DocumentRequestStatus {
+  DRAFT
+  PENDING_CONFIRMATION
+  SUBMITTED
+  VALIDATING
+  PROCESSING
+  WAITING_STUDENT
+  READY
+  FULFILLED
+  REJECTED
+  CANCELLED
+}
+class ActionPreviewValue {
+  id
+  actor_user_id, session_id
+  action_type
+  normalized_payload
+  payload_hash
+  policy_decision
+  expires_at, consumed_at
+  +is_active(at_time): bool
+}
+class ConfirmationTokenService {
+  -_key
+  +mint_token(preview): str
+  +validate_token(token, ...)
+}
+class ConfirmationValidationResult {
+  is_valid: bool
+  preview_id
+  actor_user_id
+  error_code
+}
+interface CertificateRepository {
+  +transaction(): CertificateTransaction
+}
+interface CertificateTransaction {
+  +get(document_id)
+  +save(record)
+  +replay(actor, key)
+  +complete(actor, key, fingerprint, result)
+  +audit(event)
+}
+class SQLiteCertificateRepository
+class SQLiteServiceOperationsRepository
+
+CertificateService --> "1" CertificateRepository : repository
+CertificateService --> "1" ConfirmationTokenService : tokens
+CertificateService ..> DocumentRequest : <<use>>
+CertificateService ..> ActionPreviewValue : <<create>>
+DocumentRequest --> "1" DocumentRequestStatus : status
+ConfirmationTokenService ..> ActionPreviewValue : <<use>>
+ConfirmationTokenService ...> ConfirmationValidationResult : <<create>>
+CertificateRepository ...> CertificateTransaction : <<create>>
+CertificateRepository <|.. SQLiteCertificateRepository
+SQLiteCertificateRepository <|--- SQLiteServiceOperationsRepository
+@enduml

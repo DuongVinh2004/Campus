@@ -1,0 +1,44 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Sinh viên" as SV
+participant "Web" as W
+participant "API" as API
+participant "CertificateService" as S
+database "Kho yêu cầu" as DB
+SV -> W : Bấm "Xem trước"\n(bản nháp đã lưu)
+W -> API : POST /{id}/preview
+activate API
+API -> S : preview()
+activate S
+S -> S : Chuẩn hóa, băm SHA-256,\ngắn người dùng, phiên, đích
+S -> DB : Lưu bản xem trước (hạn 300 s),\ntrạng thái PENDING_CONFIRMATION
+S --> API : preview_id, mã xác nhận ký HMAC
+deactivate S
+API --> W : Nội dung chuẩn hóa, hạn xác nhận
+deactivate API
+SV -> W : Bấm "Xác nhận gửi"
+W -> API : POST /{id}/confirm\n(preview_id, mã xác nhận, khóa chống trùng)
+activate API
+API -> S : confirm()
+activate S
+S -> DB : Đọc bản xem trước, tra khóa chống trùng
+alt nội dung khác bản đã xem trước
+  S --> API : 422 PAYLOAD_HASH_MISMATCH
+else khóa đã dùng cho yêu cầu khác
+  S --> API : 409 IDEMPOTENCY_CONFLICT
+else sai phiên hoặc bản xem trước hết hạn
+  S --> API : 409 SESSION_MISMATCH / TOKEN_EXPIRED
+else mã xác nhận không hợp lệ
+  S --> API : 422 INVALID_TOKEN
+else gửi lại cùng khóa
+  S --> API : Kết quả cũ (is_replay = true)
+else hợp lệ, bản xem trước chưa dùng
+  S -> DB : Một giao dịch: đổi trạng thái,\nđánh dấu đã dùng, ghi sự kiện,\nlưu kết quả theo khóa
+  S --> API : Mã yêu cầu, trạng thái
+end
+deactivate S
+API --> W : 201 hoặc mã lỗi
+deactivate API
+W --> SV : Hiển thị kết quả
+@enduml

@@ -1,0 +1,61 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 14
+skinparam ranksep 40
+hide empty members
+
+class RagV2Node {
+  +__call__(state, context)
+}
+class GapReportStore {
+  path
+  +submit(question, at): Receipt
+  +status(delete_code, now)
+  +delete(delete_code): bool
+  +samples(now, limit)
+  +decide(report_ids, action, note,
+    release_ref, actor, now, release_at): int
+  +purge(now): int
+}
+class Receipt {
+  report_id
+  delete_code
+  question
+  text_kept: bool
+  expires_at
+}
+class AnswerQualityStore {
+  path
+  +record(helpful, version_ids): int
+  +record_gap(reason, version_ids): int
+  +gaps_report(now, days, min_count)
+  +decide(cluster_key, action, note,
+    release_ref, actor, at, release_at)
+}
+class FreshnessService {
+  +current_rows()
+  +release_served_at(release_id): datetime | None
+}
+class ReleaseRejected {
+  code
+}
+class ValueError
+
+GapReportStore ..> Receipt : <<create>>
+RagV2Node ..> AnswerQualityStore : record_gap
+GapReportStore ..> ReleaseRejected : <<throw>>
+AnswerQualityStore ..> ReleaseRejected : <<throw>>
+ReleaseRejected -up-|> ValueError
+note bottom of ReleaseRejected
+  UNKNOWN_RELEASE: bản phát hành
+  chưa từng phục vụ
+  RELEASE_TOO_OLD: dựng trước
+  báo cáo hoặc lượt từ chối mới nhất
+end note
+note bottom of FreshnessService
+  Bộ định tuyến lấy release_at
+  từ release_served_at() rồi
+  truyền vào decide()
+end note
+@enduml

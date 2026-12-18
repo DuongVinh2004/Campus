@@ -1,0 +1,47 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Sinh viên" as SV
+participant "Web" as W
+participant "API\nhội thoại" as API
+participant "Đồ thị\nagent" as G
+participant "RAG v2" as R
+participant "Gateway\nmô hình" as GW
+database "Kho tri thức" as K
+SV -> W : nhập câu hỏi
+activate W
+W -> API : POST …/messages:stream
+activate API
+API -> API : xác thực,\nkiểm Origin,\ngiới hạn tốc độ
+API ->> W : message.started
+API -> G : chạy đồ thị\n(hạn 22 s)
+activate G
+G -> G : an toàn,\nđịnh tuyến
+API ->> W : agent.status
+G -> R : answer(câu hỏi)
+activate R
+R -> K : truy hồi lai
+activate K
+K --> R : đơn vị nguồn\nđược phép đọc
+deactivate K
+R -> GW : soạn nháp\n(≤ 5 s/lời gọi)
+activate GW
+GW --> R : JSON câu trả lời\nkèm mã nguồn
+deactivate GW
+R -> K : đọc lại đoạn nguồn
+activate K
+K --> R : nội dung nguồn
+deactivate K
+R -> R : kiểm chứng\ntừng câu
+R --> G : answer / partial /\nclarify / refuse
+deactivate R
+G -> G : bộ lọc\nđầu ra
+G --> API : phản hồi cuối
+deactivate G
+API ->> W : message.delta
+API ->> W : citation.added
+API ->> W : message.completed
+deactivate API
+W --> SV : câu trả lời\nvà trích dẫn
+deactivate W
+@enduml

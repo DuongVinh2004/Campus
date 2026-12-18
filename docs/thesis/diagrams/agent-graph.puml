@@ -1,0 +1,30 @@
+@startuml
+!include _style.iuml
+start
+:normalize_input;
+:pre_safety_rules;
+fork
+  :classify_route;
+fork again
+  :sensitive_classifier;
+end fork
+:merge_safety;
+if (Ca nhạy cảm, khủng hoảng\nhoặc mức nguy hiểm cao?) then ([có])
+  :prepare_handover;
+  :execute_handover;
+else ([không])
+  switch (route_intent: ý định?)
+  case ([hỏi quy định])
+    :rag_v2;
+  case ([yêu cầu\nthao tác])
+    :Chỉ dẫn tới trang chức năng\n(không tự thực hiện thao tác);
+  case ([cần cán bộ])
+    :prepare_handover;
+    :execute_handover;
+  case ([không hỗ trợ])
+  endswitch
+endif
+:output_guard;
+:finalize;
+stop
+@enduml

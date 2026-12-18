@@ -1,0 +1,60 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 14
+skinparam ranksep 40
+hide empty members
+
+class LearningStudyAssistant {
+  study_daily_limit = 60
+  +study_ask(actor, version_id, payload)
+  +study_index(snapshot): LectureIndex
+  +read_study_insights(s, actor, version_id)
+  -_study_context(index, p, notes)
+  -_study_generate(p, sources, index)
+  -_study_check(p, value, sources)
+  -_study_verify(p, evidence, draft): bool
+  -_study_record(actor, version_id, material, p, result)
+}
+class LearningService {
+  tenant_id
+}
+class LectureIndex {
+  version_id
+  pages
+  vectors
+  +{static} build(version_id, pages, sources)
+  +lexical(query)
+  +dense(vector)
+  +search(query, vector, k): Passage[*]
+}
+class Passage {
+  index
+  page_no
+  text
+  source: PDF | OCR
+}
+class LectureEmbedder {
+  +passages(digest, texts)
+  +query(text)
+}
+interface LlmGateway {
+  +generate(request): LlmResponse
+}
+class RemoteGateway
+interface LearningRepository {
+  +transaction()
+}
+class PostgresLearningRepository
+class SQLiteLearningRepository
+
+LearningService -up-|> LearningStudyAssistant
+LearningService --> "1" LearningRepository : repository
+LearningService --> "0..1" LlmGateway : ai_gateway
+LearningService --> "0..1" LectureEmbedder : study_embedder
+LearningStudyAssistant ..> LectureIndex : <<create>>
+LectureIndex *-- "*" Passage
+RemoteGateway .up.|> LlmGateway
+PostgresLearningRepository .up.|> LearningRepository
+SQLiteLearningRepository .up.|> LearningRepository
+@enduml

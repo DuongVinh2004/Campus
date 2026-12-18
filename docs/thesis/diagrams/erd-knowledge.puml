@@ -1,0 +1,66 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+entity "knowledge_source" as S {
+  * id : uuid <<PK>>
+  --
+  source_type, canonical_uri
+  title, owner_unit, authority_level
+}
+entity "document_version" as V {
+  * id : uuid <<PK>>
+  --
+  * knowledge_source_id <<FK>>
+  version_label, content_checksum
+  effective_from, effective_until, status
+}
+entity "knowledge_chunk" as K {
+  * id : uuid <<PK>>
+  --
+  * document_version_id <<FK>>
+  ordinal, section_path
+  page_start, page_end, content_text
+}
+entity "knowledge_ingest_version" as IV {
+  * version_id <<PK, FK>>
+  --
+  created_by, metadata_sha256
+  rendition_sha256, review_state
+  revoked_at, revision
+}
+entity "knowledge_review" as RV {
+  * id : uuid <<PK>>
+  --
+  * version_id <<FK>>
+  reviewer_id, verdict, note
+}
+entity "knowledge_release" as R {
+  * id : uuid <<PK>>
+  --
+  predecessor_id <<FK>>
+  membership_sha256, created_by
+}
+entity "knowledge_release_member" as RM {
+  * release_id <<PK, FK>>
+  * source_id <<PK, FK>>
+  --
+  * version_id <<FK, UNIQUE>>
+  index_version <<FK>>
+}
+entity "knowledge_release_pointer" as P {
+  * tenant_id, campus_id <<PK>>
+  --
+  release_id <<FK>>
+  generation, policy_generation
+}
+S ||--o{ V
+V ||--o{ K
+V ||--o| IV
+IV ||--o{ RV
+R ||--o{ RM
+S ||--o{ RM
+IV ||--o{ RM
+R |o--o{ R : kế tiếp
+P }o--o| R
+@enduml

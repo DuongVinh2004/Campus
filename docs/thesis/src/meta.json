@@ -1,0 +1,26 @@
+{
+  "student": {
+    "name": "Dương Xuân Vinh",
+    "id": "0309867",
+    "class": "67PM2",
+    "cohort": "67"
+  },
+  "supervisor": "Nguyễn Đình Anh",
+  "titleLines": [
+    "Nghiên cứu và xây dựng nền tảng trợ lý học vụ Campus 24/7",
+    "ứng dụng sinh văn bản tăng cường truy xuất",
+    "có kiểm chứng nguồn"
+  ],
+  "placeDate": "Hà Nội – 12/2026",
+  "files": [
+    "01-front.md",
+    "10-ch1.md",
+    "20-ch2.md",
+    "30-ch3.md",
+    "40-ch4.md",
+    "50-ch5.md",
+    "60-ch6.md",
+    "70-ch7.md",
+    "90-appendix.md"
+  ]
+}

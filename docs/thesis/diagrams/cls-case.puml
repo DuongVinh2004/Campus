@@ -1,0 +1,87 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 12
+skinparam ranksep 40
+hide empty members
+
+class TicketAttachmentService {
+  +list(identity, ticket_id)
+  +upload(identity, ticket_id, filename, data)
+  +open(identity, ticket_id, attachment_id)
+}
+class CampusOpsService {
+  +submit_ticket(identity, body, idempotency_key)
+  +my_tickets(identity)
+  +ticket_detail(identity, ticket_id)
+  +student_reply(identity, ticket_id, text)
+  +cancel_ticket(identity, ticket_id, reason)
+  +reopen_ticket(identity, ticket_id, text)
+  +rate_ticket(identity, ticket_id, score, comment)
+  +staff_queue(identity, status, mine, q, unit)
+  +staff_claim(identity, ticket_id)
+  +staff_reply(identity, ticket_id, text, set_status)
+  +staff_takeover(identity, ticket_id, reason)
+  +staff_transfer(identity, ticket_id, unit, reason)
+  -_set_status(c, t, status, assignee)
+  -_resolution_due(start)
+  -_shifted_due(due, paused_at, resumed)
+}
+interface CampusOpsStorePort {
+  +query(sql, params)
+  +one(sql, params)
+  +tx()
+  +audit(connection, actor, action,
+    resource, detail)
+  +notify(connection, recipient, kind,
+    title, body, link)
+}
+class CampusOpsStore
+class BusinessCalendar {
+  calendar_id, version
+  resolution_working_days = 5
+  +resolution_due(start)
+  +add_working(start, amount)
+  +working_between(start, end)
+  +holiday(day): Holiday
+}
+class Holiday {
+  day
+  name
+}
+class IdentityContext {
+  subject_id
+  roles: IdentityRole[*]
+  session_id
+  unit_ids
+  student_code
+}
+class OpsError {
+  status
+  code
+  detail
+}
+interface AttachmentStoragePort {
+  +stage(data): Path
+  +commit(staged): str
+  +discard(staged)
+  +read(key): bytes
+}
+class FileAttachmentStorage
+interface FileScanner {
+  +scan(path): ScanReceipt
+}
+class ClamdScanner
+
+TicketAttachmentService --> "1" CampusOpsService : ops
+TicketAttachmentService --> "1" AttachmentStoragePort : storage
+TicketAttachmentService --> "0..1" FileScanner : scanner
+CampusOpsService --> "1" CampusOpsStorePort : store
+CampusOpsService --> "0..1" BusinessCalendar : calendar
+CampusOpsService ...> IdentityContext : <<use>>
+CampusOpsService ...> OpsError : <<throw>>
+BusinessCalendar *-- "*" Holiday
+CampusOpsStore .up.|> CampusOpsStorePort
+FileAttachmentStorage .up.|> AttachmentStoragePort
+ClamdScanner .up.|> FileScanner
+@enduml

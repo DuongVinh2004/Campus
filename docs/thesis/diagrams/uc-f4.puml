@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Sinh viên" as SV
+actor "Giảng viên" as GV
+rectangle "Học liệu và trợ giảng AI" {
+  usecase "Đọc học liệu\nđã công bố" as R1
+  usecase "Hỏi trợ giảng\nvề bài giảng" as R2
+  usecase "Hỏi từ đoạn\nđã bôi chọn" as R3
+  usecase "Mở trang\nđược trích dẫn" as R5
+  usecase "Làm bài tự kiểm tra\nvà nhận chấm" as R4
+  usecase "Tải và công bố học liệu" as L1
+  usecase "Bật trợ giảng,\nchọn chế độ" as L2
+  usecase "Xem trang\nsinh viên hay hỏi" as L3
+}
+actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
+SV -- R1
+SV -- R2
+GV -- R1
+GV -- R2
+GV -- L1
+GV -- L2
+GV -- L3
+R3 .> R2 : <<extend>>
+R5 .> R2 : <<extend>>
+R4 .> R2 : <<extend>>
+R2 -- LLM
+@enduml

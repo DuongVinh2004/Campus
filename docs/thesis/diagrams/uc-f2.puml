@@ -1,0 +1,43 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Sinh viên" as SV
+rectangle "Thủ tục một cửa" {
+  usecase "Gửi hồ sơ" as S1
+  usecase "Theo dõi trạng thái\nvà hạn xử lý" as S2
+  usecase "Phản hồi, bổ sung tệp" as S3
+  usecase "Nhắc xử lý\n(khi quá hạn)" as S6
+  usecase "Hủy hồ sơ" as S4a
+  usecase "Mở lại hồ sơ\n(≤ 14 ngày)" as S4b
+  usecase "Đánh giá kết quả" as S5
+  usecase "Xem hàng đợi" as T1
+  usecase "Nhận xử lý" as T2
+  usecase "Trả lời và\nđổi trạng thái" as T3
+  usecase "Chuyển đơn vị" as T4
+  usecase "Tiếp quản hồ sơ\ncủa cán bộ khác" as T6
+  usecase "Ghi chú nội bộ" as T5
+  usecase "Tóm tắt hồ sơ bằng AI" as T7
+}
+actor "Cán bộ\nphòng ban" as CB
+actor "Quản trị\nhệ thống" as QTHT
+actor "Quản trị\ntri thức" as QTT
+actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
+QTHT -up-|> CB
+SV -- S1
+SV -- S2
+SV -- S3
+SV -- S6
+SV -- S4a
+SV -- S4b
+SV -- S5
+T1 -- CB
+T2 -- CB
+T3 -- CB
+T4 -- CB
+T6 -- CB
+T5 -- CB
+T7 -- CB
+T7 -- QTT
+SV -[hidden]- LLM
+T7 -- LLM
+@enduml

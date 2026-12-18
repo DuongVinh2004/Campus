@@ -1,0 +1,24 @@
+@startuml
+!include _style.iuml
+hide empty description
+state "Đang mở (đếm vào giới hạn 10 hồ sơ)" as OPEN {
+  state "SUBMITTED\nchờ tiếp nhận" as SUBMITTED
+  state "IN_REVIEW\nđang xử lý" as IN_REVIEW
+  state "NEED_INFO\ncần bổ sung\n(đồng hồ SLA dừng)" as NEED_INFO
+  [*] --> SUBMITTED : sinh viên gửi
+  SUBMITTED --> IN_REVIEW : cán bộ nhận\nhoặc trả lời
+  SUBMITTED --> NEED_INFO : cán bộ yêu cầu bổ sung
+  IN_REVIEW --> NEED_INFO : cán bộ yêu cầu bổ sung
+  NEED_INFO --> IN_REVIEW : sinh viên phản hồi
+}
+state "RESOLVED\nđã giải quyết\n(đồng hồ SLA dừng)" as RESOLVED
+state "REJECTED\ntừ chối" as REJECTED
+state "CANCELLED\nđã hủy" as CANCELLED
+OPEN --> RESOLVED : cán bộ giải quyết
+OPEN --> REJECTED : cán bộ từ chối
+OPEN --> CANCELLED : sinh viên hủy
+RESOLVED --> IN_REVIEW : sinh viên mở lại\n[≤ 14 ngày từ khi giải quyết]
+RESOLVED --> [*]
+REJECTED --> [*]
+CANCELLED --> [*]
+@enduml

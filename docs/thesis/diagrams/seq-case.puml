@@ -1,0 +1,40 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Sinh viên" as SV
+participant "Giao diện web" as W
+participant "API hồ sơ\n/v1/tickets" as API
+participant "CampusOpsService" as S
+database "Kho campus_ops" as DB
+SV -> W : hỏi trợ lý về phúc khảo
+activate W
+W -> W : caseIntent(câu hỏi) = GRADE_APPEAL
+W --> SV : gợi ý "Tạo hồ sơ phúc khảo"
+SV -> W : mở biểu mẫu (câu hỏi điền sẵn),\nkiểm tra rồi bấm Gửi
+W -> API : POST /v1/tickets\n(Idempotency-Key)
+activate API
+API -> S : submit_ticket(identity, body, key)
+activate S
+S -> DB : tìm hồ sơ cùng chủ và cùng khóa
+activate DB
+DB --> S : bản ghi (nếu có)
+deactivate DB
+alt đã có, cùng nội dung
+  S --> API : hồ sơ cũ (replayed = true)
+else đã có, khác nội dung
+  S --> API : lỗi 422 IDEMPOTENCY_KEY_REUSED
+else chưa có
+  S -> DB : đếm hồ sơ đang mở của sinh viên
+  activate DB
+  DB --> S : số hồ sơ (phải < 10)
+  S -> DB : ghi hồ sơ, sự kiện CREATED,\nthông báo, nhật ký kiểm toán\n(trong một giao dịch)
+  DB --> S : hồ sơ SUBMITTED
+  deactivate DB
+  S --> API : mã HS-năm-số, hạn xử lý
+end
+deactivate S
+API --> W : 201 kèm hồ sơ (cả khi phát lại)\nhoặc 422 khi khóa bị dùng lại
+deactivate API
+W --> SV : mã hồ sơ và hạn xử lý
+deactivate W
+@enduml

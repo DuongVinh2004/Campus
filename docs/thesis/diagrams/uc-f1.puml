@@ -1,0 +1,26 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Người dùng\nđã đăng nhập" as ND
+actor "Sinh viên" as SV
+SV -up-|> ND
+rectangle "Trợ lý học vụ" {
+  usecase "Đặt câu hỏi học vụ" as A
+  usecase "Trả lời câu hỏi làm rõ" as D
+  usecase "Mở nguồn trích dẫn" as C
+  usecase "Chuyển sang\nhồ sơ thủ tục" as H
+  usecase "Đánh giá câu trả lời" as E
+  usecase "Báo thiếu thông tin" as F
+  usecase "Xem lại lịch sử\nhội thoại" as G
+}
+actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
+ND -- A
+ND -- E
+ND -- F
+SV -- G
+SV -- H
+D .> A : <<extend>>
+C .> A : <<extend>>
+H .> A : <<extend>>
+A -- LLM
+@enduml
