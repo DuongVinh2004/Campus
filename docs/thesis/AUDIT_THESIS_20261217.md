@@ -8,7 +8,7 @@ Bằng chứng của từng kết luận: mã nguồn và dữ liệu trong repo
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Số trang PDF (LibreOffice) | 135 (trước: 133; giới hạn 150) |
+| Số trang PDF (LibreOffice) | 144 sau bổ sung 18/12 (sau kiểm định 17/12: 135; trước: 133; giới hạn 150) |
 | Tài liệu tham khảo | 60 mục, 60 mục được trích, 0 mục không được trích, 0 khóa trích thiếu |
 | Tham chiếu chéo hình/bảng/công thức | 0 tham chiếu hỏng; PDF không còn `??`, `[@`, `@fig:` |
 | Từ viết tắt | 0 mục khai mà không dùng; đã thêm AI, HTTPS, RAM |
@@ -81,12 +81,14 @@ Lệnh kiểm lại: xem `STATUS_20261217.md` §6 (dựng docx, dựng PDF, xu�
 | 5 | "deepseek-flash" được trích tới báo cáo DeepSeek-V3 | Cần xác nhận mô hình này thuộc dòng V3 |
 | 6 | Giá máy 6.8 lấy từ trang tổng hợp giá (gcloud-compute.com), không phải trang của Google | Nên đối chiếu bằng Google Cloud Pricing Calculator; trang chính thức không hiện giá E2 khi tra |
 | 7 | Sửa bộ lọc số điện thoại (N1) | Chạm chính sách an toàn của gateway và RAG; chủ dự án đã dặn phải hỏi |
-| 8 | Lớp 8: GVHD đọc và duyệt bản 135 trang | Ngoài phạm vi kiểm định |
+| 8 | Lớp 8: GVHD đọc và duyệt bản 144 trang | Ngoài phạm vi kiểm định |
 
 ## 4. Kiến nghị nội dung (hội đồng dễ hỏi, chưa sửa vì là quyết định cấu trúc)
 
-1. **Thiếu biểu đồ lớp.** Mục 1.6 nói "phân tích – thiết kế hướng đối tượng" nhưng báo cáo không có biểu đồ lớp nào. Nên thêm một biểu đồ lớp cho miền hồ sơ hoặc kho tri thức, hoặc sửa câu ở 1.6.
-2. **Thiếu bảng đối chiếu NF-01…NF-15 với kết quả đo.** Mục 3.4 hứa "kết quả đo trình bày ở Chương 6", nhưng chưa có bảng gom lại. NF-14 (WCAG 2.2 AA) chưa có phép đo đầy đủ, chỉ có crawl độ tương phản. NF-05 ghi thao tác ghi p95 ≤ 2,0 s, trong khi lưu vị trí đọc ở mốc 2.000 người là 2,5 s.
+Mục 1 và 2 đã làm ngày 18/12 theo yêu cầu của chủ đồ án, xem §6.
+
+1. **[Đã làm 18/12] Thiếu biểu đồ lớp.** Mục 1.6 nói "phân tích – thiết kế hướng đối tượng" nhưng báo cáo không có biểu đồ lớp nào. Nên thêm một biểu đồ lớp cho miền hồ sơ hoặc kho tri thức, hoặc sửa câu ở 1.6.
+2. **[Đã làm 18/12] Thiếu bảng đối chiếu NF-01…NF-15 với kết quả đo.** Mục 3.4 hứa "kết quả đo trình bày ở Chương 6", nhưng chưa có bảng gom lại. NF-14 (WCAG 2.2 AA) chưa có phép đo đầy đủ, chỉ có crawl độ tương phản. NF-05 ghi thao tác ghi p95 ≤ 2,0 s, trong khi lưu vị trí đọc ở mốc 2.000 người là 2,5 s.
 3. **Hiện trạng ở 3.1.1 không có nguồn hay khảo sát.** Nên ghi rõ là quan sát của tác giả, hoặc thêm khảo sát nhỏ.
 4. **Tổng quan nghiên cứu còn mỏng:** chỉ so sánh vài hệ thống. Nên thêm 2–3 công trình RAG tiếng Việt hoặc trợ lý học vụ đại học.
 5. **Chương 2 lẫn số liệu cài đặt** (ngân sách byte, giới hạn tần suất). Bảng công nghệ ở 2.8 và 5.1 trùng nhau, nên giữ một.
@@ -98,3 +100,25 @@ Lệnh kiểm lại: xem `STATUS_20261217.md` §6 (dựng docx, dựng PDF, xu�
 - Nghị định 118/2025/NĐ-CP thay Nghị định 61/2018/NĐ-CP: thuvienphapluat.vn, hatinh.gov.vn.
 - Giá e2-standard-8 tại asia-southeast1: gcloud-compute.com/e2-standard-8.html, sparecores.com (khoảng 0,3307 USD/giờ theo yêu cầu).
 - Đồ án tham khảo: `DATN2026-2_CNTT_CNPM_0004467_TrieuQuocDat_Baocao_20260624_v1.pdf` (72 trang). Tên đề tài, phạm vi tư vấn tuyển sinh, cross-encoder fine-tune trên dữ liệu tự gán nhãn và việc chưa có trích dẫn nguồn đều khớp với các mục 1.2.4 và 2.2.7.
+
+## 6. Bổ sung ngày 18/12/2026 (theo yêu cầu "Thêm cả hai")
+
+**Biểu đồ lớp (5 hình, PlantUML trong `diagrams/cls-*.puml`).** Tên lớp, thuộc tính, phương thức, bội số và quan hệ lấy từ mã nguồn đọc trực tiếp:
+
+| Hình | Mục | Nội dung | Mã nguồn đối chiếu |
+|---|---|---|---|
+| cls-assistant | 4.2.4 | RagV2Node, RagV2Service, ba cổng UnitIndex/Reranker/LlmGateway, AuthorizedIndex, kiểu giá trị frozen | `agent/nodes/rag_v2.py`, `rag_v2/service.py`, `rag_v2/types.py` (6 lớp `frozen=True`, `OutcomeKind` 5 giá trị), `rag_v2/adapters/runtime.py` |
+| cls-case | 4.3.6 | CampusOpsService, CampusOpsStorePort, BusinessCalendar, TicketAttachmentService, FileScanner | `application/campus_ops/service.py`, `attachments.py` (scanner None → 503) |
+| cls-action | 4.3.6 | CertificateService, DocumentRequest (frozen, version+1), ConfirmationTokenService, CertificateTransaction | `application/document_request/certificates.py` (replay → validate_token → complete), `domain/document_request/model.py` |
+| cls-knowledge | 4.4.3 | GapReportStore, AnswerQualityStore, ReleaseRejected, FreshnessService.release_served_at | `application/knowledge/gap_reports.py`, `answer_quality.py` (`require_answering_release` dùng chung), `freshness_service.py` |
+| cls-tutor | cuối 4.5 | LearningStudyAssistant, LearningService (11 mixin), LectureIndex, Passage, hai kho SQLite/Postgres | `application/learning/study_assistant.py`, `lecture_index.py`, `bootstrap/learning.py` |
+
+Cỡ chữ hiệu dụng trong hình in ở 15,9 cm: 8,9–10,1 pt (các hình cũ 7,1–13,3 pt). Mục 1.6 nay ghi "biểu đồ lớp".
+
+**Bảng đối chiếu yêu cầu phi chức năng.** Mục mới 6.9 (@tbl:nfr-result); các mục cũ 6.9–6.11 thành 6.10–6.12, tham chiếu ở 3.4 và 7.1 đã đổi theo. Kết quả: 10 đạt, 5 đạt một phần (NF-05, NF-06, NF-11, NF-12, NF-14), 0 chưa đạt. Nguồn từng dòng: `evals/results/rag-gate/20261127-065114/report.json` (`hard` và `soft` rỗng; conflict 18/22, giảm 1 câu), `evals/results/lecture-tutor-20261215/`, `docs/LOAD_CAPACITY_PLAN_20261216.md` (300 người 1/13 650; 2.000 người sau sửa khóa: lưu vị trí đọc p95 0,3 s, trang khác 0,31 s; không có số lượt chat > 22 s ở các lần đo cuối), `docs/08-quality/AUDIT_REPORT_20261217.md` tiêu chí 9 (còn 2 vùng bấm < 24 px, chưa thử trình đọc màn hình), các tệp kiểm thử nêu trong bảng.
+
+Kiến nghị §4 mục 2 cũ ghi "lưu vị trí đọc ở mốc 2.000 người là 2,5 s": đó là lần đo trước khi sửa khóa học liệu (PR #91); sau sửa là 0,3 s.
+
+**Sửa thêm.** 6.3.2 có hai đoạn trùng nhau về bộ holdout7 (171 câu): giữ đoạn đầu, chuyển câu kết luận của đoạn sau lên, xóa đoạn sau. Kết luận chương 6 thêm một câu tóm tắt kết quả đối chiếu.
+
+**Kiểm lại sau bổ sung.** PDF 144 trang; 0 `??`, `Error!`, `[@`, `@fig:`, `@tbl:`, `@eq:`; 0 tham chiếu chéo hỏng; 60/60 tài liệu tham khảo được trích; đã xem trực tiếp các trang chứa hình và bảng mới.

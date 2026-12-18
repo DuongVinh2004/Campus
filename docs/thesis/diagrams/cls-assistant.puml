@@ -1,0 +1,89 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 10
+skinparam ranksep 40
+hide empty members
+
+class RagV2Node {
+  +__call__(state, context)
+  +map_outcome(state, outcome, rows)
+  -_build_index(rows): AuthorizedIndex
+}
+class RagV2Service {
+  facts: Fact[*]
+  +answer(question, history_turns, ...): Outcome
+}
+interface LlmGateway {
+  +generate(request): LlmResponse
+}
+class RemoteGateway
+interface Reranker {
+  +rerank(query, texts, deadline_s)
+}
+class HTTPReranker
+interface UnitIndex {
+  +get(unit_id): Unit
+  +lexical(query, limit, allowed)
+  +vector(query, limit, allowed)
+  +all_ids()
+}
+class MemoryIndex {
+  +anchored(query, limit, allowed)
+}
+class AuthorizedIndex {
+  +without_other_years()
+}
+class Understanding {
+  search_query
+  question_type
+  cohort, program
+  academic_year
+  missing_slots
+}
+class Candidate {
+  unit_id
+  lexical_rank, vector_rank
+  fused_score, rerank_score
+}
+class Outcome {
+  kind
+  text
+  reason
+}
+class Statement {
+  text
+  unit_ids
+}
+class Citation {
+  unit_id, version_id
+  doc_title, path, page
+  quote
+}
+class Unit {
+  unit_id, document_id, version_id
+  kind, path, page
+  text
+  scope: Scope
+}
+
+RagV2Node --> "1" RagV2Service : service
+RagV2Node --> "1" MemoryIndex : index
+RagV2Node ..> AuthorizedIndex : <<create>>
+RagV2Service ..> LlmGateway : <<use>>
+RagV2Service ..> Reranker : <<use>>
+RagV2Service ..> UnitIndex : <<use>>
+RemoteGateway .up.|> LlmGateway
+HTTPReranker .up.|> Reranker
+MemoryIndex .up.|> UnitIndex
+AuthorizedIndex .up.|> UnitIndex
+AuthorizedIndex --> "1" UnitIndex : index
+RagV2Service ....> Understanding : <<create>>
+RagV2Service ....> Candidate : <<create>>
+RagV2Service ....> Outcome : <<create>>
+Outcome *-- "*" Statement
+Outcome *-- "*" Citation
+Statement --> "1..*" Unit
+Citation --> "1" Unit
+MemoryIndex o-- "*" Unit
+@enduml
