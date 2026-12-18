@@ -79,7 +79,9 @@ an empty root and start the stack. `restore` refuses to overwrite existing files
 
 The gateway writes two small files per provider call and the model server two or three per inference (about 36,000 files in a heavy day).
 `infra/cloud/compact_ledgers.py` archives old records into one tar.gz per day, verified byte for byte before an original is removed
-(dry run by default; never run it on the local evidence set). Service logs rotate weekly (`logrotate.conf`).
+(dry run by default; never run it on the local evidence set). `campus247-compact.timer` runs it daily at 04:20 over every
+model-server state directory (`--models-root`); the gateway ledger is left to a manual run, because a restart reads unsettled
+reservations by number however old they are. Service logs rotate weekly (`logrotate.conf`).
 
 ## Malware scanning
 

@@ -260,6 +260,59 @@ def test_compaction_dry_run_changes_nothing(tmp_path):
     assert json.loads(out)["dry_run"] is True and len(list(tmp_path.glob("provider-*.json"))) == 3
 
 
+def _model_records(models, inferences, age_days):
+    """A model-server state directory as serve_rag_models.py writes it: a reservation and a result per inference."""
+    models.mkdir(parents=True)
+    now = time.time()
+    (models / "resource-transition.json").write_text(json.dumps({"counts": {"http": 0, "inference": 0, "tokens": 0}}))
+    for n in range(1, inferences + 1):
+        counts = {"http": n, "inference": n, "tokens": 10 * n}
+        stamp = now - (age_days - n * age_days / inferences) * 86400
+        for name, body in ((f"native-{n:05d}-reservation.json", {"counts": counts}), (f"native-{n:05d}-result.json", {"ok": 1}),
+                           (f"http-{n:05d}-reservation.json", {"counts": counts})):
+            (models / name).write_text(json.dumps(body))
+            os.utime(models / name, (stamp, stamp))
+
+
+def test_model_compaction_walks_state_directories_newest_first_like_start_models(tmp_path):
+    for name in ("campus-run-20261129-01", "campus-run-cloud-20261209065721", "campus-run-cloud-20261216194855"):
+        (tmp_path / "infra/local" / name / "models").mkdir(parents=True)
+    plan = [(d.parent.name, pattern, keep) for d, pattern, keep in compactor.model_plan(tmp_path)]
+    assert plan == [("campus-run-cloud-20261216194855", "native-*.json", 5000), ("campus-run-cloud-20261216194855", "http-*.json", 5000),
+                    ("campus-run-cloud-20261209065721", "native-*.json", 5000), ("campus-run-cloud-20261209065721", "http-*.json", 5000),
+                    ("campus-run-20261129-01", "native-*.json", 20), ("campus-run-20261129-01", "http-*.json", 20)]
+
+
+def test_model_compaction_keeps_what_a_restart_reads_and_runs_again_the_same_day(tmp_path):
+    from model_usage_accounting import native_snapshot
+    models = tmp_path / "infra/local/campus-run-20261129-01/models"
+    _model_records(models, 60, age_days=10)
+    for newer in ("campus-run-cloud-20261209065721", "campus-run-cloud-20261216194855"):  # so this one keeps only 20 per kind
+        (tmp_path / "infra/local" / newer / "models").mkdir(parents=True)
+    before = native_snapshot(models, lambda p: p)
+    command = [sys.executable, "-B", str(ROOT / "infra/cloud/compact_ledgers.py"), "--models-root", str(tmp_path), "--apply"]
+    out = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    archived = {r["pattern"]: r["files"] for r in out["archived"] if r["dir"] == str(models)}
+    assert archived["native-*.json"] > 0 and archived["http-*.json"] > 0
+    # Kept: the 20 newest of each kind, and everything younger than two days.
+    native = sorted(p.name for p in models.glob("native-*.json"))
+    assert native[-20:] == sorted(f"native-{n:05d}-{s}.json" for n in range(51, 61) for s in ("reservation", "result"))
+    assert all(time.time() - p.stat().st_mtime < 2 * 86400 for p in models.glob("native-*.json") if p.name not in native[-20:])
+    assert 20 <= len(native) < 120 and 20 <= len(list(models.glob("http-*.json"))) < 60
+    assert native_snapshot(models, lambda p: p) == before  # a start continues from the same counts
+    assert (models / "resource-transition.json").exists()
+    # More records of an archived day become old enough: the next run writes a second archive, never over the first.
+    first = set((models / "archive").glob("native-*.tar.gz"))
+    nine_days = time.time() - 9 * 86400
+    for path in sorted(models.glob("native-*.json"))[:-4]:
+        os.utime(path, (nine_days, nine_days))
+    again = subprocess.run([sys.executable, "-B", str(ROOT / "infra/cloud/compact_ledgers.py"), "--dir", str(models),
+                            "--pattern", "native-*.json", "--keep-newest", "4", "--apply"], capture_output=True, text=True)
+    assert again.returncode == 0, again.stderr
+    assert first < set((models / "archive").glob("native-*.tar.gz"))
+    assert native_snapshot(models, lambda p: p) == before
+
+
 def test_environment_specific_connection_file_is_not_backed_up(tmp_path, monkeypatch):
     root = tmp_path / "rt"
     make_runtime(root)

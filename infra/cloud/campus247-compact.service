@@ -1,0 +1,10 @@
+[Unit]
+Description=Campus 24/7 archive of old model-accounting records (one tar.gz per day, verified before originals are removed)
+
+[Service]
+Type=oneshot
+User=campus247
+ExecStart=/opt/campus247/.venv/bin/python -B /opt/campus247/infra/cloud/compact_ledgers.py --models-root /opt/campus247 --apply
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=3600

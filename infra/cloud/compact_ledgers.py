@@ -3,6 +3,13 @@ thousands of tiny files a day (the model server writes 2-3 per inference, the ga
 
   python infra/cloud/compact_ledgers.py --dir infra/local/public-rag-20261013 --pattern "provider-*.json" --keep-newest 5000
   ... --apply     (without --apply nothing is changed; the plan is printed)
+  python infra/cloud/compact_ledgers.py --models-root /opt/campus247 --apply     (daily timer: campus247-compact.timer)
+
+--models-root walks every model-server state directory (infra/local/campus-run-*/models), newest first as start_models.sh
+picks its predecessor. The two newest keep their newest 5000 native-* and http-* records each; older ones keep 20, still
+enough for start_models.sh to recognise them. A start reads only resource-transition.json and the two newest reservations of
+each kind (scripts/model_usage_accounting.native_snapshot), so nothing a start needs is archived. The gateway ledger is not
+in this mode: a restart reads unsettled reservations by ordinal, however old they are.
 
 Safety: the newest --keep-newest records stay untouched (a restart reads them); each day's archive is written, read back
 and compared with the source files byte for byte before any original is removed; only files matching --pattern are
@@ -31,14 +38,28 @@ def plan(directory: Path, pattern: str, keep_newest: int, older_than_days: float
     return days
 
 
+MODEL_PATTERNS = ("native-*.json", "http-*.json")
+
+
+def model_plan(root: Path) -> list[tuple[Path, str, int]]:
+    """(directory, pattern, keep_newest) for every model-server state directory, newest first."""
+    dirs = sorted((p for p in root.glob("infra/local/campus-run-*/models") if p.is_dir()), key=lambda p: p.parent.name,
+                  reverse=True)
+    return [(d, pattern, 5000 if index < 2 else 20) for index, d in enumerate(dirs) for pattern in MODEL_PATTERNS]
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def archive_day(directory: Path, day: str, paths: list[Path], pattern_name: str) -> Path:
+    # A later run can archive more files of a day it already archived (they were among the newest then): they go into the
+    # next free name, so an archive is never overwritten and a daily run does not stop on its own earlier output.
     target = directory / "archive" / f"{pattern_name}-{day}.tar.gz"
-    if target.exists():
-        raise SystemExit(f"{target} already exists; refusing to overwrite")
+    part = 1
+    while target.exists() or target.with_suffix(".json").exists():
+        part += 1
+        target = directory / "archive" / f"{pattern_name}-{day}-{part}.tar.gz"
     target.parent.mkdir(exist_ok=True)
     with tarfile.open(target, "w:gz") as tar:
         for path in paths:
@@ -56,23 +77,34 @@ def archive_day(directory: Path, day: str, paths: list[Path], pattern_name: str)
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dir", type=Path, required=True)
-    parser.add_argument("--pattern", required=True)
+    parser.add_argument("--dir", type=Path)
+    parser.add_argument("--pattern")
+    parser.add_argument("--models-root", type=Path, help="compact every model-server state directory under this root")
     parser.add_argument("--keep-newest", type=int, default=5000)
     parser.add_argument("--older-than-days", type=float, default=2)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    days = plan(args.dir, args.pattern, args.keep_newest, args.older_than_days)
-    report = {day: len(paths) for day, paths in sorted(days.items())}
-    if not args.apply:
-        print(json.dumps({"dry_run": True, "would_archive": report}))
-        return
-    stem = args.pattern.replace("*", "").replace(".json", "").strip("-_.") or "records"
-    for day, paths in sorted(days.items()):
-        archive_day(args.dir, day, paths, stem)
-        for path in paths:
-            path.unlink()
-    print(json.dumps({"archived": report}))
+    if args.models_root is not None:
+        jobs = model_plan(args.models_root)
+    elif args.dir is not None and args.pattern:
+        jobs = [(args.dir, args.pattern, args.keep_newest)]
+    else:
+        parser.error("give --models-root, or --dir and --pattern")
+    reports = []
+    for directory, pattern, keep in jobs:
+        days = plan(directory, pattern, keep, args.older_than_days)
+        report = {day: len(paths) for day, paths in sorted(days.items())}
+        if args.apply:
+            stem = pattern.replace("*", "").replace(".json", "").strip("-_.") or "records"
+            for day, paths in sorted(days.items()):
+                archive_day(directory, day, paths, stem)
+                for path in paths:
+                    path.unlink()
+        reports.append({"dir": str(directory), "pattern": pattern, "keep_newest": keep, "files": sum(report.values())})
+    if args.models_root is None:
+        print(json.dumps({"archived": report} if args.apply else {"dry_run": True, "would_archive": report}))
+    else:
+        print(json.dumps({"dry_run": not args.apply, "archived" if args.apply else "would_archive": reports}))
 
 
 if __name__ == "__main__":

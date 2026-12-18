@@ -27,6 +27,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Fixed
 
+- The model server's accounting records no longer pile up on the cloud: `campus247-compact.timer` archives them daily into one verified tar.gz per day (`compact_ledgers.py --models-root`), keeping what a restart reads; a repeated run writes a new archive instead of stopping on its own earlier one.
 - Three pages no longer jump while they load (audit N7): /chat no longer draws a sign-in card that the chat replaced a moment later, /knowledge/documents draws the publishing choice from the account's roles before the list comes, and an approver's /rooms draws the room finder once the approval queue above it has its height.
 - Conversation history keeps out a phone number however its digits are grouped ("0912 558 048" was kept while "0912558048" was not), and no longer refuses an answer whose cited official source prints the number it gives (audit N1). What may be sent to the model is unchanged.
 - A document title gets back the space PDF or web extraction dropped between a Vietnamese word and a number or an acronym ("Quyết định2114" → "Quyết định 2114", "PDFđính kèm" → "PDF đính kèm") when it is uploaded, and when the source list, the document list, a chat citation or the citation viewer shows a title stored before; codes such as A1, K66 or QĐ-ĐHXDHN stay as written, and an old citation still opens its source.
