@@ -26,6 +26,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 ### Fixed
 
+- Conversation history keeps out a phone number however its digits are grouped ("0912 558 048" was kept while "0912558048" was not), and no longer refuses an answer whose cited official source prints the number it gives (audit N1). What may be sent to the model is unchanged.
 - Response headers on the cloud: Caddy applies its headers after the API answers, so `X-Content-Type-Options` and `Referrer-Policy` are sent once and neither `Server` header is sent. Every response from the API carries a `Permissions-Policy` (microphone for this site only, no camera, location, payment or USB), and an HTML page is sent `Cache-Control: no-store` instead of the `s-maxage=31536000` Next gives prerendered pages such as `/login`.
 - A fresh server with two API workers no longer stops at start-up with `VERSION_EXISTS` while seeding the policy rules.
 - The GCP and cloud deploy kit, as found on the first real deploy: the IAM API and resource ordering, the index path, `config/` in the bundle, executable scripts, the restic password file mode, and the registry index snapshot (`--extra-index`).
