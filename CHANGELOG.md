@@ -26,6 +26,7 @@ The project has no tagged release yet; everything on `main` is pre-release.
 
 - A fresh server with two API workers no longer stops at start-up with `VERSION_EXISTS` while seeding the policy rules.
 - The GCP and cloud deploy kit, as found on the first real deploy: the IAM API and resource ordering, the index path, `config/` in the bundle, executable scripts, the restic password file mode, and the registry index snapshot (`--extra-index`).
+- A citation read within 3 s of an earlier release check now fails with `EDITION_DECISIONS_CHANGED` when an edition or relation decision was recorded in between, instead of showing the excerpt with the old proof. The kept release read is keyed by the tenant's decision counts as well as the pointer generation.
 
 ### Planned work, tracked outside this file
 
