@@ -100,6 +100,8 @@ def test_focused_search_keeps_original_academic_year_for_row_applicability(monke
     class Conn:
         async def fetch(self, sql, *values):
             assert values[0] == module.normalized("Cần ảnh cỡ nào?")
+            if "token_count" in sql:  # the lexical branch's BM25 statistics read
+                return [{"id": row["id"], "token_count": 4, "term_counts": ["anh:1"]}]
             return [dict(row)]
     async def version(*args): return {"metadata_sha256": "bound"}
     async def snapshot(*args): return scope
