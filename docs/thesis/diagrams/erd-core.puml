@@ -1,6 +1,8 @@
 @startuml
 !include _style.iuml
 hide circle
+left to right direction
+skinparam nodesep 45
 skinparam linetype ortho
 entity "user_identity" as U {
   * id : uuid <<PK>>
