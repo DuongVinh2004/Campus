@@ -3,7 +3,7 @@
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "@/lib/use-polling";
-import { jobStateLabel, knowledgeErrorLabel } from "@/lib/knowledge-errors";
+import { jobStageLabel, jobStateLabel, knowledgeErrorLabel, knowledgeStateLabel } from "@/lib/knowledge-errors";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, MessageSquare } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
@@ -242,17 +242,17 @@ export function KnowledgePlatform() {
         <ul className="mt-4 space-y-3">{state.versions.filter(v => {
           if (!showHistory && v.is_historical) return false;
           const searchKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
-          return searchKey(`${state.sources.find(s => s.id === v.source_id)?.title} ${v.filename} ${v.review_state} ${v.publication_state}`).includes(searchKey(libraryFilter));
+          return searchKey(`${state.sources.find(s => s.id === v.source_id)?.title} ${v.filename} ${v.review_state} ${v.publication_state} ${knowledgeStateLabel(v.review_state)} ${knowledgeStateLabel(v.publication_state)}`).includes(searchKey(libraryFilter));
         }).map(v => {
           const j = state.jobs.find(item => item.version_id === v.version_id);
           return <li key={v.version_id}><button disabled={busy} aria-pressed={selected === v.version_id} className="campus-record-option w-full rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-left transition-colors hover:bg-[var(--surface-subtle)]" onClick={() => void choose(v.version_id)}>
             <strong className="block font-semibold text-[var(--text-primary)]">{state.sources.find(s => s.id === v.source_id)?.title || v.filename}</strong><span className="block text-xs text-[var(--text-secondary)] break-all">{v.filename} · {v.version_id.slice(-8)}</span>
-            <span className="block text-sm text-[var(--text-primary)]">{v.review_state} · {v.revoked_at ? "ĐÃ THU HỒI" : v.publication_state}</span>
+            <span className="block text-sm text-[var(--text-primary)]">{knowledgeStateLabel(v.review_state)} · {v.revoked_at ? knowledgeStateLabel("REVOKED") : knowledgeStateLabel(v.publication_state)}</span>
             <span className="block text-xs text-[var(--text-secondary)]">{v.is_in_desired_release ? "Trong release đích" : "Ngoài release đích"}</span>
             {v.is_historical && <span className="block text-xs text-[var(--text-muted)]">Bản lịch sử; nguồn đã có phiên bản mới hơn trong release.</span>}
             {!v.effective_from && !v.is_historical && <span className="block text-xs text-[var(--color-warning)]">Chưa xác minh ngày hiệu lực; chưa được phục vụ.</span>}
             {v.review_state === "NEEDS_REVIEW" && !v.is_historical && <span className="block text-xs text-[var(--color-warning)]">Cần đối chiếu nguyên bản, OCR/bảng và phạm vi; không phải tài liệu đã duyệt.</span>}
-            {j && <span className="block text-xs text-[var(--text-secondary)]">{jobStateLabel(j.state)} · {j.stage} · {j.progress}% {j.error_code ? `· ${knowledgeErrorLabel(j.error_code)}` : ""}</span>}
+            {j && <span className="block text-xs text-[var(--text-secondary)]">{jobStateLabel(j.state)} · {jobStageLabel(j.stage)} · {j.progress}% {j.error_code ? `· ${knowledgeErrorLabel(j.error_code)}` : ""}</span>}
           </button></li>;
         })}</ul></section>
         <section className="campus-panel space-y-3"><h2 className="font-semibold">{source?.title || "Chọn tài liệu để đối chiếu"}</h2>

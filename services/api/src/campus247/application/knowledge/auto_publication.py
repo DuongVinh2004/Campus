@@ -18,6 +18,7 @@ from campus247.application.knowledge.platform_models import (
     ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest,
 )
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.title_spacing import spaced_title
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 LOGGER = logging.getLogger("campus247.auto_publication")
@@ -170,7 +171,7 @@ class AutoPublicationService:
         items = []
         for row in rows:
             items.append({
-                "version_id": str(row["version_id"]), "source_id": str(row["source_id"]), "title": row["title"], "filename": row["filename"],
+                "version_id": str(row["version_id"]), "source_id": str(row["source_id"]), "title": spaced_title(row["title"]), "filename": row["filename"],
                 "canonical_uri": row["canonical_uri"], "mode": row["mode"], "origin": row["origin"], "state": row["state"],
                 "label": STATE_LABELS.get(row["state"], row["state"]), "flags": row["flags"] if isinstance(row["flags"], list) else [],
                 "checks": _checks_view(row["checks"]), "error_code": row["error_code"], "error_detail": row["error_detail"],
