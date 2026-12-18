@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
 import { ChatPanel, type ChatPanelProps } from "./ChatPanel";
+import { useShellActor } from "@/lib/shell-actor";
 
 type DraftStore = {
   values: Map<string, unknown>;
@@ -54,6 +55,7 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     onSendMessage?: (content: string, lifecycle?: DraftSendLifecycle) => void }) {
   const store = useContext(DraftContext);
   const actor = useContext(ActorContext);
+  const shell = useShellActor();
   const key = actor ? JSON.stringify([actor, draftId]) : null;
   const pendingKey = actor ? JSON.stringify(["chat-pending", actor, draftId]) : null;
   const subscribe = useCallback((listener: () => void) => {
@@ -70,8 +72,14 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     ? store.values.get(pendingKey) as readonly PendingQuestion[] : EMPTY_PENDING, [store, pendingKey]);
   const pending = useSyncExternalStore(subscribe, pendingSnapshot, () => EMPTY_PENDING);
   if (!store) return <ChatPanel {...props} />;
+  // While the app shell is still reading the account, the area stays empty: a sign-in card drawn first was turned into the
+  // chat a moment later, which moved the whole panel (audit N7: CLS 0.18 on /chat). Each state has its own key so the next
+  // one is drawn fresh instead of reusing, and moving, the element before it.
+  if (!key && shell && !shell.loaded) return (
+    <div key="checking" className="h-full" role="status"><span className="sr-only">Đang mở trợ lý học vụ…</span></div>
+  );
   if (!key) return (
-    <div className="mx-auto my-10 max-w-lg px-4">
+    <div key="signed-out" className="mx-auto my-10 max-w-lg px-4">
       <section className="campus-panel space-y-3 text-center">
         <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Trợ lý học vụ HUCE</h1>
         {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
@@ -120,7 +128,7 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
       },
     });
   };
-  return <div className="flex h-full min-h-0 flex-col"><div className="min-h-0 flex-1">
+  return <div key="chat" className="flex h-full min-h-0 flex-col"><div className="min-h-0 flex-1">
     <ChatPanel {...props} composerValue={saved ?? props.initialDraft ?? ""} onComposerChange={update} onSendMessage={send} />
     </div>{!props.isStreaming && pending.length > 0 && <aside role="status" className="max-h-40 shrink-0 overflow-auto border-t p-3 text-sm">
       <p>Câu hỏi chưa được xác nhận đã lưu. Kiểm tra lịch sử trước khi gửi lại.</p>
