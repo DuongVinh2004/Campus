@@ -104,6 +104,8 @@ def test_caddy_exposes_only_https_and_install_opens_only_22_and_443():
     assert caddy.count("reverse_proxy 127.0.0.1:3015") == 1
     assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015\n\t}" in caddy
     assert "auto_https disable_redirects" in caddy
+    # The API sends nosniff and the referrer policy too: Caddy replaces them after the upstream answers, so each is sent once.
+    assert "header {\n\t\tdefer\n\t\t-Server\n" in caddy
     install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
     assert "ufw allow 22/tcp" in install and "ufw allow 443/tcp" in install and "ufw allow 80" not in install
     assert "set -euo pipefail" in install

@@ -68,14 +68,19 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Content-Security-Policy": "frame-ancestors 'none'",
+    # Voice input records from this origin (VoiceInput.tsx); nothing uses the camera, location, payments or USB.
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(self), payment=(), usb=()",
 }
 
 
 def apply_security_headers(headers) -> None:
-    """Add each baseline header the response does not already carry."""
+    """Add each baseline header the response does not already carry. An HTML page is never stored: Next marks prerendered pages
+    such as /login `s-maxage=31536000`, which would let a shared cache keep a page that points at the previous build's scripts."""
     for name, value in SECURITY_HEADERS.items():
         if name not in headers:
             headers[name] = value
+    if headers.get("content-type", "").startswith("text/html"):
+        headers["Cache-Control"] = "no-store"
 
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})

@@ -20,7 +20,11 @@
 			flush_interval -1
 		}
 	}
+	# Deferred: applied once the upstream has answered, so a header the API already sends is replaced instead of sent twice, and
+	# both "Server" headers (Caddy's and uvicorn's) are dropped. The API adds the rest (scripts/runtime_routes.py).
 	header {
+		defer
+		-Server
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
