@@ -29,6 +29,7 @@ import {
   ScheduleItem,
   ScheduleKind,
 } from "@/lib/campus-ops-api";
+import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -47,13 +48,6 @@ function getVnParts(d: Date) {
     hours: vn.getUTCHours(),
     minutes: vn.getUTCMinutes(),
   };
-}
-
-function getVnMondayEpoch(refDate: Date): number {
-  const { year, month, date, day } = getVnParts(refDate);
-  const diffFromMonday = day === 0 ? 6 : day - 1;
-  const mondayDate = date - diffFromMonday;
-  return Date.UTC(year, month, mondayDate, 0, 0, 0) - VN_OFFSET_MS;
 }
 
 function formatIsoWithVnOffset(epochMs: number): string {
@@ -85,16 +79,6 @@ function getVnDateKey(isoString: string): string {
   return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}`;
 }
 
-function calcDaysLeft(targetIso: string): number {
-  const now = new Date();
-  const target = new Date(targetIso);
-  const nowVn = new Date(now.getTime() + VN_OFFSET_MS);
-  const targetVn = new Date(target.getTime() + VN_OFFSET_MS);
-  const nowDateUtc = Date.UTC(nowVn.getUTCFullYear(), nowVn.getUTCMonth(), nowVn.getUTCDate());
-  const targetDateUtc = Date.UTC(targetVn.getUTCFullYear(), targetVn.getUTCMonth(), targetVn.getUTCDate());
-  return Math.round((targetDateUtc - nowDateUtc) / 86400000);
-}
-
 const DAY_KEYS: MessageKey[] = ["week.28", "week.29", "week.30", "week.31", "week.32", "week.33", "week.34"];
 
 export function WeekSchedule() {
@@ -112,6 +96,12 @@ export function WeekSchedule() {
   // Until the first answer, the data-source note keeps its place (every schedule is simulated today); it appearing after the
   // load pushed the whole timetable down (audit 2026-12-17, CLS 0.37).
   const [answered, setAnswered] = useState(false);
+  // Exam season: the page opened on a week with no lesson and moved once to the week of the nearest exam. Holds the
+  // Monday of the real week it left, for the note; "Hôm nay" or any week button clears it and never moves again.
+  const [examJumpFrom, setExamJumpFrom] = useState<number | null>(null);
+  const autoJumpRef = useRef(true);
+  // Only the latest request may fill the grid: an answer for a week already left (a jump, quick clicks) is dropped.
+  const requestSeq = useRef(0);
 
   // Dialog state
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
@@ -133,7 +123,7 @@ export function WeekSchedule() {
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  const mondayEpoch = getVnMondayEpoch(refDate);
+  const mondayEpoch = vnMondayEpoch(refDate.getTime());
   const nextMondayEpoch = mondayEpoch + 7 * 86400000;
 
   // Tính số tuần ISO & nhãn tuần
@@ -173,6 +163,9 @@ export function WeekSchedule() {
   });
 
   const loadData = useCallback(async () => {
+    const request = ++requestSeq.current;
+    // A superseded answer, or one that moves the page to another week, leaves the loading state to the next request.
+    let handedOver = false;
     setIsLoading(true);
     setErrorMessage(null);
     try {
@@ -188,22 +181,42 @@ export function WeekSchedule() {
         scheduleApi.list(fromIso, toIso),
         scheduleApi.list(upcomingFromIso, upcomingToIso),
       ]);
+      if (request !== requestSeq.current) {
+        handedOver = true;
+        return;
+      }
+
+      const sortedUpcoming = (upcomingRes.items || []).slice().sort(
+        (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
+      );
+      if (autoJumpRef.current) {
+        autoJumpRef.current = false;
+        const examWeek = examSeasonWeek(weekRes.items || [], sortedUpcoming, mondayEpoch);
+        if (examWeek !== null) {
+          handedOver = true;
+          setExamJumpFrom(mondayEpoch);
+          setRefDate(new Date(examWeek));
+          return;
+        }
+      }
 
       setScheduleItems(weekRes.items || []);
       setSources(weekRes.sources || []);
       setTeaching(weekRes.view === "TEACHING");
       setHolidays(weekRes.holidays || []);
-
-      const sortedUpcoming = (upcomingRes.items || []).slice().sort(
-        (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
-      );
       setUpcomingItems(sortedUpcoming);
     } catch (err) {
+      if (request !== requestSeq.current) {
+        handedOver = true;
+        return;
+      }
       setForbidden(err instanceof ApiClientError && err.problem.status === 403);
       setErrorMessage(problemMessage(err, t("week.35")));
     } finally {
-      setIsLoading(false);
-      setAnswered(true);
+      if (!handedOver) {
+        setIsLoading(false);
+        setAnswered(true);
+      }
     }
   }, [mondayEpoch, nextMondayEpoch]);
 
@@ -211,14 +224,21 @@ export function WeekSchedule() {
     void loadData();
   }, [loadData]);
 
-  // Điều hướng tuần
+  // Điều hướng tuần: the person chose a week, so exam season never moves the page again.
+  const leaveExamJump = () => {
+    autoJumpRef.current = false;
+    setExamJumpFrom(null);
+  };
   const handlePrevWeek = () => {
+    leaveExamJump();
     setRefDate((prev) => new Date(prev.getTime() - 7 * 86400000));
   };
   const handleNextWeek = () => {
+    leaveExamJump();
     setRefDate((prev) => new Date(prev.getTime() + 7 * 86400000));
   };
   const handleToday = () => {
+    leaveExamJump();
     setRefDate(new Date());
   };
 
@@ -417,6 +437,14 @@ export function WeekSchedule() {
               {weekLabel}
             </div>
           </div>
+
+          {examJumpFrom !== null && (
+            <p data-testid="exam-season-note" role="status"
+              className="flex items-start gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]">
+              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}</span>
+            </p>
+          )}
 
           {/* Trạng thái Đang tải */}
           {isLoading && (
@@ -685,7 +713,7 @@ export function WeekSchedule() {
             ) : (
               <ul className="space-y-2.5">
                 {examItems.map((exam) => {
-                  const daysLeft = calcDaysLeft(exam.starts_at);
+                  const daysLeft = vnDaysUntil(exam.starts_at, Date.now());
                   const countdownText =
                     daysLeft <= 0 ? t("weekx.4") : t("weekx.5", { n: daysLeft });
 

@@ -170,8 +170,9 @@ def main() -> int:
         check("timetable courses exist in the catalogue", sorted({r["course_code"] for r in rows if r["course_code"] not in catalogue_codes}), len(rows))
         room_codes = {r["code"] for r in rooms.values()}
         check("timetable rooms exist in the room list", sorted({c["location"] for c in classes if c["location"] not in room_codes}), len(classes))
-        term_bad = [c["starts_at"][:10] for c in classes if not (cat.TERM_START.isoformat() <= c["starts_at"][:10] <= cat.TERM_END.isoformat())]
-        check("classes/exams inside the term", term_bad, len(classes))
+        term_bad = [c["starts_at"][:10] for c in classes
+                    if not any(t.start.isoformat() <= c["starts_at"][:10] <= t.end.isoformat() for t in cat.TERMS)]
+        check("classes/exams inside a term (HK1 or HK2)", term_bad, len(classes))
     except Exception as exc:  # pragma: no cover - reported, not hidden
         check("single source catalogue import", [str(exc)[:200]])
 

@@ -1,4 +1,4 @@
-"""Simulated semester "HK1 2026-2027" for the local Campus 24/7 runtime.
+"""Simulated school year 2026-2027 (HK1, then HK2 from 15/02/2027) for the local Campus 24/7 runtime.
 
 Everything here is invented for demos and tests: people, codes, timetable, rooms, requests and lecture text. It is
 not HUCE data. Faculty names are the public names of HUCE faculties so the demo reads naturally; nothing claims to be a
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services/api/src")
 from campus247.infrastructure.repositories.demo_semester import (  # noqa: F401
     BATCH,
     CLASSES,
+    CLASSES_HK2,
     COURSE_LECTURER,
     COURSES,
     EXAM_NOTES,
@@ -24,6 +25,8 @@ from campus247.infrastructure.repositories.demo_semester import (  # noqa: F401
     EXAMS,
     EXTRA_ROOMS,
     FACULTIES,
+    HK1,
+    HK2,
     ICT,
     LECTURERS,
     OTHER_INSTRUCTORS,
@@ -34,15 +37,19 @@ from campus247.infrastructure.repositories.demo_semester import (  # noqa: F401
     TERM_END,
     TERM_NAME,
     TERM_START,
+    TERMS,
     WEEKS,
+    Term,
     _free_sitting,
     check_instructor_clashes,
+    check_room_clashes,
     instructor,
     instructors,
     iso,
     lecturer_timetable,
     section_instructor,
     sections,
+    term_of,
     timetable,
     utc,
 )

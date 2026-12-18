@@ -19,6 +19,14 @@ export function vnWeekday(iso: string): string {
   return WEEKDAYS_VI[WEEKDAY_INDEX[weekdayFormat.format(date)] ?? 1];
 }
 
+const dayMonthFormat = new Intl.DateTimeFormat("en-GB", { timeZone: SCHEDULE_TIME_ZONE, day: "2-digit", month: "2-digit" });
+
+/** "05/01" (day/month) in Vietnam time. */
+export function vnDayMonth(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : dayMonthFormat.format(date);
+}
+
 /** "07:00 - 09:25" in Vietnam time. */
 export function vnTimeRange(startIso: string, endIso: string): string {
   const start = new Date(startIso);
