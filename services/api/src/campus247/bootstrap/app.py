@@ -320,7 +320,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     from campus247.infrastructure.llm.egress_policy import EgressPolicy, EgressViolationError
     egress_policy = EgressPolicy()
 
-    def minimize_history_content(content: str) -> str | None:
+    def egress_history_content(content: str) -> str | None:
         from campus247.application.retrieval.public_notice_contacts import UNIT_MAILBOX
         try:
             # Shared department mailboxes from official notices are public; everything else is still checked.
@@ -329,6 +329,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             return content
         except EgressViolationError:
             return None
+
+    from campus247.application.conversation.messages import history_content_policy
+    minimize_history_content = history_content_policy(egress_history_content)
 
     from campus247.bootstrap.conversation_storage import conversation_storage
     resolved_conversations, storage_profile = conversation_storage(settings, conversation_repository,tenant=synthetic_tenant_id)
