@@ -78,12 +78,15 @@ class KnowledgePlatform:
                     WHERE s.id=$1 AND x.tenant_id=$2 FOR UPDATE OF s""", source_id, self.repo.tenant)
                 if not source:
                     raise PlatformError(404, "SOURCE_NOT_FOUND", "Không tìm thấy nguồn.")
-                expected = (metadata.title, metadata.owner_unit, metadata.canonical_uri, metadata.authority_level,
+                expected = (spaced_title(metadata.title), metadata.owner_unit, metadata.canonical_uri, metadata.authority_level,
                             metadata.campus, metadata.faculties, metadata.programs, metadata.audiences)
                 actual = tuple(spaced_title(source[k]) if k == "title" else source[k] for k in ("title", "owner_unit", "canonical_uri", "authority_level",
                                                    "campus_scope", "faculty_scope", "program_scope", "audiences"))
                 if actual != expected:
                     raise PlatformError(409, "SOURCE_SCOPE_CHANGED", "Nguồn mới cần giữ metadata/phạm vi của nguồn đã chọn.")
+                # A version binds its source's stored title byte for byte: metadata_binding() rebuilds the reviewed hash
+                # from the stored row. The title may be typed with the spaces the listing shows (spaced_title).
+                content = {**content, "title": source["title"]}
             else:
                 # Global legacy URI uniqueness is retained. Never reveal another tenant's row.
                 inserted = await conn.fetchval("""INSERT INTO knowledge_source

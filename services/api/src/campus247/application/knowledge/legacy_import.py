@@ -11,7 +11,6 @@ from campus247.application.knowledge.platform_models import (
 )
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.domain.shared.values import generate_uuid7
-from campus247.domain.title_spacing import spaced_title
 from campus247.application.knowledge.values import stable_id, normalized
 
 LEGACY_PROCESSOR = "legacy-public-structure-v1:exact-title-section-alias-inputs"
@@ -91,7 +90,7 @@ async def stage_legacy(platform, actor, corpus, references, *, legacy_index_sha2
                     if existing["tenant_id"] != repo.tenant:
                         raise PlatformError(409,"SOURCE_URI_CONFLICT","Không thể hợp nhất nguồn ngoài tenant.")
                     source_id = str(existing["id"])
-                    if (spaced_title(existing["title"]),existing["owner_unit"]) != (metadata.title,issuer):
+                    if (existing["title"],existing["owner_unit"]) != (title,issuer):
                         raise PlatformError(409,"SOURCE_METADATA_CONFLICT","Metadata nguồn đã có khác bản nhập; giữ nguyên để đối chiếu.")
                 else:
                     await conn.execute("""INSERT INTO knowledge_source
@@ -99,7 +98,7 @@ async def stage_legacy(platform, actor, corpus, references, *, legacy_index_sha2
                          campus_scope,faculty_scope,program_scope,audiences)
                         VALUES ($1,'OFFICIAL_DOCUMENT',$2,$3,$4,50,'DRAFT',false,'HUCE',ARRAY['FIT']::varchar[],
                                 ARRAY['PUBLIC']::varchar[],ARRAY['KNOWLEDGE_ADMIN','STUDENT','SYSTEM_ADMIN']::varchar[])""",
-                        source_id,canonical_uri,metadata.title,issuer)
+                        source_id,canonical_uri,title,issuer)
                     await conn.execute("INSERT INTO knowledge_source_scope(source_id,tenant_id,created_by) VALUES ($1,$2,$3)",source_id,repo.tenant,actor.subject_id)
                 if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM knowledge_artifact WHERE id=$1)",original.id):
                     await repo.artifact(conn,original)

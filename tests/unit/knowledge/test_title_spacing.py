@@ -25,10 +25,33 @@ def test_codes_units_and_titles_already_spaced_are_left_as_written(title):
     assert spaced_title(title) == title
 
 
-def test_an_uploaded_title_is_stored_spaced():
-    metadata = IntakeMetadata(title="Quyết định2114/QĐ-ĐHXDHN", owner_unit="Phòng Đào tạo", canonical_uri="urn:test:title",
+GLUED = "Quyết định2114/QĐ-ĐHXDHN"
+
+
+def _stored_row(title):
+    return {"title": title, "owner_unit": "Phòng Đào tạo", "canonical_uri": "urn:test:title", "campus_scope": "HUCE",
+            "faculty_scope": ["FIT"], "program_scope": ["PUBLIC"], "audiences": ["STUDENT"], "authority_level": 50,
+            "effective_from": None, "effective_until": None}
+
+
+def test_the_intake_model_keeps_a_title_byte_for_byte():
+    # Titles are spaced when shown, never inside the model: metadata_binding() rebuilds reviewed hashes through it.
+    metadata = IntakeMetadata(title=GLUED, owner_unit="Phòng Đào tạo", canonical_uri="urn:test:title",
                               programs=["PUBLIC"], audiences=["STUDENT"])
-    assert metadata.title == "Quyết định 2114/QĐ-ĐHXDHN"
+    assert metadata.title == GLUED
+
+
+def test_a_reviewed_hash_of_a_glued_title_still_binds():
+    """19 Dec 2026: spacing titles inside the model changed every rebuilt hash of a glued stored title, so the reviewed
+    versions stopped being eligible and the cloud release could not be prepared after a restart."""
+    from campus247.application.knowledge.platform_models import digest, metadata_binding
+
+    row = _stored_row(GLUED)
+    uploaded = IntakeMetadata(title=GLUED, owner_unit=row["owner_unit"], canonical_uri=row["canonical_uri"],
+                              campus=row["campus_scope"], faculties=row["faculty_scope"], programs=row["program_scope"],
+                              audiences=row["audiences"], authority_level=row["authority_level"])
+    assert metadata_binding(row) == digest(uploaded.model_dump(mode="json", exclude={"source_id"}))
+    assert metadata_binding(row) != metadata_binding(_stored_row(spaced_title(GLUED)))
 
 
 def test_a_citation_saved_with_the_old_title_still_opens_its_source():
