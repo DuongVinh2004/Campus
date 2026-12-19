@@ -4,7 +4,7 @@
 
 Đợt "làm nốt, không cần hỏi" của chủ dự án (18/12 tối đến 19/12 sáng). Mục 0 này mới hơn các mục 1–7 bên dưới; chỗ nào khác nhau thì theo mục 0.
 
-**Mã nguồn.** Merge thêm 11 PR, không còn PR mở. `main` được gắn tag `v0.1.0` (bản phát hành đầu tiên, xem `CHANGELOG.md`).
+**Mã nguồn.** Merge thêm 12 PR, không còn PR mở. Tag `v0.1.0` (bản phát hành đầu tiên, xem `CHANGELOG.md`) gắn trên commit merge của #112; #113 merge sau đó.
 
 | PR | Nội dung |
 |---|---|
@@ -19,6 +19,7 @@
 | #110 | Đồ án mục 6.4.1: ghi tên mô hình giám khảo (`gemini-3.8-flash-high`, lấy từ nhật ký gọi của 9router) |
 | #111 | Sửa sự cố 19/12 (bên dưới) và lỗi tranh nhau tạo khóa VAPID |
 | #112 | Phát hành 0.1.0: `CHANGELOG.md`, `SECURITY.md`, tài liệu này, thiết kế worker OCR, hình ERD của đồ án |
+| #113 | Watchdog báo khi runtime tri thức không chuẩn bị được release hoặc RAG v2 warm-up chưa đạt (bài học của sự cố bên dưới) |
 
 **Deploy 19/12 lúc 01:56–02:01** (script `deploy_20261219.sh` chạy bằng `systemd-run`, log `/var/tmp/deploy-20261219.log`):
 - Sao lưu dữ liệu bằng `backup.py` (143 s), sao lưu 42 tệp mã bị thay, `campus247.env` và `Caddyfile`.
@@ -41,6 +42,16 @@
 - Kiểm kê mã băm sau đó: mọi tệp mã trên VM trùng với `2c2a317`, chỉ còn 6 tệp lệch cũ.
 - Lần chạy đầu lúc 02:19 bị script tự quay lại bản trước, dù các chỉ số đều đạt, vì mẫu so khớp trong script viết sai (`release=t` thay cho `release=true`). Đã sửa mẫu rồi chạy lại. Trong cả hai lần, mỗi lần khởi động lại làm API ngừng khoảng 30–40 giây.
 
+**Nén bản ghi lần đầu, 04:25.** `campus247-compact` chạy thật thành công: 221.548 tệp trong 14 nhóm được nén thành tar.gz theo ngày. Mỗi tệp được kiểm trước khi xóa bản gốc. Đĩa đang dùng 35%.
+
+**Deploy #113 lúc 10:21.** Thay 2 tệp: `infra/cloud/watchdog.py` và `presentation/health.py`. Sau khi khởi động lại:
+- `rag_v2` ở trạng thái `ready`, không stale; bảng ack có release, không có lỗi.
+- `/health/ready` liệt kê `knowledge-release: ready`.
+- Watchdog chạy dưới user `campus247` đọc đủ 7 chỉ số, tất cả đạt. Các lượt chạy theo timer sau đó không gửi gì, và trạng thái lưu có thêm `watchdog_rag_warm` và `watchdog_knowledge_release` ở `OK`.
+- Mọi tệp mã trên VM trùng với `main` `062f64f`.
+
+**Watchdog trên VM chưa gửi được cảnh báo ra ngoài.** `/etc/campus247/alerts.env` có nhưng không đặt biến nào. Vì vậy cảnh báo chỉ ghi vào journal (`journalctl -u campus247-watchdog`), không tới Telegram hay email. Bot Telegram mới nối ở máy local (mục 2 của `EXECUTION_DESIGN_20261119.md`).
+
 **Quyết định đã tự đưa ra vì chủ dự án dặn không cần hỏi:**
 - Q7: giữ cả hai đường xin giấy xác nhận như hiện nay.
 - Q8: lịch sử hội thoại vẫn chỉ dành cho sinh viên.
@@ -50,7 +61,7 @@
 **Còn mở:**
 - Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
 - Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
-- Watchdog nên báo khi `rag_v2.warm` khác `ready` hoặc `knowledge_runtime_ack.error_code` có giá trị.
+- Bật kênh cảnh báo cho watchdog trên VM (Telegram hoặc email trong `/etc/campus247/alerts.env`). Cần chủ dự án quyết định có đưa token bot lên VM không.
 - Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
 - Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
 - Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
