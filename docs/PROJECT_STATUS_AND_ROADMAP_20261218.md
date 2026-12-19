@@ -50,7 +50,11 @@
 - Watchdog chạy dưới user `campus247` đọc đủ 7 chỉ số, tất cả đạt. Các lượt chạy theo timer sau đó không gửi gì, và trạng thái lưu có thêm `watchdog_rag_warm` và `watchdog_knowledge_release` ở `OK`.
 - Mọi tệp mã trên VM trùng với `main` `062f64f`.
 
-**Watchdog trên VM chưa gửi được cảnh báo ra ngoài.** `/etc/campus247/alerts.env` có nhưng không đặt biến nào. Vì vậy cảnh báo chỉ ghi vào journal (`journalctl -u campus247-watchdog`), không tới Telegram hay email. Bot Telegram mới nối ở máy local (mục 2 của `EXECUTION_DESIGN_20261119.md`).
+**Bật Telegram cho watchdog trên VM, 15:26.** Trước đó `/etc/campus247/alerts.env` chỉ là bản mẫu, không gán biến nào, nên cảnh báo chỉ ghi vào journal. Chủ dự án đồng ý đưa token bot lên VM. Đã làm:
+- Token đặt ở `/etc/campus247/secrets/telegram-token` (0600, `campus247`); thư mục `secrets` 0750 `root:campus247`.
+- `alerts.env` (vẫn 0640 `root:campus247`) giờ đặt `CAMPUS247_ALERT_TELEGRAM_TOKEN_FILE` và `CAMPUS247_ALERT_TELEGRAM_CHAT_ID` (chat riêng của chủ dự án, cùng chat với bot ở local). Bản cũ lưu ở `/var/backups/alerts.env.before-telegram-20261219-152629`.
+- Kiểm: chạy dưới user `campus247` với đúng tệp env mà unit watchdog nạp, notifier gồm `LogNotifier` và `TelegramNotifier`; một tin thử gửi qua kênh Telegram được Telegram trả 200. Các lượt watchdog sau đó thành công, không có dòng `alert_channel_skipped` hay `alert_send_failed`; 7 luật ở `OK`.
+- Unit `campus247-alert@` (báo khi một dịch vụ rơi vào failed) nạp cùng tệp nên cũng gửi Telegram. Tiến trình API không nạp tệp này.
 
 **Quyết định đã tự đưa ra vì chủ dự án dặn không cần hỏi:**
 - Q7: giữ cả hai đường xin giấy xác nhận như hiện nay.
@@ -61,7 +65,7 @@
 **Còn mở:**
 - Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
 - Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
-- Bật kênh cảnh báo cho watchdog trên VM (Telegram hoặc email trong `/etc/campus247/alerts.env`). Cần chủ dự án quyết định có đưa token bot lên VM không.
+- Đổi token bot Telegram: ghi chú ngày 21/11 trong `EXECUTION_DESIGN_20261119.md` nói token đã lộ trong chat và cần đổi; chưa có ghi nhận đã đổi. Sau khi đổi bằng `@BotFather`, thay cả `data/secrets/alert-telegram-token.key` ở local lẫn `/etc/campus247/secrets/telegram-token` trên VM.
 - Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
 - Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
 - Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
