@@ -87,6 +87,15 @@ async def check_upload_scanner(request: Request) -> Literal["ready", "unavailabl
     return await probe_scanner(getattr(storage, "scanner", None))
 
 
+async def check_knowledge_release(request: Request) -> Literal["ready", "unavailable"] | None:
+    """Whether the knowledge runtime has prepared the published release, as its ack says: the runtime drops `current`
+    exactly when it writes RELEASE_PREPARE_FAILED or its heartbeat fails. None when no such runtime is bound."""
+    runtime = getattr(request.app.state, "knowledge_runtime", None)
+    if runtime is None or not hasattr(runtime, "current"):
+        return None
+    return "ready" if runtime.current is not None else "unavailable"
+
+
 router = APIRouter(tags=["System"])
 
 
@@ -151,8 +160,11 @@ async def get_readiness(request: Request) -> Response:
         DependencyItem(name="redis", status="disabled"),
     ]
     # Informational: chat does not depend on the upload scanners, so a stale or stopped one never fails readiness;
-    # it blocks only new uploads (they fail closed) and shows up here and in the metrics.
-    for name, check in (("learning-scanner", check_learning_scanner), ("upload-scanner", check_upload_scanner)):
+    # it blocks only new uploads (they fail closed) and shows up here and in the metrics. The knowledge release is
+    # informational too (a prepare can fail for a few seconds while a model server restarts); the out-of-process
+    # watchdog alerts when it stays unavailable.
+    for name, check in (("learning-scanner", check_learning_scanner), ("upload-scanner", check_upload_scanner),
+                        ("knowledge-release", check_knowledge_release)):
         scanner_status = await check(request)
         if scanner_status is not None:
             dependencies.append(DependencyItem(name=name, status=scanner_status))
