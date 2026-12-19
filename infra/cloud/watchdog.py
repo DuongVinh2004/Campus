@@ -8,6 +8,12 @@ results with the same alert engine as the application (a probe must fail for two
 needs two good minutes). Channels and their secrets come from the same environment variables as the application
 (see services/api/src/campus247/observability/alert_notifiers.py). It imports only that package's stdlib-and-httpx modules, never
 the application itself.
+
+/health/ready stays 200 while a newer release is being loaded (up to ten minutes), so its status code alone missed the
+19/12/2026 incident: the knowledge runtime could not prepare the release and the RAG v2 warm-up had failed, and nothing was
+sent. The watchdog therefore also reads two fields of its body: rag_v2.warm (must be "ready") and the informational
+dependency "knowledge-release" (must be "ready"). When the body cannot be read (API down, an older API without the field)
+those two rules cannot judge and keep their state; the API probe speaks for that case.
 """
 from __future__ import annotations
 
@@ -34,6 +40,10 @@ PROBES = {
     "embedding": ("Model embedding không trả lời", "http://127.0.0.1:18081/info"),
     "reranker": ("Model rerank không trả lời", "http://127.0.0.1:18082/info"),
 }
+KNOWLEDGE = {
+    "rag_warm": ("Trợ lý không nạp được kho tri thức (RAG v2 warm-up chưa đạt)", "rag_v2.warm khác ready 3 phút liên tiếp"),
+    "knowledge_release": ("Runtime tri thức không chuẩn bị được bản phát hành", "knowledge-release không sẵn sàng 3 phút liên tiếp"),
+}
 DEFAULT_STATE = Path(os.environ.get("CAMPUS247_WATCHDOG_STATE", "/var/lib/campus247/watchdog"))
 DISK_CRITICAL_PCT = 5.0
 
@@ -45,8 +55,35 @@ def probe(url: str, client: httpx.Client) -> bool:
         return False
 
 
+def read_ready(client: httpx.Client) -> tuple[bool, dict | None]:
+    """(status code below 300, JSON body or None) of /health/ready, in one request."""
+    try:
+        response = client.get(PROBES["api_ready"][1], timeout=3.0)
+    except (httpx.HTTPError, OSError):
+        return False, None
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    return response.status_code < 300, body if isinstance(body, dict) else None
+
+
+def knowledge_state(body: dict | None) -> dict:
+    """True/False per KNOWLEDGE rule, None where the body does not say (no body, RAG v2 off, no knowledge runtime)."""
+    if body is None:
+        return dict.fromkeys(KNOWLEDGE)
+    v2 = body.get("rag_v2") if isinstance(body.get("rag_v2"), dict) else {}
+    release = next((item.get("status") for item in body.get("dependencies") or ()
+                    if isinstance(item, dict) and item.get("name") == "knowledge-release"), None)
+    return {"rag_warm": v2.get("warm") == "ready" if v2.get("enabled") is True else None,
+            "knowledge_release": None if release is None else release == "ready"}
+
+
 def probe_all(client: httpx.Client, disk_path: Path, usage=shutil.disk_usage) -> dict:
-    results = {name: probe(url, client) for name, (_, url) in PROBES.items()}
+    ready, body = read_ready(client)
+    results = {"api_ready": ready}
+    results.update({name: probe(url, client) for name, (_, url) in PROBES.items() if name != "api_ready"})
+    results.update(knowledge_state(body))
     space = usage(disk_path)
     results["disk"] = 100.0 * space.free / space.total >= DISK_CRITICAL_PCT
     return results
@@ -55,6 +92,9 @@ def probe_all(client: httpx.Client, disk_path: Path, usage=shutil.disk_usage) ->
 def rules() -> list[Rule]:
     built = [Rule(f"watchdog_{name}", title, (lambda status, name=name: Reading(not status["probes"][name], "3 phút liên tiếp không đạt", Severity.CRITICAL)), for_s=120)
              for name, (title, _) in PROBES.items()]
+    built += [Rule(f"watchdog_{name}", title, (lambda status, name=name, value=value: None if status["probes"][name] is None
+                   else Reading(not status["probes"][name], value, Severity.CRITICAL)), for_s=120)
+              for name, (title, value) in KNOWLEDGE.items()]
     built.append(Rule("watchdog_disk", "Sắp hết dung lượng đĩa", lambda status: Reading(not status["probes"]["disk"], f"còn dưới {DISK_CRITICAL_PCT:g}%", Severity.CRITICAL)))
     return built
 

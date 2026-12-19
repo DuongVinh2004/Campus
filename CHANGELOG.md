@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+
 ## [0.1.0] - 2026-12-19
 
 First tagged release: the code the cloud server (campus247.duckdns.org) runs since 19 Dec 2026. Everything before it was unversioned work on `main`, listed here as one release.
