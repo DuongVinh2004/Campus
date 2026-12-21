@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 MODES = ("off", "shadow", "on")
-AGENTS = ("planner", "rules", "knowledge_ops", "staff_brief", "policy_explainer", "tutor_dialogue", "mcp")
+AGENTS = ("planner", "rules", "knowledge_ops", "staff_brief", "policy_explainer", "tutor_dialogue", "mcp", "timetable")
 
 
 def mode(agent: str) -> str:

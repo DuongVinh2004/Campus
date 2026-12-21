@@ -1,0 +1,464 @@
+"""Timetable answers of the assistant (plan §9 row 6): questions about the PUBLISHED timetable, answered by code.
+
+The assistant used to say it could not read schedules. With the simulated training office in place, six kinds of question
+have an answer that code can work out from the published timetable alone:
+  SECTION   "lớp học phần IT3080-66IT1 học ở đâu, khi nào"         meetings (day, periods, times, room, weeks) and exams
+  COURSE    "học phần IT3080 có những lớp nào kỳ này"               the open sections of the course in the current term(s)
+  ROOM      "phòng H3-301 có lớp gì thứ 3"                         the sections meeting in that room (on that day)
+  LECTURER  "giảng viên Lê Minh Châu dạy lớp nào"                  the sections assigned to that lecturer
+  ROUND     "đợt đăng ký môn học kỳ này mở đến khi nào"            planned dates and open/closed state of the round
+  CREDITS   "tôi đăng ký được tối đa bao nhiêu tín chỉ"            QĐ 1486 Điều 7.3 with the student's programme figures
+A question about another student's registration or timetable is refused (OTHER_STUDENT).
+
+Model proposes, code decides: here nothing is proposed by a model at all. Recognition is a fixed set of phrases plus a
+lookup of the codes and names that exist in the data (a section, room, course or lecturer is recognised only when it is
+really in the timetable), the facts come from the training tables through application/training/reads.py, and the answer
+text is a template over those facts. Only PUBLISHED or FINALIZED terms are read; a code that exists only in a term still
+being planned gets "chưa công bố", never its details. A student sees their own registration status, nobody else's.
+Every answer names the term it comes from and says the data is simulated.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any
+
+from campus247.application.training.reads import load_rooms, load_snapshot
+from campus247.domain.training import rules
+from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
+
+PUBLISHED = ("PUBLISHED", "FINALIZED")
+WEEKDAYS = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
+SIMULATED = ("Đây là dữ liệu mô phỏng của Phòng Đào tạo mô phỏng trong Campus 24/7, không phải thời khóa biểu chính thức "
+             "của HUCE.")
+EXAM_LABELS = {"MIDTERM": "Thi giữa kỳ", "FINAL": "Thi cuối kỳ"}
+ENROLMENT_LABELS = {"ACTIVE": "bạn đã đăng ký lớp này", "CANCELLED": "bạn đã hủy đăng ký lớp này",
+                    "WITHDRAWN": "bạn đã rút lớp này"}
+_TITLES = re.compile(r"^(?:(?:gs|pgs|ts|ths|ks|cn)\.?\s*)+", re.IGNORECASE)
+
+
+def fold(text: str) -> str:
+    """Lower case without Vietnamese marks, one space between words ("Thứ 3" -> "thu 3")."""
+    plain = "".join(c for c in unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
+                    if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9\-.]+", " ", plain).split())
+
+
+def _has(folded: str, *phrases: str) -> bool:
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", folded) for p in phrases)
+
+
+# ------------------------------------------------------------------------------------------------ recognition phrases
+_OTHER_STUDENT = ("sinh vien khac", "ban khac", "ban cung lop", "nguoi khac", "cua ban ay", "cua ban do", "cua no")
+_SCHEDULE_TOPIC = ("lich", "lich hoc", "thoi khoa bieu", "tkb", "dang ky", "hoc lop", "hoc mon", "lop nao", "mon nao", "tin chi",
+                   "hoc gi", "hoc o dau", "hoc phan")
+_CREDIT_WORDS = ("toi da", "toi thieu", "bao nhieu", "gioi han", "muc", "max", "min")
+_ROUND_ACTION = ("mo", "dong", "den khi nao", "bao gio", "khi nao", "han", "het han", "ket thuc", "luc nao", "den ngay",
+                 "con mo", "da mo", "thoi gian")
+_WEEKDAY_WORDS = {0: ("thu 2", "thu hai"), 1: ("thu 3", "thu ba"), 2: ("thu 4", "thu tu"), 3: ("thu 5", "thu nam"),
+                  4: ("thu 6", "thu sau"), 5: ("thu 7", "thu bay"), 6: ("chu nhat", "cn")}
+_LECTURER_WORDS = ("giang vien", "gv", "thay", "co giao", "giao vien", "ts", "ths", "pgs")
+_TEACH_WORDS = ("day", "phu trach", "giang", "lop nao", "lop gi", "mon nao", "lich day")
+_SECTION_WORDS = ("lop hoc phan", "lop", "hoc o dau", "o dau", "khi nao", "phong nao", "gio nao", "tiet", "lich", "hoc", "thi")
+_COURSE_WORDS = ("lop nao", "nhung lop", "may lop", "bao nhieu lop", "lop gi", "co lop", "mo lop", "cac lop", "lich hoc",
+                 "hoc o dau", "hoc khi nao", "khi nao hoc", "hoc phong nao", "hoc vao")
+
+
+@dataclass(frozen=True)
+class Answer:
+    kind: str  # SECTION | COURSE | ROOM | LECTURER | ROUND | CREDITS | OTHER_STUDENT | NOT_PUBLISHED | NOT_FOUND
+    text: str
+    facts: Mapping[str, Any] = field(default_factory=dict)
+    term_ids: tuple[str, ...] = ()
+
+
+def weeks_text(weeks: Iterable[int]) -> str:
+    """[1, 2, 3, 5, 7, 8] -> "1–3, 5, 7–8"."""
+    ordered = sorted(set(weeks))
+    parts, start = [], None
+    for i, week in enumerate(ordered):
+        if start is None:
+            start = week
+        if i + 1 == len(ordered) or ordered[i + 1] != week + 1:
+            parts.append(str(start) if start == week else f"{start}–{week}")
+            start = None
+    return ", ".join(parts)
+
+
+def _num(value: float) -> str:
+    """Vietnamese decimal comma, at most two decimals: 13.333 -> "13,33", 30.0 -> "30"."""
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text.replace(".", ",")
+
+
+def _day(value: date) -> str:
+    return value.strftime("%d/%m/%Y")
+
+
+def _plain_name(name: str) -> str:
+    return fold(_TITLES.sub("", (name or "").strip()))
+
+
+class TimetableAnswers:
+    """Answers over a TrainingService's store. `service` gives the store, the clock, the permission check and the
+    student registration read (registration_current); nothing here writes."""
+
+    def __init__(self, service):
+        self.service = service
+        self.store = service.store
+
+    # ------------------------------------------------------------------------------------------------ entry point
+    def answer(self, identity, question: str) -> Answer | None:
+        """The answer to a timetable question, or None when the question is not one of the six kinds (the usual path
+        then answers it)."""
+        folded = fold(question)
+        if not folded:
+            return None
+        allows = getattr(self.service, "allows", None)
+        if allows is not None and not allows("training.view_plan", identity):
+            return None
+        snapshot = load_snapshot(self.store)
+        if self._about_other_student(identity, question, folded):
+            return Answer("OTHER_STUDENT", "Trợ lý không cung cấp thông tin đăng ký học phần hay thời khóa biểu của sinh viên khác. "
+                          "Bạn chỉ xem được đăng ký và lịch học của chính mình ở trang [Đăng ký học phần](/registration) và "
+                          "[Lịch học](/schedule).", {"refused": True})
+        if _has(folded, "tin chi") and _has(folded, *_CREDIT_WORDS) and _has(folded, "dang ky", "hoc ky", "ky nay", "duoc hoc"):
+            return self._credits(identity, snapshot)
+        round_kind = self._round_kind(folded)
+        if round_kind:
+            return self._round(snapshot, round_kind)
+        tokens = {t.upper() for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)+|[a-z]{0,4}\d{3,6}[a-z]?", folded)}
+        sections = [s for s in snapshot.sections if s.section_code.upper() in tokens]
+        if sections:
+            return self._section(identity, snapshot, sections)
+        if _has(folded, "phong"):
+            rooms = sorted(code for code in load_rooms(self.store) if code.upper() in tokens)
+            if rooms:
+                return self._room(snapshot, rooms[0], self._weekday(folded))
+        lecturers = self._lecturers(snapshot, folded)
+        if lecturers and _has(folded, *_TEACH_WORDS):
+            return self._lecturer(snapshot, lecturers)
+        courses = self._courses(snapshot, folded, tokens)
+        if courses and _has(folded, *_COURSE_WORDS):
+            return self._course(identity, snapshot, courses[0])
+        # A code that looks like a section, asked about as a section, but found nowhere in the timetable.
+        code_like = sorted(t for t in tokens if "-" in t)
+        if code_like and _has(folded, "lop hoc phan") and _has(folded, "o dau", "khi nao", "lich", "phong nao", "gio nao", "tiet"):
+            return Answer("NOT_FOUND", f"Không tìm thấy lớp học phần {code_like[0]} trong thời khóa biểu đã công bố. Bạn kiểm tra lại "
+                          "mã lớp (ví dụ IT3080-66IT1) hoặc xem danh sách lớp ở trang [Đăng ký học phần](/registration). " + SIMULATED,
+                          {"code": code_like[0]})
+        return None
+
+    # ------------------------------------------------------------------------------------------------ helpers
+    def _now(self) -> datetime:
+        clock = getattr(self.service, "clock", None)
+        return clock() if clock else datetime.now(ICT)
+
+    def _today(self) -> date:
+        return self._now().astimezone(ICT).date()
+
+    def _published(self, snapshot: Snapshot) -> list[Term]:
+        return [t for t in snapshot.terms if t.status in PUBLISHED]
+
+    def _current(self, snapshot: Snapshot) -> list[Term]:
+        """Published terms not yet over ("kỳ này"); when every published term is over, the latest one."""
+        published = self._published(snapshot)
+        today = self._today()
+        current = [t for t in published if t.ends_on >= today]
+        return current or published[-1:]
+
+    @staticmethod
+    def _source(terms: Sequence[Term]) -> str:
+        named = "; ".join(f"{t.name or t.code} (công bố {_day(t.published_at.astimezone(ICT).date())})" if t.published_at
+                          else (t.name or t.code) for t in terms)
+        return f"Nguồn: thời khóa biểu đã công bố của {named}. {SIMULATED}"
+
+    def _not_published(self, kind: str, label: str, terms: Sequence[Term]) -> Answer:
+        names = ", ".join(sorted({t.name or t.code for t in terms}))
+        return Answer("NOT_PUBLISHED", f"Thời khóa biểu {names} chưa công bố nên trợ lý chưa trả lời về {label}. Khi Phòng Đào tạo "
+                      f"công bố, bạn hỏi lại hoặc xem ở trang [Lịch học](/schedule). {SIMULATED}",
+                      {"asked": kind, "label": label, "terms": sorted({t.id for t in terms})})
+
+    def _student_code(self, identity) -> str | None:
+        roles = {str(r) for r in getattr(identity, "roles", ()) or ()}
+        return getattr(identity, "student_code", None) if "STUDENT" in roles else None
+
+    def _about_other_student(self, identity, question: str, folded: str) -> bool:
+        if not _has(folded, *_SCHEDULE_TOPIC):
+            return False
+        own_code = (self._student_code(identity) or "").lower()
+        students = list(self.service.students() if getattr(self.service, "students", None) else [])
+        own_name = next((fold(s.get("display_name", "")) for s in students if (s.get("student_code") or "").lower() == own_code), "")
+        if any(code != own_code for code in re.findall(r"(?<![a-z0-9-])\d{7,10}(?![a-z0-9-])", folded)):
+            return True
+        for s in students:
+            name = fold(s.get("display_name", ""))
+            if len(name.split()) >= 2 and name != own_name and _has(folded, name):
+                return True
+        if _has(folded, *_OTHER_STUDENT):
+            return True
+        # "lịch học của bạn Lan": a name (capital letter, then small letters) right after "bạn". "Bạn ơi", "bạn đăng ký"
+        # and "sinh viên K71" are not names; a student named after "sinh viên" is caught by the directory above.
+        return any(word[:1].isupper() and word[1:].islower() and word[1:].isalpha()
+                   for word in re.findall(r"(?i)(?<!\w)bạn\s+(\w+)", question))
+
+    @staticmethod
+    def _round_kind(folded: str) -> str | None:
+        if not _has(folded, *_ROUND_ACTION):
+            return None
+        if _has(folded, "rut bot", "rut hoc phan", "rut mon", "dot rut"):
+            return "WITHDRAW"
+        if _has(folded, "nguyen vong"):
+            return "WISH_ENROL" if _has(folded, "dang ky lop nguyen vong", "lop nguyen vong") else "WISH_COLLECT"
+        enrol = _has(folded, "dot dang ky", "han dang ky", "thoi han dang ky", "thoi gian dang ky", "dang ky mon", "dang ky hoc phan")
+        return "ENROL" if enrol and _has(folded, "dot", "han", "thoi gian", "mo", "dong") else None
+
+    @staticmethod
+    def _weekday(folded: str) -> int | None:
+        for weekday, words in _WEEKDAY_WORDS.items():
+            if _has(folded, *words):
+                return weekday
+        return None
+
+    def _lecturers(self, snapshot: Snapshot, folded: str) -> list[str]:
+        """Lecturer names of published sections found in the question: the full name (titles dropped), its last two
+        words, or its last word right after "thầy"/"cô"/"giảng viên"."""
+        names = sorted({s.lecturer_name for s in snapshot.sections if s.lecturer_name})
+        full = [n for n in names if len(_plain_name(n).split()) >= 2 and _has(folded, _plain_name(n))]
+        if full:
+            return full
+        tail = [n for n in names if len(_plain_name(n).split()) >= 3 and _has(folded, " ".join(_plain_name(n).split()[-2:]))]
+        if tail:
+            return tail
+        given = [n for n in names if _plain_name(n) and re.search(
+            r"(?:thay|co|giang vien|gv|giao vien)\s+" + re.escape(_plain_name(n).split()[-1]) + r"(?![a-z0-9])", folded)]
+        return given
+
+    def _courses(self, snapshot: Snapshot, folded: str, tokens: set[str]) -> list[str]:
+        offered = {s.course_code for s in snapshot.sections}
+        by_code = [c for c in sorted(offered) if c.upper() in tokens]
+        if by_code:
+            return by_code
+        by_name = [c for c in sorted(offered) if c in snapshot.courses and len(fold(snapshot.courses[c].name).split()) >= 2
+                   and _has(folded, fold(snapshot.courses[c].name))]
+        return sorted(by_name, key=lambda c: -len(snapshot.courses[c].name))
+
+    def _meeting_line(self, snapshot: Snapshot, term: Term, meeting: Meeting) -> dict[str, Any]:
+        periods = snapshot.period_sets.get(term.period_set, {})
+        starts = periods.get(meeting.period_from)
+        ends = periods.get(meeting.period_to)
+        weeks = sorted(meeting.weeks)
+        return {"weekday": meeting.weekday, "period_from": meeting.period_from, "period_to": meeting.period_to,
+                "starts": starts.starts.strftime("%H:%M") if starts else None, "ends": ends.ends.strftime("%H:%M") if ends else None,
+                "room": meeting.room_code, "weeks": weeks, "kind": meeting.kind,
+                "first_day": term.day(weeks[0], meeting.weekday).isoformat() if weeks else None,
+                "last_day": term.day(weeks[-1], meeting.weekday).isoformat() if weeks else None,
+                "changed_weeks": sorted(c.week for c in meeting.changes)}
+
+    @staticmethod
+    def _meeting_text(m: Mapping[str, Any]) -> str:
+        time = f" ({m['starts']}–{m['ends']})" if m["starts"] and m["ends"] else ""
+        span = (f", từ {_day(date.fromisoformat(m['first_day']))} đến {_day(date.fromisoformat(m['last_day']))}"
+                if m["first_day"] else "")
+        changed = f"; có điều chỉnh ở tuần {weeks_text(m['changed_weeks'])}" if m["changed_weeks"] else ""
+        return (f"{WEEKDAYS[m['weekday']]}, tiết {m['period_from']}–{m['period_to']}{time}, phòng {m['room']}, "
+                f"tuần {weeks_text(m['weeks'])}{span}{changed}")
+
+    def _enrolment(self, snapshot: Snapshot, identity, section_ids: Iterable[str]) -> dict[str, str]:
+        """{section id: status} of the asker's own registrations; empty for anyone but a student."""
+        code = self._student_code(identity)
+        if not code:
+            return {}
+        wanted = set(section_ids)
+        return {e.section_id: e.status for e in snapshot.enrolments if e.student_code == code and e.section_id in wanted}
+
+    # ------------------------------------------------------------------------------------------------ the six answers
+    def _section(self, identity, snapshot: Snapshot, sections: list[Section]) -> Answer:
+        terms = {t.id: t for t in snapshot.terms}
+        published = [s for s in sections if terms[s.term_id].status in PUBLISHED]
+        if not published:
+            return self._not_published("SECTION", f"lớp học phần {sections[0].section_code}", [terms[s.term_id] for s in sections])
+        current = {t.id for t in self._current(snapshot)}
+        section = min(published, key=lambda s: (s.term_id not in current, -terms[s.term_id].starts_on.toordinal()))
+        term = terms[section.term_id]
+        course = snapshot.courses.get(section.course_code)
+        meetings = [self._meeting_line(snapshot, term, m) for m in snapshot.meetings if m.section_id == section.id]
+        exams = [{"kind": x.kind, "starts_at": x.starts_at.astimezone(ICT).isoformat(), "ends_at": x.ends_at.astimezone(ICT).isoformat(),
+                  "rooms": [r for r, _ in x.rooms]} for x in snapshot.exams if x.section_id == section.id]
+        mine = self._enrolment(snapshot, identity, [section.id]).get(section.id)
+        facts = {"section_code": section.section_code, "course_code": section.course_code,
+                 "course_name": course.name if course else "", "term_id": term.id, "status": section.status,
+                 "lecturer": section.lecturer_name or None, "meetings": meetings, "exams": exams, "my_status": mine}
+        title = f"**Lớp {section.section_code}** · {facts['course_name'] or section.course_code} ({term.name or term.code})"
+        lines = [title]
+        if section.status != "OPEN":
+            lines.append("Lớp này không còn mở (đã hủy hoặc tạm dừng) trong thời khóa biểu đã công bố.")
+        lines += [f"- {self._meeting_text(m)}" for m in meetings] or ["- Lớp chưa có buổi học trong thời khóa biểu."]
+        for x in exams:
+            start, end = datetime.fromisoformat(x["starts_at"]), datetime.fromisoformat(x["ends_at"])
+            lines.append(f"- {EXAM_LABELS.get(x['kind'], 'Thi')}: {_day(start.date())} {start:%H:%M}–{end:%H:%M}, phòng "
+                         f"{', '.join(x['rooms'])}")
+        lines.append(f"Giảng viên: {section.lecturer_name}." if section.lecturer_name else "Lớp chưa có giảng viên được phân công.")
+        if mine:
+            lines.append(f"Theo dữ liệu đăng ký, {ENROLMENT_LABELS.get(mine, 'bạn có đăng ký lớp này (' + mine + ')')}.")
+        lines.append(self._source([term]))
+        return Answer("SECTION", "\n".join(lines), facts, (term.id,))
+
+    def _course(self, identity, snapshot: Snapshot, course_code: str) -> Answer:
+        terms = {t.id: t for t in snapshot.terms}
+        course = snapshot.courses.get(course_code)
+        label = f"học phần {course_code}" + (f" ({course.name})" if course else "")
+        current = self._current(snapshot)
+        current_ids = {t.id for t in current}
+        sections = [s for s in snapshot.sections if s.course_code == course_code and s.term_id in current_ids and s.status == "OPEN"]
+        if not sections:
+            planned = [terms[s.term_id] for s in snapshot.sections if s.course_code == course_code and terms[s.term_id].status not in PUBLISHED]
+            if planned:
+                return self._not_published("COURSE", label, planned)
+            if not current:
+                return Answer("NOT_PUBLISHED", "Thời khóa biểu chưa công bố: chưa có học kỳ nào được Phòng Đào tạo công bố. " + SIMULATED, {"asked": "COURSE"})
+            return Answer("COURSE", f"Thời khóa biểu đã công bố không có lớp nào của {label}. " + self._source(current),
+                          {"course_code": course_code, "sections": []}, tuple(sorted(current_ids)))
+        mine = self._enrolment(snapshot, identity, [s.id for s in sections])
+        rows = []
+        for s in sorted(sections, key=lambda s: (terms[s.term_id].starts_on, s.section_code)):
+            meetings = [self._meeting_line(snapshot, terms[s.term_id], m) for m in snapshot.meetings if m.section_id == s.id]
+            rows.append({"section_code": s.section_code, "term_id": s.term_id, "lecturer": s.lecturer_name or None,
+                         "meetings": meetings, "target_classes": list(s.target_classes), "my_status": mine.get(s.id)})
+        lines = [f"**{label[0].upper() + label[1:]}** có {len(rows)} lớp trong thời khóa biểu đã công bố:"]
+        for r in rows:
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} tiết {m['period_from']}–{m['period_to']} phòng {m['room']}"
+                             for m in r["meetings"]) or "chưa xếp buổi học"
+            extra = f" — {ENROLMENT_LABELS[r['my_status']]}" if r["my_status"] in ENROLMENT_LABELS else ""
+            lecturer = f", {r['lecturer']}" if r["lecturer"] else ""
+            lines.append(f"- {r['section_code']}: {when}{lecturer}{extra}")
+        if self._student_code(identity):
+            lines.append("Đăng ký hoặc xem chỗ còn trống ở trang [Đăng ký học phần](/registration).")
+        used = [terms[i] for i in sorted({r["term_id"] for r in rows}, key=lambda i: terms[i].starts_on)]
+        lines.append(self._source(used))
+        return Answer("COURSE", "\n".join(lines), {"course_code": course_code, "sections": rows}, tuple(t.id for t in used))
+
+    def _room(self, snapshot: Snapshot, room: str, weekday: int | None) -> Answer:
+        current = self._current(snapshot)
+        if not current:
+            return Answer("NOT_PUBLISHED", "Thời khóa biểu chưa công bố: chưa có học kỳ nào được Phòng Đào tạo công bố. " + SIMULATED, {"asked": "ROOM"})
+        terms = {t.id: t for t in current}
+        open_sections = {s.id: s for s in snapshot.sections if s.term_id in terms and s.status == "OPEN"}
+        rows = []
+        for m in snapshot.meetings:
+            s = open_sections.get(m.section_id)
+            if s is None or m.room_code != room or (weekday is not None and m.weekday != weekday):
+                continue
+            rows.append({"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id,
+                         **self._meeting_line(snapshot, terms[s.term_id], m)})
+        rows.sort(key=lambda r: (r["weekday"], r["period_from"], r["section_code"]))
+        day = f" vào {WEEKDAYS[weekday]}" if weekday is not None else ""
+        if not rows:
+            return Answer("ROOM", f"Phòng {room} không có lớp nào{day} trong thời khóa biểu đã công bố. " + self._source(current),
+                          {"room": room, "weekday": weekday, "classes": []}, tuple(terms))
+        lines = [f"**Phòng {room}**{day} có {len(rows)} buổi học trong thời khóa biểu đã công bố:"]
+        for r in rows:
+            course = snapshot.courses.get(r["course_code"])
+            lines.append(f"- {r['section_code']} ({course.name if course else r['course_code']}): {self._meeting_text(r)}")
+        lines.append("Phòng trống theo giờ xem ở trang [Phòng học](/rooms).")
+        lines.append(self._source([terms[i] for i in sorted({r['term_id'] for r in rows}, key=lambda i: terms[i].starts_on)]))
+        return Answer("ROOM", "\n".join(lines), {"room": room, "weekday": weekday, "classes": rows}, tuple(sorted({r["term_id"] for r in rows})))
+
+    def _lecturer(self, snapshot: Snapshot, names: list[str]) -> Answer:
+        current = self._current(snapshot)
+        terms = {t.id: t for t in current}
+        if len(names) > 1:
+            return Answer("LECTURER", "Có nhiều giảng viên trùng tên trong thời khóa biểu: " + "; ".join(names)
+                          + ". Bạn ghi rõ họ tên để trợ lý tra đúng người.", {"candidates": names})
+        name = names[0]
+        sections = sorted((s for s in snapshot.sections if s.lecturer_name == name and s.term_id in terms and s.status == "OPEN"),
+                          key=lambda s: (terms[s.term_id].starts_on, s.section_code))
+        rows = [{"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id,
+                 "meetings": [self._meeting_line(snapshot, terms[s.term_id], m) for m in snapshot.meetings if m.section_id == s.id]}
+                for s in sections]
+        if not rows:
+            return Answer("LECTURER", f"{name} không có lớp nào trong thời khóa biểu đã công bố của học kỳ hiện tại. "
+                          + (self._source(current) if current else SIMULATED), {"lecturer": name, "sections": []}, tuple(terms))
+        lines = [f"**{name}** dạy {len(rows)} lớp trong thời khóa biểu đã công bố:"]
+        for r in rows:
+            course = snapshot.courses.get(r["course_code"])
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} tiết {m['period_from']}–{m['period_to']} phòng {m['room']}" for m in r["meetings"])
+            lines.append(f"- {r['section_code']} ({course.name if course else r['course_code']}): {when or 'chưa xếp buổi học'}")
+        lines.append(self._source([terms[i] for i in sorted({r['term_id'] for r in rows}, key=lambda i: terms[i].starts_on)]))
+        return Answer("LECTURER", "\n".join(lines), {"lecturer": name, "sections": rows}, tuple(sorted({r["term_id"] for r in rows})))
+
+    def _round(self, snapshot: Snapshot, kind: str) -> Answer:
+        label = rules.ROUND_LABELS[kind]
+        current = self._current(snapshot)
+        if not current:
+            return Answer("NOT_PUBLISHED", f"Thời khóa biểu chưa công bố (chưa có học kỳ nào được Phòng Đào tạo công bố) nên chưa có đợt {label} để trả lời. " + SIMULATED,
+                          {"asked": "ROUND", "kind": kind})
+        now = self._now()
+        ids = [t.id for t in current]
+        marks = ",".join("?" * len(ids))
+        found = self.store.query(f"""SELECT * FROM trn_rounds WHERE term_id IN ({marks}) AND kind=? AND deleted_at IS NULL
+                                     ORDER BY planned_from""", (*ids, kind))
+        terms = {t.id: t for t in current}
+        if not found:
+            names = ", ".join(t.name or t.code for t in current)
+            return Answer("ROUND", f"{names} chưa có đợt {label} nào. " + self._source(current),
+                          {"kind": kind, "rounds": []}, tuple(ids))
+        rows, lines = [], []
+        for r in found:
+            rnd = Round(r["kind"], datetime.fromisoformat(r["opened_at"]) if r["opened_at"] else None,
+                        datetime.fromisoformat(r["closed_at"]) if r["closed_at"] else None,
+                        date.fromisoformat(r["planned_from"]), date.fromisoformat(r["planned_to"]))
+            state = "OPEN" if rnd.is_open(now) else "CLOSED" if rnd.closed_at and rnd.closed_at <= now else "NOT_OPENED"
+            rows.append({"term_id": r["term_id"], "kind": kind, "state": state, "planned_from": r["planned_from"],
+                         "planned_to": r["planned_to"], "opened_at": r["opened_at"], "closed_at": r["closed_at"]})
+            term = terms[r["term_id"]]
+            planned = f"từ {_day(rnd.planned_from)} đến hết {_day(rnd.planned_to)}"
+            if state == "OPEN":
+                text = f"đang mở; theo kế hoạch mở {planned}"
+            elif state == "CLOSED":
+                text = f"đã đóng lúc {rnd.closed_at.astimezone(ICT):%H:%M} ngày {_day(rnd.closed_at.astimezone(ICT).date())} (kế hoạch {planned})"
+            else:
+                text = f"chưa mở; dự kiến {planned}"
+            lines.append(f"- Đợt {label} {term.name or term.code}: {text}.")
+        tail = "Đăng ký ở trang [Đăng ký học phần](/registration) khi đợt đang mở."
+        used = [terms[i] for i in dict.fromkeys(r["term_id"] for r in rows)]
+        text = "\n".join([*lines, tail, self._source(used)])
+        return Answer("ROUND", text, {"kind": kind, "rounds": rows}, tuple(ids))
+
+    def _credits(self, identity, snapshot: Snapshot) -> Answer:
+        rule = ("Theo QĐ 1486 Điều 7.3, khối lượng học tập trung bình một học kỳ bằng tổng tín chỉ tích lũy của chương trình chia "
+                "cho số học kỳ; mỗi học kỳ sinh viên đăng ký tối thiểu 2/3 và tối đa 3/2 mức trung bình đó.")
+        if not self._student_code(identity):
+            return Answer("CREDITS", rule + " Con số cụ thể tính theo chương trình đào tạo của từng sinh viên.", {"student": False})
+        try:
+            current = self.service.registration_current(identity)
+        except Exception:  # noqa: BLE001 -- no registration record: the rule without figures
+            current = {}
+        limits, program = current.get("limits"), current.get("program")
+        if not limits or not program:
+            return Answer("CREDITS", rule + " Dữ liệu mô phỏng chưa có chương trình đào tạo của bạn nên trợ lý chưa tính được con số "
+                          "cụ thể. " + SIMULATED, {"student": True, "limits": None})
+        row = self.store.one("SELECT semesters FROM trn_curricula WHERE id=?", (program["id"],))
+        semesters = int(row["semesters"]) if row else 0
+        counted = round(limits["average"] * semesters) if semesters else None
+        exact = rules.credit_limits(counted, semesters) if counted else None
+        average = exact.average if exact else limits["average"]
+        minimum = exact.minimum if exact else limits["minimum"]
+        maximum = exact.maximum if exact else limits["maximum"]
+        enrolled = [{"term_id": t["id"], "term": t.get("name") or t.get("code"), "credits": t.get("credits", 0)}
+                    for t in current.get("terms", [])]
+        facts = {"student": True, "program": f"{program['program_code']} {program['cohort']}", "counted_credits": counted,
+                 "semesters": semesters or None, "average": round(average, 2), "minimum": round(minimum, 2),
+                 "maximum": round(maximum, 2), "basis": "QĐ 1486 Điều 7.3", "enrolled": enrolled}
+        how = (f"{counted} tín chỉ ÷ {semesters} học kỳ = {_num(average)} tín chỉ" if counted
+               else f"{_num(average)} tín chỉ")
+        lines = [f"Bạn đăng ký được **tối đa {_num(maximum)} tín chỉ** và cần tối thiểu {_num(minimum)} tín chỉ mỗi học kỳ.",
+                 (f"Cách tính (QĐ 1486 Điều 7.3): chương trình {program['name']} ({program['program_code']} {program['cohort']}) có "
+                  f"khối lượng trung bình {how}; tối thiểu 2/3 × {_num(average)} = {_num(minimum)}; tối đa 3/2 × {_num(average)} = "
+                  f"{_num(maximum)}. Học phần chứng chỉ không tính vào tổng này (Điều 3.2b).")]
+        lines += [f"- {e['term']}: bạn đang có {_num(e['credits'])} tín chỉ đăng ký." for e in enrolled]
+        lines.append("Xem và sửa đăng ký ở trang [Đăng ký học phần](/registration). " + SIMULATED)
+        return Answer("CREDITS", "\n".join(lines), facts, tuple(e["term_id"] for e in enrolled))
