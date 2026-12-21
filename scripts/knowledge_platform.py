@@ -766,8 +766,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
     from campus247.application.agents.layer import AgentLayer
+    # Timetable answers (CAMPUS247_AGENT_TIMETABLE) read the published timetable, so they exist only when the training
+    # office was wired at startup.
+    from campus247.application.agents.timetable import TimetableAnswers
+    training = getattr(app.state, "training", None)
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
-                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None)
+                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
+                                       timetable=TimetableAnswers(training) if training is not None else None)
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
