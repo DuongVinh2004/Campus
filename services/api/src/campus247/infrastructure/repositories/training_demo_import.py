@@ -110,7 +110,7 @@ def import_demo(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], 
             classes = [k for k, (f, _) in sem.CLASSES.items() if f == faculty]
             items = [(n, code) for n, term in enumerate(sem.TERMS, start=1)
                      for code in sorted({k for cls in classes for _, _, k, _ in term.slots[cls]})]
-            curriculum_id = _get_or_insert(c, "trn_curricula", {"program_code": f"SIM-{faculty}", "cohort": COHORT}, {
+            curriculum_id = _get_or_insert(c, "trn_curricula", {"program_code": faculty, "cohort": COHORT}, {
                 "name": f"Chương trình {faculty_name} {COHORT} ({demo_training.SIMULATED_LABEL}, chỉ HK1 và HK2)",
                 "degree": DEGREES[faculty], "semesters": len(sem.TERMS), "simulated": 1,
                 "total_credits": sum(sem.COURSES[code][1] for _, code in items)}, counts, stamp)
@@ -174,7 +174,7 @@ def report_context(store: CampusOpsStorePort, students: Sequence[tuple[str, str]
         rooms=load_rooms(store), days_off=days_off, external=load_external_occupancy(store, start, end),
         course_departments={code: demo_training.course_department(code) for code in sem.COURSES},
         lecturer_departments=demo_training.lecturer_departments(), curricula=curricula,
-        student_curriculum={code: by_program.get(f"SIM-{sem.CLASSES[cls][0]}", "") for code, cls in students})
+        student_curriculum={code: by_program.get(sem.CLASSES[cls][0], "") for code, cls in students})
 
 
 def run(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], days_off: Mapping[date, str],

@@ -149,7 +149,8 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(call).toContain("from=7");
     expect(call).toContain("capacity=60");
     const weeks = new URL(call, "http://x").searchParams.get("weeks")!.split(",").map(Number);
-    expect(weeks).toContain(24);
+    expect(weeks).not.toContain(24); // Wednesday of week 24 is a day off (ON_DAY_OFF), so the week is left out
+    expect(weeks).toContain(25);
     expect(weeks).not.toContain(26);
   });
 
@@ -350,5 +351,64 @@ describe("overview steps", () => {
     expect(steps[4]).toMatchObject({ no: 5, due: "2026-12-14" });
     expect(steps[8].state).toBe("NA");
     expect(steps[13]).toMatchObject({ basis: "chưa có căn cứ", state: "NA" });
+  });
+
+  it("leaves the weeks of a day off out of the add-meeting weeks and says why (rule ON_DAY_OFF)", async () => {
+    fakeApi(base({ "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24() }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    await screen.findByText("Nghỉ: Ngày nghỉ thử");
+    // Wednesday (weekday 2, 0 = Thứ 2) is a day off in week 24 only
+    fireEvent.click(screen.getByTestId("cell-2-7"));
+    const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
+    const form = await within(panel).findByRole("form", { name: "Thêm buổi học" });
+    expect(within(form).queryByRole("checkbox", { name: "24" })).toBeNull();
+    expect(within(form).getByRole("checkbox", { name: "25" })).toBeChecked();
+    expect(within(form).getByTestId("off-weeks")).toHaveTextContent("Bỏ tuần 24 (ngày 13/01 – Ngày nghỉ thử)");
+    // Monday has no day off: week 24 stays and no note is shown
+    fireEvent.click(screen.getByTestId("cell-0-7"));
+    expect(await within(panel).findByRole("checkbox", { name: "24" })).toBeChecked();
+    expect(within(panel).queryByTestId("off-weeks")).toBeNull();
+  });
+
+  it("offers one click to drop the weeks a refused ON_DAY_OFF finding names", async () => {
+    const api = fakeApi(base({
+      "GET /v1/training/terms/t1/days-off": () => ({ term_id: "t1", starts_on: "2027-01-11", ends_on: "2027-05-16", items: [] }),
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24(),
+      "POST /v1/training/sections/s1/meetings": () => preview({ can_confirm: false, findings: [
+        { code: "ON_DAY_OFF", level: "BLOCK", message: "Buổi học ngày 13/01/2027 rơi vào ngày nghỉ (Ngày nghỉ thử); bỏ tuần 25 khỏi danh sách tuần của buổi này.", basis: "" }] }),
+    }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    fireEvent.click(screen.getByTestId("cell-2-7"));
+    const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
+    fireEvent.change(await within(panel).findByRole("combobox", { name: "Lớp học phần" }), { target: { value: "s1" } });
+    fireEvent.change(within(panel).getByRole("textbox", { name: "Phòng" }), { target: { value: "H3-301" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Thêm buổi" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "Bỏ các tuần nghỉ" }));
+    expect(within(panel).getByRole("checkbox", { name: "25" })).not.toBeChecked();
+    expect(within(panel).queryByRole("button", { name: "Bỏ các tuần nghỉ" })).toBeNull();
+    expect(within(panel).getByRole("checkbox", { name: "24" })).toBeChecked();
+    expect(api.writes()).toHaveLength(1);
+  });
+
+  it("drops the day-off weeks from the weeks of a meeting change when the weekday moves onto a day off", async () => {
+    const finalized = term({ status: "FINALIZED" });
+    fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [finalized] })],
+      "GET /v1/training/years/y1/terms": () => [finalized],
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24({}, { findings: [] }),
+    }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    fireEvent.click(screen.getByTestId("cell-0-1"));
+    const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Điều chỉnh buổi" }));
+    const form = within(panel).getByRole("form", { name: "Điều chỉnh buổi" });
+    expect(within(form).getByRole("checkbox", { name: "24" })).toBeChecked();
+    fireEvent.change(within(form).getByRole("combobox", { name: "Thứ" }), { target: { value: "2" } });
+    expect(within(form).queryByRole("checkbox", { name: "24" })).toBeNull();
+    expect(within(form).getByTestId("off-weeks")).toHaveTextContent("Bỏ tuần 24 (ngày 13/01 – Ngày nghỉ thử)");
+    expect(within(form).getByRole("checkbox", { name: "25" })).toBeInTheDocument();
   });
 });

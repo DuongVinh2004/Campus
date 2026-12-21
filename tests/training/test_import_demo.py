@@ -67,7 +67,10 @@ def test_imported_plan_matches_the_catalog(demo_ops, days_off):
     kinds = {r["kind"]: r["n"] for r in store.query("SELECT kind, COUNT(*) AS n FROM trn_meetings GROUP BY kind")}
     assert set(kinds) == {"LT", "TH", "TN"}
     curricula = store.query("SELECT * FROM trn_curricula ORDER BY program_code")
-    assert [c["program_code"] for c in curricula] == ["SIM-CNTT", "SIM-KT", "SIM-KX", "SIM-XD"] and all(c["simulated"] for c in curricula)
+    assert [c["program_code"] for c in curricula] == ["CNTT", "KT", "KX", "XD"] and all(c["simulated"] for c in curricula)
+    assert all(c["cohort"] == "K66" and "mô phỏng" in c["name"].lower() for c in curricula)
+    from campus247.application.training.service import _normal_cohort
+    assert {_normal_cohort(v) for v in ("66", " k66 ", "K66")} == {"K66"} and _normal_cohort(None) == ""
     sections = store.query("SELECT lecturer_subject_id, lecturer_name FROM trn_sections")
     assert all(subjects[s["lecturer_name"]] == s["lecturer_subject_id"] for s in sections)
 

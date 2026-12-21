@@ -169,11 +169,11 @@ def lecturer_training_fields(display_name: str) -> dict:
 
 
 def student_training_fields(account: dict) -> dict:
-    """Programme = faculty of the student's class; cohort = the class code's leading year digits (66)."""
+    """Programme = faculty of the student's class; cohort = "K" + the class code's leading year digits (K66)."""
     class_code = account.get("class_code") or ""
     if class_code not in sem.CLASSES or not class_code[:2].isdigit():
         return {}
-    return {"program_code": sem.CLASSES[class_code][0], "cohort": class_code[:2]}
+    return {"program_code": sem.CLASSES[class_code][0], "cohort": "K" + class_code[:2]}
 
 
 def _fill(account: dict, fields: dict) -> int:

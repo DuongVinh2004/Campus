@@ -239,6 +239,12 @@ def _hash(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def _normal_cohort(value: Any) -> str:
+    """One spelling of a cohort for comparing: "k66", " K66 " and a bare "66" are all "K66"."""
+    text = str(value or "").strip().upper()
+    return "K" + text if text.isdigit() else text
+
+
 def _fkey(f: Finding) -> tuple[str, str, str]:
     return f.code, f.ref, f.message
 
@@ -437,8 +443,9 @@ class TrainingService:
         s = self._student(student_code)
         if not s.get("program_code"):
             return None
-        row = (r.one("SELECT * FROM trn_curricula WHERE program_code=? AND cohort=? AND deleted_at IS NULL", (s["program_code"], s.get("cohort") or ""))
-               or r.one("SELECT * FROM trn_curricula WHERE program_code=? AND deleted_at IS NULL ORDER BY created_at DESC", (s["program_code"],)))
+        cohort = _normal_cohort(s.get("cohort"))
+        rows = r.query("SELECT * FROM trn_curricula WHERE program_code=? AND deleted_at IS NULL ORDER BY created_at DESC", (s["program_code"],))
+        row = next((x for x in rows if _normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows else None)
         if row is None:
             return None
         items = r.query("""SELECT ci.*, COALESCE(c.counts_toward_credits, 1) AS counted FROM trn_curriculum_items ci

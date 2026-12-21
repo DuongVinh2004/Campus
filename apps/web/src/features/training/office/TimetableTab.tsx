@@ -9,7 +9,7 @@
 import React, { useMemo, useState } from "react";
 import {
   GRID_BY_LABEL, MEETING_KIND_LABEL, ROOM_KIND_LABEL, WEEKDAY_LABEL, hhmm, spanPeriods, termWeeks, trainingApi,
-  type FreeRoom, type GridBy, type GridItem, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
+  type DayOff, type FreeRoom, type GridBy, type GridItem, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
   type TrainingSection, type TrainingTerm,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
@@ -43,6 +43,30 @@ export function toEntries(placed: PlacedItem[]): GridEntry[] {
     title: `${p.course_code} ${p.section_code}`, subtitle: [p.room_code, p.lecturer_name, MEETING_KIND_LABEL[p.kind]].filter(Boolean).join(" · "),
     findings: p.found,
   }));
+}
+
+/** The weeks of the term where `weekday` (0 = Thứ 2, as in the grid and the days-off API) is a day off, by week number. */
+export function offWeeks(items: DayOff[] | undefined, weekday: number): Map<number, DayOff> {
+  return new Map((items ?? []).filter(d => d.weekday === weekday).map(d => [d.week, d] as const));
+}
+
+/** The weeks a refused ON_DAY_OFF finding names ("bỏ tuần N khỏi danh sách tuần"). */
+export function weeksOfDayOffFindings(findings: TrainingFinding[]): number[] {
+  const weeks = findings.filter(f => f.code === "ON_DAY_OFF" && f.level === "BLOCK")
+    .flatMap(f => { const m = /bỏ tuần (\d+)/i.exec(f.message); return m ? [Number(m[1])] : []; });
+  return [...new Set(weeks)].sort((a, b) => a - b);
+}
+
+/** ON_DAY_OFF is a BLOCK: the form suggests leaving those weeks out (plan §4) instead of letting the user hit the refusal. */
+function DayOffWeeks({ off, candidates, refused, onDrop }: { off: Map<number, DayOff>; candidates: number[]; refused: number[]; onDrop: (weeks: number[]) => void }) {
+  const listed = candidates.filter(w => off.has(w));
+  if (!listed.length && !refused.length) return null;
+  return (
+    <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="off-weeks">
+      <ul>{listed.map(w => { const d = off.get(w)!; return <li key={w}>Bỏ tuần {w} (ngày {d.date.slice(8, 10)}/{d.date.slice(5, 7)} – {d.name})</li>; })}</ul>
+      {refused.length > 0 && <button type="button" className="fluent-btn-secondary" onClick={() => onDrop(refused)}>Bỏ các tuần nghỉ</button>}
+    </div>
+  );
 }
 
 export function TimetableTab({ term, year }: OfficeContext) {
@@ -96,11 +120,11 @@ export function TimetableTab({ term, year }: OfficeContext) {
               <>
                 <h3 className="text-sm font-semibold">{WEEKDAY_LABEL[picked.weekday]}, tiết {picked.period}{daysOff[picked.weekday] ? ` (nghỉ: ${daysOff[picked.weekday]})` : ""}</h3>
                 {here.map((item, index) => <MeetingDetail key={`${item.section_id}-${index}`} item={item} term={term} shownWeek={shown} periods={periods}
-                  sections={sections.data ?? []} onDone={() => { grid.reload(); sections.reload(); }} />)}
+                  sections={sections.data ?? []} daysOff={off.data?.items} onDone={() => { grid.reload(); sections.reload(); }} />)}
                 {term.status === "FINALIZED" ? <p className="text-sm">Học kỳ đã chốt: sửa từng buổi bằng “Điều chỉnh buổi” ở mỗi buổi bên trên (Điều 6.6).</p>
                   : examWeek ? <p className="text-sm">Tuần thi không xếp buổi học; xếp lịch thi ở thẻ Lịch thi.</p>
                   : <AddMeeting term={term} sections={sections.data ?? []} sectionsLoading={sections.loading} weekday={picked.weekday} period={picked.period}
-                      periods={periods} teachingWeeks={weeks.teaching} presetRoom={by === "room" ? current : undefined}
+                      periods={periods} teachingWeeks={weeks.teaching} daysOff={off.data?.items} presetRoom={by === "room" ? current : undefined}
                       onDone={() => { grid.reload(); sections.reload(); }} />}
               </>
             )}
@@ -111,8 +135,8 @@ export function TimetableTab({ term, year }: OfficeContext) {
   );
 }
 
-function MeetingDetail({ item, term, shownWeek, periods, sections, onDone }: {
-  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; onDone: () => void;
+function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDone }: {
+  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; daysOff?: DayOff[]; onDone: () => void;
 }) {
   const write = useTrainingWrite();
   const remove = async () => {
@@ -132,20 +156,23 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, onDone }: {
       {term.status !== "FINALIZED" && item.meetingId && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={remove}>Xóa buổi (mọi tuần)</button>}
       {term.status === "FINALIZED" && item.meetingId && (
         <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods}
-          plannedWeeks={sections.find(s => s.id === item.section_id)?.meetings?.find(m => m.id === item.meetingId)?.weeks ?? [shownWeek]} onDone={onDone} />
+          plannedWeeks={sections.find(s => s.id === item.section_id)?.meetings?.find(m => m.id === item.meetingId)?.weeks ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
       )}
     </div>
   );
 }
 
-function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods, teachingWeeks, presetRoom, onDone }: {
+function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods, teachingWeeks: termWeeks, daysOff, presetRoom, onDone }: {
   term: TrainingTerm; sections: TrainingSection[]; sectionsLoading: boolean; weekday: number; period: number; periods: Period[];
-  teachingWeeks: number[]; presetRoom?: string; onDone: () => void;
+  teachingWeeks: number[]; daysOff?: DayOff[]; presetRoom?: string; onDone: () => void;
 }) {
   const write = useTrainingWrite();
+  const off = offWeeks(daysOff, weekday);
+  const teachingWeeks = termWeeks.filter(w => !off.has(w));
   const maxPeriod = periods.length ? periods[periods.length - 1].no : period;
   const [form, setForm] = useState({ section_id: "", code: "", period_to: Math.min(maxPeriod, period + 2), kind: "LT" as MeetingKind });
-  const [weeks, setWeeks] = useState<number[]>(teachingWeeks);
+  const [picked, setWeeks] = useState<number[]>(termWeeks);
+  const weeks = picked.filter(w => !off.has(w));
   const [rooms, setRooms] = useState<FreeRoom[] | null>(null);
   const [room, setRoom] = useState(presetRoom ?? "");
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -192,6 +219,8 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
       </div>
       <fieldset>
         <legend>Các tuần học (số tuần trong năm)</legend>
+        <DayOffWeeks off={off} candidates={termWeeks} refused={weeksOfDayOffFindings(write.findings)}
+          onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
         <div className="mb-1 flex gap-1">
           <button type="button" className="fluent-btn-secondary" onClick={() => setWeeks(teachingWeeks)}>Tất cả</button>
           <button type="button" className="fluent-btn-secondary" onClick={() => setWeeks(teachingWeeks.filter((_, i) => i % 2 === 0))}>Tuần lẻ của kỳ</button>
@@ -219,13 +248,13 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
 type ChangeMode = "MOVE" | "CANCEL" | "RESTORE";
 
 /** "Điều chỉnh buổi" (action `meeting.change`, Điều 6.6): for the chosen weeks only, change room or time, cancel, or restore a cancelled session. */
-function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks, onDone }: {
-  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; onDone: () => void;
+function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, daysOff, onDone }: {
+  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; daysOff?: DayOff[]; onDone: () => void;
 }) {
   const write = useTrainingWrite();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ChangeMode>("MOVE");
-  const [weeks, setWeeks] = useState<number[]>(plannedWeeks.includes(shownWeek) ? [shownWeek] : plannedWeeks.slice(0, 1));
+  const [picked, setWeeks] = useState<number[]>(planned.includes(shownWeek) ? [shownWeek] : planned.slice(0, 1));
   const [weekday, setWeekday] = useState(item.weekday);
   const [from, setFrom] = useState(item.from);
   const [to, setTo] = useState(item.to);
@@ -235,6 +264,10 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks, onDone }:
   const [roomError, setRoomError] = useState<string | null>(null);
   const [outbox, setOutbox] = useState<OutboxResult | undefined>(undefined);
   const maxPeriod = periods.length ? periods[periods.length - 1].no : item.to;
+  // Only a move puts the meeting on `weekday`; cancelling or restoring keeps the planned day.
+  const off = mode === "MOVE" ? offWeeks(daysOff, weekday) : new Map<number, DayOff>();
+  const plannedWeeks = planned.filter(w => !off.has(w));
+  const weeks = picked.filter(w => !off.has(w));
   const toggle = (w: number) => setWeeks(list => list.includes(w) ? list.filter(x => x !== w) : [...list, w].sort((a, b) => a - b));
 
   const moved = { weekday: weekday !== item.weekday, time: from !== item.from || to !== item.to, room: room.trim() !== "" && room.trim() !== item.room_code };
@@ -275,6 +308,8 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks, onDone }:
             ))}
           </fieldset>
           <fieldset><legend>Các tuần cần điều chỉnh (tối đa 20)</legend>
+            <DayOffWeeks off={off} candidates={planned} refused={weeksOfDayOffFindings(write.findings)}
+              onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
             <div className="flex flex-wrap gap-1">{plannedWeeks.map(w => (
               <label key={w} className="inline-flex items-center gap-0.5"><input type="checkbox" checked={weeks.includes(w)} onChange={() => toggle(w)} />{w}</label>
             ))}</div>

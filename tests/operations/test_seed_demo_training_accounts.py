@@ -85,7 +85,7 @@ def test_training_accounts_are_added_without_changing_existing_ones(workspace, m
         assert account["heads_department"] is (heads[account["department_code"]] == account["display_name"])
     assert sorted(a["department_code"] for a in lecturers if a["heads_department"]) == sorted(demo_training.DEPARTMENTS)
     for account in (a for a in after.values() if a["role"] == "STUDENT"):
-        assert account["program_code"] == sem.CLASSES[account["class_code"]][0] and account["cohort"] == "66"
+        assert account["program_code"] == sem.CLASSES[account["class_code"]][0] and account["cohort"] == "K66"
 
     # A head in the campus directory and one in the learning identity file both sign in as LECTURER + DEPARTMENT_HEAD.
     directory_head = next(a for a in lecturers if a["heads_department"] and a["username"] in {x["username"] for x in _load(seed.DIRECTORY)["accounts"]})
