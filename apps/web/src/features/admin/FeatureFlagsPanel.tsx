@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { featuresApi, type FeatureAdminList, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
 
 type Filter = "all" | "off" | "override" | "restart";
@@ -154,20 +155,21 @@ export function FeatureFlagsPanel() {
         </>
       )}
       {editing && (
-        <div role="dialog" aria-modal="true" aria-label={`Đổi ${editing.title}`} className="campus-card" ref={dialog}
-          onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); close(); } }}>
-          <h2 className="text-base font-semibold">Đổi: {editing.title}</h2>
+        <AccessibleDialog open onClose={close} labelledBy="feature-edit-title"
+          className="relative w-full max-w-lg space-y-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-2xl">
+          <div ref={dialog} className="space-y-3">
+          <h2 id="feature-edit-title" className="text-base font-semibold">Đổi: {editing.title}</h2>
           {editing.limitation && <p role="note">Lưu ý: {editing.limitation}</p>}
           {editing.variants.length ? (
-            <select aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}>{editing.variants.map(v => <option key={v}>{v}</option>)}</select>
+            <select className="fluent-input w-full px-3 py-2" aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}>{editing.variants.map(v => <option key={v}>{v}</option>)}</select>
           ) : (
-            <select aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}><option value="true">Bật</option><option value="false">Tắt</option></select>
+            <select className="fluent-input w-full px-3 py-2" aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}><option value="true">Bật</option><option value="false">Tắt</option></select>
           )}
-          <label>Lý do (ít nhất 10 ký tự)
-            <input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} />
+          <label className="block text-sm font-medium">Lý do (ít nhất 10 ký tự)
+            <input className="fluent-input mt-1 w-full px-3 py-2" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} />
           </label>
           {preview && (
-            <div role="status">
+            <div role="status" className="space-y-1 rounded-xl bg-[var(--surface-subtle)] p-3 text-sm">
               <p>Dữ liệu được giữ nguyên.</p>
               {preview.impact.also_off.length > 0 && <p>Cũng bị tắt theo: {preview.impact.also_off.map(k => titles[k] ?? k).join(", ")}</p>}
               {preview.impact.restart_required && <p>Cần khởi động lại để tính năng này được dựng.</p>}
@@ -176,10 +178,11 @@ export function FeatureFlagsPanel() {
           <div className="flex gap-2">
             {!preview && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview()}>Xem trước</button>}
             {!preview && editing.configured.source === "override" && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview(true)}>Gỡ ghi đè</button>}
-            {preview && <button className="fluent-btn-secondary" disabled={busy} onClick={() => void confirm()}>Xác nhận</button>}
+            {preview && <button className="fluent-btn-primary" disabled={busy} onClick={() => void confirm()}>Xác nhận</button>}
             <button className="fluent-btn-secondary" onClick={close}>Hủy</button>
           </div>
-        </div>
+          </div>
+        </AccessibleDialog>
       )}
     </section>
   );

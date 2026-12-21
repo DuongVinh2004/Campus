@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { KnowledgeDocuments, type PipelineItem } from "./KnowledgeDocuments";
 import { ShellActorContext } from "@/lib/shell-actor";
 
@@ -93,15 +94,16 @@ it("sends publish_directly only after attestation and carries an idempotency key
 
 it("shows approve only where the API allows it and sends the note", async () => {
   listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
-  render(<KnowledgeDocuments />);
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
   fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu." } });
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
-  // The first click only asks: approving publishes to the chatbot.
+  // The first click only asks, in a floating card: approving publishes to the chatbot.
+  const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
   expect(calls.some(c => c.url.endsWith("/approve"))).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
-  expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
-  fireEvent.click(screen.getByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/approve"))!.init!.body))).toEqual({ note: "Đã đối chiếu." });
 });

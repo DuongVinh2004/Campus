@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import "@testing-library/jest-dom";
 
 const submit = vi.hoisted(() => vi.fn());
@@ -20,9 +21,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 it("marks a draft as sent after submission and removes its Submit button, also after a reload", async () => {
-  const first = render(<OperationalServiceWorkspace history />);
+  const first = render(<ConfirmProvider><OperationalServiceWorkspace history /></ConfirmProvider>);
   fireEvent.click(await screen.findByTestId("draft-submit-sent-draft"));
-  fireEvent.click(screen.getByTestId("draft-submit-confirm-sent-draft"));
+  const card = await screen.findByRole("dialog", { name: "Gửi hồ sơ?" });
+  expect(within(card).getByText("Đại sứ quán")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(within(card).getByRole("button", { name: "Xác nhận gửi" }));
   expect(await screen.findByTestId("draft-sent-sent-draft")).toHaveTextContent("HS-2026-000999");
   expect(screen.queryByTestId("draft-submit-sent-draft")).toBeNull();
   first.unmount();

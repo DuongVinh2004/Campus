@@ -13,6 +13,7 @@ import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 import { handoverReason, takeHandover } from "../chat/case-intent";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 type Kind = "STUDENT_CERTIFICATE" | "GRADE_APPEAL" | "GENERAL_SUPPORT";
 type Form = { kind: Kind; purpose: string; recipient: string; course: string; reason: string };
@@ -96,7 +97,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [initializing, setInitializing] = useState(true);
   const busy = initializing || working;
   const [focusRequest, setFocusRequest] = useState(0);
-  const [confirmSubmitId, setConfirmSubmitId] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<Sent | null>(null);
   const [ticketsRefresh, setTicketsRefresh] = useState(0);
@@ -193,9 +194,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     const summary = lines.join("\n");
     if (summary.length < 10) {
       setSubmitResult({ ok: false, message: "Nháp còn quá ngắn. Hãy mở nháp, bổ sung nội dung rồi lưu lại trước khi gửi." });
-      setConfirmSubmitId(null);
       return false;
     }
+    if (!(await confirm({ title: t("osw.14") + "?", description: t("osw.12"),
+      details: [{ label: "Loại hồ sơ", value: titles[row.form.kind] }, ...lines.map(line => { const [label, ...rest] = line.split(": "); return { label, value: rest.join(": ") }; })],
+      confirmLabel: t("osw.29"), cancelLabel: t("osw.13") }))) return false;
     setSubmittingId(row.id); setSubmitResult(null);
     try {
       const fields = Object.fromEntries(Object.entries({ purpose: row.form.purpose, recipient: row.form.recipient, course: row.form.course, reason: row.form.reason })
@@ -210,7 +213,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     } catch (e) {
       setSubmitResult({ ok: false, message: problemMessage(e, "Chưa gửi được hồ sơ. Nháp của bạn vẫn được giữ nguyên.") });
       return false;
-    } finally { setSubmittingId(null); setConfirmSubmitId(null); }
+    } finally { setSubmittingId(null); }
   }
   function edit(patch: Partial<Form>) { setHasDraft(true); setForm(current => ({ ...current, ...patch })); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
   async function prepare() {
@@ -329,17 +332,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
                   <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-color)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
                     {sent[`${row.id}-v${row.version}`] ? (
                       <span className="text-sm text-[var(--color-success)]" role="status" data-testid={`draft-sent-${row.id}`}>Đã gửi hồ sơ {sent[`${row.id}-v${row.version}`]}</span>
-                    ) : confirmSubmitId === row.id ? (
-                      <>
-                        <span className="text-sm text-[var(--text-secondary)]" role="status">{t("osw.12")}</span>
-                        <button type="button" className="fluent-btn-primary min-h-[44px]" data-testid={`draft-submit-confirm-${row.id}`} disabled={submittingId === row.id} onClick={() => void submitDraft(row)}>
-                          {submittingId === row.id ? t("osw.28") : t("osw.29")}
-                        </button>
-                        <button type="button" className="fluent-btn-secondary min-h-[44px]" disabled={submittingId === row.id} onClick={() => setConfirmSubmitId(null)}>{t("osw.13")}</button>
-                      </>
                     ) : (
                       <button type="button" className="fluent-btn-secondary min-h-[44px]" data-testid={`draft-submit-${row.id}`} disabled={busy || uncertain || !!submittingId}
-                        onClick={() => { setSubmitResult(null); setConfirmSubmitId(row.id); }}>{t("osw.14")}</button>
+                        onClick={() => { setSubmitResult(null); void submitDraft(row); }}>{submittingId === row.id ? t("osw.28") : t("osw.14")}</button>
                     )}
                   </div>
                 )}

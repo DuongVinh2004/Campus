@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 
 const STATUS: Record<RuleStatus, string> = { PUBLISHED: "Đang áp dụng", STALE: "Cần rà lại (nguồn đã đổi)", RETIRED: "Đã ngừng" };
 const VERDICT: Record<Review["verdict"], string> = { approved: "Duyệt", rejected: "Từ chối", needs_source: "Cần thêm nguồn" };
@@ -20,18 +21,22 @@ function ConfirmChange({ preview, onDone, onCancel }: { preview: Preview; onDone
   const [error, setError] = useState<string | null>(null);
   const change = preview.change;
   return (
-    <div role="dialog" aria-label="Xác nhận thay đổi luật" className="space-y-2">
-      <p><strong>{change.retire ? "Ngừng áp dụng" : "Công bố"}</strong> luật <code>{String(change.rule_id)}</code>, phiên bản {String(change.version)}
+    <AccessibleDialog open onClose={onCancel} preventClose={busy} labelledBy="policy-change-title"
+      className="relative w-full max-w-lg space-y-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-2xl">
+      <h2 id="policy-change-title" className="text-base font-semibold">Xác nhận thay đổi luật</h2>
+      <p className="text-sm"><strong>{change.retire ? "Ngừng áp dụng" : "Công bố"}</strong> luật <code>{String(change.rule_id)}</code>, phiên bản {String(change.version)}
         {change.supersedes_version ? ` (thay phiên bản ${String(change.supersedes_version)})` : ""}.</p>
-      {typeof change.vectors === "number" && <p>{change.vectors} ca kiểm tự sinh đã chạy đúng.</p>}
-      <p><small>Bản xem trước hết hạn lúc {new Date(preview.expires_at).toLocaleString("vi-VN")}.</small></p>
-      {error && <p role="alert">{error}</p>}
-      <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={async () => {
+      {typeof change.vectors === "number" && <p className="text-sm">{change.vectors} ca kiểm tự sinh đã chạy đúng.</p>}
+      <p className="text-xs text-[var(--text-secondary)]">Bản xem trước hết hạn lúc {new Date(preview.expires_at).toLocaleString("vi-VN")}.</p>
+      {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
+      <div className="flex justify-end gap-3">
+      <button className="fluent-btn-secondary" type="button" onClick={onCancel}>Hủy</button>
+      <button className={change.retire ? "btn-danger rounded-lg px-4 py-2 text-sm font-medium" : "fluent-btn-primary"} type="button" disabled={busy} onClick={async () => {
         setBusy(true); setError(null);
         try { await policyRulesApi.confirm(preview); onDone(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
       }}>Xác nhận</button>
-      <button className="fluent-btn-secondary" type="button" onClick={onCancel}>Hủy</button>
-    </div>
+      </div>
+    </AccessibleDialog>
   );
 }
 
