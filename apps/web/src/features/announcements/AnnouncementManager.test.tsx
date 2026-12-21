@@ -1,12 +1,14 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn() }));
 vi.mock("../../lib/announcements-api", () => ({ announcementsApi: api }));
 const flags = vi.hoisted(() => ({ secondApproval: true }));
 vi.mock("../../lib/features", () => ({ useFeature: () => flags.secondApproval }));
-import { AnnouncementManager } from "./AnnouncementManager";
+import { AnnouncementManager as Manager } from "./AnnouncementManager";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+const AnnouncementManager = () => <ConfirmProvider><Manager /></ConfirmProvider>;
 
 const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch thi cuối kỳ", category: "EXAM", priority: "NORMAL", issuer_unit: "Phòng Đào tạo",
   status: "PUBLISHED", revision: 1, expires_at: "2026-12-31T00:00:00Z", requires_ack: false, ack_deadline: null, published_at: "2026-11-26T00:00:00Z", row_version: 3, ...over });
@@ -54,6 +56,8 @@ describe("AnnouncementManager", () => {
     expect(await screen.findByText("Chờ duyệt (1)")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Từ chối" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+    expect(api.approve).not.toHaveBeenCalled();
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Duyệt thông báo?" })).getByRole("button", { name: "Duyệt" }));
     await waitFor(() => expect(api.approve).toHaveBeenCalledWith("a2", "", 5));
   });
 

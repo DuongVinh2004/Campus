@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { AgentBriefPanel } from "./AgentBriefPanel";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { CaseAttachments } from "./CaseAttachments";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
 import { TransferUnitForm } from "./TransferUnitForm";
@@ -112,9 +113,9 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
 
   const [replyText, setReplyText] = useState<string>("");
   const [replyStatus, setReplyStatus] = useState<"" | "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED">("");
-  const [showCloseConfirm, setShowCloseConfirm] = useState<boolean>(false);
 
   const [noteText, setNoteText] = useState<string>("");
+  const confirm = useConfirm();
   const [takeoverReason, setTakeoverReason] = useState<string>("");
 
   const loadQueue = useCallback(async (isPolling = false) => {
@@ -167,7 +168,6 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   useEffect(() => {
     if (selectedId) {
       loadDetail(selectedId);
-      setShowCloseConfirm(false);
       setReplyText("");
       setReplyStatus("");
       setNoteText("");
@@ -270,24 +270,22 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       return;
     }
 
-    if (replyStatus === "RESOLVED" || replyStatus === "REJECTED") {
-      setShowCloseConfirm(true);
-      return;
-    }
-
+    const closing = replyStatus === "RESOLVED" || replyStatus === "REJECTED";
+    const ok = await confirm({
+      title: closing ? "Đóng hồ sơ?" : "Gửi phản hồi cho sinh viên?",
+      description: closing
+        ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên vẫn có thể mở lại nếu chưa hài lòng."
+        : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
+      details: [
+        { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
+        { label: "Sinh viên", value: detail.owner_display },
+        ...(replyStatus ? [{ label: "Trạng thái mới", value: TICKET_STATUS_LABEL[replyStatus] || replyStatus }] : []),
+      ],
+      confirmLabel: closing ? (replyStatus === "REJECTED" ? "Từ chối và đóng" : "Đóng hồ sơ") : "Gửi phản hồi",
+      destructive: replyStatus === "REJECTED",
+    });
+    if (!ok) return;
     await executeReply(trimmed, replyStatus ? replyStatus : undefined);
-  };
-
-  const confirmCloseAndReply = async () => {
-    if (!detail) return;
-    const trimmed = replyText.trim();
-    if (!trimmed) {
-      setActionError("Vui lòng nhập nội dung phản hồi trước khi đóng hồ sơ.");
-      return;
-    }
-    if (replyStatus === "RESOLVED" || replyStatus === "REJECTED") {
-      await executeReply(trimmed, replyStatus);
-    }
   };
 
   const executeReply = async (text: string, statusArg?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED") => {
@@ -299,7 +297,6 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       window.dispatchEvent(new Event("campus:notifications-changed"));
       setReplyText("");
       setReplyStatus("");
-      setShowCloseConfirm(false);
       await Promise.all([loadQueue(true), loadDetail(detail.id)]);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 409) {
@@ -718,7 +715,6 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                           value={replyStatus}
                           onChange={(e) => {
                             setReplyStatus(e.target.value as "" | "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED");
-                            setShowCloseConfirm(false);
                           }}
                           className="min-h-[44px] rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                           disabled={isSubmitting}
@@ -730,45 +726,16 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                         </select>
                       </div>
 
-                      {!showCloseConfirm && (
-                        <button
-                          type="submit"
-                          data-testid="staff-reply-submit"
-                          disabled={isSubmitting || !replyText.trim()}
-                          className="min-h-[44px] px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)] font-medium text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                        >
-                          <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          Gửi phản hồi
-                        </button>
-                      )}
+                      <button
+                        type="submit"
+                        data-testid="staff-reply-submit"
+                        disabled={isSubmitting || !replyText.trim()}
+                        className="min-h-[44px] px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)] font-medium text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
+                      >
+                        <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Gửi phản hồi
+                      </button>
                     </div>
-
-                    {showCloseConfirm && (
-                      <div className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] space-y-3">
-                        <p className="text-sm font-medium text-[var(--text-primary)]">
-                          Đóng hồ sơ? Sinh viên sẽ được thông báo.
-                        </p>
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={confirmCloseAndReply}
-                            autoFocus
-                            disabled={isSubmitting}
-                            className="min-h-[44px] px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)] font-medium text-sm inline-flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                          >
-                            Xác nhận
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setShowCloseConfirm(false)}
-                            disabled={isSubmitting}
-                            className="min-h-[44px] px-4 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                          >
-                            Hủy
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </form>
                 )}
 

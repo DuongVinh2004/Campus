@@ -30,6 +30,7 @@ import {
   ScheduleKind,
 } from "@/lib/campus-ops-api";
 import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -117,8 +118,8 @@ export function WeekSchedule() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Card inline deletion state
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const confirm = useConfirm();
 
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -361,12 +362,12 @@ export function WeekSchedule() {
     }
   };
 
-  const handleDeleteItem = async (id: string) => {
+  const handleDeleteItem = async (id: string, title: string) => {
+    if (!(await confirm({ title: t("week.19"), description: title, confirmLabel: t("week.22"), destructive: true }))) return;
     setIsDeleting(true);
     try {
       await scheduleApi.remove(id);
       window.dispatchEvent(new Event("campus:notifications-changed"));
-      setDeletingId(null);
       await loadData();
     } catch (err) {
       setErrorMessage(problemMessage(err, t("week.40")));
@@ -605,34 +606,10 @@ export function WeekSchedule() {
                               {/* Hành động sửa / xóa cho sự kiện cá nhân */}
                               {isPersonal && item.editable && (
                                 <>
-                                  {deletingId === item.id ? (
-                                    <div className="mt-2 space-y-1.5 border-t border-[var(--border-color)] pt-2">
-                                      <p className="text-xs font-medium text-red-600">
-                                        {t("week.19")}
-                                      </p>
-                                      <div className="flex items-center gap-2">
-                                        <button
-                                          type="button"
-                                          disabled={isDeleting}
-                                          onClick={() => void handleDeleteItem(item.id)}
-                                          className="inline-flex min-h-[44px] items-center justify-center rounded bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                                        >
-                                          {isDeleting ? t("week.41") : t("week.42")}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={isDeleting}
-                                          onClick={() => setDeletingId(null)}
-                                          className="inline-flex min-h-[44px] items-center justify-center rounded border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                                        >
-                                          {t("week.20")}
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ) : (
+                                  {(
                                     <div className="mt-2 flex items-center justify-end gap-1 border-t border-[var(--border-color)] pt-2">
                                       <IconButton label={t("week.21")} icon={<Edit2 size={16} />} onClick={(e) => openEditDialog(item, e)} />
-                                      <IconButton label={t("week.22")} variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeletingId(item.id)} />
+                                      <IconButton label={t("week.22")} variant="danger" icon={<Trash2 size={16} />} disabled={isDeleting} onClick={() => void handleDeleteItem(item.id, item.course_name)} />
                                     </div>
                                   )}
                                 </>

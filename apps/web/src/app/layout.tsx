@@ -9,6 +9,9 @@ import { KnowledgeWorkspaceSession } from "@/features/knowledge/KnowledgeWorkspa
 import { PwaRegister } from "@/components/PwaRegister";
 import { ThemeProvider } from "@/lib/theme";
 import { LanguageProvider } from "@/lib/i18n";
+import { ToastProvider } from "@/components/Toast";
+import { MutationToaster } from "@/components/MutationToaster";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
 export const metadata = {
   title: "Campus 24/7 — Cổng Dịch Vụ Số & Trợ Lý Học Vụ HUCE",
@@ -42,6 +45,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white transition-colors" style={{ backgroundColor: "var(--bg-page)", color: "var(--text-primary)" }}>
         <LanguageProvider>
         <ThemeProvider>
+        <ToastProvider>
+        <ConfirmProvider>
+        <MutationToaster />
         {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? <ChatDraftSessionProvider><div className="knowledge-operational"><div className="knowledge-operational-content"><KnowledgeWorkspaceSession>{children}</KnowledgeWorkspaceSession></div></div></ChatDraftSessionProvider> : <StoreProvider>
           <DraftSessionProvider>
             <DataSourceError />
@@ -50,6 +56,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </div>
           </DraftSessionProvider>
         </StoreProvider>}
+        </ConfirmProvider>
+        </ToastProvider>
         </ThemeProvider>
         </LanguageProvider>
         <PwaRegister />

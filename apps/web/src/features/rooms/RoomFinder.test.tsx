@@ -1,7 +1,8 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { RoomFinder } from "./RoomFinder";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { roomsApi, type RoomList, type Availability, type Booking, type BookingPreview } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async (importOriginal) => {
@@ -247,7 +248,7 @@ describe("RoomFinder", () => {
 
     const dispatchSpy = vi.spyOn(window, "dispatchEvent");
 
-    render(<RoomFinder />);
+    render(<ConfirmProvider><RoomFinder /></ConfirmProvider>);
 
     const myBookingsSection = await screen.findByTestId("my-bookings");
     expect(myBookingsSection).toHaveTextContent("BK-12345");
@@ -256,9 +257,10 @@ describe("RoomFinder", () => {
     const cancelBtn = screen.getByTestId("booking-cancel-BK-12345");
     fireEvent.click(cancelBtn);
 
-    expect(screen.getByText("Hủy lượt đặt này?")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Hủy lượt đặt này?" })).toBeInTheDocument();
+    expect(roomsApi.cancel).not.toHaveBeenCalled();
 
-    const confirmYesBtn = screen.getByRole("button", { name: "Có" });
+    const confirmYesBtn = within(screen.getByRole("dialog")).getByRole("button", { name: "Hủy đặt" });
     fireEvent.click(confirmYesBtn);
 
     await waitFor(() => {

@@ -1,0 +1,150 @@
+// Feedback for every state-changing request: a short toast on success and on failure.
+//
+// Screens call the API through several clients (ApiClient, the learning gateway, the knowledge pages' own fetch), so the
+// one place every write passes is window.fetch. `installMutationObserver` watches same-origin /v1/ requests whose method
+// is not GET and reports what happened; it never changes the request or the response. `classifyMutation` decides what a
+// person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
+// get a success message, specific for the actions people care about and generic otherwise.
+
+export type MutationOutcome =
+  | { kind: "success"; message: string }
+  | { kind: "error"; message: string };
+
+type Rule = { test: RegExp; message: string | null };
+
+// First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
+const RULES: Rule[] = [
+  // ---- reads, previews and helpers sent as POST
+  { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:)/i, message: null },
+  // ---- one-stop service desk
+  { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
+  { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận lại hồ sơ." },
+  { test: /\/staff\/tickets\/[^/]+\/reply$/, message: "Đã gửi phản hồi cho sinh viên." },
+  { test: /\/staff\/tickets\/[^/]+\/note$/, message: "Đã lưu ghi chú nội bộ." },
+  { test: /\/staff\/tickets\/[^/]+\/status$/, message: "Đã cập nhật trạng thái hồ sơ." },
+  { test: /\/staff\/tickets\/[^/]+\/transfer$/, message: "Đã chuyển hồ sơ sang đơn vị khác." },
+  { test: /\/staff\/reply-templates/, message: "Đã lưu mẫu trả lời." },
+  { test: /\/tickets\/[^/]+\/cancel$/, message: "Đã hủy hồ sơ." },
+  { test: /\/tickets\/[^/]+\/reopen$/, message: "Đã mở lại hồ sơ." },
+  { test: /\/tickets\/[^/]+\/nudge$/, message: "Đã nhắc cán bộ xử lý." },
+  { test: /\/tickets\/[^/]+\/rating$/, message: "Đã gửi đánh giá." },
+  { test: /\/tickets\/[^/]+\/reply$/, message: "Đã gửi phản hồi." },
+  { test: /\/tickets\/[^/]+\/attachments/, message: "Đã tải tệp lên." },
+  { test: /\/v1\/tickets$/, message: "Đã gửi hồ sơ." },
+  { test: /cases:confirm|cases\/supplement:confirm|batch:confirm/, message: "Đã gửi hồ sơ." },
+  { test: /service-requests\/[^/]+\/confirm$/, message: "Đã gửi yêu cầu." },
+  { test: /\/drafts$/, message: "Đã lưu nháp." },
+  { test: /procedures\/runs:submit-confirm/, message: "Đã gửi hồ sơ thủ tục." },
+  { test: /procedures\/runs\/[^/]+:cancel/, message: "Đã hủy thủ tục." },
+  // ---- rooms
+  { test: /\/rooms\/book$/, message: "Đã đặt phòng." },
+  { test: /\/rooms\/bookings\/[^/]+\/cancel$/, message: "Đã hủy lượt đặt phòng." },
+  { test: /\/rooms\/requests\/[^/]+\/decision$/, message: "Đã ghi quyết định cho yêu cầu phòng." },
+  // ---- schedule
+  { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
+  // ---- announcements
+  { test: /announcements:publish-confirm/, message: "Đã gửi thông báo." },
+  { test: /announcements:withdraw-confirm/, message: "Đã thu hồi thông báo." },
+  { test: /announcements:revision-confirm/, message: "Đã sửa thông báo." },
+  { test: /announcements\/[^/]+:approve/, message: "Đã duyệt thông báo." },
+  { test: /announcements\/[^/]+:reject/, message: "Đã từ chối thông báo." },
+  { test: /announcements\/[^/]+\/ack$/, message: "Đã xác nhận đã đọc." },
+  // ---- learning
+  { test: /\/versions\/[^/]+\/publish$/, message: "Đã công bố học liệu." },
+  { test: /\/versions\/[^/]+\/(withdraw|unpublish|revoke)$/, message: "Đã thu hồi học liệu." },
+  { test: /\/upload-intents\/[^/]+\/complete$/, message: "Đã tải học liệu lên." },
+  { test: /\/upload-intents\/[^/]+\/abort$/, message: "Đã hủy tải lên." },
+  { test: /\/replies\/[^/]+\/endorse$/, message: "Đã xác nhận câu trả lời." },
+  { test: /\/questions\/[^/]+\/replies$/, message: "Đã gửi trả lời." },
+  { test: /\/questions$/, message: "Đã gửi câu hỏi." },
+  { test: /\/questions\/[^/]+$/, message: "Đã cập nhật câu hỏi." },
+  { test: /\/annotations\/[^/]+\/share$/, message: "Đã chia sẻ ghi chú." },
+  { test: /\/annotations/, message: "Đã lưu ghi chú." },
+  { test: /\/bookmarks/, message: "Đã cập nhật đánh dấu trang." },
+  { test: /reading-instructions/, message: "Đã lưu chỉ dẫn đọc." },
+  { test: /\/offerings\/[^/]+\/members/, message: "Đã cập nhật thành viên lớp." },
+  { test: /\/offerings\/[^/]+\/sessions|\/sessions\/[^/]+$|session-order/, message: "Đã cập nhật buổi học." },
+  { test: /material-links/, message: "Đã gắn học liệu vào buổi." },
+  { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },
+  { test: /tutor\/offerings\/[^/]+\/settings/, message: "Đã lưu cài đặt trợ giảng." },
+  // ---- knowledge and policy
+  { test: /knowledge\/platform\/(uploads|url-intakes)|knowledge-operations\/sources/, message: "Đã tiếp nhận tài liệu." },
+  { test: /\/confirmations$|\/versions\/[^/]+\/confirm$/, message: "Đã xác nhận thao tác." },
+  { test: /\/jobs\/[^/]+\/retry$/, message: "Đã chạy lại tác vụ." },
+  { test: /policy-rules\/confirm/, message: "Đã ghi thay đổi luật chính sách." },
+  // ---- admin, privacy, preferences
+  { test: /\/admin\/accounts\/[^/]+\/lock$/, message: "Đã cập nhật khóa tài khoản." },
+  { test: /\/admin\/features\//, message: "Đã cập nhật tính năng." },
+  { test: /\/privacy\//, message: "Đã ghi nhận lựa chọn quyền riêng tư." },
+  { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
+];
+
+/** What to tell a person after a write; null = say nothing (a read, a preview, a stream). */
+export function successMessage(method: string, url: string): string | null {
+  const path = pathOf(url);
+  for (const rule of RULES) if (rule.test.test(path)) return rule.message;
+  return method.toUpperCase() === "DELETE" ? "Đã xóa." : "Đã lưu thay đổi.";
+}
+
+export function isSilent(method: string, url: string): boolean {
+  return successMessage(method, url) === null;
+}
+
+function pathOf(url: string): string {
+  try { return new URL(url, "http://local").pathname; } catch { return url.split("?")[0]; }
+}
+
+/** The problem detail of an error response, in the words the API already uses for people. */
+export async function errorMessage(response: Response): Promise<string> {
+  if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  try {
+    const body = await response.clone().json();
+    if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
+    if (typeof body?.message === "string" && body.message.trim()) return body.message;
+  } catch { /* not JSON */ }
+  if (response.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
+  if (response.status === 404) return "Không tìm thấy nội dung hoặc tính năng đang tắt.";
+  if (response.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";
+  if (response.status === 429) return "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
+  if (response.status >= 500) return "Máy chủ gặp lỗi. Vui lòng thử lại sau.";
+  return "Không thực hiện được thao tác. Vui lòng kiểm tra lại.";
+}
+
+const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let installed: ((outcome: MutationOutcome) => void) | null = null;
+
+/** Watches writes to the campus API and reports each outcome. Returns a function that stops watching. */
+export function installMutationObserver(report: (outcome: MutationOutcome) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  installed = report;
+  const original = window.fetch;
+  if ((original as { __campusObserved?: boolean }).__campusObserved) return () => { installed = null; };
+  const observed: typeof fetch = async (input, init) => {
+    const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const watch = WRITE.has(method) && sameOriginApi(url) && !isSilent(method, url);
+    if (!watch) return original(input, init);
+    try {
+      const response = await original(input, init);
+      const report = installed;
+      if (report) {
+        if (response.ok) report({ kind: "success", message: successMessage(method, url) as string });
+        else void errorMessage(response).then(message => report({ kind: "error", message }));
+      }
+      return response;
+    } catch (error) {
+      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: "Không kết nối được máy chủ. Vui lòng thử lại." });
+      throw error;
+    }
+  };
+  (observed as { __campusObserved?: boolean }).__campusObserved = true;
+  window.fetch = observed;
+  return () => { installed = null; };
+}
+
+function sameOriginApi(url: string): boolean {
+  try {
+    const parsed = new URL(url, window.location.href);
+    return parsed.origin === window.location.origin && parsed.pathname.startsWith("/v1/");
+  } catch { return false; }
+}

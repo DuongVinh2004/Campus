@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AnnouncementInbox } from "./AnnouncementInbox";
 import { AnnouncementCompose } from "./AnnouncementCompose";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary } from "../../lib/announcements-api";
 
 vi.mock("../../lib/announcements-api", () => ({
@@ -58,9 +59,9 @@ describe("announcements", () => {
     api.createDraft.mockResolvedValue({ id: "d1", row_version: 1 });
     api.publishPreview.mockResolvedValue({ preview_id: "p1", confirmation_token: "t1", warnings: [], summary: { total: 5, needs_approval: false, knowledge_sync: false, publish_at: null } });
     api.publishConfirm.mockResolvedValue({ id: "d1", status: "PUBLISHED" });
-    render(<AnnouncementCompose />);
-    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Thông báo mới của khoa" } });
-    fireEvent.change(screen.getByLabelText("Nội dung"), { target: { value: "Nội dung đầy đủ" } });
+    render(<ConfirmProvider><AnnouncementCompose /></ConfirmProvider>);
+    fireEvent.change(screen.getByLabelText(/^Tiêu đề/), { target: { value: "Thông báo mới của khoa" } });
+    fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: "Nội dung đầy đủ" } });
     fireEvent.change(screen.getByLabelText(/Hết hạn/), { target: { value: "2026-12-30T10:00" } });
     fireEvent.change(screen.getByLabelText(/Lớp/), { target: { value: "66IT1" } });
     expect(await screen.findByText(/Sẽ gửi cho 5 người/)).toBeTruthy();
