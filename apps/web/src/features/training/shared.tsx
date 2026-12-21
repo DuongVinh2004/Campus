@@ -21,28 +21,27 @@ export function SimulatedNote() {
 
 interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[]; days: string[] }
 
+const STAMP = /\d{2}:\d{2} \d{2}\/\d{2}\/\d{4}/;
+const DATE = /\d{2}\/\d{2}(?:\/\d{4})?/g;
+
 /**
  * One line per code + level + what it is about: the same clash in fifteen weeks is one finding with the weeks or days listed.
  * Without a ref the message with its numbers blanked stands in, so two different rooms never merge.
  */
-const DATED = /\s*\([^()]*\d{2}\/\d{2}[^()]*\)/g;
-const DAY = /(\d{2}\/\d{2})(?:\/\d{4})?/;
-
 export function groupFindings(findings: TrainingFinding[]): FindingGroup[] {
   const groups = new Map<string, FindingGroup>();
   for (const finding of findings) {
-    // A message that names the date of each occurrence ("… (06:30 05/08/2039) và …") is the same finding on another
-    // day once the dates are taken out; the per-occurrence ref would keep every week apart.
-    const dated = DATED.test(finding.message);
-    DATED.lastIndex = 0;
-    const what = dated ? finding.message.replace(DATED, "") : finding.ref ?? finding.message.replace(/\d+/g, "#");
+    // A message that names the date of each occurrence ("… NN1 02/08 (06:30 02/08/2039) và …") is the same finding on
+    // another day once its dates are blanked; the per-occurrence ref would keep every week apart.
+    const dated = STAMP.test(finding.message);
+    const what = dated ? finding.message.replace(DATE, "#") : finding.ref ?? finding.message.replace(/\d+/g, "#");
     const key = `${finding.code}|${finding.level}|${what}`;
     const week = /tuần\s+(\d+)/i.exec(finding.message);
-    const day = dated ? DAY.exec(finding.message.match(DATED)?.[0] ?? "") : null;
+    const day = dated ? /\d{2}\/\d{2}/.exec(STAMP.exec(finding.message)?.[0].slice(6) ?? "") : null;
     const group = groups.get(key) ?? { finding, count: 0, weeks: [], days: [] };
     group.count += 1;
     if (week && !group.weeks.includes(Number(week[1]))) group.weeks.push(Number(week[1]));
-    if (day && !group.days.includes(day[1])) group.days.push(day[1]);
+    if (day && !group.days.includes(day[0])) group.days.push(day[0]);
     groups.set(key, group);
   }
   return [...groups.values()].map(group => ({ ...group, weeks: [...group.weeks].sort((a, b) => a - b) }));

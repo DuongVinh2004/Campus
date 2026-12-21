@@ -5,10 +5,10 @@ import { FindingList, groupFindings } from "./shared";
 
 afterEach(cleanup);
 
-// The server's ROOM_CLASH wording (domain/training/rules.py room_clashes): one finding per occurrence, each with its own ref.
+// The server's ROOM_CLASH wording (rules.room_clashes, label from application/training/report.py), as the browser E2E saw it: one finding per occurrence, each with its own ref.
 const clash = (day: string, n: number) => ({
   code: "ROOM_CLASH", level: "BLOCK" as const, basis: "—", ref: `m1@${n}|m2@${n}`,
-  message: `Phòng A1-201 trùng giờ: EN2010-66IT1 (06:30 ${day}/2039) và MI2020-66IT1 (06:30 ${day}/2039).`,
+  message: `Phòng A1-201 trùng giờ: UIE2E2039-NN1-66IT1 ${day} (06:30 ${day}/2039) và UIE2E2039-TOAN1-66IT1 ${day} (06:30 ${day}/2039).`,
 });
 
 describe("groupFindings", () => {
