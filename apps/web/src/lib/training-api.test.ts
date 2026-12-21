@@ -159,3 +159,11 @@ describe("trainingErrorMessage rate limit", () => {
     expect(trainingErrorMessage(error)).toBe("Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.");
   });
 });
+
+describe("viTime", () => {
+  it("gives the Vietnam hour of an instant", async () => {
+    const { viTime } = await import("./training-api");
+    expect(viTime("2027-01-14T02:00:00+00:00")).toBe("09:00");
+    expect(viTime(null)).toBe("—");
+  });
+});

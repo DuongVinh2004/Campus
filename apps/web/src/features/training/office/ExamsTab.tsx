@@ -5,7 +5,7 @@
 // Each exam lists its rooms and seats (EXAM_SEATS); the per-student clash check (EXAM_STUDENT_CLASH) runs in the preview.
 import React, { useState } from "react";
 import {
-  EXAM_KIND_LABEL, termWeeks, trainingApi, viDate, viDateTime,
+  EXAM_KIND_LABEL, termWeeks, trainingApi, viDate, viDateTime, viTime,
   type Exam, type ExamKind, type ExamRoom, type TrainingSection,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
@@ -68,7 +68,7 @@ export function ExamsTab({ term, year }: OfficeContext) {
                   <td>{s.course_code} {s.section_code}<span className="block text-xs">{s.course_name}</span></td>
                   <td>{s.active ?? 0}</td>
                   <td>{(s.exams ?? []).length === 0 ? "Chưa xếp" : (s.exams ?? []).map(e => (
-                    <span key={e.id} className="block">{EXAM_KIND_LABEL[e.kind]}: {viDateTime(e.starts_at)}–{viDateTime(e.ends_at).slice(-5)} · {e.rooms.map(r => `${r.room_code} (${r.seats})`).join(", ")}
+                    <span key={e.id} className="block">{EXAM_KIND_LABEL[e.kind]}: {viDateTime(e.starts_at)}–{viTime(e.ends_at)} · {e.rooms.map(r => `${r.room_code} (${r.seats})`).join(", ")}
                       {editable && <button type="button" className="ml-2 underline" disabled={write.busy} onClick={() => remove(s, e)}>Xóa</button>}</span>
                   ))}</td>
                   {editable && <td><button type="button" className="fluent-btn-secondary" onClick={() => { setEditing(editing === s.id ? null : s.id); write.clear(); }}>Thêm lịch thi</button></td>}

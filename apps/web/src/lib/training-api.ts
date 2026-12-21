@@ -407,6 +407,13 @@ export function viDate(value: string | null | undefined): string {
   const d = new Date(value.length === 10 ? `${value}T00:00:00+07:00` : value);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
 }
+/** Hour and minute in Vietnam time, e.g. "09:00": the end of a slot that starts on the same day. */
+export function viTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
 export function viDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
