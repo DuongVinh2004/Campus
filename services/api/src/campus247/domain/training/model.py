@@ -118,6 +118,25 @@ class Section:
 
 
 @dataclass(frozen=True)
+class OccurrenceChange:
+    """A change to one dated session after the term is finalized (QĐ 1486 Điều 6.6; plan §1 step 13): moved to another
+    day of the same week, other periods or another room, or cancelled. The session keeps its meeting key, so its
+    published row, reminders and learning session are updated in place rather than duplicated."""
+    week: int
+    cancelled: bool = False
+    weekday: int | None = None
+    period_from: int | None = None
+    period_to: int | None = None
+    room_code: str | None = None
+    reason: str = ""
+
+    def as_dict(self) -> dict:
+        return {k: v for k, v in (("cancelled", self.cancelled), ("weekday", self.weekday), ("period_from", self.period_from),
+                                  ("period_to", self.period_to), ("room_code", self.room_code), ("reason", self.reason))
+                if v not in (None, False, "")}
+
+
+@dataclass(frozen=True)
 class Meeting:
     id: str
     section_id: str
@@ -128,10 +147,14 @@ class Meeting:
     room_code: str
     weeks: tuple[int, ...]
     kind: str = "LT"  # LT | TH | TN
+    changes: tuple[OccurrenceChange, ...] = ()  # at most one per week
 
     def key(self, week: int) -> str:
         """Stable identity of one dated session: the meeting and the year week, never the date or the room."""
         return f"{self.id}:W{week:02d}"
+
+    def change(self, week: int) -> OccurrenceChange | None:
+        return next((c for c in self.changes if c.week == week), None)
 
 
 @dataclass(frozen=True)

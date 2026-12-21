@@ -4,8 +4,9 @@ Every write route returns a preview (findings, effects, ``preview_id``); nothing
 ``POST /v1/training/previews/{preview_id}:confirm`` with an ``Idempotency-Key`` header (``/curricula:import`` is the same
 confirmation for a teaching-plan import). Errors are problem+json: ``code`` is the rule code of plan §4, FORBIDDEN,
 CONFIRMATION_REQUIRED, STALE_PREVIEW or a validation code, ``detail`` is Vietnamese, ``findings`` lists the rule findings
-behind a refusal. Not mounted yet: the application factory includes ``build_training_routers`` once the feature flag is
-on, registers ``register_training_errors`` next to ``register_ops_errors`` and adds ``TRAINING_RATE_LIMITS``.
+behind a refusal. scripts/knowledge_platform.py mounts ``build_training_routers`` when the API starts with the feature
+``training.office`` on (the feature gate closes /v1/training and /v1/registration while a switch is off), registers
+``register_training_errors`` next to ``register_ops_errors`` and adds ``TRAINING_RATE_LIMITS``.
 """
 from collections.abc import Callable
 from typing import Any
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from campus247.application.training.service import (
     ACTIONS,
+    OFFICE_READ,
     STUDENT_ACTIONS,
     TrainingError,
     TrainingService,
@@ -33,6 +35,81 @@ TRAINING_RATE_LIMITS = (
 )
 
 IdentityDependency = Callable[[Request], IdentityContext]
+
+
+def _act(action: str) -> tuple[str, ...]:
+    return (ACTIONS[action].key,)
+
+
+_ANY_TRAINING = ("training.year_plan", "training.year_approve", *OFFICE_READ, "training.assign")
+_T, _R = "/v1/training", "/v1/registration"
+# The access-matrix permission(s) each route asks for (any one of them lets the caller in); None = a confirmation, whose
+# authority is the caller's own stored preview (another person's preview is "not found"). tests/training/test_route_access.py
+# checks every mounted route against this table and against access_matrix.allows for every role.
+ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
+    ("POST", _T + "/previews/{preview_id}:confirm"): None,
+    ("GET", _T + "/years"): _ANY_TRAINING,
+    ("POST", _T + "/years"): _act("year.create"),
+    ("GET", _T + "/years/{year_id}"): _ANY_TRAINING,
+    ("PUT", _T + "/years/{year_id}"): _act("year.update"),
+    ("POST", _T + "/years/{year_id}:submit"): _act("year.submit"),
+    ("POST", _T + "/years/{year_id}:amend"): _act("year.amend"),
+    ("POST", _T + "/years/{year_id}:approve"): _act("year.approve"),
+    ("POST", _T + "/years/{year_id}:return"): _act("year.return"),
+    ("GET", _T + "/years/{year_id}/terms"): _ANY_TRAINING,
+    ("POST", _T + "/years/{year_id}/terms"): _act("term.create"),
+    ("PUT", _T + "/terms/{term_id}"): _act("term.update"),
+    ("GET", _T + "/terms/{term_id}/rounds"): OFFICE_READ,
+    ("POST", _T + "/terms/{term_id}/rounds"): _act("round.create"),
+    ("POST", _T + "/rounds/{round_id}:open"): _act("round.open"),
+    ("POST", _T + "/rounds/{round_id}:close"): _act("round.close"),
+    ("GET", _T + "/approvals"): ("training.year_approve",),
+    ("POST", _T + "/decisions"): _act("decision.create"),
+    ("GET", _T + "/departments"): (*OFFICE_READ, "training.assign"),
+    ("POST", _T + "/departments"): _act("department.create"),
+    ("GET", _T + "/courses"): (*OFFICE_READ, "training.assign"),
+    ("POST", _T + "/courses"): _act("course.create"),
+    ("PUT", _T + "/courses/{course_id}"): _act("course.update"),
+    ("DELETE", _T + "/courses/{course_id}"): _act("course.delete"),
+    ("GET", _T + "/curricula"): OFFICE_READ,
+    ("POST", _T + "/curricula:import-preview"): _act("curriculum.import"),
+    ("POST", _T + "/curricula:import"): None,
+    ("PUT", _T + "/curricula/{curriculum_id}/items/{item_id}"): _act("curriculum.item_update"),
+    ("GET", _T + "/terms/{term_id}/sections"): OFFICE_READ,
+    ("POST", _T + "/terms/{term_id}/sections"): _act("section.create"),
+    ("PUT", _T + "/sections/{section_id}"): _act("section.update"),
+    ("DELETE", _T + "/sections/{section_id}"): _act("section.cancel"),
+    ("POST", _T + "/sections/{section_id}/meetings"): _act("meeting.create"),
+    ("POST", _T + "/meetings/{meeting_id}/changes"): _act("meeting.change"),
+    ("PUT", _T + "/meetings/{meeting_id}"): _act("meeting.update"),
+    ("DELETE", _T + "/meetings/{meeting_id}"): _act("meeting.delete"),
+    ("POST", _T + "/sections/{section_id}/exams"): _act("exam.create"),
+    ("PUT", _T + "/exams/{exam_id}"): _act("exam.update"),
+    ("DELETE", _T + "/exams/{exam_id}"): _act("exam.delete"),
+    ("POST", _T + "/sections/{section_id}/enrol-class"): _act("section.enrol_class"),
+    ("GET", _T + "/terms/{term_id}/grid"): (*OFFICE_READ, "training.assign"),
+    ("GET", _T + "/rooms/free"): OFFICE_READ,
+    ("GET", _T + "/terms/{term_id}/days-off"): (*OFFICE_READ, "training.year_approve", "training.assign"),
+    ("POST", _T + "/terms/{term_id}:publish"): _act("term.publish"),
+    ("POST", _T + "/terms/{term_id}:finalize"): _act("term.finalize"),
+    ("GET", _T + "/withdrawals"): ("training.schedule",),
+    ("POST", _T + "/withdrawals/{withdrawal_id}:decide"): _act("withdrawal.decide"),
+    ("GET", _T + "/terms/{term_id}/wishes"): ("training.schedule",),
+    ("POST", _T + "/terms/{term_id}/wishes:open-section"): _act("wishes.open_section"),
+    ("GET", _T + "/terms/{term_id}/reports/{kind}"): ("training.schedule",),
+    ("GET", _T + "/terms/{term_id}/sync"): ("training.schedule",),
+    ("GET", _T + "/assignments"): ("training.assign",),
+    ("POST", _T + "/sections/{section_id}/assignment"): _act("section.assign"),
+    ("GET", _T + "/published/terms/{term_id}"): ("training.view_plan",),
+    ("GET", _R + "/current"): ("registration.enrol",),
+    ("POST", _R + "/enrolments"): _act("enrol.create"),
+    ("DELETE", _R + "/enrolments/{enrolment_id}"): _act("enrol.cancel"),
+    ("GET", _R + "/withdrawals"): ("registration.enrol",),
+    ("POST", _R + "/withdrawals"): _act("withdrawal.create"),
+    ("GET", _R + "/wishes"): ("registration.enrol",),
+    ("POST", _R + "/wishes"): _act("wish.create"),
+    ("POST", _R + "/previews/{preview_id}:confirm"): None,
+}
 
 
 def register_training_errors(app: FastAPI) -> None:
@@ -111,6 +188,7 @@ class DecisionBody(_Body):
     kind: str = Field(max_length=20)
     term_id: str | None = Field(default=None, max_length=64)
     section_id: str | None = Field(default=None, max_length=64)
+    section_code: str | None = Field(default=None, max_length=40)
     note: str = Field(max_length=1000)
 
 
@@ -180,6 +258,18 @@ class MeetingBody(_Body):
     room_code: str = Field(max_length=40)
     weeks: list[int] = Field(max_length=60)
     kind: str | None = Field(default=None, max_length=2)
+
+
+class MeetingChangeBody(_Body):
+    """A change to dated occurrences after the term is finalized: other room, other day of the same week or other
+    periods, cancel (cancel=true) or restore (cancel=false); ``weeks`` are the year weeks concerned."""
+    weeks: list[int] = Field(max_length=20)
+    cancel: bool | None = None
+    weekday: int | None = None
+    period_from: int | None = None
+    period_to: int | None = None
+    room_code: str | None = Field(default=None, max_length=40)
+    reason: str = Field(max_length=1000)
 
 
 class MeetingUpdateBody(_Body):
@@ -381,6 +471,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def create_meeting(section_id: str, body: MeetingBody, request: Request):
         return preview(request, "meeting.create", body, section_id=section_id)
 
+    @router.post(base + "/meetings/{meeting_id}/changes")
+    def change_meeting(meeting_id: str, body: MeetingChangeBody, request: Request):
+        return preview(request, "meeting.change", body, id=meeting_id)
+
     @router.put(base + "/meetings/{meeting_id}")
     def update_meeting(meeting_id: str, body: MeetingUpdateBody, request: Request):
         return preview(request, "meeting.update", body, id=meeting_id)
@@ -412,12 +506,22 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.get(base + "/rooms/free")
     def free_rooms(request: Request, term: str = Query(max_length=64), weekday: int = Query(ge=0, le=6),
                    period_from: int = Query(alias="from", ge=1, le=20), period_to: int = Query(alias="to", ge=1, le=20),
-                   kind: str | None = Query(default=None, max_length=20), capacity: int | None = Query(default=None, ge=1, le=1000)):
-        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity)})
+                   kind: str | None = Query(default=None, max_length=20), capacity: int | None = Query(default=None, ge=1, le=1000),
+                   weeks: str | None = Query(default=None, max_length=200, pattern=r"^\d{1,2}(,\d{1,2})*$")):
+        chosen = [int(w) for w in weeks.split(",")] if weeks else None
+        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity, chosen)})
+
+    @router.get(base + "/terms/{term_id}/days-off")
+    def days_off(term_id: str, request: Request):
+        return _json(service.term_days_off(identity(request), term_id))
 
     @router.post(base + "/terms/{term_id}:publish")
     def publish(term_id: str, request: Request):
         return preview(request, "term.publish", term_id=term_id)
+
+    @router.post(base + "/terms/{term_id}:finalize")
+    def finalize(term_id: str, request: Request):
+        return preview(request, "term.finalize", term_id=term_id)
 
     # --- withdrawals, wishes, lists, sync ------------------------------------------------------------------
     @router.get(base + "/withdrawals")
@@ -447,7 +551,7 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
 
     # --- department head -----------------------------------------------------------------------------------
     @router.get(base + "/assignments")
-    def assignments(request: Request, term: str = Query(max_length=64)):
+    def assignments(request: Request, term: str | None = Query(default=None, max_length=64)):
         return _json(service.assignments(identity(request), term))
 
     @router.post(base + "/sections/{section_id}/assignment")

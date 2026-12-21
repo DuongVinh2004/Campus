@@ -642,6 +642,70 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     register_announcement_errors(app)
     app.state.announcements = announcement_service
 
+    # Training office and course registration (plan TIMETABLE_BUSINESS_PLAN_20261221 §5-§6; features training.office and
+    # training.registration, off by default). Wired only when the API starts with training.office on: the trn_* tables
+    # and the ops_schedule link columns are created then, so the store is not touched while the switch is off, and
+    # switching it on later says "restart required". The feature gate closes /v1/training and /v1/registration
+    # whenever a switch is off.
+    training_sync = None
+
+    def wire_training():
+        nonlocal training_sync
+        from campus247.infrastructure.identity.local_directory import (
+            account_roles as directory_roles,
+        )
+        from campus247.infrastructure.training.wiring import (
+            training_service as build_training_service,
+        )
+        from campus247.ports.identity import IdentityRole
+        from campus247.presentation.training import (
+            build_training_routers,
+            register_training_errors,
+        )
+
+        def directory_accounts():
+            return directory_adapter.directory()["accounts"] if directory_adapter.path.is_file() else []
+
+        def training_lecturers():
+            return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "department_code": a.get("department_code")}
+                    for a in directory_accounts() if IdentityRole.LECTURER in directory_roles(a)]
+
+        def training_students():
+            rows = [{"student_code": a["student_code"], "subject_id": a["subject_id"], "display_name": a["display_name"],
+                     "class_code": a.get("class_code"), "program_code": a.get("program_code"), "cohort": a.get("cohort")}
+                    for a in directory_accounts() if a.get("student_code")]
+            if campus_adapter.student.path.is_file():
+                local = campus_adapter.student.directory()
+                if local.get("student_code") and not any(r["student_code"] == local["student_code"] for r in rows):
+                    from campus247.infrastructure.repositories.campus_ops_seed import (
+                        LOCAL_STUDENT_CLASS,
+                    )
+                    rows.append({"student_code": local["student_code"], "subject_id": local["subject_id"],
+                                 "display_name": local.get("display_name") or "Sinh viên local", "class_code": LOCAL_STUDENT_CLASS})
+            return rows
+
+        calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
+        # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
+        roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
+        service = build_training_service(
+            ops_service.store, document_roots=roots, accounts=admin_accounts, lecturers=training_lecturers, students=training_students,
+            sole_approver=lambda key, actor: ops_service.sole_approver(key, actor),
+            is_active=lambda subject_id: not ops_service.is_locked(subject_id),
+            days_off={h.day: h.name for h in calendar.holidays} if calendar else {})
+        for router in build_training_routers(service):
+            app.include_router(router)
+        register_training_errors(app)
+        app.state.training = service
+        if learning_service is not None:
+            from campus247.application.training.learning_sync import (
+                TRAINING_SYNC_SUBJECT,
+                LearningSync,
+            )
+            learning_service.schedule_sync_subjects = frozenset({TRAINING_SYNC_SUBJECT})
+            training_sync = LearningSync(ops_service.store, learning_service, tenant_id=TENANT)
+
+    feature_service.wire_at_startup("training.office", wire_training)
+
     # Answer receipts (F4.2): the owner re-checks an answer against the current release. Writing them from the chat path waits for F4.1.
     from campus247.application.answer_evidence.receipts import AnswerReceiptService
     from campus247.infrastructure.repositories.sqlite_answer_receipts import AnswerReceiptStore
@@ -951,6 +1015,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     alert_manager = AlertManager(STATE / "ops-alerts", build_notifier(os.environ))
                     jobs.append(gated("alerts", lambda: run_alerts(
                         alert_manager, lambda: build_status(ops_config, client=alert_client, cache=alert_cache))))
+                    if getattr(application.state, "training", None) is not None:
+                        # Outbox of the training office: jobs a stopped process left, then the learning sync (plan §5).
+                        from campus247.application.training.outbox import run_outbox
+                        jobs.append(gated("training_outbox", lambda: run_outbox(
+                            ops_service.store, training_sync.run if training_sync is not None else None)))
                     if learning_service is not None:
                         jobs.append(gated("learning_worker", learning_worker))
                         if learning_service.accessible_text_pipeline is not None:

@@ -2,6 +2,7 @@
 
     python scripts/training_import_demo.py plan    [--db PATH]   # what import would do, on a throwaway copy; writes nothing
     python scripts/training_import_demo.py import  [--db PATH]   # backup + import + link existing rows + rule report
+    python scripts/training_import_demo.py import --link-learning  # ... + attach existing learning offerings and sessions
     python scripts/training_import_demo.py verify  [--db PATH]   # regenerate rows from trn_* and compare with ops_schedule
 
 Rules (same as seed_demo_campus.py): only a local .sqlite3 file is opened (no network share); before any write the
@@ -9,6 +10,10 @@ database is copied with SQLite's backup API next to a manifest with its SHA-256;
 a rerun creates nothing new. Linking fills only section_id, meeting_key, exam_id and materialized_key of rows that already
 exist; their content is not changed. Rule findings are recorded, never enforced, in this mode. verify exits 1 and prints
 the difference when one published row is missing from ops_schedule or one stored row is not in the plan.
+--link-learning (plan §8.1 step 5) reads the learning area through LearningService (the local Postgres the 8015 runtime
+uses, read only) and writes only trn_learning_links and trn_sections.learning_offering_id, so the next LEARNING_SYNC
+creates no second offering or session; offerings match on course and class, sessions on offering, date and start time;
+what does not match is listed in the receipt.
 Everything imported is simulated demo data and labelled so; none of it is HUCE data.
 """
 from __future__ import annotations
@@ -16,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import secrets
 import sqlite3
@@ -141,12 +147,40 @@ def plan(args) -> int:
     return 0
 
 
+async def link_learning(db: Path) -> dict:
+    """Attach the learning offerings and sessions that exist (seed_demo_learning.py) to sections and meeting keys."""
+    import asyncpg
+    from campus247.application.training.learning_sync import (
+        TRAINING_SYNC_SUBJECT,
+        LearningSync,
+    )
+    from campus247.bootstrap.learning import load_local_learning
+    from knowledge_platform import TENANT, connection
+    pool = await asyncpg.create_pool(**connection(), min_size=1, max_size=2, command_timeout=30)
+    try:
+        configured = os.environ.get("CAMPUS_LEARNING_CONFIG")
+        config = Path(configured) if configured else ROOT / "infra/local/learning-materials-20261104-01/config.json"
+        learning, _ = load_local_learning(config, workspace=ROOT, tenant_id=TENANT, postgres_pool=pool,
+                                          verified_database_name=await pool.fetchval("SELECT current_database()"),
+                                          verified_schema_revision=await pool.fetchval("SELECT version_num FROM alembic_version"))
+        learning.schedule_sync_subjects = frozenset({TRAINING_SYNC_SUBJECT})
+        store = CampusOpsStore(db)
+        term_ids = SqliteTimetableSource(store).term_ids(importer.YEAR_CODE)
+        return await LearningSync(store, learning, tenant_id=TENANT).link_existing(term_ids)
+    finally:
+        await pool.close()
+
+
 def do_import(args) -> int:
     db = local_db(Path(args.db))
     out = local_path(Path(args.out))
     before = sha256(db)
     copy = backup(db, out)
     result = importer.run(CampusOpsStore(db), members(), days_off())
+    if getattr(args, "link_learning", False):
+        import asyncio
+        result = {**result, "learning_links": asyncio.run(link_learning(db)),
+                  "pending": [p for p in result.get("pending", []) if p != importer.PENDING_PHASE_5]}
     receipt = {"db": str(db), "sha256_before": before, "backup": str(copy), "sha256_after": sha256(db), **result}
     path = out / f"import-receipt-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(2)}.json"
     with path.open("x", encoding="utf-8") as stream:
@@ -180,5 +214,6 @@ if __name__ == "__main__":
     parser.add_argument("command", choices=("plan", "import", "verify"))
     parser.add_argument("--db", default=str(DEFAULT_DB), help="campus-ops.sqlite3 to read (and, for import, to change)")
     parser.add_argument("--out", default=str(DEFAULT_OUT), help="directory for backups and receipts (import)")
+    parser.add_argument("--link-learning", action="store_true", help="import: also attach existing learning offerings and sessions")
     parsed = parser.parse_args()
     sys.exit({"plan": plan, "import": do_import, "verify": verify}[parsed.command](parsed))

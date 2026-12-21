@@ -23,7 +23,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from campus247.application.training import report
+from campus247.application.training import outbox, report
 from campus247.application.training.reads import (
     ConnectionStore,
     load_external_occupancy,
@@ -42,12 +42,19 @@ from campus247.domain.training.model import (
     Finding,
     Meeting,
     Occupancy,
+    OccurrenceChange,
     Round,
     Section,
     Snapshot,
     Term,
 )
-from campus247.domain.training.timetable import EXAM_LABELS, iso, snapshot_sessions
+from campus247.domain.training.timetable import (
+    EXAM_LABELS,
+    iso,
+    sessions,
+    snapshot_sessions,
+    timetable_rows,
+)
 from campus247.ports.campus_ops import CampusOpsStorePort, OpsError, uuid7
 from campus247.ports.identity import IdentityContext
 
@@ -67,6 +74,8 @@ MAX_SECTIONS_PER_REQUEST = 10
 YEAR_LEVEL = frozenset({"TWO_MAIN_TERMS", "YEAR_PLAN_LATE", "TIMETABLE_LATE", "SUMMER_TERM_NEEDS_DECISION", "TERM_WEEKS_TOO_FEW"})
 OFFICE_READ = ("training.year_plan", "training.catalog", "training.schedule")
 STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create", "wish.create"})
+# Writes whose outbox jobs (MATERIALIZE, NOTIFY) run right after the commit; the learning sync runs in the background.
+AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide"})
 
 
 class TrainingError(OpsError):
@@ -83,6 +92,7 @@ class Plan:
     effects: list[str] = field(default_factory=list)
     expect: dict[str, int] = field(default_factory=dict)  # "table:id" -> revision seen by the preview
     extra: dict[str, Any] = field(default_factory=dict)  # values the write reuses (computed again at confirmation)
+    view: dict[str, Any] = field(default_factory=dict)  # extra preview fields for the screen (for example the KHGD rows)
 
 
 @dataclass(frozen=True)
@@ -122,6 +132,8 @@ ACTIONS: dict[str, Action] = {
     "exam.update": Action("training.schedule", "Sửa lịch thi"),
     "exam.delete": Action("training.schedule", "Xóa lịch thi"),
     "term.publish": Action("training.schedule", "Công bố thời khóa biểu"),
+    "term.finalize": Action("training.schedule", "Chốt danh sách lớp và phát hành lịch"),
+    "meeting.change": Action("training.schedule", "Điều chỉnh buổi học sau khi chốt"),
     "wishes.open_section": Action("training.schedule", "Mở lớp theo nguyện vọng"),
     "withdrawal.decide": Action("training.schedule", "Xử lý yêu cầu rút bớt"),
     "enrol.create": Action("registration.enrol", "Đăng ký học phần"),
@@ -378,7 +390,7 @@ class TrainingService:
     @staticmethod
     def _editable_term(term_row: Mapping[str, Any]) -> None:
         if term_row["status"] == "FINALIZED":
-            raise _conflict("TERM_FINALIZED", f"{term_row['name']} đã chốt; thay đổi sau chốt làm bằng lệnh điều chỉnh (giai đoạn 5).")
+            raise _conflict("TERM_FINALIZED", f"{term_row['name']} đã chốt; thay đổi sau chốt làm bằng lệnh điều chỉnh buổi học (đổi phòng, đổi giờ, hủy buổi).")
 
     # ---------------------------------------------------------------------------------------- rule context
     def _context(self, r, snapshot: Snapshot) -> report.ReportContext:
@@ -453,7 +465,7 @@ class TrainingService:
                 "payload_hash": _hash(payload), "findings": [f.as_dict() for f in plan.findings], "expires_at": iso(expires),
                 "payload": json.dumps(payload, sort_keys=True, ensure_ascii=False), "expect": plan.expect})
         blocking = _blocking(plan.findings)
-        return {"preview_id": preview_id, "action": action, "label": spec.label, "findings": [f.as_dict() for f in plan.findings],
+        return {**plan.view, "preview_id": preview_id, "action": action, "label": spec.label, "findings": [f.as_dict() for f in plan.findings],
                 "effects": plan.effects, "can_confirm": not blocking, "expires_at": iso(expires)}
 
     def confirm(self, identity: IdentityContext, preview_id: str | None, idempotency_key: str | None, *,
@@ -495,6 +507,12 @@ class TrainingService:
                              {"preview_id": preview_id, "warnings": sorted({f.code for f in plan.findings}), **audit})
             c.execute("UPDATE trn_previews SET used_at=?, idempotency_key=?, result=?, updated_at=? WHERE id=?",
                       (self._stamp(), idempotency_key, json.dumps(result, ensure_ascii=False), self._stamp(), preview_id))
+        if action in AFTER_COMMIT:
+            # The jobs are in trn_outbox already: a failure here leaves them for the background job (plan §5).
+            try:
+                result = {**result, "outbox": outbox.process_local(self.store, clock=self.clock)}
+            except Exception:  # noqa: BLE001 - committed already; the background job retries
+                result = {**result, "outbox": {"deferred": True}}
         return {**result, "replayed": False}
 
     def _plan(self, action: str) -> Callable[..., Plan]:
@@ -643,9 +661,21 @@ class TrainingService:
         return {"id": year["id"], "year": self._year_view(r, year["id"]), "_audit": {"archived_version": archive_id}}
 
     def _plan_decision_create(self, r, identity, p) -> Plan:
-        _only(p, ("kind", "term_id", "section_id", "note"))
+        _only(p, ("kind", "term_id", "section_id", "section_code", "note"))
         kind = p.get("kind")
         _note(p)
+        if kind == "SPECIAL_SCHEDULE" and p.get("section_id") is None and p.get("section_code") is not None:
+            # The board names a section by its code; term_id narrows it when the code exists in several terms.
+            code = _text(p, "section_code", max_len=40)
+            found = r.query("""SELECT id FROM trn_sections WHERE section_code=? AND deleted_at IS NULL AND (? IS NULL OR term_id=?)""",
+                            (code, p.get("term_id"), p.get("term_id")))
+            if not found:
+                raise _missing(f"lớp học phần {code}")
+            if len(found) > 1:
+                raise _invalid(f"Mã lớp {code} có ở nhiều học kỳ; chọn term_id.")
+            p = {k: v for k, v in p.items() if k not in ("section_code", "term_id")} | {"section_id": found[0]["id"]}
+        elif p.get("section_code") is not None:
+            raise _invalid("section_code chỉ dùng cho quyết định lịch đặc thù (SPECIAL_SCHEDULE).")
         if kind == "SUMMER_TERM":
             row, _, term = self._term(r, p.get("term_id"))
             if p.get("section_id") is not None or term.kind != "SUMMER":
@@ -952,8 +982,11 @@ class TrainingService:
                    + ", ".join(f"{i.code} {i.name}" for i in plan.items if not i.counts_toward_credits) + ".",
                    f"Thêm {len(new_courses)} học phần mới vào danh mục (bộ môn để trống, Phòng Đào tạo bổ sung).",
                    "Quan hệ tiên quyết, học trước, song hành là mũi tên trong sơ đồ, không đọc được bằng máy: để trống, nhập tay sau."]
+        rows = [{"semester_no": i.semester, "course_code": i.code, "course_name": i.name, "credits": i.credits, "source_page": i.page,
+                 "counts_toward_credits": i.counts_toward_credits, "new_course": i.code in new_courses} for i in plan.items]
         return Plan(findings, effects, extra={"plan": plan, "meta": dict(meta), "program": program, "cohort": cohort, "degree": degree,
-                                              "name": name, "new_courses": new_courses})
+                                              "name": name, "new_courses": new_courses},
+                    view={"rows": rows, "semester_totals": list(plan.semester_totals), "total_credits": plan.total_credits})
 
     def _apply_curriculum_import(self, c, r, identity, p, plan) -> dict:
         khgd: KhgdPlan = plan.extra["plan"]
@@ -1175,7 +1208,7 @@ class TrainingService:
 
     def _apply_meeting_create(self, c, r, identity, p, plan) -> dict:
         meeting_id = self._insert(c, "trn_meetings", {"section_id": p["section_id"], **plan.extra})
-        return {"id": meeting_id, "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (meeting_id,)), "weeks")}
+        return {"id": meeting_id, "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (meeting_id,)), "weeks", "changes")}
 
     def _meeting(self, r, meeting_id) -> tuple[dict, dict, dict, Term]:
         row = self._row(r, "trn_meetings", meeting_id, "buổi học")
@@ -1200,7 +1233,7 @@ class TrainingService:
 
     def _apply_meeting_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_meetings", p["id"], plan.extra)
-        return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks")}
+        return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks", "changes")}
 
     def _plan_meeting_delete(self, r, identity, p) -> Plan:
         _only(p, ("id",))
@@ -1408,6 +1441,166 @@ class TrainingService:
                   (self._stamp(), p["term_id"]))
         return {"id": p["term_id"], "term": self._term_view(r, p["term_id"])}
 
+    # ================================================================================ finalize (phase 5)
+    def _section_students(self, r, term_id: str, section_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
+        """section id -> its ACTIVE enrolments (student code and account) in this term."""
+        rows = r.query("""SELECT section_id, student_code, subject_id FROM trn_enrolments WHERE term_id=? AND status='ACTIVE'
+                          AND deleted_at IS NULL AND (? IS NULL OR section_id=?) ORDER BY student_code""", (term_id, section_id, section_id))
+        accounts = {s["student_code"]: s.get("subject_id") for s in self._student_rows()}
+        out: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for e in rows:
+            out[e["section_id"]].append({"student_code": e["student_code"], "subject_id": e["subject_id"] or accounts.get(e["student_code"])})
+        return out
+
+    def _plan_term_finalize(self, r, identity, p) -> Plan:
+        _only(p, ("term_id",))
+        row, _, term = self._term(r, p.get("term_id"))
+        if row["status"] == "FINALIZED":
+            raise _conflict("TERM_FINALIZED", f"{row['name']} đã chốt.")
+        if row["status"] != "PUBLISHED":
+            raise _conflict("TERM_NOT_PUBLISHED", f"{row['name']} chưa công bố thời khóa biểu; công bố rồi mới chốt.")
+        now = self._now()
+        still_open = [x for x in self._rounds(r, term.id) if x.kind in REGISTER_KINDS and x.is_open(now)]
+        if still_open:
+            raise _conflict("ROUND_OPEN", "Đợt đăng ký của học kỳ này đang mở; đóng đợt rồi mới chốt danh sách lớp (QĐ 1486 Điều 7.3a).")
+        snapshot = load_snapshot(r, [term.id])
+        snapshot = replace(snapshot, terms=(replace(term, status="FINALIZED"),))
+        # Same audit as publication, judged at the finalize stage: a section without a lecturer now blocks (Điều 8.3).
+        findings = [f for f in report.audit(snapshot, self._context(r, snapshot)) if f.code not in YEAR_LEVEL]
+        stamp = iso(now)
+        future = [x for x in timetable_rows(snapshot, [term.id]) if x.starts_at >= stamp]
+        lessons = sum(x.kind == "CLASS" and not x.owner_key.startswith("GV:") for x in future)
+        teaching = sum(x.owner_key.startswith("GV:") for x in future)
+        exams = sum(x.kind == "EXAM" for x in future)
+        sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
+        per_student: dict[str, int] = defaultdict(int)
+        for sid, people in self._section_students(r, term.id).items():
+            if sid in sections:
+                for person in people:
+                    if person["subject_id"]:
+                        per_student[person["subject_id"]] += 1
+        per_lecturer: dict[str, int] = defaultdict(int)
+        for s in sections.values():
+            if s.lecturer_subject_id:
+                per_lecturer[s.lecturer_subject_id] += 1
+        name = row["name"]
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": f"Lịch học {name} đã có: {n} lớp",
+                  "body": f"Phòng Đào tạo đã chốt danh sách lớp {name}. Lịch học của bạn có {n} lớp học phần; xem ở mục Lịch học.",
+                  "link": "/schedule"} for who, n in sorted(per_student.items())]
+        items += [{"to": who, "kind": "TRAINING_SCHEDULE", "title": f"Lịch dạy {name} đã có: {n} lớp",
+                   "body": f"Phòng Đào tạo đã chốt danh sách lớp {name}. Bạn dạy {n} lớp học phần; xem ở mục Lịch dạy.",
+                   "link": "/schedule"} for who, n in sorted(per_lecturer.items())]
+        effects = [f"Chốt danh sách lớp {name}: {len(sections)} lớp học phần; sau khi chốt chỉ điều chỉnh từng buổi (Điều 6.6).",
+                   (f"Phát hành {len(future)} dòng lịch từ thời điểm này: {lessons} buổi học của sinh viên, {teaching} buổi dạy, {exams} buổi thi; "
+                    "buổi đã qua giữ nguyên."),
+                   f"Mỗi người nhận một thông báo: {len(per_student)} sinh viên, {len(per_lecturer)} giảng viên.",
+                   f"Tạo hoặc cập nhật {len(sections)} lớp học liệu, thành viên và buổi học (đồng bộ nền, thử lại khi lỗi)."]
+        return Plan(findings, effects, _rev("trn_terms", row), {"items": items})
+
+    def _apply_term_finalize(self, c, r, identity, p, plan) -> dict:
+        term_id, now = p["term_id"], self._now()
+        self._update(c, "trn_terms", term_id, {"status": "FINALIZED", "finalized_at": self._stamp()})
+        outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, now)
+        outbox.enqueue(c, "LEARNING_SYNC", "term:" + term_id, {"term_id": term_id}, now)
+        outbox.enqueue(c, "NOTIFY", "finalize:" + term_id, {"term_id": term_id, "items": plan.extra["items"]}, now)
+        return {"id": term_id, "term": self._term_view(r, term_id), "_audit": {"notifications": len(plan.extra["items"])}}
+
+    # ==================================================================== changes after finalization (phase 5)
+    @staticmethod
+    def _occurrence(s) -> str:
+        return f"{s.day:%d/%m} {s.starts_at:%H:%M}–{s.ends_at:%H:%M} phòng {s.room_code}"
+
+    def _plan_meeting_change(self, r, identity, p) -> Plan:
+        _only(p, ("id", "weeks", "cancel", "weekday", "period_from", "period_to", "room_code", "reason"))
+        row = self._row(r, "trn_meetings", p.get("id"), "buổi học")
+        section = self._section(r, row["section_id"])
+        term_row, _, term = self._term(r, section["term_id"])
+        if term_row["status"] != "FINALIZED":
+            raise _conflict("TERM_NOT_FINALIZED", f"{term_row['name']} chưa chốt; sửa buổi học trực tiếp trong thời khóa biểu.")
+        if section["status"] == "CANCELLED":
+            raise _conflict("SECTION_CANCELLED", "Lớp đã hủy.")
+        reason = _note(p, "reason")
+        weeks = p.get("weeks")
+        planned = json.loads(row["weeks"])
+        if (not isinstance(weeks, list) or not weeks or len(weeks) > 20 or not all(type(w) is int for w in weeks)
+                or len(set(weeks)) != len(weeks)):
+            raise _invalid("weeks là danh sách (1–20) số tuần của các buổi cần điều chỉnh.")
+        if any(w not in planned for w in weeks):
+            raise _invalid(f"Buổi {row['code']} không học vào tuần {', '.join(str(w) for w in weeks if w not in planned)}.")
+        cancel = _bool(p, "cancel")
+        fields: dict[str, Any] = {}
+        for key, lo, hi in (("weekday", 0, 6), ("period_from", 1, 20), ("period_to", 1, 20)):
+            value = _int(p, key, lo, hi, required=False)
+            if value is not None:
+                fields[key] = value
+        room_code = _text(p, "room_code", required=False, max_len=40)
+        rooms = load_rooms(r)
+        if room_code is not None:
+            if room_code not in rooms:
+                raise _invalid(f"Không có phòng {room_code}.")
+            if rooms[room_code].status != "ACTIVE":
+                raise _conflict("ROOM_UNAVAILABLE", f"Phòng {room_code} đang tạm ngừng sử dụng ({rooms[room_code].status}).")
+            fields["room_code"] = room_code
+        if cancel is None and not fields:
+            raise _invalid("Chọn đổi phòng, đổi giờ, hủy buổi (cancel=true) hoặc khôi phục buổi đã hủy (cancel=false).")
+        if cancel is True and fields:
+            raise _invalid("Hủy buổi thì không kèm đổi phòng hoặc giờ.")
+        snapshot = load_snapshot(r, [term.id])
+        meeting = next(m for m in snapshot.meetings if m.id == row["id"])
+        periods = snapshot.period_sets[term.period_set]
+        current = {c.week: c for c in meeting.changes}
+        for week in weeks:
+            old = current.get(week) or OccurrenceChange(week)
+            new = replace(old, **fields, reason=reason.strip(), cancelled=bool(cancel) if cancel is not None else False)
+            if new.as_dict().keys() <= {"reason"}:
+                current.pop(week, None)  # back to the planned session
+            else:
+                current[week] = new
+        changed = replace(meeting, changes=tuple(sorted(current.values(), key=lambda c: c.week)))
+        effective = changed.change(weeks[0]) or OccurrenceChange(weeks[0])
+        self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
+                                             period_to=effective.period_to or meeting.period_to))
+        planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
+        before = {s.week: s for s in sessions(term, meeting, periods)}
+        after = {s.week: s for s in sessions(term, changed, periods)}
+        now = self._now()
+        for week in weeks:
+            held = before.get(week) or planned_sessions[week]
+            if held.starts_at <= now or (week in after and after[week].starts_at <= now):
+                raise _conflict("OCCURRENCE_PAST", f"Buổi tuần {week} ({held.day:%d/%m}) đã diễn ra hoặc thời điểm mới đã qua; "
+                                                   "buổi đã qua không điều chỉnh được.")
+        findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(changed if m.id == meeting.id else m for m in s.meetings)))
+        if "room_code" in fields:
+            obj = self._section_obj(section)
+            room = rooms[fields["room_code"]]
+            seen = {_fkey(f) for f in findings}
+            findings += [f for f in rules.room_too_small(obj, room) + rules.room_kind(replace(meeting, room_code=room.code), room)
+                         if _fkey(f) not in seen]
+        lines = []
+        for week in weeks:
+            old, new = before.get(week), after.get(week)
+            lines.append(f"Tuần {week}: {self._occurrence(old) if old else 'đang nghỉ'} → {self._occurrence(new) if new else 'nghỉ (hủy buổi)'}")
+        people = self._section_students(r, term.id, section["id"]).get(section["id"], [])
+        recipients = sorted({x["subject_id"] for x in people if x["subject_id"]}
+                            | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
+        title = f"Điều chỉnh lịch {section['course_code']} lớp {section['section_code']}"
+        body = "; ".join(lines) + f". Lý do: {reason.strip()}"
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/schedule"} for who in recipients]
+        effects = [*lines, f"Lý do: {reason.strip()}",
+                   f"Cập nhật lịch học, lịch dạy, phòng và buổi học liệu của các buổi này; báo cho {len(recipients)} người."]
+        stored = {str(c.week): c.as_dict() for c in changed.changes}
+        return Plan(findings, effects, {**_rev("trn_meetings", row), **_rev("trn_terms", term_row)},
+                    {"changes": stored, "items": items, "term_id": term.id, "section_id": section["id"]})
+
+    def _apply_meeting_change(self, c, r, identity, p, plan) -> dict:
+        now, term_id, section_id = self._now(), plan.extra["term_id"], plan.extra["section_id"]
+        self._update(c, "trn_meetings", p["id"], {"changes": json.dumps(plan.extra["changes"], ensure_ascii=False, sort_keys=True)})
+        outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, now)
+        outbox.enqueue(c, "LEARNING_SYNC", "section:" + section_id, {"term_id": term_id, "section_id": section_id}, now)
+        outbox.enqueue(c, "NOTIFY", "change:" + uuid7(), {"term_id": term_id, "items": plan.extra["items"]}, now)
+        return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks", "changes"),
+                "_audit": {"reason": p["reason"].strip(), "weeks": p["weeks"]}}
+
     # ============================================================================================== wishes
     def _plan_wishes_open_section(self, r, identity, p) -> Plan:
         _only(p, ("term_id", "course_code", "section_code", "capacity", "delivery", "concentrated", "target_classes"))
@@ -1457,6 +1650,11 @@ class TrainingService:
                                                      "note": note})
         if p["decision"] == "APPROVED":
             self._update(c, "trn_enrolments", enrolment["id"], {"status": "WITHDRAWN"})
+            term = r.one("SELECT status FROM trn_terms WHERE id=?", (enrolment["term_id"],))
+            if term and term["status"] == "FINALIZED":  # the student's future rows go, the learning membership is closed
+                outbox.enqueue(c, "MATERIALIZE", "term:" + enrolment["term_id"], {"term_id": enrolment["term_id"]}, self._now())
+                outbox.enqueue(c, "LEARNING_SYNC", "section:" + enrolment["section_id"],
+                               {"term_id": enrolment["term_id"], "section_id": enrolment["section_id"]}, self._now())
         if enrolment["subject_id"]:
             verdict = "được chấp nhận" if p["decision"] == "APPROVED" else "không được chấp nhận"
             self.store.notify(c, enrolment["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {enrolment['course_code']} {verdict}",
@@ -1646,7 +1844,7 @@ class TrainingService:
         view = _public(row, "target_classes")
         view["active"] = self._active_count(r, section_id)
         view["seats_left"] = max(0, row["capacity"] - view["active"])
-        view["meetings"] = [_public(x, "weeks") for x in r.query("SELECT * FROM trn_meetings WHERE section_id=? AND deleted_at IS NULL ORDER BY code",
+        view["meetings"] = [_public(x, "weeks", "changes") for x in r.query("SELECT * FROM trn_meetings WHERE section_id=? AND deleted_at IS NULL ORDER BY code",
                                                                   (section_id,))]
         view["exams"] = [_public(x, "rooms") for x in r.query("SELECT * FROM trn_exams WHERE section_id=? AND deleted_at IS NULL ORDER BY kind",
                                                                (section_id,))]
@@ -1655,19 +1853,35 @@ class TrainingService:
                 view.pop(key, None)
         return view
 
+    def _approved_only(self, identity: IdentityContext) -> bool:
+        """A department head (training.assign only) reads the approved year plans, read-only: they assign lecturers to
+        the sections of terms the Rector's board has approved."""
+        self._require(identity, "training.year_plan", "training.year_approve", *OFFICE_READ, "training.assign")
+        return not any(self.allows(k, identity) for k in ("training.year_plan", "training.year_approve", *OFFICE_READ))
+
     def list_years(self, identity: IdentityContext) -> list[dict[str, Any]]:
-        self._require(identity, "training.year_plan", "training.year_approve")
-        return [self._year_view(self.store, y["id"]) for y in self.store.query("SELECT id FROM trn_years WHERE deleted_at IS NULL ORDER BY code DESC")]
+        approved = self._approved_only(identity)
+        return [self._year_view(self.store, y["id"]) for y in self.store.query(
+            "SELECT id FROM trn_years WHERE deleted_at IS NULL AND (? = 0 OR status='APPROVED') ORDER BY code DESC", (int(approved),))]
 
     def get_year(self, identity: IdentityContext, year_id: str) -> dict[str, Any]:
-        self._require(identity, "training.year_plan", "training.year_approve")
-        self._row(self.store, "trn_years", year_id, "kế hoạch năm học")
+        approved = self._approved_only(identity)
+        row = self._row(self.store, "trn_years", year_id, "kế hoạch năm học")
+        if approved and row["status"] != "APPROVED":
+            raise _missing("kế hoạch năm học đã duyệt")
         return self._year_view(self.store, year_id)
 
     def list_terms(self, identity: IdentityContext, year_id: str) -> list[dict[str, Any]]:
-        self._require(identity, *OFFICE_READ, "training.year_approve")
-        self._row(self.store, "trn_years", year_id, "kế hoạch năm học")
-        return self._year_view(self.store, year_id)["terms"]
+        return self.get_year(identity, year_id)["terms"]
+
+    def term_days_off(self, identity: IdentityContext, term_id: str) -> dict[str, Any]:
+        """Days off of the business calendar (config/ops/business-calendar.json) inside the term; read-only here."""
+        self._require(identity, *OFFICE_READ, "training.year_approve", "training.assign")
+        _, _, term = self._term(self.store, term_id)
+        days = [{"date": d.isoformat(), "name": name, "week": (d - term.week1_monday).days // 7 + 1, "weekday": d.weekday()}
+                for d, name in sorted(self.days_off.items()) if term.starts_on <= d <= term.ends_on]
+        return {"term_id": term_id, "starts_on": term.starts_on.isoformat(), "ends_on": term.ends_on.isoformat(), "items": days,
+                "source": "Lịch nghiệp vụ (config/ops/business-calendar.json); sửa ở tệp lịch, không sửa ở đây."}
 
     def list_rounds(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:
         self._require(identity, *OFFICE_READ)
@@ -1700,6 +1914,16 @@ class TrainingService:
         row, _, term = self._term(self.store, term_id)
         snapshot = load_snapshot(self.store, [term_id])
         sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
+        periods = snapshot.period_sets.get(term.period_set, {})
+        by_start = {p.starts: p.no for p in periods.values()}
+        by_end = {p.ends: p.no for p in periods.values()}
+        # The term's rule findings (the publication audit), attached to the cells they name: a section, a meeting or a
+        # dated session (room and lecturer clashes name the two sessions' meeting keys).
+        findings = [f for f in report.audit(snapshot, self._context(self.store, snapshot)) if f.code not in YEAR_LEVEL]
+        by_ref: dict[str, list[dict]] = defaultdict(list)
+        for f in findings:
+            for ref in {f.ref, *f.ref.split("|")}:
+                by_ref[ref].append(f.as_dict())
         groups: dict[str, list[dict]] = defaultdict(list)
         for section_id, items in snapshot_sessions(snapshot).items():
             s = sections[section_id]
@@ -1707,20 +1931,27 @@ class TrainingService:
             for x in items:
                 if x.week != week:
                     continue
+                local_start, local_end = x.starts_at.astimezone(ICT).time(), x.ends_at.astimezone(ICT).time()
+                cell_findings = {(f["code"], f["ref"], f["message"]): f for ref in (s.id, x.meeting_id, x.meeting_key) for f in by_ref.get(ref, [])}
                 cell = {"section_id": s.id, "section_code": s.section_code, "course_code": s.course_code, "course_name": course.name,
                         "day": x.day.isoformat(), "weekday": x.day.weekday(), "starts_at": iso(x.starts_at), "ends_at": iso(x.ends_at),
-                        "room_code": x.room_code, "lecturer_name": s.lecturer_name, "kind": x.kind, "classes": list(s.target_classes)}
+                        "room_code": x.room_code, "lecturer_name": s.lecturer_name, "kind": x.kind, "classes": list(s.target_classes),
+                        "meeting_id": x.meeting_id, "meeting_key": x.meeting_key, "period_from": by_start.get(local_start),
+                        "period_to": by_end.get(local_end), "findings": list(cell_findings.values())}
                 keys = {"room": [x.room_code], "lecturer": [s.lecturer_name or "(chưa phân công)"],
                         "class": list(s.target_classes) or ["(không theo lớp hành chính)"], "course": [s.course_code]}[by]
                 for key in keys:
                     groups[key].append(cell)
-        return {"term_id": term_id, "term": row["name"], "week": week, "by": by,
+        return {"term_id": term_id, "term": row["name"], "week": week, "by": by, "period_set": term.period_set,
+                "periods": [{"no": p.no, "starts": f"{p.starts:%H:%M}", "ends": f"{p.ends:%H:%M}"} for p in sorted(periods.values(), key=lambda p: p.no)],
+                "findings": [f.as_dict() for f in findings],
                 "days": [term.day(week, d).isoformat() for d in range(7)],
                 "groups": [{"key": k, "items": sorted(v, key=lambda c: c["starts_at"])} for k, v in sorted(groups.items())]}
 
     def free_rooms(self, identity: IdentityContext, term_id: str, weekday: int, period_from: int, period_to: int,
-                   kind: str | None = None, capacity: int | None = None) -> list[dict[str, Any]]:
-        """Rooms for a weekly slot over the term's teaching weeks: free ones first, then the weeks each other room is held."""
+                   kind: str | None = None, capacity: int | None = None, weeks: Collection[int] | None = None) -> list[dict[str, Any]]:
+        """Rooms for a weekly slot over the term's teaching weeks (or only ``weeks``, the meeting's week pattern): free ones
+        first, then the weeks each other room is held."""
         self._require(identity, *OFFICE_READ)
         _, _, term = self._term(self.store, term_id)
         snapshot = load_snapshot(self.store, [term_id])
@@ -1729,7 +1960,10 @@ class TrainingService:
             raise _invalid("Khung giờ không hợp lệ cho bộ tiết của học kỳ.")
         busy: dict[str, set[int]] = defaultdict(set)
         slots = {w: (datetime.combine(term.day(w, weekday), periods[period_from].starts, ICT),
-                     datetime.combine(term.day(w, weekday), periods[period_to].ends, ICT)) for w in term.teaching_week_numbers}
+                     datetime.combine(term.day(w, weekday), periods[period_to].ends, ICT)) for w in term.teaching_week_numbers
+                 if not weeks or w in weeks}
+        if not slots:
+            raise _invalid("Các tuần đã chọn không nằm trong tuần học của học kỳ.")
         for items in snapshot_sessions(snapshot).values():
             for x in items:
                 span = slots.get(x.week)
@@ -1829,9 +2063,49 @@ class TrainingService:
             out.append(view)
         return out
 
-    def assignments(self, identity: IdentityContext, term_id: str) -> dict[str, Any]:
-        """Sections waiting for or holding a lecturer: a department head sees the courses of their own department."""
+    def _default_term(self) -> str:
+        """The current term of an approved year, else the next one, else the latest."""
+        rows = self.store.query("""SELECT t.id FROM trn_terms t JOIN trn_years y ON y.id = t.year_id
+                                   WHERE t.deleted_at IS NULL AND y.deleted_at IS NULL AND y.status='APPROVED' ORDER BY t.starts_on""")
+        if not rows:
+            raise _missing("học kỳ của kế hoạch năm học đã duyệt")
+        today = self._now().astimezone(ICT).date()
+        terms = [self._term(self.store, x["id"])[2] for x in rows]
+        return next((t.id for t in terms if t.ends_on >= today), terms[-1].id)
+
+    def _lecturer_load(self, snapshot: Snapshot, subject_ids: Collection[str]) -> dict[str, dict[str, Any]]:
+        """Per lecturer, every section they teach this term in any department: the weekly slots (meeting, weeks, room)
+        and the teaching hours of the dated sessions, counted in 50-minute class hours (QĐ 1486 Điều 3.2a)."""
+        periods = {t.id: snapshot.period_sets[t.period_set] for t in snapshot.terms}
+        sessions_of = snapshot_sessions(snapshot)
+        out = {x: {"sections": 0, "teaching_hours": 0.0, "busy": []} for x in subject_ids}
+        meetings: dict[str, list[Meeting]] = defaultdict(list)
+        for m in snapshot.meetings:
+            meetings[m.section_id].append(m)
+        for s in snapshot.sections:
+            if s.status == "CANCELLED" or s.lecturer_subject_id not in out:
+                continue
+            load = out[s.lecturer_subject_id]
+            load["sections"] += 1
+            load["teaching_hours"] += sum(x.class_hours for x in sessions_of.get(s.id, []))
+            department = snapshot.courses[s.course_code].department_code if s.course_code in snapshot.courses else None
+            for m in meetings[s.id]:
+                p = periods[s.term_id]
+                load["busy"].append({"section_id": s.id, "section_code": s.section_code, "course_code": s.course_code,
+                                     "department_code": department, "meeting_id": m.id, "weekday": m.weekday, "period_from": m.period_from,
+                                     "period_to": m.period_to, "starts": f"{p[m.period_from].starts:%H:%M}", "ends": f"{p[m.period_to].ends:%H:%M}",
+                                     "weeks": list(m.weeks), "room_code": m.room_code, "kind": m.kind})
+        for load in out.values():
+            load["teaching_hours"] = round(load["teaching_hours"], 1)
+            load["busy"].sort(key=lambda b: (b["weekday"], b["period_from"], b["section_code"]))
+        return out
+
+    def assignments(self, identity: IdentityContext, term_id: str | None = None) -> dict[str, Any]:
+        """Sections waiting for or holding a lecturer: a department head sees the courses of their own department, and for
+        each candidate lecturer their whole load this term (all departments), so a clash or an overload shows before
+        the assignment. Without ``term_id``: the current or next term of an approved year."""
         self._require(identity, "training.assign")
+        term_id = term_id or self._default_term()
         row, _, _ = self._term(self.store, term_id)
         member = self.scope("training.assign", identity) == access_matrix.MEMBER
         units = set(identity.unit_ids)
@@ -1840,7 +2114,10 @@ class TrainingService:
                WHERE s.term_id=? AND s.status<>'CANCELLED' AND s.deleted_at IS NULL ORDER BY s.section_code""", (term_id,))
             if not member or x["department_code"] in units]
         lecturers = [dict(x) for x in (self.lecturers() if self.lecturers else []) if not member or x.get("department_code") in units]
-        return {"term_id": term_id, "term": row["name"], "scope": "MEMBER" if member else "ALL", "departments": sorted(units) if member else [],
+        load = self._lecturer_load(load_snapshot(self.store, [term_id]), {x["subject_id"] for x in lecturers})
+        lecturers = [{**x, **load[x["subject_id"]]} for x in lecturers]
+        return {"term_id": term_id, "term": row["name"], "term_status": row["status"], "scope": "MEMBER" if member else "ALL",
+                "departments": sorted(units) if member else [],
                 "sections": sections, "lecturers": sorted(lecturers, key=lambda x: (x.get("department_code") or "", x.get("display_name") or ""))}
 
     def published_term(self, identity: IdentityContext, term_id: str) -> dict[str, Any]:

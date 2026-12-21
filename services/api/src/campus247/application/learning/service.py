@@ -129,6 +129,17 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         self.identity(fresh)
         return fresh
 
+    # Internal accounts that keep class sessions in line with the published timetable (the training office's
+    # LEARNING_SYNC job, identity "training-sync"). They hold learning.catalog and may manage the sessions of any
+    # offering, which otherwise only its instructors can; no login reaches these ids.
+    schedule_sync_subjects: frozenset = frozenset()
+
+    def schedule_sync(self, actor):
+        if actor is not None and actor.subject_id in self.schedule_sync_subjects:
+            self.admin(actor)
+            return True
+        return False
+
     def admin(self, actor):
         self.identity(actor)
         # UAM learning.catalog: terms, courses, class sections and their members (system admin, training office).
@@ -286,7 +297,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     self.admin(actor)
                 return [copy.deepcopy(x) for x in s["members"].values() if x["offering_id"] == target]
             if kind == "sessions":
-                self.access(s, actor, target)
+                if not self.schedule_sync(actor):
+                    self.access(s, actor, target)
                 return sorted([copy.deepcopy(x) for x in s["sessions"].values() if x["offering_id"] == target], key=lambda x: x["sequence_no"])
             if kind == "materials":
                 session = s["sessions"].get(target)
@@ -518,6 +530,10 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
     def authorize_action(self, s, actor, action, target):
         if action in {"term-create", "course-create", "offering-create", "member-create", "member-update", "archive"}:
             self.admin(actor)
+        elif action in {"session-create", "session-order"} and self.schedule_sync(actor):
+            require(target in s["offerings"])
+        elif action == "session-update" and self.schedule_sync(actor):
+            require(target in s["sessions"])
         elif action in {"session-create", "session-order"}:
             self.access(s, actor, target, write=True)
         elif action in {"session-update", "material-links"}:

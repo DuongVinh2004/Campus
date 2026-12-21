@@ -39,14 +39,24 @@ def materialized_key(section_id: str, ref: str, owner_key: str) -> str:
 
 
 def sessions(term: Term, meeting: Meeting, periods: Mapping[int, Period]) -> list[Session]:
-    first, last = periods[meeting.period_from], periods[meeting.period_to]
-    minutes = sum(periods[n].minutes for n in range(meeting.period_from, meeting.period_to + 1))
+    """The dated sessions of a meeting, with its post-finalization changes applied: a cancelled occurrence has no
+    session, a moved one keeps its meeting key with the new day, periods or room."""
     out = []
     for week in meeting.weeks:
-        day = term.day(week, meeting.weekday)
+        change = meeting.change(week)
+        if change is not None and change.cancelled:
+            continue
+        weekday, p_from, p_to, room = meeting.weekday, meeting.period_from, meeting.period_to, meeting.room_code
+        if change is not None:
+            weekday = change.weekday if change.weekday is not None else weekday
+            p_from = change.period_from if change.period_from is not None else p_from
+            p_to = change.period_to if change.period_to is not None else p_to
+            room = change.room_code or room
+        day = term.day(week, weekday)
+        minutes = sum(periods[n].minutes for n in range(p_from, p_to + 1))
         out.append(Session(meeting.section_id, meeting.id, meeting.key(week), week, day,
-                           datetime.combine(day, first.starts, tzinfo=ICT), datetime.combine(day, last.ends, tzinfo=ICT),
-                           meeting.room_code, meeting.kind, minutes))
+                           datetime.combine(day, periods[p_from].starts, tzinfo=ICT), datetime.combine(day, periods[p_to].ends, tzinfo=ICT),
+                           room, meeting.kind, minutes))
     return out
 
 

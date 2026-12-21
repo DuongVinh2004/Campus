@@ -13,6 +13,7 @@ from campus247.domain.training.model import (
     Enrolment,
     Exam,
     Meeting,
+    OccurrenceChange,
     Period,
     Room,
     Section,
@@ -22,6 +23,12 @@ from campus247.domain.training.model import (
 )
 from campus247.domain.training.periods import period_map
 from campus247.ports.campus_ops import CampusOpsStorePort
+
+
+def occurrence_changes(text: str | None) -> tuple[OccurrenceChange, ...]:
+    """trn_meetings.changes: {"<week>": {"cancelled"|"weekday"|"period_from"|"period_to"|"room_code"|"reason": ...}}."""
+    data = json.loads(text) if text else {}
+    return tuple(OccurrenceChange(int(week), **value) for week, value in sorted(data.items(), key=lambda item: int(item[0])))
 
 
 def _dt(text: str | None) -> datetime | None:
@@ -54,7 +61,7 @@ def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = No
     section_ids = {s.id for s in sections}
     meetings = tuple(
         Meeting(r["id"], r["section_id"], r["code"], r["weekday"], r["period_from"], r["period_to"], r["room_code"],
-                tuple(json.loads(r["weeks"])), r["kind"])
+                tuple(json.loads(r["weeks"])), r["kind"], occurrence_changes(r.get("changes")))
         for r in store.query("SELECT * FROM trn_meetings WHERE deleted_at IS NULL ORDER BY section_id, code")
         if r["section_id"] in section_ids)
     exams = tuple(
@@ -104,3 +111,15 @@ class ConnectionStore:
     def one(self, sql: str, params: Sequence = ()) -> dict | None:
         rows = self.query(sql, params)
         return rows[0] if rows else None
+
+
+class SnapshotTimetableSource:
+    """TimetableSource over the training tables (same rows as the SQLite adapter's SqliteTimetableSource), for the
+    application layer: the outbox materializes with it."""
+
+    def __init__(self, store: CampusOpsStorePort):
+        self.store = store
+
+    def timetable_rows(self, term_ids: Sequence[str]) -> list:
+        from campus247.domain.training.timetable import timetable_rows
+        return timetable_rows(load_snapshot(self.store, list(term_ids)), term_ids)

@@ -39,6 +39,53 @@ def ts(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def check_training(con: sqlite3.Connection, check) -> None:
+    """Read-only checks over the finalized terms (the same code the API materializes with, on a read-only connection)."""
+    from campus247.application.training.materializer import compare
+    from campus247.application.training.reads import (
+        ConnectionStore,
+        SnapshotTimetableSource,
+        load_snapshot,
+    )
+    from campus247.domain.training.timetable import snapshot_sessions
+    store = ConnectionStore(con)
+    terms = [r["id"] for r in store.query("SELECT id FROM trn_terms WHERE status='FINALIZED' AND deleted_at IS NULL")]
+    check("finalized terms found", [], len(terms), note="0 = nothing finalized yet; the checks below then cover nothing")
+    if not terms:
+        return
+    result = compare(store, SnapshotTimetableSource(store), terms)
+    check("finalized timetable equals ops_schedule (owner, kind, course, start, end, room)",
+          result["missing_in_ops_schedule"] + result["extra_in_ops_schedule"], result["published_rows"])
+    marks = ",".join("?" * len(terms))
+    rows = store.query(f"""SELECT o.* FROM ops_schedule o JOIN trn_sections s ON s.id = o.section_id
+                           WHERE s.term_id IN ({marks}) AND o.deleted_at IS NULL AND o.kind='CLASS'""", terms)
+    teaching = {(r["meeting_key"]): r for r in rows if r["owner_key"].startswith("GV:")}
+    lecturer = {r["id"]: r["lecturer_subject_id"] for r in store.query(f"SELECT id, lecturer_subject_id FROM trn_sections WHERE term_id IN ({marks})", terms)}
+    bad = [f"{r['owner_key']} {r['meeting_key']}" for r in rows if not r["owner_key"].startswith("GV:") and lecturer.get(r["section_id"])
+           and (r["meeting_key"] not in teaching or (teaching[r["meeting_key"]]["starts_at"], teaching[r["meeting_key"]]["location"])
+                != (r["starts_at"], r["location"]))]
+    check("student timetable = lecturer timetable (same session, time, room)", bad, len(rows))
+    slots: dict[tuple, set] = {}
+    for r in rows:
+        slots.setdefault((r["location"], r["starts_at"]), set()).add(r["section_id"])
+    clash = [f"{room} {start}" for (room, start), sections in slots.items() if len(sections) > 1]
+    check("no room holds two sections at once (published rows)", clash, len(slots),
+          note="joint sessions of one course share a room by design and are not counted here")
+    snapshot = load_snapshot(store, terms)
+    sessions = snapshot_sessions(snapshot)
+    links = {(r["kind"], r["key"]): r["learning_id"] for r in store.query("SELECT kind, key, learning_id FROM trn_learning_links WHERE deleted_at IS NULL")}
+    now = datetime.now().astimezone()
+    live = [s for s in snapshot.sections if s.status != "CANCELLED"]
+    check("every section of a finalized term has its learning offering", [s.section_code for s in live if ("OFFERING", s.id) not in links], len(live))
+    future = [x for s in live for x in sessions.get(s.id, []) if x.starts_at > now]
+    check("every future session has its learning session", sorted({x.meeting_key for x in future if ("SESSION", x.meeting_key) not in links})[:50],
+          len(future))
+    stuck = store.query(f"""SELECT kind, key, attempts, last_error FROM trn_outbox WHERE done_at IS NULL AND deleted_at IS NULL
+                            AND (attempts >= 5 OR last_error IS NOT NULL) AND json_extract(payload,'$.term_id') IN ({marks})""", terms)
+    check("no training outbox job failing", [f"{j['kind']} {j['key']} x{j['attempts']}: {(j['last_error'] or '')[:80]}" for j in stuck], len(stuck),
+          note="the learning rows themselves live in Postgres; this audit reads SQLite only, so it checks the links and the outbox")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path)
@@ -164,7 +211,7 @@ def main() -> int:
 
     # 7. Single source: the seeded timetable equals the semester catalogue.
     try:
-        from campus247.infrastructure.repositories import demo_semester as cat  # noqa: PLC0415
+        from campus247.infrastructure.repositories import demo_semester as cat
         rows = q("SELECT owner_key, course_code, starts_at, ends_at, location FROM ops_schedule WHERE deleted_at IS NULL AND kind='CLASS' AND owner_key='LOCAL-STUDENT-001'")
         catalogue_codes = set(cat.COURSES)
         check("timetable courses exist in the catalogue", sorted({r["course_code"] for r in rows if r["course_code"] not in catalogue_codes}), len(rows))
@@ -175,6 +222,14 @@ def main() -> int:
         check("classes/exams inside a term (HK1 or HK2)", term_bad, len(classes))
     except Exception as exc:  # pragma: no cover - reported, not hidden
         check("single source catalogue import", [str(exc)[:200]])
+
+    # 7b. Training office (plan TIMETABLE_BUSINESS_PLAN_20261221 §9 row 5): for every FINALIZED term, the student
+    # timetable, the lecturer timetable, the room occupancy and the learning links agree.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trn_terms'").fetchone():
+        try:
+            check_training(con, check)
+        except Exception as exc:  # noqa: BLE001 - reported as a failed check, not hidden
+            check("training office checks ran", [str(exc)[:200]])
 
     # 8. Directory accounts: unique names, known roles, hashed passwords (no password ever printed).
     directory = json.loads((DATA / "campus-directory.json").read_text(encoding="utf-8"))

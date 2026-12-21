@@ -123,6 +123,10 @@ CREATE TABLE IF NOT EXISTS trn_outbox(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('MATERIALIZE','LEARNING_SYNC','NOTIFY')), key TEXT NOT NULL,
   payload TEXT NOT NULL DEFAULT '{{}}', attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT, done_at TEXT, last_error TEXT, {COMMON});
 CREATE UNIQUE INDEX IF NOT EXISTS trn_outbox_pending ON trn_outbox(kind, key) WHERE done_at IS NULL AND deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS trn_learning_links(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('TERM','COURSE','OFFERING','MEMBER','SESSION')), key TEXT NOT NULL,
+  learning_id TEXT NOT NULL, fingerprint TEXT NOT NULL DEFAULT '', {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_learning_links_key ON trn_learning_links(kind, key) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS trn_outbox_due ON trn_outbox(done_at, next_at)
 """
 OPS_SCHEDULE_COLUMNS = ("section_id", "meeting_key", "exam_id", "materialized_key")
@@ -131,7 +135,9 @@ OPS_SCHEDULE_COLUMNS = ("section_id", "meeting_key", "exam_id", "materialized_ke
 # A wish keeps the student's account so the office can tell them when a section opens for it.
 ADDED_COLUMNS = {"trn_previews": (("payload", "TEXT NOT NULL DEFAULT '{}'"), ("expect", "TEXT NOT NULL DEFAULT '{}'"),
                                   ("idempotency_key", "TEXT"), ("result", "TEXT")),
-                 "trn_wishes": (("subject_id", "TEXT"),)}
+                 "trn_wishes": (("subject_id", "TEXT"),),
+                 # 2026-12-21 (phase 5): changes to single occurrences after the term is finalized, by year week.
+                 "trn_meetings": (("changes", "TEXT NOT NULL DEFAULT '{}'"),)}
 
 
 def ensure_training_schema(store: CampusOpsStorePort) -> None:

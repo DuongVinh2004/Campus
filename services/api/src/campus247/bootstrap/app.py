@@ -274,6 +274,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=10, window_seconds=60, fail_closed=True),
     ]
+    # Training office and registration (served only while their features are on; the limits are harmless otherwise).
+    from campus247.presentation.training import TRAINING_RATE_LIMITS
+    abuse_rules.extend(TRAINING_RATE_LIMITS)
     if settings.remote_password_login:
         # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit (5 a minute).
         # 300 per 5 minutes lets a whole building behind one address sign in at the start of a class (owner, 2026-12-16).

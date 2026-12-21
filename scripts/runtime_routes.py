@@ -23,6 +23,7 @@ ALLOWED_API_PREFIXES = (
     "/v1/admin/overview", "/v1/admin/operations/", "/v1/admin/audit", "/v1/admin/accounts", "/v1/answer-gap-reports", "/v1/features", "/v1/admin/features",
     "/v1/announcements", "/v1/answer-receipts",
     "/v1/nudges", "/v1/policy-simulator", "/v1/policy-rules", "/v1/policy-impact", "/v1/policy-conflicts", "/v1/procedures", "/v1/input/image", "/v1/input/voice",
+    "/v1/training", "/v1/registration",
 )
 ALLOWED_API_PATHS = frozenset({"/v1/users/me", "/v1/auth/logout"})
 
