@@ -1,0 +1,75 @@
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { WeekGrid } from "./WeekGrid";
+import { PERIOD_SETS } from "@/lib/training-api";
+import { WeekStrip, yearWeeks } from "./WeekStrip";
+
+afterEach(cleanup);
+
+const periods = PERIOD_SETS.HUCE_15;
+
+describe("WeekGrid", () => {
+  it("is a grid with one row per period of the set and moves with the arrow keys", () => {
+    const onSelect = vi.fn();
+    render(<WeekGrid label="Lưới thử" periods={periods} entries={[]} onSelect={onSelect} />);
+    const grid = screen.getByRole("grid", { name: "Lưới thử" });
+    expect(within(grid).getAllByRole("rowheader")).toHaveLength(15);
+    expect(within(grid).getByText("08:30–09:10")).toBeInTheDocument();
+    const first = screen.getByTestId("cell-0-1");
+    expect(first).toHaveAttribute("tabindex", "0");
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByTestId("cell-1-1"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByTestId("cell-1-2"));
+    expect(screen.getByTestId("cell-1-2")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByTestId("cell-0-1")).toHaveAttribute("tabindex", "-1");
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(document.activeElement).toBe(screen.getByTestId("cell-6-2"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByTestId("cell-6-2"));
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByTestId("cell-0-1"));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(0, 1, []);
+  });
+
+  it("shows findings on the cells: red for BLOCK, amber for WARN, with the code written and the clause on hover", () => {
+    render(<WeekGrid label="Lưới" periods={periods} entries={[
+      { id: "a", weekday: 0, period_from: 1, period_to: 2, title: "IT3090 01",
+        findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "Phòng H3-204 bị trùng.", basis: "Không có căn cứ" }] },
+      { id: "b", weekday: 2, period_from: 7, period_to: 8, title: "IT3080 02",
+        findings: [{ code: "ON_DAY_OFF", level: "WARN", message: "Buổi rơi vào ngày nghỉ.", basis: "Kế hoạch năm học" }] },
+      { id: "c", weekday: 4, period_from: 4, period_to: 4, title: "MI2020 03" },
+    ]} daysOff={{ 1: "Quốc khánh" }} />);
+    expect(screen.getByTestId("cell-0-1")).toHaveAttribute("data-level", "BLOCK");
+    expect(screen.getByTestId("cell-0-2")).toHaveAttribute("data-level", "BLOCK");
+    expect(screen.getByTestId("cell-2-7")).toHaveAttribute("data-level", "WARN");
+    expect(screen.getByTestId("cell-4-4")).not.toHaveAttribute("data-level");
+    expect(within(screen.getByTestId("cell-0-1")).getByText("Chặn: ROOM_CLASH")).toHaveAttribute("title", "Phòng H3-204 bị trùng. — Căn cứ: Không có căn cứ");
+    expect(within(screen.getByTestId("cell-2-7")).getByText("Cảnh báo: ON_DAY_OFF")).toBeInTheDocument();
+    expect(screen.getByTestId("cell-0-1").getAttribute("aria-label")).toContain("có phát hiện chặn");
+    expect(screen.getByText("Nghỉ: Quốc khánh")).toBeInTheDocument();
+  });
+});
+
+describe("WeekStrip", () => {
+  it("numbers the weeks of the year and marks teaching weeks, exam weeks and days off", () => {
+    const terms = [
+      { id: "t1", year_id: "y", code: "HK1", name: "Học kỳ I", kind: "MAIN" as const, starts_on: "2026-08-03", teaching_weeks: 2, exam_weeks: 1, period_set: "HUCE_15",
+        status: "PLANNING" as const, first_week: 1, day_notes: { "2026-08-05": "Nghỉ thử" } },
+      { id: "t2", year_id: "y", code: "HK2", name: "Học kỳ II", kind: "MAIN" as const, starts_on: "2026-08-31", teaching_weeks: 1, exam_weeks: 1, period_set: "HUCE_15",
+        status: "PLANNING" as const },
+    ];
+    const weeks = yearWeeks({ week1_monday: "2026-08-03" }, terms);
+    expect(weeks.map(w => w.kind)).toEqual(["TEACHING", "TEACHING", "EXAM", "GAP", "TEACHING", "EXAM"]);
+    expect(weeks[0].daysOff).toEqual([{ date: "2026-08-05", note: "Nghỉ thử" }]);
+    expect(weeks[4]).toMatchObject({ no: 5, monday: "2026-08-31", term: "HK2" });
+    render(<WeekStrip year={{ week1_monday: "2026-08-03" }} terms={terms} />);
+    expect(screen.getByTestId("week-strip").children).toHaveLength(6);
+    expect(screen.getByText("1 ngày nghỉ")).toBeInTheDocument();
+  });
+});

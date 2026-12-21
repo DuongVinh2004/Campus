@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { AppShell } from "./AppShell";
 
 // Every feature switched on, so the menu shows what roles allow rather than what a flag hides.
@@ -11,9 +11,10 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_KNOWLEDGE_PLATFORM", "true");
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({
-    user_id: "019a0000-0000-7000-8000-000000000001", display_name: "Synthetic owner", roles,
-  })));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => new Response(JSON.stringify(String(input).includes("/v1/registration/current")
+    // An open registration round, so the student menu offers "Đăng ký học phần" (it hides when none is open).
+    ? { student_code: "SIM-SV-01", program: null, limits: null, terms: [{ id: "t1", rounds: [{ id: "r1", kind: "ENROL", is_open: true }] }] }
+    : { user_id: "019a0000-0000-7000-8000-000000000001", display_name: "Synthetic owner", roles })));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -61,7 +62,22 @@ it.each([
   roles = accountRoles;
   render(<AppShell activeNav="chat"><p>page</p></AppShell>);
   const has = await menu();
-  expect(NAV.filter(has).sort()).toEqual([...expected].sort());
+  await waitFor(() => expect(NAV.filter(has).sort()).toEqual([...expected].sort()));
+});
+
+it("offers course registration to a student only while a round is open", async () => {
+  roles = ["STUDENT"];
+  vi.mocked(globalThis.fetch).mockImplementation(async (input) => new Response(JSON.stringify(String(input).includes("/v1/registration/current")
+    ? { student_code: "SIM-SV-01", program: null, limits: null, terms: [{ id: "t1", rounds: [{ id: "r1", kind: "ENROL", is_open: false, closed_at: "2026-12-13T17:00:00+00:00" }] }] }
+    : { user_id: "019a0000-0000-7000-8000-000000000001", display_name: "Synthetic owner", roles })));
+  render(<AppShell activeNav="chat"><p>page</p></AppShell>);
+  const has = await menu();
+  await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => String(url).includes("/v1/registration/current"))).toBe(true));
+  expect(has("Đăng ký học phần")).toBe(false);
+  cleanup();
+  render(<AppShell activeNav="registration"><p>page</p></AppShell>);
+  const onPage = await menu();
+  expect(onPage("Đăng ký học phần")).toBe(true);
 });
 
 it("names the space of the training office and of the academic board", async () => {

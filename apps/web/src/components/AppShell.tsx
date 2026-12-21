@@ -5,6 +5,7 @@ import { LearningSessionNotice, PreservedActivity, useLearningSession } from "..
 import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-drafts";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useNavEnabled } from "../lib/features";
+import { useRegistrationOpen } from "../lib/registration-api";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { GlobalSearch } from "./GlobalSearch";
 
@@ -246,7 +247,11 @@ export function AppShell({
         );
   // A feature switched off by an administrator (F0) disappears from the menu; external links stay.
   const navEnabled = useNavEnabled(NAV_FEATURE);
-  const navItems = allNavItems.filter(item => (item as { external?: boolean }).external || navEnabled(item.key));
+  // "Đăng ký học phần" shows only while a round (registration, wishes, wish classes, withdrawal) is open for the student,
+  // and on the page itself (plan section 2.3).
+  const registrationOpen = useRegistrationOpen(operational && actorRoles.includes("STUDENT") && navEnabled("registration"));
+  const navItems = allNavItems.filter(item => (item as { external?: boolean }).external
+    || (navEnabled(item.key) && (item.key !== "registration" || registrationOpen || activeNav === "registration")));
 
   useEffect(() => {
     setMobileOpen(false);

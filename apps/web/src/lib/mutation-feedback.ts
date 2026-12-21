@@ -14,6 +14,13 @@ type Rule = { test: RegExp; message: string | null };
 
 // First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
 const RULES: Rule[] = [
+  // ---- training office and course registration: every write route answers with a preview, and nothing is saved until
+  // POST …/previews/{id}:confirm (or /curricula:import). The confirmation names the action it wrote, so its toast is
+  // looked up in TRAINING_ACTION_MESSAGES by the observer; the preview calls stay silent. These come before the generic
+  // silent rule because "/previews/" contains "preview".
+  { test: /\/v1\/(training|registration)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
+  { test: /\/v1\/training\/curricula:import$/, message: "Đã nhập chương trình đào tạo." },
+  { test: /\/v1\/(training|registration)\//, message: null },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
   // ---- one-stop service desk
@@ -79,6 +86,35 @@ const RULES: Rule[] = [
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];
 
+/** Toast of a confirmed training/registration write, by the `action` its confirmation returns. */
+export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
+  "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.",
+  "year.submit": "Đã trình kế hoạch năm học lên Ban giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
+  "year.approve": "Đã duyệt kế hoạch năm học.", "year.return": "Đã trả lại kế hoạch năm học.", "decision.create": "Đã ghi quyết định.",
+  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "round.create": "Đã thêm đợt.",
+  "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
+  "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
+  "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
+  "section.create": "Đã thêm lớp học phần.", "section.update": "Đã lưu lớp học phần.", "section.cancel": "Đã hủy lớp học phần.",
+  "section.enrol_class": "Đã ghi danh lớp hành chính.", "section.assign": "Đã phân công giảng viên.",
+  "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",
+  "exam.create": "Đã xếp lịch thi.", "exam.update": "Đã sửa lịch thi.", "exam.delete": "Đã xóa lịch thi.",
+  "term.publish": "Đã công bố thời khóa biểu.", "wishes.open_section": "Đã mở lớp theo nguyện vọng.",
+  "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
+  "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
+};
+
+const CONFIRMATION = /\/v1\/(training|registration)\/(previews\/[^/]+:confirm|curricula:import)$/;
+
+/** The toast of a successful write, from the action a training confirmation reports when there is one. */
+async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {
+  const fallback = successMessage(method, url) as string;
+  try {
+    const action = (await response.clone().json())?.action;
+    return (typeof action === "string" && TRAINING_ACTION_MESSAGES[action]) || fallback;
+  } catch { return fallback; }
+}
+
 /** What to tell a person after a write; null = say nothing (a read, a preview, a stream). */
 export function successMessage(method: string, url: string): string | null {
   const path = pathOf(url);
@@ -128,7 +164,8 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
       const response = await original(input, init);
       const report = installed;
       if (report) {
-        if (response.ok) report({ kind: "success", message: successMessage(method, url) as string });
+        if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));
+        else if (response.ok) report({ kind: "success", message: successMessage(method, url) as string });
         else void errorMessage(response).then(message => report({ kind: "error", message }));
       }
       return response;

@@ -1,0 +1,126 @@
+"use client";
+
+// The week timetable grid (plan section 7, item 4): rows are the periods of the term's period set, columns the days of
+// the week. role="grid" with one focusable cell at a time: arrow keys move, Home/End jump within a row, Enter or Space
+// picks the cell. A cell lists the meetings covering that period; its colour follows the worst finding (red BLOCK, amber
+// WARN) and the finding codes are written in the cell, so colour is never the only signal.
+import React, { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { WEEKDAY_LABEL, type Period, type TrainingFinding } from "@/lib/training-api";
+
+export interface GridEntry {
+  id: string;
+  weekday: number;
+  period_from: number;
+  period_to: number;
+  title: string;
+  subtitle?: string;
+  findings?: TrainingFinding[];
+  /** Highlight (a section being tried in the registration preview). */
+  candidate?: boolean;
+}
+
+export interface WeekGridProps {
+  label: string;
+  periods: Period[];
+  entries: GridEntry[];
+  /** Weekday -> note, for days off of the shown week. */
+  daysOff?: Record<number, string>;
+  days?: number;
+  selected?: { weekday: number; period: number } | null;
+  onSelect?: (weekday: number, period: number, entries: GridEntry[]) => void;
+}
+
+function level(entries: GridEntry[]): "BLOCK" | "WARN" | null {
+  const all = entries.flatMap(e => e.findings ?? []);
+  return all.some(f => f.level === "BLOCK") ? "BLOCK" : all.some(f => f.level === "WARN") ? "WARN" : null;
+}
+
+const hm = (value: string) => value.slice(0, 5);
+
+export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, selected = null, onSelect }: WeekGridProps) {
+  const [focus, setFocus] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
+  const cells = useRef<Map<string, HTMLTableCellElement>>(new Map());
+  const rows = periods.length;
+
+  const at = useCallback((weekday: number, period: number) =>
+    entries.filter(e => e.weekday === weekday && e.period_from <= period && period <= e.period_to), [entries]);
+
+  const move = (row: number, col: number) => {
+    const next = { row: Math.max(0, Math.min(rows - 1, row)), col: Math.max(0, Math.min(days - 1, col)) };
+    setFocus(next);
+    cells.current.get(`${next.row}:${next.col}`)?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTableCellElement>, row: number, col: number) => {
+    const keys: Record<string, () => void> = {
+      ArrowUp: () => move(row - 1, col), ArrowDown: () => move(row + 1, col),
+      ArrowLeft: () => move(row, col - 1), ArrowRight: () => move(row, col + 1),
+      Home: () => move(row, 0), End: () => move(row, days - 1),
+      Enter: () => onSelect?.(col, periods[row].no, at(col, periods[row].no)),
+      " ": () => onSelect?.(col, periods[row].no, at(col, periods[row].no)),
+    };
+    const action = keys[event.key];
+    if (action) { event.preventDefault(); action(); }
+  };
+
+  if (!rows) return <p className="text-sm">Học kỳ chưa có bộ tiết nên chưa vẽ được lưới.</p>;
+
+  return (
+    <div className="overflow-x-auto">
+      <table role="grid" aria-label={label} className="campus-table w-full min-w-[720px] table-fixed text-xs">
+        <thead>
+          <tr role="row">
+            <th role="columnheader" scope="col" className="w-28">Tiết</th>
+            {Array.from({ length: days }, (_, col) => (
+              <th role="columnheader" scope="col" key={col}>
+                {WEEKDAY_LABEL[col]}
+                {daysOff[col] && <span className="block font-normal text-red-700 dark:text-red-300">Nghỉ: {daysOff[col]}</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((period, row) => (
+            <tr role="row" key={period.no}>
+              <th role="rowheader" scope="row" className="text-left font-normal">
+                <strong>Tiết {period.no}</strong> <span className="block opacity-75">{hm(period.starts)}–{hm(period.ends)}</span>
+              </th>
+              {Array.from({ length: days }, (_, col) => {
+                const here = at(col, period.no);
+                const worst = level(here);
+                const isSelected = selected?.weekday === col && selected?.period === period.no;
+                const tone = worst === "BLOCK" ? "bg-red-50 ring-1 ring-red-400 dark:bg-red-950/50"
+                  : worst === "WARN" ? "bg-amber-50 ring-1 ring-amber-400 dark:bg-amber-950/50"
+                  : here.some(e => e.candidate) ? "bg-blue-50 dark:bg-blue-950/40" : daysOff[col] ? "bg-[var(--bg-subtle,rgba(0,0,0,0.04))]" : "";
+                return (
+                  <td key={col} role="gridcell" data-level={worst ?? undefined} data-testid={`cell-${col}-${period.no}`}
+                    aria-selected={isSelected}
+                    aria-label={`${WEEKDAY_LABEL[col]}, tiết ${period.no}: ${here.length ? here.map(e => e.title).join(", ") : "trống"}${worst ? `, có phát hiện ${worst === "BLOCK" ? "chặn" : "cảnh báo"}` : ""}`}
+                    tabIndex={focus.row === row && focus.col === col ? 0 : -1}
+                    ref={node => { if (node) cells.current.set(`${row}:${col}`, node); else cells.current.delete(`${row}:${col}`); }}
+                    onFocus={() => setFocus({ row, col })}
+                    onClick={() => { setFocus({ row, col }); onSelect?.(col, period.no, here); }}
+                    onKeyDown={event => onKeyDown(event, row, col)}
+                    className={`cursor-pointer align-top ${tone} ${isSelected ? "outline outline-2 outline-[var(--color-primary)]" : ""}`}>
+                    {here.map(entry => (
+                      <span key={entry.id} className="block leading-tight">
+                        <strong>{entry.title}</strong>
+                        {entry.subtitle && <span className="block opacity-80">{entry.subtitle}</span>}
+                        {(entry.findings ?? []).map((f, index) => (
+                          <span key={`${f.code}-${index}`} className={`block font-semibold ${f.level === "BLOCK" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"}`}
+                            title={`${f.message}${f.basis ? ` — Căn cứ: ${f.basis}` : ""}`}>
+                            {f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}: {f.code}
+                          </span>
+                        ))}
+                      </span>
+                    ))}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

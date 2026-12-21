@@ -1,0 +1,55 @@
+"use client";
+
+// Tab 9 (plan item 9): publish the term's timetable (Điều 6.3, 6.6: before registration opens and at least 4 weeks before
+// the term), then finalize the class lists. The confirm card shows the preview's effects (how many sections open, how
+// many schedule rows and people), and any BLOCK finding stops before the card with the findings on screen.
+import React from "react";
+import { TERM_STATUS_LABEL, FINALIZE_READY, trainingApi, viDate, viDateTime } from "@/lib/training-api";
+import type { OfficeContext } from "../TrainingOffice";
+import { NeedTerm } from "../TrainingOffice";
+import { useTrainingWrite, WriteOutcome } from "../shared";
+import { daysBefore } from "../overview";
+
+export function PublishTab({ term, year, reload }: OfficeContext) {
+  const write = useTrainingWrite();
+  if (!term) return <NeedTerm term={term} />;
+  const due = daysBefore(term.starts_on, 28);
+
+  const publish = async () => {
+    const done = await write.run(trainingApi.publishTerm(term.id), {
+      title: `Công bố thời khóa biểu ${term.name}?`, confirmLabel: "Công bố",
+      description: "Sinh viên xem được thời khóa biểu; lớp nháp chuyển sang mở.",
+      details: [{ label: "Học kỳ", value: term.name }, { label: "Hạn theo Điều 6.6", value: viDate(due) }],
+    });
+    if (done) reload();
+  };
+  const finalize = async () => {
+    const done = await write.run(trainingApi.finalizeTerm(term.id), {
+      title: `Chốt danh sách lớp ${term.name}?`, confirmLabel: "Chốt", destructive: true,
+      description: "Sau khi chốt, lịch học, lịch dạy và chiếm phòng được phát hành; thay đổi về sau làm bằng lệnh điều chỉnh.",
+      details: [{ label: "Học kỳ", value: term.name }],
+    });
+    if (done) reload();
+  };
+
+  return (
+    <div className="space-y-3">
+      <section className="campus-card space-y-2 text-sm" aria-label="Công bố và chốt">
+        <p><strong>{term.name}</strong> · {TERM_STATUS_LABEL[term.status]}{term.published_at && <> · công bố lúc {viDateTime(term.published_at)}</>}</p>
+        <p>Công bố trước khi mở đăng ký và chậm nhất ngày {viDate(due)}, tức 4 tuần trước ngày học kỳ bắt đầu {viDate(term.starts_on)} (Điều 6.6).</p>
+        {year?.status !== "APPROVED" && <p>Kế hoạch năm học chưa được Ban giám hiệu duyệt nên chưa công bố được.</p>}
+        <WriteOutcome error={write.error} findings={write.findings} />
+        <div className="flex flex-wrap gap-2">
+          {term.status === "PLANNING" && (
+            <button type="button" className="fluent-btn-primary" disabled={write.busy || year?.status !== "APPROVED"} onClick={publish}>Xem trước và công bố</button>
+          )}
+          {term.status === "PUBLISHED" && (
+            <button type="button" className="fluent-btn-primary" disabled={write.busy || !FINALIZE_READY} onClick={finalize}>Xem trước và chốt danh sách lớp</button>
+          )}
+          {term.status === "PUBLISHED" && !FINALIZE_READY && <p>Chốt danh sách lớp thuộc giai đoạn 5 của kế hoạch; máy chủ chưa có thao tác này.</p>}
+          {term.status === "FINALIZED" && <p>Học kỳ đã chốt.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}

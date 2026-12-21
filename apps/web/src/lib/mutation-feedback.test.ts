@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installMutationObserver, isSilent, successMessage, type MutationOutcome } from "./mutation-feedback";
+import { TRAINING_ACTION_MESSAGES, installMutationObserver, isSilent, successMessage, type MutationOutcome } from "./mutation-feedback";
 
 describe("successMessage", () => {
   it.each([
@@ -74,3 +74,54 @@ describe("installMutationObserver", () => {
     expect(outcomes).toEqual([]);
   });
 });
+
+describe("training office and registration toasts", () => {
+  it.each([
+    ["POST", "/v1/training/years/y1:submit"],
+    ["POST", "/v1/training/years"],
+    ["PUT", "/v1/training/years/y1"],
+    ["POST", "/v1/training/rounds/r1:open"],
+    ["DELETE", "/v1/training/sections/s1"],
+    ["POST", "/v1/training/curricula:import-preview"],
+    ["POST", "/v1/registration/enrolments"],
+    ["DELETE", "/v1/registration/enrolments/e1"],
+  ])("%s %s is a preview and stays silent", (method, url) => {
+    expect(isSilent(method, url)).toBe(true);
+  });
+
+  it("toasts confirmations, generically until the action is known", () => {
+    expect(successMessage("POST", "/v1/training/previews/pv-1:confirm")).toBe("Đã lưu thay đổi.");
+    expect(successMessage("POST", "/v1/registration/previews/pv-1:confirm")).toBe("Đã lưu thay đổi.");
+    expect(successMessage("POST", "/v1/training/curricula:import")).toBe("Đã nhập chương trình đào tạo.");
+  });
+
+  it("has a message for every action the service can confirm", () => {
+    const actions = ["year.create", "year.update", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
+      "term.create", "term.update", "round.create", "round.open", "round.close", "department.create", "course.create",
+      "course.update", "course.delete", "curriculum.import", "curriculum.item_update", "section.create", "section.update",
+      "section.cancel", "section.enrol_class", "section.assign", "meeting.create", "meeting.update", "meeting.delete",
+      "exam.create", "exam.update", "exam.delete", "term.publish", "wishes.open_section", "withdrawal.decide",
+      "enrol.create", "enrol.cancel", "withdrawal.create", "wish.create"];
+    expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
+  });
+
+  it("names the confirmed action in the toast and stays silent on its preview", async () => {
+    const original = window.fetch;
+    const outcomes: MutationOutcome[] = [];
+    window.fetch = vi.fn(async (input: RequestInfo | URL) => String(input).includes("/previews/")
+      ? new Response(JSON.stringify({ id: "y1", action: "year.submit", warnings: [], replayed: false }), { status: 200 })
+      : new Response(JSON.stringify({ preview_id: "pv", findings: [], effects: [], can_confirm: true }), { status: 200 })) as typeof fetch;
+    const stop = installMutationObserver(outcome => outcomes.push(outcome));
+    try {
+      const { trainingApi } = await import("./training-api");
+      const action = trainingApi.submitYear("y1");
+      await action.confirm((await action.preview()).preview_id, "k");
+      await waitForOutcome(outcomes);
+      expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban giám hiệu." }]);
+    } finally { stop(); window.fetch = original; }
+  });
+});
+
+async function waitForOutcome(outcomes: MutationOutcome[]) {
+  for (let i = 0; i < 20 && outcomes.length === 0; i += 1) await new Promise(resolve => setTimeout(resolve, 0));
+}
