@@ -125,8 +125,8 @@ export function writeAction<T = WriteResult>(method: Exclude<Method, "GET">, pat
   };
 }
 
-/** The API does not yet offer `POST /v1/training/terms/{id}:finalize` (plan phase 5); the screen says so instead of calling it. */
-export const FINALIZE_READY = false;
+/** `POST /v1/training/terms/{id}:finalize` and `POST /v1/training/meetings/{id}/changes` exist (plan phase 5). */
+export const FINALIZE_READY = true;
 
 export const hasBlock = (findings: TrainingFinding[] | undefined) => (findings ?? []).some(f => f.level === "BLOCK");
 
@@ -180,9 +180,24 @@ export interface Curriculum {
   id: string; program_code: string; cohort: string; name?: string; degree: string; semesters: number; total_credits: number;
   simulated?: Flag; source_catalog_id?: string | null; items?: CurriculumItem[];
 }
-/** One line read from the KHGD PDF, when the preview lists them (`rows`); otherwise the preview's effects say it all. */
-export interface ImportRow { semester_no: number; course_code: string; course_name: string; credits: number; source_page: number | string; counts_toward_credits?: Flag }
-export interface ImportPreview extends TrainingPreview { rows?: ImportRow[] }
+/** One line read from the KHGD PDF (`rows` of the import preview); `new_course` = not yet in the course catalog. */
+export interface ImportRow {
+  semester_no: number; course_code: string; course_name: string; credits: number; source_page: number | string;
+  counts_toward_credits?: Flag; new_course?: boolean;
+}
+/** The preview merges the plan's view (`rows`, `semester_totals`, `total_credits`) into the response; `view` is accepted too. */
+export interface ImportPreview extends TrainingPreview {
+  rows?: ImportRow[]; semester_totals?: number[]; total_credits?: number;
+  view?: { rows?: ImportRow[]; semester_totals?: number[]; total_credits?: number };
+}
+/** The rows, per-semester credit totals and the total of an import preview, wherever the API put them. */
+export function importView(preview: ImportPreview): { rows: ImportRow[]; semesterTotals: number[]; totalCredits: number | null } {
+  return {
+    rows: preview.rows ?? preview.view?.rows ?? [],
+    semesterTotals: preview.semester_totals ?? preview.view?.semester_totals ?? [],
+    totalCredits: preview.total_credits ?? preview.view?.total_credits ?? null,
+  };
+}
 export interface Meeting {
   id: string; section_id: string; code: string; weekday: number; period_from: number; period_to: number; room_code: string;
   /** Year week numbers. */
@@ -200,10 +215,10 @@ export type GridBy = "room" | "lecturer" | "class" | "course";
 export interface GridItem {
   section_id: string; section_code: string; course_code: string; course_name: string; day: string; weekday: number;
   starts_at: string; ends_at: string; room_code: string; lecturer_name?: string | null; kind: MeetingKind; classes?: string[];
-  meeting_id?: string; period_from?: number; period_to?: number; findings?: TrainingFinding[];
+  meeting_id?: string; meeting_key?: string; period_from?: number | null; period_to?: number | null; findings?: TrainingFinding[];
 }
 export interface TrainingGrid {
-  term_id: string; term?: string; by: GridBy; week: number;
+  term_id: string; term?: string; by: GridBy; week: number; period_set?: string;
   /** The seven dates (Monday first) of the shown week. */
   days: string[];
   groups: { key: string; items: GridItem[] }[];
@@ -222,9 +237,27 @@ export interface RoundReport {
   term_id: string; kind: ReportKind; count: number; unknown_program?: number;
   items: (TrainingFinding & { student_code: string; display_name?: string; class_code?: string })[];
 }
+/** One day off of the business calendar inside a term (GET /terms/{id}/days-off); `week` is the year week number. */
+export interface DayOff { date: string; name: string; week: number; weekday: number }
+export interface TermDaysOff { term_id: string; starts_on: string; ends_on: string; items: DayOff[]; source?: string }
+/** What the outbox did right after a finalization or a change: counts, or `deferred` when the background job takes over. */
+export interface OutboxResult { materialized?: number; notified?: number; retry?: number; deferred?: boolean }
+export interface FinalizeResult extends WriteResult { outbox?: OutboxResult }
+export interface MeetingChangeBody { weeks: number[]; cancel?: boolean; weekday?: number; period_from?: number; period_to?: number; room_code?: string; reason: string }
 export interface SyncState { term_id: string; pending: Record<string, number>; total: number; errors: string[] }
-export interface Lecturer { subject_id: string; display_name: string; department_code?: string | null }
-export interface Assignments { term_id: string; term?: string; scope?: "MEMBER" | "ALL"; departments?: string[]; sections: TrainingSection[]; lecturers: Lecturer[] }
+/** One weekly slot a lecturer teaches this term, in any department. */
+export interface LecturerBusy {
+  section_id: string; section_code: string; course_code: string; department_code?: string | null; meeting_id: string; weekday: number;
+  period_from: number; period_to: number; starts: string; ends: string; weeks: number[]; room_code: string; kind: MeetingKind;
+}
+export interface Lecturer {
+  subject_id: string; display_name: string; department_code?: string | null;
+  /** Sections taught this term, teaching hours (50-minute class hours, QĐ 1486 Điều 3.2a) and the weekly slots, all departments. */
+  sections?: number; teaching_hours?: number; busy?: LecturerBusy[];
+}
+export interface Assignments {
+  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[]; sections: TrainingSection[]; lecturers: Lecturer[];
+}
 
 // ------------------------------------------------------------------------------------------------------ calls
 const T = "/v1/training";
@@ -287,15 +320,20 @@ export const trainingApi = {
   deleteMeeting: (meetingId: string) => writeAction("DELETE", `${T}/meetings/${id(meetingId)}`),
   /** One week (year week number) of the term, grouped by room, lecturer, class or course. */
   grid: (termId: string, by: GridBy, week: number) => get<TrainingGrid>(`${T}/terms/${id(termId)}/grid${qs({ by, week })}`),
-  freeRooms: (q: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number }) =>
-    list<FreeRoom>(`${T}/rooms/free${qs(q)}`),
+  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern. */
+  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[] }) =>
+    list<FreeRoom>(`${T}/rooms/free${qs({ ...q, weeks: weeks?.length ? weeks.join(",") : undefined })}`),
+  daysOff: (termId: string) => get<TermDaysOff>(`${T}/terms/${id(termId)}/days-off`),
   createExam: (sectionId: string, body: ExamBody) => writeAction("POST", `${T}/sections/${id(sectionId)}/exams`, { ...body }),
   updateExam: (examId: string, body: Partial<Omit<ExamBody, "kind">>) => writeAction("PUT", `${T}/exams/${id(examId)}`, body),
   deleteExam: (examId: string) => writeAction("DELETE", `${T}/exams/${id(examId)}`),
   // publish, finalize (finalize: phase 5 of the plan)
   publishTerm: (termId: string) => writeAction("POST", `${T}/terms/${id(termId)}:publish`),
-  /** Phase 5 of the plan: the API has no finalize route yet (see FINALIZE_READY). */
-  finalizeTerm: (termId: string) => writeAction("POST", `${T}/terms/${id(termId)}:finalize`),
+  /** Chốt danh sách lớp (action `term.finalize`); the confirmation carries `outbox`. */
+  finalizeTerm: (termId: string) => writeAction<FinalizeResult>("POST", `${T}/terms/${id(termId)}:finalize`),
+  /** Điều chỉnh buổi sau khi chốt (action `meeting.change`): other room or time, cancel (cancel: true) or restore (cancel: false) for the weeks given. */
+  changeMeeting: (meetingId: string, body: MeetingChangeBody) =>
+    writeAction<FinalizeResult>("POST", `${T}/meetings/${id(meetingId)}/changes`, { ...body }),
   // withdrawals, wishes, close-of-round lists, sync
   withdrawals: (q: { status?: WithdrawalStatus; term?: string } = {}) => list<Withdrawal>(`${T}/withdrawals${qs(q)}`),
   decideWithdrawal: (withdrawalId: string, decision: "APPROVED" | "REJECTED", note: string) =>
@@ -310,7 +348,8 @@ export const trainingApi = {
   returnYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:return`, { note }),
   createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_id?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
   // trưởng bộ môn
-  assignments: (termId: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),
+  /** Without `termId` the API picks the current or next term of an approved year and says which in `term_id`, `term_status`. */
+  assignments: (termId?: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),
   assign: (sectionId: string, lecturerSubjectId: string) =>
     writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId }),
   // everyone
@@ -318,17 +357,8 @@ export const trainingApi = {
 };
 
 // ------------------------------------------------------------------------------------------------ period sets
-// Mirrors services/api/src/campus247/domain/training/periods.py and demo_semester.PERIODS, used to draw the grid rows
-// when a response carries no `periods`. HUCE_15: Sổ tay sinh viên HUCE 2026–2027, bảng giờ tiết (trang PDF 30).
-const set = (pairs: string[][]): Period[] => pairs.map(([starts, ends], index) => ({ no: index + 1, starts, ends }));
-export const PERIOD_SETS: Record<string, Period[]> = {
-  HUCE_15: set([
-    ["06:30", "07:20"], ["07:25", "08:15"], ["08:30", "09:10"], ["09:20", "10:10"], ["10:15", "11:05"], ["11:10", "12:00"],
-    ["12:30", "13:20"], ["13:25", "14:15"], ["14:30", "15:10"], ["15:20", "16:10"], ["16:20", "17:05"], ["17:10", "18:00"],
-    ["18:15", "19:05"], ["19:10", "20:00"], ["20:05", "20:55"],
-  ]),
-  DEMO_CA4: set([["07:00", "09:25"], ["09:35", "11:55"], ["13:00", "15:25"], ["15:35", "17:55"]]),
-};
+// The periods of a term come from the API (`periods` of the grid); the client keeps no copy of the period tables. Only the
+// labels of the sets the year form offers live here.
 export const PERIOD_SET_LABEL: Record<string, string> = {
   HUCE_15: "15 tiết/ngày (Sổ tay sinh viên HUCE 2026–2027, tr. 30)",
   DEMO_CA4: "4 ca/ngày (dữ liệu demo đang chạy, mô phỏng)",

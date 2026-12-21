@@ -7,7 +7,7 @@
 // section, clash...) refuses the save and is shown with its clause.
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  MEETING_KIND_LABEL, PERIOD_SETS, ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, viDate,
+  MEETING_KIND_LABEL, ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, viDate,
   type Meeting, type TrainingSection,
 } from "@/lib/training-api";
 import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm } from "@/lib/registration-api";
@@ -87,7 +87,10 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const enrolOpen = open.some(r => r.kind === "ENROL" || r.kind === "WISH_ENROL");
   const withdrawOpen = open.some(r => r.kind === "WITHDRAW");
   const wishOpen = open.some(r => r.kind === "WISH_COLLECT");
-  const periods = PERIOD_SETS[term.period_set] ?? [];
+  // The registration read carries no period table; the rows run from tiết 1 to the last period any section of the term uses
+  // (clock times belong to the office grid, which gets them from the API).
+  const lastPeriod = Math.max(0, ...term.sections.flatMap(x => (x.meetings ?? []).map(m => m.period_to)));
+  const periods = Array.from({ length: lastPeriod }, (_, index) => ({ no: index + 1, starts: "", ends: "" }));
   const sectionsById = useMemo(() => Object.fromEntries(term.sections.map(s => [s.id, s])), [term.sections]);
   const active = term.enrolments.filter(e => e.status === "ACTIVE");
   const mineCourses = new Set(active.map(e => e.course_code));

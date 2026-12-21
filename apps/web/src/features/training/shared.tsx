@@ -7,7 +7,7 @@ import { AlertTriangle, Ban, Info } from "lucide-react";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import {
   TrainingApiError, hasBlock, isForbidden, trainingErrorMessage,
-  type TrainingFinding, type WriteAction,
+  type OutboxResult, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
 
 export function SimulatedNote() {
@@ -157,4 +157,18 @@ export const NOTE_MIN = 8;
 /** Comma or space separated course codes, upper-cased, without repeats. */
 export function codes(text: string): string[] {
   return Array.from(new Set(text.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean)));
+}
+
+/** What the outbox did right after a finalization or a change: counts, or "deferred" when the background job finishes it. */
+export function OutboxNote({ outbox, what }: { outbox: OutboxResult; what: string }) {
+  if (outbox.deferred) {
+    return <p role="status" data-testid="outbox-result" className="campus-notice text-sm">{what} đã lưu. Việc phát hành lịch và gửi thông báo chưa chạy xong ngay; hệ thống làm tiếp ở nền và tự thử lại khi lỗi.</p>;
+  }
+  const { materialized = 0, notified = 0, retry = 0 } = outbox;
+  return (
+    <p role="status" data-testid="outbox-result" className="campus-notice text-sm">
+      {what} đã lưu: phát hành lịch {materialized} việc, gửi {notified} thông báo
+      {retry > 0 ? `; ${retry} việc lỗi, hệ thống sẽ tự thử lại` : "; không có việc nào phải thử lại"}.
+    </p>
+  );
 }

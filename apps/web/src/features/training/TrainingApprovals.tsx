@@ -6,7 +6,7 @@
 // schedule for a section (Điều 6.4). Nobody approves a plan they submitted unless they are the only approver.
 import React, { useState } from "react";
 import { TERM_STATUS_LABEL, YEAR_STATUS_LABEL, trainingApi, viDate, viDateTime, type TrainingYear } from "@/lib/training-api";
-import { WeekStrip } from "./WeekStrip";
+import { WeekStrip, useTermsDaysOff } from "./WeekStrip";
 import { Empty, FindingList, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 
 export function TrainingApprovals() {
@@ -26,6 +26,7 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
   const write = useTrainingWrite();
   const [note, setNote] = useState("");
   const terms = year.terms ?? [];
+  const calendar = useTermsDaysOff(terms);
   const summer = terms.filter(t => t.kind === "SUMMER");
   const decided = new Set((year.decisions ?? []).filter(d => d.kind === "SUMMER_TERM").map(d => d.term_id));
   const [decision, setDecision] = useState({ kind: "SUMMER_TERM" as "SUMMER_TERM" | "SPECIAL_SCHEDULE", term_id: "", section_id: "", note: "" });
@@ -67,7 +68,7 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
             <td>{TERM_STATUS_LABEL[t.status]}{t.kind === "SUMMER" && (decided.has(t.id) ? " · đã có quyết định" : " · chờ quyết định học kỳ phụ")}</td></tr>
         ))}</tbody>
       </table>
-      <WeekStrip year={year} terms={terms} />
+      <WeekStrip year={year} terms={terms} daysOff={calendar.days} />
       <FindingList findings={year.findings ?? []} title="Kiểm kế hoạch theo quy chế" />
       <WriteOutcome error={write.error} findings={write.findings} />
       {!canDecide ? <p className="text-sm" role="note">Bạn là người trình kế hoạch này; người duyệt khác trong Ban giám hiệu sẽ quyết định.</p> : (

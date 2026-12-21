@@ -1,67 +1,55 @@
 "use client";
 
 // Trưởng bộ môn, /training/assignments (plan section 7; QĐ 1486 Điều 8.3, ST tr. 27 "BM phân công giảng viên"): the
-// sections of the head's own department in the term, a lecturer of the department for each, and for every lecturer the
-// busy slots and the periods they already teach this term. The API scopes the list to the head's department; busy slots
-// and periods are worked out here from the sections in that list.
-import React, { useMemo, useState } from "react";
-import Link from "next/link";
+// sections of the head's own department in a term, a lecturer of the department for each, and for every lecturer the
+// number of sections, the teaching hours (50-minute class hours, Điều 3.2a) and the busy slots across ALL departments.
+// All of that is worked out by the API; without `?term=` the API picks the current or next term and says which, and the
+// head can pick another term of an approved year from the list.
+import React, { useState } from "react";
 import {
-  WEEKDAY_LABEL, trainingApi,
-  type Assignments, type Lecturer, type TrainingSection,
+  TERM_STATUS_LABEL, WEEKDAY_LABEL, trainingApi,
+  type Assignments, type Lecturer, type LecturerBusy, type TrainingSection,
 } from "@/lib/training-api";
-import { Empty, Forbidden, Loading, LoadError, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
+import { Forbidden, Loading, LoadError, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome, Empty } from "./shared";
 
-export interface LecturerLoad { busy: { weekday: number; from: number; to: number; label: string }[]; periods: number; sections: number }
+const slot = (b: LecturerBusy) => `${WEEKDAY_LABEL[b.weekday]} tiết ${b.period_from}–${b.period_to} (${b.course_code} ${b.section_code}${b.department_code ? `, bộ môn ${b.department_code}` : ""}, tuần ${b.weeks.join(", ")})`;
 
-/** Busy slots and taught periods (periods x weeks) of each lecturer, over the sections given. */
-export function lecturerLoads(sections: TrainingSection[]): Record<string, LecturerLoad> {
-  const out: Record<string, LecturerLoad> = {};
-  for (const s of sections) {
-    if (!s.lecturer_subject_id || s.status === "CANCELLED") continue;
-    const load = (out[s.lecturer_subject_id] ??= { busy: [], periods: 0, sections: 0 });
-    load.sections += 1;
-    for (const m of s.meetings ?? []) {
-      load.busy.push({ weekday: m.weekday, from: m.period_from, to: m.period_to, label: `${s.course_code} ${s.section_code}` });
-      load.periods += (m.period_to - m.period_from + 1) * m.weeks.length;
-    }
-  }
-  for (const load of Object.values(out)) load.busy.sort((a, b) => a.weekday - b.weekday || a.from - b.from);
-  return out;
+/** The lecturer's busy slots that overlap a meeting of the section (same day, periods and at least one common week); other sections only. */
+export function clashes(lecturer: Lecturer | undefined, section: TrainingSection): LecturerBusy[] {
+  return (lecturer?.busy ?? []).filter(b => b.section_id !== section.id && (section.meetings ?? []).some(m =>
+    m.weekday === b.weekday && m.period_from <= b.period_to && b.period_from <= m.period_to && m.weeks.some(w => b.weeks.includes(w))));
 }
-
-const slot = (b: LecturerLoad["busy"][number]) => `${WEEKDAY_LABEL[b.weekday]} tiết ${b.from}–${b.to} (${b.label})`;
 
 export function TeachingAssignments({ termId }: { termId?: string }) {
-  return termId ? <TermAssignments termId={termId} /> : <PickTerm />;
-}
-
-// The assignments route needs a term and a department head cannot list the school years (the API keeps that to the office
-// and the board), so a head arrives here from a link with ?term=…; office staff can pick the term themselves.
-function PickTerm() {
-  const years = useLoad("assignment-years", () => trainingApi.years());
-  const terms = (years.data ?? []).flatMap(y => (y.terms ?? []).map(t => ({ id: t.id, label: `${t.name} · năm học ${y.code}` })));
-  if (years.loading) return <Loading label="Đang tải học kỳ…" />;
-  if (terms.length === 0) return <Empty>Chưa chọn học kỳ. Mở trang này từ liên kết phân công mà Phòng Đào tạo gửi (có học kỳ kèm theo).</Empty>;
-  return (
-    <nav aria-label="Chọn học kỳ cần phân công" className="campus-card space-y-2 text-sm">
-      <p>Chọn học kỳ cần phân công giảng viên:</p>
-      <ul className="list-disc pl-5">
-        {terms.map(t => <li key={t.id}><Link className="underline" href={`/training/assignments?term=${encodeURIComponent(t.id)}`}>{t.label}</Link></li>)}
-      </ul>
-    </nav>
-  );
-}
-
-function TermAssignments({ termId }: { termId: string }) {
-  const data = useLoad(`assignments:${termId}`, () => trainingApi.assignments(termId));
+  const [chosen, setChosen] = useState(termId ?? "");
+  const data = useLoad(`assignments:${chosen || "default"}`, () => trainingApi.assignments(chosen || undefined));
   if (data.forbidden) return <Forbidden who="trưởng bộ môn và Phòng Đào tạo" />;
   return (
     <div className="space-y-4">
       <SimulatedNote />
+      <TermPicker value={chosen || data.data?.term_id || ""} onChange={setChosen} />
       {data.loading ? <Loading label="Đang tải lớp cần phân công…" /> : data.error ? <LoadError message={data.error} onRetry={data.reload} /> :
         data.data && <Board data={data.data} onDone={data.reload} />}
     </div>
+  );
+}
+
+// Heads read the approved years and their terms (the API hides drafts from them), so they choose the term themselves.
+function TermPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const terms = useLoad("assignment-terms", async () => {
+    const years = await trainingApi.years();
+    const groups = await Promise.all(years.map(async y => ({ year: y, terms: y.terms ?? await trainingApi.terms(y.id) })));
+    return groups.flatMap(g => g.terms.map(t => ({ id: t.id, label: `${t.name} · năm học ${g.year.code} · ${TERM_STATUS_LABEL[t.status]}` })));
+  });
+  const list = terms.data ?? [];
+  if (terms.loading || list.length === 0) return null;
+  return (
+    <label className="block text-sm">Học kỳ{" "}
+      <select value={value} onChange={e => onChange(e.target.value)} aria-label="Chọn học kỳ cần phân công">
+        {!list.some(t => t.id === value) && <option value={value}>{value ? "Học kỳ đang xem" : "Học kỳ hiện tại hoặc kế tiếp"}</option>}
+        {list.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -69,27 +57,25 @@ function Board({ data, onDone }: { data: Assignments; onDone: () => void }) {
   const write = useTrainingWrite();
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [onlyOpen, setOnlyOpen] = useState(false);
-  const loads = useMemo(() => lecturerLoads(data.sections), [data.sections]);
-  const byId = useMemo(() => Object.fromEntries(data.lecturers.map(l => [l.subject_id, l])), [data.lecturers]);
+  const byId = Object.fromEntries(data.lecturers.map(l => [l.subject_id, l]));
   const rows = data.sections.filter(s => !onlyOpen || !s.lecturer_subject_id);
   const unassigned = data.sections.filter(s => !s.lecturer_subject_id).length;
 
   const assign = async (section: TrainingSection) => {
     const lecturer: Lecturer | undefined = byId[picked[section.id] ?? ""];
     if (!lecturer) return;
-    const load = loads[lecturer.subject_id];
     const done = await write.run(trainingApi.assign(section.id, lecturer.subject_id), {
       title: "Phân công giảng viên?", confirmLabel: "Phân công",
       description: section.lecturer_name ? `Lớp đang do ${section.lecturer_name} dạy; người cũ và người mới đều được báo.` : "Giảng viên được báo qua thông báo.",
       details: [{ label: "Lớp", value: `${section.course_code} ${section.section_code} · ${section.course_name}` }, { label: "Giảng viên", value: lecturer.display_name },
-        { label: "Đang dạy trong kỳ", value: `${load?.sections ?? 0} lớp, ${load?.periods ?? 0} tiết` }],
+        { label: "Đang dạy trong kỳ", value: `${lecturer.sections ?? 0} lớp, ${lecturer.teaching_hours ?? 0} giờ chuẩn` }],
     });
     if (done) { setPicked(p => ({ ...p, [section.id]: "" })); onDone(); }
   };
 
   return (
     <div className="space-y-4">
-      <p className="text-sm">{data.term ?? "Học kỳ"} · {data.scope === "MEMBER" ? `Bộ môn ${(data.departments ?? []).join(", ")}` : "Mọi bộ môn"} · {data.sections.length} lớp, {unassigned} lớp chưa có giảng viên</p>
+      <p className="text-sm">{data.term ?? "Học kỳ"}{data.term_status ? ` (${TERM_STATUS_LABEL[data.term_status]})` : ""} · {data.scope === "MEMBER" ? `Bộ môn ${(data.departments ?? []).join(", ")}` : "Mọi bộ môn"} · {data.sections.length} lớp, {unassigned} lớp chưa có giảng viên</p>
       <WriteOutcome error={write.error} findings={write.findings} />
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} />Chỉ lớp chưa phân công</label>
       {rows.length === 0 ? <Empty>{data.sections.length ? "Mọi lớp đã có giảng viên." : "Bộ môn chưa có lớp học phần nào trong học kỳ."}</Empty> : (
@@ -97,9 +83,7 @@ function Board({ data, onDone }: { data: Assignments; onDone: () => void }) {
           <thead><tr><th>Lớp</th><th>Lịch</th><th>Giảng viên hiện tại</th><th>Phân công</th></tr></thead>
           <tbody>{rows.map(s => {
             const choice = picked[s.id] ?? "";
-            const load = loads[choice];
-            const clash = choice ? (load?.busy ?? []).filter(b => b.label !== `${s.course_code} ${s.section_code}`
-              && (s.meetings ?? []).some(m => m.weekday === b.weekday && m.period_from <= b.to && b.from <= m.period_to)) : [];
+            const clash = choice ? clashes(byId[choice], s) : [];
             return (
               <tr key={s.id}>
                 <td>{s.course_code} {s.section_code}<span className="block text-xs">{s.course_name} · {s.active ?? 0}/{s.capacity}</span></td>
@@ -110,7 +94,7 @@ function Board({ data, onDone }: { data: Assignments; onDone: () => void }) {
                     <select aria-label={`Giảng viên cho lớp ${s.section_code}`} value={choice} onChange={e => setPicked(p => ({ ...p, [s.id]: e.target.value }))}>
                       <option value="">Chọn giảng viên</option>
                       {data.lecturers.map(l => <option key={l.subject_id} value={l.subject_id}>
-                        {l.display_name} ({loads[l.subject_id]?.periods ?? 0} tiết)</option>)}
+                        {l.display_name} ({l.teaching_hours ?? 0} giờ, {l.sections ?? 0} lớp)</option>)}
                     </select>
                     <button type="button" className="fluent-btn-primary" disabled={!choice || write.busy || choice === s.lecturer_subject_id} onClick={() => assign(s)}>Phân công</button>
                   </div>
@@ -125,15 +109,14 @@ function Board({ data, onDone }: { data: Assignments; onDone: () => void }) {
         <h2 className="text-base font-semibold">Giảng viên của bộ môn</h2>
         {data.lecturers.length === 0 ? <p className="text-sm" data-testid="empty">Bộ môn chưa có giảng viên trong danh bạ.</p> : (
           <table className="campus-table w-full text-sm">
-            <thead><tr><th>Giảng viên</th><th>Số lớp</th><th>Số tiết trong kỳ</th><th>Lịch bận</th></tr></thead>
+            <thead><tr><th>Giảng viên</th><th>Số lớp</th><th>Giờ chuẩn trong kỳ</th><th>Lịch bận (mọi bộ môn)</th></tr></thead>
             <tbody>{data.lecturers.map(l => {
-              const load = loads[l.subject_id];
-              return <tr key={l.subject_id}><td>{l.display_name}</td><td>{load?.sections ?? 0}</td><td>{load?.periods ?? 0}</td>
-                <td>{load?.busy.length ? load.busy.map(slot).join("; ") : "Chưa có lịch"}</td></tr>;
+              return <tr key={l.subject_id}><td>{l.display_name}</td><td>{l.sections ?? 0}</td><td>{l.teaching_hours ?? 0}</td>
+                <td>{l.busy?.length ? l.busy.map(slot).join("; ") : "Chưa có lịch"}</td></tr>;
             })}</tbody>
           </table>
         )}
-        <p className="text-xs">Số tiết = số tiết mỗi buổi × số tuần, tính trên các lớp trong danh sách này.</p>
+        <p className="text-xs">Giờ chuẩn tính theo giờ dạy 50 phút của các buổi trong kỳ, trên mọi lớp mà giảng viên dạy (kể cả bộ môn khác).</p>
       </section>
     </div>
   );

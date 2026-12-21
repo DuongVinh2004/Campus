@@ -8,7 +8,7 @@ import {
   type TermCode, type TrainingTerm,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
-import { WeekStrip } from "../WeekStrip";
+import { WeekStrip, useTermsDaysOff } from "../WeekStrip";
 import { useTrainingWrite, WriteOutcome } from "../shared";
 
 const TERM_WEEKS: Record<TermCode, { teaching: number; exam: number }> = { HK1: { teaching: 15, exam: 3 }, HK2: { teaching: 15, exam: 3 }, HK3: { teaching: 5, exam: 1 } };
@@ -55,8 +55,11 @@ export function YearTab({ year, terms, reload }: OfficeContext) {
     if (done) reload();
   };
 
-  const daysOff = terms.flatMap(t => Object.entries(t.day_notes ?? {}).map(([date, note]) => ({ date, note, term: t.name })))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const calendar = useTermsDaysOff(terms);
+  const daysOff = terms.flatMap(t => {
+    const listed = calendar.byTerm[t.id]?.items.map(i => ({ date: i.date, note: i.name, term: t.name }));
+    return listed ?? Object.entries(t.day_notes ?? {}).map(([date, note]) => ({ date, note, term: t.name }));
+  }).sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <div className="space-y-4">
@@ -67,7 +70,7 @@ export function YearTab({ year, terms, reload }: OfficeContext) {
             {year.submitted_at && <> · trình lúc {viDateTime(year.submitted_at)}</>}
             {year.decided_at && <> · Ban giám hiệu quyết định lúc {viDateTime(year.decided_at)}</>}
             {year.decision_note && <span className="block">Ghi chú: {year.decision_note}</span>}</p>
-          <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} />
+          <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} daysOff={calendar.days} />
           {daysOff.length > 0 && (
             <details className="text-sm"><summary>Ngày nghỉ trong các học kỳ ({daysOff.length})</summary>
               <ul>{daysOff.map(d => <li key={d.date}>{viDate(d.date)}: {d.note} ({d.term})</li>)}</ul></details>

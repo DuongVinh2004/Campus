@@ -83,7 +83,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, sele
           {periods.map((period, row) => (
             <tr role="row" key={period.no}>
               <th role="rowheader" scope="row" className="text-left font-normal">
-                <strong>Tiết {period.no}</strong> <span className="block opacity-75">{hm(period.starts)}–{hm(period.ends)}</span>
+                <strong>Tiết {period.no}</strong>{period.starts && <span className="block opacity-75">{hm(period.starts)}–{hm(period.ends)}</span>}
               </th>
               {Array.from({ length: days }, (_, col) => {
                 const here = at(col, period.no);
@@ -110,6 +110,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, sele
                           <span key={`${f.code}-${index}`} className={`block font-semibold ${f.level === "BLOCK" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"}`}
                             title={`${f.message}${f.basis ? ` — Căn cứ: ${f.basis}` : ""}`}>
                             {f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}: {f.code}
+                            {f.basis && <span className="block text-[10px] font-normal opacity-80">{f.basis}</span>}
                           </span>
                         ))}
                       </span>

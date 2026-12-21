@@ -7,7 +7,7 @@
 import React, { useState } from "react";
 import {
   ROOM_KIND_LABEL, hasBlock, newIdempotencyKey, trainingApi, trainingErrorMessage,
-  type Curriculum, type CurriculumItem, type ImportPreview, type TrainingCourse,
+  importView, type Curriculum, type CurriculumItem, type ImportPreview, type TrainingCourse,
 } from "@/lib/training-api";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { codes, Empty, FindingList, Loading, LoadError, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
@@ -177,15 +177,7 @@ function Curricula() {
           <h3 className="text-sm font-semibold">Xem trước: chưa có gì được lưu</h3>
           <ul className="text-sm">{preview.effects.map((line, index) => <li key={index}>• {line}</li>)}</ul>
           <FindingList findings={preview.findings ?? []} />
-          {preview.rows && preview.rows.length > 0 && (
-            <table className="campus-table w-full text-sm">
-              <thead><tr><th>Kỳ</th><th>Mã</th><th>Tên học phần</th><th>TC</th><th>Trang nguồn</th></tr></thead>
-              <tbody>{preview.rows.map(row => (
-                <tr key={`${row.semester_no}-${row.course_code}`}><td>{row.semester_no}</td><td>{row.course_code}</td><td>{row.course_name}</td>
-                  <td>{row.credits}{row.counts_toward_credits === false || row.counts_toward_credits === 0 ? " (chứng chỉ)" : ""}</td><td>tr. {row.source_page}</td></tr>
-              ))}</tbody>
-            </table>
-          )}
+          <ImportRows preview={preview} />
           <button type="button" className="fluent-btn-primary" disabled={busy || !preview.can_confirm || hasBlock(preview.findings)} onClick={save}>Xác nhận nhập</button>
         </section>
       )}
@@ -254,3 +246,31 @@ function CurriculumItems({ curriculum, onSaved }: { curriculum: Curriculum; onSa
     </div>
   );
 }
+
+/** The lines read from the KHGD with their source page, before anything is saved; certificate courses (not counted toward credits) are marked. */
+function ImportRows({ preview }: { preview: ImportPreview }) {
+  const { rows, semesterTotals, totalCredits } = importView(preview);
+  if (rows.length === 0) return <p className="text-sm" data-testid="empty">Bản xem trước không kèm danh sách học phần.</p>;
+  const notCounted = rows.filter(r => !counts(r)).length;
+  return (
+    <div className="space-y-1">
+      <p className="text-sm" data-testid="import-summary">
+        {rows.length} học phần{notCounted ? `, trong đó ${notCounted} học phần không tính tín chỉ tích lũy` : ""}
+        {totalCredits !== null ? ` · tổng ${totalCredits} tín chỉ` : ""}
+        {semesterTotals.length ? ` · theo kỳ: ${semesterTotals.map((n, i) => `kỳ ${i + 1}: ${n}`).join(", ")}` : ""}.
+      </p>
+      <div className="max-h-96 overflow-y-auto">
+        <table className="campus-table w-full text-sm" aria-label="Học phần đọc từ KHGD">
+          <thead><tr><th>Kỳ</th><th>Mã</th><th>Tên học phần</th><th>TC</th><th>Trang nguồn</th><th>Ghi chú</th></tr></thead>
+          <tbody>{rows.map(row => (
+            <tr key={`${row.semester_no}-${row.course_code}`} data-counted={counts(row) ? "yes" : "no"}>
+              <td>{row.semester_no}</td><td>{row.course_code}</td><td>{row.course_name}</td><td>{row.credits}</td><td>tr. {row.source_page}</td>
+              <td>{[!counts(row) && "Không tích lũy (chứng chỉ)", row.new_course && "Học phần mới"].filter(Boolean).join("; ") || "—"}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+const counts = (row: { counts_toward_credits?: boolean | number }) => row.counts_toward_credits === undefined || !!row.counts_toward_credits;

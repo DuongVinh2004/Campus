@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  PERIOD_SETS, TrainingApiError, confirmPath, items, spanPeriods, termWeeks, trainingApi, trainingErrorMessage,
+  FINALIZE_READY, TrainingApiError, confirmPath, importView, items, spanPeriods, termWeeks, trainingApi, trainingErrorMessage,
 } from "./training-api";
 import { registrationApi, anyRoundOpen } from "./registration-api";
-import { fakeApi, preview } from "../features/training/test-api";
+import { HUCE_15, fakeApi, gridWeek24, preview } from "../features/training/test-api";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -74,14 +74,70 @@ describe("training client", () => {
     expect(await trainingApi.courses()).toEqual([{ id: "c1" }]);
   });
 
-  it("places times on the HUCE 15-period table (periods 3 and 9 are 40 minutes, period 11 is 45)", () => {
-    const huce = PERIOD_SETS.HUCE_15;
-    expect(huce).toHaveLength(15);
-    expect(huce[2]).toEqual({ no: 3, starts: "08:30", ends: "09:10" });
-    expect(huce[10]).toEqual({ no: 11, starts: "16:20", ends: "17:05" });
-    expect(spanPeriods(huce, "06:30", "08:15")).toEqual([1, 2]);
-    expect(spanPeriods(PERIOD_SETS.DEMO_CA4, "13:00", "15:25")).toEqual([3, 3]);
-    expect(spanPeriods(huce, "21:00", "22:00")).toBeNull();
+  it("maps a time span onto the periods the API sends (periods 3 and 9 are 40 minutes, period 11 is 45)", () => {
+    expect(HUCE_15).toHaveLength(15);
+    expect(HUCE_15[2]).toEqual({ no: 3, starts: "08:30", ends: "09:10" });
+    expect(spanPeriods(HUCE_15, "06:30", "08:15")).toEqual([1, 2]);
+    expect(spanPeriods([{ no: 1, starts: "07:00", ends: "09:25" }, { no: 3, starts: "13:00", ends: "15:25" }], "13:00", "15:25")).toEqual([3, 3]);
+    expect(spanPeriods(HUCE_15, "21:00", "22:00")).toBeNull();
+  });
+
+  it("keeps no period table of its own: the rows come from the grid response", async () => {
+    fakeApi({ "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24({}, { findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "x", basis: "y", ref: "m1@24" }] }) });
+    const grid = await trainingApi.grid("t1", "room", 24);
+    expect(grid.period_set).toBe("HUCE_15");
+    expect(grid.periods).toHaveLength(15);
+    expect(grid.groups[0].items[0]).toMatchObject({ meeting_id: "m1", meeting_key: "m1@24", period_from: 1, period_to: 3 });
+    expect(grid.groups[0].items[0].findings?.[0].code).toBe("ROOM_CLASH");
+    expect(await import("./training-api")).not.toHaveProperty("PERIOD_SETS");
+  });
+
+  it("sends the selected weeks to the free-room search and reads the days off of a term", async () => {
+    const api = fakeApi({
+      "GET /v1/training/rooms/free.*": () => ({ items: [{ room_code: "H3-301", capacity: 80, kind: "lecture", free: true, busy_weeks: [] }] }),
+      "GET /v1/training/terms/t1/days-off": () => ({ term_id: "t1", starts_on: "2027-01-11", ends_on: "2027-05-16", items: [{ date: "2027-02-16", name: "Mùng 9 Tết", week: 29, weekday: 1 }], source: "Lịch nghiệp vụ" }),
+    });
+    await trainingApi.freeRooms({ term: "t1", weekday: 2, from: 7, to: 9, weeks: [24, 25, 26] });
+    expect(api.calls[0].path).toBe("/v1/training/rooms/free?term=t1&weekday=2&from=7&to=9&weeks=24%2C25%2C26");
+    await trainingApi.freeRooms({ term: "t1", weekday: 2, from: 7, to: 9 });
+    expect(api.calls[1].path).not.toContain("weeks=");
+    const off = await trainingApi.daysOff("t1");
+    expect(off.items[0]).toEqual({ date: "2027-02-16", name: "Mùng 9 Tết", week: 29, weekday: 1 });
+  });
+
+  it("finalizes and changes a meeting through preview then confirm, carrying the outbox result", async () => {
+    expect(FINALIZE_READY).toBe(true);
+    const api = fakeApi({
+      "POST /v1/training/terms/t1:finalize": () => preview({ preview_id: "pv-f" }),
+      "POST /v1/training/previews/pv-f:confirm": () => ({ id: "t1", action: "term.finalize", outbox: { materialized: 1, notified: 2, retry: 0 } }),
+      "POST /v1/training/meetings/m1/changes": () => preview({ preview_id: "pv-c" }),
+      "POST /v1/training/previews/pv-c:confirm": () => ({ id: "m1", action: "meeting.change", outbox: { deferred: true } }),
+    });
+    const finalize = trainingApi.finalizeTerm("t1");
+    await finalize.preview();
+    expect((await finalize.confirm("pv-f", "key-1")).outbox).toEqual({ materialized: 1, notified: 2, retry: 0 });
+    const body = { weeks: [24, 25], room_code: "H3-301", reason: "Phòng cũ sửa chữa" };
+    const change = trainingApi.changeMeeting("m1", body);
+    await change.preview();
+    expect((await change.confirm("pv-c")).outbox).toEqual({ deferred: true });
+    expect(api.calls.map(c => `${c.method} ${c.path}`)).toEqual([
+      "POST /v1/training/terms/t1:finalize", "POST /v1/training/previews/pv-f:confirm",
+      "POST /v1/training/meetings/m1/changes", "POST /v1/training/previews/pv-c:confirm"]);
+    expect(api.calls[0].body).toEqual({});
+    expect(api.calls[1].headers["Idempotency-Key"]).toBe("key-1");
+    expect(api.calls[2].body).toEqual(body);
+    expect(api.calls[3].headers["Idempotency-Key"]).toMatch(/.{8,}/);
+  });
+
+  it("asks for assignments without a term, and reads the import preview rows wherever the API put them", async () => {
+    const api = fakeApi({ "GET /v1/training/assignments": () => ({ term_id: "t2", term: "Học kỳ III", term_status: "PLANNING", sections: [], lecturers: [] }) });
+    const data = await trainingApi.assignments();
+    expect(api.calls[0].path).toBe("/v1/training/assignments");
+    expect(data.term_status).toBe("PLANNING");
+    const rows = [{ semester_no: 1, course_code: "IT1", course_name: "A", credits: 3, source_page: 4, counts_toward_credits: true, new_course: true }];
+    expect(importView({ ...preview(), rows, semester_totals: [3], total_credits: 3 } as never)).toEqual({ rows, semesterTotals: [3], totalCredits: 3 });
+    expect(importView({ ...preview(), view: { rows, semester_totals: [3], total_credits: 3 } } as never).rows).toEqual(rows);
+    expect(importView(preview() as never)).toEqual({ rows: [], semesterTotals: [], totalCredits: null });
   });
 
   it("numbers the term's weeks within the school year", () => {

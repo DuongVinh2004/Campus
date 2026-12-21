@@ -2,8 +2,8 @@
 
 // The year plan as a strip of numbered weeks (like the year plan table in the student handbook): teaching weeks and exam
 // weeks of each term, and the days off inside each week. Week 1 is the week of the year's first Monday.
-import React from "react";
-import type { TrainingTerm, TrainingYear } from "@/lib/training-api";
+import React, { useEffect, useState } from "react";
+import { trainingApi, type TermDaysOff, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 
 export interface DayOff { date: string; note: string }
 
@@ -28,7 +28,7 @@ export function weekSunday(week1Monday: string, week: number): string {
 }
 
 /** Every week from week 1 to the end of the last term, with what it holds. */
-export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: TrainingTerm[]): StripWeek[] {
+export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: TrainingTerm[], extraDaysOff: DayOff[] = []): StripWeek[] {
   const byWeek = new Map<number, Pick<StripWeek, "term" | "kind">>();
   let last = 0;
   for (const term of terms) {
@@ -38,7 +38,9 @@ export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: Train
     }
     last = Math.max(last, first + term.teaching_weeks + term.exam_weeks - 1);
   }
-  const offs: DayOff[] = terms.flatMap(t => Object.entries(t.day_notes ?? {}).map(([date, note]) => ({ date, note })));
+  // The business calendar (GET /terms/{id}/days-off) is the source; the term's own day notes fill in what it does not list.
+  const offs: DayOff[] = [...extraDaysOff];
+  for (const t of terms) for (const [date, note] of Object.entries(t.day_notes ?? {})) if (!offs.some(d => d.date === date)) offs.push({ date, note });
   return Array.from({ length: last }, (_, index) => {
     const no = index + 1;
     const monday = weekMonday(year.week1_monday, no);
@@ -50,8 +52,26 @@ export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: Train
 
 const KIND = { TEACHING: "học", EXAM: "thi", GAP: "nghỉ giữa kỳ" } as const;
 
-export function WeekStrip({ year, terms, label = "Dải tuần của năm học" }: { year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string }) {
-  const weeks = yearWeeks(year, terms);
+/** The days off of every term from the API (one read per term); a failed read leaves that term to its own day notes. */
+export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayOff[]; byTerm: Record<string, TermDaysOff> } {
+  const key = terms.map(t => t.id).join("|");
+  const [byTerm, setByTerm] = useState<Record<string, TermDaysOff>>({});
+  useEffect(() => {
+    let active = true;
+    const ids = key ? key.split("|") : [];
+    Promise.all(ids.map(termId => trainingApi.daysOff(termId).then(value => [termId, value] as const).catch(() => null)))
+      .then(results => { if (active) setByTerm(Object.fromEntries(results.filter((r): r is [string, TermDaysOff] => r !== null))); });
+    return () => { active = false; };
+  }, [key]);
+  const days = Object.values(byTerm).flatMap(t => t.items.map(i => ({ date: i.date, note: i.name })))
+    .filter((d, index, all) => all.findIndex(x => x.date === d.date) === index);
+  return { days, byTerm };
+}
+
+export function WeekStrip({ year, terms, label = "Dải tuần của năm học", daysOff = [] }: {
+  year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string; daysOff?: DayOff[];
+}) {
+  const weeks = yearWeeks(year, terms, daysOff);
   if (!weeks.length) return <p className="text-sm">Chưa có học kỳ nào nên chưa có dải tuần.</p>;
   return (
     <div>

@@ -2,12 +2,12 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { WeekGrid } from "./WeekGrid";
-import { PERIOD_SETS } from "@/lib/training-api";
+import { HUCE_15 } from "./test-api";
 import { WeekStrip, yearWeeks } from "./WeekStrip";
 
 afterEach(cleanup);
 
-const periods = PERIOD_SETS.HUCE_15;
+const periods = HUCE_15;
 
 describe("WeekGrid", () => {
   it("is a grid with one row per period of the set and moves with the arrow keys", () => {
@@ -56,6 +56,16 @@ describe("WeekGrid", () => {
   });
 });
 
+describe("WeekGrid details", () => {
+  it("writes the clause of a finding in the cell and leaves the clock times out when the periods carry none", () => {
+    render(<WeekGrid label="Lưới" periods={[{ no: 1, starts: "", ends: "" }, { no: 2, starts: "", ends: "" }]} entries={[
+      { id: "a", weekday: 0, period_from: 1, period_to: 1, title: "IT3090 01",
+        findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "Trùng phòng.", basis: "QĐ 1486 Điều 6.6" }] }]} />);
+    expect(within(screen.getByTestId("cell-0-1")).getByText("QĐ 1486 Điều 6.6")).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent(/^Tiết 1$/);
+  });
+});
+
 describe("WeekStrip", () => {
   it("numbers the weeks of the year and marks teaching weeks, exam weeks and days off", () => {
     const terms = [
@@ -71,5 +81,13 @@ describe("WeekStrip", () => {
     render(<WeekStrip year={{ week1_monday: "2026-08-03" }} terms={terms} />);
     expect(screen.getByTestId("week-strip").children).toHaveLength(6);
     expect(screen.getByText("1 ngày nghỉ")).toBeInTheDocument();
+  });
+
+  it("marks the days off the calendar API lists, once per date, next to the term's own notes", () => {
+    const terms = [{ id: "t1", year_id: "y", code: "HK1", name: "Học kỳ I", kind: "MAIN" as const, starts_on: "2026-08-03", teaching_weeks: 2, exam_weeks: 0,
+      period_set: "HUCE_15", status: "PLANNING" as const, first_week: 1, day_notes: { "2026-08-05": "Nghỉ thử" } }];
+    const weeks = yearWeeks({ week1_monday: "2026-08-03" }, terms, [{ date: "2026-08-05", note: "Lịch nghiệp vụ" }, { date: "2026-08-12", note: "Nghỉ lễ" }]);
+    expect(weeks[0].daysOff).toEqual([{ date: "2026-08-05", note: "Lịch nghiệp vụ" }]);
+    expect(weeks[1].daysOff).toEqual([{ date: "2026-08-12", note: "Nghỉ lễ" }]);
   });
 });

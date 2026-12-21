@@ -52,3 +52,21 @@ export const section = (over: Record<string, unknown> = {}) => ({
   meetings: [{ id: "m1", section_id: "s1", code: "B1", weekday: 0, period_from: 1, period_to: 3, room_code: "H3-204", weeks: [24, 25, 26], kind: "LT" }],
   exams: [], ...over,
 });
+
+/** The periods a grid response carries for HUCE_15 (Sổ tay sinh viên HUCE 2026–2027, tr. 30); the client keeps no copy of its own. */
+export const HUCE_15 = [
+  ["06:30", "07:20"], ["07:25", "08:15"], ["08:30", "09:10"], ["09:20", "10:10"], ["10:15", "11:05"], ["11:10", "12:00"],
+  ["12:30", "13:20"], ["13:25", "14:15"], ["14:30", "15:10"], ["15:20", "16:10"], ["16:20", "17:05"], ["17:10", "18:00"],
+  ["18:15", "19:05"], ["19:10", "20:00"], ["20:05", "20:55"],
+].map(([starts, ends], index) => ({ no: index + 1, starts, ends }));
+
+export const DAYS_W24 = ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16", "2027-01-17"];
+
+/** A grid response of week 24 with one meeting (H3-204, Monday, periods 1-3) carrying the cell fields of the API. */
+export const gridWeek24 = (over: Record<string, unknown> = {}, cell: Record<string, unknown> = {}) => ({
+  term_id: "t1", term: "Học kỳ II", week: 24, by: "room", period_set: "HUCE_15", periods: HUCE_15, days: DAYS_W24,
+  groups: [{ key: "H3-204", items: [{ section_id: "s1", section_code: "IT3090-01", course_code: "IT3090", course_name: "Cơ sở dữ liệu",
+    day: "2027-01-11", weekday: 0, starts_at: "2027-01-11T06:30:00+07:00", ends_at: "2027-01-11T09:10:00+07:00", room_code: "H3-204",
+    lecturer_name: null, kind: "LT", meeting_id: "m1", meeting_key: "m1@24", period_from: 1, period_to: 3, findings: [], ...cell }] }],
+  findings: [], ...over,
+});
