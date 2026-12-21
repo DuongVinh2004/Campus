@@ -1,0 +1,468 @@
+"""Training office routes (plan §6): QLĐT, Ban giám hiệu, trưởng bộ môn and the published timetable.
+
+Every write route returns a preview (findings, effects, ``preview_id``); nothing is written until
+``POST /v1/training/previews/{preview_id}:confirm`` with an ``Idempotency-Key`` header (``/curricula:import`` is the same
+confirmation for a teaching-plan import). Errors are problem+json: ``code`` is the rule code of plan §4, FORBIDDEN,
+CONFIRMATION_REQUIRED, STALE_PREVIEW or a validation code, ``detail`` is Vietnamese, ``findings`` lists the rule findings
+behind a refusal. Not mounted yet: the application factory includes ``build_training_routers`` once the feature flag is
+on, registers ``register_training_errors`` next to ``register_ops_errors`` and adds ``TRAINING_RATE_LIMITS``.
+"""
+from collections.abc import Callable
+from typing import Any
+
+from fastapi import APIRouter, FastAPI, Header, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from campus247.application.training.service import (
+    ACTIONS,
+    STUDENT_ACTIONS,
+    TrainingError,
+    TrainingService,
+)
+from campus247.ports.identity import IdentityContext
+from campus247.presentation.identity import get_current_identity
+from campus247.presentation.middleware.abuse_limits import RateLimitRule
+
+NO_STORE = {"Cache-Control": "no-store"}
+OFFICE_ACTIONS = frozenset(ACTIONS) - STUDENT_ACTIONS
+# Per client, like the existing routers: the office works in bursts of previews; students register at peak hours.
+TRAINING_RATE_LIMITS = (
+    RateLimitRule(path_prefix="/v1/training", max_requests=120, window_seconds=60, fail_closed=True),
+    RateLimitRule(path_prefix="/v1/registration", max_requests=60, window_seconds=60, fail_closed=True),
+)
+
+IdentityDependency = Callable[[Request], IdentityContext]
+
+
+def register_training_errors(app: FastAPI) -> None:
+    """problem+json for a refusal backed by rule findings (OpsError itself is handled by register_ops_errors)."""
+    @app.exception_handler(TrainingError)
+    async def training_error(request: Request, exc: TrainingError):
+        return JSONResponse(status_code=exc.status, headers=NO_STORE, content={
+            "type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail,
+            "status": exc.status, "detail": exc.detail, "code": exc.code, "retryable": False, "findings": exc.findings})
+
+
+def _json(content: Any, status: int = 200) -> JSONResponse:
+    return JSONResponse(content, status_code=status, headers=NO_STORE)
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class YearBody(_Body):
+    code: str = Field(max_length=9)
+    name: str = Field(max_length=200)
+    starts_on: str = Field(max_length=10)
+    week1_monday: str = Field(max_length=10)
+
+
+class YearUpdateBody(_Body):
+    name: str | None = Field(default=None, max_length=200)
+    starts_on: str | None = Field(default=None, max_length=10)
+    week1_monday: str | None = Field(default=None, max_length=10)
+
+
+class NoteBody(_Body):
+    note: str = Field(max_length=1000)
+
+
+class ReasonBody(_Body):
+    reason: str = Field(max_length=1000)
+
+
+class TermBody(_Body):
+    code: str = Field(max_length=3)
+    name: str = Field(max_length=120)
+    starts_on: str = Field(max_length=10)
+    teaching_weeks: int
+    exam_weeks: int
+    period_set: str = Field(max_length=40)
+
+
+class TermUpdateBody(_Body):
+    name: str | None = Field(default=None, max_length=120)
+    starts_on: str | None = Field(default=None, max_length=10)
+    teaching_weeks: int | None = None
+    exam_weeks: int | None = None
+    period_set: str | None = Field(default=None, max_length=40)
+
+
+class Notice(_Body):
+    text: str | None = Field(default=None, max_length=2000)
+    reason_required: bool | None = None
+    min_credits_after: int | None = None
+
+
+class RoundBody(_Body):
+    kind: str = Field(max_length=20)
+    planned_from: str = Field(max_length=10)
+    planned_to: str = Field(max_length=10)
+    notice: Notice | None = None
+
+
+class RoundOpenBody(_Body):
+    notice: Notice | None = None
+
+
+class DecisionBody(_Body):
+    kind: str = Field(max_length=20)
+    term_id: str | None = Field(default=None, max_length=64)
+    section_id: str | None = Field(default=None, max_length=64)
+    note: str = Field(max_length=1000)
+
+
+class DepartmentBody(_Body):
+    code: str = Field(max_length=20)
+    name: str = Field(max_length=200)
+    faculty_code: str | None = Field(default=None, max_length=20)
+
+
+class CourseBody(_Body):
+    code: str = Field(max_length=20)
+    name: str = Field(max_length=200)
+    credits: int
+    department_code: str | None = Field(default=None, max_length=20)
+    counts_toward_credits: bool | None = None
+    room_kind: str | None = Field(default=None, max_length=40)
+    special: bool | None = None
+    hours: dict[str, int] | None = None
+
+
+class CourseUpdateBody(_Body):
+    name: str | None = Field(default=None, max_length=200)
+    credits: int | None = None
+    department_code: str | None = Field(default=None, max_length=20)
+    counts_toward_credits: bool | None = None
+    room_kind: str | None = Field(default=None, max_length=40)
+    special: bool | None = None
+    hours: dict[str, int] | None = None
+
+
+class ImportBody(_Body):
+    catalog_id: str = Field(max_length=120)
+    program_code: str = Field(max_length=40)
+    cohort: str = Field(max_length=20)
+    name: str | None = Field(default=None, max_length=200)
+    degree: str | None = Field(default=None, max_length=10)
+
+
+class ItemBody(_Body):
+    prerequisites: list[str] | None = Field(default=None, max_length=40)
+    priors: list[str] | None = Field(default=None, max_length=40)
+    corequisites: list[str] | None = Field(default=None, max_length=40)
+    source_page: str = Field(max_length=40)
+
+
+class SectionBody(_Body):
+    course_code: str = Field(max_length=20)
+    section_code: str = Field(max_length=40)
+    capacity: int
+    delivery: str | None = Field(default=None, max_length=10)
+    concentrated: bool | None = None
+    target_classes: list[str] | None = Field(default=None, max_length=20)
+
+
+class SectionUpdateBody(_Body):
+    capacity: int | None = None
+    delivery: str | None = Field(default=None, max_length=10)
+    concentrated: bool | None = None
+    target_classes: list[str] | None = Field(default=None, max_length=20)
+
+
+class MeetingBody(_Body):
+    code: str = Field(max_length=20)
+    weekday: int
+    period_from: int
+    period_to: int
+    room_code: str = Field(max_length=40)
+    weeks: list[int] = Field(max_length=60)
+    kind: str | None = Field(default=None, max_length=2)
+
+
+class MeetingUpdateBody(_Body):
+    code: str | None = Field(default=None, max_length=20)
+    weekday: int | None = None
+    period_from: int | None = None
+    period_to: int | None = None
+    room_code: str | None = Field(default=None, max_length=40)
+    weeks: list[int] | None = Field(default=None, max_length=60)
+    kind: str | None = Field(default=None, max_length=2)
+
+
+class ExamRoom(_Body):
+    room_code: str = Field(max_length=40)
+    seats: int
+
+
+class ExamBody(_Body):
+    kind: str = Field(max_length=10)
+    starts_at: str = Field(max_length=40)
+    ends_at: str = Field(max_length=40)
+    rooms: list[ExamRoom] = Field(max_length=20)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ExamUpdateBody(_Body):
+    starts_at: str | None = Field(default=None, max_length=40)
+    ends_at: str | None = Field(default=None, max_length=40)
+    rooms: list[ExamRoom] | None = Field(default=None, max_length=20)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ClassBody(_Body):
+    class_code: str = Field(max_length=40)
+
+
+class AssignBody(_Body):
+    lecturer_subject_id: str = Field(max_length=64)
+
+
+class DecideBody(_Body):
+    decision: str = Field(max_length=10)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class ConfirmBody(_Body):
+    preview_id: str = Field(max_length=64)
+
+
+def _payload(body: BaseModel | None, **path: Any) -> dict[str, Any]:
+    """The fields the caller sent (an explicit null clears an optional field), plus the ids from the path."""
+    data = body.model_dump(exclude_unset=True) if body is not None else {}
+    if isinstance(data.get("notice"), dict):
+        data["notice"] = {k: v for k, v in data["notice"].items() if v is not None}
+    return {**data, **path}
+
+
+def create_training_router(service: TrainingService, identity: IdentityDependency = get_current_identity) -> APIRouter:
+    router = APIRouter(tags=["training"])
+    base = "/v1/training"
+
+    def preview(request: Request, action: str, body: BaseModel | None = None, **path: Any) -> JSONResponse:
+        return _json(service.preview(identity(request), action, _payload(body, **path)))
+
+    # --- confirmation -----------------------------------------------------------------------------------
+    @router.post(base + "/previews/{preview_id}:confirm")
+    def confirm(preview_id: str, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.confirm(identity(request), preview_id, idempotency_key, actions=OFFICE_ACTIONS))
+
+    # --- year plan -------------------------------------------------------------------------------------
+    @router.get(base + "/years")
+    def years(request: Request):
+        return _json({"items": service.list_years(identity(request))})
+
+    @router.post(base + "/years")
+    def create_year(body: YearBody, request: Request):
+        return preview(request, "year.create", body)
+
+    @router.get(base + "/years/{year_id}")
+    def get_year(year_id: str, request: Request):
+        return _json(service.get_year(identity(request), year_id))
+
+    @router.put(base + "/years/{year_id}")
+    def update_year(year_id: str, body: YearUpdateBody, request: Request):
+        return preview(request, "year.update", body, id=year_id)
+
+    @router.post(base + "/years/{year_id}:submit")
+    def submit_year(year_id: str, request: Request):
+        return preview(request, "year.submit", id=year_id)
+
+    @router.post(base + "/years/{year_id}:amend")
+    def amend_year(year_id: str, body: ReasonBody, request: Request):
+        return preview(request, "year.amend", body, id=year_id)
+
+    @router.post(base + "/years/{year_id}:approve")
+    def approve_year(year_id: str, body: NoteBody, request: Request):
+        return preview(request, "year.approve", body, id=year_id)
+
+    @router.post(base + "/years/{year_id}:return")
+    def return_year(year_id: str, body: NoteBody, request: Request):
+        return preview(request, "year.return", body, id=year_id)
+
+    @router.get(base + "/years/{year_id}/terms")
+    def terms(year_id: str, request: Request):
+        return _json({"items": service.list_terms(identity(request), year_id)})
+
+    @router.post(base + "/years/{year_id}/terms")
+    def create_term(year_id: str, body: TermBody, request: Request):
+        return preview(request, "term.create", body, year_id=year_id)
+
+    @router.put(base + "/terms/{term_id}")
+    def update_term(term_id: str, body: TermUpdateBody, request: Request):
+        return preview(request, "term.update", body, id=term_id)
+
+    @router.get(base + "/terms/{term_id}/rounds")
+    def rounds(term_id: str, request: Request):
+        return _json({"items": service.list_rounds(identity(request), term_id)})
+
+    @router.post(base + "/terms/{term_id}/rounds")
+    def create_round(term_id: str, body: RoundBody, request: Request):
+        return preview(request, "round.create", body, term_id=term_id)
+
+    @router.post(base + "/rounds/{round_id}:open")
+    def open_round(round_id: str, request: Request, body: RoundOpenBody | None = None):
+        return preview(request, "round.open", body, id=round_id)
+
+    @router.post(base + "/rounds/{round_id}:close")
+    def close_round(round_id: str, request: Request):
+        return preview(request, "round.close", id=round_id)
+
+    # --- board -------------------------------------------------------------------------------------------
+    @router.get(base + "/approvals")
+    def approvals(request: Request):
+        return _json({"items": service.approvals(identity(request))})
+
+    @router.post(base + "/decisions")
+    def decide(body: DecisionBody, request: Request):
+        return preview(request, "decision.create", body)
+
+    # --- catalog -----------------------------------------------------------------------------------------
+    @router.get(base + "/departments")
+    def departments(request: Request):
+        return _json({"items": service.list_departments(identity(request))})
+
+    @router.post(base + "/departments")
+    def create_department(body: DepartmentBody, request: Request):
+        return preview(request, "department.create", body)
+
+    @router.get(base + "/courses")
+    def courses(request: Request):
+        return _json({"items": service.list_courses(identity(request))})
+
+    @router.post(base + "/courses")
+    def create_course(body: CourseBody, request: Request):
+        return preview(request, "course.create", body)
+
+    @router.put(base + "/courses/{course_id}")
+    def update_course(course_id: str, body: CourseUpdateBody, request: Request):
+        return preview(request, "course.update", body, id=course_id)
+
+    @router.delete(base + "/courses/{course_id}")
+    def delete_course(course_id: str, request: Request):
+        return preview(request, "course.delete", id=course_id)
+
+    @router.get(base + "/curricula")
+    def curricula(request: Request):
+        return _json({"items": service.list_curricula(identity(request))})
+
+    @router.post(base + "/curricula:import-preview")
+    def import_preview(body: ImportBody, request: Request):
+        return preview(request, "curriculum.import", body)
+
+    @router.post(base + "/curricula:import")
+    def import_confirm(body: ConfirmBody, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.confirm(identity(request), body.preview_id, idempotency_key, actions={"curriculum.import"}))
+
+    @router.put(base + "/curricula/{curriculum_id}/items/{item_id}")
+    def update_item(curriculum_id: str, item_id: str, body: ItemBody, request: Request):
+        return preview(request, "curriculum.item_update", body, curriculum_id=curriculum_id, item_id=item_id)
+
+    # --- sections, meetings, exams -------------------------------------------------------------------------
+    @router.get(base + "/terms/{term_id}/sections")
+    def sections(term_id: str, request: Request):
+        return _json({"items": service.list_sections(identity(request), term_id)})
+
+    @router.post(base + "/terms/{term_id}/sections")
+    def create_section(term_id: str, body: SectionBody, request: Request):
+        return preview(request, "section.create", body, term_id=term_id)
+
+    @router.put(base + "/sections/{section_id}")
+    def update_section(section_id: str, body: SectionUpdateBody, request: Request):
+        return preview(request, "section.update", body, id=section_id)
+
+    @router.delete(base + "/sections/{section_id}")
+    def cancel_section(section_id: str, body: ReasonBody, request: Request):
+        return preview(request, "section.cancel", body, id=section_id)
+
+    @router.post(base + "/sections/{section_id}/meetings")
+    def create_meeting(section_id: str, body: MeetingBody, request: Request):
+        return preview(request, "meeting.create", body, section_id=section_id)
+
+    @router.put(base + "/meetings/{meeting_id}")
+    def update_meeting(meeting_id: str, body: MeetingUpdateBody, request: Request):
+        return preview(request, "meeting.update", body, id=meeting_id)
+
+    @router.delete(base + "/meetings/{meeting_id}")
+    def delete_meeting(meeting_id: str, request: Request):
+        return preview(request, "meeting.delete", id=meeting_id)
+
+    @router.post(base + "/sections/{section_id}/exams")
+    def create_exam(section_id: str, body: ExamBody, request: Request):
+        return preview(request, "exam.create", body, section_id=section_id)
+
+    @router.put(base + "/exams/{exam_id}")
+    def update_exam(exam_id: str, body: ExamUpdateBody, request: Request):
+        return preview(request, "exam.update", body, id=exam_id)
+
+    @router.delete(base + "/exams/{exam_id}")
+    def delete_exam(exam_id: str, request: Request):
+        return preview(request, "exam.delete", id=exam_id)
+
+    @router.post(base + "/sections/{section_id}/enrol-class")
+    def enrol_class(section_id: str, body: ClassBody, request: Request):
+        return preview(request, "section.enrol_class", body, section_id=section_id)
+
+    @router.get(base + "/terms/{term_id}/grid")
+    def grid(term_id: str, request: Request, by: str = Query(max_length=10), week: int = Query(ge=1, le=60)):
+        return _json(service.grid(identity(request), term_id, by, week))
+
+    @router.get(base + "/rooms/free")
+    def free_rooms(request: Request, term: str = Query(max_length=64), weekday: int = Query(ge=0, le=6),
+                   period_from: int = Query(alias="from", ge=1, le=20), period_to: int = Query(alias="to", ge=1, le=20),
+                   kind: str | None = Query(default=None, max_length=20), capacity: int | None = Query(default=None, ge=1, le=1000)):
+        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity)})
+
+    @router.post(base + "/terms/{term_id}:publish")
+    def publish(term_id: str, request: Request):
+        return preview(request, "term.publish", term_id=term_id)
+
+    # --- withdrawals, wishes, lists, sync ------------------------------------------------------------------
+    @router.get(base + "/withdrawals")
+    def withdrawals(request: Request, term: str | None = Query(default=None, max_length=64),
+                    status: str | None = Query(default=None, max_length=10)):
+        return _json({"items": service.list_withdrawals(identity(request), term, status)})
+
+    @router.post(base + "/withdrawals/{withdrawal_id}:decide")
+    def decide_withdrawal(withdrawal_id: str, body: DecideBody, request: Request):
+        return preview(request, "withdrawal.decide", body, id=withdrawal_id)
+
+    @router.get(base + "/terms/{term_id}/wishes")
+    def wishes(term_id: str, request: Request):
+        return _json({"items": service.list_wishes(identity(request), term_id)})
+
+    @router.post(base + "/terms/{term_id}/wishes:open-section")
+    def open_wish_section(term_id: str, body: SectionBody, request: Request):
+        return preview(request, "wishes.open_section", body, term_id=term_id)
+
+    @router.get(base + "/terms/{term_id}/reports/{kind}")
+    def term_report(term_id: str, kind: str, request: Request):
+        return _json(service.round_report(identity(request), term_id, kind))
+
+    @router.get(base + "/terms/{term_id}/sync")
+    def sync(term_id: str, request: Request):
+        return _json(service.sync_status(identity(request), term_id))
+
+    # --- department head -----------------------------------------------------------------------------------
+    @router.get(base + "/assignments")
+    def assignments(request: Request, term: str = Query(max_length=64)):
+        return _json(service.assignments(identity(request), term))
+
+    @router.post(base + "/sections/{section_id}/assignment")
+    def assign(section_id: str, body: AssignBody, request: Request):
+        return preview(request, "section.assign", body, section_id=section_id)
+
+    # --- everyone ------------------------------------------------------------------------------------------
+    @router.get(base + "/published/terms/{term_id}")
+    def published(term_id: str, request: Request):
+        return _json(service.published_term(identity(request), term_id))
+
+    return router
+
+
+def build_training_routers(service: TrainingService, identity: IdentityDependency = get_current_identity) -> tuple[APIRouter, APIRouter]:
+    """(training office router, student registration router), both on one TrainingService."""
+    from campus247.presentation.registration import create_registration_router
+    return create_training_router(service, identity), create_registration_router(service, identity)

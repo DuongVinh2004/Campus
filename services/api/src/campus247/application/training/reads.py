@@ -1,0 +1,106 @@
+"""Reads of the training tables as domain values. SQL over the CampusOpsStorePort (or an open connection wrapped in
+ConnectionStore, to read inside the caller's IMMEDIATE transaction); no adapter import, so the application layer and the
+SQLite adapter share one reader."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Sequence
+from datetime import date, datetime, time
+
+from campus247.domain.training.model import (
+    Course,
+    Enrolment,
+    Exam,
+    Meeting,
+    Period,
+    Room,
+    Section,
+    Snapshot,
+    Term,
+    Year,
+)
+from campus247.domain.training.periods import period_map
+from campus247.ports.campus_ops import CampusOpsStorePort
+
+
+def _dt(text: str | None) -> datetime | None:
+    return datetime.fromisoformat(text) if text else None
+
+
+def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = None) -> Snapshot:
+    """Live (not soft-deleted) training data of the chosen terms, or of every term, as domain values."""
+    years = {r["id"]: Year(r["id"], r["code"], date.fromisoformat(r["starts_on"]), date.fromisoformat(r["week1_monday"]),
+                           r["status"], _dt(r["submitted_at"]))
+             for r in store.query("SELECT * FROM trn_years WHERE deleted_at IS NULL")}
+    terms = []
+    for r in store.query("SELECT * FROM trn_terms WHERE deleted_at IS NULL ORDER BY starts_on"):
+        if term_ids is not None and r["id"] not in term_ids:
+            continue
+        notes = {date.fromisoformat(k): v for k, v in json.loads(r["day_notes"]).items()}
+        terms.append(Term(r["id"], r["year_id"], r["code"], r["kind"], date.fromisoformat(r["starts_on"]), r["teaching_weeks"],
+                          r["exam_weeks"], r["period_set"], years[r["year_id"]].week1_monday, r["status"], _dt(r["published_at"]),
+                          notes, r["name"]))
+    wanted = {t.id for t in terms}
+    courses = {r["code"]: Course(r["code"], r["name"], r["credits"], r["department_code"] or "", bool(r["counts_toward_credits"]),
+                                 r["room_kind"], bool(r["special"]))
+               for r in store.query("SELECT * FROM trn_courses WHERE deleted_at IS NULL")}
+    sections = tuple(
+        Section(r["id"], r["term_id"], r["course_code"], r["section_code"], r["capacity"], r["delivery"], bool(r["concentrated"]),
+                tuple(json.loads(r["target_classes"])), r["lecturer_subject_id"], r["lecturer_name"], r["status"])
+        for r in store.query("""SELECT s.*, c.code AS course_code FROM trn_sections s JOIN trn_courses c ON c.id = s.course_id
+                                WHERE s.deleted_at IS NULL ORDER BY s.term_id, s.section_code""")
+        if r["term_id"] in wanted)
+    section_ids = {s.id for s in sections}
+    meetings = tuple(
+        Meeting(r["id"], r["section_id"], r["code"], r["weekday"], r["period_from"], r["period_to"], r["room_code"],
+                tuple(json.loads(r["weeks"])), r["kind"])
+        for r in store.query("SELECT * FROM trn_meetings WHERE deleted_at IS NULL ORDER BY section_id, code")
+        if r["section_id"] in section_ids)
+    exams = tuple(
+        Exam(r["id"], r["section_id"], r["kind"], datetime.fromisoformat(r["starts_at"]), datetime.fromisoformat(r["ends_at"]),
+             tuple((x["room_code"], int(x["seats"])) for x in json.loads(r["rooms"])), r["note"])
+        for r in store.query("SELECT * FROM trn_exams WHERE deleted_at IS NULL ORDER BY section_id, kind")
+        if r["section_id"] in section_ids)
+    enrolments = tuple(
+        Enrolment(r["id"], r["section_id"], r["student_code"], r["subject_id"], r["status"])
+        for r in store.query("SELECT * FROM trn_enrolments WHERE deleted_at IS NULL ORDER BY section_id, student_code")
+        if r["section_id"] in section_ids)
+    period_sets: dict[str, list[Period]] = {}
+    for r in store.query("SELECT * FROM trn_period_sets WHERE deleted_at IS NULL ORDER BY code, no"):
+        period_sets.setdefault(r["code"], []).append(Period(r["no"], time.fromisoformat(r["starts"]), time.fromisoformat(r["ends"])))
+    return Snapshot(tuple(years.values()), tuple(terms), courses, sections, meetings, exams, enrolments,
+                    {code: period_map(p) for code, p in period_sets.items()})
+
+
+def load_rooms(store: CampusOpsStorePort) -> dict[str, Room]:
+    return {r["code"]: Room(r["code"], r["capacity"], r["kind"], r["status"]) for r in store.query("SELECT * FROM ops_rooms")}
+
+
+def load_external_occupancy(store: CampusOpsStorePort, start: str, end: str) -> list[dict]:
+    """What else holds a room in [start, end): the two holders _busy() counts. Bookings CONFIRMED or PENDING, and
+    CLASS/EXAM rows of ops_schedule that the training office did not publish (no section link), one per slot."""
+    bookings = store.query("""SELECT b.id, r.code AS room_code, b.starts_at, b.ends_at, b.purpose FROM ops_room_bookings b
+                              JOIN ops_rooms r ON r.id = b.room_id
+                              WHERE b.status IN ('CONFIRMED','PENDING') AND b.starts_at < ? AND b.ends_at > ?""", (end, start))
+    rows = store.query("""SELECT DISTINCT location AS room_code, starts_at, ends_at, course_code, course_name FROM ops_schedule
+                          WHERE deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND section_id IS NULL
+                          AND starts_at < ? AND ends_at > ?""", (end, start))
+    return ([{"ref": "booking:" + b["id"], "room_code": b["room_code"], "starts_at": b["starts_at"], "ends_at": b["ends_at"],
+              "label": "Đặt phòng: " + b["purpose"]} for b in bookings]
+            + [{"ref": f"schedule:{r['room_code']}|{r['starts_at']}|{r['course_code']}", "room_code": r["room_code"],
+                "starts_at": r["starts_at"], "ends_at": r["ends_at"], "label": f"{r['course_code']} · {r['course_name']}"} for r in rows])
+
+
+class ConnectionStore:
+    """query/one over an open connection, so the snapshot readers above can run inside a caller's IMMEDIATE transaction."""
+
+    def __init__(self, connection: sqlite3.Connection):
+        self.c = connection
+
+    def query(self, sql: str, params: Sequence = ()) -> list[dict]:
+        return [dict(r) for r in self.c.execute(sql, tuple(params)).fetchall()]
+
+    def one(self, sql: str, params: Sequence = ()) -> dict | None:
+        rows = self.query(sql, params)
+        return rows[0] if rows else None
