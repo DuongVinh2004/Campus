@@ -1,9 +1,14 @@
-"""Password-authenticated simulated campus accounts (students, lecturers, support officers) from one directory file.
+"""Password-authenticated simulated campus accounts (students, lecturers, officers, the training office and the academic
+board) from one directory file.
 
 The single-account student and staff files stay as they are; this directory adds many simulated people for the
 local demo semester. Accounts are invented (``simulated`` is required) and never HUCE SSO identities. Every account
 has its own scrypt salt and hash; one signing key per file signs the sessions, and the role always comes from the
 file, never from the token.
+
+Training office fields (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2.1) are optional, so older files load unchanged:
+a lecturer may carry ``department_code`` and ``heads_department`` (a head signs in as LECTURER + DEPARTMENT_HEAD with the
+department as unit), a student ``program_code`` and ``cohort``.
 """
 from __future__ import annotations
 
@@ -21,7 +26,36 @@ from campus247.ports.identity import IdentityContext, IdentityRole
 
 ISSUER = "urn:campus247:issuer:local-directory"
 SCHEMA = "local-campus-directory-v1"
-_ROLES = {"STUDENT": IdentityRole.STUDENT, "LECTURER": IdentityRole.LECTURER, "SUPPORT_OFFICER": IdentityRole.SUPPORT_OFFICER}
+_ROLES = {"STUDENT": IdentityRole.STUDENT, "LECTURER": IdentityRole.LECTURER, "SUPPORT_OFFICER": IdentityRole.SUPPORT_OFFICER,
+          "TRAINING_OFFICER": IdentityRole.TRAINING_OFFICER, "ACADEMIC_BOARD": IdentityRole.ACADEMIC_BOARD}
+
+
+def _code(value) -> bool:
+    return isinstance(value, str) and value.strip() == value and 0 < len(value) <= 40
+
+
+def training_fields_valid(account: dict) -> bool:
+    """The optional training office fields, when present, sit on the right role and hold a short code (or a flag)."""
+    role = account.get("role")
+    if "department_code" in account and (role != "LECTURER" or not _code(account["department_code"])):
+        return False
+    if "heads_department" in account and (role != "LECTURER" or type(account["heads_department"]) is not bool
+                                          or account["heads_department"] and "department_code" not in account):
+        return False
+    return not any(key in account and (role != "STUDENT" or not _code(account[key])) for key in ("program_code", "cohort"))
+
+
+def account_roles(account: dict) -> tuple[IdentityRole, ...]:
+    """The account's role, plus DEPARTMENT_HEAD for a lecturer who heads a department (never given on its own)."""
+    role = IdentityRole(account["role"])
+    if role == IdentityRole.LECTURER and account.get("heads_department") is True:
+        return role, IdentityRole.DEPARTMENT_HEAD
+    return (role,)
+
+
+def account_units(account: dict) -> tuple[str, ...]:
+    """Units the account acts for: a department head's department."""
+    return (account["department_code"],) if IdentityRole.DEPARTMENT_HEAD in account_roles(account) else ()
 
 
 class LocalDirectoryIdentityAdapter:
@@ -49,7 +83,8 @@ class LocalDirectoryIdentityAdapter:
                     or not isinstance(account.get("display_name"), str) or not account["display_name"].strip()
                     or not isinstance(account.get("username"), str) or not 0 < len(account["username"]) <= 100
                     or account["username"] in usernames or account["subject_id"] in subjects
-                    or len(bytes.fromhex(account["salt"])) != 16 or len(bytes.fromhex(account["password_hash"])) != 64):
+                    or len(bytes.fromhex(account["salt"])) != 16 or len(bytes.fromhex(account["password_hash"])) != 64
+                    or not training_fields_valid(account)):
                 raise ValueError("Invalid local directory account")
             usernames.add(account["username"])
             subjects.add(account["subject_id"])
@@ -60,7 +95,7 @@ class LocalDirectoryIdentityAdapter:
         return {a["username"] for a in self.directory()["accounts"]}
 
     def public_directory(self, role: str | None = None) -> list[dict]:
-        return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "roles": [a["role"]],
+        return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "roles": [r.value for r in account_roles(a)],
                  "is_synthetic": False}
                 for a in self.directory()["accounts"] if role is None or a["role"] == role]
 
@@ -107,7 +142,7 @@ class LocalDirectoryIdentityAdapter:
         # No faculty claim: the public knowledge scope of this local tenant is resolved like the existing local student
         # (simulated faculty codes would otherwise narrow retrieval to nothing). The faculty stays in the directory file.
         return IdentityContext(account["subject_id"], "local-directory:" + account["subject_id"], ISSUER,
-                               (_ROLES[account["role"]],), account["display_name"],
+                               account_roles(account), account["display_name"],
                                datetime.fromtimestamp(claims["iat"], UTC), datetime.fromtimestamp(claims["exp"], UTC),
-                               tenant_id=self.tenant, session_id=claims["jti"], is_synthetic=False,
+                               tenant_id=self.tenant, unit_ids=account_units(account), session_id=claims["jti"], is_synthetic=False,
                                student_code=account["student_code"] if student else None)

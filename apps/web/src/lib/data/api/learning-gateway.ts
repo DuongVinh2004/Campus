@@ -139,14 +139,22 @@ export class LearningGateway {
     catch (error) { if (error && typeof error === "object" && "name" in error && error.name === "AbortError") throw error; throw new LearningApiError(0, "NETWORK_ERROR", "Mất kết nối. Chưa xác định được kết quả; hãy tải lại trạng thái trước khi gửi lại."); }
     if (!response.ok) {
       let code = "HTTP_ERROR";
-      try { const data = await response.json(); if (typeof data.code === "string") code = data.code; } catch { /* Safe fallback without private server details. */ }
+      let detail = "";
+      try {
+        const data = await response.json();
+        if (typeof data.code === "string") code = data.code;
+        // The learning API words its own refusals for people (application/learning `require`); a validation list is not shown.
+        if (typeof data.detail === "string" && response.status < 500) detail = data.detail.trim();
+      } catch { /* Safe fallback without private server details. */ }
       const message = response.status === 401 ? "Phiên đăng nhập hết hạn. Hãy đăng nhập lại."
         : code === "UPLOAD_EXPIRED" ? "Lượt tải đã hết hạn. Chọn tệp và bắt đầu lượt tải mới."
         : code === "UPLOAD_LIMIT" ? "Bạn có quá nhiều lượt tải chưa hoàn tất. Hãy hoàn tất hoặc hủy lượt tải đang mở."
+        : detail && (response.status === 422 || response.status === 409 || response.status === 403) ? detail
         : response.status === 409 ? "Dữ liệu đã thay đổi hoặc thao tác chưa hợp lệ. Hãy tải lại trạng thái."
         : response.status === 404 ? "Không tìm thấy học liệu được phép truy cập."
         : response.status === 413 ? "Tệp vượt giới hạn dung lượng."
-        : response.status === 422 || response.status === 415 ? "Kiểm tra thông tin và định dạng tệp học liệu."
+        : response.status === 415 ? "Định dạng tệp học liệu chưa được hỗ trợ."
+        : response.status === 422 ? "Thông tin chưa hợp lệ. Hãy kiểm tra lại các ô đã nhập."
         : response.status === 403 ? "Bạn không có quyền thực hiện thao tác này."
         : "Dịch vụ học liệu chưa sẵn sàng. Hãy thử lại.";
       throw new LearningApiError(response.status, code, message);

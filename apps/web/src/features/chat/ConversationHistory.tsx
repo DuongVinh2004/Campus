@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Pin } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { sessionLoginHref } from "./local-session";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 interface ConversationSummary { id: string; title: string; pinned?: boolean; archived?: boolean; version?: number }
 const UUID7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -50,7 +51,7 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
   const [reload, setReload] = useState(0);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
-  const [confirmArchive, setConfirmArchive] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(false);
   useEffect(() => {
@@ -61,7 +62,7 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     setBusy(true); setActionError(false);
     try {
       await saveMetadata(item, change);
-      setMenuFor(null); setRenaming(null); setConfirmArchive(null);
+      setMenuFor(null); setRenaming(null);
       setReload(value => value + 1);
     } catch {
       setActionError(true);
@@ -130,9 +131,15 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     <h2 className="mb-1 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400">{t("c3ConversationHistory.7")}</h2>
     <div className="mb-2 space-y-1 px-3">
       <label className="sr-only" htmlFor="history-search">{t("c3ConversationHistory.17")}</label>
-      <input id="history-search" type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
-        placeholder={t("c3ConversationHistory.18")}
-        className="w-full min-h-9 rounded-lg border border-[var(--border-color)] bg-transparent px-2 text-xs" />
+      <div className="relative">
+        <input id="history-search" type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => { if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); } }}
+          placeholder={t("c3ConversationHistory.18")}
+          className="campus-search-input w-full min-h-9 rounded-lg border border-[var(--border-color)] bg-transparent pl-2 pr-8 text-xs" />
+        {query && <button type="button" onClick={() => { setQuery(""); document.getElementById("history-search")?.focus(); }}
+          aria-label="Xóa ô tìm kiếm" title="Xóa ô tìm kiếm"
+          className="absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]">×</button>}
+      </div>
       <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />
         {t("c3ConversationHistory.19")}
@@ -167,22 +174,22 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
       </a>}
       {typeof item.version === "number" && renaming?.id !== item.id && <button type="button"
         aria-label={t("c3ConversationHistory.20", { title: item.title.trim() || t("c3ConversationHistory.9") })}
-        aria-expanded={menuFor === item.id} onClick={() => { setMenuFor(menuFor === item.id ? null : item.id); setConfirmArchive(null); }}
+        aria-expanded={menuFor === item.id} onClick={() => setMenuFor(menuFor === item.id ? null : item.id)}
         className="absolute right-1 top-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/60 dark:hover:bg-slate-800">
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </button>}
       {menuFor === item.id && renaming?.id !== item.id && <div className="mx-2 mb-1 flex flex-wrap gap-1 rounded-lg border border-[var(--border-color)] p-1 text-xs">
-        {confirmArchive === item.id ? <>
-          <p className="w-full p-1">{t("c3ConversationHistory.29")}</p>
-          <button type="button" disabled={busy} onClick={() => void act(item, { archived: true })} className="min-h-9 rounded px-2 font-semibold underline">{t("c3ConversationHistory.24")}</button>
-          <button type="button" onClick={() => setConfirmArchive(null)} className="min-h-9 rounded px-2">{t("c3ConversationHistory.28")}</button>
-        </> : <>
+        <>
           <button type="button" disabled={busy} onClick={() => { setRenaming({ id: item.id, value: item.title }); setMenuFor(null); }} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.21")}</button>
           {!item.archived && <button type="button" disabled={busy} onClick={() => void act(item, { pinned: !item.pinned })} className="min-h-9 rounded px-2 underline">{t(item.pinned ? "c3ConversationHistory.23" : "c3ConversationHistory.22")}</button>}
           {item.archived
             ? <button type="button" disabled={busy} onClick={() => void act(item, { archived: false })} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.25")}</button>
-            : <button type="button" disabled={busy} onClick={() => setConfirmArchive(item.id)} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.24")}</button>}
-        </>}
+            : <button type="button" disabled={busy} onClick={async () => {
+                if (await confirm({ title: `${t("c3ConversationHistory.24")}: ${item.title.trim() || t("c3ConversationHistory.9")}`,
+                  description: t("c3ConversationHistory.29"),
+                  confirmLabel: t("c3ConversationHistory.24"), cancelLabel: t("c3ConversationHistory.28") })) void act(item, { archived: true });
+              }} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.24")}</button>}
+        </>
       </div>}
       </div>)}
     </nav>

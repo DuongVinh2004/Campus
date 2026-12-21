@@ -78,15 +78,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={toast.id}
               className={`toast-item toast-${toast.type}`}
-              role="status"
+              role={toast.type === "error" ? "alert" : "status"}
             >
               <span className="inline-flex shrink-0 items-center">
                 {TOAST_ICONS[toast.type]}
               </span>
-              <details style={{ flex: 1, minWidth: 0 }}>
-                <summary className="cursor-pointer truncate" title={toast.message}>{toast.message}</summary>
-                <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-normal">{toast.message}</p>
-              </details>
+              <p className="line-clamp-4 min-w-0 flex-1 whitespace-pre-wrap break-words" title={toast.message}>{toast.message}</p>
               <button
                 type="button"
                 onClick={() => removeToast(toast.id)}

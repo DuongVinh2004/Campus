@@ -12,7 +12,7 @@ KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 FORBIDDEN_NAME_PARTS = ("confirm", "auth", "verify")  # a switch must never weaken a safety check (README §2, F0 §6)
 AREAS = {"core", "chat", "assistant", "services", "campus", "learning", "knowledge", "admin", "web", "ai",
          "announcements", "policy", "agent", "proactive", "input", "output", "identity", "notifications", "tickets",
-         "rooms", "schedule", "reminders", "ops"}
+         "rooms", "schedule", "reminders", "ops", "training"}
 
 
 @dataclass(frozen=True)
@@ -173,6 +173,16 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("input.image", "Hỏi bằng ảnh", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/image",), cost="ram"),
     _f("input.voice", "Hỏi bằng giọng nói", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/voice",), cost="ram"),
     _f("output.read_aloud", "Đọc câu trả lời thành tiếng", "output", kind="ui", default=False, depends_on=("chat.assistant",)),
+    # ---- training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 8.3): off by default; the cloud profile turns it on
+    # startup_wired: the training tables are created only when the API starts with this switch on, so the live store is
+    # untouched while it is off; switching it on later needs a restart.
+    _f("training.office", "Phòng Đào tạo: kế hoạch năm học, thời khóa biểu, phân công", "training", default=False, startup_wired=True,
+       api_prefixes=("/v1/training",), pages=("training",), nav_keys=("training", "trainingApprovals", "trainingAssignments"),
+       jobs=("training_outbox",),
+       limitation="Năm học, lớp học phần, phân công và tài khoản đào tạo là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
+    _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
+       api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
+       limitation="Kiểm tiên quyết dùng bảng điểm mô phỏng (gắn nhãn); chưa nối bảng điểm thật."),
 )
 
 BY_KEY: dict[str, FeatureDefinition] = {f.key: f for f in FEATURES}

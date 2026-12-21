@@ -6,6 +6,10 @@ output guard. What the layer adds is server text (`DraftResponse.agent_blocks`),
     page, where the person checks every value and presses "Gửi hồ sơ". The layer never starts, fills or submits a procedure.
   - AG2: the result of a published executable rule (`policy_rules`, pure code) for the values the person stated, or the
     values still needed, labelled as a reference result with a link to the rule simulator.
+  - Timetable (plan §9 row 6): a question about the published timetable (a section, a course's sections, a room, a
+    lecturer, a registration round, the student's credit limits) is answered by code from the training tables
+    (application/agents/timetable.py). The graph still runs first, so safety and handover decide before it; the answer
+    replaces the graph's pointer or general answer only for a recognised question.
 Mode per agent: off (nothing), shadow (log what would be added, change nothing), on (add it).
 """
 from __future__ import annotations
@@ -69,9 +73,10 @@ def with_blocks(state, blocks):
 
 
 class AgentLayer:
-    def __init__(self, *, policy_rules=None, procedures=None, gateway=None, mode=agent_mode):
+    def __init__(self, *, policy_rules=None, procedures=None, gateway=None, mode=agent_mode, timetable=None):
         self.policy_rules = policy_rules
         self.procedures = procedures
+        self.timetable = timetable  # TimetableAnswers over the training service, when the training office is wired
         self.gateway = gateway
         self.mode = mode
 
@@ -91,7 +96,35 @@ class AgentLayer:
             if plan is not None:
                 blocks = self._procedure_blocks(plan, identity, turn.query)
                 _LOG.warning("agent_shadow agent=planner steps=%d blocks=%d", len(plan.steps), len(blocks))
-        return self._rule_check(turn, state)
+        return self._timetable_answer(turn, identity, self._rule_check(turn, state))
+
+    # ------------------------------------------------------------------ timetable
+    def _timetable_answer(self, turn, identity, state):
+        """The published-timetable answer for a recognised question, in place of the graph's answer; the state unchanged
+        for anything else, and always after a safety handover or a crisis."""
+        timetable_mode = self.mode("timetable")
+        if timetable_mode == "off" or self.timetable is None:
+            return state
+        from campus247.agent.state import DraftResponse, Route, SafetySeverity, Terminal
+        safety = getattr(state, "safety", None)
+        if (state.terminal == Terminal.HANDED_OVER or state.route in {Route.SENSITIVE_CASE, Route.HUMAN_HANDOVER}
+                or getattr(safety, "is_crisis", False)
+                or getattr(safety, "severity", None) in {SafetySeverity.HIGH, SafetySeverity.CRITICAL}):
+            return state
+        with span("execute_tool", "timetable", **{"gen_ai.tool.name": "timetable_answer"}) as out:
+            try:
+                answer = self.timetable.answer(identity, turn.query)
+            except Exception:  # noqa: BLE001 -- the graph's own answer is better than none
+                _LOG.exception("timetable_answer_failed")
+                answer = None
+            out["matched"] = answer.kind if answer else "none"
+        if answer is None:
+            return state
+        if timetable_mode == "shadow":
+            _LOG.warning("agent_shadow agent=timetable kind=%s", answer.kind)
+            return state
+        draft = DraftResponse(text=answer.text, is_grounded=True, gate_decision="accept")
+        return dataclasses.replace(state, route=Route.PERSONAL_SCHEDULE, terminal=Terminal.ANSWERED, draft=draft, errors=())
 
     async def _execute(self, plan, turn, identity, base):
         questions = [s.arguments["question"] for s in plan.steps if s.tool == "answer_question"]

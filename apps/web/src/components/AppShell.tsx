@@ -5,17 +5,22 @@ import { LearningSessionNotice, PreservedActivity, useLearningSession } from "..
 import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-drafts";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useNavEnabled } from "../lib/features";
+import { useRegistrationOpen } from "../lib/registration-api";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { GlobalSearch } from "./GlobalSearch";
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
-import { ShellActorContext } from "../lib/shell-actor";
+import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
 import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
   Bell,
+  ClipboardCheck,
+  ListChecks,
   Megaphone,
+  School,
+  UserCheck,
   BookOpen,
   Building2,
   Bot,
@@ -49,7 +54,9 @@ import { AccessibleDialog } from "./shared/AccessibleDialog";
 import { useOptionalUnifiedAssistant } from "../lib/unified-assistant-runtime";
 import { PanelResizeHandle } from "./shared/PanelResizeHandle";
 
-export type Role = "student" | "lecturer" | "staff" | "admin" | "guest" | "contributor";
+// "training" = Phòng Quản lý đào tạo (TRAINING_OFFICER), "board" = Ban giám hiệu (ACADEMIC_BOARD). A department head is a
+// "lecturer" whose account also holds DEPARTMENT_HEAD: the grantedTo check adds their item to the lecturer menu.
+export type Role = "student" | "lecturer" | "staff" | "admin" | "guest" | "contributor" | "training" | "board";
 const ChatMenuContext = createContext<{ target: HTMLElement | null; close: () => void }>({ target: null, close: () => {} });
 export const useChatMenu = () => useContext(ChatMenuContext);
 
@@ -68,6 +75,8 @@ type NavigationItem = {
   icon: typeof House;
   roles: Role[];
   external?: boolean;
+  // When the shell knows the account's roles: show only to these (the UAM grant), since "admin" covers both admin roles.
+  grantedTo?: string[];
 };
 
 const navigation: NavigationItem[] = [
@@ -83,22 +92,28 @@ const navigation: NavigationItem[] = [
   { key: "admin", label: "nav.admin", href: "/admin", icon: Settings2, roles: ["admin"] },
 ];
 const knowledgeNavigation: NavigationItem[] = [
-  { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin"] },
-  { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor"] },
+  // UAM learning.catalog: the training office keeps terms, courses and class sections of the learning space too.
+  { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin", "training"], grantedTo: ["STUDENT", "LECTURER", "SYSTEM_ADMIN", "TRAINING_OFFICER"] },
+  { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor", "training", "board"] },
+  // Training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2.3), behind the training.* feature flags.
+  { key: "training", label: "nav.training", href: "/training", icon: School, roles: ["training", "admin"], grantedTo: ["TRAINING_OFFICER", "SYSTEM_ADMIN"] },
+  { key: "trainingApprovals", label: "nav.trainingApprovals", href: "/training/approvals", icon: ClipboardCheck, roles: ["board", "admin"], grantedTo: ["ACADEMIC_BOARD", "SYSTEM_ADMIN"] },
+  { key: "trainingAssignments", label: "nav.trainingAssignments", href: "/training/assignments", icon: UserCheck, roles: ["lecturer", "admin"], grantedTo: ["DEPARTMENT_HEAD", "SYSTEM_ADMIN"] },
+  { key: "registration", label: "nav.registration", href: "/registration", icon: ListChecks, roles: ["student"], grantedTo: ["STUDENT"] },
   { key: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2, roles: ["admin", "contributor"] },
   { key: "crawl", label: "nav.crawl", href: "/knowledge/crawl", icon: RefreshCw, roles: ["admin"] },
-  { key: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList, roles: ["student", "guest", "admin"] },
+  { key: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList, roles: ["student", "guest", "admin"], grantedTo: ["STUDENT", "SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
   { key: "tickets", label: "nav.myTickets", href: "/tickets", icon: FolderOpen, roles: ["student"] },
   { key: "schedule", label: "nav.schedule", href: "/schedule", icon: CalendarDays, roles: ["student", "lecturer"] },
-  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin"] },
-  { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff"] },
-  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin"] },
-  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin"] },
+  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
+  { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff", "admin"], grantedTo: ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
+  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
+  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
   { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["lecturer", "staff", "admin"] },
-  { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "staff", "admin"] },
+  { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin"] },
   { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
-  { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "guest", "admin"] },
+  { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin", "contributor", "guest", "training", "board"] },
 ];
 
 const publicNavigation: NavigationItem[] = [
@@ -124,6 +139,10 @@ const makeTitles = (t: (key: MessageKey) => string): Record<string, string> => (
   privacy: t("shellx.44"),
   notifications: t("shellx.43"),
   memory: t("shellx.11"),
+  training: t("nav.training"),
+  trainingApprovals: t("nav.trainingApprovals"),
+  trainingAssignments: t("nav.trainingAssignments"),
+  registration: t("nav.registration"),
 });
 
 export function CampusBrand({ href = "/" }: { href?: string }) {
@@ -164,6 +183,7 @@ export function AppShell({
   const actorRoles = currentActor?.roles ?? [];
   const inferredRole: Role = actorRoles.some(role => ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"].includes(role))
     ? "admin" : actorRoles.includes("KNOWLEDGE_CONTRIBUTOR") ? "contributor"
+    : actorRoles.includes("TRAINING_OFFICER") ? "training" : actorRoles.includes("ACADEMIC_BOARD") ? "board"
     : actorRoles.includes("LECTURER") ? "lecturer" : actorRoles.includes("SUPPORT_OFFICER") ? "staff"
     : runtime?.capabilities?.audience === "staff" ? "staff" : "student";
   const userRole: Role = localActor ? inferredRole : suppliedRole ?? inferredRole;
@@ -213,7 +233,8 @@ export function AppShell({
   // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
   const teachingLabel = (item: NavigationItem): NavigationItem =>
     userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
-  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)).map(teachingLabel) : isPublic
+  const granted = (item: NavigationItem) => !item.grantedTo || !actorRoles.length || actorRoles.some(role => item.grantedTo!.includes(role));
+  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole) && granted(item)).map(teachingLabel) : isPublic
     ? publicNavigation
     : navigation
         .filter((item) => item.roles.includes(userRole))
@@ -226,7 +247,11 @@ export function AppShell({
         );
   // A feature switched off by an administrator (F0) disappears from the menu; external links stay.
   const navEnabled = useNavEnabled(NAV_FEATURE);
-  const navItems = allNavItems.filter(item => (item as { external?: boolean }).external || navEnabled(item.key));
+  // "Đăng ký học phần" shows only while a round (registration, wishes, wish classes, withdrawal) is open for the student,
+  // and on the page itself (plan section 2.3).
+  const registrationOpen = useRegistrationOpen(operational && actorRoles.includes("STUDENT") && navEnabled("registration"));
+  const navItems = allNavItems.filter(item => (item as { external?: boolean }).external
+    || (navEnabled(item.key) && (item.key !== "registration" || registrationOpen || activeNav === "registration")));
 
   useEffect(() => {
     setMobileOpen(false);
@@ -257,6 +282,10 @@ export function AppShell({
             ? t("shellx.15")
             : userRole === "lecturer"
             ? t("shellx.16")
+            : userRole === "training"
+            ? t("shellx.trainingSpace")
+            : userRole === "board"
+            ? t("shellx.boardSpace")
             : t("shellx.17")}
         </span>
       </div>
@@ -382,6 +411,7 @@ export function AppShell({
       destinationLabel={t("shellx.30")} />
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
+    <ShellRoleContext.Provider value={userRole}>
     <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: actorRoles } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2">
@@ -496,6 +526,7 @@ export function AppShell({
     </div>
     </ChatMenuContext.Provider>
     </ShellActorContext.Provider>
+    </ShellRoleContext.Provider>
     </ChatDraftActor>
     </PreservedActivity></>
   );

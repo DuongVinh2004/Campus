@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePolling } from "@/lib/use-polling";
 import { ApiClient } from "../../lib/api/client";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 type Schedule = { id: string; kind: "URL_REFRESH" | "RELEASE_DUE"; target_id: string; state: string; can_resume?: boolean;
   not_before: string; expires_at: string; interval_seconds: number;
@@ -32,6 +33,7 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
   const [interval, setIntervalMinutes] = useState(15);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const ask = useConfirm();
   const [error, setError] = useState("");
   const requestKey = useRef<string | null>(null);
   const refresh = useCallback(async () => {
@@ -90,7 +92,7 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
         {item.state === "SESSION_REQUIRED" && (item.can_resume
           ? <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(base + "/resume"); })}>Tiếp tục lịch của phiên</button>
           : <p className="text-sm text-[var(--text-secondary)]">Lịch gắn với phiên cũ; cần cấu hình lịch mới trong phiên hiện tại.</p>)}
-        {!["CANCELLED", "EXPIRED"].includes(item.state) && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(`${base}/${item.id}/cancel`); })}>Dừng lịch này</button>}
+        {!["CANCELLED", "EXPIRED"].includes(item.state) && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={async () => { if (await ask({ title: "Dừng lịch này?", description: "Lịch sẽ không chạy nữa; muốn chạy lại phải tạo lịch mới.", details: [{ label: "Đích", value: item.target_id }], confirmLabel: "Dừng lịch", destructive: true })) void run(async () => { await new ApiClient().post(`${base}/${item.id}/cancel`); }); }}>Dừng lịch này</button>}
       </div>
     </li>)}</ul>
   </section>;

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { proceduresApi, type ProcedureField, type ProcedureInfo, type ProcedurePreview, type ProcedureRun } from "../../lib/procedures-api";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 const STEP_LABEL: Record<string, string> = {
   fill: "Điền thông tin", fix_or_ask: "Chưa đủ điều kiện", preview: "Sẵn sàng xem trước", confirm: "Xác nhận gửi", track: "Đã gửi", none: "Đã kết thúc",
@@ -77,6 +78,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [assisted, setAssisted] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<ProcedurePreview | null>(null);
+  const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const idempotency = useRef<string>("");
@@ -126,13 +128,24 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     try { window.sessionStorage.removeItem(EXTRACTED_KEY(run.id)); } catch { /* storage is optional */ }
   });
   const showPreview = () => act(async () => { if (run) setPreview(await proceduresApi.preview(run.id)); });
-  const confirm = () => act(async () => {
+  const confirm = async () => {
+    if (!run || !preview) return;
+    if (!(await ask({ title: "Gửi hồ sơ thủ tục?", description: "Hồ sơ được chuyển tới đơn vị xử lý; sau khi gửi bạn không sửa được nội dung nữa.",
+      details: [{ label: "Thủ tục", value: info?.title ?? "" }], confirmLabel: "Gửi hồ sơ" }))) return;
+    await submitRun();
+  };
+  const submitRun = () => act(async () => {
     if (!run || !preview) return;
     if (!idempotency.current) idempotency.current = crypto.randomUUID();
     setRun(await proceduresApi.confirm(preview.preview_id, preview.confirmation_token, idempotency.current));
     setPreview(null);
   });
-  const cancel = () => act(async () => { if (run) setRun(await proceduresApi.cancel(run.id)); });
+  const cancel = async () => {
+    if (!run) return;
+    if (!(await ask({ title: "Hủy thủ tục?", description: "Các thông tin đã nhập trong lần làm này sẽ dừng lại, không gửi đi đâu.",
+      details: [{ label: "Thủ tục", value: info?.title ?? "" }], confirmLabel: "Hủy thủ tục", cancelLabel: "Tiếp tục làm", destructive: true }))) return;
+    await act(async () => { setRun(await proceduresApi.cancel(run.id)); });
+  };
 
   if (error && !run) return <p role="alert">{error}</p>;
   if (catalog && !runId && !procedureId) return <Picker items={catalog} />;

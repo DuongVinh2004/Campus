@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StaffTicketsConsole } from "./StaffTicketsConsole";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { staffApi, type StaffQueue, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async () => {
@@ -194,7 +195,7 @@ describe("StaffTicketsConsole", () => {
       allowed_actions: ["note"],
     });
 
-    render(<StaffTicketsConsole initialId="t-1" />);
+    render(<ConfirmProvider><StaffTicketsConsole initialId="t-1" /></ConfirmProvider>);
 
     const textarea = await screen.findByTestId("staff-reply-input");
     fireEvent.change(textarea, { target: { value: "Đã xử lý xong và cấp bảng điểm." } });
@@ -205,9 +206,10 @@ describe("StaffTicketsConsole", () => {
     const submitBtn = screen.getByTestId("staff-reply-submit");
     fireEvent.click(submitBtn);
 
-    expect(screen.getByText("Đóng hồ sơ? Sinh viên sẽ được thông báo.")).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Đóng hồ sơ?" })).toBeDefined();
+    expect(staffApi.reply).not.toHaveBeenCalled();
 
-    const confirmBtn = screen.getByRole("button", { name: "Xác nhận" });
+    const confirmBtn = screen.getByRole("button", { name: "Đóng hồ sơ" });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {

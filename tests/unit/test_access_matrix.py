@@ -53,6 +53,7 @@ def test_announcement_rules_match_the_matrix():
     composers = {r.value for r in IdentityRole if service._can_compose(actor(r))}
     assert composers == set(uam.roles_with("announcement.compose"))
     assert names(ann.ADMIN) == set(uam.roles_with("announcement.compose", uam.ALL))
+    assert names(ann.STAFF) == set(uam.roles_with("announcement.approve"))
 
 
 def test_knowledge_platform_checks_match_the_matrix():
@@ -72,10 +73,67 @@ def test_knowledge_platform_checks_match_the_matrix():
 
 def test_learning_rules_match_the_matrix():
     text = (ROOT / "services/api/src/campus247/application/learning/service.py").read_text(encoding="utf-8")
-    assert 'actor.has_role("SYSTEM_ADMIN"), 403, "FORBIDDEN", "Cần quyền quản trị lớp."' in text
-    assert set(uam.roles_with("learning.catalog")) == {"SYSTEM_ADMIN"}
+    # LearningService.admin() asks the UAM (plan 2026-12-21 section 2.2), no hard-coded role any more.
+    assert 'allows(actor.roles, "learning.catalog"), 403, "FORBIDDEN", "Cần quyền quản trị lớp."' in text
+    assert 'has_role("SYSTEM_ADMIN")' not in text
+    assert set(uam.roles_with("learning.catalog")) == {"SYSTEM_ADMIN", "TRAINING_OFFICER"}
     assert 'member["role"] == "INSTRUCTOR" and actor.has_role("LECTURER")' in text
     assert set(uam.roles_with("learning.teach")) == {"LECTURER"}
+
+
+def test_learning_admin_follows_the_matrix_for_every_role():
+    from campus247.application.learning.service import LearningService
+    from campus247.domain.learning import LearningError
+    service = LearningService.__new__(LearningService)
+    service.tenant_id = "t"
+    allowed = set()
+    for role in IdentityRole:
+        try:
+            service.admin(actor(role))
+            allowed.add(role.value)
+        except LearningError as error:
+            assert (error.status, error.code, error.detail) == (403, "FORBIDDEN", "Cần quyền quản trị lớp.")
+    assert allowed == set(uam.roles_with("learning.catalog")) == {"SYSTEM_ADMIN", "TRAINING_OFFICER"}
+
+
+def test_training_office_roles_and_keys_are_pinned():
+    """docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2: the role set and every new grant, exactly."""
+    assert uam.ROLES == ("STUDENT", "LECTURER", "SUPPORT_OFFICER", "KNOWLEDGE_CONTRIBUTOR", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN",
+                         "TRAINING_OFFICER", "ACADEMIC_BOARD", "DEPARTMENT_HEAD")
+    assert (uam.ROLE_LABELS["TRAINING_OFFICER"], uam.ROLE_LABELS["ACADEMIC_BOARD"], uam.ROLE_LABELS["DEPARTMENT_HEAD"]) == (
+        "Chuyên viên Phòng Quản lý đào tạo", "Ban giám hiệu", "Trưởng bộ môn")
+    grants = {key: dict(uam.BY_KEY[key].grants) for key in uam.BY_KEY}
+    assert grants["training.year_plan"] == {"TRAINING_OFFICER": uam.ALL, "SYSTEM_ADMIN": uam.ALL}
+    assert grants["training.year_approve"] == {"ACADEMIC_BOARD": uam.OTHERS, "SYSTEM_ADMIN": uam.OTHERS}
+    assert grants["training.catalog"] == grants["training.schedule"] == {"TRAINING_OFFICER": uam.ALL, "SYSTEM_ADMIN": uam.ALL}
+    assert grants["training.assign"] == {"DEPARTMENT_HEAD": uam.MEMBER, "TRAINING_OFFICER": uam.ALL, "SYSTEM_ADMIN": uam.ALL}
+    assert grants["training.view_plan"] == {r: uam.ALL for r in uam.ROLES}
+    assert grants["registration.enrol"] == {"STUDENT": uam.OWN}
+    assert grants["learning.catalog"] == {"TRAINING_OFFICER": uam.ALL, "SYSTEM_ADMIN": uam.ALL}
+    assert {"TRAINING_OFFICER", "ACADEMIC_BOARD"} <= set(grants["room.view"])
+    # The support office holds no training work key; a department head holds only what a head adds.
+    training = [k for k in grants if k.startswith(("training.", "registration."))]
+    assert [k for k in training if "SUPPORT_OFFICER" in grants[k]] == ["training.view_plan"]  # reading only, like everyone
+    assert sorted(k for k in grants if "DEPARTMENT_HEAD" in grants[k]) == ["training.assign", "training.view_plan"]
+    # The new roles get nothing they were not given: the plan's grants plus what every person has (chat, privacy...).
+    everyone = {k for k in grants if set(uam.BASE_ROLES) <= set(grants[k])}
+    assert {k for k in grants if "TRAINING_OFFICER" in grants[k]} - everyone == {
+        "training.year_plan", "training.catalog", "training.schedule", "training.assign", "learning.catalog"}
+    assert {k for k in grants if "ACADEMIC_BOARD" in grants[k]} - everyone == {"training.year_approve"}
+    # A head signs in as LECTURER + DEPARTMENT_HEAD: the head's reach is their department, the lecturer's stays.
+    assert uam.scope(["LECTURER", "DEPARTMENT_HEAD"], "training.assign") == uam.MEMBER
+    assert uam.scope(["LECTURER"], "training.assign") is None
+    assert uam.scope(["LECTURER", "DEPARTMENT_HEAD"], "learning.teach") == uam.MEMBER
+
+
+def test_plan_approval_separates_duties_unless_the_approver_is_alone():
+    board, admin = {"subject_id": "b", "roles": ["ACADEMIC_BOARD"]}, {"subject_id": "a", "roles": ["SYSTEM_ADMIN"]}
+    officer, head = {"subject_id": "o", "roles": ["TRAINING_OFFICER"]}, {"subject_id": "h", "roles": ["LECTURER", "DEPARTMENT_HEAD"]}
+    assert uam.roles_with("training.year_approve", uam.OTHERS, uam.ALL) == {"ACADEMIC_BOARD", "SYSTEM_ADMIN"}
+    assert not uam.sole_approver("training.year_approve", "a", [board, admin, officer, head])
+    # officers and heads cannot approve, so they never make anyone a non-sole approver
+    assert uam.sole_approver("training.year_approve", "a", [admin, officer, head])
+    assert uam.sole_approver("training.year_approve", "a", [board, admin], is_active=lambda s: s != "b")
 
 
 def test_the_readable_copy_is_current():

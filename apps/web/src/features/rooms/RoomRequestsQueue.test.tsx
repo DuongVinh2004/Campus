@@ -1,10 +1,11 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { RoomRequestsQueue } from "./RoomRequestsQueue";
 import { roomsApi, type RoomRequest } from "@/lib/campus-ops-api";
 import { ApiClientError } from "@/lib/api/client";
 import { ShellActorContext } from "@/lib/shell-actor";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
 vi.mock("@/lib/campus-ops-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/campus-ops-api")>();
@@ -39,6 +40,21 @@ describe("RoomRequestsQueue", () => {
     fireEvent.change(screen.getByPlaceholderText(/Lý do từ chối/), { target: { value: "Phòng đang sửa" } });
     fireEvent.click(send);
     await waitFor(() => expect(roomsApi.decide).toHaveBeenCalledWith("b1", "REJECT", "Phòng đang sửa"));
+  });
+
+  it("asks again in a floating card before approving, and does nothing when the person goes back", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValue({ items: [request()] });
+    vi.mocked(roomsApi.decide).mockClear();
+    render(<ConfirmProvider><RoomRequestsQueue /></ConfirmProvider>);
+    fireEvent.click(await screen.findByTestId("room-request-approve-BK-261218-AB12"));
+    expect(await screen.findByRole("heading", { name: "Duyệt yêu cầu mượn phòng?" })).toBeInTheDocument();
+    expect(screen.getByText("Phòng 204 (H3-204)")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Quay lại" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Duyệt yêu cầu mượn phòng?" })).toBeNull());
+    expect(roomsApi.decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("room-request-approve-BK-261218-AB12"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Duyệt" }));
+    await waitFor(() => expect(roomsApi.decide).toHaveBeenCalledWith("b1", "APPROVE", ""));
   });
 
   it("does not ask the API when the shell says the person may not approve", async () => {

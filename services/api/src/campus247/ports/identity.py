@@ -16,6 +16,11 @@ class IdentityRole(StrEnum):
     # May add documents; every document of this role needs a second person's approval before it is published.
     KNOWLEDGE_CONTRIBUTOR = "KNOWLEDGE_CONTRIBUTOR"
     SYSTEM_ADMIN = "SYSTEM_ADMIN"
+    # Training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2.1).
+    TRAINING_OFFICER = "TRAINING_OFFICER"
+    ACADEMIC_BOARD = "ACADEMIC_BOARD"
+    # Never alone: a lecturer who heads a department holds (LECTURER, DEPARTMENT_HEAD); unit_ids names the department.
+    DEPARTMENT_HEAD = "DEPARTMENT_HEAD"
 
 
 class AccountState(StrEnum):

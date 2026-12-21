@@ -367,3 +367,22 @@ def test_vectors_of_an_unknown_rule_or_version_are_404(svc):
             svc.vectors(ADMIN, rule_id, version)
         assert e.value.status == 404
     assert svc.vectors(ADMIN, attendance_body(svc)["rule_id"], 1)["vectors"]
+
+
+@pytest.mark.parametrize("role", [IdentityRole.STUDENT, IdentityRole.LECTURER, IdentityRole.SUPPORT_OFFICER,
+                                  IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN])
+def test_simulator_is_open_to_the_roles_the_access_matrix_names(svc, role):
+    c = client(svc, person(sid(3000), role))
+    assert c.get("/v1/policy-simulator/topics").status_code == 200
+    ok = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}})
+    assert ok.status_code == 200
+
+
+def test_simulator_is_closed_to_a_knowledge_contributor(svc):
+    # UAM policy.simulate (owner decision 2026-12-21): students, lecturers, officers and admins; contributors do not need it.
+    c = client(svc, CONTRIB)
+    assert c.get("/v1/policy-simulator/topics").status_code == 403
+    assert c.get("/v1/policy-simulator/topics/ATTENDANCE_REQUIREMENT/form").status_code == 403
+    for path, body in (("evaluate", {"topic": "ATTENDANCE_REQUIREMENT", "inputs": {}}), ("match", {"text": "nghỉ 25 tiết"}),
+                       ("what-if", {"topic": "ATTENDANCE_REQUIREMENT", "inputs": {}, "vary": "attendance.absent_periods"})):
+        assert c.post(f"/v1/policy-simulator/{path}", json=body).status_code == 403, path

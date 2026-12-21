@@ -22,6 +22,10 @@ from campus247.domain.access_matrix import allows
 
 
 class KnowledgePlatform:
+    # True when no other active account holds knowledge.publish (UAM sole_approver): the author may then review their
+    # own version, audited as a self-approval. The runtime sets it per instance; the default keeps separation strict.
+    sole_approver = staticmethod(lambda actor: False)
+
     def __init__(self, repository, storage, tokens):
         self.repo, self.storage, self.tokens = repository, storage, tokens
 
@@ -316,8 +320,9 @@ class KnowledgePlatform:
             from campus247.application.knowledge.edition_release import lock_decisions
             await lock_decisions(self, conn)
             row = await self.repo.version(conn, version_id, lock=True)
-            if str(row["created_by"]) == actor.subject_id:
-                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt.")
+            own = str(row["created_by"]) == actor.subject_id
+            if own and not self.sole_approver(actor):
+                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt khi còn quản trị khác duyệt được.")
             if row["revision"] != body.expected_revision:
                 raise PlatformError(409, "STALE_VERSION", "Phiên bản đã đổi; tải lại.")
             if (not row["index_version"] or row["revoked_at"] or row["publication_state"] != "DRAFT"
@@ -334,7 +339,8 @@ class KnowledgePlatform:
             await conn.execute("UPDATE knowledge_ingest_version SET review_state=$2,revision=revision+1 WHERE version_id=$1", version_id, body.verdict)
             await self.repo.audit(conn, actor.subject_id, "knowledge.review", version_id,
                                   {"verdict": body.verdict, "rendition_sha256": row["rendition_sha256"], "metadata_sha256": row["metadata_sha256"],
-                                   "identity_issuer":actor.issuer,"is_synthetic_identity":actor.is_synthetic})
+                                   "identity_issuer":actor.issuer,"is_synthetic_identity":actor.is_synthetic,
+                                   **({"self_approval": True} if own else {})})
             return {"version_id": version_id, "review_state": body.verdict, "revision": row["revision"] + 1}
 
     async def _eligible(self, conn, version_id, *, publisher=None, allow_revoked=False):

@@ -38,6 +38,7 @@ from campus247.application.learning.page_feedback import (
 from campus247.application.learning.scan_lifecycle import QUARANTINED, LearningScanLifecycle
 from campus247.application.learning.version_changes import LearningVersionChanges
 from campus247.application.learning.study_assistant import STUDY_READS, STUDY_WRITES, LearningStudyAssistant
+from campus247.domain.access_matrix import allows
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
 from campus247.application.learning.scanner import UnavailableScanner
@@ -128,9 +129,21 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         self.identity(fresh)
         return fresh
 
+    # Internal accounts that keep class sessions in line with the published timetable (the training office's
+    # LEARNING_SYNC job, identity "training-sync"). They hold learning.catalog and may manage the sessions of any
+    # offering, which otherwise only its instructors can; no login reaches these ids.
+    schedule_sync_subjects: frozenset = frozenset()
+
+    def schedule_sync(self, actor):
+        if actor is not None and actor.subject_id in self.schedule_sync_subjects:
+            self.admin(actor)
+            return True
+        return False
+
     def admin(self, actor):
         self.identity(actor)
-        require(actor.has_role("SYSTEM_ADMIN"), 403, "FORBIDDEN", "Cần quyền quản trị lớp.")
+        # UAM learning.catalog: terms, courses, class sections and their members (system admin, training office).
+        require(allows(actor.roles, "learning.catalog"), 403, "FORBIDDEN", "Cần quyền quản trị lớp.")
 
     def access(self, s, actor, offering_id, *, write=False):
         self.identity(actor)
@@ -253,7 +266,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         view = self.repository.read_view(actor, kind, target, params) if hasattr(self.repository, "read_view") else self.repository.transaction()
         async with view as s:
             if kind == "capabilities":
-                return {"available": True, "read": True, "manage": actor.has_role("LECTURER"), "admin": actor.has_role("SYSTEM_ADMIN"), "max_file_bytes": self.blobs.max_bytes, "max_pages": 500, "scanner": self.scanner.name, "supported_types": [PDF_MEDIA_TYPE] + ([PPTX_MEDIA_TYPE] if self.pptx_available else []), "ai_available": self.ai_allowed(actor), "pptx_available": self.pptx_available, "session_contexts": True, "idea_cards": bool(self.idea_card_offerings)}
+                return {"available": True, "read": True, "manage": actor.has_role("LECTURER"), "admin": allows(actor.roles, "learning.catalog"), "max_file_bytes": self.blobs.max_bytes, "max_pages": 500, "scanner": self.scanner.name, "supported_types": [PDF_MEDIA_TYPE] + ([PPTX_MEDIA_TYPE] if self.pptx_available else []), "ai_available": self.ai_allowed(actor), "pptx_available": self.pptx_available, "session_contexts": True, "idea_cards": bool(self.idea_card_offerings)}
             if kind in {"terms", "courses", "admin_offerings", "directory"}:
                 self.admin(actor)
                 if kind == "directory":
@@ -278,13 +291,14 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 offering, member = self.access(s, actor, target)
                 return self.dto_offering(s, offering, member)
             if kind == "members":
-                if not actor.has_role("SYSTEM_ADMIN"):
+                if not allows(actor.roles, "learning.catalog"):
                     self.access(s, actor, target, write=True)
                 else:
                     self.admin(actor)
                 return [copy.deepcopy(x) for x in s["members"].values() if x["offering_id"] == target]
             if kind == "sessions":
-                self.access(s, actor, target)
+                if not self.schedule_sync(actor):
+                    self.access(s, actor, target)
                 return sorted([copy.deepcopy(x) for x in s["sessions"].values() if x["offering_id"] == target], key=lambda x: x["sequence_no"])
             if kind == "materials":
                 session = s["sessions"].get(target)
@@ -516,6 +530,10 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
     def authorize_action(self, s, actor, action, target):
         if action in {"term-create", "course-create", "offering-create", "member-create", "member-update", "archive"}:
             self.admin(actor)
+        elif action in {"session-create", "session-order"} and self.schedule_sync(actor):
+            require(target in s["offerings"])
+        elif action == "session-update" and self.schedule_sync(actor):
+            require(target in s["sessions"])
         elif action in {"session-create", "session-order"}:
             self.access(s, actor, target, write=True)
         elif action in {"session-update", "material-links"}:

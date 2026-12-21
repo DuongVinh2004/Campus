@@ -23,3 +23,10 @@ export function shellAllows(actor: ShellActor | null, roles: readonly string[]):
   if (!actor || !actor.loaded) return undefined;
   return actor.roles.some((role) => roles.includes(role));
 }
+
+/** The role the app shell shows the page for ("student", "lecturer", "staff", "admin", "contributor", "guest"); null outside a shell. */
+export const ShellRoleContext = createContext<string | null>(null);
+
+export function useShellRole(): string | null {
+  return useContext(ShellRoleContext);
+}

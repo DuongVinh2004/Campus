@@ -6,6 +6,7 @@ import { AssistantMemoryClient, type MemoryItem, type MemoryPage, type MemoryVal
 import { assistantClientId } from "@/lib/assistant-state-service";
 import { useOptionalUnifiedAssistant } from "@/lib/unified-assistant-runtime";
 import { useStore } from "@/lib/store";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 
 const client = new AssistantMemoryClient();
 const buffers = new Map<string, { topic: string; text: string; kind: MemoryValue["kind"]; editing: MemoryItem | null }>();
@@ -279,12 +280,11 @@ function ActorMemory({ actorKey, guard }: { actorKey: string; guard: () => Promi
       )}
 
       {pending && (
-        <section
-          className="fluent-card border border-[var(--color-primary-border)] bg-[var(--color-primary-subtle)] p-5 space-y-3"
-          aria-label={t("mcx.27")}
-        >
+        <AccessibleDialog open onClose={() => setPending(null)} preventClose={busy} labelledBy="memory-confirm-title"
+          className="relative w-full max-w-lg space-y-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-2xl">
+          <h2 id="memory-confirm-title" className="text-base font-semibold">{t("mcx.27")}</h2>
           <p className="text-xs font-semibold text-[var(--color-primary)]">
-            {t("mcx.42", { d: pending.preview.expires_at })}
+            {t("mcx.42", { d: new Date(pending.preview.expires_at).toLocaleString("vi-VN") })}
           </p>
           <p className="whitespace-pre-wrap text-sm text-[var(--text-primary)]">
             {pending.label}
@@ -326,7 +326,7 @@ function ActorMemory({ actorKey, guard }: { actorKey: string; guard: () => Promi
               {t("mcx.31")}
             </button>
           </div>
-        </section>
+        </AccessibleDialog>
       )}
     </section>
   );

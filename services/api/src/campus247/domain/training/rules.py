@@ -1,0 +1,435 @@
+"""The training office's checks (plan §4). Pure functions over plain data; each returns a list of findings.
+
+Every finding names its clause. QĐ 1486 = Quy chế đào tạo trình độ đại học HUCE (06/11/2023); ST = Sổ tay sinh viên
+2026–2027. A check with no regulation behind it (physical clashes, capacity) says "—". A preview shows every finding;
+a BLOCK finding prevents confirmation. The demo import runs the same checks in report mode (it records, never blocks).
+
+PREREQUISITE_MISSING and PRIOR_MISSING need study results, which come in phase 7: without a grades provider they find
+nothing, by design, and say so in their docstrings.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Protocol
+
+from campus247.domain.training.model import (
+    BLOCK,
+    CLASS_HOUR_MINUTES,
+    ICT,
+    LIST,
+    WARN,
+    Course,
+    Exam,
+    Finding,
+    Meeting,
+    Occupancy,
+    Period,
+    Room,
+    Round,
+    Section,
+    Session,
+    Term,
+    Year,
+)
+
+NO_BASIS = "—"
+# code -> (default level, clause). The level of SECTION_UNASSIGNED and CREDITS_BELOW_MIN depends on the stage.
+RULES: dict[str, tuple[str, str]] = {
+    "TERM_WEEKS_TOO_FEW": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "TWO_MAIN_TERMS": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "SUMMER_TERM_NEEDS_DECISION": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "YEAR_PLAN_LATE": (WARN, "QĐ 1486 Điều 6.5"),
+    "TIMETABLE_LATE": (WARN, "QĐ 1486 Điều 6.6; ST 2026–2027 (ĐKMH đóng 4 tuần trước học kỳ)"),
+    "NOT_SPREAD": (WARN, "QĐ 1486 Điều 6.4"),
+    "CONCENTRATED_LOAD": (BLOCK, "QĐ 1486 Điều 6.4; Điều 3.2a (1 giờ trên lớp = 50 phút)"),
+    "SPECIAL_NEEDS_DECISION": (BLOCK, "QĐ 1486 Điều 6.4"),
+    "ONLINE_SHARE": (WARN, "QĐ 1486 Điều 8.2b"),
+    "ROOM_CLASH": (BLOCK, NO_BASIS),
+    "ROOM_TOO_SMALL": (BLOCK, NO_BASIS),
+    "ROOM_KIND": (BLOCK, NO_BASIS),
+    "ON_DAY_OFF": (BLOCK, NO_BASIS),
+    "LECTURER_CLASH": (BLOCK, NO_BASIS),
+    "LECTURER_OUTSIDE_DEPARTMENT": (BLOCK, "QĐ 1486 Điều 8.3"),
+    "SECTION_UNASSIGNED": (WARN, "QĐ 1486 Điều 8.3; ST tr. 26"),
+    "SECTION_FULL": (BLOCK, NO_BASIS),
+    "STUDENT_CLASH": (BLOCK, NO_BASIS),
+    "DUPLICATE_COURSE": (BLOCK, "QĐ 1486 Điều 7.2"),
+    "CREDITS_ABOVE_MAX": (BLOCK, "QĐ 1486 Điều 7.3b"),
+    "CREDITS_BELOW_MIN": (WARN, "QĐ 1486 Điều 7.3a"),
+    "NOT_REGISTERED": (LIST, "QĐ 1486 Điều 7.5"),
+    "ROUND_CLOSED": (BLOCK, "QĐ 1486 Điều 7.1; ST tr. 27"),
+    "COREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
+    "COREQUISITE_DROP": (BLOCK, "QĐ 1486 Điều 3.2b"),
+    "PREREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
+    "PRIOR_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
+    "FINAL_OUTSIDE_EXAM_WEEKS": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "EXAM_STUDENT_CLASH": (BLOCK, NO_BASIS),
+    "EXAM_SEATS": (BLOCK, NO_BASIS),
+}
+ROUND_LABELS = {"ENROL": "đăng ký môn học", "WISH_COLLECT": "lấy nguyện vọng", "WISH_ENROL": "đăng ký lớp nguyện vọng",
+                "WITHDRAW": "rút bớt học phần"}
+
+
+def finding(code: str, message: str, ref: str = "", level: str | None = None) -> Finding:
+    default, basis = RULES[code]
+    return Finding(code, level or default, message, basis, ref)
+
+
+def _local(moment: datetime) -> str:
+    return moment.astimezone(ICT).strftime("%H:%M %d/%m/%Y")
+
+
+def _num(value: float) -> str:
+    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+# ---------------------------------------------------------------------------------------------------- year and terms
+def term_weeks(term: Term) -> list[Finding]:
+    """Điều 6.2: a main term has at least 15 teaching weeks and 3 exam weeks; the summer term at least 5 and 1."""
+    need = (15, 3) if term.kind == "MAIN" else (5, 1)
+    if term.teaching_weeks >= need[0] and term.exam_weeks >= need[1]:
+        return []
+    kind = "Học kỳ chính" if term.kind == "MAIN" else "Học kỳ phụ"
+    return [finding("TERM_WEEKS_TOO_FEW", f"{kind} {term.code} có {term.teaching_weeks} tuần học và {term.exam_weeks} tuần thi; "
+                    f"cần ít nhất {need[0]} tuần thực học và {need[1]} tuần thi.", term.id)]
+
+
+def two_main_terms(year: Year, terms: Iterable[Term]) -> list[Finding]:
+    """Điều 6.2: a school year has two main terms."""
+    count = sum(1 for t in terms if t.year_id == year.id and t.kind == "MAIN")
+    if count == 2:
+        return []
+    return [finding("TWO_MAIN_TERMS", f"Năm học {year.code} có {count} học kỳ chính; quy chế quy định một năm học có 02 học kỳ chính.",
+                    year.id)]
+
+
+def summer_term_decision(terms: Iterable[Term], decided_term_ids: Collection[str]) -> list[Finding]:
+    """Điều 6.2: the summer term exists only by the Rector's decision."""
+    return [finding("SUMMER_TERM_NEEDS_DECISION", f"Học kỳ phụ {t.code} chưa có quyết định tổ chức của Hiệu trưởng.", t.id)
+            for t in terms if t.kind == "SUMMER" and t.id not in decided_term_ids]
+
+
+def year_plan_late(year: Year) -> list[Finding]:
+    """Điều 6.5: the year plan goes to the Rector's board at least 6 weeks before the year starts. A plan with no
+    recorded submission (an imported one) is not judged."""
+    if year.submitted_at is None:
+        return []
+    deadline = year.starts_on - timedelta(weeks=6)
+    if year.submitted_at.astimezone(ICT).date() <= deadline:
+        return []
+    return [finding("YEAR_PLAN_LATE", f"Kế hoạch năm học {year.code} trình ngày {year.submitted_at.astimezone(ICT):%d/%m/%Y}, "
+                    f"muộn hơn hạn {deadline:%d/%m/%Y} (tối thiểu 06 tuần trước ngày bắt đầu năm học).", year.id)]
+
+
+def timetable_late(term: Term, enrol_opened_at: datetime | None = None) -> list[Finding]:
+    """Điều 6.6: the term timetable is ready at least 4 weeks before the term; it must also be out before course
+    registration opens (students choose sections from it, ST tr. 26)."""
+    if term.published_at is None:
+        return []
+    published = term.published_at.astimezone(ICT)
+    deadline = term.starts_on - timedelta(weeks=4)
+    problems = []
+    if published.date() > deadline:
+        problems.append(f"muộn hơn hạn {deadline:%d/%m/%Y} (ít nhất 04 tuần trước học kỳ)")
+    if enrol_opened_at is not None and term.published_at > enrol_opened_at:
+        problems.append(f"sau khi đã mở đăng ký môn học lúc {_local(enrol_opened_at)}")
+    if not problems:
+        return []
+    return [finding("TIMETABLE_LATE", f"Thời khóa biểu {term.code} công bố ngày {published:%d/%m/%Y}, " + " và ".join(problems) + ".",
+                    term.id)]
+
+
+# ------------------------------------------------------------------------------------------------- section schedule
+def _meeting_hours(meeting: Meeting, periods: Mapping[int, Period]) -> float:
+    minutes = sum(periods[n].minutes for n in range(meeting.period_from, meeting.period_to + 1))
+    return minutes / CLASS_HOUR_MINUTES
+
+
+def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, periods: Mapping[int, Period],
+               days_off: Mapping[date, str]) -> list[Finding]:
+    """Điều 6.4 câu 2: a normal (not concentrated) section is laid out evenly over the weeks of the term. Every teaching
+    week must carry the same planned hours; a week a meeting skips because its day is a day off still counts as planned,
+    and a session outside the teaching weeks breaks the layout."""
+    if section.concentrated:
+        return []
+    weekly: dict[int, float] = {}
+    outside: set[int] = set()
+    for week in term.teaching_week_numbers:
+        weekly[week] = 0.0
+    for m in meetings:
+        hours = _meeting_hours(m, periods)
+        for week in term.teaching_week_numbers:
+            if week in m.weeks or term.day(week, m.weekday) in days_off:
+                weekly[week] += hours
+        outside |= {w for w in m.weeks if w not in term.teaching_week_numbers}
+    values = set(weekly.values())
+    if not outside and len(values) == 1 and 0.0 not in values:
+        return []
+    parts = []
+    empty = sorted(w for w, h in weekly.items() if h == 0)
+    if empty:
+        parts.append("không có buổi ở tuần " + ", ".join(map(str, empty)))
+    if len(values - {0.0}) > 1:
+        parts.append("số giờ mỗi tuần không đều (" + ", ".join(_num(v) for v in sorted(values - {0.0})) + " giờ)")
+    if outside:
+        parts.append("có buổi ngoài các tuần học (tuần " + ", ".join(map(str, sorted(outside))) + ")")
+    return [finding("NOT_SPREAD", f"Lớp {section.section_code} không học tập trung nhưng lịch không trải đều trong học kỳ: "
+                    + "; ".join(parts) + ".", section.id)]
+
+
+def concentrated_load(section: Section, sessions: Iterable[Session]) -> list[Finding]:
+    """Điều 6.4 câu 3: a concentrated section has at most 15 class hours a week and 4 a day. Hours are the real length
+    of the periods counted in 50-minute class hours (Điều 3.2a), so a 40-minute period is 0.8 hour."""
+    if not section.concentrated:
+        return []
+    by_week: dict[int, float] = defaultdict(float)
+    by_day: dict[date, float] = defaultdict(float)
+    for s in sessions:
+        by_week[s.week] += s.class_hours
+        by_day[s.day] += s.class_hours
+    out = [finding("CONCENTRATED_LOAD", f"Lớp tập trung {section.section_code} có {_num(h)} giờ ở tuần {w}, vượt 15 giờ/tuần.", section.id)
+           for w, h in sorted(by_week.items()) if h > 15 + 1e-9]
+    out += [finding("CONCENTRATED_LOAD", f"Lớp tập trung {section.section_code} có {_num(h)} giờ ngày {d:%d/%m/%Y}, vượt 4 giờ/ngày.",
+                    section.id) for d, h in sorted(by_day.items()) if h > 4 + 1e-9]
+    return out
+
+
+def special_needs_decision(section: Section, course: Course, meetings: Iterable[Meeting], decided: bool) -> list[Finding]:
+    """Điều 6.4 câu 4: practical or laboratory sessions, or a special course, scheduled as a concentrated section need
+    the Rector's decision on the schedule."""
+    if not section.concentrated or decided:
+        return []
+    kinds = sorted({m.kind for m in meetings if m.kind in ("TH", "TN")})
+    if not kinds and not course.special:
+        return []
+    what = "học phần đặc thù" if course.special and not kinds else "buổi " + ", ".join(kinds)
+    return [finding("SPECIAL_NEEDS_DECISION", f"Lớp {section.section_code} xếp tập trung có {what} nhưng chưa có quyết định "
+                    "lịch học của Hiệu trưởng.", section.id)]
+
+
+def online_share(program_code: str, total_credits: float, online_credits: float) -> list[Finding]:
+    """Điều 8.2b: at most 30% of a programme's total volume is taught in online classes, counted cumulatively over the
+    programme (not per term)."""
+    if total_credits <= 0 or online_credits <= 0.3 * total_credits + 1e-9:
+        return []
+    share = online_credits / total_credits * 100
+    return [finding("ONLINE_SHARE", f"Chương trình {program_code} có {_num(online_credits)}/{_num(total_credits)} tín chỉ học trực tuyến "
+                    f"({_num(share)}%), vượt mức tối đa 30% tổng khối lượng.", program_code)]
+
+
+# ------------------------------------------------------------------------------------------------- rooms and people
+def _overlaps(items: Iterable[Occupancy]) -> list[tuple[Occupancy, Occupancy]]:
+    """Pairs of items on the same key whose spans overlap, except two parts of one joint activity."""
+    by_key: dict[str, list[Occupancy]] = defaultdict(list)
+    for item in items:
+        by_key[item.key].append(item)
+    pairs = []
+    for group in by_key.values():
+        group.sort(key=lambda o: (o.starts_at, o.ends_at, o.ref))
+        active: list[Occupancy] = []
+        for item in group:
+            active = [a for a in active if a.ends_at > item.starts_at]
+            for a in active:
+                if a.ref != item.ref and not (a.joint and a.joint == item.joint):
+                    pairs.append((a, item))
+            active.append(item)
+    return pairs
+
+
+def room_clashes(occupancies: Iterable[Occupancy]) -> list[Finding]:
+    """Two sessions, exams or bookings in one room at once (key = room code). Callers pass the same holders _busy()
+    counts: bookings CONFIRMED or PENDING and CLASS/EXAM rows of ops_schedule."""
+    return [finding("ROOM_CLASH", f"Phòng {a.key} trùng giờ: {a.label or a.ref} ({_local(a.starts_at)}) và {b.label or b.ref} "
+                    f"({_local(b.starts_at)}).", f"{a.ref}|{b.ref}") for a, b in _overlaps(occupancies)]
+
+
+def room_too_small(section: Section, room: Room) -> list[Finding]:
+    if room.capacity >= section.capacity:
+        return []
+    return [finding("ROOM_TOO_SMALL", f"Phòng {room.code} có {room.capacity} chỗ, ít hơn sĩ số tối đa {section.capacity} của lớp "
+                    f"{section.section_code}.", section.id)]
+
+
+def room_kind(meeting: Meeting, room: Room) -> list[Finding]:
+    if meeting.kind != "TN" or room.kind == "lab":
+        return []
+    return [finding("ROOM_KIND", f"Buổi thí nghiệm xếp ở phòng {room.code} (loại {room.kind}), không phải phòng thí nghiệm.", meeting.id)]
+
+
+def on_day_off(sessions: Iterable[Session], days_off: Mapping[date, str]) -> list[Finding]:
+    return [finding("ON_DAY_OFF", f"Buổi học ngày {s.day:%d/%m/%Y} rơi vào ngày nghỉ ({days_off[s.day]}); bỏ tuần {s.week} khỏi "
+                    "danh sách tuần của buổi này.", s.meeting_key) for s in sessions if s.day in days_off]
+
+
+def lecturer_clashes(occupancies: Iterable[Occupancy]) -> list[Finding]:
+    """Key = lecturer; the same lecturer teaching one course to several classes in one room at once is a joint lesson."""
+    return [finding("LECTURER_CLASH", f"Giảng viên {a.key} có hai buổi trùng giờ: {a.label or a.ref} và {b.label or b.ref} "
+                    f"({_local(b.starts_at)}).", f"{a.ref}|{b.ref}") for a, b in _overlaps(occupancies)]
+
+
+def lecturer_outside_department(section: Section, course_department: str, lecturer_department: str | None,
+                                assigner_department: str | None = None) -> list[Finding]:
+    """Điều 8.3: the head of a department assigns the lecturers of their own department to their department's courses.
+    Without an assigner (imported data) only the lecturer's department is compared with the course's."""
+    problems = []
+    if lecturer_department != course_department:
+        problems.append(f"giảng viên thuộc {lecturer_department or 'bộ môn chưa xác định'}, học phần thuộc {course_department}")
+    if assigner_department is not None and assigner_department != course_department:
+        problems.append(f"người phân công là trưởng {assigner_department}, không phải bộ môn của học phần")
+    if not problems:
+        return []
+    return [finding("LECTURER_OUTSIDE_DEPARTMENT", f"Phân công lớp {section.section_code}: " + "; ".join(problems) + ".", section.id)]
+
+
+def section_unassigned(section: Section, stage: str) -> list[Finding]:
+    """WARN when the timetable is published, BLOCK when the term is finalized (stage PUBLISH or FINALIZE)."""
+    if section.lecturer_subject_id:
+        return []
+    level = BLOCK if stage == "FINALIZE" else WARN
+    return [finding("SECTION_UNASSIGNED", f"Lớp {section.section_code} chưa được phân công giảng viên.", section.id, level)]
+
+
+# ------------------------------------------------------------------------------------------------------ registration
+def section_full(section: Section, active_count: int) -> list[Finding]:
+    if active_count < section.capacity:
+        return []
+    return [finding("SECTION_FULL", f"Lớp {section.section_code} đã đủ {section.capacity} sinh viên.", section.id)]
+
+
+def student_clash(candidate: Iterable[Session], registered: Iterable[Session], student_code: str = "") -> list[Finding]:
+    """A session of the section being added overlaps one of the student's registered sections."""
+    mine = [Occupancy(student_code, s.starts_at, s.ends_at, s.section_id, s.meeting_key) for s in registered]
+    new = [Occupancy(student_code, s.starts_at, s.ends_at, "new:" + s.section_id, s.meeting_key) for s in candidate]
+    seen, out = set(), []
+    for a, b in _overlaps(mine + new):
+        if a.ref.startswith("new:") == b.ref.startswith("new:"):
+            continue
+        old = b if a.ref.startswith("new:") else a
+        if old.ref in seen:
+            continue
+        seen.add(old.ref)
+        out.append(finding("STUDENT_CLASH", f"Trùng giờ với lớp đã đăng ký ({_local(old.starts_at)}).", old.ref))
+    return out
+
+
+def duplicate_course(course_code: str, registered_courses: Collection[str]) -> list[Finding]:
+    if course_code not in registered_courses:
+        return []
+    return [finding("DUPLICATE_COURSE", f"Đã đăng ký một lớp của học phần {course_code} trong học kỳ này.", course_code)]
+
+
+@dataclass(frozen=True)
+class CreditLimits:
+    average: float
+    minimum: float
+    maximum: float
+
+
+def credit_limits(curriculum_counted_credits: float, curriculum_semesters: int) -> CreditLimits:
+    """Điều 7.3: the average volume of a term = the programme's counted credits ÷ its number of terms; the minimum is
+    2/3 of it and the maximum 3/2. (KHMT K71: 180 / 9 = 20, so 13.3 to 30.)"""
+    if curriculum_semesters <= 0:
+        raise ValueError("curriculum without semesters")
+    average = curriculum_counted_credits / curriculum_semesters
+    return CreditLimits(average, average * 2 / 3, average * 3 / 2)
+
+
+def counted_credits(courses: Iterable[Course]) -> int:
+    """Credits that count toward accumulation; certificate courses do not (Điều 3.2b)."""
+    return sum(c.credits for c in courses if c.counts_toward_credits)
+
+
+def credits_above_max(total: float, limits: CreditLimits, ref: str = "") -> list[Finding]:
+    if total <= limits.maximum + 1e-9:
+        return []
+    return [finding("CREDITS_ABOVE_MAX", f"Tổng {_num(total)} tín chỉ vượt mức tối đa {_num(limits.maximum)} tín chỉ "
+                    f"(3/2 khối lượng trung bình {_num(limits.average)}).", ref)]
+
+
+def credits_below_min(total: float, limits: CreditLimits, *, at_close: bool = False, ref: str = "") -> list[Finding]:
+    """WARN while registering; when the round closes the student goes on the list (Điều 7.3a)."""
+    if total >= limits.minimum - 1e-9:
+        return []
+    return [finding("CREDITS_BELOW_MIN", f"Tổng {_num(total)} tín chỉ thấp hơn mức tối thiểu {_num(limits.minimum)} tín chỉ "
+                    f"(2/3 khối lượng trung bình {_num(limits.average)}).", ref, LIST if at_close else WARN)]
+
+
+def not_registered(students: Iterable[str], registered: Collection[str]) -> list[Finding]:
+    """Close of round: students with no registration go on a list (Điều 7.5); academic warning itself is out of scope."""
+    return [finding("NOT_REGISTERED", f"Sinh viên {s} không đăng ký học phần nào trong học kỳ.", s)
+            for s in sorted(set(students)) if s not in registered]
+
+
+def round_closed(kind: str, rounds: Iterable[Round], now: datetime) -> list[Finding]:
+    """Điều 7.1; ST tr. 27: an action happens only while a round of its kind is open."""
+    if any(r.kind == kind and r.is_open(now) for r in rounds):
+        return []
+    return [finding("ROUND_CLOSED", f"Hiện không có đợt {ROUND_LABELS.get(kind, kind)} nào đang mở.", kind)]
+
+
+def corequisite_missing(course_code: str, corequisites: Mapping[str, Collection[str]], registered: Collection[str]) -> list[Finding]:
+    """Điều 3.2b: B needs its co-requisite A registered in the same term (``corequisites[B]`` = the A codes)."""
+    return [finding("COREQUISITE_MISSING", f"Học phần {course_code} cần đăng ký học phần song hành {a} trong cùng học kỳ.", a)
+            for a in sorted(corequisites.get(course_code, ())) if a not in registered]
+
+
+def corequisite_drop(course_code: str, corequisites: Mapping[str, Collection[str]], registered: Collection[str],
+                     retaking: Collection[str] = ()) -> list[Finding]:
+    """Điều 3.2b: on a first attempt, cancelling A requires cancelling every B that has A as co-requisite."""
+    return [finding("COREQUISITE_DROP", f"Muốn hủy {course_code} phải hủy cả {b} (học phần song hành, lần học đầu).", b)
+            for b in sorted(registered) if b != course_code and course_code in corequisites.get(b, ()) and b not in retaking]
+
+
+class GradesProvider(Protocol):
+    """Study results (phase 7). passed: the course was taken and passed; attempted: it was taken at all."""
+
+    def passed(self, course_code: str) -> bool: ...
+
+    def attempted(self, course_code: str) -> bool: ...
+
+
+def prerequisite_missing(course_code: str, prerequisites: Collection[str], grades: GradesProvider | None) -> list[Finding]:
+    """Điều 3.2b: a prerequisite must have been taken and passed. Phase 7 brings study results; with no grades provider
+    this finds nothing (the data to judge does not exist yet), it does not pretend the prerequisite is met."""
+    if grades is None:
+        return []
+    return [finding("PREREQUISITE_MISSING", f"Học phần {course_code} cần học và đạt học phần tiên quyết {a}.", a)
+            for a in sorted(prerequisites) if not grades.passed(a)]
+
+
+def prior_missing(course_code: str, priors: Collection[str], grades: GradesProvider | None) -> list[Finding]:
+    """Điều 3.2b: a prior course must have been taken (passing not required). Same phase-7 stub as above."""
+    if grades is None:
+        return []
+    return [finding("PRIOR_MISSING", f"Học phần {course_code} cần học trước học phần {a}.", a)
+            for a in sorted(priors) if not grades.attempted(a)]
+
+
+# ------------------------------------------------------------------------------------------------------------- exams
+def final_outside_exam_weeks(exam: Exam, term: Term) -> list[Finding]:
+    """Điều 6.2: finals sit in the term's exam weeks. Midterms fall in teaching weeks and are not judged here."""
+    if exam.kind != "FINAL":
+        return []
+    day = exam.starts_at.astimezone(ICT).date()
+    first, last = term.last_teaching_day + timedelta(days=1), term.ends_on
+    if first <= day <= last:
+        return []
+    return [finding("FINAL_OUTSIDE_EXAM_WEEKS", f"Thi cuối kỳ ngày {day:%d/%m/%Y} nằm ngoài các tuần thi của {term.code} "
+                    f"({first:%d/%m/%Y}–{last:%d/%m/%Y}).", exam.id)]
+
+
+def exam_student_clashes(student_code: str, exams: Iterable[Occupancy]) -> list[Finding]:
+    """One student's exams (key = student code) must not overlap."""
+    items = [Occupancy(student_code, e.starts_at, e.ends_at, e.ref, e.label) for e in exams]
+    return [finding("EXAM_STUDENT_CLASH", f"Sinh viên {student_code} có hai buổi thi trùng giờ: {a.label or a.ref} và "
+                    f"{b.label or b.ref} ({_local(b.starts_at)}).", f"{a.ref}|{b.ref}") for a, b in _overlaps(items)]
+
+
+def exam_seats(exam: Exam, students: int) -> list[Finding]:
+    seats = sum(n for _, n in exam.rooms)
+    if seats >= students:
+        return []
+    return [finding("EXAM_SEATS", f"Buổi thi có {seats} chỗ cho {students} sinh viên.", exam.id)]

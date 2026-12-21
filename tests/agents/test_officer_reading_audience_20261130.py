@@ -16,3 +16,10 @@ def test_other_roles_keep_exactly_their_own_audiences():
     assert reading_audiences((IdentityRole.STUDENT,)) == {"STUDENT"}
     assert reading_audiences((IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN)) == {"KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"}
     assert reading_audiences(()) == frozenset()
+
+
+def test_training_office_and_academic_board_read_student_sources():
+    """UAM chat.ask (2026-12-21): both apply the student regulations, so they read the sources written for students."""
+    assert reading_audiences((IdentityRole.TRAINING_OFFICER,)) == {"TRAINING_OFFICER", "STUDENT"}
+    assert reading_audiences((IdentityRole.ACADEMIC_BOARD,)) == {"ACADEMIC_BOARD", "STUDENT"}
+    assert reading_audiences((IdentityRole.LECTURER, IdentityRole.DEPARTMENT_HEAD)) == {"LECTURER", "DEPARTMENT_HEAD", "STUDENT"}

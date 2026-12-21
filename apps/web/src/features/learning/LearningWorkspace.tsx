@@ -55,6 +55,9 @@ const formValue = (form: HTMLFormElement, key: string) => String(new FormData(fo
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Chưa hoàn thành thao tác học liệu.";
 const label = (value: Catalog) => value.name || value.title || value.display_name || value.code || value.id;
 const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã môn",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Môn học",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học"};
+// Codes the API keeps in a preview's payload, in the words people use (the preview must never show STUDENT or INACTIVE).
+const valueLabels: Record<string,string> = {STUDENT:"Sinh viên",INSTRUCTOR:"Giảng viên",TEACHING_ASSISTANT:"Trợ giảng",ACTIVE:"Đang tham gia",INACTIVE:"Ngưng phân công",
+  ARCHIVED:"Đã lưu trữ",VISIBLE:"Hiển thị",HIDDEN:"Ẩn",PUBLIC:"Công khai",PRIVATE:"Riêng tư",CLASS:"Cả lớp",true:"Có",false:"Không"};
 const stateLabel=(value:string)=>({CONVERTING:"Đang kiểm tra và chuyển PowerPoint",QUEUED:"Chờ kiểm tra",VALIDATING:"Đang kiểm tra",SCANNING:"Đang quét tệp",EXTRACTING:"Đang chuẩn bị trang",READY:"Sẵn sàng",FAILED:"Xử lý thất bại",REJECTED:"Tệp không được chấp nhận",DRAFT:"Bản nháp",SCHEDULED:"Đã hẹn công bố",PUBLISHED:"Đã công bố",RETRACTED:"Đã thu hồi",QUARANTINED:"Đã cách ly"} as Record<string,string>)[value]||"Đang cập nhật";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function readLink(search:string):ReaderLink|null {
@@ -180,13 +183,15 @@ export function LearningWorkspace() {
         if (!destination && ideaShare && uuid.test(ideaShare)) setLoginTarget(`/learning?idea_share=${ideaShare}`);
         const response = await fetch("/v1/users/me", { credentials: "include", cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(response.status === 401 ? t("lwx.2") : t("lwx.3"));
-        const actor = await response.json(); const isAdmin = actor.roles?.includes("SYSTEM_ADMIN") === true;
+        const actor = await response.json(); const systemAdmin = actor.roles?.includes("SYSTEM_ADMIN") === true;
         const gateway = new LearningGateway(undefined, actor.user_id || actor.subject_id || undefined);
         const caps = await gateway.capabilities(controller.signal);
         if (controller.signal.aborted) return;
+        // UAM learning.catalog (the server's "admin" capability): system administrators and the training office.
+        const isAdmin = systemAdmin || caps.admin === true;
         setAdmin(isAdmin); setCapabilities(caps);setActorId(actor.user_id||actor.subject_id||"");
         setActorRoles(actor.roles ?? []);
-        setRole(isAdmin ? "admin" : actor.roles?.includes("LECTURER") ? "lecturer" as Role : "student");
+        setRole(systemAdmin ? "admin" : actor.roles?.includes("TRAINING_OFFICER") ? "training" : actor.roles?.includes("LECTURER") ? "lecturer" as Role : "student");
         if (caps.enabled === false || caps.available === false) return;
         const rows = await gateway.offerings(isAdmin, controller.signal);
         let first=rows[0]?.id||"";
@@ -656,7 +661,7 @@ export function LearningWorkspace() {
       {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, môn học và thành viên</summary><div className={styles.stack}>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-term" className={styles.form} disabled={busy}
           initialValues={{name:"",start_date:"",end_date:""}} basis={{timezone:CAMPUS_TIMEZONE}}
-          toPayload={({values,basis})=>({name:values.name.trim(),start_date:values.start_date,end_date:values.end_date,timezone:basis.timezone})}
+          toPayload={({values,basis})=>{if(values.start_date&&values.end_date&&values.end_date<values.start_date)throw new Error("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.");return {name:values.name.trim(),start_date:values.start_date,end_date:values.end_date,timezone:basis.timezone};}}
           onSave={async payload=>{await reviewedWrite("/terms",payload,"create_term","Tạo học kỳ");await refreshCatalogs();if(currentWorkspace.current.actorId===actorId)setNotice("Đã tạo học kỳ.");}}>
           {(values,change)=><><label>Tên học kỳ<input name="name" required value={values.name} onChange={event=>change("name",event.target.value)}/></label><label>Ngày bắt đầu<input name="start_date" type="date" required value={values.start_date} onChange={event=>change("start_date",event.target.value)}/></label><label>Ngày kết thúc<input name="end_date" type="date" required value={values.end_date} onChange={event=>change("end_date",event.target.value)}/></label><button>Tạo học kỳ</button></>}
         </LearningMetadataForm>
@@ -681,7 +686,7 @@ export function LearningWorkspace() {
           }}>
           {(values,change)=><><label>Tài khoản<select aria-label="Tài khoản" name="actor_subject_id" required value={values.actor_subject_id} onChange={event=>change("actor_subject_id",event.target.value)}><option value="">Chọn tài khoản</option>{catalogs.actors.map(item=><option key={item.id || item.subject_id || item.user_id} value={item.subject_id || item.user_id || item.id}>{label(item)}</option>)}</select></label><label>Vai trò trong lớp<select aria-label="Vai trò trong lớp" name="role" value={values.role} onChange={event=>change("role",event.target.value)}><option value="STUDENT">Sinh viên</option><option value="INSTRUCTOR">Giảng viên</option></select></label><button>Thêm thành viên</button></>}
         </LearningMetadataForm>}
-        {activeMembers.length > 0 && <ul>{activeMembers.map(item=><li key={item.id} className={styles.row}><span>{label(item)} · {item.role === "INSTRUCTOR" ? "Giảng viên" : "Sinh viên"} · {item.status === "INACTIVE" ? "Ngưng phân công" : "Đang tham gia"}</span><button disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/members/${item.id}`,{status:item.status === "INACTIVE" ? "ACTIVE" : "INACTIVE",revision:item.revision},"update_member",item.status === "INACTIVE" ? "Khôi phục phân công" : "Ngưng quyền truy cập lớp","PATCH");await refreshCatalogs();})}>{item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}</button></li>)}</ul>}
+        {activeMembers.length > 0 && <ul>{activeMembers.map(item=><li key={item.id} className={styles.row}><span>{label(item)} · {item.role === "INSTRUCTOR" ? "Giảng viên" : "Sinh viên"} · {item.status === "INACTIVE" ? "Ngưng phân công" : "Đang tham gia"}</span><button disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/members/${item.id}`,{status:item.status === "INACTIVE" ? "ACTIVE" : "INACTIVE",revision:item.revision},"update_member",`${item.status === "INACTIVE" ? "Khôi phục phân công" : "Ngưng quyền truy cập lớp"}: ${label(item)}`,"PATCH");await refreshCatalogs();})}>{item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}</button></li>)}</ul>}
         {offeringId && offering?.status === "ACTIVE" && <button disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/archive`,{revision:(offering as LearningOffering & {revision:number}).revision},"archive_offering","Lưu trữ lớp học phần");setOfferings(await gateway.offerings(true));})}>Lưu trữ lớp học phần</button>}
       </div></details>}
       {offering && <div className={styles.columns}><aside className={`${styles.panel} ${styles.stack}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p>{t("lwx.34")}</p>}
@@ -904,7 +909,7 @@ export function LearningWorkspace() {
       </div> : management?.preview.idea_share ? <IdeaShareSummary value={management.preview.idea_share} />
       : management?.preview.ocr_release ? <OcrReleasePreview value={management.preview.ocr_release} />
       : management?.preview.study_assistant ? <StudySettingsPreview value={management.preview.study_assistant} /> : <>
-        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTime(value,timeZone).replace("T"," ")} (${timeZone})`:String(value ?? "Không đặt"))}</dd></div>)}</dl>
+        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTime(value,timeZone).replace("T"," ")} (${timeZone})`:valueLabels[String(value)] ?? String(value ?? "Không đặt"))}</dd></div>)}</dl>
         <p>{({
           create_term:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',
           create_course:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',

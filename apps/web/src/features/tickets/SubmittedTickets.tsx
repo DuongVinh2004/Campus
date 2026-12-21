@@ -25,6 +25,7 @@ import {
   type TicketDetail,
   type TicketStatus,
 } from "@/lib/campus-ops-api";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 interface SubmittedTicketsProps {
   initialId?: string | null;
@@ -108,6 +109,7 @@ export function SubmittedTickets({
   const [replyError, setReplyError] = useState<string | null>(null);
 
   const [cancelOpen, setCancelOpen] = useState(false);
+  const confirm = useConfirm();
   const [cancelReason, setCancelReason] = useState("");
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -184,6 +186,8 @@ export function SubmittedTickets({
   const handleReplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail || !replyText.trim() || replyText.length > 2000) return;
+    if (!(await confirm({ title: "Gửi phản hồi?", description: "Cán bộ xử lý sẽ nhận được nội dung này.",
+      details: [{ label: "Hồ sơ", value: `${detail.code} · ${detail.title}` }], confirmLabel: "Gửi" }))) return;
 
     try {
       setReplySubmitting(true);
@@ -202,6 +206,9 @@ export function SubmittedTickets({
 
   const handleCancelSubmit = async () => {
     if (!detail) return;
+    if (!(await confirm({ title: "Hủy hồ sơ?", description: "Hồ sơ sẽ dừng xử lý. Muốn làm lại bạn phải gửi hồ sơ mới.",
+      details: [{ label: "Hồ sơ", value: `${detail.code} · ${detail.title}` }, ...(cancelReason.trim() ? [{ label: "Lý do", value: cancelReason.trim() }] : [])],
+      confirmLabel: "Hủy hồ sơ", cancelLabel: "Giữ hồ sơ", destructive: true }))) return;
 
     try {
       setCancelSubmitting(true);
@@ -222,6 +229,8 @@ export function SubmittedTickets({
   const handleReopenSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail || reopenText.trim().length < 5) return;
+    if (!(await confirm({ title: "Mở lại hồ sơ?", description: "Hồ sơ sẽ quay lại hàng đợi của cán bộ cùng lý do bạn ghi.",
+      details: [{ label: "Hồ sơ", value: `${detail.code} · ${detail.title}` }], confirmLabel: "Mở lại" }))) return;
     try {
       setReopenSubmitting(true);
       setReopenError(null);

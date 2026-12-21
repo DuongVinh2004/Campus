@@ -143,3 +143,44 @@ def test_invalid_accounts_are_refused(retained_directory, account):
 def test_directory_cannot_shadow_existing_accounts(retained_directory):
     with pytest.raises(ValueError, match="must not replace"):
         _setup(retained_directory, [_account("owner", "STUDENT", "p", student_code="SIM-1")])
+
+
+def test_training_office_roles_and_department_heads_sign_in(retained_directory):
+    """Plan 2026-12-21 section 2.1: two new account roles; a lecturer who heads a department holds LECTURER and
+    DEPARTMENT_HEAD with the department as unit; a plain lecturer and a student with the new fields are unchanged."""
+    adapter, value = _setup(retained_directory, [
+        _account("qldt.a", "TRAINING_OFFICER", "pw-q", staff_code="SIM-QLDT-01", unit="Phòng Quản lý đào tạo"),
+        _account("bgh.a", "ACADEMIC_BOARD", "pw-b", staff_code="SIM-BGH-01"),
+        _account("gv.head", "LECTURER", "pw-h", staff_code="SIM-GV-001", department_code="BM-CNPM", heads_department=True),
+        _account("gv.plain", "LECTURER", "pw-l", staff_code="SIM-GV-002", department_code="BM-CNPM", heads_department=False),
+        _account("sv.a", "STUDENT", "pw-s", student_code="SIM-66IT01-001", class_code="66IT1", program_code="CNTT", cohort="66")])
+    officer = adapter.resolve_token(adapter.authenticate("qldt.a", "pw-q"))
+    board = adapter.resolve_token(adapter.authenticate("bgh.a", "pw-b"))
+    head = adapter.resolve_token(adapter.authenticate("gv.head", "pw-h"))
+    plain = adapter.resolve_token(adapter.authenticate("gv.plain", "pw-l"))
+    student = adapter.resolve_token(adapter.authenticate("sv.a", "pw-s"))
+    assert officer.roles == (IdentityRole.TRAINING_OFFICER,) and officer.student_code is None
+    assert board.roles == (IdentityRole.ACADEMIC_BOARD,)
+    assert head.roles == (IdentityRole.LECTURER, IdentityRole.DEPARTMENT_HEAD) and head.unit_ids == ("BM-CNPM",)
+    assert plain.roles == (IdentityRole.LECTURER,) and plain.unit_ids == ()
+    assert student.roles == (IdentityRole.STUDENT,) and student.student_code == "SIM-66IT01-001"
+    # the learning admin still finds the head among lecturers; officers and the board are not enrolled in classes
+    rows = {row["subject_id"]: row["roles"] for row in adapter.learning_directory()}
+    assert rows[head.subject_id] == ["LECTURER", "DEPARTMENT_HEAD"] and officer.subject_id not in rows
+
+
+@pytest.mark.parametrize("account", [
+    _account("x", "TRAINING_OFFICER", "p"),  # staff code missing
+    _account("x", "ACADEMIC_BOARD", "p", staff_code="BGH-01"),  # not a SIM- code
+    _account("x", "DEPARTMENT_HEAD", "p", staff_code="SIM-GV-1", department_code="BM-KC"),  # never a role of its own
+    _account("x", "LECTURER", "p", staff_code="SIM-GV-1", heads_department=True),  # head of no department
+    _account("x", "LECTURER", "p", staff_code="SIM-GV-1", department_code="BM-KC", heads_department="yes"),
+    _account("x", "LECTURER", "p", staff_code="SIM-GV-1", department_code=""),
+    _account("x", "SUPPORT_OFFICER", "p", staff_code="SIM-NV-1", department_code="BM-KC"),
+    _account("x", "STUDENT", "p", student_code="SIM-1", heads_department=False),
+    _account("x", "LECTURER", "p", staff_code="SIM-GV-1", program_code="CNTT"),
+    _account("x", "STUDENT", "p", student_code="SIM-1", cohort=66)])
+def test_invalid_training_fields_are_refused(retained_directory, account):
+    _directory(retained_directory / "d.json", [account])
+    with pytest.raises(ValueError):
+        LocalDirectoryIdentityAdapter(retained_directory / "d.json", TENANT).directory()

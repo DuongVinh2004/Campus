@@ -32,6 +32,7 @@ import {
   type RoomKind,
 } from "@/lib/campus-ops-api";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 // Labels are message keys, translated where they are shown (this file's text lives in lib/i18n).
 const FEATURE_KEYS: Record<string, MessageKey> = {
@@ -139,6 +140,11 @@ export function RoomFinder() {
   const [roomsError, setRoomsError] = useState<string | null>(null);
 
   const [q, setQ] = useState("");
+  // The list follows what is typed after a short pause, and only the newest answer is shown (an older, slower answer for
+  // "H1-30" used to overwrite the one for "H1-301").
+  const [query, setQuery] = useState(q);
+  useEffect(() => { const timer = window.setTimeout(() => setQuery(q), 250); return () => window.clearTimeout(timer); }, [q]);
+  const roomsRequest = useRef(0);
   const [building, setBuilding] = useState("");
   const [kind, setKind] = useState<RoomKind | "">("");
   const [minCapacity, setMinCapacity] = useState<string>("");
@@ -169,8 +175,8 @@ export function RoomFinder() {
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [mineLoading, setMineLoading] = useState(false);
   const [mineError, setMineError] = useState<string | null>(null);
-  const [cancellingCode, setCancellingCode] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
+  const confirm = useConfirm();
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const isTimeInvalid = end <= start;
@@ -197,6 +203,7 @@ export function RoomFinder() {
   }, []);
 
   const fetchRooms = useCallback(async () => {
+    const request = ++roomsRequest.current;
     setRoomsLoading(true);
     setRoomsError(null);
     try {
@@ -204,16 +211,17 @@ export function RoomFinder() {
         building: building || undefined,
         kind: kind || undefined,
         min_capacity: minCapacity ? Number(minCapacity) : undefined,
-        q: q.trim() || undefined,
+        q: query.trim() || undefined,
       });
+      if (request !== roomsRequest.current) return;
       setRoomList(res);
       loadAvailability(res.items, date);
     } catch (err) {
-      setRoomsError(problemMessage(err));
+      if (request === roomsRequest.current) setRoomsError(problemMessage(err));
     } finally {
-      setRoomsLoading(false);
+      if (request === roomsRequest.current) setRoomsLoading(false);
     }
-  }, [building, kind, minCapacity, q, date, loadAvailability]);
+  }, [building, kind, minCapacity, query, date, loadAvailability]);
 
   const fetchMine = useCallback(async () => {
     setMineLoading(true);
@@ -331,13 +339,26 @@ export function RoomFinder() {
     }
   };
 
-  const handleCancelBooking = async (bookingId: string) => {
+  const handleCancelBooking = async (b: Booking) => {
+    const bookingId = b.id;
+    const ok = await confirm({
+      title: b.status === "PENDING" ? t("rooms4.10") + "?" : t("rooms.21"),
+      description: "Phòng sẽ được trả lại để người khác đặt.",
+      details: [
+        { label: "Mã", value: b.code },
+        { label: "Phòng", value: `${b.room_name} (${b.room_code})` },
+        { label: "Thời gian", value: `${formatHcmDateTime(b.starts_at)} – ${formatHcmDateTime(b.ends_at)}` },
+      ],
+      confirmLabel: b.status === "PENDING" ? t("rooms4.10") : t("rooms2.28"),
+      cancelLabel: "Giữ lượt đặt",
+      destructive: true,
+    });
+    if (!ok) return;
     setCancelLoading(true);
     setCancelError(null);
     try {
       await roomsApi.cancel(bookingId);
       window.dispatchEvent(new Event("campus:notifications-changed"));
-      setCancellingCode(null);
       fetchMine();
       if (roomList?.items) {
         loadAvailability(roomList.items, date);
@@ -733,7 +754,7 @@ export function RoomFinder() {
             <div className="flex items-start justify-between border-b border-[var(--border-color)] pb-3">
               <div>
                 <h3 id="booking-dialog-title" className="text-lg font-semibold text-[var(--text-primary)]">
-                  {t("rooms2.18")}
+                  {dialogRoom.booking_mode === "REQUEST" ? t("rooms4.4") : t("rooms2.18")}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {dialogRoom.display_name} ({dialogRoom.room_code}) · {t("rooms3.6", { date: viDate(date), start, end })}
@@ -776,7 +797,7 @@ export function RoomFinder() {
                     id="purpose-input"
                     rows={3}
                     value={purpose}
-                    onChange={(e) => setPurpose(e.target.value)}
+                    onChange={(e) => { setPurpose(e.target.value); setPreviewError(null); setConfirmError(null); setPreview(null); }}
                     placeholder={t("rooms.36")}
                     className="mt-1 min-h-[80px] w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                   />
@@ -792,7 +813,7 @@ export function RoomFinder() {
                     min="1"
                     max={dialogRoom.capacity}
                     value={attendees}
-                    onChange={(e) => setAttendees(Number(e.target.value))}
+                    onChange={(e) => { setAttendees(Number(e.target.value)); setPreviewError(null); setConfirmError(null); setPreview(null); }}
                     className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                   />
                 </div>
@@ -999,36 +1020,15 @@ export function RoomFinder() {
 
                   {b.can_cancel && (isConfirmed || isPending) && (
                     <div className="shrink-0">
-                      {cancellingCode === b.code ? (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-[var(--text-secondary)]">{t("rooms.21")}</span>
-                          <button
-                            type="button"
-                            disabled={cancelLoading}
-                            onClick={() => handleCancelBooking(b.id)}
-                            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[var(--color-danger)] text-xs font-semibold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50"
-                          >
-                            {t("rooms2.26")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={cancelLoading}
-                            onClick={() => setCancellingCode(null)}
-                            className="fluent-btn-secondary text-xs"
-                          >
-                            {t("rooms2.27")}
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`booking-cancel-${b.code}`}
-                          onClick={() => setCancellingCode(b.code)}
-                          className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] text-xs font-semibold text-[var(--color-danger)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                        >
-                          {isPending ? t("rooms4.10") : t("rooms2.28")}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        data-testid={`booking-cancel-${b.code}`}
+                        disabled={cancelLoading}
+                        onClick={() => void handleCancelBooking(b)}
+                        className="min-h-[44px] px-3 py-1.5 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] text-xs font-semibold text-[var(--color-danger)] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+                      >
+                        {isPending ? t("rooms4.10") : t("rooms2.28")}
+                      </button>
                     </div>
                   )}
                 </div>

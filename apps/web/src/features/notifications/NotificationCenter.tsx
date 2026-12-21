@@ -3,6 +3,7 @@ import { useT } from "@/lib/i18n";
 import Link from "next/link";
 import { Bell, Inbox, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AssistantTrackingClient, type Notification, type Subscription, type TrackingTrigger } from "@/lib/assistant-tracking";
@@ -310,9 +311,11 @@ function ActorNotifications() {
       )}
 
       {pending && (
-        <section className="fluent-card border border-[var(--color-primary-border)] bg-[var(--color-primary-subtle)] p-5 space-y-3" aria-label={t("ncx.22")}>
+        <AccessibleDialog open onClose={() => setPending(null)} preventClose={busy} labelledBy="tracking-confirm-title"
+          className="relative w-full max-w-lg space-y-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-2xl">
+          <h2 id="tracking-confirm-title" className="text-base font-semibold">{t("ncx.22")}</h2>
           <p className="text-sm font-semibold text-[var(--text-primary)]">{pending.label}</p>
-          <p className="text-xs text-[var(--text-secondary)]">{t("ncx.57", { d: pending.preview.expires_at })}</p>
+          <p className="text-xs text-[var(--text-secondary)]">{t("ncx.57", { d: new Date(pending.preview.expires_at).toLocaleString("vi-VN") })}</p>
           <label className="flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
             <input
               type="checkbox"
@@ -350,7 +353,7 @@ function ActorNotifications() {
               {t("ncx.44")}
             </button>
           </div>
-        </section>
+        </AccessibleDialog>
       )}
     </section>
   );

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from campus247.application.policy_rules.service import PolicyInputInvalid
+from campus247.domain.access_matrix import allows
 from campus247.ports.campus_ops import OpsError
 from campus247.presentation.identity import get_current_identity
 
@@ -73,6 +74,12 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
     def out(content, status=200):
         return JSONResponse(content, status_code=status, headers=NO_STORE)
 
+    def simulator_identity(request: Request):
+        who = get_current_identity(request)
+        if not allows(who.roles, "policy.simulate"):
+            raise OpsError(403, "FORBIDDEN", "Tài khoản của bạn không dùng chức năng kiểm tra điều kiện theo quy chế.")
+        return who
+
     def limited(who) -> None:
         window, t = hits[who.subject_id], now()
         while window and t - window[0] > 60:
@@ -84,29 +91,29 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
     # ---- public simulator (flag policy.simulator)
     @r.get("/v1/policy-simulator/topics")
     def topics(request: Request):
-        get_current_identity(request)
+        simulator_identity(request)
         return out({"topics": service.topics()})
 
     @r.get("/v1/policy-simulator/topics/{topic}/form")
     def form(topic: str, request: Request, as_of: Optional[str] = None, cohort: Optional[str] = None, program: Optional[str] = None):
-        get_current_identity(request)
+        simulator_identity(request)
         return out(service.form(topic, as_of, cohort, program))
 
     @r.post("/v1/policy-simulator/evaluate")
     def evaluate(body: EvaluateBody, request: Request):
-        who = get_current_identity(request)
+        who = simulator_identity(request)
         limited(who)
         return out(service.evaluate(body.topic, body.inputs, as_of=body.as_of, cohort=body.cohort, program=body.program))
 
     @r.post("/v1/policy-simulator/match")
     def match(body: MatchBody, request: Request):
-        who = get_current_identity(request)
+        who = simulator_identity(request)
         limited(who)
         return out(service.match(body.text))
 
     @r.post("/v1/policy-simulator/what-if")
     def what_if(body: WhatIfBody, request: Request):
-        who = get_current_identity(request)
+        who = simulator_identity(request)
         limited(who)
         return out(service.what_if(body.topic, body.inputs, body.vary, as_of=body.as_of, cohort=body.cohort, program=body.program, points=body.points))
 

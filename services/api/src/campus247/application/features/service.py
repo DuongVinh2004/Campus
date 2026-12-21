@@ -175,6 +175,18 @@ class FeatureService:
         enabled = not reasons
         return FeatureExplanation(key, enabled, tuple(reasons), source)
 
+    def wire_at_startup(self, key: str, wire) -> bool:
+        """Start a startup_wired feature that is configured on: call ``wire()`` and count the feature as wired. A feature
+        configured off is not wired, so switching it on later says "restart required" instead of serving half-built
+        routes (for example tables that were never created). Returns whether it was wired."""
+        explanation = self.explain(key)
+        if not explanation.enabled and set(explanation.reasons) != {"NOT_WIRED_RESTART_REQUIRED"}:
+            return False
+        wire()
+        if self.wired is not None:
+            self.wired = frozenset(self.wired | {key})
+        return True
+
     def enabled(self, key: str, actor: IdentityContext | None = None) -> bool:
         if key not in self.features:
             raise KeyError(key)

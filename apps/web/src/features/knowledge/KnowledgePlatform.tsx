@@ -185,7 +185,8 @@ export function KnowledgePlatform() {
           <span>{state.is_serving ? "Runtime đã xác nhận phục vụ release hiện tại" : "Chưa có xác nhận phục vụ còn hiệu lực"}</span>
         </div>
         {state.serving.map(a => <p key={a.instance_id} className="text-xs break-all text-[var(--text-secondary)]">{a.instance_id} · ack đến {new Date(a.valid_until).toLocaleTimeString("vi-VN")}</p>)}
-        {state.runtime.filter(a => a.error_code).map(a => (
+        {/* Only a live instance reports a current problem; a dead instance keeps its last row forever (E2E 2026-12-21). */}
+        {state.runtime.filter(a => a.error_code && a.live).map(a => (
           <div
             key={a.instance_id}
             className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200 min-w-0"

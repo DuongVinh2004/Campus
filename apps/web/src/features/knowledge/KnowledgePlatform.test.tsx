@@ -6,7 +6,7 @@ import { KnowledgePlatform } from "./KnowledgePlatform";
 
 vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-function setup({ serving = false, denied = false, author = false } = {}) {
+function setup({ serving = false, denied = false, author = false, runtime = [] as unknown[] } = {}) {
   const calls: Array<{ url: string; body: unknown }> = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url); const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -18,7 +18,7 @@ function setup({ serving = false, denied = false, author = false } = {}) {
         review_state: "APPROVED", publication_state: "DRAFT", original_sha256: "hash", rendition_sha256: "rendition", revoked_at: null, index_version: "bge-index" }],
       jobs: [{ id: "job", version_id: "version", state: "SUCCEEDED", stage: "REVIEW", progress: 100 }],
       desired: { release_id: "release", generation: 2, policy_generation: 0 }, is_serving: serving,
-      serving: [], runtime: [], releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }] };
+      serving: [], runtime, releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }] };
     else if (path.endsWith("/rendition")) value = { pages: [{ page: null, text: "Evidence nguyên văn." }], issues: [] };
     else if (path.endsWith("/previews")) value = { preview_id: "preview", confirmation_token: "signed", expires_at: "2030-01-01T00:00:00Z",
       payload: { operation: "activate", target_id: "release", generation: 2, members: [{ version_id: "version" }] } };
@@ -43,6 +43,16 @@ describe("Real knowledge administration", () => {
     await screen.findByText("Đã ghi thay đổi; đang chờ xác nhận runtime.");
     expect(screen.queryByText("Runtime đã xác nhận phục vụ release hiện tại")).toBeNull();
   });
+  it("shows a runtime error only for an instance that is still alive", async () => {
+    setup({ runtime: [
+      { instance_id: "old-dead-instance", error_code: "RELEASE_PREPARE_FAILED", live: false },
+      { instance_id: "live-instance", error_code: "RELEASE_PREPARE_FAILED", live: true },
+    ] });
+    render(<KnowledgePlatform />);
+    expect(await screen.findByText(/live-instance/)).toBeInTheDocument();
+    expect(screen.queryByText(/old-dead-instance/)).toBeNull();
+  });
+
   it("names the review and publication state of each document in words, and still finds it by code", async () => {
     setup(); render(<KnowledgePlatform />);
     expect(await screen.findByText("Đã duyệt · Bản nháp")).toBeTruthy();

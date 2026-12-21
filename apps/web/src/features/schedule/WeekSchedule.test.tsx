@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { ApiClientError } from "@/lib/api/client";
 import { WeekSchedule } from "./WeekSchedule";
 import { scheduleApi, ScheduleResponse } from "@/lib/campus-ops-api";
@@ -155,6 +156,16 @@ describe("WeekSchedule", () => {
     for (const id of ["week-prev", "week-today", "week-next"]) expect(screen.getByTestId(id)).toBeDisabled();
   });
 
+  it("jumps to the week that contains the chosen date", async () => {
+    mockList.mockResolvedValue({ items: [], page: { next_cursor: null, has_more: false, limit: 50 }, sources: [] });
+    render(<WeekSchedule />);
+    await screen.findByTestId("week-schedule");
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-03-04" } });
+    await waitFor(() => expect(mockList.mock.calls.some(([from, to]) =>
+      String(from).startsWith("2026-03-02T00:00:00") && String(to).startsWith("2026-03-09T00:00:00"))).toBe(true));
+    expect(screen.getByText(/02\/03 – 08\/03\/2026/)).toBeInTheDocument();
+  });
+
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
     render(<WeekSchedule />);
@@ -200,9 +211,9 @@ describe("WeekSchedule", () => {
     expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
   });
 
-  it("cho phép xác nhận xóa sự kiện cá nhân ngay trên thẻ", async () => {
+  it("hỏi lại bằng thẻ nổi trước khi xóa sự kiện cá nhân", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
-    render(<WeekSchedule />);
+    render(<ConfirmProvider><WeekSchedule /></ConfirmProvider>);
 
     await waitFor(() => {
       expect(screen.getByTestId("schedule-event-personal-1")).toBeInTheDocument();
@@ -214,8 +225,9 @@ describe("WeekSchedule", () => {
 
     fireEvent.click(deleteBtn);
 
-    expect(screen.getByText("Xác nhận xóa sự kiện này?")).toBeInTheDocument();
-    const confirmDeleteBtn = screen.getByRole("button", { name: "Xác nhận xóa" });
+    expect(await screen.findByRole("heading", { name: "Xác nhận xóa sự kiện này?" })).toBeInTheDocument();
+    expect(mockRemove).not.toHaveBeenCalled();
+    const confirmDeleteBtn = within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa" });
     fireEvent.click(confirmDeleteBtn);
 
     await waitFor(() => {

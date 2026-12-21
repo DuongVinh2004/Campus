@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ArrowRightLeft } from "lucide-react";
 import { problemMessage, staffApi, type TicketDetail } from "@/lib/campus-ops-api";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 /** Send a case to another office. The reason stays internal; the student is told which office now holds it. */
 export function TransferUnitForm({ detail, onDone }: { detail: TicketDetail; onDone: (updated: TicketDetail) => void }) {
@@ -11,11 +12,15 @@ export function TransferUnitForm({ detail, onDone }: { detail: TicketDetail; onD
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   if (!units.length) return null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!unit || reason.trim().length < 5) return;
+    if (!(await confirm({ title: "Chuyển hồ sơ sang đơn vị khác?", description: "Hồ sơ rời khỏi hàng chờ của bạn; sinh viên được báo tên đơn vị mới.",
+      details: [{ label: "Hồ sơ", value: detail.code }, { label: "Đơn vị nhận", value: detail.units?.[unit] ?? unit }, { label: "Lý do (nội bộ)", value: reason.trim() }],
+      confirmLabel: "Chuyển hồ sơ" }))) return;
     setBusy(true); setError(null);
     try {
       const updated = await staffApi.transfer(detail.id, unit, reason.trim());

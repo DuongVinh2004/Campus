@@ -9,6 +9,7 @@ import { ApiClientError } from "../../lib/api/client";
 import { roomsApi, type RoomRequest } from "../../lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 const APPROVER_ROLES = ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] as const;
 
@@ -29,6 +30,7 @@ export function RoomRequestsQueue({ onDecided, onSettled }: { onDecided?: () => 
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,24 @@ export function RoomRequestsQueue({ onDecided, onSettled }: { onDecided?: () => 
   const settled = mayApprove === false || !allowed || items !== null || error !== null;
   useEffect(() => { if (settled) onSettled?.(); }, [settled, onSettled]);
 
-  const decide = async (id: string, decision: "APPROVE" | "REJECT") => {
+  const decide = async (r: RoomRequest, decision: "APPROVE" | "REJECT") => {
+    const id = r.id;
+    const ok = await confirm({
+      title: decision === "APPROVE" ? "Duyệt yêu cầu mượn phòng?" : "Từ chối yêu cầu mượn phòng?",
+      description: decision === "APPROVE"
+        ? "Phòng sẽ được giữ cho người yêu cầu và họ nhận được thông báo."
+        : "Người yêu cầu sẽ thấy lý do từ chối trong thông báo.",
+      details: [
+        { label: "Mã", value: r.code },
+        { label: "Phòng", value: `${r.room_name} (${r.room_code})` },
+        { label: "Thời gian", value: `${when(r.starts_at)}–${when(r.ends_at).slice(0, 5)}` },
+        { label: "Người yêu cầu", value: r.owner_display ?? "" },
+        ...(decision === "REJECT" ? [{ label: "Lý do", value: reason.trim() }] : []),
+      ],
+      confirmLabel: decision === "APPROVE" ? "Duyệt" : "Từ chối",
+      destructive: decision === "REJECT",
+    });
+    if (!ok) return;
     setBusyId(id);
     setError(null);
     try {
@@ -93,7 +112,7 @@ export function RoomRequestsQueue({ onDecided, onSettled }: { onDecided?: () => 
                   <label className="sr-only" htmlFor={`reject-${r.id}`}>{t("rooms4.17")}</label>
                   <input id={`reject-${r.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300}
                          placeholder={t("rooms4.17")} className="campus-input min-h-[40px] flex-1 text-sm" />
-                  <button type="button" disabled={busyId === r.id || reason.trim().length < 3} onClick={() => decide(r.id, "REJECT")}
+                  <button type="button" disabled={busyId === r.id || reason.trim().length < 3} onClick={() => void decide(r, "REJECT")}
                           className="min-h-[40px] rounded-lg bg-[var(--color-danger)] px-3 text-xs font-semibold text-[var(--color-on-primary)] disabled:opacity-50">
                     {t("rooms4.18")}
                   </button>
@@ -103,7 +122,7 @@ export function RoomRequestsQueue({ onDecided, onSettled }: { onDecided?: () => 
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  <button type="button" disabled={busyId === r.id || (r.conflicts?.length ?? 0) > 0} onClick={() => decide(r.id, "APPROVE")}
+                  <button type="button" disabled={busyId === r.id || (r.conflicts?.length ?? 0) > 0} onClick={() => void decide(r, "APPROVE")}
                           data-testid={`room-request-approve-${r.code}`}
                           className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-[var(--color-primary)] px-3 text-xs font-semibold text-[var(--color-on-primary)] disabled:opacity-50">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />{t("rooms4.15")}

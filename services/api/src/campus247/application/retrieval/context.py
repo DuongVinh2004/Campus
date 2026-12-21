@@ -33,9 +33,10 @@ def reading_audiences(roles) -> frozenset[str]:
     case brief and the officer's own questions rest on the rules students are given. Only the audience widens; the
     programme/classification scope the resolver passes (PUBLIC) and every other eligibility check stay as they are.
     UAM 2026-12-15 (`domain/access_matrix.py`, chat.ask): a lecturer does the same, to advise students on their rules.
+    The training office and the academic board (2026-12-21) apply the same student regulations, so they read them too.
     """
     audiences = {str(getattr(r, "value", r)) for r in roles}
-    if audiences & {"SUPPORT_OFFICER", "LECTURER"}:
+    if audiences & {"SUPPORT_OFFICER", "LECTURER", "TRAINING_OFFICER", "ACADEMIC_BOARD"}:
         audiences.add("STUDENT")
     return frozenset(audiences)
 

@@ -600,12 +600,18 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
                              "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
         if directory_adapter.path.is_file():
+            from campus247.infrastructure.identity.local_directory import account_roles
             for a in directory_adapter.directory()["accounts"]:
+                # Every directory role counts here, the training office and academic board included, and a lecturer who
+                # heads a department carries DEPARTMENT_HEAD too, so UAM sole_approver sees every holder of a permission.
                 rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
-                             "roles": [a["role"]], "code": a.get("student_code") or a.get("staff_code") or "",
+                             "roles": [r.value for r in account_roles(a)], "code": a.get("student_code") or a.get("staff_code") or "",
                              "class_code": a.get("class_code"), "source": "directory"})
         return rows
 
+    # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
+    ops_service.accounts = admin_accounts
+    platform.sole_approver = lambda actor: ops_service.sole_approver("knowledge.publish", actor)
     app.state.account_locked = ops_service.is_locked
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
@@ -630,10 +636,81 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         return accounts
 
     announcement_service = AnnouncementService(ops_service.store, LocalRecipientDirectory(announcement_accounts), enabled=feature_service.enabled,
+                                               sole_approver=lambda actor: ops_service.sole_approver("announcement.approve", actor),
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
     register_announcement_errors(app)
     app.state.announcements = announcement_service
+
+    # Training office and course registration (plan TIMETABLE_BUSINESS_PLAN_20261221 §5-§6; features training.office and
+    # training.registration, off by default). Wired only when the API starts with training.office on: the trn_* tables
+    # and the ops_schedule link columns are created then, so the store is not touched while the switch is off, and
+    # switching it on later says "restart required". The feature gate closes /v1/training and /v1/registration
+    # whenever a switch is off.
+    training_sync = None
+
+    def wire_training():
+        nonlocal training_sync
+        from campus247.infrastructure.identity.local_directory import (
+            account_roles as directory_roles,
+        )
+        from campus247.infrastructure.training.wiring import (
+            training_service as build_training_service,
+        )
+        from campus247.ports.identity import IdentityRole
+        from campus247.presentation.training import (
+            build_training_routers,
+            register_training_errors,
+        )
+
+        def directory_accounts():
+            return directory_adapter.directory()["accounts"] if directory_adapter.path.is_file() else []
+
+        def training_lecturers():
+            return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "department_code": a.get("department_code")}
+                    for a in directory_accounts() if IdentityRole.LECTURER in directory_roles(a)]
+
+        def training_students():
+            rows = [{"student_code": a["student_code"], "subject_id": a["subject_id"], "display_name": a["display_name"],
+                     "class_code": a.get("class_code"), "program_code": a.get("program_code"), "cohort": a.get("cohort")}
+                    for a in directory_accounts() if a.get("student_code")]
+            if campus_adapter.student.path.is_file():
+                local = campus_adapter.student.directory()
+                if local.get("student_code") and not any(r["student_code"] == local["student_code"] for r in rows):
+                    from campus247.infrastructure.repositories.campus_ops_seed import (
+                        LOCAL_STUDENT_CLASS,
+                    )
+                    rows.append({"student_code": local["student_code"], "subject_id": local["subject_id"],
+                                 "display_name": local.get("display_name") or "Sinh viên local", "class_code": LOCAL_STUDENT_CLASS})
+            return rows
+
+        calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
+        # Phase 7: prerequisites and prior courses are judged on a simulated transcript (the courses of the student's
+        # enrolments in finalized earlier terms), labelled simulated, until a real grade source exists.
+        from campus247.infrastructure.training.simulated_grades import SimulatedGrades
+
+        def grades_for(student_code, term_id):
+            return SimulatedGrades.from_store(ops_service.store, student_code, before=term_id)
+        # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
+        roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
+        service = build_training_service(
+            ops_service.store, document_roots=roots, accounts=admin_accounts, lecturers=training_lecturers, students=training_students,
+            sole_approver=lambda key, actor: ops_service.sole_approver(key, actor),
+            is_active=lambda subject_id: not ops_service.is_locked(subject_id),
+            days_off={h.day: h.name for h in calendar.holidays} if calendar else {}, grades_for=grades_for)
+        for router in build_training_routers(service):
+            app.include_router(router)
+        register_training_errors(app)
+        app.state.training = service
+        if learning_service is not None:
+            from campus247.application.training.learning_sync import (
+                TRAINING_SYNC_SUBJECT,
+                LearningSync,
+            )
+            learning_service.schedule_sync_subjects = frozenset({TRAINING_SYNC_SUBJECT})
+            training_sync = LearningSync(ops_service.store, learning_service, tenant_id=TENANT)
+
+    feature_service.wire_at_startup("training.office", wire_training)
 
     # Answer receipts (F4.2): the owner re-checks an answer against the current release. Writing them from the chat path waits for F4.1.
     from campus247.application.answer_evidence.receipts import AnswerReceiptService
@@ -689,8 +766,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
     from campus247.application.agents.layer import AgentLayer
+    # Timetable answers (CAMPUS247_AGENT_TIMETABLE) read the published timetable, so they exist only when the training
+    # office was wired at startup.
+    from campus247.application.agents.timetable import TimetableAnswers
+    training = getattr(app.state, "training", None)
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
-                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None)
+                                       gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
+                                       timetable=TimetableAnswers(training) if training is not None else None)
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
@@ -944,6 +1026,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     alert_manager = AlertManager(STATE / "ops-alerts", build_notifier(os.environ))
                     jobs.append(gated("alerts", lambda: run_alerts(
                         alert_manager, lambda: build_status(ops_config, client=alert_client, cache=alert_cache))))
+                    if getattr(application.state, "training", None) is not None:
+                        # Outbox of the training office: jobs a stopped process left, then the learning sync (plan §5).
+                        from campus247.application.training.outbox import run_outbox
+                        jobs.append(gated("training_outbox", lambda: run_outbox(
+                            ops_service.store, training_sync.run if training_sync is not None else None)))
                     if learning_service is not None:
                         jobs.append(gated("learning_worker", learning_worker))
                         if learning_service.accessible_text_pipeline is not None:

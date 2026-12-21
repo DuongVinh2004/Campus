@@ -471,16 +471,28 @@ a {
 
 .toast-container {
   position: fixed;
-  top: 80px;
+  top: 72px;
+  left: 12px;
   right: 12px;
   z-index: var(--z-toast, 400);
   display: flex;
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
-  width: min(320px, calc(100vw - 24px));
-  max-height: min(180px, 25dvh);
+  max-height: 40dvh;
   overflow-y: auto;
+}
+
+/* Desktop: small stack in the bottom-right corner, newest at the bottom. */
+@media (min-width: 768px) {
+  .toast-container {
+    top: auto;
+    left: auto;
+    bottom: 24px;
+    right: 24px;
+    width: 360px;
+    max-height: 50dvh;
+  }
 }
 
 .toast-container > * {
@@ -490,9 +502,10 @@ a {
 .toast-item {
   animation: toastIn var(--duration-normal) var(--ease-spring) both;
   border-radius: var(--radius-md);
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: 10px 6px 10px 12px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1354,3 +1367,46 @@ a {
 
 
 
+
+/* Search boxes that draw their own clear button hide the browser's, so there is one × and it always works. */
+.campus-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+
+/*
+ * Base look for bare elements in page content. Tailwind's preflight strips every browser default, so a <h4>, <ul>,
+ * <table>, <select> or <button> written without classes rendered as plain running text ("toàn chữ là chữ", 2026-12-21).
+ * In the base layer and behind :where(), these lose to any utility or component class, so styled markup is untouched.
+ */
+@layer base {
+  :where(#main-content, [role="dialog"]) :where(h2, h3, h4, h5):not([class]) { font-weight: 600; color: var(--text-primary); line-height: 1.35; margin-block: .25rem; }
+  :where(#main-content, [role="dialog"]) :where(h2):not([class]) { font-size: 1.0625rem; }
+  :where(#main-content, [role="dialog"]) :where(h3):not([class]) { font-size: .9375rem; }
+  :where(#main-content, [role="dialog"]) :where(h4, h5):not([class]) { font-size: .875rem; }
+  :where(#main-content, [role="dialog"]) :where(p):not([class]) { line-height: 1.55; }
+  :where(#main-content, [role="dialog"]) :where(ul):not([class]) { list-style: disc; padding-left: 1.25rem; display: grid; gap: .25rem; }
+  :where(#main-content, [role="dialog"]) :where(ol):not([class]) { list-style: decimal; padding-left: 1.25rem; display: grid; gap: .25rem; }
+  :where(#main-content, [role="dialog"]) :where(dl):not([class]) { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: .25rem 1rem; font-size: .875rem; }
+  :where(#main-content, [role="dialog"]) :where(dl):not([class]) > :where(dt) { font-weight: 500; color: var(--text-secondary); }
+  :where(#main-content, [role="dialog"]) :where(table):not([class]) { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+  :where(#main-content, [role="dialog"]) :where(table):not([class]) :where(th, td) { border-bottom: 1px solid var(--border-color); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+  :where(#main-content, [role="dialog"]) :where(table):not([class]) :where(th) { font-weight: 600; color: var(--text-secondary); background: var(--surface-subtle); }
+  :where(#main-content, [role="dialog"]) :where(fieldset):not([class]) { border: 1px solid var(--border-color); border-radius: 12px; padding: .75rem 1rem; display: grid; gap: .75rem; }
+  :where(#main-content, [role="dialog"]) :where(legend):not([class]) { font-weight: 600; font-size: .875rem; padding-inline: .25rem; }
+  :where(#main-content, [role="dialog"]) :where(details):not([class]) > :where(summary):not([class]) { cursor: pointer; font-weight: 500; font-size: .875rem; color: var(--text-primary); padding-block: .25rem; }
+  :where(#main-content, [role="dialog"]) :where(label):not([class]) { display: grid; gap: .3rem; font-size: .875rem; font-weight: 500; color: var(--text-secondary); }
+  :where(#main-content, [role="dialog"]) :where(label):not([class]):has(> input[type="checkbox"], > input[type="radio"]) { display: flex; align-items: center; gap: .5rem; font-weight: 400; color: var(--text-primary); }
+  :where(#main-content, [role="dialog"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), select, textarea):not([class]) {
+    width: 100%; min-width: 0; min-height: 40px; border: 1px solid var(--color-border-strong, var(--border-color)); border-radius: 10px;
+    padding: .5rem .7rem; font: inherit; font-size: .875rem; color: var(--text-primary); background: var(--surface-card);
+  }
+  :where(#main-content, [role="dialog"]) :where(textarea):not([class]) { min-height: 5rem; resize: vertical; }
+  :where(#main-content, [role="dialog"]) :where(input, select, textarea):not([class]):focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: 1px; border-color: var(--color-primary); }
+  :where(#main-content, [role="dialog"]) :where(button):not([class]) {
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 40px; padding: .45rem .9rem;
+    border: 1px solid var(--color-border-strong, var(--border-color)); border-radius: 10px; background: var(--surface-card);
+    color: var(--text-primary); font-size: .875rem; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  :where(#main-content, [role="dialog"]) :where(button):not([class]):hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--color-primary); }
+  :where(#main-content, [role="dialog"]) :where(button):not([class]):disabled { opacity: .5; cursor: not-allowed; }
+  :where(#main-content, [role="dialog"]) :where(button):not([class]):focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: 2px; }
+  :where(#main-content, [role="dialog"]) :where(code):not([class]) { font-size: .8125rem; background: var(--surface-subtle); border-radius: 4px; padding: 0 .25rem; }
+}

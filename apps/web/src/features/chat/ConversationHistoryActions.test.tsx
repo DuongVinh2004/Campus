@@ -2,7 +2,8 @@
 // server's signed preview + confirmation (only the metadata changes).
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { ConversationHistory } from "./ConversationHistory";
 
 const id = "019a0000-0000-7000-8000-000000000001";
@@ -40,12 +41,13 @@ it("asks before archiving and shows archived conversations on request", async ()
     .mockResolvedValueOnce(ok({ saved: true }))
     .mockResolvedValueOnce(list([]))
     .mockResolvedValueOnce(list([{ id, title: "Lịch thi", version: 3, archived: true }]));
-  render(<ConversationHistory activeId={null} revision={0} />);
+  render(<ConfirmProvider><ConversationHistory activeId={null} revision={0} /></ConfirmProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Tùy chọn cho Lịch thi" }));
   fireEvent.click(screen.getByRole("button", { name: "Lưu trữ" }));
   expect(fetcher).toHaveBeenCalledTimes(1); // only the question is shown so far
-  expect(screen.getByText(/Nội dung được giữ nguyên/)).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "Lưu trữ" }));
+  const card = await screen.findByRole("dialog");
+  expect(within(card).getByText(/Nội dung được giữ nguyên/)).toBeDefined();
+  fireEvent.click(within(card).getByRole("button", { name: "Lưu trữ" }));
   await screen.findByText("Chưa có hội thoại đã lưu.");
   expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ archived: true, pinned: true, expected_version: 2 });
   fireEvent.click(screen.getByLabelText("Đã lưu trữ"));

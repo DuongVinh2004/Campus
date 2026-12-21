@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from campus247.domain.shared.values import is_valid_uuid7
-from campus247.ports.identity import IdentityContext, IdentityRole
+from campus247.infrastructure.identity.local_directory import account_roles, account_units, training_fields_valid
+from campus247.ports.identity import IdentityContext
 
 ISSUER = "urn:campus247:issuer:local-learning"
 
@@ -39,7 +40,8 @@ class LocalLearningIdentityAdapter:
                 or not account.get("username") or len(account["username"]) > 100
                 or account["username"] in usernames or account["subject_id"] in subjects
                 or len(bytes.fromhex(account["salt"])) != 16
-                or len(bytes.fromhex(account["password_hash"])) != 64):
+                or len(bytes.fromhex(account["password_hash"])) != 64
+                or not training_fields_valid(account)):  # a lecturer here may head a department (plan section 2.1)
                 raise ValueError("Invalid learning identity account")
             usernames.add(account["username"])
             subjects.add(account["subject_id"])
@@ -47,7 +49,7 @@ class LocalLearningIdentityAdapter:
 
     def public_directory(self):
         return [{"subject_id": a["subject_id"], "display_name": a["display_name"],
-                 "roles": [a["role"]], "is_synthetic": True}
+                 "roles": [r.value for r in account_roles(a)], "is_synthetic": True}
                 for a in self.directory()["accounts"]]
 
     def authenticate(self, username, password):
@@ -90,7 +92,7 @@ class LocalLearningIdentityAdapter:
         if account is None:
             raise ValueError("Learning account unavailable")
         return IdentityContext(account["subject_id"], "local-learning:" + account["subject_id"], ISSUER,
-            (IdentityRole(account["role"]),), account["display_name"],
+            account_roles(account), account["display_name"],
             datetime.fromtimestamp(claims["iat"], UTC), datetime.fromtimestamp(claims["exp"], UTC),
-            tenant_id=self.tenant, session_id=claims["jti"], is_synthetic=True,
+            tenant_id=self.tenant, unit_ids=account_units(account), session_id=claims["jti"], is_synthetic=True,
             student_code="SYN-LEARNING-" + account["subject_id"][-8:] if account["role"] == "STUDENT" else None)

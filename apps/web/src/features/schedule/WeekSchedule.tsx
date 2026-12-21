@@ -30,6 +30,7 @@ import {
   ScheduleKind,
 } from "@/lib/campus-ops-api";
 import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -99,6 +100,7 @@ export function WeekSchedule() {
   // Exam season: the page opened on a week with no lesson and moved once to the week of the nearest exam. Holds the
   // Monday of the real week it left, for the note; "Hôm nay" or any week button clears it and never moves again.
   const [examJumpFrom, setExamJumpFrom] = useState<number | null>(null);
+  const [skippedPersonal, setSkippedPersonal] = useState(0);
   const autoJumpRef = useRef(true);
   // Only the latest request may fill the grid: an answer for a week already left (a jump, quick clicks) is dropped.
   const requestSeq = useRef(0);
@@ -117,8 +119,8 @@ export function WeekSchedule() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Card inline deletion state
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const confirm = useConfirm();
 
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -195,6 +197,7 @@ export function WeekSchedule() {
         if (examWeek !== null) {
           handedOver = true;
           setExamJumpFrom(mondayEpoch);
+          setSkippedPersonal((weekRes.items || []).filter((item) => item.kind === "PERSONAL").length);
           setRefDate(new Date(examWeek));
           return;
         }
@@ -236,6 +239,13 @@ export function WeekSchedule() {
   const handleNextWeek = () => {
     leaveExamJump();
     setRefDate((prev) => new Date(prev.getTime() + 7 * 86400000));
+  };
+  const handleJumpToDate = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return;
+    leaveExamJump();
+    // Noon in Vietnam on the chosen day, so the week is the one that contains that date.
+    setRefDate(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 5)));
   };
   const handleToday = () => {
     leaveExamJump();
@@ -361,12 +371,12 @@ export function WeekSchedule() {
     }
   };
 
-  const handleDeleteItem = async (id: string) => {
+  const handleDeleteItem = async (id: string, title: string) => {
+    if (!(await confirm({ title: t("week.19"), description: title, confirmLabel: t("week.22"), destructive: true }))) return;
     setIsDeleting(true);
     try {
       await scheduleApi.remove(id);
       window.dispatchEvent(new Event("campus:notifications-changed"));
-      setDeletingId(null);
       await loadData();
     } catch (err) {
       setErrorMessage(problemMessage(err, t("week.40")));
@@ -431,6 +441,10 @@ export function WeekSchedule() {
                 {t("week.4")}
               </button>
               <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={18} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
+              <label className="flex items-center gap-1.5 text-sm text-[var(--text-secondary)]">
+                {t("week.58")}
+                <input type="date" data-testid="week-jump" disabled={forbidden} onChange={(event) => handleJumpToDate(event.target.value)} />
+              </label>
             </div>
 
             <div className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">
@@ -442,7 +456,7 @@ export function WeekSchedule() {
             <p data-testid="exam-season-note" role="status"
               className="flex items-start gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]">
               <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}</span>
+              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
             </p>
           )}
 
@@ -605,34 +619,10 @@ export function WeekSchedule() {
                               {/* Hành động sửa / xóa cho sự kiện cá nhân */}
                               {isPersonal && item.editable && (
                                 <>
-                                  {deletingId === item.id ? (
-                                    <div className="mt-2 space-y-1.5 border-t border-[var(--border-color)] pt-2">
-                                      <p className="text-xs font-medium text-red-600">
-                                        {t("week.19")}
-                                      </p>
-                                      <div className="flex items-center gap-2">
-                                        <button
-                                          type="button"
-                                          disabled={isDeleting}
-                                          onClick={() => void handleDeleteItem(item.id)}
-                                          className="inline-flex min-h-[44px] items-center justify-center rounded bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                                        >
-                                          {isDeleting ? t("week.41") : t("week.42")}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={isDeleting}
-                                          onClick={() => setDeletingId(null)}
-                                          className="inline-flex min-h-[44px] items-center justify-center rounded border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                                        >
-                                          {t("week.20")}
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ) : (
+                                  {(
                                     <div className="mt-2 flex items-center justify-end gap-1 border-t border-[var(--border-color)] pt-2">
                                       <IconButton label={t("week.21")} icon={<Edit2 size={16} />} onClick={(e) => openEditDialog(item, e)} />
-                                      <IconButton label={t("week.22")} variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeletingId(item.id)} />
+                                      <IconButton label={t("week.22")} variant="danger" icon={<Trash2 size={16} />} disabled={isDeleting} onClick={() => void handleDeleteItem(item.id, item.course_name)} />
                                     </div>
                                   )}
                                 </>
@@ -671,9 +661,12 @@ export function WeekSchedule() {
             ) : (
               <ul className="space-y-2.5">
                 {nextItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-2.5 text-xs space-y-1 min-w-0 break-words"
+                  <li key={item.id} className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => { leaveExamJump(); setRefDate(new Date(item.starts_at)); }}
+                    aria-label={`${item.course_name}, ${formatVnDate(item.starts_at)} ${formatVnTime(item.starts_at)}: mở tuần này`}
+                    className="block w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-2.5 text-left text-xs space-y-1 min-w-0 break-words transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--surface-card)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     <div className="flex items-center justify-between gap-1 text-[var(--text-secondary)]">
                       <span className="font-semibold text-[var(--text-primary)]">
@@ -692,6 +685,7 @@ export function WeekSchedule() {
                         <span className="truncate">{item.location_label}</span>
                       </div>
                     )}
+                  </button>
                   </li>
                 ))}
               </ul>

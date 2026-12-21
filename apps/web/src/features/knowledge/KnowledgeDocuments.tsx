@@ -7,6 +7,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { AgentReview } from "./AgentReview";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 const base = "/v1/knowledge/platform/documents";
 // Same rule as the API (KnowledgePlatform.is_admin): these roles may publish without a second person.
@@ -96,13 +97,23 @@ export function KnowledgeDocuments() {
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
-  // Approving publishes the document to the chatbot, so it takes a second, explicit click (audit 2026-12-17).
-  const [confirmApprove, setConfirmApprove] = useState<string | null>(null);
+  // Approving publishes the document to the chatbot, so it takes a second, explicit answer in a floating card (audit 2026-12-17);
+  // rejecting and revoking ask the same way.
+  const confirm = useConfirm();
+  const ASK = {
+    approve: { title: "Duyệt và phát hành tài liệu?", description: "Duyệt xong, hệ thống tự phát hành và chatbot dùng tài liệu này.", confirmLabel: "Xác nhận duyệt và phát hành", destructive: false },
+    reject: { title: "Từ chối tài liệu?", description: "Tài liệu không được phát hành; người gửi thấy lý do bạn ghi.", confirmLabel: "Từ chối", destructive: true },
+    revoke: { title: "Thu hồi tài liệu?", description: "Chatbot sẽ thôi dùng tài liệu này ở lần phát hành kế tiếp.", confirmLabel: "Thu hồi", destructive: true },
+  } as const;
 
   async function act(item: PipelineItem, action: "approve" | "reject" | "retry" | "revoke") {
-    setConfirmApprove(null);
     const note = (notes[item.version_id] || "").trim();
     if ((action === "reject" || action === "revoke") && note.length < 5) { setError(action === "revoke" ? "Nhập lý do thu hồi (ít nhất 5 ký tự)." : "Nhập lý do từ chối (ít nhất 5 ký tự)."); return; }
+    if (action !== "retry") {
+      const ask = ASK[action];
+      const ok = await confirm({ ...ask, details: [{ label: "Tài liệu", value: item.title }, ...(note ? [{ label: "Ghi chú", value: note }] : [])] });
+      if (!ok) return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
       await call(`${base}/${item.version_id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
@@ -165,12 +176,7 @@ export function KnowledgeDocuments() {
           {(item.can_approve || item.can_reject || item.can_retry || item.can_revoke) && <div className="flex flex-wrap items-center gap-2">
             {(item.can_approve || item.can_reject || item.can_revoke) && <input aria-label={`Ghi chú cho ${item.title}`} className="fluent-input flex-1 min-w-48" placeholder={item.can_revoke ? "Lý do thu hồi (bắt buộc)" : "Ghi chú (bắt buộc khi từ chối)"}
               value={notes[item.version_id] || ""} onChange={event => setNotes(previous => ({ ...previous, [item.version_id]: event.target.value }))} />}
-            {item.can_approve && confirmApprove !== item.version_id && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => setConfirmApprove(item.version_id)}>Duyệt</button>}
-            {item.can_approve && confirmApprove === item.version_id && <span role="group" aria-label={`Xác nhận duyệt ${item.title}`} className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-medium">Duyệt xong, hệ thống tự phát hành và chatbot dùng tài liệu này.</span>
-              <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Xác nhận duyệt và phát hành</button>
-              <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => setConfirmApprove(null)}>Hủy</button>
-            </span>}
+            {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Duyệt</button>}
             {item.can_reject && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "reject")}>Từ chối</button>}
             {item.can_retry && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
             {item.can_revoke && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void act(item, "revoke")}>Thu hồi</button>}
