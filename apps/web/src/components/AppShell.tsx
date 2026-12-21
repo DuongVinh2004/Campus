@@ -9,7 +9,7 @@ import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { GlobalSearch } from "./GlobalSearch";
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
-import { ShellActorContext } from "../lib/shell-actor";
+import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -68,6 +68,8 @@ type NavigationItem = {
   icon: typeof House;
   roles: Role[];
   external?: boolean;
+  // When the shell knows the account's roles: show only to these (the UAM grant), since "admin" covers both admin roles.
+  grantedTo?: string[];
 };
 
 const navigation: NavigationItem[] = [
@@ -83,22 +85,22 @@ const navigation: NavigationItem[] = [
   { key: "admin", label: "nav.admin", href: "/admin", icon: Settings2, roles: ["admin"] },
 ];
 const knowledgeNavigation: NavigationItem[] = [
-  { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin"] },
+  { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin"], grantedTo: ["STUDENT", "LECTURER", "SYSTEM_ADMIN"] },
   { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor"] },
   { key: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2, roles: ["admin", "contributor"] },
   { key: "crawl", label: "nav.crawl", href: "/knowledge/crawl", icon: RefreshCw, roles: ["admin"] },
-  { key: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList, roles: ["student", "guest", "admin"] },
+  { key: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList, roles: ["student", "guest", "admin"], grantedTo: ["STUDENT", "SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
   { key: "tickets", label: "nav.myTickets", href: "/tickets", icon: FolderOpen, roles: ["student"] },
   { key: "schedule", label: "nav.schedule", href: "/schedule", icon: CalendarDays, roles: ["student", "lecturer"] },
-  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin"] },
-  { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff"] },
-  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin"] },
-  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin"] },
+  { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin", "contributor"] },
+  { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff", "admin"], grantedTo: ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
+  { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin", "contributor"] },
+  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin", "contributor"] },
   { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["lecturer", "staff", "admin"] },
-  { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "staff", "admin"] },
+  { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin"] },
   { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
-  { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "guest", "admin"] },
+  { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin", "contributor", "guest"] },
 ];
 
 const publicNavigation: NavigationItem[] = [
@@ -213,7 +215,8 @@ export function AppShell({
   // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
   const teachingLabel = (item: NavigationItem): NavigationItem =>
     userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
-  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole)).map(teachingLabel) : isPublic
+  const granted = (item: NavigationItem) => !item.grantedTo || !actorRoles.length || actorRoles.some(role => item.grantedTo!.includes(role));
+  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole) && granted(item)).map(teachingLabel) : isPublic
     ? publicNavigation
     : navigation
         .filter((item) => item.roles.includes(userRole))
@@ -382,6 +385,7 @@ export function AppShell({
       destinationLabel={t("shellx.30")} />
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
+    <ShellRoleContext.Provider value={userRole}>
     <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: actorRoles } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2">
@@ -496,6 +500,7 @@ export function AppShell({
     </div>
     </ChatMenuContext.Provider>
     </ShellActorContext.Provider>
+    </ShellRoleContext.Provider>
     </ChatDraftActor>
     </PreservedActivity></>
   );

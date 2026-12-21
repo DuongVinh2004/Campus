@@ -108,6 +108,14 @@ MATRIX: tuple[Permission, ...] = (
     _p("policy.author", "Tri thức", "Soạn luật chính sách (bản nháp)",
        KNOWLEDGE_CONTRIBUTOR=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    # ---- Quy chế
+    _p("policy.simulate", "Quy chế", "Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ)",
+       STUDENT=OWN, LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=OWN, SYSTEM_ADMIN=OWN,
+       note="Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị "
+            "kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này."),
+    # ---- Dữ liệu cá nhân
+    _p("privacy.own_data", "Dữ liệu cá nhân", "Xem thông báo quyền riêng tư, đồng ý, yêu cầu tải hoặc xóa dữ liệu của mình",
+       **_EVERYONE_OWN),
     # ---- Quản trị
     _p("admin.features", "Quản trị", "Bật, tắt tính năng", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     _p("admin.overview", "Quản trị", "Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản",
