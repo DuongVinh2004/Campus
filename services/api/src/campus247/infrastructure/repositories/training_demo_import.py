@@ -38,8 +38,8 @@ COHORT = "K66"
 DEGREES = {"CNTT": "KY_SU", "XD": "KY_SU", "KT": "KTS", "KX": "KY_SU"}
 EXAM_KINDS = {"Thi giữa kỳ": "MIDTERM", "Thi cuối kỳ": "FINAL"}
 WEEKDAY_CODES = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
-PENDING_PHASE_5 = ("GĐ5: gắn 13 lớp học liệu HK1 vào trn_sections.learning_offering_id và từng buổi học liệu vào meeting_key "
-                   "(ghép theo lớp, ngày, giờ bắt đầu); chưa làm ở GĐ1.")
+PENDING_PHASE_5 = ("GĐ5: gắn các lớp học liệu đã có vào trn_sections.learning_offering_id và từng buổi học liệu vào meeting_key "
+                   "(ghép theo lớp, ngày, giờ bắt đầu): chạy import --link-learning.")
 
 
 def lecturer_subjects_from_schedule(store: CampusOpsStorePort) -> dict[str, str]:
