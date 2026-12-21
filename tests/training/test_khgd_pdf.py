@@ -78,8 +78,8 @@ def test_catalog_reader_checks_the_entry_kind_and_hash(tmp_path):
     assert meta["major"] == "Khoa học máy tính" and meta["cohort"] == "K71" and len(plan.items) == 63
     with pytest.raises(KhgdError, match="không có kế hoạch giảng dạy"):
         reader("doc-khong-ton-tai")
-    with pytest.raises(KhgdError, match="mã – tín chỉ"):
-        reader(NOT_A_CHART)  # another layout: refused with its reason, never imported half-read
+    with pytest.raises(KhgdError, match="mã – tín chỉ|không đoán"):
+        reader(NOT_A_CHART)  # a layout no reader takes whole: refused with the reason, never imported half-read
     # A file whose bytes differ from the catalog hash is not read.
     fake_root = tmp_path / "root"
     (fake_root / KHMT_FILE.parent).mkdir(parents=True)

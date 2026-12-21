@@ -685,13 +685,19 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             return rows
 
         calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
+        # Phase 7: prerequisites and prior courses are judged on a simulated transcript (the courses of the student's
+        # enrolments in finalized earlier terms), labelled simulated, until a real grade source exists.
+        from campus247.infrastructure.training.simulated_grades import SimulatedGrades
+
+        def grades_for(student_code, term_id):
+            return SimulatedGrades.from_store(ops_service.store, student_code, before=term_id)
         # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
         roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
         service = build_training_service(
             ops_service.store, document_roots=roots, accounts=admin_accounts, lecturers=training_lecturers, students=training_students,
             sole_approver=lambda key, actor: ops_service.sole_approver(key, actor),
             is_active=lambda subject_id: not ops_service.is_locked(subject_id),
-            days_off={h.day: h.name for h in calendar.holidays} if calendar else {})
+            days_off={h.day: h.name for h in calendar.holidays} if calendar else {}, grades_for=grades_for)
         for router in build_training_routers(service):
             app.include_router(router)
         register_training_errors(app)

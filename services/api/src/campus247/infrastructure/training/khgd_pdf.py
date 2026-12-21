@@ -193,6 +193,9 @@ class CatalogKhgdReader:
             raise KhgdError("Tệp PDF của tài liệu này chưa có trên máy.")
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry.get("sha256"):
             raise KhgdError("Tệp PDF không khớp mã băm trong danh mục; không đọc.")
-        plan = parse_khgd(path)
+        # Every layout the repository reads (this diagram, the split diagram, the table); imported here because
+        # khgd_table_pdf builds on this module.
+        from campus247.infrastructure.training.khgd_table_pdf import read_khgd_any
+        plan = read_khgd_any(path)
         return plan, {"catalog_id": catalog_id, "major": entry.get("major"), "cohort": entry.get("cohort"),
                       "official_url": entry.get("official_url"), "sha256": entry.get("sha256")}

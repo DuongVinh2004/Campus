@@ -272,12 +272,13 @@ class TrainingService:
                  students: Callable[[], Iterable[Mapping[str, Any]]] | None = None,
                  khgd: Callable[[str], tuple[KhgdPlan, Mapping[str, Any]]] | None = None,
                  days_off: Mapping[date, str] | None = None,
-                 grades: rules.GradesProvider | None = None,
+                 grades_for: Callable[[str, str], rules.GradesProvider | None] | None = None,
                  clock: Callable[[], datetime] | None = None):
         """``accounts`` rows carry subject_id, display_name, roles (UAM sole approver and the board's notifications);
         ``lecturers`` rows subject_id, display_name, department_code; ``students`` rows student_code, subject_id,
         display_name, class_code, program_code, cohort; ``khgd(catalog_id)`` reads a teaching-plan PDF from the
-        document catalog. Study results (``grades``) come in phase 7: without them prerequisites are not judged."""
+        document catalog. ``grades_for(student_code, term_id)`` gives a student's study results before that term (phase 7);
+        without it, or when it returns None for a student, prerequisites and prior courses are not judged."""
         self.store = store
         self.allows = allows or (lambda key, identity: access_matrix.allows(identity.roles, key))
         self.scope = scope or (lambda key, identity: access_matrix.scope(identity.roles, key))
@@ -286,7 +287,7 @@ class TrainingService:
         self._sole = sole_approver
         self.khgd = khgd
         self.days_off = dict(days_off or {})
-        self.grades = grades
+        self.grades_for = grades_for
         self.clock = clock or (lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------------------------------------ access
@@ -1700,14 +1701,15 @@ class TrainingService:
             exams[e.section_id].append(e)
         curriculum = self._student_curriculum(r, student)
         coreqs = curriculum["coreqs"] if curriculum else {}
+        grades = self.grades_for(student, term.id) if self.grades_for else None
         added: list[str] = []
         for x in rows:
             section = sections[x["id"]]
             findings += rules.section_full(section, self._active_count(r, x["id"]))
             findings += rules.duplicate_course(section.course_code, courses | set(added))
             findings += rules.student_clash(sessions.get(x["id"], []), registered, student)
-            findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), self.grades)
-            findings += rules.prior_missing(section.course_code, curriculum["priors"].get(section.course_code, ()) if curriculum else (), self.grades)
+            findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), grades)
+            findings += rules.prior_missing(section.course_code, curriculum["priors"].get(section.course_code, ()) if curriculum else (), grades)
             registered += sessions.get(x["id"], [])
             added.append(section.course_code)
         everything = courses | set(added)
@@ -2161,7 +2163,9 @@ class TrainingService:
                    FROM trn_enrolments e JOIN trn_sections s ON s.id = e.section_id JOIN trn_courses c ON c.code = e.course_code AND c.deleted_at IS NULL
                    WHERE e.student_code=? AND e.term_id=? AND e.deleted_at IS NULL ORDER BY e.created_at""", (student, t["id"]))]
             credits = sum(e["credits"] for e in mine if e["status"] == "ACTIVE" and e["counts_toward_credits"])
-            terms.append({**view, "sections": sections, "enrolments": mine, "credits": credits})
+            periods = [{"no": x["no"], "starts": x["starts"], "ends": x["ends"]} for x in self.store.query(
+                "SELECT no, starts, ends FROM trn_period_sets WHERE code=? AND deleted_at IS NULL ORDER BY no", (view["period_set"],))]
+            terms.append({**view, "periods": periods, "sections": sections, "enrolments": mine, "credits": credits})
         return {"student_code": student, "class_code": record.get("class_code"),
                 "program": ({"id": curriculum["row"]["id"], "program_code": curriculum["row"]["program_code"], "cohort": curriculum["row"]["cohort"],
                              "name": curriculum["row"]["name"], "simulated": bool(curriculum["row"]["simulated"])} if curriculum else None),
