@@ -19,23 +19,39 @@ export function SimulatedNote() {
   );
 }
 
-interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[] }
+interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[]; days: string[] }
 
 /**
- * One line per code + level + ref: the same clash in fifteen weeks is one finding with the weeks listed, not fifteen lines.
+ * One line per code + level + what it is about: the same clash in fifteen weeks is one finding with the weeks or days listed.
  * Without a ref the message with its numbers blanked stands in, so two different rooms never merge.
  */
+const DATED = /\s*\([^()]*\d{2}\/\d{2}[^()]*\)/g;
+const DAY = /(\d{2}\/\d{2})(?:\/\d{4})?/;
+
 export function groupFindings(findings: TrainingFinding[]): FindingGroup[] {
   const groups = new Map<string, FindingGroup>();
   for (const finding of findings) {
-    const key = `${finding.code}|${finding.level}|${finding.ref ?? finding.message.replace(/\d+/g, "#")}`;
+    // A message that names the date of each occurrence ("… (06:30 05/08/2039) và …") is the same finding on another
+    // day once the dates are taken out; the per-occurrence ref would keep every week apart.
+    const dated = DATED.test(finding.message);
+    DATED.lastIndex = 0;
+    const what = dated ? finding.message.replace(DATED, "") : finding.ref ?? finding.message.replace(/\d+/g, "#");
+    const key = `${finding.code}|${finding.level}|${what}`;
     const week = /tuần\s+(\d+)/i.exec(finding.message);
-    const group = groups.get(key) ?? { finding, count: 0, weeks: [] };
+    const day = dated ? DAY.exec(finding.message.match(DATED)?.[0] ?? "") : null;
+    const group = groups.get(key) ?? { finding, count: 0, weeks: [], days: [] };
     group.count += 1;
     if (week && !group.weeks.includes(Number(week[1]))) group.weeks.push(Number(week[1]));
+    if (day && !group.days.includes(day[1])) group.days.push(day[1]);
     groups.set(key, group);
   }
   return [...groups.values()].map(group => ({ ...group, weeks: [...group.weeks].sort((a, b) => a - b) }));
+}
+
+function occurrences({ count, weeks, days }: FindingGroup): string {
+  if (weeks.length > 1) return `${weeks.length} tuần: ${weeks.join(", ")}`;
+  if (days.length > 1) return `${count} lần: ${days.slice(0, 6).join(", ")}${days.length > 6 ? ", …" : ""}`;
+  return `${count} lần`;
 }
 
 const hasBasis = (basis?: string) => !!basis && !/^[\s—–-]*$/.test(basis);
@@ -47,14 +63,14 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
     <section aria-label={title} className="space-y-1">
       <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="space-y-1">
-        {ordered.map(({ finding: f, count, weeks }, index) => (
+        {ordered.map(({ finding: f, count, weeks, days }, index) => (
           <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level}
             className={`rounded-lg border px-3 py-2 text-sm ${f.level === "BLOCK"
               ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
               : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"}`}>
             {f.level === "BLOCK" ? <Ban size={14} aria-hidden="true" className="mr-1 inline" /> : <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" />}
             <strong>{f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}</strong> · <code>{f.code}</code>: {f.message}
-            {count > 1 && <span data-testid="finding-count"> ({weeks.length > 1 ? `${weeks.length} tuần: ${weeks.join(", ")}` : `${count} lần`})</span>}
+            {count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}
             {hasBasis(f.basis) && <span className="block text-xs opacity-80">Căn cứ: {f.basis}</span>}
           </li>
         ))}
