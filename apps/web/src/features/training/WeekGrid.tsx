@@ -36,11 +36,19 @@ function level(entries: GridEntry[]): "BLOCK" | "WARN" | null {
 }
 
 const hm = (value: string) => value.slice(0, 5);
+const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+
+/** A teaching period lasts 40-50 minutes; a set whose every slot runs 90 minutes or more is a set of sessions ("ca"). */
+export function periodUnit(periods: { starts?: string; ends?: string }[]): "Tiết" | "Ca" {
+  const lengths = periods.filter(p => p.starts && p.ends).map(p => minutes(p.ends!) - minutes(p.starts!));
+  return lengths.length > 0 && lengths.every(n => n >= 90) ? "Ca" : "Tiết";
+}
 
 export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, selected = null, onSelect }: WeekGridProps) {
   const [focus, setFocus] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
   const cells = useRef<Map<string, HTMLTableCellElement>>(new Map());
   const rows = periods.length;
+  const unit = periodUnit(periods);
 
   const at = useCallback((weekday: number, period: number) =>
     entries.filter(e => e.weekday === weekday && e.period_from <= period && period <= e.period_to), [entries]);
@@ -70,7 +78,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, sele
       <table role="grid" aria-label={label} className="campus-table w-full min-w-[720px] table-fixed text-xs">
         <thead>
           <tr role="row">
-            <th role="columnheader" scope="col" className="w-28">Tiết</th>
+            <th role="columnheader" scope="col" className="w-28">{unit}</th>
             {Array.from({ length: days }, (_, col) => (
               <th role="columnheader" scope="col" key={col}>
                 {WEEKDAY_LABEL[col]}
@@ -83,7 +91,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, sele
           {periods.map((period, row) => (
             <tr role="row" key={period.no}>
               <th role="rowheader" scope="row" className="text-left font-normal">
-                <strong>Tiết {period.no}</strong>{period.starts && <span className="block opacity-75">{hm(period.starts)}–{hm(period.ends)}</span>}
+                <strong>{unit} {period.no}</strong>{period.starts && <span className="block opacity-75">{hm(period.starts)}–{hm(period.ends)}</span>}
               </th>
               {Array.from({ length: days }, (_, col) => {
                 const here = at(col, period.no);

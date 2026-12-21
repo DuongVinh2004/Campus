@@ -17,6 +17,8 @@ describe("cookie session login", () => {
   it.each([
     ["STUDENT", "", "/chat"],
     ["KNOWLEDGE_ADMIN", "", "/knowledge/sources"],
+    ["TRAINING_OFFICER", "", "/training"],
+    ["ACADEMIC_BOARD", "", "/training/approvals"],
     ["STUDENT", "/tickets?request=fixture", "/tickets?request=fixture"],
     ["STUDENT", "https://outside.invalid/", "/chat"],
     ["STUDENT", "//outside.invalid/", "/chat"],

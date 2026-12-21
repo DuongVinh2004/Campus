@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { WeekGrid } from "./WeekGrid";
+import { WeekGrid, periodUnit } from "./WeekGrid";
 import { HUCE_15 } from "./test-api";
 import { WeekStrip, yearWeeks } from "./WeekStrip";
 
@@ -89,5 +89,13 @@ describe("WeekStrip", () => {
     const weeks = yearWeeks({ week1_monday: "2026-08-03" }, terms, [{ date: "2026-08-05", note: "Lịch nghiệp vụ" }, { date: "2026-08-12", note: "Nghỉ lễ" }]);
     expect(weeks[0].daysOff).toEqual([{ date: "2026-08-05", note: "Lịch nghiệp vụ" }]);
     expect(weeks[1].daysOff).toEqual([{ date: "2026-08-12", note: "Nghỉ lễ" }]);
+  });
+});
+
+describe("periodUnit", () => {
+  it("names 40-50 minute slots periods and long blocks sessions", () => {
+    expect(periodUnit(HUCE_15)).toBe("Tiết");
+    expect(periodUnit([{ starts: "07:00", ends: "09:25" }, { starts: "09:35", ends: "11:55" }])).toBe("Ca");
+    expect(periodUnit([])).toBe("Tiết");
   });
 });

@@ -11,6 +11,7 @@
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
+import { RATE_LIMITED } from "./mutation-feedback";
 
 export { ApiClientError };
 
@@ -72,6 +73,7 @@ const GENERIC_CODES = new Set(["HTTP_ERROR", "NETWORK_ERROR", "INTERNAL_ERROR", 
 /** The Vietnamese sentence of a problem, with the rule code when the refusal comes from a rule (e.g. "… (SECTION_FULL)"). */
 export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
+  if (error.status === 429) return RATE_LIMITED;
   const code = error.code;
   const ruleCode = code && /^[A-Z][A-Z0-9_]+$/.test(code) && !GENERIC_CODES.has(code) && error.status !== 401;
   return ruleCode ? `${error.message} (${code})` : error.message || fallback;

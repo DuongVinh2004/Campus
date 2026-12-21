@@ -150,3 +150,12 @@ describe("training client", () => {
       terms: [{ rounds: [{ id: "r", term_id: "t", kind: "WITHDRAW", planned_from: "", planned_to: "", is_open: true }] } as never] })).toBe(true);
   });
 });
+
+describe("trainingErrorMessage rate limit", () => {
+  it("words a 429 in Vietnamese whatever the server said", async () => {
+    const { trainingErrorMessage } = await import("./training-api");
+    const { ApiClientError } = await import("./api/client");
+    const error = new ApiClientError({ type: "urn:problem-type:rate-limit-exceeded", title: "Too Many Requests", status: 429, detail: "Rate limit exceeded. Maximum 120 requests per 60s.", code: "RATE_LIMITED" });
+    expect(trainingErrorMessage(error)).toBe("Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.");
+  });
+});

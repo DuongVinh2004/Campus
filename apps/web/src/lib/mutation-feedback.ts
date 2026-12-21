@@ -130,9 +130,13 @@ function pathOf(url: string): string {
   try { return new URL(url, "http://local").pathname; } catch { return url.split("?")[0]; }
 }
 
+export const RATE_LIMITED = "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
+
 /** The problem detail of an error response, in the words the API already uses for people. */
 export async function errorMessage(response: Response): Promise<string> {
   if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  // The shared rate limiter answers in English for every route; people read one Vietnamese sentence instead.
+  if (response.status === 429) return RATE_LIMITED;
   try {
     const body = await response.clone().json();
     if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
@@ -141,7 +145,6 @@ export async function errorMessage(response: Response): Promise<string> {
   if (response.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
   if (response.status === 404) return "Không tìm thấy nội dung hoặc tính năng đang tắt.";
   if (response.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";
-  if (response.status === 429) return "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
   if (response.status >= 500) return "Máy chủ gặp lỗi. Vui lòng thử lại sau.";
   return "Không thực hiện được thao tác. Vui lòng kiểm tra lại.";
 }

@@ -63,7 +63,7 @@ export function OwnerLogin() {
               announceSessionChange();
               const redirect = new URLSearchParams(window.location.search).get("redirect") || "";
               const internal = redirect.startsWith("/") && !redirect.startsWith("//") && !/[\\\u0000- \u007f]/.test(redirect);
-              window.location.assign(internal ? redirect : result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN"].includes(role)) ? "/learning" : result.roles?.includes("STUDENT") ? "/chat" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources");
+              window.location.assign(internal ? redirect : result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN"].includes(role)) ? "/learning" : result.roles?.includes("STUDENT") ? "/chat" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources");
             } catch (e) { setError(e instanceof Error ? e.message : t("login.unavailable")); } finally { setBusy(false); }
           }}>
             <label className="campus-login-label">{t("login.account")}<input className="fluent-input campus-login-input" name="username" autoComplete="username" required maxLength={100} /></label>
