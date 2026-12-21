@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { LanguageProvider } from "@/lib/i18n";
 import { ToastProvider } from "@/components/Toast";
 import { MutationToaster } from "@/components/MutationToaster";
+import { FormValidationVi } from "@/components/FormValidationVi";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
 export const metadata = {
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ToastProvider>
         <ConfirmProvider>
         <MutationToaster />
+        <FormValidationVi />
         {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? <ChatDraftSessionProvider><div className="knowledge-operational"><div className="knowledge-operational-content"><KnowledgeWorkspaceSession>{children}</KnowledgeWorkspaceSession></div></div></ChatDraftSessionProvider> : <StoreProvider>
           <DraftSessionProvider>
             <DataSourceError />

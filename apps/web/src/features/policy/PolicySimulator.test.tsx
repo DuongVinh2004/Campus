@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { PolicySimulator } from "./PolicySimulator";
+import { PolicySimulator, parseDecimal } from "./PolicySimulator";
 import { policyApi, type PolicyResult } from "../../lib/policy-api";
 
 vi.mock("../../lib/policy-api", () => ({ policyApi: { topics: vi.fn(), form: vi.fn(), evaluate: vi.fn() } }));
@@ -36,6 +36,26 @@ describe("PolicySimulator", () => {
     expect(screen.getByText(/Xem điều khoản: Điều 9 > Khoản 3/)).toBeTruthy();
     expect(screen.getByText("Số tiết nghỉ cần không vượt quá 6 tiết")).toBeTruthy();
     expect(screen.getByText(/không thay quyết định của nhà trường/)).toBeTruthy();
+  });
+
+  it("reads a decimal comma as a decimal point and refuses what is not a number in range", async () => {
+    expect(parseDecimal("3,9")).toBe(3.9);
+    expect(parseDecimal(" 3.9 ")).toBe(3.9);
+    expect(parseDecimal("3,9,1")).toBeNull();
+    expect(parseDecimal("2.5", true)).toBeNull();
+    api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
+    api.form.mockResolvedValue({ topic: "T", conclusion: "KQ", needs_cohort: false, fields: [
+      { var: "gpa", label: "Điểm trung bình", type: "number", unit: null, min: 0, max: 4, step: 0.01, values: [], input: "USER", help: "", source: { path: null } }] });
+    api.evaluate.mockResolvedValue(result());
+    render(<PolicySimulator />);
+    fireEvent.click(await screen.findByRole("button", { name: /Chủ đề/ }));
+    const input = await screen.findByLabelText(/Điểm trung bình/);
+    fireEvent.change(input, { target: { value: "39" } });
+    expect(screen.getByRole("alert").textContent).toContain("0 – 4");
+    fireEvent.change(input, { target: { value: "3,9" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    await waitFor(() => expect(api.evaluate).toHaveBeenCalledWith("T", { gpa: 3.9 }));
   });
 
   it("says what is missing instead of guessing, and shows the empty state", async () => {

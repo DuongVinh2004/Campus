@@ -80,11 +80,51 @@ function FieldInput({ field, value, onChange }: { field: PolicyField; value: unk
   }
   const numeric = field.type === "number" || field.type === "integer";
   const unit = field.unit ? UNIT_LABEL[field.unit] ?? field.unit : "";
+  if (numeric) return <NumberField id={id} field={field} unit={unit} value={value as number | undefined} onChange={onChange} source={source} />;
   return (
     <label htmlFor={id} className="block text-sm font-medium">{field.label}{unit ? ` (${unit})` : ""}
-      <input id={id} className={INPUT} type={numeric ? "number" : "text"} inputMode={numeric ? "decimal" : undefined} min={field.min ?? undefined} max={field.max ?? undefined}
-        step={field.step ?? undefined} value={value === undefined ? "" : String(value)} placeholder="Để trống nếu chưa biết"
-        onChange={e => onChange(e.target.value === "" ? undefined : numeric ? Number(e.target.value) : e.target.value)} />
+      <input id={id} className={INPUT} type="text" value={value === undefined ? "" : String(value)} placeholder="Để trống nếu chưa biết"
+        onChange={e => onChange(e.target.value === "" ? undefined : e.target.value)} />
+      {source}
+    </label>
+  );
+}
+
+/** Parses what people type for a score: "3,9" and "3.9" are the same number (a number input drops the comma in some locales). */
+export function parseDecimal(text: string, integer = false): number | null {
+  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
+  const n = Number(clean);
+  if (integer && !Number.isInteger(n)) return null;
+  return n;
+}
+
+function NumberField({ id, field, unit, value, onChange, source }: {
+  id: string; field: PolicyField; unit: string; value: number | undefined; onChange: (value: unknown) => void; source: React.ReactNode;
+}) {
+  const [text, setText] = useState(value === undefined ? "" : String(value).replace(".", ","));
+  useEffect(() => {
+    // A value set from outside (a slider, a filled profile) replaces what is typed unless it already means the same number.
+    setText(current => (parseDecimal(current) === (value ?? null) ? current : value === undefined ? "" : String(value).replace(".", ",")));
+  }, [value]);
+  const parsed = text.trim() === "" ? null : parseDecimal(text, field.type === "integer");
+  const outOfRange = parsed !== null && ((field.min != null && parsed < field.min) || (field.max != null && parsed > field.max));
+  const problem = text.trim() !== "" && parsed === null
+    ? (field.type === "integer" ? "Nhập một số nguyên." : "Nhập một số, ví dụ 3,9 hoặc 3.9.")
+    : outOfRange ? `Giá trị phải trong khoảng ${field.min ?? "…"} – ${field.max ?? "…"}.` : "";
+  return (
+    <label htmlFor={id} className="block text-sm font-medium">{field.label}{unit ? ` (${unit})` : ""}
+      <input id={id} className={INPUT} type="text" inputMode="decimal" value={text} placeholder="Để trống nếu chưa biết"
+        aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${id}-problem` : undefined}
+        onChange={e => {
+          const next = e.target.value;
+          setText(next);
+          const n = next.trim() === "" ? null : parseDecimal(next, field.type === "integer");
+          if (next.trim() === "") onChange(undefined);
+          else if (n !== null && !((field.min != null && n < field.min) || (field.max != null && n > field.max))) onChange(n);
+          else onChange(undefined);
+        }} />
+      {problem && <span id={`${id}-problem`} role="alert" className="mt-1 block text-xs font-normal text-[var(--color-danger)]">{problem}</span>}
       {source}
     </label>
   );
@@ -212,8 +252,11 @@ export function PolicySimulator() {
                 <div>
                   <input type="range" aria-label={`Thanh trượt: ${slider.field.label}`} min={slider.field.min ?? 0} max={slider.field.max ?? 100}
                     step={slider.field.step ?? 1} value={slider.value} onChange={e => moveSlider(Number(e.target.value))} />
-                  <input type="number" aria-label={`Giá trị: ${slider.field.label}`} min={slider.field.min ?? 0} max={slider.field.max ?? 100}
-                    step={slider.field.step ?? 1} value={slider.value} onChange={e => moveSlider(Number(e.target.value))} />
+                  <input type="text" inputMode="decimal" aria-label={`Giá trị: ${slider.field.label}`} key={slider.value}
+                    defaultValue={String(slider.value).replace(".", ",")} className="w-24"
+                    onBlur={e => { const n = parseDecimal(e.target.value); const lo = slider.field.min ?? 0, hi = slider.field.max ?? 100;
+                      if (n !== null && n >= lo && n <= hi) moveSlider(n); else e.target.value = String(slider.value).replace(".", ","); }}
+                    onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} />
                 </div>
               )}
             </div>

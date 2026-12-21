@@ -659,7 +659,7 @@ export function LearningWorkspace() {
       {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, môn học và thành viên</summary><div className={styles.stack}>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-term" className={styles.form} disabled={busy}
           initialValues={{name:"",start_date:"",end_date:""}} basis={{timezone:CAMPUS_TIMEZONE}}
-          toPayload={({values,basis})=>({name:values.name.trim(),start_date:values.start_date,end_date:values.end_date,timezone:basis.timezone})}
+          toPayload={({values,basis})=>{if(values.start_date&&values.end_date&&values.end_date<values.start_date)throw new Error("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.");return {name:values.name.trim(),start_date:values.start_date,end_date:values.end_date,timezone:basis.timezone};}}
           onSave={async payload=>{await reviewedWrite("/terms",payload,"create_term","Tạo học kỳ");await refreshCatalogs();if(currentWorkspace.current.actorId===actorId)setNotice("Đã tạo học kỳ.");}}>
           {(values,change)=><><label>Tên học kỳ<input name="name" required value={values.name} onChange={event=>change("name",event.target.value)}/></label><label>Ngày bắt đầu<input name="start_date" type="date" required value={values.start_date} onChange={event=>change("start_date",event.target.value)}/></label><label>Ngày kết thúc<input name="end_date" type="date" required value={values.end_date} onChange={event=>change("end_date",event.target.value)}/></label><button>Tạo học kỳ</button></>}
         </LearningMetadataForm>

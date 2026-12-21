@@ -284,10 +284,23 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           {/* The button stayed grey with no reason given; say what it waits for. */}
           {!form.reason.trim() && <p id="osw-reason-hint" className="text-xs text-[var(--text-secondary)]">{t("osw.36")}</p>}
         </fieldset>
-        {preview && <section aria-label={t("osw.21")} className="space-y-3 rounded-xl border p-4"><h3 className="font-semibold">{t("osw.22")}</h3><p>{titles[preview.payload.form.kind]}</p>{actor?.display_name && <p>{t("osw.37")}: {actor.display_name}</p>}{preview.payload.form.purpose && <p>Mục đích: {preview.payload.form.purpose}</p>}{preview.payload.form.recipient && <p>Đơn vị nhận: {preview.payload.form.recipient}</p>}{preview.payload.form.course && <p>Học phần tự khai: {preview.payload.form.course}</p>}<p className="whitespace-pre-wrap">{preview.payload.form.reason}</p><p className="text-sm">{t(OPS_ENABLED ? "osw.40" : "osw.23")}</p><label className="block"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label><div className="flex flex-wrap gap-2">{uncertain
+        {preview && <section aria-label={t("osw.21")} className="space-y-4 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 sm:p-5">
+          <div><h3 className="text-base font-semibold">{t("osw.22")}</h3><p className="text-sm text-[var(--text-secondary)]">{titles[preview.payload.form.kind]}</p></div>
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl bg-[var(--surface-subtle)] p-3 text-sm sm:grid-cols-[auto_1fr]">
+            {actor?.display_name && <><dt className="text-[var(--text-secondary)]">{t("osw.37")}</dt><dd className="font-medium">{actor.display_name}</dd></>}
+            {preview.payload.form.purpose && <><dt className="text-[var(--text-secondary)]">Mục đích</dt><dd className="font-medium break-words">{preview.payload.form.purpose}</dd></>}
+            {preview.payload.form.recipient && <><dt className="text-[var(--text-secondary)]">Đơn vị nhận</dt><dd className="font-medium break-words">{preview.payload.form.recipient}</dd></>}
+            {preview.payload.form.course && <><dt className="text-[var(--text-secondary)]">Học phần tự khai</dt><dd className="font-medium break-words">{preview.payload.form.course}</dd></>}
+            {preview.payload.form.reason && <><dt className="text-[var(--text-secondary)]">Nội dung</dt><dd className="whitespace-pre-wrap break-words">{preview.payload.form.reason}</dd></>}
+          </dl>
+          <p className="text-xs text-[var(--text-secondary)]">{t(OPS_ENABLED ? "osw.40" : "osw.23")}</p>
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /> {t("osw.24")}</label>
+          <div className="flex flex-wrap gap-2">{uncertain
           ? <button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save(sendIntent.current)}>{t("osw.31")}</button>
           : <>{OPS_ENABLED && <button type="button" className="fluent-btn-primary" data-testid="preview-send" disabled={busy || !reviewed} onClick={() => { sendIntent.current = true; void save(true); }}>{submittingId ? t("osw.28") : t("osw.38")}</button>}
-            <button type="button" className={OPS_ENABLED ? "fluent-btn-secondary" : "fluent-btn-primary"} data-testid="preview-save" disabled={busy || !reviewed} onClick={() => { sendIntent.current = false; void save(false); }}>{OPS_ENABLED ? t("osw.39") : t("osw.32")}</button></>}</div></section>}
+            <button type="button" className={OPS_ENABLED ? "fluent-btn-secondary" : "fluent-btn-primary"} data-testid="preview-save" disabled={busy || !reviewed} onClick={() => { sendIntent.current = false; void save(false); }}>{OPS_ENABLED ? t("osw.39") : t("osw.32")}</button></>}</div>
+          {!reviewed && !busy && <p className="text-xs text-[var(--text-secondary)]" data-testid="preview-needs-review">Đánh dấu “{t("osw.24")}” để lưu hoặc gửi.</p>}
+        </section>}
         <Link href="/chat" className="underline">{t("osw.25")}</Link>
       </section>}
       {student && showHistory && (

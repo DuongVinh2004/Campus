@@ -327,7 +327,7 @@ class LearningExtensions:
             require(version["publication_state"] == "PUBLISHED", 409, "UNPUBLISHED_VERSION", "Chỉ giao đọc tài liệu đã công bố.")
             require(0 < len(row["page_ranges"]) <= 50, 422, "INVALID_PAGES", "Phạm vi trang không hợp lệ.")
             for interval in row["page_ranges"]:
-                require(set(interval) == {"start", "end"} and isinstance(interval["start"], int) and isinstance(interval["end"], int) and 1 <= interval["start"] <= interval["end"] <= version["page_count"], 422, "INVALID_PAGES", "Phạm vi trang không hợp lệ.")
+                require(set(interval) == {"start", "end"} and isinstance(interval["start"], int) and isinstance(interval["end"], int) and 1 <= interval["start"] <= interval["end"] <= version["page_count"], 422, "INVALID_PAGES", f"Phạm vi trang không hợp lệ: bài này có {version['page_count']} trang.")
             row["offering_id"] = session["offering_id"]
             s.setdefault("reading_instructions", {})[row["id"]] = row
             return self.instruction_dto(actor, row, show_history=True)

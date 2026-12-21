@@ -256,6 +256,9 @@ const AUDIT_LABELS: Record<string, string> = {
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
   "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
+  "seed.timetable.align": "Căn thời khóa biểu theo học kỳ", "room.request": "Gửi yêu cầu mượn phòng", "room.approve": "Duyệt yêu cầu mượn phòng",
+  "room.reject": "Từ chối yêu cầu mượn phòng", "ticket.close": "Đóng hồ sơ", "ticket.create": "Tạo hồ sơ", "ticket.update": "Cập nhật hồ sơ",
+  "ticket.handover": "Chuyển giao hồ sơ",
   // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).
   PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
@@ -272,7 +275,11 @@ export function auditActionLabel(action: string): string {
   if (action.startsWith("schedule.")) return "Lịch cá nhân";
   if (action.startsWith("PROCEDURE_")) return "Thủ tục";
   if (action.startsWith("ANNOUNCEMENT_")) return "Thông báo nhà trường";
-  return action;
+  // A new action the list does not know yet still reads as words, with its code kept for tracing.
+  const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
+    knowledge: "Kho tri thức", learning: "Học liệu", push: "Thông báo đẩy", policy: "Quy chế" };
+  const prefix = action.split(".")[0];
+  return area[prefix] ? `${area[prefix]} (${action})` : action;
 }
 
 export const OPS_ENABLED = process.env.NEXT_PUBLIC_CAMPUS_OPERATIONS === "true";
