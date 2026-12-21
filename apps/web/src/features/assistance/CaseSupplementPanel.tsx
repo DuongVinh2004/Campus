@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiClient } from "../../lib/api/client";
 import { assistantClientId } from "../../lib/assistant-state-service";
 import type { ResourceRef } from "../../lib/unified-ai-contracts";
+import { DetailList } from "@/components/shared/DetailList";
 const api = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 interface Request { id: string; version: number; workflow_version: string; items: Array<{ id: string; field: string; criterion_id: string; source_ids: string[]; public_reason: string; accepted_format: string }> }
 interface Preview { preview_id: string; confirmation_token: string; client_id: string; responses: unknown; form: unknown }
@@ -33,7 +34,7 @@ export function CaseSupplementPanel({ resource, onCommitted }: { resource: Resou
       <button type="button" disabled={!note.trim() || request.items.some(i => !values[i.id]?.trim())} onClick={() => void run(async () => setPreview(await api().post<Preview>("/v1/assistant/cases/supplement:preview", {
         resource, request_id: request.id, request_version: request.version, client_id: assistantClientId(), note,
         responses: request.items.map(item => ({ item_id: item.id, field: item.field, value: item.accepted_format === "integer" ? Number(values[item.id]) : values[item.id] })),
-      })))}>Xem trước các mục bổ sung</button></fieldset> : <div><pre className="whitespace-pre-wrap break-words">{JSON.stringify({ responses: p.responses, form: p.form }, null, 2)}</pre>
+      })))}>Xem trước các mục bổ sung</button></fieldset> : <div><DetailList data={{ "Câu trả lời bổ sung": p.responses, "Biểu mẫu": p.form }} />
       <button type="button" disabled={busy} onClick={() => setPreview(null)}>Quay lại sửa</button> <button type="button" disabled={busy} onClick={() => void run(async () => {
         await api().post("/v1/assistant/cases/supplement:confirm", { preview_id: p.preview_id, confirmation_token: p.confirmation_token, client_id: p.client_id, confirmed: true });
         await onCommitted(); setPreview(null); setRequest(null); setMessage("Đã ghi bổ sung; cán bộ cần kiểm lại.");

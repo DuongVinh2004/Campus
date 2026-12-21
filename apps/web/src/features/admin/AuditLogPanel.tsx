@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { adminApi, auditActionLabel, problemMessage, type AuditEntry, type AuditFilters } from "@/lib/campus-ops-api";
+import { DetailList } from "@/components/shared/DetailList";
 
 const VN = "Asia/Ho_Chi_Minh";
 const when = (iso: string) => {
@@ -120,7 +121,7 @@ export function AuditLogPanel() {
                   </tr>
                   {open === item.id && (
                     <tr><td colSpan={5} className="bg-[var(--surface-subtle)] px-3 py-2">
-                      <pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify({ ma_nguoi_thuc_hien: item.actor_id, ma_doi_tuong: item.resource_id, ...item.detail }, null, 2)}</pre>
+                      <DetailList data={{ ma_nguoi_thuc_hien: item.actor_id, ma_doi_tuong: item.resource_id, ...(item.detail || {}) }} />
                     </td></tr>
                   )}
                 </React.Fragment>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { DetailList } from "@/components/shared/DetailList";
 
 export interface GraphSource {
   source_id: string; document_version_id: string; chunk_id: string;
@@ -80,7 +81,7 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
       </div>
       <div className="space-y-3">
         <h3 className="font-semibold text-base">Đoạn nguồn nguyên văn</h3>
-        {record && <><p className="text-sm text-[var(--text-secondary)]">{JSON.stringify(record.source.locator)}</p>
+        {record && <><DetailList data={{ locator: record.source.locator }} className="text-sm" />
           <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-sm">{record.source.quote}</pre>
           <p className="break-all text-xs text-[var(--text-muted)]">Source {record.source.source_id} · Version {record.source.document_version_id}<br/>SHA-256 {record.source.content_sha256}</p></>}
         {!view.publication && <><label htmlFor="policy-review-note" className="block text-sm font-medium text-[var(--text-primary)]">Ghi nhận đối chiếu nguồn, điều kiện và hiệu lực</label>

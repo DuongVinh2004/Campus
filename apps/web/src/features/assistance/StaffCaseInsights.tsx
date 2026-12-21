@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiClient } from "../../lib/api/client";
 import { assistantClientId } from "../../lib/assistant-state-service";
 import type { ResourceRef } from "../../lib/unified-ai-contracts";
+import { DetailList } from "@/components/shared/DetailList";
 const api = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 interface QueueItem { resource: ResourceRef; group: string; status: string; reason: string; queue: string; deadline: string | null; deadline_reason: string }
 interface Batch { batch_id: string; target_hash: string; items: Array<{ resource: ResourceRef; state: string; public?: unknown; code?: string }> }
@@ -37,15 +38,15 @@ export function StaffCaseInsights({ kind, onCommitted }: { kind: ResourceRef["ki
       }
       setBatch(await api().post<Batch>("/v1/assistant/cases/batch:prepare", { client_id: assistantClientId(), items: previews }));
     })}>Chuẩn bị batch từ từng nháp server</button>
-    {batch && <div><p>Danh sách và payload từng hồ sơ — chưa thực hiện</p><pre className="whitespace-pre-wrap break-words">{JSON.stringify(batch.items, null, 2)}</pre>
+    {batch && <div><p>Danh sách và payload từng hồ sơ — chưa thực hiện</p><DetailList data={{ "Các hồ sơ": batch.items }} />
       <button type="button" disabled={busy} onClick={() => void run(async () => {
         const value = await api().post("/v1/assistant/cases/batch:confirm", { batch_id: batch.batch_id, target_hash: batch.target_hash, confirmed: true });
         setResult(value); await onCommitted(); await load();
       })}>Xác nhận từng mục đã review / đối chiếu receipt và thử lại</button>
       <button type="button" disabled={busy} onClick={() => void run(async () => setResult(await api().post("/v1/assistant/cases/batch:read", { client_id: batch.batch_id })))}>Đọc receipt batch</button>
       <button type="button" disabled={busy} onClick={() => { setBatch(null); setSelected([]); }}>Giữ batch server, chọn công việc khác</button></div>}
-    {result !== null && <pre className="whitespace-pre-wrap break-words">{JSON.stringify(result, null, 2)}</pre>}
-    {dashboard !== null && <details><summary>Tổng hợp tối thiểu theo quyền và giới hạn đo lường</summary><pre className="whitespace-pre-wrap">{JSON.stringify(dashboard, null, 2)}</pre></details>}
+    {result !== null && (typeof result === "object" && !Array.isArray(result) ? <DetailList data={result as Record<string, unknown>} /> : <DetailList data={{ "Kết quả": result }} />)}
+    {dashboard !== null && <details><summary>Tổng hợp tối thiểu theo quyền và giới hạn đo lường</summary><DetailList data={dashboard as Record<string, unknown>} className="mt-2" /></details>}
     {message && <p role="status">{message}</p>}
   </section>;
 }

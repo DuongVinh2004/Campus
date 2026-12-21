@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiClient } from "../../lib/api/client";
 import { assistantClientId } from "../../lib/assistant-state-service";
 import type { ResourceRef } from "../../lib/unified-ai-contracts";
+import { DetailList } from "@/components/shared/DetailList";
 
 const api = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 interface Dossier { binding_hash: string; workflow_version: string; sources: Array<{ id: string; locator: string }>; findings: Array<{ id: string; label: string; source_ids: string[]; state: string }> }
@@ -117,8 +118,8 @@ export function CaseWorkflowPanel({ resource, studentId, onCommitted }: { resour
       <button type="button" disabled={!reason.trim() || !sources.length} onClick={() => void run(save)}>{pending.current ? "Thử lại lưu cùng nháp" : "Lưu nháp có cấu trúc"}</button>
       <button type="button" disabled={!version || !!pending.current} onClick={() => void run(async () => setPreview(await api().post<Preview>("/v1/assistant/cases/draft:preview", { resource, draft_version: version, client_id: assistantClientId() })))}>Xem trước nháp server v{version}</button>
     </fieldset>
-    {p && <div className="space-y-3"><h4>Bản công khai — người nhận {studentId}</h4><pre className="whitespace-pre-wrap break-words">{JSON.stringify(p.public, null, 2)}</pre>
-      <details><summary>Phần nội bộ</summary><pre className="whitespace-pre-wrap">{JSON.stringify(p.internal, null, 2)}</pre></details>
+    {p && <div className="space-y-3"><h4>Bản công khai — người nhận {studentId}</h4><DetailList data={p.public as Record<string, unknown>} />
+      <details><summary>Phần nội bộ</summary><DetailList data={p.internal as Record<string, unknown>} className="mt-2" /></details>
       <button type="button" disabled={busy} onClick={() => setPreview(null)}>Quay lại nháp</button> <button type="button" disabled={busy} onClick={() => void run(confirm)}>Tôi đã review, xác nhận thực hiện</button></div>}
     {message && <p role="status">{message}</p>}
   </section>;
