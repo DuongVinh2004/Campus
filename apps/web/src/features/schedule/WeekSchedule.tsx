@@ -100,6 +100,7 @@ export function WeekSchedule() {
   // Exam season: the page opened on a week with no lesson and moved once to the week of the nearest exam. Holds the
   // Monday of the real week it left, for the note; "Hôm nay" or any week button clears it and never moves again.
   const [examJumpFrom, setExamJumpFrom] = useState<number | null>(null);
+  const [skippedPersonal, setSkippedPersonal] = useState(0);
   const autoJumpRef = useRef(true);
   // Only the latest request may fill the grid: an answer for a week already left (a jump, quick clicks) is dropped.
   const requestSeq = useRef(0);
@@ -196,6 +197,7 @@ export function WeekSchedule() {
         if (examWeek !== null) {
           handedOver = true;
           setExamJumpFrom(mondayEpoch);
+          setSkippedPersonal((weekRes.items || []).filter((item) => item.kind === "PERSONAL").length);
           setRefDate(new Date(examWeek));
           return;
         }
@@ -443,7 +445,7 @@ export function WeekSchedule() {
             <p data-testid="exam-season-note" role="status"
               className="flex items-start gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]">
               <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
-              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}</span>
+              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
             </p>
           )}
 
@@ -648,9 +650,12 @@ export function WeekSchedule() {
             ) : (
               <ul className="space-y-2.5">
                 {nextItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-2.5 text-xs space-y-1 min-w-0 break-words"
+                  <li key={item.id} className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => { leaveExamJump(); setRefDate(new Date(item.starts_at)); }}
+                    aria-label={`${item.course_name}, ${formatVnDate(item.starts_at)} ${formatVnTime(item.starts_at)}: mở tuần này`}
+                    className="block w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-2.5 text-left text-xs space-y-1 min-w-0 break-words transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--surface-card)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     <div className="flex items-center justify-between gap-1 text-[var(--text-secondary)]">
                       <span className="font-semibold text-[var(--text-primary)]">
@@ -669,6 +674,7 @@ export function WeekSchedule() {
                         <span className="truncate">{item.location_label}</span>
                       </div>
                     )}
+                  </button>
                   </li>
                 ))}
               </ul>

@@ -239,6 +239,24 @@ describe("RoomFinder", () => {
     expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
   });
 
+  it("shows only the newest search answer when an older one arrives late", async () => {
+    const only = (code: string) => ({ ...mockRoomList, items: mockRoomList.items.filter((r) => r.room_code === code) });
+    vi.mocked(roomsApi.list).mockImplementation(async (params = {}) => {
+      if (params.q === "H1-10") { await new Promise((r) => setTimeout(r, 400)); return mockRoomList; }   // slow, matches both
+      if (params.q === "H1-101") return only("H1-101");
+      return mockRoomList;
+    });
+    render(<RoomFinder />);
+    const search = await screen.findByLabelText("Từ khóa tìm kiếm");
+    fireEvent.change(search, { target: { value: "H1-10" } });
+    await new Promise((r) => setTimeout(r, 300));          // the slow request for "H1-10" is now in flight
+    fireEvent.change(search, { target: { value: "H1-101" } });
+    await waitFor(() => expect(roomsApi.list).toHaveBeenCalledWith(expect.objectContaining({ q: "H1-101" })));
+    await new Promise((r) => setTimeout(r, 500));          // the slow answer has arrived by now
+    expect(screen.queryByText(/H1-102/)).toBeNull();
+    expect(screen.getAllByText(/H1-101/).length).toBeGreaterThan(0);
+  });
+
   it("hiển thị lượt đặt của tôi và cho phép hủy đặt có xác nhận", async () => {
     vi.mocked(roomsApi.cancel).mockResolvedValue({
       ...mockMyBookings[0],

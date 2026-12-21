@@ -131,9 +131,15 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     <h2 className="mb-1 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400">{t("c3ConversationHistory.7")}</h2>
     <div className="mb-2 space-y-1 px-3">
       <label className="sr-only" htmlFor="history-search">{t("c3ConversationHistory.17")}</label>
-      <input id="history-search" type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
-        placeholder={t("c3ConversationHistory.18")}
-        className="w-full min-h-9 rounded-lg border border-[var(--border-color)] bg-transparent px-2 text-xs" />
+      <div className="relative">
+        <input id="history-search" type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => { if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); } }}
+          placeholder={t("c3ConversationHistory.18")}
+          className="campus-search-input w-full min-h-9 rounded-lg border border-[var(--border-color)] bg-transparent pl-2 pr-8 text-xs" />
+        {query && <button type="button" onClick={() => { setQuery(""); document.getElementById("history-search")?.focus(); }}
+          aria-label="Xóa ô tìm kiếm" title="Xóa ô tìm kiếm"
+          className="absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]">×</button>}
+      </div>
       <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />
         {t("c3ConversationHistory.19")}

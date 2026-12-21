@@ -1367,3 +1367,6 @@ a {
 
 
 
+
+/* Search boxes that draw their own clear button hide the browser's, so there is one × and it always works. */
+.campus-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }

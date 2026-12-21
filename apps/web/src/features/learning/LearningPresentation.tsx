@@ -5,7 +5,7 @@ import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
 type Session={id:string;offering_id:string;version_id:string;host_id:string;page_no:number;sequence:number;status:"ACTIVE"|"ENDED";revision:number};
-export type PresentationPosition={presentation_id:string;version_id:string;page_no:number;sequence:number;active:boolean};
+export type PresentationPosition={presentation_id:string;version_id:string;page_no:number;sequence:number;active:boolean;presenting?:boolean};
 export function LearningPresentation({offeringId,versionId,actorId,canManage,pageNo,onPresentation}:{offeringId:string;versionId:string;actorId:string;canManage:boolean;pageNo:number;onPresentation:(position:PresentationPosition|null)=>void}){
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
   const [sessions,setSessions]=useState<Session[]>([]),[current,setCurrent]=useState<Session|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -35,7 +35,7 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
       onPresentation(null);
     };
   },[reload,onPresentation]);
-  useEffect(()=>{onPresentation(current?{presentation_id:current.id,version_id:current.version_id,page_no:current.page_no,sequence:current.sequence,active:current.status==="ACTIVE"}:null);},[current,onPresentation]);
+  useEffect(()=>{onPresentation(current?{presentation_id:current.id,version_id:current.version_id,page_no:current.page_no,sequence:current.sequence,active:current.status==="ACTIVE",presenting:current.host_id===actorId}:null);},[current,onPresentation,actorId]);
   useEffect(()=>{
     if (!current) return;
     const id = current.id;
@@ -108,7 +108,7 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
     {canManage&&<button disabled={busy} onClick={()=>void start()}>Bắt đầu trình bày tài liệu này</button>}
     <IconButton label="Tải lại phiên trình bày" onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />
     {sessions.map((session,index)=><button key={session.id} aria-pressed={session.id===current?.id} onClick={()=>{setError("");setCurrent(session);}}>Chọn phiên trình bày {index+1} · trang {session.page_no}</button>)}
-    {current&&<><p>{current.status==="ACTIVE"?`Đang trình bày trang ${current.page_no}. Chọn Theo giảng viên trong trình đọc để theo dõi.`:"Phiên trình bày đã kết thúc."}</p>{current.host_id===actorId&&current.status==="ACTIVE"&&<button disabled={busy} onClick={()=>void end()}>Kết thúc trình bày</button>}<button onClick={()=>setCurrent(null)}>Rời phiên trình bày</button></>}
+    {current&&<><p>{current.status==="ACTIVE"?(current.host_id===actorId?`Bạn đang trình bày trang ${current.page_no}. Trang của bạn được gửi cho người theo dõi.`:`Đang trình bày trang ${current.page_no}. Chọn Theo giảng viên trong trình đọc để theo dõi.`):"Phiên trình bày đã kết thúc."}</p>{current.host_id===actorId&&current.status==="ACTIVE"&&<button disabled={busy} onClick={()=>void end()}>Kết thúc trình bày</button>}<button onClick={()=>setCurrent(null)}>Rời phiên trình bày</button></>}
     {!sessions.length&&!current&&<p>Chưa có phiên trình bày tài liệu này.</p>}
   </div></section>;
 }
