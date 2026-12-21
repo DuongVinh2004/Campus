@@ -31,6 +31,10 @@ describe("successMessage", () => {
     ["POST", "/v1/conversations"],
     ["POST", "/v1/notifications/n1/read"],
     ["POST", "/v1/knowledge/platform/search-preview"],
+    ["POST", "/v1/input/image:ocr"],
+    ["POST", "/v1/input/voice:transcribe"],
+    ["POST", "/v1/conversations/c1/messages:stream"],
+    ["POST", "/v1/assistant/surface:resolve"],
   ])("%s %s stays silent", (method, url) => {
     expect(isSilent(method, url)).toBe(true);
   });

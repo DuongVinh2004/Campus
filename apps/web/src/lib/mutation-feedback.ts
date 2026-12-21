@@ -15,7 +15,7 @@ type Rule = { test: RegExp; message: string | null };
 // First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
 const RULES: Rule[] = [
   // ---- reads, previews and helpers sent as POST
-  { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:)/i, message: null },
+  { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
   // ---- one-stop service desk
   { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận lại hồ sơ." },

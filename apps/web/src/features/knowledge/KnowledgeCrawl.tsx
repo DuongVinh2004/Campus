@@ -4,6 +4,7 @@ import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Play, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 const base = "/v1/knowledge/platform/crawl-sources";
 const DECISION_LABELS: Record<string, string> = {
@@ -36,6 +37,7 @@ export function KnowledgeCrawl() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const ask = useConfirm();
   const [report, setReport] = useState<{ source: CrawlSource; runs: Run[] } | null>(null);
   // 403: the account cannot manage crawl sources. Audit 2026-12-17: the page kept the form, showed "Đang tải…" forever
   // and asked the server again every 8 seconds.
@@ -101,10 +103,10 @@ export function KnowledgeCrawl() {
         {!source.ingest_enabled && <p className="text-xs"><AlertTriangle size={12} className="inline" aria-hidden="true" /> Xem báo cáo chạy thử trước khi bật nạp: hệ thống chưa tạo tài liệu nào từ nguồn này.</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(() => call(`${base}/${source.id}/run`, json({ dry_run: true })), "Đã xếp lịch chạy thử; báo cáo hiện sau ít phút.")}><Play size={14} aria-hidden="true" /> Chạy thử</button>
-          {source.ingest_enabled && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(() => call(`${base}/${source.id}/run`, json({ dry_run: false })), "Đã xếp lịch chạy; tài liệu mới sẽ vào hàng chờ duyệt.")}>Chạy ngay</button>}
+          {source.ingest_enabled && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={async () => { if (await ask({ title: "Chạy nạp ngay?", description: "Lượt chạy này tạo tài liệu thật trong hàng chờ duyệt.", details: [{ label: "Nguồn", value: source.name }], confirmLabel: "Chạy ngay" })) void run(() => call(`${base}/${source.id}/run`, json({ dry_run: false })), "Đã xếp lịch chạy; tài liệu mới sẽ vào hàng chờ duyệt."); }}>Chạy ngay</button>}
           <button type="button" className="fluent-btn-secondary" onClick={() => void openReport(source)}>Xem báo cáo</button>
-          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(() => call(`${base}/${source.id}/settings`, json({ ingest_enabled: !source.ingest_enabled })), source.ingest_enabled ? "Đã tắt nạp: nguồn chỉ chạy thử." : "Đã bật nạp: lượt chạy tới sẽ tạo tài liệu chờ duyệt.")}>{source.ingest_enabled ? "Tắt nạp" : "Bật nạp"}</button>
-          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(() => call(`${base}/${source.id}/settings`, json({ active: !source.active })), source.active ? "Đã tạm dừng nguồn." : "Đã bật lại nguồn.")}>{source.active ? "Tạm dừng" : "Bật lại"}</button>
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={async () => { if (await ask({ title: source.ingest_enabled ? "Tắt nạp cho nguồn này?" : "Bật nạp cho nguồn này?", description: source.ingest_enabled ? "Nguồn chỉ còn chạy thử, không tạo tài liệu mới." : "Lượt chạy tới sẽ tạo tài liệu chờ duyệt từ nguồn này.", details: [{ label: "Nguồn", value: source.name }], confirmLabel: source.ingest_enabled ? "Tắt nạp" : "Bật nạp", destructive: source.ingest_enabled })) void run(() => call(`${base}/${source.id}/settings`, json({ ingest_enabled: !source.ingest_enabled })), source.ingest_enabled ? "Đã tắt nạp: nguồn chỉ chạy thử." : "Đã bật nạp: lượt chạy tới sẽ tạo tài liệu chờ duyệt."); }}>{source.ingest_enabled ? "Tắt nạp" : "Bật nạp"}</button>
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={async () => { if (!source.active || await ask({ title: "Tạm dừng nguồn?", description: "Nguồn sẽ không chạy theo lịch cho tới khi bật lại.", details: [{ label: "Nguồn", value: source.name }], confirmLabel: "Tạm dừng", destructive: true })) void run(() => call(`${base}/${source.id}/settings`, json({ active: !source.active })), source.active ? "Đã tạm dừng nguồn." : "Đã bật lại nguồn."); }}>{source.active ? "Tạm dừng" : "Bật lại"}</button>
         </div>
       </li>)}</ul>}
     </section>
