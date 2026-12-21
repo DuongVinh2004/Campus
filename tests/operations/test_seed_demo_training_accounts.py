@@ -125,3 +125,17 @@ def test_new_lecturer_accounts_carry_their_department(workspace):
     assert con.execute("SELECT COUNT(*) FROM ops_schedule WHERE owner_key LIKE 'GV:%'").fetchone()[0] > 0
     created = [a for a in _load(seed.DIRECTORY)["accounts"] if a["role"] == "LECTURER"]
     assert created and all(a["department_code"] in demo_training.DEPARTMENTS for a in created)
+
+
+def test_learning_store_follows_the_configured_learning_config(tmp_path, monkeypatch):
+    """The cloud host's learning store is not the local default: the seed writes where CAMPUS_LEARNING_CONFIG points."""
+    import importlib
+    config = tmp_path / "learning-cloud" / "config.json"
+    monkeypatch.setenv("CAMPUS_LEARNING_CONFIG", str(config))
+    try:
+        assert importlib.reload(seed).LEARNING == config.resolve().parent
+        monkeypatch.delenv("CAMPUS_LEARNING_CONFIG")
+        assert importlib.reload(seed).LEARNING == seed.ROOT / "infra/local/learning-materials-20261104-01"
+    finally:
+        monkeypatch.delenv("CAMPUS_LEARNING_CONFIG", raising=False)
+        importlib.reload(seed)

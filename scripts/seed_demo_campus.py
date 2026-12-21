@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import secrets
 import shutil
@@ -39,7 +40,10 @@ from campus247.infrastructure.repositories import demo_training  # noqa: E402
 from campus247.infrastructure.identity.local_directory import ISSUER as DIRECTORY_ISSUER, SCHEMA as DIRECTORY_SCHEMA  # noqa: E402
 
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
-LEARNING = ROOT / "infra/local/learning-materials-20261104-01"
+# The learning store the API reads: the directory of CAMPUS_LEARNING_CONFIG when set (the cloud host keeps it in
+# learning-cloud-20261208), else the local one. Both keep identity.json and credentials.json next to config.json.
+LEARNING = (Path(os.environ["CAMPUS_LEARNING_CONFIG"]).resolve().parent if os.environ.get("CAMPUS_LEARNING_CONFIG")
+            else ROOT / "infra/local/learning-materials-20261104-01")
 TENANT = "huce-local-public"
 DIRECTORY = STATE / "campus-directory.json"
 DIRECTORY_CREDENTIALS = STATE / "campus-directory-credentials.json"
