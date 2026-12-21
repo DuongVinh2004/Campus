@@ -36,3 +36,7 @@ profile = "cloud"
 # Push notifications to the devices people turn them on for (owner: "làm nốt", 2026-12-18). Needs CAMPUS247_WEB_PUSH_SUBJECT
 # in /etc/campus247/campus247.env; the VAPID key is created in the state directory on first start.
 "notifications.web_push" = true
+# Training office, timetable and course registration (owner: "deploy lên", 2026-12-22). Simulated school-year data, labelled
+# so; the tables are created when the API starts with this on.
+"training.office" = true
+"training.registration" = true

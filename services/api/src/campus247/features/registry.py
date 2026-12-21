@@ -173,16 +173,16 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("input.image", "Hỏi bằng ảnh", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/image",), cost="ram"),
     _f("input.voice", "Hỏi bằng giọng nói", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/voice",), cost="ram"),
     _f("output.read_aloud", "Đọc câu trả lời thành tiếng", "output", kind="ui", default=False, depends_on=("chat.assistant",)),
-    # ---- training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 8.3): off until each phase is ready
+    # ---- training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 8.3): off by default; the cloud profile turns it on
     # startup_wired: the training tables are created only when the API starts with this switch on, so the live store is
     # untouched while it is off; switching it on later needs a restart.
     _f("training.office", "Phòng Đào tạo: kế hoạch năm học, thời khóa biểu, phân công", "training", default=False, startup_wired=True,
        api_prefixes=("/v1/training",), pages=("training",), nav_keys=("training", "trainingApprovals", "trainingAssignments"),
        jobs=("training_outbox",),
-       limitation="Các trang Phòng Đào tạo, phê duyệt kế hoạch và phân công giảng dạy đang xây dựng: bật cờ này mới hiện mục menu."),
+       limitation="Năm học, lớp học phần, phân công và tài khoản đào tạo là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
     _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
        api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
-       limitation="Trang đăng ký học phần đang xây dựng: bật cờ này mới hiện mục menu."),
+       limitation="Kiểm tiên quyết dùng bảng điểm mô phỏng (gắn nhãn); chưa nối bảng điểm thật."),
 )
 
 BY_KEY: dict[str, FeatureDefinition] = {f.key: f for f in FEATURES}
