@@ -392,3 +392,35 @@ Lệnh kiểm:
 11. **Căn cứ.** Ghi rõ Phụ lục 1, 2 không có. Bỏ một trích dẫn phụ lục chưa kiểm ở mục ngoài phạm vi. Sửa số văn bản KHGD theo danh mục (283 mục).
 
 Sau các sửa đổi trên, không còn quyết định nào chặn việc bắt đầu GĐ1.
+
+## 13. Trạng thái triển khai (21/12/2026, nhánh `feat/training-office`, chưa push)
+
+Đã làm đủ GĐ1–GĐ7 theo §9. Cờ `training.office` và `training.registration` mặc định tắt. Router và bảng `trn_*` chỉ được nối khi API khởi động với cờ bật; bật cờ khi API đang chạy thì báo "cần khởi động lại".
+
+**Bằng chứng (chạy trong ngày 21/12):**
+
+- Kiểm thử tự động:
+  - pytest: 440 test trên các bộ training, campus_ops, features, access matrix, architecture, agents (1 bỏ qua).
+  - pytest riêng `tests/training`: 138 test.
+  - vitest: 1319 test.
+  - `tsc` sạch.
+- Bảng kiểm quyền `tests/training/test_route_access.py`: 65 đường dẫn × 9 nhóm vai trò, khớp `access_matrix.allows`.
+- E2E qua API trên bản chép dữ liệu của 8015: 268 PASS / 0 FAIL ở lần chạy sạch. Chuỗi kiểm: QLĐT → BGH → trưởng bộ môn → QLĐT → sinh viên → chốt → điều chỉnh buổi, kèm chặn sai vai trò ở từng bước.
+- E2E trên trình duyệt thật (Playwright, chỉ thao tác giao diện) theo đủ các vai trò:
+  - Web và API khớp nhau; không có lỗi 4xx/5xx ngoài 403 cố ý.
+  - Các lỗi giao diện tìm được đã sửa trong commit `318b8476`.
+- Nhập dữ liệu demo trên bản chép:
+  - 96 lớp học phần, 112 buổi trong tuần, khớp 10.796/10.796 dòng lịch đã phát hành.
+  - Gắn 48 lớp và 840 buổi học liệu.
+  - Phát hiện 8 vấn đề có sẵn trong dữ liệu demo đang chạy: 6 ROOM_CLASH (lịch thi chồng lớp học) và 2 LECTURER_OUTSIDE_DEPARTMENT. Chưa sửa vì sửa sẽ đổi dữ liệu demo đang dùng.
+- Bộ đọc KHGD:
+  - Nhận 13/96 PDF có tổng khớp số in.
+  - Từ chối 83 PDF, mỗi file có lý do cụ thể. Phần lớn do chính PDF tự mâu thuẫn (tổng cột khác số in, mã học phần in sai). Danh sách lý do chạy bằng `scripts/qa/khgd_coverage.py`.
+
+**Chưa làm hoặc cố ý để lại:**
+
+- Đổi giảng viên sau khi chốt học kỳ: chưa có đường đi (mục 14 của quy trình, không có căn cứ). Sau chốt chỉ điều chỉnh được từng buổi.
+- `target_classes` chỉ dùng để lập kế hoạch, không giới hạn đăng ký; sinh viên lọc theo học phần trong chương trình của mình.
+- Ngày nghỉ chỉ có trong `config/ops/business-calendar.json` cho năm 2026–2027. Năm sau phải bổ sung lịch nghỉ trước khi xếp lịch.
+- Kết quả học tập dùng cho tiên quyết là bản mô phỏng có nhãn: học phần đã đăng ký ở học kỳ đã chốt trước đó được coi là đã học, khoảng 90% là đạt. Chưa nối bảng điểm thật.
+- Chưa triển khai lên VM; cần duyệt push, PR và deploy.
