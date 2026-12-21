@@ -245,6 +245,7 @@ export const en: Record<MessageKey, string> = {
   "week.55": "Same time as: {names}",
   "week.56": "This week (from {from}) has no classes, so the page opened the week of your next exam. Press \"Today\" to go back to this week.",
   "week.57": "That week still has {n} personal event(s) of yours.",
+  "week.58": "Go to date",
   "weekx.1": "Week {n}",
   "weekx.2": "Timetable · Academic year 2026–2027",
   "weekx.3": "Use the week buttons to see another period, or press \"Add event\" to create a personal entry.",

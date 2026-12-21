@@ -87,10 +87,19 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const enrolOpen = open.some(r => r.kind === "ENROL" || r.kind === "WISH_ENROL");
   const withdrawOpen = open.some(r => r.kind === "WITHDRAW");
   const wishOpen = open.some(r => r.kind === "WISH_COLLECT");
-  // The registration read carries no period table; the rows run from tiết 1 to the last period any section of the term uses
-  // (clock times belong to the office grid, which gets them from the API).
+  // The rows run from tiết 1 to the last period any section of the term uses; the clock times come from the term's own
+  // period table (terms[].periods of the registration read). Without a table the rows carry no times.
   const lastPeriod = Math.max(0, ...term.sections.flatMap(x => (x.meetings ?? []).map(m => m.period_to)));
-  const periods = Array.from({ length: lastPeriod }, (_, index) => ({ no: index + 1, starts: "", ends: "" }));
+  const table = term.periods ?? [];
+  const clock = (value?: string) => (value ?? "").slice(0, 5);
+  const periods = Array.from({ length: lastPeriod }, (_, index) => {
+    const known = table.find(p => p.no === index + 1);
+    return { no: index + 1, starts: clock(known?.starts), ends: clock(known?.ends) };
+  });
+  const clockRange = (m: Meeting) => {
+    const starts = periods[m.period_from - 1]?.starts, ends = periods[m.period_to - 1]?.ends;
+    return starts && ends ? ` (${starts}–${ends})` : "";
+  };
   const sectionsById = useMemo(() => Object.fromEntries(term.sections.map(s => [s.id, s])), [term.sections]);
   const active = term.enrolments.filter(e => e.status === "ACTIVE");
   const mineCourses = new Set(active.map(e => e.course_code));
@@ -199,9 +208,9 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                 const inBasket = basket.includes(s.id);
                 return (
                   <tr key={s.id} data-clash={clashes(s) || undefined}><td>{s.section_code}</td><td>{s.course_code} {s.course_name}</td><td>{s.credits ?? "—"}</td>
-                    <td>{(s.meetings ?? []).map(m => `${WEEKDAY_LABEL[m.weekday]} tiết ${m.period_from}–${m.period_to}, ${m.room_code}`).join("; ") || "—"}
+                    <td>{(s.meetings ?? []).map(m => `${WEEKDAY_LABEL[m.weekday]} tiết ${m.period_from}–${m.period_to}${clockRange(m)}, ${m.room_code}`).join("; ") || "—"}
                       {clashes(s) && <span className="block text-xs text-red-700 dark:text-red-300">Trùng giờ với lớp khác của bạn</span>}</td>
-                    <td>{s.lecturer_name ?? "—"}</td><td>{s.seats_left ?? "—"}/{s.capacity}</td>
+                    <td>{s.lecturer_name ?? "—"}</td><td>{s.seats_left == null ? `sức chứa ${s.capacity}` : s.seats_left <= 0 ? `hết chỗ (${s.capacity})` : `còn ${s.seats_left}/${s.capacity} chỗ`}</td>
                     <td><button type="button" className={inBasket ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={inBasket}
                       disabled={!inBasket && (s.seats_left ?? 1) <= 0} onClick={() => toggle(s)}>{inBasket ? "Bỏ chọn" : "Chọn"}</button></td></tr>
                 );

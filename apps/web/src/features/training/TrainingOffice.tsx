@@ -27,7 +27,14 @@ export const OFFICE_TABS = [
 ] as const;
 export type OfficeTab = (typeof OFFICE_TABS)[number]["key"];
 
-export interface OfficeContext { year: TrainingYear | null; terms: TrainingTerm[]; term: TrainingTerm | null; reload: () => void }
+export interface OfficeContext {
+  year: TrainingYear | null; terms: TrainingTerm[]; term: TrainingTerm | null; reload: () => void;
+  /** After a school year was created: reload the list and select it. */
+  onYearCreated?: (yearId: string) => void;
+}
+
+/** Value of the year select that opens the empty "create a school year" form. */
+export const NEW_YEAR = "__new__";
 
 export function TrainingOffice({ initialTab = "overview" }: { initialTab?: OfficeTab }) {
   const [tab, setTab] = useState<OfficeTab>(initialTab);
@@ -35,9 +42,10 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
   const [yearId, setYearId] = useState<string>("");
   const [termId, setTermId] = useState<string>("");
   const yearList = years.data ?? [];
+  const creating = yearId === NEW_YEAR;
   const year = yearList.find(y => y.id === yearId) ?? null;
   const terms = useLoad(year ? `terms:${year.id}` : null, () => trainingApi.terms(year!.id));
-  const termList = terms.data ?? year?.terms ?? [];
+  const termList = year ? terms.data ?? year.terms ?? [] : [];
   const term = termList.find(t => t.id === termId) ?? null;
 
   useEffect(() => {
@@ -49,16 +57,22 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
 
   if (years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
   const reload = () => { years.reload(); terms.reload(); };
-  const context: OfficeContext = { year, terms: termList, term, reload };
+  const onYearCreated = (id: string) => { years.reload(); setYearId(id); setTermId(""); };
+  const context: OfficeContext = { year, terms: termList, term, reload, onYearCreated };
 
   return (
     <div className="space-y-4">
       <SimulatedNote />
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">Năm học{" "}
-          <select value={yearId} onChange={event => { setYearId(event.target.value); setTermId(""); }} disabled={!yearList.length}>
-            {!yearList.length && <option value="">Chưa có năm học</option>}
+          <select value={yearId} onChange={event => {
+            setYearId(event.target.value); setTermId("");
+            if (event.target.value === NEW_YEAR) setTab("year");
+          }} disabled={!yearList.length && !creating}>
+            {!yearList.length && !creating && <option value="">Chưa có năm học</option>}
             {yearList.map(y => <option key={y.id} value={y.id}>{y.code} · {YEAR_STATUS_LABEL[y.status]}</option>)}
+            {creating && <option value={NEW_YEAR}>Năm học mới (chưa lưu)</option>}
+            {!creating && !!yearList.length && <option value={NEW_YEAR}>+ Tạo năm học mới…</option>}
           </select>
         </label>
         <label className="text-sm">Học kỳ{" "}

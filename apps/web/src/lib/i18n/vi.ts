@@ -244,6 +244,7 @@ export const vi = {
   "week.55": "Trùng giờ với: {names}",
   "week.56": "Tuần này (từ {from}) không có buổi học nên trang mở tuần có lịch thi gần nhất. Bấm \"Hôm nay\" để về tuần hiện tại.",
   "week.57": "Tuần đó vẫn có {n} sự kiện cá nhân của bạn.",
+  "week.58": "Đến ngày",
   "weekx.1": "Tuần {n}",
   "weekx.2": "Thời khóa biểu · Năm học 2026–2027",
   "weekx.3": "Dùng nút chuyển tuần để xem thời gian khác, hoặc nhấn \"Thêm sự kiện\" để tạo lịch cá nhân.",

@@ -5,6 +5,7 @@ import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { TrainingOffice, type OfficeTab } from "./TrainingOffice";
 import { fakeApi, gridWeek24, preview, section, term, year, type Routes } from "./test-api";
 import { buildSteps } from "./overview";
+import { FindingList } from "./shared";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -239,6 +240,9 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(await screen.findByTestId("outbox-result")).toHaveTextContent("1 việc lỗi, hệ thống sẽ tự thử lại");
     const free = api.calls.find(c => c.path.includes("/rooms/free"))!.path;
     expect(new URL(free, "http://x").searchParams.get("weeks")).toBe("24,25");
+    // the grid reloads after the change; the note must still be there once it is back
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    expect(screen.getByTestId("outbox-result")).toHaveTextContent("Điều chỉnh đã lưu");
   });
 
   it("cancels one session of a finalized term with cancel=true and no room or time", async () => {
@@ -259,6 +263,40 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Xem trước và điều chỉnh" }));
     expect(await screen.findByText("Buổi tuần 24 đã diễn ra. (OCCURRENCE_PAST)")).toBeInTheDocument();
     expect(api.writes()[0].body).toEqual({ weeks: [24], cancel: true, reason: "Giảng viên đi công tác" });
+  });
+
+  it("creates a second school year from the year select and selects it afterwards", async () => {
+    let created = false;
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => created ? [year(), year({ id: "y2", code: "2027-2028", name: "Kế hoạch 2027–2028", terms: [] })] : [year()],
+      "GET /v1/training/years/y2/terms": () => [],
+      "POST /v1/training/years": () => preview({ preview_id: "pv-y2" }),
+      "POST /v1/training/previews/pv-y2:confirm": () => { created = true; return { id: "y2", action: "year.create" }; },
+    }));
+    show("overview");
+    const select = await screen.findByRole("combobox", { name: "Năm học" });
+    await screen.findByRole("option", { name: /2026-2027/ });
+    fireEvent.change(select, { target: { value: "__new__" } });
+    // the year tab opens with the empty create form, not the edit form of 2026-2027
+    const form = await screen.findByRole("form", { name: "Năm học" });
+    expect(within(form).getByRole("heading", { name: "Tạo kế hoạch năm học" })).toBeInTheDocument();
+    expect(within(form).getByLabelText("Mã năm học")).toHaveValue("");
+    fireEvent.change(within(form).getByLabelText("Mã năm học"), { target: { value: "2027-2028" } });
+    fireEvent.change(within(form).getByLabelText("Tên"), { target: { value: "Kế hoạch 2027–2028" } });
+    fireEvent.change(within(form).getByLabelText("Thứ Hai của tuần 1"), { target: { value: "2027-08-02" } });
+    fireEvent.change(within(form).getByLabelText(/Ngày bắt đầu năm học/), { target: { value: "2027-08-02" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Tạo năm học" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years", "/v1/training/previews/pv-y2:confirm"]));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Năm học" })).toHaveValue("y2"));
+    expect(await screen.findByRole("heading", { name: "Sửa kế hoạch năm học" })).toBeInTheDocument();
+  });
+
+  it("names the period set instead of its code in the term table", async () => {
+    fakeApi(base());
+    show("year");
+    expect(await screen.findByRole("cell", { name: /15 tiết\/ngày/ })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "HUCE_15" })).toBeNull();
   });
 
   it("shows the days off from the calendar API in the week strip of the year tab", async () => {
@@ -410,5 +448,27 @@ describe("overview steps", () => {
     expect(within(form).queryByRole("checkbox", { name: "24" })).toBeNull();
     expect(within(form).getByTestId("off-weeks")).toHaveTextContent("Bỏ tuần 24 (ngày 13/01 – Ngày nghỉ thử)");
     expect(within(form).getByRole("checkbox", { name: "25" })).toBeInTheDocument();
+  });
+});
+
+describe("FindingList", () => {
+  const room = (week: number, over: Record<string, unknown> = {}) => ({ code: "ROOM_CLASH", level: "BLOCK" as const, ref: "H3-204",
+    message: `Phòng H3-204 có hai lớp cùng giờ vào tuần ${week}.`, basis: "—", ...over });
+
+  it("merges the same clash of many weeks into one line, keeps other codes and hides an empty basis", () => {
+    render(<FindingList findings={[room(1), room(2), room(3), { code: "LECTURER_CLASH", level: "BLOCK", message: "Giảng viên trùng giờ.", basis: "QĐ 1486 Điều 6.6" }]} />);
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("ROOM_CLASH");
+    expect(within(items[0]).getByTestId("finding-count")).toHaveTextContent("(3 tuần: 1, 2, 3)");
+    expect(items[0]).not.toHaveTextContent("Căn cứ");
+    expect(items[1]).toHaveTextContent("LECTURER_CLASH");
+    expect(items[1]).toHaveTextContent("Căn cứ: QĐ 1486 Điều 6.6");
+  });
+
+  it("does not merge findings of different rooms, and hides a blank basis too", () => {
+    render(<FindingList findings={[room(1), room(1, { ref: "H3-301", message: "Phòng H3-301 có hai lớp cùng giờ vào tuần 1." }), room(2, { basis: "" })]} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(/Căn cứ/)).toBeNull();
   });
 });

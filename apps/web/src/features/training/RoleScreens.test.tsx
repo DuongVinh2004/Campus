@@ -5,7 +5,7 @@ import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { TrainingApprovals } from "./TrainingApprovals";
 import { TeachingAssignments, clashes } from "./TeachingAssignments";
 import { Registration, meetingsClash } from "./Registration";
-import { fakeApi, preview, section, term, year } from "./test-api";
+import { HUCE_15, fakeApi, preview, section, term, year } from "./test-api";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const wrap = (node: React.ReactNode) => render(<ConfirmProvider>{node}</ConfirmProvider>);
@@ -206,6 +206,33 @@ describe("Registration (sinh viên)", () => {
     const grid = screen.getByRole("grid", { name: "Lịch tuần xem thử" });
     expect(within(grid).getByTestId("cell-0-2")).toHaveAttribute("data-level", "BLOCK");
     expect(screen.getByTestId("simulated-note")).toBeInTheDocument();
+  });
+
+  it("shows clock times from the term's periods in the offered list and on the preview grid, and says how many seats are left", async () => {
+    fakeApi({
+      "GET /v1/registration/current": () => current({}, { periods: HUCE_15 }),
+      "GET /v1/registration/wishes": () => [],
+    });
+    wrap(<Registration />);
+    const row = await screen.findByRole("row", { name: /IT3080-01/ });
+    expect(row).toHaveTextContent("tiết 7–9 (12:30–15:10)");
+    // seats are spelled out, so "48/60" cannot be mistaken for a full section
+    expect(screen.getByRole("row", { name: /IT3090-01/ })).toHaveTextContent("còn 48/60 chỗ");
+    fireEvent.click(within(row).getByRole("button", { name: "Chọn" }));
+    const grid = screen.getByRole("grid", { name: "Lịch tuần xem thử" });
+    expect(within(grid).getByText(/06:30/)).toBeInTheDocument();
+  });
+
+  it("reads an empty section as free seats and a full one as full", async () => {
+    fakeApi({
+      "GET /v1/registration/current": () => current({}, { sections: [
+        section({ status: "OPEN", capacity: 35, active: 0, seats_left: 35 }),
+        section({ id: "s5", section_code: "IT3090-02", status: "OPEN", capacity: 35, active: 35, seats_left: 0 })] }),
+      "GET /v1/registration/wishes": () => [],
+    });
+    wrap(<Registration />);
+    expect(await screen.findByRole("row", { name: /IT3090-01/ })).toHaveTextContent("còn 35/35 chỗ");
+    expect(screen.getByRole("row", { name: /IT3090-02/ })).toHaveTextContent("hết chỗ (35)");
   });
 
   it("refuses the save on a BLOCK finding from the server and shows it with its clause, without a confirm card", async () => {

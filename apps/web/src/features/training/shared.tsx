@@ -19,21 +19,43 @@ export function SimulatedNote() {
   );
 }
 
+interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[] }
+
+/**
+ * One line per code + level + ref: the same clash in fifteen weeks is one finding with the weeks listed, not fifteen lines.
+ * Without a ref the message with its numbers blanked stands in, so two different rooms never merge.
+ */
+export function groupFindings(findings: TrainingFinding[]): FindingGroup[] {
+  const groups = new Map<string, FindingGroup>();
+  for (const finding of findings) {
+    const key = `${finding.code}|${finding.level}|${finding.ref ?? finding.message.replace(/\d+/g, "#")}`;
+    const week = /tuần\s+(\d+)/i.exec(finding.message);
+    const group = groups.get(key) ?? { finding, count: 0, weeks: [] };
+    group.count += 1;
+    if (week && !group.weeks.includes(Number(week[1]))) group.weeks.push(Number(week[1]));
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(group => ({ ...group, weeks: [...group.weeks].sort((a, b) => a - b) }));
+}
+
+const hasBasis = (basis?: string) => !!basis && !/^[\s—–-]*$/.test(basis);
+
 export function FindingList({ findings, title = "Kết quả kiểm theo quy chế" }: { findings: TrainingFinding[]; title?: string }) {
   if (!findings.length) return null;
-  const ordered = [...findings].sort((a, b) => (a.level === b.level ? 0 : a.level === "BLOCK" ? -1 : 1));
+  const ordered = groupFindings(findings).sort((a, b) => (a.finding.level === b.finding.level ? 0 : a.finding.level === "BLOCK" ? -1 : 1));
   return (
     <section aria-label={title} className="space-y-1">
       <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="space-y-1">
-        {ordered.map((f, index) => (
+        {ordered.map(({ finding: f, count, weeks }, index) => (
           <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level}
             className={`rounded-lg border px-3 py-2 text-sm ${f.level === "BLOCK"
               ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
               : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"}`}>
             {f.level === "BLOCK" ? <Ban size={14} aria-hidden="true" className="mr-1 inline" /> : <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" />}
             <strong>{f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}</strong> · <code>{f.code}</code>: {f.message}
-            {f.basis && <span className="block text-xs opacity-80">Căn cứ: {f.basis}</span>}
+            {count > 1 && <span data-testid="finding-count"> ({weeks.length > 1 ? `${weeks.length} tuần: ${weeks.join(", ")}` : `${count} lần`})</span>}
+            {hasBasis(f.basis) && <span className="block text-xs opacity-80">Căn cứ: {f.basis}</span>}
           </li>
         ))}
       </ul>

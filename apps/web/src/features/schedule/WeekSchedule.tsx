@@ -240,6 +240,13 @@ export function WeekSchedule() {
     leaveExamJump();
     setRefDate((prev) => new Date(prev.getTime() + 7 * 86400000));
   };
+  const handleJumpToDate = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return;
+    leaveExamJump();
+    // Noon in Vietnam on the chosen day, so the week is the one that contains that date.
+    setRefDate(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 5)));
+  };
   const handleToday = () => {
     leaveExamJump();
     setRefDate(new Date());
@@ -434,6 +441,10 @@ export function WeekSchedule() {
                 {t("week.4")}
               </button>
               <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={18} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
+              <label className="flex items-center gap-1.5 text-sm text-[var(--text-secondary)]">
+                {t("week.58")}
+                <input type="date" data-testid="week-jump" disabled={forbidden} onChange={(event) => handleJumpToDate(event.target.value)} />
+              </label>
             </div>
 
             <div className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">

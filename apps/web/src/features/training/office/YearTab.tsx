@@ -13,7 +13,7 @@ import { useTrainingWrite, WriteOutcome } from "../shared";
 
 const TERM_WEEKS: Record<TermCode, { teaching: number; exam: number }> = { HK1: { teaching: 15, exam: 3 }, HK2: { teaching: 15, exam: 3 }, HK3: { teaching: 5, exam: 1 } };
 
-export function YearTab({ year, terms, reload }: OfficeContext) {
+export function YearTab({ year, terms, reload, onYearCreated }: OfficeContext) {
   const write = useTrainingWrite();
   const editable = !year || year.status === "DRAFT";
   const [form, setForm] = useState({ code: "", name: "", starts_on: "", week1_monday: "" });
@@ -31,7 +31,9 @@ export function YearTab({ year, terms, reload }: OfficeContext) {
       title: year ? "Lưu kế hoạch năm học?" : "Tạo kế hoạch năm học?", confirmLabel: "Lưu",
       details: [{ label: "Năm học", value: form.code }, { label: "Thứ Hai của tuần 1", value: viDate(body.week1_monday) }],
     });
-    if (done) reload();
+    if (done) {
+      if (!year && onYearCreated) onYearCreated(done.id); else reload();
+    }
   };
 
   const addTerm = async (event: React.FormEvent) => {
@@ -103,7 +105,7 @@ export function YearTab({ year, terms, reload }: OfficeContext) {
               <tbody>{terms.map((t: TrainingTerm) => (
                 <tr key={t.id}><td>{t.name || t.code}</td><td>{t.kind === "MAIN" ? "Chính" : "Phụ"}</td><td>{viDate(t.starts_on)}</td><td>{viDate(t.ends_on)}</td>
                   <td>{t.teaching_weeks}{t.first_week ? ` (tuần ${t.first_week}–${t.first_week + t.teaching_weeks - 1})` : ""}</td><td>{t.exam_weeks}</td>
-                  <td>{t.period_set}</td><td>{TERM_STATUS_LABEL[t.status]}</td></tr>
+                  <td>{PERIOD_SET_LABEL[t.period_set] ?? t.period_set}</td><td>{TERM_STATUS_LABEL[t.status]}</td></tr>
               ))}</tbody>
             </table>
           )}

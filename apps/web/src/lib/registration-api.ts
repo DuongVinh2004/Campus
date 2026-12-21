@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import {
   items, trainingRequest, writeAction,
-  type Flag, type RoundKind, type TrainingRound, type TrainingSection, type TrainingTerm, type Withdrawal, type WithdrawalStatus,
+  type Flag, type Period, type RoundKind, type TrainingRound, type TrainingSection, type TrainingTerm, type Withdrawal, type WithdrawalStatus,
 } from "./training-api";
 
 export interface RegistrationEnrolment {
@@ -17,6 +17,8 @@ export interface CreditLimits { average: number; minimum: number; maximum: numbe
 export interface RegistrationTerm extends TrainingTerm {
   sections: TrainingSection[];
   enrolments: RegistrationEnrolment[];
+  /** Clock times of the term's period set (GET /v1/registration/current: terms[].periods). */
+  periods?: Period[];
   /** Active credits that count toward the programme (certificate courses excluded, Điều 3). */
   credits: number;
 }

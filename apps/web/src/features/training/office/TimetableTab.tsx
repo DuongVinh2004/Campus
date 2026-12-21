@@ -6,7 +6,7 @@
 // and size, free ones first. After the term is finalized the same panel offers "Điều chỉnh buổi": pick the weeks, change
 // room or time or cancel, with a reason. Findings show on the cells: red = BLOCK, amber = WARN, with the clause. The rows
 // are the periods the API sends with the grid; days off come from GET /terms/{id}/days-off.
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   GRID_BY_LABEL, MEETING_KIND_LABEL, ROOM_KIND_LABEL, WEEKDAY_LABEL, hhmm, spanPeriods, termWeeks, trainingApi,
   type DayOff, type FreeRoom, type GridBy, type GridItem, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
@@ -75,6 +75,10 @@ export function TimetableTab({ term, year }: OfficeContext) {
   const [key, setKey] = useState("");
   const [week, setWeek] = useState<number | null>(null);
   const [picked, setPicked] = useState<{ weekday: number; period: number } | null>(null);
+  // Kept here, not in the side panel: the grid reloads after a change and the panel unmounts while it loads.
+  const [changed, setChanged] = useState<OutboxResult | null>(null);
+  const termId = term?.id;
+  useEffect(() => { setChanged(null); }, [termId]);
   const shown = week ?? weeks?.first ?? 1;
   const grid = useLoad(term ? `grid:${term.id}:${by}:${shown}` : null, () => trainingApi.grid(term!.id, by, shown));
   const sections = useLoad(term ? `sections:${term.id}:grid` : null, () => trainingApi.sections(term!.id));
@@ -106,6 +110,7 @@ export function TimetableTab({ term, year }: OfficeContext) {
         <span className="text-xs text-[var(--text-secondary)]">Số tuần đánh theo năm học; tuần học {weeks.teaching[0]}–{weeks.teaching[weeks.teaching.length - 1]}.
           {data?.days?.length ? ` Từ ${data.days[0].split("-").reverse().join("/")}.` : ""}</span>
       </div>
+      {changed && <OutboxNote outbox={changed} what="Điều chỉnh" />}
       {grid.loading ? <Loading label="Đang tải thời khóa biểu…" /> : grid.error ? <LoadError message={grid.error} onRetry={grid.reload} /> : data && (
         <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
           <div className="space-y-2">
@@ -120,7 +125,7 @@ export function TimetableTab({ term, year }: OfficeContext) {
               <>
                 <h3 className="text-sm font-semibold">{WEEKDAY_LABEL[picked.weekday]}, tiết {picked.period}{daysOff[picked.weekday] ? ` (nghỉ: ${daysOff[picked.weekday]})` : ""}</h3>
                 {here.map((item, index) => <MeetingDetail key={`${item.section_id}-${index}`} item={item} term={term} shownWeek={shown} periods={periods}
-                  sections={sections.data ?? []} daysOff={off.data?.items} onDone={() => { grid.reload(); sections.reload(); }} />)}
+                  sections={sections.data ?? []} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); grid.reload(); sections.reload(); }} />)}
                 {term.status === "FINALIZED" ? <p className="text-sm">Học kỳ đã chốt: sửa từng buổi bằng “Điều chỉnh buổi” ở mỗi buổi bên trên (Điều 6.6).</p>
                   : examWeek ? <p className="text-sm">Tuần thi không xếp buổi học; xếp lịch thi ở thẻ Lịch thi.</p>
                   : <AddMeeting term={term} sections={sections.data ?? []} sectionsLoading={sections.loading} weekday={picked.weekday} period={picked.period}
@@ -136,7 +141,7 @@ export function TimetableTab({ term, year }: OfficeContext) {
 }
 
 function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDone }: {
-  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; daysOff?: DayOff[]; onDone: () => void;
+  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
   const write = useTrainingWrite();
   const remove = async () => {
@@ -249,7 +254,7 @@ type ChangeMode = "MOVE" | "CANCEL" | "RESTORE";
 
 /** "Điều chỉnh buổi" (action `meeting.change`, Điều 6.6): for the chosen weeks only, change room or time, cancel, or restore a cancelled session. */
 function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, daysOff, onDone }: {
-  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; daysOff?: DayOff[]; onDone: () => void;
+  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
   const write = useTrainingWrite();
   const [open, setOpen] = useState(false);
@@ -262,7 +267,6 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
   const [reason, setReason] = useState("");
   const [rooms, setRooms] = useState<FreeRoom[] | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
-  const [outbox, setOutbox] = useState<OutboxResult | undefined>(undefined);
   const maxPeriod = periods.length ? periods[periods.length - 1].no : item.to;
   // Only a move puts the meeting on `weekday`; cancelling or restoring keeps the planned day.
   const off = mode === "MOVE" ? offWeeks(daysOff, weekday) : new Map<number, DayOff>();
@@ -292,12 +296,11 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
       description: "Sinh viên và giảng viên của lớp được báo về thay đổi này.",
       details: [{ label: "Các tuần", value: weeks.join(", ") }, { label: "Lý do", value: reason.trim() }],
     });
-    if (done) { setOutbox(done.outbox ?? { deferred: true }); setOpen(false); setReason(""); onDone(); }
+    if (done) { setOpen(false); setReason(""); onDone(done.outbox ?? { deferred: true }); }
   };
 
   return (
     <div className="space-y-1">
-      {outbox && <OutboxNote outbox={outbox} what="Điều chỉnh" />}
       {!open ? <button type="button" className="fluent-btn-secondary" onClick={() => setOpen(true)}>Điều chỉnh buổi</button> : (
         <form className="space-y-2 border-t pt-2" onSubmit={submit} aria-label="Điều chỉnh buổi">
           <h4 className="font-semibold">Điều chỉnh buổi {item.course_code} {item.section_code}</h4>

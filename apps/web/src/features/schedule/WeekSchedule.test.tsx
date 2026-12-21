@@ -156,6 +156,16 @@ describe("WeekSchedule", () => {
     for (const id of ["week-prev", "week-today", "week-next"]) expect(screen.getByTestId(id)).toBeDisabled();
   });
 
+  it("jumps to the week that contains the chosen date", async () => {
+    mockList.mockResolvedValue({ items: [], page: { next_cursor: null, has_more: false, limit: 50 }, sources: [] });
+    render(<WeekSchedule />);
+    await screen.findByTestId("week-schedule");
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-03-04" } });
+    await waitFor(() => expect(mockList.mock.calls.some(([from, to]) =>
+      String(from).startsWith("2026-03-02T00:00:00") && String(to).startsWith("2026-03-09T00:00:00"))).toBe(true));
+    expect(screen.getByText(/02\/03 – 08\/03\/2026/)).toBeInTheDocument();
+  });
+
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
     render(<WeekSchedule />);
