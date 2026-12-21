@@ -83,8 +83,11 @@ def _parse(value: Any, field: str) -> datetime | None:
 
 class AnnouncementService:
     def __init__(self, store, directory, *, enabled: Callable[[str], bool] = lambda key: True, clock: Callable[[], datetime] | None = None,
-                 signing_key: str = "announcements-local", injection_check: Callable[[str], bool] | None = None, knowledge_sync=None):
+                 signing_key: str = "announcements-local", injection_check: Callable[[str], bool] | None = None, knowledge_sync=None,
+                 sole_approver: Callable[[IdentityContext], bool] | None = None):
         self.store, self.directory, self.enabled = store, directory, enabled
+        # True when nobody else holds announcement.approve (UAM sole_approver); None keeps self-approval forbidden.
+        self.sole_approver = sole_approver or (lambda actor: False)
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self._key, self._injected, self.knowledge_sync = signing_key.encode(), injection_check or (lambda text: False), knowledge_sync
         self._snapshots: dict[str, list[Recipient]] = {}
@@ -356,6 +359,7 @@ class AnnouncementService:
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
         if len((note or "").strip()) < 8:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Ghi chú tối thiểu 8 ký tự.", [{"field": "note", "code": "NOTE_LENGTH"}])
+        sole = self.sole_approver(actor)
         with self.store.tx() as c:
             row = c.execute("SELECT * FROM ann_announcements WHERE id=? AND deleted_at IS NULL", (announcement_id,)).fetchone()
             if row is None:
@@ -363,7 +367,8 @@ class AnnouncementService:
             row = dict(row)
             if row["status"] != "PENDING_APPROVAL":
                 raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo không ở trạng thái chờ duyệt.")
-            if row["author_subject_id"] == actor.subject_id:
+            own = row["author_subject_id"] == actor.subject_id
+            if own and not sole:
                 raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người soạn không tự duyệt thông báo của mình.")
             if row["row_version"] != row_version:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi.")
@@ -375,7 +380,8 @@ class AnnouncementService:
                 new = "DRAFT"
             c.execute("INSERT INTO ann_approvals VALUES(?,?,?,?,?,?)", (uuid7(), row["id"], actor.subject_id, "APPROVED" if approve else "REJECTED", note.strip(), _iso(now)))
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), row["id"]))
-            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_APPROVED" if approve else "ANNOUNCEMENT_REJECTED", row["id"], {})
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_APPROVED" if approve else "ANNOUNCEMENT_REJECTED", row["id"],
+                             {"self_approval": True} if own else {})
         if new == "PUBLISHING":
             self.publish_step(announcement_id)
         return {"id": announcement_id, "status": self._row(announcement_id)["status"]}

@@ -100,8 +100,8 @@ class AutoPublicationService:
             row = await self.store.get(conn, version_id)
             if not row or row["state"] != "AWAITING_REVIEW":
                 raise PlatformError(409, "NOT_AWAITING_REVIEW", "Tài liệu không ở trạng thái chờ duyệt.")
-            if str(row["author_id"]) == actor.subject_id:
-                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt.")
+            if str(row["author_id"]) == actor.subject_id and not self.platform.sole_approver(actor):
+                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt khi còn quản trị khác duyệt được.")
             version = await self.repo.version(conn, version_id)
         note = (note or "").strip() or "Đã đối chiếu bản trích với văn bản nguồn."
         await self.platform.review(actor, version_id, ReviewInput(expected_revision=version["revision"], verdict="APPROVED", note=note))

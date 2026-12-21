@@ -11,7 +11,7 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows
+from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -138,8 +138,11 @@ def _role_label(identity: IdentityContext) -> str:
 
 
 class CampusOpsService:
-    def __init__(self, store: CampusOpsStorePort, calendar: BusinessCalendar | None = None):
+    def __init__(self, store: CampusOpsStorePort, calendar: BusinessCalendar | None = None, accounts=None):
         self.store = store
+        # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
+        # None: no directory, so self-approval stays forbidden.
+        self.accounts = accounts
         # With a configured business calendar the resolution target counts working time (SLA_CATALOG §6) and rooms close
         # on its closed days; without one the older rule applies (SLA_DAYS calendar days, rooms open every day).
         self.calendar = calendar if calendar is not None and calendar.configured else None
@@ -472,7 +475,8 @@ class CampusOpsService:
                 room = self._room(r["room_id"])
                 view["conflicts"] = self._busy(room, _parse(r["starts_at"], "starts_at"), _parse(r["ends_at"], "ends_at"),
                                                exclude=r["id"])
-                view["can_decide"] = r["owner_subject_id"] != identity.subject_id
+                view["can_decide"] = r["owner_subject_id"] != identity.subject_id or self.sole_approver("room.approve", identity)
+                view["self_approval"] = r["owner_subject_id"] == identity.subject_id and view["can_decide"]
             items.append(view)
         return {"items": items}
 
@@ -486,12 +490,14 @@ class CampusOpsService:
         note = note.strip()[:300]
         if decision == "REJECT" and len(note) < 3:
             raise OpsError(422, "REASON_REQUIRED", "Từ chối cần ghi lý do để người gửi biết.")
+        sole = self.sole_approver("room.approve", identity)
         with self.store.tx() as c:
             row = c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone()
             if row is None:
                 raise OpsError(404, "BOOKING_NOT_FOUND", "Không tìm thấy yêu cầu phòng.")
             row = dict(row)
-            if row["owner_subject_id"] == identity.subject_id:
+            own = row["owner_subject_id"] == identity.subject_id
+            if own and not sole:
                 raise OpsError(403, "SELF_APPROVAL", "Không tự duyệt yêu cầu của chính mình; cán bộ khác sẽ duyệt.")
             if row["status"] != "PENDING":
                 raise OpsError(409, "ALREADY_DECIDED", "Yêu cầu này đã được xử lý.")
@@ -511,7 +517,7 @@ class CampusOpsService:
             body = f"Mã {row['code']} · {when}" + (f" · Lý do: {note}" if note else "")
             self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", title, body, "/rooms#my-bookings")
             self.store.audit(c, identity.subject_id, "room.approve" if status == "CONFIRMED" else "room.reject", booking_id,
-                             {"code": row["code"], "room": room["code"]})
+                             {"code": row["code"], "room": room["code"], **({"self_approval": True} if own else {})})
             updated = dict(c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone())
         return self._booking_view(updated)
 
@@ -1272,6 +1278,16 @@ class CampusOpsService:
     # ------------------------------------------------------- admin: account locks
     def account_locks(self) -> dict[str, dict[str, Any]]:
         return {r["subject_id"]: r for r in self.store.query("SELECT * FROM ops_account_locks")}
+
+    def sole_approver(self, key: str, identity: IdentityContext) -> bool:
+        """True when nobody but this person could approve under `key` (UAM sole_approver), so they may approve their own."""
+        if self.accounts is None:
+            return False
+        try:
+            accounts = list(self.accounts())
+        except Exception:  # noqa: BLE001 - an unreadable directory must not open self-approval
+            return False
+        return sole_approver(key, identity.subject_id, accounts, lambda subject: not self.is_locked(subject))
 
     def is_locked(self, subject_id: str) -> bool:
         return self.store.one("SELECT 1 FROM ops_account_locks WHERE subject_id=?", (subject_id,)) is not None

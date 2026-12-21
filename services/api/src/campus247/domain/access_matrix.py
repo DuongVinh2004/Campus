@@ -99,6 +99,10 @@ MATRIX: tuple[Permission, ...] = (
     _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",
        LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,
        note="Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo."),
+    _p("announcement.approve", "Thông báo", "Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn)",
+       SUPPORT_OFFICER=OTHERS, KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS,
+       note="Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt "
+            "và nhật ký ghi rõ là tự duyệt."),
     # ---- Tri thức
     _p("knowledge.add_document", "Tri thức", "Thêm tài liệu nguồn cho trợ lý",
        KNOWLEDGE_CONTRIBUTOR=REQUEST, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,
@@ -145,3 +149,15 @@ def allows(roles: Iterable[object], key: str, *scopes: str) -> bool:
 
 def roles_with(key: str, *scopes: str) -> frozenset[str]:
     return frozenset(r for r, s in BY_KEY[key].grants if not scopes or s in scopes)
+
+
+def sole_approver(key: str, actor_subject_id: str, accounts: Iterable[dict], is_active=lambda subject_id: True) -> bool:
+    """Separation of duties (owner decision 2026-12-21). An OTHERS permission forbids approving one's own item while
+    another active account holds the same permission, so a second person can approve it. When the actor is the only
+    active holder nobody else could ever approve, so the actor may, and the caller audits it as a self-approval.
+
+    `accounts` rows carry `subject_id` and `roles`; `is_active(subject_id)` is False for a locked or removed account."""
+    holders = roles_with(key, OTHERS, ALL)
+    return not any(
+        a.get("subject_id") != actor_subject_id and _names(a.get("roles") or ()) & holders and is_active(a.get("subject_id"))
+        for a in accounts)

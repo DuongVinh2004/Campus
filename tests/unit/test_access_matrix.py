@@ -53,6 +53,7 @@ def test_announcement_rules_match_the_matrix():
     composers = {r.value for r in IdentityRole if service._can_compose(actor(r))}
     assert composers == set(uam.roles_with("announcement.compose"))
     assert names(ann.ADMIN) == set(uam.roles_with("announcement.compose", uam.ALL))
+    assert names(ann.STAFF) == set(uam.roles_with("announcement.approve"))
 
 
 def test_knowledge_platform_checks_match_the_matrix():

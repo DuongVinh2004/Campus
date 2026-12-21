@@ -74,12 +74,13 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 |---|---|---|---|---|---|---|---|
 | Đọc thông báo gửi tới mình | `announcement.read` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình |
 | Soạn và gửi thông báo (có xem trước, xác nhận) [8] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ |
+| Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn) [9] | `announcement.approve` | — | — | Người khác | — | Người khác | Người khác |
 
 ## Tri thức
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
 |---|---|---|---|---|---|---|---|
-| Thêm tài liệu nguồn cho trợ lý [9] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ |
+| Thêm tài liệu nguồn cho trợ lý [10] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ |
 | Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập | `knowledge.publish` | — | — | — | — | Người khác | Người khác |
 | Soạn luật chính sách (bản nháp) | `policy.author` | — | — | — | Của mình | ✔ | ✔ |
 | Duyệt luật chính sách | `policy.review` | — | — | — | — | ✔ | ✔ |
@@ -88,7 +89,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống |
 |---|---|---|---|---|---|---|---|
-| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [10] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình |
+| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [11] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình |
 
 ## Dữ liệu cá nhân
 
@@ -113,5 +114,6 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 6. `learning.study_assistant`: Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày.
 7. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi.
 8. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
-9. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
-10. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
+9. `announcement.approve`: Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
+10. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
+11. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
