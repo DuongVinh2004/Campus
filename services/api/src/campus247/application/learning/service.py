@@ -38,6 +38,7 @@ from campus247.application.learning.page_feedback import (
 from campus247.application.learning.scan_lifecycle import QUARANTINED, LearningScanLifecycle
 from campus247.application.learning.version_changes import LearningVersionChanges
 from campus247.application.learning.study_assistant import STUDY_READS, STUDY_WRITES, LearningStudyAssistant
+from campus247.domain.access_matrix import allows
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
 from campus247.application.learning.scanner import UnavailableScanner
@@ -130,7 +131,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
 
     def admin(self, actor):
         self.identity(actor)
-        require(actor.has_role("SYSTEM_ADMIN"), 403, "FORBIDDEN", "Cần quyền quản trị lớp.")
+        # UAM learning.catalog: terms, courses, class sections and their members (system admin, training office).
+        require(allows(actor.roles, "learning.catalog"), 403, "FORBIDDEN", "Cần quyền quản trị lớp.")
 
     def access(self, s, actor, offering_id, *, write=False):
         self.identity(actor)
@@ -253,7 +255,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         view = self.repository.read_view(actor, kind, target, params) if hasattr(self.repository, "read_view") else self.repository.transaction()
         async with view as s:
             if kind == "capabilities":
-                return {"available": True, "read": True, "manage": actor.has_role("LECTURER"), "admin": actor.has_role("SYSTEM_ADMIN"), "max_file_bytes": self.blobs.max_bytes, "max_pages": 500, "scanner": self.scanner.name, "supported_types": [PDF_MEDIA_TYPE] + ([PPTX_MEDIA_TYPE] if self.pptx_available else []), "ai_available": self.ai_allowed(actor), "pptx_available": self.pptx_available, "session_contexts": True, "idea_cards": bool(self.idea_card_offerings)}
+                return {"available": True, "read": True, "manage": actor.has_role("LECTURER"), "admin": allows(actor.roles, "learning.catalog"), "max_file_bytes": self.blobs.max_bytes, "max_pages": 500, "scanner": self.scanner.name, "supported_types": [PDF_MEDIA_TYPE] + ([PPTX_MEDIA_TYPE] if self.pptx_available else []), "ai_available": self.ai_allowed(actor), "pptx_available": self.pptx_available, "session_contexts": True, "idea_cards": bool(self.idea_card_offerings)}
             if kind in {"terms", "courses", "admin_offerings", "directory"}:
                 self.admin(actor)
                 if kind == "directory":
@@ -278,7 +280,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 offering, member = self.access(s, actor, target)
                 return self.dto_offering(s, offering, member)
             if kind == "members":
-                if not actor.has_role("SYSTEM_ADMIN"):
+                if not allows(actor.roles, "learning.catalog"):
                     self.access(s, actor, target, write=True)
                 else:
                     self.admin(actor)

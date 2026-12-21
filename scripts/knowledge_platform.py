@@ -600,9 +600,12 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
                              "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
         if directory_adapter.path.is_file():
+            from campus247.infrastructure.identity.local_directory import account_roles
             for a in directory_adapter.directory()["accounts"]:
+                # Every directory role counts here, the training office and academic board included, and a lecturer who
+                # heads a department carries DEPARTMENT_HEAD too, so UAM sole_approver sees every holder of a permission.
                 rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
-                             "roles": [a["role"]], "code": a.get("student_code") or a.get("staff_code") or "",
+                             "roles": [r.value for r in account_roles(a)], "code": a.get("student_code") or a.get("staff_code") or "",
                              "class_code": a.get("class_code"), "source": "directory"})
         return rows
 

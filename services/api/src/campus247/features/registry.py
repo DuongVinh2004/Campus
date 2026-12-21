@@ -12,7 +12,7 @@ KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 FORBIDDEN_NAME_PARTS = ("confirm", "auth", "verify")  # a switch must never weaken a safety check (README §2, F0 §6)
 AREAS = {"core", "chat", "assistant", "services", "campus", "learning", "knowledge", "admin", "web", "ai",
          "announcements", "policy", "agent", "proactive", "input", "output", "identity", "notifications", "tickets",
-         "rooms", "schedule", "reminders", "ops"}
+         "rooms", "schedule", "reminders", "ops", "training"}
 
 
 @dataclass(frozen=True)
@@ -173,6 +173,13 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("input.image", "Hỏi bằng ảnh", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/image",), cost="ram"),
     _f("input.voice", "Hỏi bằng giọng nói", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/voice",), cost="ram"),
     _f("output.read_aloud", "Đọc câu trả lời thành tiếng", "output", kind="ui", default=False, depends_on=("chat.assistant",)),
+    # ---- training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 8.3): off until each phase is ready
+    _f("training.office", "Phòng Đào tạo: kế hoạch năm học, thời khóa biểu, phân công", "training", default=False,
+       api_prefixes=("/v1/training",), pages=("training",), nav_keys=("training", "trainingApprovals", "trainingAssignments"),
+       limitation="Các trang Phòng Đào tạo, phê duyệt kế hoạch và phân công giảng dạy đang xây dựng: bật cờ này mới hiện mục menu."),
+    _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
+       api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
+       limitation="Trang đăng ký học phần đang xây dựng: bật cờ này mới hiện mục menu."),
 )
 
 BY_KEY: dict[str, FeatureDefinition] = {f.key: f for f in FEATURES}

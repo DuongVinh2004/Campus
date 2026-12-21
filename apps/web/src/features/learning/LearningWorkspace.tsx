@@ -183,13 +183,15 @@ export function LearningWorkspace() {
         if (!destination && ideaShare && uuid.test(ideaShare)) setLoginTarget(`/learning?idea_share=${ideaShare}`);
         const response = await fetch("/v1/users/me", { credentials: "include", cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(response.status === 401 ? t("lwx.2") : t("lwx.3"));
-        const actor = await response.json(); const isAdmin = actor.roles?.includes("SYSTEM_ADMIN") === true;
+        const actor = await response.json(); const systemAdmin = actor.roles?.includes("SYSTEM_ADMIN") === true;
         const gateway = new LearningGateway(undefined, actor.user_id || actor.subject_id || undefined);
         const caps = await gateway.capabilities(controller.signal);
         if (controller.signal.aborted) return;
+        // UAM learning.catalog (the server's "admin" capability): system administrators and the training office.
+        const isAdmin = systemAdmin || caps.admin === true;
         setAdmin(isAdmin); setCapabilities(caps);setActorId(actor.user_id||actor.subject_id||"");
         setActorRoles(actor.roles ?? []);
-        setRole(isAdmin ? "admin" : actor.roles?.includes("LECTURER") ? "lecturer" as Role : "student");
+        setRole(systemAdmin ? "admin" : actor.roles?.includes("TRAINING_OFFICER") ? "training" : actor.roles?.includes("LECTURER") ? "lecturer" as Role : "student");
         if (caps.enabled === false || caps.available === false) return;
         const rows = await gateway.offerings(isAdmin, controller.signal);
         let first=rows[0]?.id||"";

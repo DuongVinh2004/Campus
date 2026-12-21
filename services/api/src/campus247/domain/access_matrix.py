@@ -9,7 +9,7 @@ Every permission names the roles that hold it and how far it reaches:
   OTHERS   may act on other people's records, never on their own (separation of duties: no self-approval)
 
 Pure domain code: no I/O. Services read it through `scope()`/`allows()`; older services keep their own role sets, and
-`tests/domain/test_access_matrix.py` pins every one of those sets to this table, so the table and the code cannot drift.
+`tests/unit/test_access_matrix.py` pins every one of those sets to this table, so the table and the code cannot drift.
 `scripts/uam_matrix.py` writes the readable copy in `docs/00-governance/UAM_MATRIX.md` from this module.
 """
 from __future__ import annotations
@@ -19,10 +19,17 @@ from dataclasses import dataclass
 
 STUDENT, LECTURER, OFFICER = "STUDENT", "LECTURER", "SUPPORT_OFFICER"
 CONTRIBUTOR, KNOWLEDGE_ADMIN, SYSTEM_ADMIN = "KNOWLEDGE_CONTRIBUTOR", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"
-ROLES = (STUDENT, LECTURER, OFFICER, CONTRIBUTOR, KNOWLEDGE_ADMIN, SYSTEM_ADMIN)
+# Training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2).
+TRAINING_OFFICER, ACADEMIC_BOARD, DEPARTMENT_HEAD = "TRAINING_OFFICER", "ACADEMIC_BOARD", "DEPARTMENT_HEAD"
+ROLES = (STUDENT, LECTURER, OFFICER, CONTRIBUTOR, KNOWLEDGE_ADMIN, SYSTEM_ADMIN, TRAINING_OFFICER, ACADEMIC_BOARD,
+         DEPARTMENT_HEAD)
+# DEPARTMENT_HEAD is never held alone: the directory gives it to a lecturer who heads a department, next to LECTURER.
+# It adds only what a head does; everything a person has as such (chat, privacy, rooms...) comes from the base role.
+BASE_ROLES = tuple(r for r in ROLES if r != DEPARTMENT_HEAD)
 ROLE_LABELS = {
     STUDENT: "Sinh viên", LECTURER: "Giảng viên", OFFICER: "Cán bộ phòng ban",
     CONTRIBUTOR: "Cộng tác viên tri thức", KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
+    TRAINING_OFFICER: "Chuyên viên Phòng Quản lý đào tạo", ACADEMIC_BOARD: "Ban giám hiệu", DEPARTMENT_HEAD: "Trưởng bộ môn",
 }
 
 ALL, OWN, MEMBER, REQUEST, OTHERS = "ALL", "OWN", "MEMBER", "REQUEST", "OTHERS"
@@ -52,7 +59,7 @@ def _p(key: str, area: str, title: str, note: str = "", **grants: str) -> Permis
     return Permission(key, area, title, tuple(grants.items()), note)
 
 
-_EVERYONE_OWN = {r: OWN for r in ROLES}
+_EVERYONE_OWN = {r: OWN for r in BASE_ROLES}
 
 MATRIX: tuple[Permission, ...] = (
     # ---- Trợ lý học vụ
@@ -71,7 +78,7 @@ MATRIX: tuple[Permission, ...] = (
        note="Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ."),
     _p("schedule.personal_event", "Lịch", "Thêm, sửa, xóa sự kiện cá nhân", STUDENT=OWN, LECTURER=OWN),
     # ---- Phòng
-    _p("room.view", "Phòng", "Xem danh sách phòng và lịch trống", **{r: ALL for r in ROLES}),
+    _p("room.view", "Phòng", "Xem danh sách phòng và lịch trống", **{r: ALL for r in BASE_ROLES}),
     _p("room.book_self_service", "Phòng", "Đặt phòng tự học, phòng họp nhóm (xác nhận ngay)",
        STUDENT=OWN, LECTURER=OWN, SUPPORT_OFFICER=OWN, SYSTEM_ADMIN=OWN),
     _p("room.request_teaching", "Phòng", "Yêu cầu giảng đường, phòng thí nghiệm, xưởng, hội trường",
@@ -82,7 +89,7 @@ MATRIX: tuple[Permission, ...] = (
        SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL, note="Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo."),
     # ---- Học liệu
     _p("learning.catalog", "Học liệu", "Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp",
-       SYSTEM_ADMIN=ALL),
+       TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
     _p("learning.teach", "Học liệu", "Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp",
        LECTURER=MEMBER, note="Chỉ giảng viên được xếp dạy lớp học phần đó."),
     _p("learning.read", "Học liệu", "Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp",
@@ -94,8 +101,25 @@ MATRIX: tuple[Permission, ...] = (
     _p("learning.study_assistant_manage", "Học liệu", "Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi",
        LECTURER=MEMBER,
        note="Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi."),
+    # ---- Đào tạo (Phòng Quản lý đào tạo, Ban giám hiệu, bộ môn)
+    _p("training.year_plan", "Đào tạo", "Soạn, trình kế hoạch năm học", TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+    _p("training.year_approve", "Đào tạo", "Duyệt hoặc trả lại kế hoạch năm học; quyết định học kỳ phụ, lịch đặc thù",
+       ACADEMIC_BOARD=OTHERS, SYSTEM_ADMIN=OTHERS,
+       note="Không tự duyệt kế hoạch mình trình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt "
+            "và nhật ký ghi rõ là tự duyệt."),
+    _p("training.catalog", "Đào tạo", "Học phần, bộ môn, chương trình đào tạo; nhập kế hoạch giảng dạy",
+       TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+    _p("training.schedule", "Đào tạo",
+       "Mở lớp, xếp lịch, lịch thi, công bố; mở và đóng đợt, chốt, điều chỉnh; ghi danh theo lớp; xử lý rút bớt, nguyện vọng",
+       TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+    _p("training.assign", "Đào tạo", "Phân công giảng viên cho lớp học phần",
+       DEPARTMENT_HEAD=MEMBER, TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL,
+       note="Trưởng bộ môn phân công trong bộ môn mình (\"Lớp mình\" ở đây là lớp học phần của bộ môn); Phòng Quản lý đào tạo "
+            "phân công mọi lớp để phối hợp với chương trình kỹ sư, kiến trúc sư (Điều 8.3)."),
+    _p("training.view_plan", "Đào tạo", "Xem kế hoạch học kỳ và thời khóa biểu đã công bố", **{r: ALL for r in ROLES}),
+    _p("registration.enrol", "Đào tạo", "Đăng ký học phần, hủy trong đợt, gửi rút bớt, gửi nguyện vọng", STUDENT=OWN),
     # ---- Thông báo
-    _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **{r: OWN for r in ROLES}),
+    _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **_EVERYONE_OWN),
     _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",
        LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,
        note="Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo."),

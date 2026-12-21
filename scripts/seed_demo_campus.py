@@ -1,7 +1,7 @@
 """Seed the simulated semester (scripts/demo/campus_2026hk1.py) into the local runtime stores.
 
     python scripts/seed_demo_campus.py plan        # what would be created, writes nothing
-    python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers
+    python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers + training office
     python scripts/seed_demo_campus.py ops         # rooms, timetables, exams, requests, bookings, notifications
     python scripts/seed_demo_campus.py lecturers   # every lecturer's account and teaching timetable (same catalog)
     python scripts/seed_demo_campus.py align       # seeded timetables follow the catalog (fields; a new term such as HK2 is added)
@@ -11,6 +11,10 @@ Rules: existing accounts, keys and rows are never changed or removed. Every file
 infra/local/seed-backup-<stamp>/ with its SHA-256. Each step runs once per batch (DEMO-2026HK1-01); a rerun reports
 "already seeded". Passwords go only to credentials files next to the identity files and are never printed.
 Everything created is simulated and labelled so; none of it is HUCE data.
+
+Training office (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2.1): `accounts` also adds the training officers and
+the academic board account, the department (and head flag) of every lecturer account and the programme and cohort of every
+student account. It only adds what is missing; usernames, subject ids and password hashes are never touched.
 """
 from __future__ import annotations
 
@@ -31,6 +35,7 @@ sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "scripts")]
 from demo import campus_2026hk1 as sem  # noqa: E402
 from campus247.domain.shared.values import generate_uuid7  # noqa: E402
 from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS  # noqa: E402
+from campus247.infrastructure.repositories import demo_training  # noqa: E402
 from campus247.infrastructure.identity.local_directory import ISSUER as DIRECTORY_ISSUER, SCHEMA as DIRECTORY_SCHEMA  # noqa: E402
 
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
@@ -43,6 +48,12 @@ RECEIPTS = ROOT / "infra/local/seed-demo-2026hk1"
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 LEARNING_ACCOUNTS = [(f"gv.demo{n:02d}", key, "LECTURER") for n, key in enumerate(sem.LECTURERS, start=1)] + [
     ("qt.hoctap.demo", None, "SYSTEM_ADMIN")]
+# Training office module: invented people (username, display name, role, staff code, unit), not HUCE staff.
+TRAINING_STAFF = [
+    ("qldt.demo01", "Đặng Thu Trang", "TRAINING_OFFICER", "SIM-QLDT-01", "Phòng Quản lý đào tạo"),
+    ("qldt.demo02", "Ngô Minh Đức", "TRAINING_OFFICER", "SIM-QLDT-02", "Phòng Quản lý đào tạo"),
+    ("bgh.demo01", "PGS.TS. Hà Quang Hưng", "ACADEMIC_BOARD", "SIM-BGH-01", "Ban giám hiệu"),
+]
 
 
 def inside(path: Path) -> Path:
@@ -105,6 +116,7 @@ def accounts(_args) -> None:
     missing_learning = [a for a in LEARNING_ACCOUNTS if a[0] not in {x["username"] for x in identity["accounts"]}]
     if DIRECTORY.exists() and not missing_learning:
         print("accounts: already seeded")
+        training_accounts()
         return
     backup(learning_identity, learning_credentials, DIRECTORY, DIRECTORY_CREDENTIALS)
     if not DIRECTORY.exists():
@@ -145,6 +157,75 @@ def accounts(_args) -> None:
         replace_json(learning_credentials, credentials)
         replace_json(learning_identity, identity)
         print(f"accounts: {len(missing_learning)} learning accounts added to {learning_identity.name}")
+    training_accounts()
+
+
+def lecturer_training_fields(display_name: str) -> dict:
+    """Department of a lecturer of the school year and whether they head it (demo_training); {} for anyone else."""
+    department = demo_training.lecturer_departments().get(display_name)
+    if department is None:
+        return {}
+    return {"department_code": department, "heads_department": demo_training.department_heads().get(department) == display_name}
+
+
+def student_training_fields(account: dict) -> dict:
+    """Programme = faculty of the student's class; cohort = the class code's leading year digits (66)."""
+    class_code = account.get("class_code") or ""
+    if class_code not in sem.CLASSES or not class_code[:2].isdigit():
+        return {}
+    return {"program_code": sem.CLASSES[class_code][0], "cohort": class_code[:2]}
+
+
+def _fill(account: dict, fields: dict) -> int:
+    """Adds the fields an account lacks. A different value already there stops the run: it is never overwritten."""
+    added = 0
+    for key, value in fields.items():
+        if key not in account:
+            account[key] = value
+            added += 1
+        elif account[key] != value:
+            raise ValueError(f"{account['username']}: {key} is {account[key]!r}, the catalog says {value!r}")
+    return added
+
+
+def training_accounts() -> None:
+    """Training office additions, idempotent: new accounts in TRAINING_STAFF that are missing, department fields on every
+    lecturer (directory and learning identity file: gv.demo01-06 live there), programme and cohort on every student."""
+    learning_identity = LEARNING / "identity.json"
+    directory = json.loads(DIRECTORY.read_text(encoding="utf-8"))
+    identity = json.loads(learning_identity.read_text(encoding="utf-8"))
+    names = {a["username"] for a in directory["accounts"]}
+    learning_names = {a["username"] for a in identity["accounts"]}
+    new = [row for row in TRAINING_STAFF if row[0] not in names]
+    if any(row[0] in learning_names for row in new):
+        raise ValueError("a training office username is taken in the learning identity file")
+    filled = 0
+    for account in directory["accounts"]:
+        if account["role"] == "LECTURER":
+            filled += _fill(account, lecturer_training_fields(account["display_name"]))
+        elif account["role"] == "STUDENT":
+            filled += _fill(account, student_training_fields(account))
+    learning_filled = sum(_fill(a, lecturer_training_fields(a["display_name"])) for a in identity["accounts"] if a["role"] == "LECTURER")
+    if not new and not filled and not learning_filled:
+        print("training accounts: already seeded")
+        return
+    backup(DIRECTORY, DIRECTORY_CREDENTIALS, learning_identity)
+    if new:
+        credentials = json.loads(DIRECTORY_CREDENTIALS.read_text(encoding="utf-8"))
+        for username, name, role, staff_code, unit in new:
+            password = secrets.token_urlsafe(12)
+            salt, digest = hashed(password)
+            directory["accounts"].append({"username": username, "role": role, "subject_id": generate_uuid7(), "display_name": name,
+                                          "staff_code": staff_code, "unit": unit, "salt": salt, "password_hash": digest})
+            credentials["accounts"].append({"username": username, "password": password, "role": role, "display_name": name,
+                                            "unit": unit})
+        replace_json(DIRECTORY_CREDENTIALS, credentials)
+    if new or filled:
+        replace_json(DIRECTORY, directory)
+    if learning_filled:
+        replace_json(learning_identity, identity)
+    print(f"training accounts: {len(new)} accounts added to {DIRECTORY.name} (passwords in {DIRECTORY_CREDENTIALS.name}); "
+          f"{filled + learning_filled} department/programme fields added")
 
 
 def directory_people():
@@ -492,7 +573,8 @@ def lecturers(args) -> None:
             unit = sem.FACULTIES[person["faculty"]]
             directory["accounts"].append({"username": person["username"], "role": "LECTURER", "subject_id": generate_uuid7(),
                                           "display_name": person["display_name"], "staff_code": person["staff_code"],
-                                          "faculty_code": person["faculty"], "unit": unit, "salt": salt, "password_hash": digest})
+                                          "faculty_code": person["faculty"], "unit": unit, "salt": salt, "password_hash": digest,
+                                          **lecturer_training_fields(person["display_name"])})
             credentials["accounts"].append({"username": person["username"], "password": password, "role": "LECTURER",
                                             "display_name": person["display_name"], "unit": unit})
         replace_json(DIRECTORY_CREDENTIALS, credentials)
@@ -670,6 +752,7 @@ def plan(_args) -> None:
     people = students()
     rows = sum(len(sem.timetable(s.class_code)) for s in people)
     print(json.dumps({"students": len(people), "officers": len(sem.STAFF), "learning_accounts": len(LEARNING_ACCOUNTS),
+                      "training_accounts": len(TRAINING_STAFF), "departments": len(demo_training.DEPARTMENTS),
                       "extra_rooms": len(sem.EXTRA_ROOMS), "timetable_rows": rows, "learning_courses": len(sem.LEARNING),
                       "learning_offerings": sum(len(v[1]) for v in sem.LEARNING.values()),
                       "chat_questions": len(sem.CHAT_QUESTIONS)}, ensure_ascii=False))

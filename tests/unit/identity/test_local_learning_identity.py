@@ -80,3 +80,22 @@ def test_existing_student_can_be_enrolled_without_exposing_secrets(adapter, tmp_
     assert all(set(row) == {"subject_id", "display_name", "roles", "is_synthetic"} for row in rows)
     assert rows[-1]["subject_id"] == TENANT and rows[-1]["roles"] == ["STUDENT"]
     assert marker.read_text(encoding="utf-8") == "retained test marker"
+
+
+def test_a_learning_lecturer_who_heads_a_department_gets_both_roles(tmp_path):
+    """gv.demo01-06 live in the learning identity file; the department head flag works there too (plan 2.1)."""
+    path = tmp_path / "identity.json"
+    salt = bytes(range(16))
+    account = {"username": "teacher", "subject_id": SUBJECT, "role": "LECTURER", "display_name": "Synthetic teacher",
+               "is_synthetic": True, "salt": salt.hex(), "department_code": "BM-CNPM", "heads_department": True,
+               "password_hash": hashlib.scrypt(b"test-password", salt=salt, n=16384, r=8, p=1).hex()}
+    document = {"schema": "local-learning-v1", "tenant": TENANT, "issuer": ISSUER, "university_identity_verified": False,
+                "signing_key": "a1" * 32, "accounts": [account]}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    adapter = LocalLearningIdentityAdapter(path, TENANT)
+    actor = adapter.resolve_token(adapter.authenticate("teacher", "test-password"))
+    assert actor.roles == (IdentityRole.LECTURER, IdentityRole.DEPARTMENT_HEAD) and actor.unit_ids == ("BM-CNPM",)
+    assert adapter.public_directory()[0]["roles"] == ["LECTURER", "DEPARTMENT_HEAD"]
+    path.write_text(json.dumps({**document, "accounts": [{**account, "role": "SYSTEM_ADMIN"}]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        LocalLearningIdentityAdapter(path, TENANT).directory()

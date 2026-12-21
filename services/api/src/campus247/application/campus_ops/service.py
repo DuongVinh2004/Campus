@@ -67,7 +67,8 @@ DEFAULT_TEMPLATES = (
 )
 # Lecturers hold class materials, room requests and lecture settings, so an administrator must be able to stop a
 # compromised lecturer account too; administrators stay unlockable here (no one locks out the people who unlock).
-ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER", "LECTURER"}
+# The training office, the academic board and department heads (always lecturers) are not administrators either.
+ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER", "LECTURER", "DEPARTMENT_HEAD", "TRAINING_OFFICER", "ACADEMIC_BOARD"}
 
 
 def _parse(value: str, field: str) -> datetime:

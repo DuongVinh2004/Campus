@@ -26,6 +26,8 @@ def render() -> str:
             "kiểm các tập vai trong code khớp bảng.", "",
             "## Vai", ""]
     head += [f"- **{uam.ROLE_LABELS[r]}** (`{r}`)" for r in uam.ROLES]
+    head += ["", f"{uam.ROLE_LABELS[uam.DEPARTMENT_HEAD]} không đứng riêng: danh bạ gán vai này cho giảng viên phụ trách một "
+             f"bộ môn, cùng vai {uam.ROLE_LABELS[uam.LECTURER]}; cột của vai chỉ ghi phần thêm cho trưởng bộ môn."]
     head += ["", "## Phạm vi", ""]
     head += [f"- **{MARK[s]}** — {uam.SCOPE_LABELS[s]}" for s in (uam.ALL, uam.OWN, uam.MEMBER, uam.REQUEST, uam.OTHERS)]
     head += ["- **—** — không có quyền", "",

@@ -70,7 +70,9 @@ export const FEATURE_KEYS = [
   "learning.mastery_map",
   "input.image",
   "input.voice",
-  "output.read_aloud"
+  "output.read_aloud",
+  "training.office",
+  "training.registration"
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
@@ -144,7 +146,9 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "learning.mastery_map": false,
   "input.image": false,
   "input.voice": false,
-  "output.read_aloud": false
+  "output.read_aloud": false,
+  "training.office": false,
+  "training.registration": false
 };
 export const NAV_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -161,7 +165,11 @@ export const NAV_FEATURE: Record<string, FeatureKey> = {
   "admin": "admin.overview",
   "announcementsManage": "announcements.publish",
   "announcements": "announcements.inbox",
-  "policySimulator": "policy.simulator"
+  "policySimulator": "policy.simulator",
+  "training": "training.office",
+  "trainingApprovals": "training.office",
+  "trainingAssignments": "training.office",
+  "registration": "training.registration"
 };
 export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -186,5 +194,7 @@ export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "knowledge/policy-rules": "policy.rules",
   "policy/simulator": "policy.simulator",
   "knowledge/policy-impact": "policy.impact",
-  "services/procedures": "agent.procedures"
+  "services/procedures": "agent.procedures",
+  "training": "training.office",
+  "registration": "training.registration"
 };

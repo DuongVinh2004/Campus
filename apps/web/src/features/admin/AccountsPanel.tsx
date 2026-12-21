@@ -5,8 +5,11 @@ import { Lock, LockOpen, Search } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
 
+// Names of the UAM roles (services/api/src/campus247/domain/access_matrix.py ROLE_LABELS).
 const ROLE_LABEL: Record<string, string> = {
-  STUDENT: "Sinh viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
+  STUDENT: "Sinh viên", LECTURER: "Giảng viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_CONTRIBUTOR: "Cộng tác viên tri thức",
+  KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
+  TRAINING_OFFICER: "Chuyên viên Phòng Quản lý đào tạo", ACADEMIC_BOARD: "Ban giám hiệu", DEPARTMENT_HEAD: "Trưởng bộ môn",
 };
 
 export function AccountsPanel() {

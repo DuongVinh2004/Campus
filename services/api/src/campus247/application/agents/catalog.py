@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from campus247.domain.access_matrix import roles_with
+
 STUDENT, LECTURER, OFFICER = "STUDENT", "LECTURER", "SUPPORT_OFFICER"
 KNOWLEDGE_ADMIN, CONTRIBUTOR, SYSADMIN = "KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN"
-EVERYONE = frozenset({STUDENT, LECTURER, OFFICER, KNOWLEDGE_ADMIN, CONTRIBUTOR, SYSADMIN})
+# Everyone who may ask the assistant (UAM chat.ask), the training office and the academic board included.
+EVERYONE = roles_with("chat.ask")
 
 
 @dataclass(frozen=True)
