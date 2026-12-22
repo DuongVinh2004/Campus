@@ -31,6 +31,6 @@
  "documents": 87,
  "other_cohort": 21,
  "index": "embedded-ctx-20261130",
- "sha256": "8094a2a8304f8626b7bb3637420e1ab0da648f4e091ac980d5b42ad6c30ac9fa",
+ "sha256": "c12136592b6cd9173664e3d12b935a30b2fa91bd40856f04bad498dba98db78c",
  "provenance": "Questions written by Claude, curriculum questions made by code; every required fact is in its passage word for word, every absent subject and out-of-scope year or cohort was searched for in the served text."
 }

@@ -37,6 +37,8 @@ Chỉ mục luôn dựng vào **thư mục mới**, không ghi đè bản đang 
 
 Đổi mã ở `rag_v2/ingest` (cách cắt đoạn, phạm vi khóa/ngành) chỉ có tác dụng sau khi dựng lại chỉ mục. Đưa lên VM: `infra/gcp/make_bundle.py --index <chỉ mục mới>`.
 
+Chỉ mục phải được dựng từ đúng bản phát hành mà DB đích đang phục vụ (`release_id`, `generation`, `policy_generation` trong `manifest.json` của chỉ mục so với `rag_v2` của `/health/ready`). Lệch thì API vẫn chạy và báo sẵn sàng, nhưng tự đổi sang chỉ mục đã đăng ký trong `rag_v2_index_registry` hoặc báo `stale: true`: mã mới chạy trên chỉ mục cũ. Sau khi khởi động hay triển khai, đối chiếu `rag_v2.unit_count` và `release_id` với `manifest.json` trước khi tin một kết quả đo.
+
 ### Đo RAG mà không trả tiền hai lần
 
 `evals/replay/runtime.py start` chạy API 8015 trên mã của nhánh, qua một máy ghi (8026): câu trả lời của mô hình được ghi lại, lần chạy sau với đúng yêu cầu đó phát lại miễn phí. Mặc định chỉ phát lại; muốn trả tiền phải nêu `--max-paid-calls` và `--usd-cap`. `--unpaid-step rag_v2_generation` chỉ trả cho các bước ngắn, để xem bước viết sẽ nhận những nguồn nào.
@@ -46,6 +48,8 @@ Chỉ mục luôn dựng vào **thư mục mới**, không ghi đè bản đang 
 | `evals/datasets/rag-v2/broad-20261222` | 300 câu, mỗi câu một loại nội dung |
 | `evals/datasets/rag-v2/people-20261222` | 300 câu văn phong người thật (`make_people_set.py` kiểm đáp án với nguồn) |
 | `evals/datasets/rag-v2/sealed-20261222` | 100 câu niêm phong: chỉ chạy khi chốt bản phát hành, không dùng để sửa |
+
+Hỏi không quá 3 câu cùng lúc: máy chủ vector local xử lý lần lượt, quá 2,5 giây là câu đó chỉ còn tìm theo từ khóa và kết quả kém đi. Sau mỗi lượt đếm `rag_v2_vector_failed` trong `api.log`; khác 0 thì hỏi lại (câu không đổi phát lại miễn phí).
 
 Hỏi bằng `rag_natural_eval.py run`, chấm bằng `rag_natural_judge.py` rồi `rag_strict_judge.py`; không có mô hình chấm thì đọc tay theo gói của `rag_review.py make/merge` (có cài lỗi giả để đo người chấm). Trang chấm tay cho người biết quy chế: `rag_review.py sheet`.
 
