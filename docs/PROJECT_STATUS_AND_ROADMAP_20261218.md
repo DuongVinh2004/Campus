@@ -23,13 +23,47 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
 
-**Còn mở, thêm vào danh sách của mục 0:**
-- Chưa có bản vá cho `orjson` 3.12.0 và `pillow` 13.0.0 (GHSA-rr9w-vmjp-9cg9, mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
-- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local, với cả bộ gói cũ và mới; chưa tìm nguyên nhân.
-- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
+**Việc còn lại, rà lúc 08:31–08:57 ngày 22/12.** Danh sách này thay cho hai danh sách "Còn mở" trước đó ở mục 0a và mục 0. Nguồn: lệnh chỉ đọc trên VM, `gh`, journal, kết quả đo hằng đêm và mã trên `main` `defaca73`. #119 và #121 (vá `parse5`) đã merge; `uv.lock` và `pnpm-lock.yaml` trên VM trùng `main`, nên hai việc này không còn trong danh sách.
+
+*Lỗi tìm được, nên sửa trước:*
+
+1. **Trợ lý hỏi lại ngành dù câu hỏi đã có mã lớp.** Đây là nguyên nhân phép đo truy xuất hằng đêm giảm từ 15/12 (`any` 99,2% → 94,2%; `fused_top8` 94,2% → 90,0%; `survive` 90,8% → 85,8%). Commit `1cbbb2ba` (14/12) thêm luật hỏi lại khi câu hỏi về tổng tín chỉ chưa nêu ngành (`rag_v2/understanding/analyze.py`, biến `total_credits`). Số câu bị hỏi lại tăng từ 1 lên 7 trên 120. Chạy lại `analyze` trên máy local tái hiện được 5 trong 6 câu mới; câu còn lại (`R2-A1-0053`, tiếng Anh) chưa rõ vì sao.
+   - Luật không nhận mã lớp là đã nêu ngành: "K71QD tổng TC loại trừ", "K69KDCQC tổng tín chỉ loại trừ", "K71KTDT tổng tín chỉ loại trừ".
+   - Luật khớp nhầm khi bỏ dấu: "tính **toán khoa** học" thành "toan khoa", trùng với "toàn khóa". Vì vậy câu hỏi mã học phần "Tính toán khoa học với Python" cũng bị hỏi lại.
+   - Sửa luật này là đổi cách trợ lý hiểu câu hỏi, nên cần chủ dự án duyệt.
+2. **Cảnh báo của API không tới Telegram.** Unit `campus247-api` chỉ nạp `campus247.env`; kênh Telegram nằm trong `alerts.env`, chỉ watchdog và unit báo hỏng nạp. Từ 15/12, cảnh báo truy xuất giảm đã phát 347 lần, chỉ vào journal. Khi nối kênh phải giảm nhịp nhắc lại (đang là 30 phút một lần).
+3. **Phép đo hằng đêm không đo đúng bản chạy thật.** Production tắt rerank có chủ ý (`rerank_deadline_s=0` trong `rag_v2/service.py`), còn phép đo vẫn gọi rerank và rơi về phương án dự phòng ở 101 trên 120 câu. `final_rank` và `survive` vì vậy phụ thuộc máy có kịp giờ hay không.
+4. **API đứng 2,5–5 giây ở vài lần khởi động lại.** Lần 08:40 đứng 5.022 ms vì `application/policy_impact/service.py:62` giải nén và đọc cả bản phát hành ngay trên vòng lặp sự kiện. Các lần đứng 1,3–1,9 giây lúc đang chạy chưa rõ nguyên nhân.
+
+*Hạ tầng và quy trình:*
+
+- **Khởi động lại VM** để nhận kernel và `libc6` mới; chủ dự án chọn giờ.
+- Test cần Postgres thật bị bỏ qua trên CI: workflow không dựng Postgres, nên chỉ chạy khi có người chạy tay ở local.
+- GitHub chưa có quét mã tĩnh (code scanning báo "no analysis found"). CSP của trang web mới có `frame-ancestors 'none'`, chưa giới hạn nguồn script.
+- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local, với cả bộ gói cũ và mới; chưa tìm nguyên nhân. Môi trường Python của máy local vẫn là bộ gói cũ.
+- `CHANGELOG.md` mục *Unreleased* chưa ghi #116 (Phòng Đào tạo) và các thay đổi ngày 22/12; chưa có tag sau `v0.1.0`.
+- Bản lưu tay trước mỗi lần deploy (`campus247-code-before-*`, `campus247-data-before-*`, khoảng 1,6 GB) không có hạn giữ. Đĩa mới dùng 36% nên chưa gấp; xóa phải hỏi chủ dự án.
+- Chưa có bản vá cho `orjson` 3.12.0 (cao nhất là critical) và `pillow` 13.0.0 (mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
+- Nhỏ: khởi động lại frontend làm yêu cầu đang chờ nhận lỗi 500 kèm traceback (`httpx.ConnectError`, thấy 1 lần lúc 08:13); trang chưa có `robots.txt`.
+
+*Việc sản phẩm còn dở:*
+
 - Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
-- Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.
-- Máy local: thư mục làm việc chính đã chuyển từ `docs/thesis-report-20261217` sang `main`; runtime 8015 chạy lại bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`. Môi trường Python của máy local vẫn là bộ gói cũ.
+- Học liệu trên VM: 48 lớp HK1 đã nối nhưng chưa có buổi học nào; 48 lớp HK2 chưa có lớp học liệu.
+- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
+- Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13).
+- Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
+
+*Chưa đo:* tải sau khi thêm module Phòng Đào tạo (số 300–400 người là của ngày 16/12); quét DAST hoặc kiểm thử xâm nhập trên cloud; người dùng thật.
+
+*Việc của chủ dự án:*
+
+- Đăng nhập production để kiểm từng vai, gồm cả Phòng Đào tạo và Ban Giám hiệu. Nên xong trước kỳ thi demo bắt đầu 05/01/2027.
+- Đổi token bot Telegram (cách thay ở mục 0); chưa có ghi nhận đã đổi.
+- Quyết định: Q4, Q5, Q6, Q9; N2 và N3 (eval trả phí); N8; N10 và N11 (dọn dữ liệu local); W12 (nâng máy); duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md). Nội dung từng mã ở mục 4.1.
+- Đồ án: các mục chờ tác giả ở mục 0 và mục 4.3 giữ nguyên.
+
+*Máy local:* thư mục làm việc chính ở nhánh `main`; runtime 8015 chạy lại bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`.
 
 ## 0. Cập nhật 19/12/2026
 
