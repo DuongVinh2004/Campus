@@ -10,7 +10,7 @@ export function TrainingPage({ activeNav, eyebrow, title, description, feature, 
   { activeNav: string; eyebrow: string; title: string; description: string; feature: FeatureKey; children: ReactNode }) {
   return (
     <AppShell activeNav={activeNav}>
-      <div className="campus-page space-y-6">
+      <div className="campus-page campus-training space-y-6">
         <header className="campus-page-heading">
           <div data-eyebrow={eyebrow}>
             <h1>{title}</h1>

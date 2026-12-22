@@ -7,7 +7,10 @@
 `run` starts the existing retrieval probe (evals/runners/rag_v2_retrieval_probe.py: embedding and rerank servers on this machine, no model
 that writes answers, no paid call), keeps its raw output in a NEW folder named by date (nothing is overwritten), appends one line to
 trend.jsonl and writes LATEST.json with the numbers and any regression against baseline.json. It is skipped, and says so in LATEST.json,
-when the embedding or rerank server is not answering. Regressions are reported, never repaired: changing retrieval is the owner's decision.
+when the embedding or rerank server is not answering. The probe runs with --production (the answering service's own retrieval
+settings and vocabulary); numbers recorded without "configuration": "production" were measured differently and do not
+compare with these: the run asks for a new baseline instead of reporting a drop.
+Regressions are reported, never repaired: changing retrieval is the owner's decision.
 The first successful run with no baseline.json becomes the baseline (recorded with "auto": true); an existing baseline is never replaced by a run.
 """
 from __future__ import annotations
@@ -43,12 +46,15 @@ def metrics_from(probe_output: dict) -> dict:
     if n == 0:
         raise ValueError("the probe reported no cases")
     return {"cases": n, "any": total["any_hit"] / n, "fused_top8": total["fused_top8_hit"] / n, "survive": total["final_hit"] / n,
-            "rerank": probe_output.get("rerank_mode"), "embedding": probe_output.get("embedding_mode")}
+            "rerank": probe_output.get("rerank_mode"), "embedding": probe_output.get("embedding_mode"),
+            "configuration": probe_output.get("configuration")}
 
 
 def regressions(metrics: dict, baseline: dict | None) -> list[str]:
     if baseline is None:
         return []
+    if baseline.get("configuration") != metrics.get("configuration"):  # the numbers differ for that reason alone
+        return ["the baseline was measured with other retrieval settings; adopt this run (or a later one) as the new baseline"]
     found = []
     for key, allowed in TOLERANCE.items():
         drop = round(baseline[key] - metrics[key], 6)  # exactly at the limit is allowed; rounding hides float noise
@@ -91,7 +97,7 @@ def http_check(url: str) -> bool:
 
 
 def real_probe(out: Path, limit: int, index: str) -> dict:
-    command = [sys.executable, "-B", str(PROBE), "--split", "dev", "--limit", str(limit), "--index", index, "--out", str(out)]
+    command = [sys.executable, "-B", str(PROBE), "--split", "dev", "--limit", str(limit), "--index", index, "--out", str(out), "--production"]
     subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=3600,
                    env=dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / "services/api/src"), os.environ.get("PYTHONPATH", "")])))
     return json.loads(out.read_text(encoding="utf-8"))

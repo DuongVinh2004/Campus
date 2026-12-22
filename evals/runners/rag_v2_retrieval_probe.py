@@ -5,6 +5,10 @@ answerable case reports the best rank of any unit that overlaps a gold chunk aft
 (RRF) and the share that survive preselect + rerank. Prints only counts and case ids.
 
     .venv/Scripts/python.exe -B evals/runners/rag_v2_retrieval_probe.py --split dev --limit 120 --out <json>
+
+With --production (the nightly check) the question is understood with the vocabulary of the indexed units and the final
+candidates come from the answering service's own retrieval stage, so limits, rerank switch and fallbacks are the ones
+in rag_v2/service.py. Without it the probe compares retrieval variants, rerank included.
 """
 from __future__ import annotations
 
@@ -53,6 +57,7 @@ async def main() -> None:
     parser.add_argument("--stride", type=int, default=1, help="take every Nth answerable case for a spread sample")
     parser.add_argument("--out", required=True)
     parser.add_argument("--no-rerank", action="store_true")
+    parser.add_argument("--production", action="store_true")
     parser.add_argument("--all-cases", action="store_true", help="include abstain/clarify cases (records top rerank score)")
     parser.add_argument("--authorized", action="store_true")
     parser.add_argument("--allowed", help="JSON array of simulated allowed unit IDs")
@@ -71,39 +76,54 @@ async def main() -> None:
     if args.embed_cache:
         args.no_rerank = True
     reranker = None if args.no_rerank else HTTPReranker(batch_size=10)
+    service, vocabulary = None, None
+    if args.production:
+        from campus247.rag_v2.service import RagV2Service
+        from campus247.rag_v2.vocabulary import Vocabulary
+        # Built as bootstrap/rag_v2.py builds it for the API.
+        vocabulary = Vocabulary.from_units([index.get(uid) for uid in index.all_ids()])
+        service = RagV2Service(vocabulary=vocabulary)
+    reranked = False
     cases = [json.loads(line) for line in (ROOT / args.cases).read_text(encoding="utf-8").splitlines()]
     cases = [c for c in cases if c["split"] == args.split and (args.all_cases or c["expected"] == "answer")][::args.stride]
     if args.limit:
         cases = cases[:args.limit]
     if args.embed_cache:
         for case in cases:
-            await embedding(analyze(case["question"], ()).search_query)
+            await embedding(analyze(case["question"], (), vocabulary).search_query)
     unit_chunks = {uid: set(index.get(uid).chunk_ids) for uid in index.all_ids()}
     rows, summary = [], defaultdict(lambda: defaultdict(int))
     for case in cases:
         gold = {g["chunk_id"] for g in case["gold"]}
         answerable = case["expected"] == "answer"
-        u = analyze(case["question"], ())
+        u = analyze(case["question"], (), vocabulary)
         key = (case["family"], case["variant"])
         top = None
         summary[key]["n"] += 1
         if u.clarify_prompt or u.out_of_scope:
             summary[key]["early_exit"] += 1
             rows.append({"case_id": case["case_id"], "early_exit": "clarify" if u.clarify_prompt else "oos",
-                         "context_sha256": (await runtime_context(index, case["question"]))["context_sha256"]})
+                         "context_sha256": None if service else (await runtime_context(index, case["question"]))["context_sha256"]})
             continue
         fused = await retrieve(u, index, reranker, preselect=40, rerank_deadline_s=0, final_limit=40)
         order = [c.unit_id for c in fused.candidates]
         fused_all = [uid for uid in order]
         rank = next((i for i, uid in enumerate(fused_all, 1) if unit_chunks[uid] & gold), None) if answerable else None
-        final = None
-        if not args.no_rerank:
-            res = await retrieve(u, index, reranker, min_rerank_logit=-100.0)
+        final, final_ids, fallback, gold_scores = None, None, None, []
+        if service or not args.no_rerank:
+            if service:
+                res, _ = await service._retrieve_stage(u, (), index, reranker, None)
+                status = res.trace.get("status", "")
+                reranked = reranked or status.startswith("RERANK") or status in {"RRF_TIMEOUT", "RRF_ERROR"}
+                fallback = status in {"RRF_TIMEOUT", "RRF_ERROR"}
+            else:
+                res = await retrieve(u, index, reranker, min_rerank_logit=-100.0)
+                fallback = res.fallback_used
             final_ids = [c.unit_id for c in res.candidates]
             top = max((c.rerank_score for c in res.candidates if c.rerank_score is not None), default=None)
             gold_scores = [c.rerank_score for c in res.candidates if unit_chunks[c.unit_id] & gold and c.rerank_score is not None]
             final = next((i for i, uid in enumerate(final_ids, 1) if unit_chunks[uid] & gold), None)
-            summary[key]["rerank_fallback"] += int(res.fallback_used)
+            summary[key]["rerank_fallback"] += int(fallback)
             summary[key]["final_hit"] += int(final is not None)
             summary[key]["final_empty"] += int(not final_ids)
         summary[key]["fused_top8_hit"] += int(rank is not None and rank <= 8)
@@ -119,13 +139,15 @@ async def main() -> None:
             summary[key][f"fused_top{k}_hit"] += int(rank is not None and rank <= k)
         summary[key]["any_hit"] += int(rank is not None)
         rows.append({"case_id": case["case_id"], "expected": case["expected"], "variant": case["variant"],
-                     "fused_rank": rank, "final_rank": final, "top_score": top if not args.no_rerank else None,
-                     "gold_top_score": max(gold_scores) if not args.no_rerank and gold_scores else None,
-                     "fallback": res.fallback_used if not args.no_rerank else None,
-                     "context_sha256": (await runtime_context(index, case["question"]))["context_sha256"]})
+                     "fused_rank": rank, "final_rank": final, "top_score": top,
+                     "gold_top_score": max(gold_scores) if final_ids is not None and gold_scores else None,
+                     "fallback": fallback if final_ids is not None else None,
+                     "context_sha256": None if service else (await runtime_context(index, case["question"]))["context_sha256"]})
     out = {"summary": {f"{k[0]}|{k[1]}": dict(v) for k, v in summary.items()}, "rows": rows,
            "authorized": args.authorized, "embedding_mode": "cache" if args.embed_cache else "http",
-           "rerank_mode": "disabled" if args.no_rerank else "http"}
+           "rerank_mode": "disabled" if args.no_rerank or (service and not reranked) else "http"}
+    if service:
+        out["configuration"] = "production"
     from evals.runners.rag_v2_eval import writable_path, write_json
     write_json(writable_path(args.out), out)
     totals = defaultdict(int)

@@ -22,6 +22,7 @@ from campus247.domain.training.model import (
     Year,
 )
 from campus247.domain.training.periods import period_map
+from campus247.domain.training.timetable import room_codes
 from campus247.ports.campus_ops import CampusOpsStorePort
 
 
@@ -86,13 +87,14 @@ def load_rooms(store: CampusOpsStorePort) -> dict[str, Room]:
 
 def load_external_occupancy(store: CampusOpsStorePort, start: str, end: str) -> list[dict]:
     """What else holds a room in [start, end): the two holders _busy() counts. Bookings CONFIRMED or PENDING, and
-    CLASS/EXAM rows of ops_schedule that the training office did not publish (no section link), one per slot."""
+    CLASS/EXAM rows of ops_schedule that the training office did not publish (no section link), one per slot and room."""
     bookings = store.query("""SELECT b.id, r.code AS room_code, b.starts_at, b.ends_at, b.purpose FROM ops_room_bookings b
                               JOIN ops_rooms r ON r.id = b.room_id
                               WHERE b.status IN ('CONFIRMED','PENDING') AND b.starts_at < ? AND b.ends_at > ?""", (end, start))
-    rows = store.query("""SELECT DISTINCT location AS room_code, starts_at, ends_at, course_code, course_name FROM ops_schedule
+    held = store.query("""SELECT DISTINCT location, starts_at, ends_at, course_code, course_name FROM ops_schedule
                           WHERE deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND section_id IS NULL
                           AND starts_at < ? AND ends_at > ?""", (end, start))
+    rows = [{**r, "room_code": code} for r in held for code in room_codes(r["location"])]
     return ([{"ref": "booking:" + b["id"], "room_code": b["room_code"], "starts_at": b["starts_at"], "ends_at": b["ends_at"],
               "label": "Đặt phòng: " + b["purpose"]} for b in bookings]
             + [{"ref": f"schedule:{r['room_code']}|{r['starts_at']}|{r['course_code']}", "room_code": r["room_code"],

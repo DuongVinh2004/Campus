@@ -152,7 +152,7 @@ describe("TeachingAssignments without a term", () => {
     const api = fakeApi({
       "GET /v1/training/assignments": () => ({ term_id: "t1", term: "Học kỳ II", term_status: "PLANNING", scope: "MEMBER", departments: ["CNPM"], sections: [], lecturers: [] }),
       "GET /v1/training/assignments\\?term=t3": () => ({ term_id: "t3", term: "Học kỳ III", term_status: "PLANNING", scope: "MEMBER", departments: ["CNPM"], sections: [], lecturers: [] }),
-      "GET /v1/training/years": () => ({ items: [year({ terms: [term(), term({ id: "t3", code: "HK3", name: "Học kỳ III" })] })] }),
+      "GET /v1/training/years": () => ({ items: [year({ status: "APPROVED", terms: [term(), term({ id: "t3", code: "HK3", name: "Học kỳ III" })] })] }),
     });
     wrap(<TeachingAssignments />);
     expect(await screen.findByText(/Học kỳ II \(Đang lập\) · Bộ môn CNPM/)).toBeInTheDocument();

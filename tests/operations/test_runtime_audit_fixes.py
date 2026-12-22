@@ -467,6 +467,7 @@ def test_start_cli_accepts_explicit_engine_and_index(monkeypatch):
     assert calls[0]["rag_v2_index"] == "data/other-index"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="this launcher starts the Windows runtime only")
 def test_missing_index_stops_before_any_start_or_state_access(monkeypatch):
     monkeypatch.setattr(Path, "is_dir", lambda p: False)
     monkeypatch.setattr(runtime, "connection", lambda: pytest.fail("No state access without index"))

@@ -8,6 +8,7 @@ What is saved (all inside one folder with MANIFEST.json holding a SHA-256 of eve
   postgres.dump          pg_dump custom format of the knowledge database
   sqlite/*.sqlite3       each SQLite store through the SQLite backup API (consistent even while the API writes)
   state.tar.gz           identity files, signing keys, tokens, artifacts, authorizations (not logs, screenshots or builds)
+  extra.tar.gz           other state read at start, and the whole learning-materials folder the API is configured with
   ledger.tar.gz          the paid-ledger records that decide the restart snapshot: everything except provider-*.json,
                          plus the newest LEDGER_KEEP provider records (the gateway reads only the newest 2000 on start)
 Secrets are inside the backup, so the folder is created mode 0700 and must be stored like the server itself.
@@ -32,11 +33,14 @@ from pathlib import Path
 STATE_REL = Path("infra/local/knowledge-platform-20261023")
 LEDGER_REL = Path("infra/local/public-rag-20261013")
 # Other directories the running system reads, saved with their paths relative to the workspace root: the human authorizations
-# (spend and call limits, accounting-only mode) the paid gateway replays at start, the native model accounting, and the
-# learning-materials workspace.
-EXTRA_DIRS = (Path("infra/local/multi-agent-integrated-20261013-01"), Path("infra/local/rag-advanced-models-20261013-18"),
-              Path("infra/local/learning-materials-20261104-01"))
+# (spend and call limits, accounting-only mode) the paid gateway replays at start, and the native model accounting.
+EXTRA_DIRS = (Path("infra/local/multi-agent-integrated-20261013-01"), Path("infra/local/rag-advanced-models-20261013-18"))
 EXTRA_MAX_BYTES = 5_000_000
+# Learning materials are user data: every file is saved, whatever its size or type. The folder is the one CAMPUS_LEARNING_CONFIG
+# points to (the cloud host has its own), plus the local default when it exists.
+LEARNING_DEFAULT_DIR = Path("infra/local/learning-materials-20261104-01")
+LEARNING_ENV = "CAMPUS_LEARNING_CONFIG"
+PARTIAL_EXIT = 3  # the backup is written and verified, but learning files are missing from it
 def sqlite_stores(directory: Path) -> list[str]:
     """Every live SQLite store: the *.sqlite3 files directly in the state directory. Found, not listed, so a store added by
     a new feature (policy rules, feature flags, gap reports, answer receipts ...) is never silently left out of a backup."""
@@ -152,27 +156,81 @@ def unsettled_ordinals(newest: list[Path]) -> list[int]:
     return [int(o) for o in (best or {}).get("unsettled_attempts_retained", [])]
 
 
-def extra_files(root: Path, scratch: Path, with_credentials: bool = False):
+def learning_folders(root: Path, environ=os.environ) -> tuple[list[Path], str | None, list[str]]:
+    """(folders relative to the root, the active config file relative to the root, problems). The variable is read as the API
+    reads it: a path to a config file inside the workspace, not through a link; the folder around it holds the data."""
+    folders = [LEARNING_DEFAULT_DIR] if (root / LEARNING_DEFAULT_DIR).is_dir() else []
+    value = environ.get(LEARNING_ENV, "").strip()
+    if not value:
+        default = LEARNING_DEFAULT_DIR / "config.json"
+        return folders, default.as_posix() if (root / default).is_file() else None, []
+    workspace = root.resolve()
+    path = Path(value) if Path(value).is_absolute() else workspace / value
+    problem = None
+    if ".." in path.parts or not path.resolve().is_relative_to(workspace):
+        problem = "outside the workspace"
+    elif not path.is_file():
+        problem = "not a file"
+    elif path.resolve() != path.parent.parent.resolve() / path.parent.name / path.name:
+        problem = "reached through a link"
+    else:
+        folder = path.parent.resolve().relative_to(workspace)
+        # A folder that holds the state or the ledger would sweep the whole workspace into the archive.
+        if any(part.is_relative_to(folder) for part in (STATE_REL, LEDGER_REL)):
+            problem = "too broad"
+        else:
+            if folder not in folders:
+                folders.append(folder)
+            return folders, (folder / path.name).as_posix(), []
+    return folders, None, [f"{LEARNING_ENV} ({problem})"]
+
+
+def wanted_extra(path: Path, with_credentials: bool) -> bool:
+    """False for what is left out on purpose: logs, locks, SQLite side files and plaintext passwords."""
+    if path.suffix in (".log", ".lock") or path.name.endswith(("-wal", "-shm", "-journal")):
+        return False
+    return with_credentials or not (path.name in CREDENTIAL_NAMES or path.name.endswith(CREDENTIAL_SUFFIX)
+                                    or path.name == "credentials.json")
+
+
+def extra_files(root: Path, scratch: Path, with_credentials: bool = False, learning: list[Path] = (),
+                too_large: list[str] | None = None, links: list[str] | None = None):
     """(path to read, name inside the archive). SQLite files go through the backup API so they are consistent."""
-    for relative_dir in EXTRA_DIRS:
+    done: set[str] = set()
+    for relative_dir in (*learning, *EXTRA_DIRS):
         base = root / relative_dir
         if not base.is_dir():
             continue
-        for path in sorted(base.rglob("*")):
-            if (not path.is_file() or path.stat().st_size > EXTRA_MAX_BYTES or path.suffix in (".png", ".log", ".lock")
-                    or path.name.endswith(("-wal", "-shm", "-journal"))):
-                continue
-            if not with_credentials and (path.name in CREDENTIAL_NAMES or path.name.endswith(CREDENTIAL_SUFFIX)
-                                         or path.name == "credentials.json"):
-                continue
-            arcname = (relative_dir / path.relative_to(base)).as_posix()
-            if path.suffix == ".sqlite3":
-                copy_path = scratch / arcname.replace("/", "__")
-                with contextlib.closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)) as origin,                         contextlib.closing(sqlite3.connect(copy_path)) as copy:
-                    origin.backup(copy)
-                yield copy_path, Path(arcname)
-            else:
-                yield path, Path(arcname)
+        is_learning = relative_dir in learning
+        # Databases first, the other files listed afterwards: a file uploaded meanwhile is then never named by the saved
+        # database without being in the archive.
+        for databases in (True, False):
+            for path in sorted(base.rglob("*")):
+                if (path.suffix == ".sqlite3") is not databases or not path.is_file():
+                    continue
+                arcname = (relative_dir / path.relative_to(base)).as_posix()
+                if arcname in done or not wanted_extra(path, with_credentials):
+                    continue
+                done.add(arcname)
+                if is_learning and path.is_symlink():
+                    if links is not None:
+                        links.append(f"{arcname} (link)")
+                    continue
+                if not is_learning:
+                    if path.suffix == ".png":
+                        continue
+                    if path.stat().st_size > EXTRA_MAX_BYTES:
+                        if too_large is not None:
+                            too_large.append(arcname)
+                        continue
+                if databases:
+                    copy_path = scratch / arcname.replace("/", "__")
+                    with contextlib.closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)) as origin, \
+                            contextlib.closing(sqlite3.connect(copy_path)) as copy:
+                        origin.backup(copy)
+                    yield copy_path, Path(arcname)
+                else:
+                    yield path, Path(arcname)
 
 
 def backup(root: Path, out: Path, pg_bin: str | None, keep: int, with_credentials: bool = False) -> Path:
@@ -197,15 +255,26 @@ def backup(root: Path, out: Path, pg_bin: str | None, keep: int, with_credential
     parts["ledger.tar.gz"] = sha256(target / "ledger.tar.gz")
     scratch = target / "scratch"
     scratch.mkdir()
-    extra_count = add_tar(target / "extra.tar.gz", root, extra_files(root, scratch, with_credentials), skipped)
+    learning, learning_config, learning_missing = learning_folders(root)
+    too_large: list[str] = []
+    unreadable_before = len(skipped)
+    extra_count = add_tar(target / "extra.tar.gz", root,
+                          extra_files(root, scratch, with_credentials, learning, too_large, learning_missing), skipped)
     shutil.rmtree(scratch)
+    learning_missing += [entry for entry in skipped[unreadable_before:]
+                         if any(Path(entry).is_relative_to(folder) for folder in learning)]
     parts["extra.tar.gz"] = sha256(target / "extra.tar.gz")
     manifest = {"schema": "campus247-backup-v1", "created_utc": stamp, "database": conn["database"], "parts": parts,
                 "state_files": state_count, "ledger_files": ledger_count, "extra_files": extra_count, "with_credentials": with_credentials,
                 "python": sys.version.split()[0],
-                "skipped_unreadable": skipped}
+                "skipped_unreadable": skipped, "skipped_too_large": too_large,
+                "learning_config": learning_config, "learning_missing": learning_missing}
     if skipped:
         print(f"WARNING: {len(skipped)} file(s) could not be read and are NOT in this backup: " + "; ".join(skipped[:5]), file=sys.stderr)
+    if too_large:
+        print(f"WARNING: {len(too_large)} file(s) over {EXTRA_MAX_BYTES} bytes are NOT in this backup: " + "; ".join(too_large[:5]), file=sys.stderr)
+    if learning_missing:
+        print("ERROR: learning materials are incomplete in this backup: " + "; ".join(learning_missing[:5]), file=sys.stderr)
     (target / "MANIFEST.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     if keep:
         old = sorted(p for p in out.glob("campus247-backup-*") if p.is_dir())[:-keep]
@@ -225,7 +294,13 @@ def write_status(out: Path, *, ok: bool, started: float, folder: Path | None = N
         record["folder"] = folder.name
         record["bytes"] = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
         record["manifest_sha256"] = sha256(folder / "MANIFEST.json")
-        record["skipped_files"] = len(json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8")).get("skipped_unreadable", []))
+        manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+        record["skipped_files"] = len(manifest.get("skipped_unreadable", [])) + len(manifest.get("skipped_too_large", []))
+        if manifest.get("learning_missing"):
+            # Not a good backup: the operations page and the backup alert read `ok`.
+            record["ok"] = record["verified"] = False
+            record["learning_missing"] = len(manifest["learning_missing"])
+            record["error"] = "LearningFilesMissing"
     if error:
         record["error"] = error
     out.mkdir(parents=True, exist_ok=True)
@@ -336,8 +411,10 @@ def main() -> None:
         except BaseException as error:  # noqa: BLE001 -- record the failure for the alerts, then let it propagate unchanged
             write_status(args.out, ok=False, started=started, folder=folder, error=type(error).__name__)
             raise
-        write_status(args.out, ok=True, started=started, folder=folder)
+        record = write_status(args.out, ok=True, started=started, folder=folder)
         print(json.dumps({"backup": str(folder), "seconds": round(time.time() - started, 1), **parts}))
+        if not record["ok"]:
+            raise SystemExit(PARTIAL_EXIT)
     elif args.command == "status":
         if not args.out:
             parser.error("--out is required")

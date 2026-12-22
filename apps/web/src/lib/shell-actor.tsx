@@ -24,6 +24,15 @@ export function shellAllows(actor: ShellActor | null, roles: readonly string[]):
   return actor.roles.some((role) => roles.includes(role));
 }
 
+/**
+ * Whether to call an endpoint only these roles may use: "wait" while the shell reads the account, "deny" once it knows
+ * the account has none of them, otherwise "call" (also without a shell or without any role, where the API decides).
+ */
+export function roleGate(actor: ShellActor | null, roles: readonly string[]): "wait" | "deny" | "call" {
+  if (actor && !actor.loaded) return "wait";
+  return actor?.roles.length && !shellAllows(actor, roles) ? "deny" : "call";
+}
+
 /** The role the app shell shows the page for ("student", "lecturer", "staff", "admin", "contributor", "guest"); null outside a shell. */
 export const ShellRoleContext = createContext<string | null>(null);
 

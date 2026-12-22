@@ -1,5 +1,6 @@
 [Unit]
 Description=Campus 24/7 archive of old model-accounting records (one tar.gz per day, verified before originals are removed)
+OnFailure=campus247-alert@%n.service
 
 [Service]
 Type=oneshot

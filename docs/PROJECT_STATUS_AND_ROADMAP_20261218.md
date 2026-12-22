@@ -23,9 +23,11 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
 
+**Đợt sửa 22/12 (nhánh `fix/audit-20261222`).** Danh sách thay đổi: mục Unreleased của [CHANGELOG](../CHANGELOG.md). CI thêm job "Backend API & Services Gates". Trong lúc chờ bản sửa lên VM, trợ lý thời khóa biểu đang tắt (`CAMPUS247_AGENT_TIMETABLE=off`, đặt 22/12 lúc 09:17).
+
 **Còn mở, thêm vào danh sách của mục 0:**
 - Chưa có bản vá cho `orjson` 3.12.0 và `pillow` 13.0.0 (GHSA-rr9w-vmjp-9cg9, mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
-- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local, với cả bộ gói cũ và mới; chưa tìm nguyên nhân.
+- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) chỉ chạy được khi thư mục tạm nằm dưới `infra/local`, như `run_full_regression.py` đặt; chạy `pytest` trực tiếp thì tiến trình con từ chối thư mục và test đợi đến quá hạn. Không phải lỗi sản phẩm.
 - Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
 - Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
 - Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.

@@ -46,6 +46,8 @@ KNOWLEDGE = {
 }
 DEFAULT_STATE = Path(os.environ.get("CAMPUS247_WATCHDOG_STATE", "/var/lib/campus247/watchdog"))
 DISK_CRITICAL_PCT = 5.0
+# Scheduled jobs that report through OnFailure=; anything else that fails is a long-running service.
+JOB_UNITS = ("campus247-backup", "campus247-compact", "campus247-rehearsal", "campus247-retrieval-check")
 
 
 def probe(url: str, client: httpx.Client) -> bool:
@@ -111,7 +113,8 @@ def unit_failed(unit: str, environ=os.environ, now: datetime | None = None) -> N
     """One message right away. The unit name is checked so nothing odd from the command line reaches a channel."""
     if not unit.startswith("campus247-") or not unit.replace("-", "").replace(".", "").replace("@", "").isalnum():
         raise SystemExit("not a campus247 unit name")
-    build_notifier(environ).send(AlertMessage(f"unit_failed:{unit}", "firing", Severity.CRITICAL, "Một dịch vụ đã dừng hẳn", unit, now or datetime.now(timezone.utc)))
+    title = "Một tác vụ định kỳ đã thất bại" if unit.removesuffix(".service") in JOB_UNITS else "Một dịch vụ đã dừng hẳn"
+    build_notifier(environ).send(AlertMessage(f"unit_failed:{unit}", "firing", Severity.CRITICAL, title, unit, now or datetime.now(timezone.utc)))
 
 
 def main() -> int:

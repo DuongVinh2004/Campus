@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.local_owner import ISSUER as OWNER_ISSUER
+from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 ISSUER = "urn:campus247:issuer:local-student"
@@ -55,9 +56,9 @@ class LocalStudentIdentityAdapter:
         value = self.directory()
         encoded, signature = token.split(".")
         expected = hmac.new(bytes.fromhex(value["signing_key"]),encoded.encode(),hashlib.sha256).digest()
-        if not hmac.compare_digest(expected,base64.urlsafe_b64decode(signature)):
+        if not hmac.compare_digest(expected,decode_segment(signature)):
             raise ValueError("Invalid signature")
-        claims = json.loads(base64.urlsafe_b64decode(encoded))
+        claims = json.loads(decode_segment(encoded))
         now = int(datetime.now(UTC).timestamp())
         if (claims.get("iss") != ISSUER or claims.get("tenant") != self.tenant
             or claims.get("sub") != value["subject_id"] or not claims.get("jti")
@@ -134,7 +135,7 @@ class LocalCampusIdentityAdapter:
     def resolve_token(self, token):
         if not isinstance(token,str) or len(token) > 4096:
             raise ValueError("Invalid local session")
-        claims = json.loads(base64.urlsafe_b64decode(token.split(".")[0]))
+        claims = json.loads(decode_segment(token.split(".")[0]))
         if self.learning is not None:
             from campus247.infrastructure.identity.local_learning import ISSUER as LEARNING_ISSUER
             if claims.get("iss") == LEARNING_ISSUER:

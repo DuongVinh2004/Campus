@@ -6,6 +6,7 @@
 // All of that is worked out by the API; without `?term=` the API picks the current or next term and says which, and the
 // head can pick another term of an approved year from the list.
 import React, { useState } from "react";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import {
   TERM_STATUS_LABEL, WEEKDAY_LABEL, trainingApi,
   type Assignments, type Lecturer, type LecturerBusy, type TrainingSection,
@@ -20,29 +21,37 @@ export function clashes(lecturer: Lecturer | undefined, section: TrainingSection
     m.weekday === b.weekday && m.period_from <= b.period_to && b.period_from <= m.period_to && m.weeks.some(w => b.weeks.includes(w))));
 }
 
+// UAM training.assign.
+const ASSIGNER_ROLES = ["DEPARTMENT_HEAD", "TRAINING_OFFICER", "SYSTEM_ADMIN"];
+
 export function TeachingAssignments({ termId }: { termId?: string }) {
+  const gate = roleGate(useShellActor(), ASSIGNER_ROLES);
   const [chosen, setChosen] = useState(termId ?? "");
-  const data = useLoad(`assignments:${chosen || "default"}`, () => trainingApi.assignments(chosen || undefined));
-  if (data.forbidden) return <Forbidden who="trưởng bộ môn và Phòng Đào tạo" />;
+  const terms = useLoad(gate === "call" ? "assignment-terms" : null, async () => {
+    const years = await trainingApi.years();
+    const groups = await Promise.all(years.map(async y => ({ year: y, terms: y.terms ?? await trainingApi.terms(y.id) })));
+    return groups.flatMap(g => g.terms.map(t => ({ id: t.id, approved: g.year.status === "APPROVED", label: `${t.name} · năm học ${g.year.code} · ${TERM_STATUS_LABEL[t.status]}` })));
+  });
+  // The API picks a default term only from an approved year and answers 404 without one (the office also sees drafts),
+  // so the list is read first. If it cannot be read, the API is still asked.
+  const listed = terms.data !== null || terms.error !== null || terms.forbidden;
+  const noDefault = !chosen && terms.data !== null && !terms.data.some(t => t.approved);
+  const key = gate !== "call" || (!chosen && (!listed || noDefault)) ? null : `assignments:${chosen || "default"}`;
+  const data = useLoad(key, () => trainingApi.assignments(chosen || undefined));
+  if (gate === "deny" || data.forbidden) return <Forbidden who="trưởng bộ môn và Phòng Đào tạo" />;
   return (
     <div className="space-y-4">
       <SimulatedNote />
-      <TermPicker value={chosen || data.data?.term_id || ""} onChange={setChosen} />
-      {data.loading ? <Loading label="Đang tải lớp cần phân công…" /> : data.error ? <LoadError message={data.error} onRetry={data.reload} /> :
-        data.data && <Board data={data.data} onDone={data.reload} />}
+      <TermPicker terms={terms.data ?? []} value={chosen || data.data?.term_id || ""} onChange={setChosen} />
+      {noDefault ? <Empty>Chưa có học kỳ nào thuộc kế hoạch năm học đã duyệt.</Empty> : data.error ? <LoadError message={data.error} onRetry={data.reload} /> :
+        data.loading || !data.data ? <Loading label="Đang tải lớp cần phân công…" /> : <Board data={data.data} onDone={data.reload} />}
     </div>
   );
 }
 
 // Heads read the approved years and their terms (the API hides drafts from them), so they choose the term themselves.
-function TermPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const terms = useLoad("assignment-terms", async () => {
-    const years = await trainingApi.years();
-    const groups = await Promise.all(years.map(async y => ({ year: y, terms: y.terms ?? await trainingApi.terms(y.id) })));
-    return groups.flatMap(g => g.terms.map(t => ({ id: t.id, label: `${t.name} · năm học ${g.year.code} · ${TERM_STATUS_LABEL[t.status]}` })));
-  });
-  const list = terms.data ?? [];
-  if (terms.loading || list.length === 0) return null;
+function TermPicker({ terms: list, value, onChange }: { terms: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
+  if (list.length === 0) return null;
   return (
     <label className="block text-sm">Học kỳ{" "}
       <select value={value} onChange={e => onChange(e.target.value)} aria-label="Chọn học kỳ cần phân công">

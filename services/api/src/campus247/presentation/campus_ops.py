@@ -244,6 +244,10 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     def push_unsubscribe(body: PushEndpointBody, request: Request):
         return _json(_push().unsubscribe(get_current_identity(request), body.endpoint))
 
+    @r.post("/v1/notifications/push/subscriptions:check")
+    def push_check(body: PushEndpointBody, request: Request):
+        return _json(_push().check_device(get_current_identity(request), body.endpoint))
+
     @r.get("/v1/notifications/preferences")
     def reminder_preferences(request: Request):
         return _json(service.reminder_preferences(get_current_identity(request)))

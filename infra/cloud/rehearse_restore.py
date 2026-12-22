@@ -5,7 +5,8 @@
 What it does, in order, recording each step in <backups>/REHEARSAL.json:
   1. pick the newest backup folder and verify every checksum;
   2. restore it into a NEW empty root and a NEW database named campus247_rehearsal_<stamp> (never the live ones);
-  3. compare: same set of tables as the live database, and every restored SQLite store passes its integrity check;
+  3. compare: same set of tables as the live database, every restored SQLite store passes its integrity check, and every
+     learning file the restored learning database names is there with the recorded size and checksum;
   4. delete only what this run created (that database and that root), also when a step failed.
 
 It refuses to run when the new database name or the new root would be anything but its own. Row counts are reported but are
@@ -14,6 +15,7 @@ not a pass criterion: the live database keeps changing after the backup was take
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -47,6 +49,55 @@ class Steps:
     restored_tables: Callable[[Path, str], dict]
     sqlite_check: Callable[[Path], dict]
     drop_database: Callable[[str], None]
+    learning_check: Callable[[Path, Path, str], dict] | None = None  # folder, new root, database name
+
+
+def learning_files(root: Path, config: str, *, postgres_rows: Callable[[str], list[dict]]) -> dict:
+    """Compare the restored learning folder with its database (the SQLite file beside the config, or Postgres): every blob
+    and version row must have its file, unchanged. `config` is the config file relative to the restored root."""
+    path = root / config
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        folder = path.parent
+        if settings["storage"] == "postgres":
+            rows = postgres_rows(settings["tenant_id"])
+        else:
+            database = folder / settings["database_file"]
+            with closing(sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True)) as db:
+                payload, = db.execute("SELECT payload FROM learning_state WHERE tenant_id=?", (settings["tenant_id"],)).fetchone()
+            state = json.loads(payload)
+            rows = [*state.get("blobs", {}).values(), *state.get("versions", {}).values()]
+        expected = {row["storage_key"]: row for row in rows if row.get("storage_key")}
+        blobs = folder / settings["blob_directory"]
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
+        return {"checked": 0, "missing": [f"{config} ({type(error).__name__})"]}
+    missing = []
+    for key, row in sorted(expected.items()):
+        blob = blobs / key
+        if not blob.is_file() or blob.stat().st_size != row["byte_size"]:
+            missing.append(key)
+            continue
+        with blob.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != row["sha256"]:
+                missing.append(key)
+    return {"checked": len(expected), "missing": missing}
+
+
+def learning_rows(connection: dict, tenant: str) -> list[dict]:
+    import asyncio
+
+    import asyncpg
+
+    async def run() -> list[dict]:
+        db = await asyncpg.connect(**{key: connection[key] for key in ("host", "port", "user", "password", "database")})
+        try:
+            records = [*await db.fetch("SELECT payload FROM learning.blobs WHERE tenant_id=$1", tenant),
+                       *await db.fetch("SELECT payload FROM learning.versions WHERE tenant_id=$1", tenant)]
+        finally:
+            await db.close()
+        return [json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"] for r in records]
+
+    return asyncio.run(run())
 
 
 def newest_backup(backups: Path) -> Path:
@@ -97,6 +148,12 @@ def rehearse(*, backups: Path, work_dir: Path, steps: Steps, now: Callable[[], d
         if bad:
             record["steps"].append({"name": "sqlite_result", "ok": False, "stores": bad})
             raise RehearsalError("sqlite integrity check failed")
+        if steps.learning_check is not None:
+            learning = step("learning_files", lambda: steps.learning_check(folder, new_root, database))
+            if learning["missing"]:
+                record["steps"].append({"name": "learning_result", "ok": False, "missing": learning["missing"]})
+                raise RehearsalError("learning files missing")
+            record["learning_files_checked"] = learning["checked"]
         record["ok"] = True
     except BaseException as error:  # noqa: BLE001
         record["error"] = type(error).__name__
@@ -155,6 +212,16 @@ def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None) -> Steps
                     results[store] = str(db.execute("PRAGMA integrity_check").fetchone()[0])
         return results
 
+    def learning_check(folder: Path, new_root: Path, database: str) -> dict:
+        manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+        default = (backup_tool.LEARNING_DEFAULT_DIR / "config.json").as_posix()
+        # A backup made before the manifest named the config can only be checked against the default folder.
+        config = manifest.get("learning_config", default if (new_root / default).is_file() else None)
+        result = {"checked": 0, "missing": []} if config is None else learning_files(
+            new_root, config, postgres_rows=lambda tenant: learning_rows(live_connection | {"database": database}, tenant))
+        result["missing"] = [*manifest.get("learning_missing", []), *result["missing"]]
+        return result
+
     def drop_database(name: str) -> None:
         if not name.startswith(DATABASE_PREFIX):
             raise RehearsalError("refusing to drop a database that is not a rehearsal database")
@@ -165,7 +232,7 @@ def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None) -> Steps
 
     return Steps(verify=backup_tool.verify, create_database=create_database, restore=restore,
                  live_tables=lambda: compare_restore.pg_counts(live_connection), restored_tables=restored_tables,
-                 sqlite_check=sqlite_check, drop_database=drop_database)
+                 sqlite_check=sqlite_check, drop_database=drop_database, learning_check=learning_check)
 
 
 def main() -> int:

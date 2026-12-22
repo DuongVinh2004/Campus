@@ -83,6 +83,9 @@ Environment=CAMPUS247_RAG_ENGINE=v2
 # PowerPoint sandboxes are Windows/WSL builds, so accessible text and slide renditions stay unconfigured here.
 Environment=CAMPUS_LEARNING_ENABLED=true
 Environment=CAMPUS247_PROFILE={profile.name}
+# Alerts raised inside the API (backup, spend, error rate, quality) go to the same channels as the watchdog's. Optional file.
+EnvironmentFile=-/etc/campus247/alerts.env
+Environment=CAMPUS247_BACKUP_DIR=/var/backups/campus247
 Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
 Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
 SupplementaryGroups=clamav
@@ -136,6 +139,7 @@ WantedBy=multi-user.target
         "campus247-retrieval-check.service": f"""[Unit]
 Description=Campus 24/7 nightly retrieval check (does the index still find the right passages?)
 After=campus247-models.service campus247-api.service
+OnFailure=campus247-alert@%n.service
 {common}
 Type=oneshot
 # A skipped or failed check is reported in LATEST.json and by the alerts; it is not retried in a loop.

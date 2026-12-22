@@ -60,7 +60,8 @@ def newest_good_backup(backups: Path) -> Path:
         last = json.loads((backups / "LAST_BACKUP.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise OffsiteError("no LAST_BACKUP.json: nothing has been backed up yet") from None
-    if not last.get("ok"):
+    # A backup that lacks some learning files is reported as failed but still holds everything else: copy it anyway.
+    if not last.get("ok") and not last.get("learning_missing"):
         raise OffsiteError("the last backup failed; not copying it off the server")
     folder = backups / str(last.get("folder", ""))
     if not folder.is_dir() or (folder / "MANIFEST.json").is_file() is False:

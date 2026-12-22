@@ -66,11 +66,11 @@ class AutoPublicationService:
             raise PlatformError(403, "DIRECT_PUBLISH_FORBIDDEN", "Vai trò của bạn chỉ được gửi duyệt, không đăng trực tiếp.")
         if publish_directly and not attested:
             raise PlatformError(422, "ATTESTATION_REQUIRED", "Cần tick xác nhận văn bản chính thức trước khi đăng trực tiếp.")
-        flags = []
+        flags, requested = [], metadata
         if metadata.effective_from is None:
             metadata = metadata.model_copy(update={"effective_from": datetime.now(UTC) - timedelta(minutes=1)})
             flags.append("EFFECTIVE_FROM_ASSUMED")
-        result = await self.platform.upload(actor, metadata, file, key, artifact=artifact)
+        result = await self.platform.upload(actor, metadata, file, key, artifact=artifact, requested=requested)
         mode = "DIRECT" if publish_directly else "REVIEW"
         attestation = None
         async with self.repo.transaction() as conn:
@@ -172,6 +172,7 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             rows = await self.store.listing(conn, author_id=None if admin else actor.subject_id)
             pointer = await self.repo.pointer(conn)
+        sole = admin and self.platform.sole_approver(actor)  # may then approve their own document, as approve() allows
         items = []
         for row in rows:
             items.append({
@@ -184,7 +185,7 @@ class AutoPublicationService:
                 "usable_at": row["usable_at"].isoformat() if row["usable_at"] else None,
                 "effective_from": row["effective_from"].isoformat() if row["effective_from"] else None,
                 "author_id": str(row["author_id"]), "review_note": row["review_note"],
-                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) != actor.subject_id,
+                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (sole or str(row["author_id"]) != actor.subject_id),
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
                 "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
                 "can_reject": admin and row["state"] in {"AWAITING_REVIEW", "NEEDS_ATTENTION"} and not (
@@ -300,7 +301,7 @@ class AutoPublicationService:
     async def _auto_checks(self, conn, row):
         version = await self.repo.version(conn, str(row["version_id"]))
         chunks = await conn.fetch("""SELECT content_text, embedding_rag_v1 IS NOT NULL AS embedded FROM knowledge_chunk
-            WHERE document_version_id=$1""", row["version_id"])
+            WHERE document_version_id=$1 ORDER BY ordinal""", row["version_id"])
         expected = await conn.fetchval("SELECT chunk_count FROM embedding_index_manifest WHERE index_version=$1", version.get("index_version")) \
             if version.get("index_version") else None
         embedded = [c for c in chunks if c["embedded"]]
@@ -312,13 +313,8 @@ class AutoPublicationService:
             JOIN document_version v ON v.id=x.version_id JOIN knowledge_source s ON s.id=v.knowledge_source_id
             WHERE x.tenant_id=$1 AND a.sha256=$2 AND x.version_id<>$3 AND s.id<>$4 AND x.revoked_at IS NULL AND v.status='PUBLISHED' LIMIT 1""",
             self.repo.tenant, version["original_sha256"], row["version_id"], row["source_id"])
-        flagged = 0
-        if self.scan_text is not None:
-            for chunk in chunks[:500]:
-                if self.scan_text(chunk["content_text"] or ""):
-                    flagged += 1
-        from campus247.application.knowledge.crawl.pii import scan_personal_data
-        personal = scan_personal_data("\n".join((c["content_text"] or "") for c in chunks[:500]))
+        # Every passage is scanned, whatever the length: off the event loop, which the ingestion worker shares.
+        flagged, personal = await asyncio.to_thread(self._scan_content, [c["content_text"] or "" for c in chunks])
         # An administrator's reviewer decides for an ordinary upload; crawled and directly published documents have no second look.
         personal_blocks = bool(personal) and not (row["mode"] == "REVIEW" and row["origin"] == "UPLOAD")
         return {
@@ -334,6 +330,12 @@ class AutoPublicationService:
             "personal_data": {"ok": not personal_blocks, "detail": ("; ".join(f"{f.note} ({f.count})" for f in personal)
                               + (" — cảnh báo cho người duyệt" if personal and not personal_blocks else "")) if personal else ""},
         }
+
+    def _scan_content(self, texts):
+        """(passages with foreign instructions, personal-data findings of the whole text). Blocking."""
+        from campus247.application.knowledge.crawl.pii import scan_personal_data
+        flagged = sum(bool(self.scan_text(text)) for text in texts) if self.scan_text is not None else 0
+        return flagged, scan_personal_data("\n".join(texts))
 
     async def _release_waiting(self):
         async with self.repo.pool.acquire() as conn:

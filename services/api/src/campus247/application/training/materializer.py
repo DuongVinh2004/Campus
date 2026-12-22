@@ -38,12 +38,14 @@ def materialize(store: CampusOpsStorePort, source: TimetableSource, term_ids: Se
                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> dict[str, int]:
     """Upsert the published rows of these terms in one IMMEDIATE transaction; returns what changed."""
     now = iso(clock())
-    rows = source.timetable_rows(term_ids)
-    wanted = {_key(r): r for r in rows}
-    if len(wanted) != len(rows):
-        raise ValueError("two published rows share one materialized key")
     counts = Counter(inserted=0, updated=0, restored=0, unchanged=0, deleted=0, skipped_past=0)
     with store.tx() as c:
+        # Read the plan while holding the write lock: rows read before it could be older than what another run has
+        # published meanwhile, and would undo it.
+        rows = source.timetable_rows(term_ids)
+        wanted = {_key(r): r for r in rows}
+        if len(wanted) != len(rows):
+            raise ValueError("two published rows share one materialized key")
         section_ids = [r["id"] for r in c.execute(
             f"SELECT id FROM trn_sections WHERE term_id IN ({_placeholders(term_ids)})", tuple(term_ids)).fetchall()]
         existing: dict[str, dict] = {}

@@ -5,17 +5,22 @@
 // Rector's decisions: organising a summer term (Điều 6.2, needed before approval when the plan has one) and a special
 // schedule for a section (Điều 6.4). Nobody approves a plan they submitted unless they are the only approver.
 import React, { useState } from "react";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { TERM_STATUS_LABEL, YEAR_STATUS_LABEL, trainingApi, viDate, viDateTime, type TrainingYear } from "@/lib/training-api";
 import { WeekStrip, useTermsDaysOff } from "./WeekStrip";
 import { Empty, FindingList, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 
+// UAM training.year_approve: the queue answers 403 to everyone else, so it is not asked.
+const APPROVER_ROLES = ["ACADEMIC_BOARD", "SYSTEM_ADMIN"];
+
 export function TrainingApprovals() {
-  const list = useLoad("approvals", () => trainingApi.approvals());
-  if (list.forbidden) return <Forbidden who="Ban giám hiệu" />;
+  const gate = roleGate(useShellActor(), APPROVER_ROLES);
+  const list = useLoad(gate === "call" ? "approvals" : null, () => trainingApi.approvals());
+  if (gate === "deny" || list.forbidden) return <Forbidden who="Ban giám hiệu" />;
   return (
     <div className="space-y-4">
       <SimulatedNote />
-      {list.loading ? <Loading label="Đang tải kế hoạch chờ duyệt…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+      {list.data === null && !list.error ? <Loading label="Đang tải kế hoạch chờ duyệt…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         (list.data ?? []).length === 0 ? <Empty>Không có kế hoạch năm học nào đang chờ duyệt.</Empty> :
           list.data!.map(year => <PlanCard key={year.id} year={year} onDone={list.reload} />)}
     </div>
