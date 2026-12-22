@@ -110,11 +110,12 @@ def shown(number: str, case: dict, row: dict, content: str, chunks: dict) -> str
             source = by_marker.get(marker)
             text = source and strict.source_text(source, chunks)
             part = text and excerpt(text, statement["text"], 300)
-            if part and part not in seen:
-                seen.add(part)
+            name = source and f"{(source.get('title') or '')[:100]} tr.{source.get('page')}"
+            if part and (name, part) not in seen:
+                seen.add((name, part))
                 # The head of the page names the programme and the cohort a table further down is for.
                 head = f"[đầu trang: {' '.join(text.split())[:HEAD]}] " if part.startswith("…") else ""
-                lines.append(f"     ‹{(source.get('title') or '')[:44]} tr.{source.get('page')}› {head}{part}")
+                lines.append(f"     ‹{name}› {head}{part}")
     lines += [f"  (không dẫn nguồn) {s['text'][:160]}" for s in strict.statements_of(content) if not s["markers"]][:3]
     return "\n".join(lines)
 

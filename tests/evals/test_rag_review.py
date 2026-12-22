@@ -114,5 +114,9 @@ def test_the_packet_shows_whom_a_page_is_for_when_the_quoted_line_stands_further
     line = review.shown("R001", case(0), row(0, said, chunk="p"), said,
                         CHUNKS | {"p": {"chunk_id": "p", "document_id": "dp", "text": page}})
     assert "[đầu trang: KẾ HOẠCH GIẢNG DẠY NGÀNH KINH TẾ XÂY DỰNG ANH NGỮ (K69)" in line and "Tổng: 190TC" in line
+    twice = row(0, said + "\nNgành Anh ngữ (K71): Tổng 190TC (Không tính HP giáo dục thể chất, Giáo dục quốc phòng và An ninh). [CIT-002]")
+    twice["cited"] = [{"marker": "CIT-001", "chunk_id": "p", "title": "Kế hoạch K69"}, {"marker": "CIT-002", "chunk_id": "q", "title": "Kế hoạch K71"}]
+    both = review.shown("R003", case(0), twice, twice["content"], CHUNKS | {i: {"chunk_id": i, "document_id": i, "text": page} for i in "pq"})
+    assert "‹Kế hoạch K69" in both and "‹Kế hoạch K71" in both
     whole = review.shown("R002", case(1), row(1), row(1)["content"], CHUNKS)
     assert "đầu trang" not in whole
