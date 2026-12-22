@@ -159,14 +159,16 @@ class Vocabulary:
                             counts[fold(_clean(values[i]))] += 1
         majors = frozenset(counts)
         # Initialisms of a name and of each part of a compound name ("Kinh tế và Quản lý đô thị": "qldt"), kept only when one
-        # major has it: an ambiguous initialism is left to the question's other words.
-        candidates: dict[str, set[str]] = {}
+        # major has it: an ambiguous initialism is left to the question's other words. A major with exactly this name comes before
+        # one that only holds it ("ATTT" is An toàn thông tin, not Công nghệ đa phương tiện và An toàn thông tin).
+        whole: dict[str, set[str]] = {}
+        held: dict[str, set[str]] = {}
         for name in majors:
-            for part in [name, *name.split(" va ")]:
+            for part in dict.fromkeys((name, *name.split(" va "))):
                 alias = initialism(part)
                 if alias:
-                    candidates.setdefault(alias, set()).add(name)
-        aliases = {alias: next(iter(names)) for alias, names in candidates.items() if len(names) == 1}
+                    (whole if part == name else held).setdefault(alias, set()).add(name)
+        aliases = {alias: next(iter(names)) for alias, names in (held | whole).items() if len(names) == 1}
         # A plan for one major is known by the name in its title and by the one on its page: the school's listing says "Mỹ thuật
         # đô thị" where the PDFs print "NGÀNH THUẬT ĐÔ THỊ (K71KDMT)". A code shared by several majors of one plan says nothing.
         codes: dict[str, set[str]] = {}

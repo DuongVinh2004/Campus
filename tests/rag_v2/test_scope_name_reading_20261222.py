@@ -44,6 +44,13 @@ def test_the_names_of_the_documents_are_whole_and_the_longest_one_counts():
     assert vocabulary.terms_in("mon an ninh mang nganh cntt chuyen sau mang va he thong thong tin") == ("cong nghe thong tin",)
 
 
+def test_initials_name_the_major_that_is_called_so_not_one_that_only_holds_it():
+    text = "Ngành An toàn thông tin. Ngành Công nghệ đa phương tiện và An toàn thông tin. Ngành Kinh tế và Quản lý đô thị."
+    vocabulary = Vocabulary.from_units([unit(text, uid="a" * 16)])
+    assert vocabulary.terms_in("ATTT K71 học môn gì ở kỳ 3") == ("an toan thong tin",)
+    assert vocabulary.terms_in("ngành QLĐT học mấy năm") == ("kinh te va quan ly do thi",)       # no major is called just that
+
+
 @pytest.mark.asyncio
 async def test_a_rule_that_mentions_another_major_answers_a_question_about_another_major():
     rule = "Sinh viên có thể đăng ký học thêm các học phần của ngành khác khi điều kiện của Trường cho phép."
