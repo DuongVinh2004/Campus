@@ -112,3 +112,27 @@ def test_changed_numbers_stay_plausible():
     assert check._changed_number("8,0", rng) == "9,0" and check._changed_number("180", rng) in {"181", "182", "183"}
     changed = check._changed_number("1.850.000", rng)
     assert changed != "1.850.000" and changed.endswith("50.000") and json.dumps(changed)
+
+
+@pytest.mark.parametrize("line", [
+    "- **Suy ra từ quy định:** 5% của 130 tín chỉ là 6,5; 9 tín chỉ học lại vượt quá mức đó. [CIT-001]",
+    "- **Suy ra từ quy định:** 4 năm và thêm 20% là 4,8 năm. [CIT-001]",
+    "- Bậc 5: Anh ngữ 1 = 10, Anh ngữ 2 = 10, Anh ngữ 3 = 10, Anh ngữ 4 = 10. [CIT-001]",
+])
+def test_one_step_of_arithmetic_and_the_members_of_a_printed_range_are_not_missing_numbers(line):
+    chunks = {"c1": {"text": "Học lại quá 5% tổng số tín chỉ thì giảm một mức. Dài hơn 20% so với 4 năm. Anh ngữ 1–4, bậc 5: 10, 10, 10, 10. Anh ngữ 2."}}
+    cited = [{"marker": "CIT-001", "chunk_id": "c1", "title": "Quy chế"}]
+    assert strict.literal_gaps(strict.statements_of(line), cited, chunks, "Chương trình 130 tín, học lại 9 tín") == []
+
+
+@pytest.mark.parametrize("line", [
+    "- 5% của 130 tín chỉ là 6,5. [CIT-001]",                                             # a cited statement may not calculate
+    "- **Suy ra từ quy định:** 5% của 130 tín chỉ là 7,5. [CIT-001]",                    # the sum is wrong
+    "- **Suy ra từ quy định:** 5% của 140 tín chỉ là 7. [CIT-001]",                      # one of its numbers is nobody's
+    "- **Suy ra từ quy định:** mức đó là 6,5 tín chỉ. [CIT-001]",                         # the line does not say from what
+    "- Bậc 5: Anh ngữ 3 = 10. [CIT-001]",                                                 # not listed as a member of the range
+])
+def test_every_other_number_without_a_source_is_still_found(line):
+    chunks = {"c1": {"text": "Học lại quá 5% tổng số tín chỉ thì giảm một mức. Anh ngữ 1–4, bậc 5: 10."}}
+    cited = [{"marker": "CIT-001", "chunk_id": "c1", "title": "Quy chế"}]
+    assert strict.literal_gaps(strict.statements_of(line), cited, chunks, "Chương trình 130 tín") == [0]

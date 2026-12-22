@@ -1,7 +1,12 @@
 """The free comparison of two indexes counts what the writer is given, and says which questions changed."""
+import asyncio
 import importlib.util
 import json
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+
+from tests.rag_v2.test_service import UnitIndex, unit
 
 spec = importlib.util.spec_from_file_location("rag_index_compare", Path(__file__).resolve().parents[2] / "evals/runners/rag_index_compare.py")
 compare = importlib.util.module_from_spec(spec)
@@ -35,3 +40,27 @@ def test_the_difference_names_every_question_that_changed():
     assert found["lost_facts"] == ["4"] and found["gained_facts"] == ["3"] and found["other_kind"] == ["4"]
     assert found["new"] == {"questions": 4, "writer": 3, "page": 2, "facts": 3, "sources_mean": 1.0, "bytes_mean": 100,
                             "without_writer": {"clarify": 1}}
+
+
+def test_a_question_is_given_the_rows_it_would_be_given_in_use():
+    units = [replace(unit(uid=c * 16), chunk_ids=(c,)) for c in ("general", "k71", "k64", "old-year")]
+    scopes = {"general": None, "k71": {"kind": "COHORT_SNAPSHOT", "cohorts": ["K71"]}, "k64": {"kind": "COHORT_SNAPSHOT", "cohorts": ["K64"]},
+              "old-year": {"kind": "ACADEMIC_YEAR", "requires_academic_year": True, "academic_years": ["2020-2021"]}}
+
+    async def only_there(*_):
+        return reached
+    system = compare.System.__new__(compare.System)
+    system.index = SimpleNamespace(index=UnitIndex(units), units={u.unit_id: u for u in units})
+    system._scopes, system._extra, system._views, system.service = scopes, {}, {}, SimpleNamespace(reaches_other_year=only_there)
+    system._rows = {c: {"chunk_id": c, "content_text": f"Nội dung {c}", "title": "Quy chế", "source_id": "d", "document_version_id": "v",
+                        "section_path": "1", "page_start": 1} for c in scopes}
+
+    def rows(question):
+        return set(asyncio.run(system.granted(question))._rows)
+    reached = False
+    assert rows("K71 học phí bao nhiêu?") == {"general", "k71"} and rows("Học phí bao nhiêu?") == {"general", "k71", "k64"}
+    reached = True                                          # only the notice of another year answers it
+    assert rows("Học phí bao nhiêu?") == {"general", "k71", "k64", "old-year"}
+    assert rows("Học phí hiện nay bao nhiêu?") == {"general", "k71", "k64"}           # asked about now: never the old year
+    system._scopes = None
+    assert asyncio.run(system.granted("K71?")) is system.index

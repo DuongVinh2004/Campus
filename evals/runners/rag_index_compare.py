@@ -1,12 +1,17 @@
 """What does the system give the writer for a question? Measured for one index and one state of the code; two results are compared.
 
-  python evals/runners/rag_index_compare.py run --index <index> --cases <jsonl> [<jsonl> ...] --out <json> [--jobs 6]
+  python evals/runners/rag_index_compare.py scopes --out <scopes.json>
+  python evals/runners/rag_index_compare.py run --index <index> --cases <jsonl> [<jsonl> ...] --out <json> [--scopes <scopes.json>] [--jobs 6]
   python evals/runners/rag_index_compare.py diff <old.json> <new.json>
 
 No model is called and nothing is paid. For every question that has a checked source passage (``gold``), the real service is run up to
 its first request to the model. Counted: whether one of the sources in that request is the page of the passage, and whether the sources
 hold the facts the answer needs. ``diff`` lists the questions that lost or gained their page. A question answered or asked back
 without the writer (a contact fact, a course relation, a missing detail) is compared by that text.
+
+The running system does not grant every row to every question: a plan of another cohort, or a fee table of another year, is left out
+before the search. ``scopes`` reads what each served row is bound to from the local database (read only); with ``--scopes`` each
+question is then given the rows it would be given in use. Without it an index can look better than it is.
 
 Needs the local embedding server (port 18081). Follow-up questions (with history) are left out: they are rewritten by the model first,
 and so are the restored accents of a question typed without them, so those questions score a little lower here than in use.
@@ -76,9 +81,9 @@ class Vectors:
 
 
 class System:
-    """The service on one index, with every row of the corpus granted."""
+    """The service on one index. Every row of the corpus is granted, or with `scopes` those the running system would grant a question."""
 
-    def __init__(self, directory: Path, corpus: list[dict], embed):
+    def __init__(self, directory: Path, corpus: list[dict], embed, scopes: dict | None = None):
         from campus247.rag_v2 import service
         from campus247.rag_v2.adapters.index_store import read_index
         from campus247.rag_v2.adapters.memory_index import MemoryIndex
@@ -97,6 +102,41 @@ class System:
         self.index = AuthorizedIndex(index, {u.unit_id: u for u in snapshot.units}, rows=rows, **extra)
         self.service = service.RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units),
                                             graph=CurriculumGraph.from_units(snapshot.units))
+        self._scopes, self._extra, self._views, self._rows = scopes, extra, {}, rows
+        if scopes is not None:
+            from campus247.application.knowledge.source_snapshot import layout_unproven
+            for chunk, row in rows.items():
+                if layout_unproven(scopes.get(chunk), row["content_text"]):
+                    row["layout_unproven"] = True
+
+    async def granted(self, question: str):
+        """The index this question is answered from: the rows it may read, and those of another year only when only they answer."""
+        if self._scopes is None:
+            return self.index
+        from campus247.application.knowledge.source_snapshot import (
+            other_year_scope,
+            scope_allows,
+        )
+        from campus247.rag_v2.adapters.runtime import AuthorizedIndex
+        from campus247.rag_v2.service import names_current_period
+        rows, marks = {}, []
+        for chunk, row in self._rows.items():
+            scope = self._scopes.get(chunk)
+            if scope and not scope_allows(question, scope, any_requested=True, year_unstated=True, split_facets=True, drawn=True):
+                continue
+            year = other_year_scope(question, scope)
+            rows[chunk] = {**row, "other_year": list(year)} if year is not None else row
+            marks.append((chunk, year is not None))
+        view = self._views.get(key := hash(tuple(marks)))
+        if view is None:
+            if len(self._views) > 12:
+                self._views.clear()
+            units = {uid: unit for uid, unit in self.index.units.items() if all(chunk in rows for chunk in unit.chunk_ids)}
+            view = self._views[key] = AuthorizedIndex(self.index.index, units, rows=rows, **self._extra)
+        current = view.without_other_years()
+        if current is None or not names_current_period(question) and await self.service.reaches_other_year(question, (), view, None):
+            return view
+        return current
 
     async def read(self, question: str) -> tuple[str, list]:
         """("writer", the sources in the request to the writer) or (the kind of the answer given without it, [its text])."""
@@ -114,7 +154,7 @@ class System:
                 return ask
         generate.contact_map = recording
         try:
-            outcome = await self.service.answer(question, (), gateway=Gateway(), index=self.index, reranker=None, embed=None)
+            outcome = await self.service.answer(question, (), gateway=Gateway(), index=await self.granted(question), reranker=None, embed=None)
         except Reached:
             return "writer", list(sent)
         finally:
@@ -127,7 +167,8 @@ async def measure(args, cases: list[dict]) -> list[dict]:
     logging.disable(logging.ERROR)
     corpus = [json.loads(line) for line in CHUNKS.read_text(encoding="utf-8").splitlines()]
     text_of = {row["chunk_id"]: row["text"] for row in corpus}
-    system, rows = System(args.index, corpus, Vectors(args.vectors, args.out.with_suffix(".vectors"))), []
+    scopes = json.loads(args.scopes.read_text(encoding="utf-8")) if args.scopes else None
+    system, rows = System(args.index, corpus, Vectors(args.vectors, args.out.with_suffix(".vectors")), scopes), []
     for case in cases:
         gold = {text_of.get(g["chunk_id"], "") for g in case["gold"]} - {""}
         kind, found = await system.read(case["question"])
@@ -142,6 +183,26 @@ async def measure(args, cases: list[dict]) -> list[dict]:
             row["text"] = found[0][:400]
         rows.append(row)
     return rows
+
+
+async def export_scopes(out: Path) -> int:
+    """What every served row is bound to (cohorts, programmes, years, checked geometry), read from the local database."""
+    sys.path[:0] = [str(M), str(M / "scripts")]
+    import knowledge_platform
+    import rag_v2_unit_drops as diagnostic
+    pool, _, _, runtime = await knowledge_platform.components()
+    try:
+        async with pool.acquire() as connection:
+            runtime.current = dict(await runtime.repo.pointer(connection))
+        runtime.refresh = diagnostic._no_refresh
+        chunks = tuple(json.loads(line)["chunk_id"] for line in CHUNKS.read_text(encoding="utf-8").splitlines())
+        await runtime.rag_v2_sources("", diagnostic.student_context(runtime), chunks)
+        rows = next(iter(runtime._v2_rows_cache.values()))["task"].result()
+    finally:
+        await pool.close()
+    out.write_text(json.dumps({str(row["id"]): row.get("snapshot_scope") for row in rows}, ensure_ascii=False, default=list), encoding="utf-8")
+    print(f"{len(rows)} rows")
+    return 0
 
 
 def totals(rows: list[dict]) -> dict:
@@ -170,7 +231,7 @@ def run(args) -> int:
         return 0
     parts = [args.out.with_suffix(f".part{i}.json") for i in range(args.jobs)]
     command = [sys.executable, "-B", "-X", "utf8", __file__, "run", "--index", str(args.index), "--cases", *map(str, args.cases),
-               "--vectors", str(args.vectors)]
+               "--vectors", str(args.vectors), *(["--scopes", str(args.scopes)] if args.scopes else [])]
     running = [subprocess.Popen([*command, "--out", str(part), "--part", f"{i}/{args.jobs}"]) for i, part in enumerate(parts)]
     if any([process.wait() for process in running]):
         return 1
@@ -196,12 +257,17 @@ def main() -> int:
     one.add_argument("--cases", type=Path, nargs="+", required=True)
     one.add_argument("--out", type=Path, required=True)
     one.add_argument("--vectors", type=Path, help="where question vectors are kept (default: next to --out)")
+    one.add_argument("--scopes", type=Path, help="what each row is bound to (made by the scopes command): grant rows as the running system does")
     one.add_argument("--jobs", type=int, default=6)
     one.add_argument("--part", help=argparse.SUPPRESS)      # "2/4": this process does the third quarter
     two = commands.add_parser("diff")
     two.add_argument("old", type=Path)
     two.add_argument("new", type=Path)
+    three = commands.add_parser("scopes")
+    three.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "scopes":
+        return asyncio.run(export_scopes(args.out))
     if args.command == "diff":
         print(json.dumps(difference(*(json.loads(path.read_text(encoding="utf-8")) for path in (args.old, args.new))), ensure_ascii=False, indent=1))
         return 0

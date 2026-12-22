@@ -82,14 +82,42 @@ def unglued(text: str) -> str:
     return "\n".join([text, *(re.sub(pattern, " ", text) for pattern in (after + "|_", before + "|_", f"{before}|{after}|_"))])
 
 
+CONCLUSION = "Suy ra từ quy định"
+_RANGE = re.compile(r"(?<![\d.,/-])(\d{1,2})\s*(?:[-–—]|đến|tới)\s*(\d{1,2})(?!\d|[.,/-]\d)")
+
+
+def worked_out(text: str, known: str) -> set[str]:
+    """Numbers a line may hold although its sources do not print them.
+
+    In a conclusion, what one step of arithmetic gives from two numbers the line itself names and the sources or the question have ("5%
+    của 130 tín chỉ là 6,5"). In any line, a member of a printed range whose neighbours stand in the line too ("Anh ngữ 1–4" listed as
+    1, 2, 3, 4).
+    """
+    own, stated = scoring._literals(text), scoring._literals(known)
+    values = {literal: float(literal[4:]) for literal in own if re.fullmatch(r"num:\d+(?:\.\d+)?", literal)}
+    found = set()
+    if CONCLUSION in text:
+        given = [value for literal, value in values.items() if literal in stated]
+        results = {round(result, 4) for a in given for b in given
+                   for result in (a + b, a - b, a * b, a * b / 100, a * (1 + b / 100), a * (1 - b / 100), *((a / b,) if b else ()))}
+        found |= {literal for literal, value in values.items() if round(value, 4) in results}
+    held = set(values.values())
+    for first, last in ((int(a), int(b)) for a, b in _RANGE.findall(known)):
+        if 0 < last - first <= 10:
+            found |= {literal for literal, value in values.items() if first < value < last and value.is_integer() and {value - 1, value + 1} <= held}
+    return found
+
+
 def literal_gaps(statements: list[dict], cited: list[dict], chunks: dict, question: str) -> list[int]:
-    """Statements holding a number, date or code that neither their cited passages (title and heading included) nor the question has."""
+    """Statements holding a number, date or code that neither their cited passages (title and heading included) nor the question has,
+    and that is not worked out from them (worked_out)."""
     by_marker = {c["marker"]: c for c in cited}
     gaps = []
     for i, statement in enumerate(statements):
         known = [question] + [" ".join(filter(None, (source_text(by_marker[m], chunks), by_marker[m].get("title"), by_marker[m].get("section"))))
                               for m in statement["markers"] if m in by_marker]
-        if statement["markers"] and scoring._literals(statement["text"]) - scoring._literals(unglued("\n".join(known))):
+        stated = unglued("\n".join(known))
+        if statement["markers"] and scoring._literals(statement["text"]) - scoring._literals(stated) - worked_out(statement["text"], stated):
             gaps.append(i)
     return gaps
 

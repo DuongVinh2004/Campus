@@ -10,6 +10,8 @@ Two separate limits hold the spend: the recorder refuses after --max-paid-calls,
 The embedding and reranker servers (scripts/serve_rag_models.py) must already be up. `stop` ends only what `start` started.
 The API runs a copy of this checkout's code (kept in the run's folder), so a branch in a worktree is measured before it is merged;
 the launch scripts and the data come from the main checkout (see local_root.py). `--index` serves another index folder of that checkout.
+That folder is the one measured: the API's hot reload, which would replace an index built for another release by the one registered for the
+release in the database, is off, and `start` fails when the folder was built for another release.
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ from local_root import local_root  # noqa: E402
 ROOT = local_root()
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "services/api/src"), str(ROOT / "data/rag_v2_vendor")]
 
-INDEX = "data/rag_v2_index/embedded-ctx-20261130"  # the index production serves (infra/cloud/render_units.py)
+INDEX = "data/rag_v2_index/embedded-layout-20261222e"  # this code's index, built for the release of the local database
 # Production's answer settings (infra/cloud/campus247.env.example). The one difference: the shadow classifier is off, because it
 # makes one more paid call per turn that is only logged and never changes an answer.
 ANSWER_SETTINGS = {"CAMPUS247_RAG_ENGINE": "v2", "CAMPUS247_RAG_CURRICULUM_GRAPH": "on",
@@ -43,6 +45,11 @@ API, SIDECAR, RECORDER = 8015, 8025, 8026
 
 def _token(launcher) -> str:
     return launcher.GATEWAY_TOKEN.read_text(encoding="ascii").strip()
+
+
+def serves(health: dict, manifest: dict) -> bool:
+    """Whether what the API says of its index is the index of this manifest, built for the release the database serves."""
+    return not health.get("stale") and health.get("unit_count") in (None, manifest["unit_count"])
 
 
 def start(args) -> None:
@@ -78,6 +85,17 @@ def start(args) -> None:
         httpx.get(f"http://127.0.0.1:{port}/health", trust_env=False, timeout=3).raise_for_status()
         return True
 
+    def serving() -> bool:
+        """The API is ready and answers from the index asked for."""
+        served = httpx.get(f"http://127.0.0.1:{API}/health/ready", trust_env=False, timeout=10).json().get("rag_v2") or {}
+        built = json.loads((ROOT / args.index / "manifest.json").read_text(encoding="utf-8"))
+        if not serves(served, built):
+            stop(args)
+            sys.exit(f"{args.index} was built for generation {built.get('generation')}, the database serves another release: "
+                     "build it again for this one (.claude/skills/campus247/references/verification.md)")
+        launcher.api_state(engine="v2")
+        return True
+
     # A copy, so that editing the branch while a run is going on cannot change what is being measured.
     code = scope / "code"
     shutil.copytree(HERE / "services/api/src/campus247", code / "campus247", ignore=shutil.ignore_patterns("__pycache__"))
@@ -92,8 +110,8 @@ def start(args) -> None:
                      *(["--requests", str(scope / "requests.jsonl")] if args.keep_requests else []),
                      *(word for step in args.unpaid_step for word in ("--unpaid-step", step))], lambda: answers(RECORDER), 60)
     run("api", ["scripts/knowledge_platform.py", "serve", "--generation", "--port", str(API)],
-        lambda: launcher.api_state(engine="v2"), 240,
-        {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / args.index),
+        serving, 240,
+        {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / args.index), "CAMPUS247_RAG_V2_HOT_RELOAD": "0",
          "CAMPUS247_CHAT_MAX_IN_FLIGHT": str(profile.max_in_flight_per_worker), "CAMPUS247_RATE_LIMIT_STORE": "postgres",
          "CAMPUS247_GATEWAY_URL": f"http://127.0.0.1:{RECORDER}", "CAMPUS247_GATEWAY_TOKEN_FILE": str(launcher.GATEWAY_TOKEN),
          "CAMPUS_LEARNING_ENABLED": "false", "CAMPUS247_EVAL_SOURCE": str(code),
