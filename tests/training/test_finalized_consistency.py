@@ -96,7 +96,10 @@ def pending(w):
 
 def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):  # noqa: F811
     w = finalized_with_open_round(world)
-    worker = lambda: asyncio.run(outbox.run_outbox(w.store, learning.sync.run, clock=w.clock, passes=1))  # noqa: E731
+
+    def worker():
+        asyncio.run(outbox.run_outbox(w.store, learning.sync.run, clock=w.clock, passes=1))
+
     worker()
     assert pending(w) == {}
     with w.store.tx() as c:
@@ -162,3 +165,50 @@ def test_a_running_materialization_does_not_undo_a_newer_one(world):
     other.join()
     outbox.process_local(w.store, clock=w.clock)
     assert (len(live(w, "22710002")), len(live(w, "22710003"))) == (12, 12)
+
+
+# -------------------------------------------------------------------------- withdrawals of a cancelled section
+def pending_withdrawal(w):
+    """sv001 is in AI-01 and ML-01 and asks to leave AI-01."""
+    small_term(w)
+    w.enrolment = w.do("sv001", "enrol.create", section_ids=[w.ai, w.ml])["enrolment_ids"][0]
+    w.do("sv002", "enrol.create", section_ids=[w.ai])
+    w.clock.set(2027, 8, 17, 8, 0)
+    w.do("qldt", "round.open", id=w.rounds["WITHDRAW"])
+    return w.do("sv001", "withdrawal.create", enrolment_id=w.enrolment)["id"]
+
+
+def test_cancelling_a_section_closes_its_pending_withdrawals(world):
+    w = world
+    request = pending_withdrawal(w)
+    stale = w.preview("qldt", "withdrawal.decide", id=request, decision="APPROVED")
+    preview = w.preview("qldt", "section.cancel", id=w.ai, reason="Không đủ sĩ số tối thiểu")
+    assert "Đóng 1 yêu cầu rút bớt đang chờ của lớp này và báo cho sinh viên." in preview["effects"]
+    w.confirm("qldt", preview)
+    row = w.store.one("SELECT * FROM trn_withdrawals WHERE id=?", (request,))
+    assert row["status"] != "PENDING" and "AI-01 đã bị hủy" in row["note"] and row["decided_by"] == w["qldt"].subject_id and row["decided_at"]
+    assert w.service.list_withdrawals(w["qldt"], w.hk1, "PENDING") == []
+    told = [n for n in w.notices("sv001") if n["kind"] == "TRAINING_WITHDRAW"]
+    assert [n["title"] for n in told] == ["Yêu cầu rút 608825 đã đóng vì lớp bị hủy"] and "đăng ký của bạn đã được hủy" in told[0]["body"]
+    assert not [n for n in w.notices("sv002") if n["kind"] == "TRAINING_WITHDRAW"]
+    refused(lambda: w.confirm("qldt", stale), 409, "ALREADY_DECIDED")
+    assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (w.enrolment,))["status"] == "CANCELLED"
+
+
+def test_a_withdrawal_left_over_from_a_cancelled_section_can_only_be_closed(world):
+    w = world
+    request = pending_withdrawal(w)
+    w.do("qldt", "section.cancel", id=w.ai, reason="Không đủ sĩ số tối thiểu")
+    with w.store.tx() as c:  # a request that was already waiting when its section was cancelled earlier
+        c.execute("UPDATE trn_withdrawals SET status='PENDING', decided_by=NULL, decided_at=NULL, note=NULL WHERE id=?", (request,))
+    error = refused(lambda: w.preview("qldt", "withdrawal.decide", id=request, decision="APPROVED"), 409, "SECTION_CANCELLED")
+    assert "AI-01" in error.detail
+    w.do("qldt", "withdrawal.decide", id=request, decision="REJECTED", note="Lớp đã hủy, không cần rút")
+    assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (w.enrolment,))["status"] == "CANCELLED"
+
+
+def test_a_withdrawal_of_an_enrolment_the_student_cancelled_is_not_approved(world):
+    w = world
+    request = pending_withdrawal(w)
+    w.do("sv001", "enrol.cancel", id=w.enrolment)  # the enrolment round is still open
+    refused(lambda: w.preview("qldt", "withdrawal.decide", id=request, decision="APPROVED"), 409, "ENROLMENT_NOT_ACTIVE")

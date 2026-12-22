@@ -1163,12 +1163,15 @@ class TrainingService:
         enrolled = r.query("SELECT id, subject_id, student_code FROM trn_enrolments WHERE section_id=? AND status='ACTIVE' AND deleted_at IS NULL",
                            (row["id"],))
         notify = sorted({e["subject_id"] for e in enrolled if e["subject_id"]} | ({row["lecturer_subject_id"]} if row["lecturer_subject_id"] else set()))
+        waiting = r.query("""SELECT w.id, e.subject_id FROM trn_withdrawals w JOIN trn_enrolments e ON e.id = w.enrolment_id
+                             WHERE e.section_id=? AND w.status='PENDING' AND w.deleted_at IS NULL ORDER BY w.created_at""", (row["id"],))
         return Plan([Finding("NO_RULE", WARN, "Hủy lớp chưa có quy định chi tiết; làm thủ công, có lý do và có thông báo.",
                              "Chưa có căn cứ (kế hoạch §10)", row["id"])],
                     [f"Hủy lớp {row['section_code']} · {row['course_code']}; {len(enrolled)} đăng ký chuyển sang đã hủy.",
-                     f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."],
+                     f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."]
+                    + ([f"Đóng {len(waiting)} yêu cầu rút bớt đang chờ của lớp này và báo cho sinh viên."] if waiting else []),
                     _rev("trn_sections", row), {"enrolments": [e["id"] for e in enrolled], "notify": notify, "label": row["section_code"],
-                                                "course": row["course_code"]})
+                                                "course": row["course_code"], "withdrawals": waiting})
 
     def _apply_section_cancel(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_sections", p["id"], {"status": "CANCELLED"})
@@ -1177,8 +1180,17 @@ class TrainingService:
         for subject in plan.extra["notify"]:
             self.store.notify(c, subject, "TRAINING_SECTION", f"Lớp {plan.extra['label']} ({plan.extra['course']}) đã bị hủy",
                               p["reason"].strip(), "/registration")
+        # There is nothing left to withdraw from. The table has no "closed" status, so the note and the notice say why.
+        for request in plan.extra["withdrawals"]:
+            self._update(c, "trn_withdrawals", request["id"], {
+                "status": "REJECTED", "decided_by": identity.subject_id, "decided_at": self._stamp(),
+                "note": f"Lớp {plan.extra['label']} đã bị hủy nên không cần xét rút bớt."})
+            if request["subject_id"]:
+                self.store.notify(c, request["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {plan.extra['course']} đã đóng vì lớp bị hủy",
+                                  f"Lớp {plan.extra['label']} đã bị hủy và đăng ký của bạn đã được hủy theo; bạn không cần rút bớt nữa.", "/registration")
         return {"id": p["id"], "section": self._section_view(r, p["id"]), "_audit": {"reason": p["reason"].strip(),
-                                                                                     "enrolments": len(plan.extra["enrolments"])}}
+                                                                                     "enrolments": len(plan.extra["enrolments"]),
+                                                                                     "withdrawals": len(plan.extra["withdrawals"])}}
 
     # ============================================================================================ meetings
     def _meeting_fields(self, r, p, term: Term, *, required: bool) -> dict[str, Any]:
@@ -1680,6 +1692,12 @@ class TrainingService:
         if row["status"] != "PENDING":
             raise _conflict("ALREADY_DECIDED", "Yêu cầu này đã được xử lý.")
         enrolment = self._row(r, "trn_enrolments", row["enrolment_id"], "đăng ký")
+        if decision == "APPROVED":  # a request with nothing left to withdraw can still be closed by rejecting it with a note
+            section = self._section(r, enrolment["section_id"])
+            if section["status"] == "CANCELLED":
+                raise _conflict("SECTION_CANCELLED", f"Lớp {section['section_code']} đã bị hủy, không còn gì để rút; hãy từ chối kèm ghi chú để đóng yêu cầu.")
+            if enrolment["status"] != "ACTIVE":
+                raise _conflict("ENROLMENT_NOT_ACTIVE", "Đăng ký này không còn hiệu lực; hãy từ chối kèm ghi chú để đóng yêu cầu.")
         verb = "Chấp nhận" if decision == "APPROVED" else "Từ chối"
         return Plan([], [f"{verb} yêu cầu rút {enrolment['course_code']} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
                     + (["Đăng ký chuyển sang đã rút."] if decision == "APPROVED" else []),
