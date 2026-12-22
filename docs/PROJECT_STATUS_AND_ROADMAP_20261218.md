@@ -2,7 +2,7 @@
 
 ## 0a. Cập nhật 22/12/2026 (mới nhất)
 
-Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy từ 08:00 đến 08:30 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
+Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy từ 08:00 đến 09:00 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
 
 **Mã nguồn.** PR #116 (`7007f667`) và #118 (`2715aa98`) đã vào `main`. #118 nâng next 16.5.3, lucide-react 1.94.0 và @playwright/test 1.66.1. #116 gồm:
 - Module Phòng Đào tạo: kế hoạch năm học, duyệt, lớp học phần, phân công, xếp thời khóa biểu, đăng ký học phần, chốt học kỳ, điều chỉnh buổi học. Phạm vi, căn cứ và phần chưa làm: [kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13.
@@ -19,15 +19,17 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **Deploy giao diện 22/12 lúc 08:11–08:13 (#118).** Thay `apps/web/package.json` và `pnpm-lock.yaml`, dựng `frontend-knowledge-cloud-20261222-081146`, chỉ khởi động lại frontend. 11 trang và 16 tệp tĩnh của trang đăng nhập trả 200, 0 dòng lỗi. Bản cũ: `/var/backups/campus247-code-before-20261222-081146.tar`.
 
+**Deploy gói Python 22/12 lúc 08:40–08:41 (#119, thay #117).** 8 gói của #117 và nhóm OpenTelemetry 1.46.1/0.67b1; không thêm hay bớt gói. Chỉ khởi động lại API: `rag_v2` sẵn sàng sau khoảng 36 giây, 0 dòng lỗi, 1 leader. Bản cũ: `/var/backups/campus247-code-before-20261222-084001.tar` và danh sách gói `/var/backups/campus247-venv-before-20261222-084001.txt`. Dependabot giờ nâng nhóm `opentelemetry-*` cùng lúc.
+
 **VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
 
 **Còn mở, thêm vào danh sách của mục 0:**
-- PR #117 (8 gói Python) hỏng ở bước kiểm phụ thuộc: cổng này gắn với `uv.lock` nên phải rà và cập nhật kèm.
-- Dependabot không tự nâng được nhóm `opentelemetry-*`: các gói ghim cùng phiên bản và phải nâng cùng lúc.
+- Chưa có bản vá cho `orjson` 3.12.0 và `pillow` 13.0.0 (GHSA-rr9w-vmjp-9cg9, mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
+- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local, với cả bộ gói cũ và mới; chưa tìm nguyên nhân.
 - Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
 - Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
 - Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.
-- Máy local: thư mục làm việc chính đã chuyển từ `docs/thesis-report-20261217` sang `main`; runtime 8015 đang tắt.
+- Máy local: thư mục làm việc chính đã chuyển từ `docs/thesis-report-20261217` sang `main`; runtime 8015 chạy lại bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`. Môi trường Python của máy local vẫn là bộ gói cũ.
 
 ## 0. Cập nhật 19/12/2026
 
