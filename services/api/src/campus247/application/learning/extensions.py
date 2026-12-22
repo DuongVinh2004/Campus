@@ -399,8 +399,8 @@ class LearningExtensions:
             row = s.get("presentations", {}).get(target)
             require(row is not None)
             self.access(s, actor, row["offering_id"], write=True)
-            require(row["status"] == "ACTIVE" and (row["host_id"] == actor.subject_id or action == "presentation-end"),
-                    403, "FORBIDDEN", "Bạn không điều khiển phiên này.")
+            require(row["host_id"] == actor.subject_id or action == "presentation-end", 403, "FORBIDDEN", "Bạn không điều khiển phiên này.")
+            require(row["status"] == "ACTIVE", 409, "PRESENTATION_ENDED", "Phiên trình bày đã kết thúc.")
             if action == "presentation-end":
                 self.end_presentation(row)
                 return row

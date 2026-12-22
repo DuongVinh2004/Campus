@@ -259,6 +259,7 @@ def test_another_lecturer_ends_a_presentation_its_host_left_open(place):
     refused(call(place.client, "POST", f"/presentations/{live['id']}/position", place.teacher, json={"page_no": 1, "sequence": 1}), 404)  # not theirs to steer
     refused(call(place.client, "POST", f"/presentations/{live['id']}/end", place.student, json={}), 403)
     assert ok(call(place.client, "POST", f"/presentations/{live['id']}/end", place.teacher, json={}))["status"] == "ENDED"
+    refused(call(place.client, "POST", f"/presentations/{live['id']}/end", place.teacher, json={}), 409, "PRESENTATION_ENDED")
     ok(present(place))
 
 

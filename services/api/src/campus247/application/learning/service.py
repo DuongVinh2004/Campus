@@ -489,7 +489,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             elif action in {"exit-ticket-update", "exit-review-save"}:
                 details = self.preview_exit_action(s, actor, action, target, payload)
             elif action in PRACTICE_WRITES | TUTOR_WRITES:
-                raise LearningError(422, "PREVIEW_UNSUPPORTED", "Preview is not needed for this action.")
+                raise LearningError(422, "PREVIEW_UNSUPPORTED", "Thao tác này không cần bản xem trước.")
             elif action in STUDY_WRITES:
                 self.authorize_study_action(s, actor, action, target)
                 details = self.preview_study_action(s, actor, action, target, payload)
