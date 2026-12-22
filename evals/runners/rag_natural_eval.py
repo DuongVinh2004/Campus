@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from local_root import local_root  # noqa: E402
 
 CRED = local_root() / "infra/local/knowledge-platform-20261023/student-credentials.json"
+DIRECTORY = CRED.with_name("campus-directory-credentials.json")  # the demo semester's accounts, for --accounts
 ANSWERED = {"answer", "partial"}
 
 
@@ -85,24 +86,28 @@ class Runner:
     def __init__(self, base, concurrency):
         self.base, self.lock = base, threading.Lock()
         self.pool = futures.ThreadPoolExecutor(max_workers=concurrency)
-        self._sent, self._pace_lock = [], threading.Lock()
+        self._sent, self._pace_lock = defaultdict(list), threading.Lock()
 
-    def pace(self) -> float:
-        """Block until one more request fits in the window; return the seconds waited."""
+    def pace(self, client) -> float:
+        """Block until one more request of this account fits in the window; return the seconds waited."""
         waited = 0.0
         while True:
             with self._pace_lock:
                 now = time.monotonic()
-                self._sent = [t for t in self._sent if now - t < self.PACE_WINDOW_S]
-                if len(self._sent) < self.PACE_LIMIT:
-                    self._sent.append(now)
+                sent = self._sent[id(client)] = [t for t in self._sent[id(client)] if now - t < self.PACE_WINDOW_S]
+                if len(sent) < self.PACE_LIMIT:
+                    sent.append(now)
                     return waited
-                delay = self.PACE_WINDOW_S - (now - self._sent[0]) + 0.05
+                delay = self.PACE_WINDOW_S - (now - sent[0]) + 0.05
             time.sleep(delay)
             waited += delay
 
-    def client(self):
+    def client(self, account=0):
+        """Signed in as the local test student, or (account > 0) as one of the demo semester's students."""
         cred = json.loads(CRED.read_text(encoding="utf-8"))
+        if account:
+            directory = json.loads(DIRECTORY.read_text(encoding="utf-8"))
+            cred = [a for a in (directory if isinstance(directory, list) else directory["accounts"]) if a["role"] == "STUDENT"][account - 1]
         # EVAL_CA_BUNDLE: trust this CA file (for a TLS-terminating proxy with a private CA, such as the cloud kit rehearsal).
         client = httpx.Client(base_url=self.base, trust_env=False, timeout=120, verify=os.environ.get("EVAL_CA_BUNDLE") or True)
         r = client.post("/v1/knowledge/platform/session", json={"username": cred["username"], "password": cred["password"]})
@@ -116,7 +121,7 @@ class Runner:
         try:
             conversation = None
             for _ in range(6):
-                paced += self.pace()
+                paced += self.pace(client)
                 conversation = client.post("/v1/conversations", json={"mode": "temporary"})
                 if conversation.status_code != 429:
                     break
@@ -129,7 +134,7 @@ class Runner:
             for turn in (*history, question):
                 final = None
                 for _ in range(6):
-                    paced += self.pace()
+                    paced += self.pace(client)
                     with client.stream("POST", path, json={"content": turn}) as response:
                         if response.status_code == 429:
                             wait = int(response.headers.get("Retry-After", "5")) + 0.3
@@ -167,7 +172,8 @@ def run(args):
             out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows if row["case_id"] in done), encoding="utf-8")
     todo = [c for c in cases if c["case_id"] not in done]
     runner = Runner(args.base_url, args.concurrency)
-    clients = [runner.client() for _ in range(args.concurrency)]
+    # Questions go round the accounts, so more accounts than workers raise the speed without two questions running at once.
+    clients = [runner.client(account % args.accounts) for account in range(max(args.concurrency, args.accounts))]
     lock = threading.Lock()
 
     def work(index_case):
@@ -244,6 +250,7 @@ def main():
     r.add_argument("--limit", type=int)
     r.add_argument("--style")
     r.add_argument("--concurrency", type=int, default=2)
+    r.add_argument("--accounts", type=int, default=1, help="share the questions among this many test accounts (each has its own rate limit)")
     s = sub.add_parser("score")
     s.add_argument("--results", required=True)
     s.add_argument("--cases", required=True)

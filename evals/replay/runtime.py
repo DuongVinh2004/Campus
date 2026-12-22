@@ -8,13 +8,15 @@
 
 Two separate limits hold the spend: the recorder refuses after --max-paid-calls, the sidecar refuses at --usd-cap for the day.
 The embedding and reranker servers (scripts/serve_rag_models.py) must already be up. `stop` ends only what `start` started.
-The API runs the code of the checkout that holds the data (see local_root.py).
+The API runs a copy of this checkout's code (kept in the run's folder), so a branch in a worktree is measured before it is merged;
+the launch scripts and the data come from the main checkout (see local_root.py). `--index` serves another index folder of that checkout.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -76,6 +78,9 @@ def start(args) -> None:
         httpx.get(f"http://127.0.0.1:{port}/health", trust_env=False, timeout=3).raise_for_status()
         return True
 
+    # A copy, so that editing the branch while a run is going on cannot change what is being measured.
+    code = scope / "code"
+    shutil.copytree(HERE / "services/api/src/campus247", code / "campus247", ignore=shutil.ignore_patterns("__pycache__"))
     paid = args.max_paid_calls > 0
     run("gateway", ["scripts/gateway_sidecar.py", "serve", "--port", str(SIDECAR), "--concurrency", "16",
                     "--daily-usd-cap", args.usd_cap, "--daily-call-cap", str(args.max_paid_calls or 1)],
@@ -86,10 +91,12 @@ def start(args) -> None:
                      *(["--requests", str(scope / "requests.jsonl")] if args.keep_requests else [])], lambda: answers(RECORDER), 60)
     run("api", ["scripts/knowledge_platform.py", "serve", "--generation", "--port", str(API)],
         lambda: launcher.api_state(engine="v2"), 240,
-        {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / INDEX),
+        {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / args.index),
          "CAMPUS247_CHAT_MAX_IN_FLIGHT": str(profile.max_in_flight_per_worker), "CAMPUS247_RATE_LIMIT_STORE": "postgres",
          "CAMPUS247_GATEWAY_URL": f"http://127.0.0.1:{RECORDER}", "CAMPUS247_GATEWAY_TOKEN_FILE": str(launcher.GATEWAY_TOKEN),
-         "CAMPUS_LEARNING_ENABLED": "false", "PYTHONPATH": str(ROOT / "data/rag_v2_vendor"),
+         "CAMPUS_LEARNING_ENABLED": "false", "CAMPUS247_EVAL_SOURCE": str(code),
+         "CAMPUS247_EVAL_MAIN_SOURCE": str(ROOT / "services/api/src"),
+         "PYTHONPATH": os.pathsep.join((str(HERE / "evals/replay/branch_code"), str(ROOT / "data/rag_v2_vendor"))),
          # Same text in, same request out: a set must not come out in another order after a restart.
          "PYTHONHASHSEED": "0"})
     print(json.dumps({"ready": True, "mode": "record" if paid else "replay", "scope": str(scope), "started": started}))
@@ -134,6 +141,7 @@ def main() -> None:
     parser.add_argument("--max-paid-calls", type=int, default=0, help="0 (default) = replay only, nothing is paid")
     parser.add_argument("--usd-cap", default="0.50", help="the sidecar refuses once today's spend reaches this")
     parser.add_argument("--store", type=Path, default=STORE)
+    parser.add_argument("--index", default=INDEX, help="index folder, relative to the main checkout")
     parser.add_argument("--keep-requests", action="store_true", help="write every request to requests.jsonl in the run's folder")
     args = parser.parse_args()
     {"start": start, "stats": stats, "stop": stop}[args.command](args)
