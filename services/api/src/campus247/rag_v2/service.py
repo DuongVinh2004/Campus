@@ -686,14 +686,14 @@ class RagV2Service:
                         logging.getLogger("campus247.rag_v2").warning("rag_v2_generation_retry reason=malformed")
                         repair = True
                         continue
-                    verdicts = [check_statement(stmt, units, polarity_ok=polarity_ok) for stmt in statements]
+                    verdicts = [check_statement(stmt, units, polarity_ok=polarity_ok, question=u.asked) for stmt in statements]
                     if self.nli is not None and any(tuple(v.reasons) == ("NEGATION_MISMATCH",) for v in verdicts):
                         # Plan 6.2.1: a local NLI model rereads the supporting sentences of statements that only the
                         # negation regex rejected (off, shadow or on; numbers, dates, codes and scope stay checked by code).
                         rescued = await asyncio.to_thread(nli_rescue, verdicts, units, self.nli)
                         if rescued:
                             polarity_ok = polarity_ok | rescued
-                            verdicts = [check_statement(v.statement, units, polarity_ok=polarity_ok)
+                            verdicts = [check_statement(v.statement, units, polarity_ok=polarity_ok, question=u.asked)
                                         if polarity_key(v.statement) in rescued else v for v in verdicts]
                     facets = draft.facets
                     facet_of = (list(draft.statement_facets) + [""] * len(verdicts))[:len(verdicts)]

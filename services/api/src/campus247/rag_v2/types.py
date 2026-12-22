@@ -70,6 +70,11 @@ class Understanding:
     # Scope names the question mentions (majors, programmes; folded). The service checks that the sources it found carry them.
     scope_terms: tuple[str, ...] = ()
 
+    @property
+    def asked(self) -> str:
+        """The question as typed and as searched: figures of either are the person's own, not claims of an answer."""
+        return f"{self.original}\n{self.search_query}"
+
 
 @dataclass(frozen=True)
 class Candidate:
