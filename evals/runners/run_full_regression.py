@@ -1,7 +1,7 @@
 """Full Windows regression with the environment each test group is written for.
 
   .venv/Scripts/python.exe -B evals/runners/run_full_regression.py [--out DIR]
-  python -B evals/runners/run_full_regression.py --ci [--out DIR]     # portable subset for a clean Linux checkout (CI)
+  python -B evals/runners/run_full_regression.py --ci [--part core|services] [--out DIR]     # portable subset for a clean Linux checkout (CI)
 
 Some groups only run inside a registered fixture directory (their helper scripts refuse any other temp directory) or need an
 evidence directory, so one plain `pytest tests` leaves them failing for environmental reasons. This runner starts pytest once
@@ -30,20 +30,26 @@ PY = [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rf
 # --ci runs one pytest over the tests that need nothing outside the repository: no registered fixture directories under
 # infra/local, no model server, no database server, no paid provider. Every other tests/ directory is listed as not run,
 # so a green CI run is never read as "everything passed".
-CI_PATHS = [
-    "tests/unit", "tests/integration/retention", "tests/evals/test_audit_remediation_gate.py", "tests/delivery", "tests/campus_ops",
-    # Operations, alerts, backup, sign-in and nightly-check tests: they use temporary files, fake HTTP and fake clocks only.
-    "tests/operations/test_backup_status.py", "tests/operations/test_rehearse_restore.py", "tests/operations/test_rehearsal_units.py",
-    "tests/operations/test_offsite.py", "tests/operations/test_watchdog.py", "tests/evals/test_nightly_retrieval.py",
-    "tests/api/test_admin_ops.py", "tests/api/test_knowledge_freshness.py", "tests/api/test_oidc_login.py", "tests/api/test_ops_metrics_hooks.py",
-    "tests/api/test_gateway_sidecar.py", "tests/api/test_chat_admission.py", "tests/api/test_abuse_limits.py", "tests/api/test_answer_quality.py",
-    # Answer gaps, the retrieval check after a release, the backup tool's unreadable-file rule and the test-folder lister.
-    "tests/api/test_answer_gaps.py", "tests/api/test_gap_reports.py", "tests/api/test_release_check.py", "tests/operations/test_backup_skip.py", "tests/maintenance",
+# Whole directories, so that a new test file is run without being added here; what cannot run is named in CI_IGNORE.
+# The two parts are two CI jobs: together they would come close to the time limit of one.
+CI_CORE = [
+    "tests/unit", "tests/integration/retention", "tests/delivery", "tests/campus_ops",
     # RAG v2 core: fakes and in-memory indexes only; tests that read the local served corpus or index skip without it.
-    "tests/rag_v2", "tests/contract/test_rag_v2_citations.py",
+    "tests/rag_v2", "tests/maintenance",
     # AI agents (AG1-AG8): fakes, temporary files and the repository's procedure playbooks only.
     "tests/agents",
 ]
+CI_SERVICES = [
+    # HTTP routes, the training office, announcements, operations and the knowledge platform: SQLite files, fake HTTP and fake
+    # clocks. Tests that need PostgreSQL, Redis, ClamAV, OCR or a retained document skip themselves.
+    "tests/api", "tests/training", "tests/announcements", "tests/operations", "tests/learning_entry", "tests/knowledge_platform",
+    "tests/integration", "tests/evals", "tests/architecture", "tests/features", "tests/proactive", "tests/procedures", "tests/policy_impact",
+    "tests/policy_rules", "tests/input_media", "tests/release", "tests/platform", "tests/security", "tests/contract", "tests/contracts",
+    "tests/learning_review", "tests/worker", "tests/chaos", "tests/load", "tests/performance", "tests/pilot",
+    "tests/test_agent_graph.py", "tests/test_intent_routing.py", "tests/test_runtime_routes.py", "tests/test_safety_rules.py",
+]
+CI_PARTS = {"core": CI_CORE, "services": CI_SERVICES}
+CI_PATHS = CI_CORE + CI_SERVICES
 
 # Inside the paths above, these import helper modules that exist only under infra/local/rag-fixture (not in the repository), so a
 # clean checkout cannot even collect them. They stay in the local full run and are listed as not run in --ci.
@@ -99,20 +105,21 @@ def ci_not_run(paths: list[str] | None = None) -> list[str]:
     return sorted(walk(ROOT / "tests") + ([] if paths is not None else CI_IGNORE))
 
 
-def run_ci(out: Path) -> int:
+def run_ci(out: Path, part: str | None = None) -> int:
+    paths = CI_PARTS[part] if part else CI_PATHS
     out.mkdir(parents=True, exist_ok=True)
     evidence = out / "learning-evidence"  # LEARNING_TEST_ROOT must exist and is never reused between runs
     evidence.mkdir(exist_ok=True)
     env = dict(os.environ, LEARNING_TEST_ROOT=str(evidence), PYTHONPATH=os.pathsep.join(
         [str(ROOT / "services/worker/src"), str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
-    command = [*PY, f"--basetemp={out / 'basetemp'}", *CI_PATHS, *[f"--ignore={p}" for p in CI_IGNORE]]
+    command = [*PY, f"--basetemp={out / 'basetemp'}", *paths, *[f"--ignore={p}" for p in CI_IGNORE]]
     started = time.time()
     code, text = run(command, env, out / "pytest-ci.log")
     final = [line for line in text.splitlines() if re.search(r"\d+ (passed|failed|error)", line)][-1:]
     failures = sorted({re.sub(r" - .*", "", line) for line in text.splitlines() if line.startswith(("FAILED ", "ERROR "))})
     not_run = ci_not_run()
-    summary = [f"ci: exit {code}, {final[0].strip() if final else 'no summary'} ({time.time() - started:.0f} s)",
-               "ran: " + ", ".join(CI_PATHS),
+    summary = [f"ci{' ' + part if part else ''}: exit {code}, {final[0].strip() if final else 'no summary'} ({time.time() - started:.0f} s)",
+               "ran: " + ", ".join(paths),
                f"NOT RUN in --ci ({len(not_run)}): " + ", ".join(not_run)]
     (out / "failures.txt").write_text("\n".join(failures) + ("\n" if failures else ""), encoding="utf-8")
     (out / "summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
@@ -141,12 +148,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default=str(ROOT / f"evals/results/final-regression-{STAMP}"))
     parser.add_argument("--ci", action="store_true", help="portable subset for a clean Linux checkout")
+    parser.add_argument("--part", choices=sorted(CI_PARTS), help="with --ci: one of its two halves (default: both)")
     args = parser.parse_args()
     if args.ci and args.out == str(ROOT / f"evals/results/final-regression-{STAMP}"):
         args.out = str(ROOT / f".ci-evidence/regression-{STAMP}")
     out = Path(args.out)
     if args.ci:
-        return run_ci(out)
+        return run_ci(out, args.part)
     out.mkdir(parents=True, exist_ok=True)
     evidence = LOCAL / "learning-test-evidence-20261116"
     evidence.mkdir(exist_ok=True)
