@@ -25,6 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL = ROOT / "infra/local"
 STAMP = time.strftime("%Y%m%d%H%M%S")
+# The last one: the learning tests import helpers from each other.
+TEST_IMPORTS = [str(ROOT / "services/worker/src"), str(ROOT / "scripts"), str(ROOT / "tests/learning_entry")]
 PY = [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE"]
 
 # --ci runs one pytest over the tests that need nothing outside the repository: no registered fixture directories under
@@ -72,7 +74,32 @@ CI_IGNORE = [
     "tests/unit/retrieval/test_public_faq_index.py", "tests/unit/retrieval/test_public_rag_gateway_concurrency.py",
     "tests/unit/retrieval/test_public_rag_wiring.py", "tests/unit/retrieval/test_public_source_excerpts.py",
     "tests/unit/retrieval/test_tuition_credit_questions.py",
+    # Second half, for the same reason: the retained public corpus (data/huce-public-20261013) and records of past runs.
+    "tests/api/test_certificate_stage1.py", "tests/api/test_multi_agent_api.py", "tests/api/test_policy_graph_bootstrap.py",
+    "tests/api/test_service_stage6.py", "tests/api/test_single_entry_runtime.py", "tests/api/test_unified_assistance.py",
+    "tests/api/test_unified_baseline.py", "tests/api/test_unified_proxy_compatibility.py", "tests/api/test_unified_storage_profile.py",
+    "tests/api/test_unified_workflow.py", "tests/api/test_unified_workflow_continuation.py",
+    "tests/evals/test_m2_conservative_continuation.py", "tests/evals/test_multi_agent_resources.py",
+    "tests/evals/test_policy_graph_call_extension.py", "tests/evals/test_public_rag_accounting.py", "tests/evals/test_public_rag_budget.py",
+    "tests/evals/test_rag_v2_suite.py", "tests/integration/rag_fixture", "tests/integration/test_retrieval_scope_migration.py",
+    "tests/integration/test_unified_actor_features.py", "tests/integration/test_unified_consumers09.py",
+    "tests/integration/test_unified_coordination10.py", "tests/integration/test_unified_durable_services.py",
+    "tests/integration/test_unified_staff12.py", "tests/integration/test_unified_storage_completion.py",
+    "tests/integration/test_unified_student11.py",
+    "tests/knowledge_platform/test_curriculum_axis_binding.py", "tests/knowledge_platform/test_handbook_publication_binding.py",
+    "tests/knowledge_platform/test_merged_table_layout.py", "tests/knowledge_platform/test_publication_row_bindings.py",
+    "tests/knowledge_platform/test_regulation_publication_binding.py", "tests/knowledge_platform/test_remaining_rag_repairs.py",
+    "tests/knowledge_platform/test_reviewed_calendar_snapshot.py", "tests/knowledge_platform/test_stem_publication_binding.py",
+    "tests/knowledge_platform/test_text_baseline_repairs.py",
+    # The served index (data/rag_v2_index).
+    "tests/policy_impact", "tests/policy_rules/test_service_api.py", "tests/procedures/test_procedures.py",
+    # The ClamAV bundle and the local learning configuration.
+    "tests/operations/test_clamd_service.py",
+    # The connection file of the local PostgreSQL cluster.
+    "tests/learning_entry/test_learning_worker_postgres.py", "tests/learning_entry/test_reader_state_postgres.py",
 ]
+# One test of a file that otherwise runs: it needs a retained web build.
+CI_DESELECT = ["tests/operations/test_knowledge_platform_runtime.py::test_selected_frontend_reuse_requires_exact_path_and_port"]
 
 # (name, test paths, base temp directory relative to infra/local, extra pytest args)
 GROUPS = [
@@ -102,7 +129,7 @@ def ci_not_run(paths: list[str] | None = None) -> list[str]:
                 missing.append(rel)
         return missing
 
-    return sorted(walk(ROOT / "tests") + ([] if paths is not None else CI_IGNORE))
+    return sorted(walk(ROOT / "tests") + ([] if paths is not None else CI_IGNORE + CI_DESELECT))
 
 
 def run_ci(out: Path, part: str | None = None) -> int:
@@ -111,8 +138,9 @@ def run_ci(out: Path, part: str | None = None) -> int:
     evidence = out / "learning-evidence"  # LEARNING_TEST_ROOT must exist and is never reused between runs
     evidence.mkdir(exist_ok=True)
     env = dict(os.environ, LEARNING_TEST_ROOT=str(evidence), PYTHONPATH=os.pathsep.join(
-        [str(ROOT / "services/worker/src"), str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
-    command = [*PY, f"--basetemp={out / 'basetemp'}", *paths, *[f"--ignore={p}" for p in CI_IGNORE]]
+        [*TEST_IMPORTS, os.environ.get("PYTHONPATH", "")]))
+    command = [*PY, f"--basetemp={out / 'basetemp'}", *paths, *[f"--ignore={p}" for p in CI_IGNORE],
+               *[f"--deselect={p}" for p in CI_DESELECT]]
     started = time.time()
     code, text = run(command, env, out / "pytest-ci.log")
     final = [line for line in text.splitlines() if re.search(r"\d+ (passed|failed|error)", line)][-1:]
@@ -159,7 +187,7 @@ def main() -> int:
     evidence = LOCAL / "learning-test-evidence-20261116"
     evidence.mkdir(exist_ok=True)
     env = dict(os.environ, LEARNING_TEST_ROOT=str(evidence), PYTHONPATH=os.pathsep.join(
-        [str(ROOT / "services/worker/src"), str(ROOT / "scripts"), os.environ.get("PYTHONPATH", "")]))
+        [*TEST_IMPORTS, os.environ.get("PYTHONPATH", "")]))
     grouped = [path for _, paths, _, _ in GROUPS for path in paths] + ["tests/unified_completion"]
     runs = [("main", [*PY, f"--basetemp={ROOT / f'.pytest-tmp-reg-{STAMP}'}", "tests", *[f"--ignore={p}" for p in grouped]])]
     for name, paths, base, extra in GROUPS:

@@ -100,8 +100,8 @@ function Withdraw({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
   return (
     <div className="space-y-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] p-3">
       <h4 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-danger)]"><Undo2 className="h-4 w-4" aria-hidden="true" />Thu hồi thông báo</h4>
-      <label className={LABEL}>Lý do thu hồi<input className={FIELD} value={reason} maxLength={300} onChange={e => setReason(e.target.value)} placeholder="Ít nhất 5 ký tự, người nhận sẽ thấy" /></label>
-      <button type="button" className="fluent-btn-secondary text-sm" disabled={busy || reason.trim().length < 5} onClick={() => void run()}>Xem trước khi thu hồi</button>
+      <label className={LABEL}>Lý do thu hồi<input className={FIELD} value={reason} maxLength={300} onChange={e => setReason(e.target.value)} placeholder="Ít nhất 10 ký tự, người nhận sẽ thấy" /></label>
+      <button type="button" className="fluent-btn-secondary text-sm" disabled={busy || reason.trim().length < 10} onClick={() => void run()}>Xem trước khi thu hồi</button>
       {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
     </div>
   );

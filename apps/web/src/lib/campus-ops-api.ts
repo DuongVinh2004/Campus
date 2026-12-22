@@ -271,6 +271,8 @@ const AUDIT_LABELS: Record<string, string> = {
   ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch đăng thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu đăng thông báo",
   ANNOUNCEMENT_PUBLISHED: "Đăng thông báo", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
   ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
+  ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
+  ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];
