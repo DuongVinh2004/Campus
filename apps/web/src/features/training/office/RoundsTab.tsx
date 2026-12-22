@@ -112,7 +112,7 @@ export function RoundsTab({ term, year, reload }: OfficeContext) {
 
 function RoundList({ termId, kind }: { termId: string; kind: ReportKind }) {
   const data = useLoad(`report:${termId}:${kind}`, () => trainingApi.report(termId, kind));
-  if (data.loading) return <Loading label="Đang lập danh sách…" />;
+  if (data.loading) return <Loading inline label="Đang lập danh sách…" />;
   if (data.error) return <LoadError message={data.error} onRetry={data.reload} />;
   const rows = data.data?.items ?? [];
   return (

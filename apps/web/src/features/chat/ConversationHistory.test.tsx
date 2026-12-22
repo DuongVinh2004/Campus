@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConversationHistory } from "./ConversationHistory";
+import { ShellActorContext } from "@/lib/shell-actor";
 
 const first = "019a0000-0000-7000-8000-000000000001";
 const second = "019a0000-0000-7000-8000-000000000002";
@@ -94,4 +95,17 @@ it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: tru
   try { fireEvent.click(link, modifiers); } finally { document.removeEventListener("click", observe); }
   expect(cancelledByComponent).toBe(false);
   expect(select).not.toHaveBeenCalled();
+});
+
+it("asks for the list only once the account is known to be a student", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(page(first, "Hội thoại của tôi")));
+  const shell = (loaded: boolean, roles: string[]) => <ShellActorContext.Provider value={{ loaded, roles }}><ConversationHistory activeId={null} revision={0} /></ShellActorContext.Provider>;
+  const view = render(shell(false, []));
+  expect(fetcher).not.toHaveBeenCalled();
+  view.rerender(shell(true, ["TRAINING_OFFICER"]));
+  await screen.findByText("Lịch sử hội thoại hiện chỉ lưu cho tài khoản sinh viên; bạn vẫn hỏi được trợ lý.");
+  expect(fetcher).not.toHaveBeenCalled();
+  view.rerender(shell(true, ["STUDENT"]));
+  await screen.findByRole("link", { name: "Hội thoại của tôi" });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

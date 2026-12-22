@@ -63,12 +63,12 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
       <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="space-y-1">
         {ordered.map(({ finding: f, count, weeks, days }, index) => (
-          <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level}
+          <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level} data-code={f.code}
             className={`rounded-lg border px-3 py-2 text-sm ${f.level === "BLOCK"
               ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
               : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"}`}>
             {f.level === "BLOCK" ? <Ban size={14} aria-hidden="true" className="mr-1 inline" /> : <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" />}
-            <strong>{f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}</strong> · <code>{f.code}</code>: {f.message}
+            <strong>{f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}</strong>: {f.message}
             {count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}
             {hasBasis(f.basis) && <span className="block text-xs opacity-80">Căn cứ: {f.basis}</span>}
           </li>
@@ -112,7 +112,7 @@ export function useTrainingWrite() {
               {effects.map((line, index) => <span key={index} className="block">• {line}</span>)}
             </span>
           )}
-          {warnings.length > 0 && <span className="mt-2 block font-medium text-amber-800 dark:text-amber-200">Có {warnings.length} cảnh báo: {warnings.map(w => `${w.code} (${w.message})`).join("; ")}</span>}
+          {warnings.length > 0 && <span className="mt-2 block font-medium text-amber-800 dark:text-amber-200">Có {warnings.length} cảnh báo: {warnings.map(w => w.message).join("; ")}</span>}
         </>,
         details: card.details,
       });
@@ -143,8 +143,9 @@ export function WriteOutcome({ error, findings }: { error: string | null; findin
   );
 }
 
-export function Loading({ label = "Đang tải…" }: { label?: string }) {
-  return <p role="status" className="campus-card text-sm">{label}</p>;
+/** Holds the height of what is coming, so the page below does not jump when it arrives; `inline` for one part of a form or card. */
+export function Loading({ label = "Đang tải…", inline = false }: { label?: string; inline?: boolean }) {
+  return <p role="status" className={`campus-card text-sm ${inline ? "" : "min-h-[60vh]"}`}>{label}</p>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

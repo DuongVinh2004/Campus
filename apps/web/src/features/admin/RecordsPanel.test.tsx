@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { adminApi, type AdminRecord } from "@/lib/campus-ops-api";
+import { ShellActorContext } from "@/lib/shell-actor";
 import { RecordsPanel } from "./RecordsPanel";
 
 vi.mock("@/lib/campus-ops-api", async () => {
@@ -19,6 +20,12 @@ const show = () => render(<ConfirmProvider><RecordsPanel /></ConfirmProvider>);
 
 describe("RecordsPanel", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("asks for nothing when a knowledge administrator opens the page", () => {
+    render(<ShellActorContext.Provider value={{ loaded: true, roles: ["KNOWLEDGE_ADMIN"] }}><ConfirmProvider><RecordsPanel /></ConfirmProvider></ShellActorContext.Provider>);
+    expect(adminApi.records).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Loại danh sách" })).toBeNull();
+  });
 
   it("restores a deleted record only after the question is answered", async () => {
     const deleted = record({ kind: "meeting", kind_label: "Buổi học", id: "m1", code: "608825-1 · M1", title: "Lập trình", deleted_at: "2026-12-22T03:00:00+00:00",

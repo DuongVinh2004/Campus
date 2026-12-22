@@ -7,19 +7,23 @@ import { useT } from "../../lib/i18n";
 import { scheduleApi, type ScheduleItem } from "../../lib/campus-ops-api";
 import { examSeasonExams, vnDaysUntil } from "../../lib/exam-season";
 import { vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
+import { roleGate, useShellActor } from "../../lib/shell-actor";
 
 const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
 const SHOWN = 3;
+const SCHEDULE_ROLES = ["STUDENT", "LECTURER"]; // UAM schedule.view: nobody else has a timetable to ask for
 
 /** Home page in exam season: once the student's own timetable holds no lesson in the next 30 days but still holds exams,
- *  their next exams come first, each with its countdown. Nothing while loading, on failure (an account without a
- *  timetable gets 403) or in term time, so it never takes the place of today's tasks outside the season. */
+ *  their next exams come first, each with its countdown. Nothing while loading, on failure, for an account without a
+ *  timetable or in term time, so it never takes the place of today's tasks outside the season. */
 export function ExamSeasonCard() {
   const t = useT();
   const [exams, setExams] = useState<ScheduleItem[]>([]);
   const [now, setNow] = useState(0);
+  const gate = roleGate(useShellActor(), SCHEDULE_ROLES);
 
   useEffect(() => {
+    if (gate !== "call") return;
     let live = true;
     const at = Date.now();
     scheduleApi
@@ -33,7 +37,7 @@ export function ExamSeasonCard() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [gate]);
 
   if (exams.length === 0) return null;
   return (
@@ -67,7 +71,7 @@ export function ExamSeasonCard() {
           );
         })}
       </ul>
-      <Link href="/schedule" className="text-sm font-medium text-[var(--color-primary)]">{t("homex.49")}</Link>
+      <Link href="/schedule" className="inline-flex min-h-[44px] items-center text-sm font-medium text-[var(--color-primary)]">{t("homex.49")}</Link>
     </section>
   );
 }

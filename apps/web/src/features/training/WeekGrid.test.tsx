@@ -49,8 +49,8 @@ describe("WeekGrid", () => {
     expect(screen.getByTestId("cell-0-2")).toHaveAttribute("data-level", "BLOCK");
     expect(screen.getByTestId("cell-2-7")).toHaveAttribute("data-level", "WARN");
     expect(screen.getByTestId("cell-4-4")).not.toHaveAttribute("data-level");
-    expect(within(screen.getByTestId("cell-0-1")).getByText("Chặn: ROOM_CLASH")).toHaveAttribute("title", "Phòng H3-204 bị trùng. — Căn cứ: Không có căn cứ");
-    expect(within(screen.getByTestId("cell-2-7")).getByText("Cảnh báo: ON_DAY_OFF")).toBeInTheDocument();
+    expect(within(screen.getByTestId("cell-0-1")).getByText("Chặn: Trùng phòng")).toHaveAttribute("title", "Phòng H3-204 bị trùng. — Căn cứ: Không có căn cứ");
+    expect(within(screen.getByTestId("cell-2-7")).getByText("Cảnh báo: Trùng ngày nghỉ")).toBeInTheDocument();
     expect(screen.getByTestId("cell-0-1").getAttribute("aria-label")).toContain("có phát hiện chặn");
     expect(screen.getByText("Nghỉ: Quốc khánh")).toBeInTheDocument();
   });

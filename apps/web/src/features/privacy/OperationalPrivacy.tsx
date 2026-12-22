@@ -48,7 +48,8 @@ export function OperationalPrivacy() {
   }, []);
   return <AppShell activeNav="privacy"><div className="campus-workflow space-y-5"><header className="campus-page-heading"><div data-eyebrow="Bảo mật & Dữ liệu"><h1 className="text-2xl font-semibold">{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
     {error && <p role="alert" className="p-4 rounded-xl border border-[var(--border-color)] text-sm">{error} <Link href="/login" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">{t("privx.3")}</Link></p>}
-    {!notice && !error && <p role="status" className="text-sm py-4">{t("privx.4")}</p>}
+    {/* keeps the height of the notice, so the links below it do not jump when it arrives (CLS 0.285 on a phone) */}
+    {!notice && !error && <p role="status" className="min-h-[100vh] text-sm py-4">{t("privx.4")}</p>}
     {notice && <section className="campus-panel space-y-5">
       <h2 className="text-lg font-semibold flex flex-wrap items-center gap-2">
         <span>{t("privx.5")} </span>

@@ -59,7 +59,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const card = await dialog();
     expect(within(card).getByText("Trình Ban giám hiệu duyệt kế hoạch năm học?")).toBeInTheDocument();
     expect(within(card).getByText(/Gửi thông báo tới 1 tài khoản Ban giám hiệu/)).toBeInTheDocument();
-    expect(within(card).getByText(/YEAR_PLAN_LATE/)).toBeInTheDocument();
+    expect(within(card).getByText(/Trình muộn/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years/y1:submit"]);
@@ -91,7 +91,8 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(await screen.findByText(/còn phát hiện chặn/)).toBeInTheDocument();
     const items = within(screen.getByRole("region", { name: "Kết quả kiểm theo quy chế" })).getAllByRole("listitem");
     expect(items.map(li => li.getAttribute("data-level"))).toEqual(["BLOCK", "WARN"]);
-    expect(items[0]).toHaveTextContent("ROOM_CLASH: Phòng H3-204 có hai lớp cùng giờ.");
+    expect(items[0]).toHaveTextContent("Chặn: Phòng H3-204 có hai lớp cùng giờ.");
+    expect(items[0]).not.toHaveTextContent("ROOM_CLASH");
     expect(items[0]).toHaveTextContent("Căn cứ: Không có căn cứ");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.writes().map(c => c.path)).toEqual(["/v1/training/terms/t1:publish"]);
@@ -129,11 +130,11 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const cell = screen.getByTestId("cell-0-1");
     expect(cell).toHaveAttribute("data-level", "BLOCK");
     expect(screen.getByTestId("cell-0-3")).toHaveTextContent("IT3090 IT3090-01");
-    expect(within(cell).getByText("Chặn: ROOM_TOO_SMALL")).toBeInTheDocument();
+    expect(within(cell).getByText("Chặn: Phòng thiếu chỗ")).toBeInTheDocument();
     expect(within(cell).getByText("TCVN 4601")).toBeInTheDocument();
-    expect(within(cell).getByText("Cảnh báo: SECTION_UNASSIGNED")).toBeInTheDocument();
+    expect(within(cell).getByText("Cảnh báo: Chưa có giảng viên")).toBeInTheDocument();
     // the finding that is both on the cell and in the term list is shown once
-    expect(within(cell).getAllByText(/SECTION_UNASSIGNED/)).toHaveLength(1);
+    expect(within(cell).getAllByText(/Chưa có giảng viên/)).toHaveLength(1);
     fireEvent.click(cell);
     const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
     expect(within(panel).getByText(/Phòng H3-204 nhỏ hơn sĩ số/)).toBeInTheDocument();
@@ -178,7 +179,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const card = await dialog();
     expect(within(card).getByText(/42 lớp học phần/)).toBeInTheDocument();
     expect(within(card).getByText(/1200 sinh viên, 60 giảng viên/)).toBeInTheDocument();
-    expect(within(card).getByText(/SECTION_UNASSIGNED/)).toBeInTheDocument();
+    expect(within(card).getByText(/Lớp chưa có giảng viên/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Chốt" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/terms/t1:finalize", "/v1/training/previews/pv-fin:confirm"]));
     expect(api.writes()[1].headers["Idempotency-Key"]).toMatch(/.{8,}/);
@@ -261,7 +262,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.click(within(form).getByRole("radio", { name: "Hủy buổi" }));
     fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Giảng viên đi công tác" } });
     fireEvent.click(within(form).getByRole("button", { name: "Xem trước và điều chỉnh" }));
-    expect(await screen.findByText("Buổi tuần 24 đã diễn ra. (OCCURRENCE_PAST)")).toBeInTheDocument();
+    expect(await screen.findByText("Buổi tuần 24 đã diễn ra.")).toBeInTheDocument();
     expect(api.writes()[0].body).toEqual({ weeks: [24], cancel: true, reason: "Giảng viên đi công tác" });
   });
 
@@ -348,7 +349,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Mã ngành" }), { target: { value: "khmt" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Khóa" }), { target: { value: "k71" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
-    expect(await screen.findByText("Tổng tín chỉ các cột không khớp tổng in trên tài liệu. (KHGD_UNREADABLE)")).toBeInTheDocument();
+    expect(await screen.findByText("Tổng tín chỉ các cột không khớp tổng in trên tài liệu.")).toBeInTheDocument();
     const sent = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes("import-preview"))!;
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ catalog_id: "doc-khmt-k71", program_code: "KHMT", cohort: "K71" });
   });
@@ -459,10 +460,10 @@ describe("FindingList", () => {
     render(<FindingList findings={[room(1), room(2), room(3), { code: "LECTURER_CLASH", level: "BLOCK", message: "Giảng viên trùng giờ.", basis: "QĐ 1486 Điều 6.6" }]} />);
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("ROOM_CLASH");
+    expect(items[0]).toHaveAttribute("data-code", "ROOM_CLASH");
     expect(within(items[0]).getByTestId("finding-count")).toHaveTextContent("(3 tuần: 1, 2, 3)");
     expect(items[0]).not.toHaveTextContent("Căn cứ");
-    expect(items[1]).toHaveTextContent("LECTURER_CLASH");
+    expect(items[1]).toHaveAttribute("data-code", "LECTURER_CLASH");
     expect(items[1]).toHaveTextContent("Căn cứ: QĐ 1486 Điều 6.6");
   });
 

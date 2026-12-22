@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api/client";
 import { scheduleApi, type ScheduleItem } from "@/lib/campus-ops-api";
 import { nudgesApi } from "@/lib/nudges-api";
+import { ShellActorContext } from "@/lib/shell-actor";
 import { ExamSeasonCard } from "./ExamSeasonCard";
 import { ChatHomeCards } from "./ChatHomeCards";
 
@@ -78,6 +79,17 @@ describe("ExamSeasonCard", () => {
     await waitFor(() => expect(scheduleApi.list).toHaveBeenCalled());
     await Promise.resolve();
     expect(container.innerHTML).toBe("");
+  });
+
+  it("does not ask for a timetable an account's role cannot have", async () => {
+    vi.mocked(scheduleApi.list).mockResolvedValue(answer(EXAMS));
+    const shell = (loaded: boolean, roles: string[]) => <ShellActorContext.Provider value={{ loaded, roles }}><ExamSeasonCard /></ShellActorContext.Provider>;
+    const view = render(shell(false, []));
+    view.rerender(shell(true, ["TRAINING_OFFICER"]));
+    expect(scheduleApi.list).not.toHaveBeenCalled();
+    view.rerender(shell(true, ["LECTURER", "DEPARTMENT_HEAD"]));
+    await screen.findByTestId("exam-season-card");
+    expect(scheduleApi.list).toHaveBeenCalledTimes(1);
   });
 
   it("comes first on the chat home page, above today's tasks", async () => {

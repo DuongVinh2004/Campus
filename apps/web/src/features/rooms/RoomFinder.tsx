@@ -32,6 +32,7 @@ import {
   type RoomKind,
 } from "@/lib/campus-ops-api";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 // Labels are message keys, translated where they are shown (this file's text lives in lib/i18n).
@@ -159,7 +160,6 @@ export function RoomFinder() {
   const availReqIdRef = useRef(0);
 
   const [dialogRoom, setDialogRoom] = useState<Room | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [purpose, setPurpose] = useState("");
   const [attendees, setAttendees] = useState(1);
   const [preview, setPreview] = useState<BookingPreview | null>(null);
@@ -251,8 +251,7 @@ export function RoomFinder() {
     }
   };
 
-  const openBookingDialog = (room: Room, btn: HTMLButtonElement) => {
-    triggerRef.current = btn;
+  const openBookingDialog = (room: Room) => {
     setDialogRoom(room);
     setPurpose("");
     setAttendees(1);
@@ -268,21 +267,7 @@ export function RoomFinder() {
     setDialogRoom(null);
     setPreview(null);
     setBookingSuccessCode(null);
-    setTimeout(() => {
-      triggerRef.current?.focus();
-    }, 0);
   }, []);
-
-  useEffect(() => {
-    if (!dialogRoom) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeBookingDialog();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dialogRoom, closeBookingDialog]);
 
   const handlePreview = async () => {
     if (!dialogRoom) return;
@@ -726,7 +711,7 @@ export function RoomFinder() {
                       data-testid={`room-book-${room.room_code}`}
                       disabled={cannotBook}
                       title={cannotBook ? disabledReason : t("rooms.34")}
-                      onClick={(e) => openBookingDialog(room, e.currentTarget)}
+                      onClick={() => openBookingDialog(room)}
                       className="min-h-[44px] w-full rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-on-primary)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
                     >
                       {asRequest ? t("rooms4.2") : t("rooms2.17")}
@@ -743,14 +728,8 @@ export function RoomFinder() {
       </section>
 
       {dialogRoom && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="booking-dialog-title"
-          data-testid="booking-dialog"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="campus-panel relative max-h-[90vh] w-full max-w-lg overflow-y-auto space-y-4">
+        <AccessibleDialog open onClose={closeBookingDialog} preventClose={confirmLoading} closeOnBackdrop={false} labelledBy="booking-dialog-title" className="max-w-lg">
+          <div data-testid="booking-dialog" className="space-y-4 p-5">
             <div className="flex items-start justify-between border-b border-[var(--border-color)] pb-3">
               <div>
                 <h3 id="booking-dialog-title" className="text-lg font-semibold text-[var(--text-primary)]">
@@ -920,7 +899,7 @@ export function RoomFinder() {
               </div>
             )}
           </div>
-        </div>
+        </AccessibleDialog>
       )}
 
       <section id="my-bookings" data-testid="my-bookings" className="campus-panel scroll-mt-4 space-y-4">

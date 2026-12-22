@@ -61,6 +61,7 @@ function ImpactReport() {
       <h2 id="impact-title">Thay đổi so với bản phát hành trước</h2>
       <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Chụp và phân tích bản phát hành hiện tại"}</button>
       {error && <p role="status">{error}</p>}
+      {!report && !error && <p role="status" className="min-h-[60vh]">Đang tải báo cáo…</p>}
       {report && (report.status === "BASELINE_ONLY"
         ? <p>Đây là ảnh chụp đầu tiên: lần phát hành sau sẽ được so với bản này.</p>
         : (

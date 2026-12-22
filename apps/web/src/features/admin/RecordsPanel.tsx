@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { RotateCcw, Search, Trash2 } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { adminApi, problemMessage, type AdminRecord, type AdminRecordKind } from "@/lib/campus-ops-api";
 
 const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
@@ -12,6 +13,7 @@ const nameOf = (r: AdminRecord) => [r.code, r.title].filter(Boolean).join(" · "
 /** Soft delete and restore of business records (UAM admin.records: the system administrator only). */
 export function RecordsPanel() {
   const ask = useConfirm();
+  const allowed = roleGate(useShellActor(), ["SYSTEM_ADMIN"]) === "call"; // a knowledge administrator opens /admin too
   const [view, setView] = useState<"deleted" | "live">("deleted");
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
@@ -37,8 +39,8 @@ export function RecordsPanel() {
     }
   }, [view, kind, query]);
 
-  useEffect(() => { void load(); }, [load]);
-  if (state === "hidden") return null;
+  useEffect(() => { if (allowed) void load(); }, [allowed, load]);
+  if (!allowed || state === "hidden") return null;
 
   const show = (next: "deleted" | "live") => {
     setView(next); setNotice(""); setQ(""); setQuery("");

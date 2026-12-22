@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/policy-rules-api", () => ({ policyRulesApi: api }));
 
+import { ShellActorContext } from "@/lib/shell-actor";
 import { PolicyRulesAdmin } from "./PolicyRulesAdmin";
 
 const list = {
@@ -21,6 +22,22 @@ beforeEach(() => { Object.values(api).forEach((f) => f.mockReset()); api.list.mo
 afterEach(cleanup);
 
 describe("PolicyRulesAdmin", () => {
+  const as = (roles: string[], loaded = true) =>
+    <ShellActorContext.Provider value={{ loaded, roles }}><PolicyRulesAdmin /></ShellActorContext.Provider>;
+
+  it("sends nothing while the account is loading or when its role may not read rules", () => {
+    const view = render(as([], false));
+    expect(api.list).not.toHaveBeenCalled();
+    view.rerender(as(["STAFF"]));
+    expect(screen.getByRole("alert").textContent).toContain("Chỉ cán bộ tri thức");
+    expect(api.list).not.toHaveBeenCalled();
+  });
+
+  it.each(["KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN"])("lets a %s read the rules", async (role) => {
+    render(as([role]));
+    expect(await screen.findByText("Đủ điều kiện dự thi")).toBeTruthy();
+  });
+
   it("lists rules with a plain status, warns about stale ones and opens a draft with its checks", async () => {
     render(<PolicyRulesAdmin />);
     expect(await screen.findByText("1 luật cần rà lại vì đoạn quy chế được trích đã thay đổi.")).toBeTruthy();

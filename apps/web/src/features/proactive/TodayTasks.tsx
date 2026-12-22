@@ -37,7 +37,7 @@ export function NudgePreferences({ defaultOpen = false }: { defaultOpen?: boolea
   const kinds = [...PREFERENCE_KINDS, ...(digestOn ? ["DIGEST"] : [])];
   return (
     <details className="campus-card" open={defaultOpen || undefined}>
-      <summary>Tùy chọn nhắc</summary>
+      <summary className="cursor-pointer text-sm font-medium">Tùy chọn nhắc</summary>
       {error && <p role="alert">{error}</p>}
       {!prefs ? (!error && <p role="status">Đang tải tùy chọn…</p>) : (
         <fieldset>

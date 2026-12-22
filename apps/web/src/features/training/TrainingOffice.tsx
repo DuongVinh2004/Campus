@@ -3,6 +3,7 @@
 // Phòng QLĐT workspace (plan section 7, "/training", items 1-9): one year and one term at a time, nine tabs.
 import React, { useEffect, useState } from "react";
 import { trainingApi, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { Forbidden, Loading, LoadError, SimulatedNote, useLoad } from "./shared";
 import { OverviewTab } from "./office/OverviewTab";
 import { YearTab } from "./office/YearTab";
@@ -33,12 +34,16 @@ export interface OfficeContext {
   onYearCreated?: (yearId: string) => void;
 }
 
+/** Same roles as the menu entry. Every account may read the published plan, so the API answering is no sign that this workspace is theirs. */
+const OFFICE_ROLES = ["TRAINING_OFFICER", "SYSTEM_ADMIN"];
+
 /** Value of the year select that opens the empty "create a school year" form. */
 export const NEW_YEAR = "__new__";
 
 export function TrainingOffice({ initialTab = "overview" }: { initialTab?: OfficeTab }) {
   const [tab, setTab] = useState<OfficeTab>(initialTab);
-  const years = useLoad("years", () => trainingApi.years());
+  const gate = roleGate(useShellActor(), OFFICE_ROLES);
+  const years = useLoad(gate === "call" ? "years" : null, () => trainingApi.years());
   const [yearId, setYearId] = useState<string>("");
   const [termId, setTermId] = useState<string>("");
   const yearList = years.data ?? [];
@@ -55,7 +60,8 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
     if (termList.length && !termList.some(t => t.id === termId)) setTermId((termList.find(t => t.status !== "FINALIZED") ?? termList[0]).id);
   }, [termId, termList]);
 
-  if (years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
+  if (gate === "deny" || years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
+  const starting = years.data === null && !years.error;
   const reload = () => { years.reload(); terms.reload(); };
   const onYearCreated = (id: string) => { years.reload(); setYearId(id); setTermId(""); };
   const context: OfficeContext = { year, terms: termList, term, reload, onYearCreated };
@@ -82,7 +88,6 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
           </select>
         </label>
       </div>
-      {years.loading && <Loading label="Đang tải kế hoạch năm học…" />}
       {years.error && <LoadError message={years.error} onRetry={years.reload} />}
       <div role="tablist" aria-label="Việc của Phòng Đào tạo" className="flex flex-wrap gap-2">
         {OFFICE_TABS.map(item => (
@@ -92,15 +97,17 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         ))}
       </div>
       <div role="tabpanel" id="office-panel" aria-labelledby={`office-tab-${tab}`}>
-        {tab === "overview" && <OverviewTab {...context} />}
-        {tab === "year" && <YearTab {...context} />}
-        {tab === "catalog" && <CatalogTab />}
-        {tab === "sections" && <SectionsTab {...context} />}
-        {tab === "timetable" && <TimetableTab {...context} />}
-        {tab === "exams" && <ExamsTab {...context} />}
-        {tab === "rounds" && <RoundsTab {...context} />}
-        {tab === "queues" && <QueuesTab {...context} />}
-        {tab === "publish" && <PublishTab {...context} />}
+        {starting ? <Loading label="Đang tải kế hoạch năm học…" /> : <>
+          {tab === "overview" && <OverviewTab {...context} />}
+          {tab === "year" && <YearTab {...context} />}
+          {tab === "catalog" && <CatalogTab />}
+          {tab === "sections" && <SectionsTab {...context} />}
+          {tab === "timetable" && <TimetableTab {...context} />}
+          {tab === "exams" && <ExamsTab {...context} />}
+          {tab === "rounds" && <RoundsTab {...context} />}
+          {tab === "queues" && <QueuesTab {...context} />}
+          {tab === "publish" && <PublishTab {...context} />}
+        </>}
       </div>
     </div>
   );

@@ -3,9 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 
 const STATUS: Record<RuleStatus, string> = { PUBLISHED: "Đang áp dụng", STALE: "Cần rà lại (nguồn đã đổi)", RETIRED: "Đã ngừng" };
 const VERDICT: Record<Review["verdict"], string> = { approved: "Duyệt", rejected: "Từ chối", needs_source: "Cần thêm nguồn" };
+/** The server's AUTHOR_ROLES (application/policy_rules/service.py): who may list, read and draft rules. */
+const AUTHOR_ROLES = ["KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN"];
 
 function message(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Không thực hiện được. Hãy thử lại.";
@@ -131,8 +134,10 @@ export function PolicyRulesAdmin() {
   const [list, setList] = useState<RuleList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ kind: "draft" | "rule"; id: string } | null>(null);
+  const gate = roleGate(useShellActor(), AUTHOR_ROLES);
   const load = useCallback(async () => { try { setList(await policyRulesApi.list()); setError(null); } catch (e) { setError(message(e)); } }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (gate === "call") void load(); }, [gate, load]);
+  if (gate === "deny") return <p role="alert">Chỉ cán bộ tri thức mới soạn được luật.</p>;
   if (error && !list) return <p role="alert">{error}</p>;
   if (!list) return <p role="status">Đang tải danh sách luật…</p>;
   return (

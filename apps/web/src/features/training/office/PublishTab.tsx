@@ -58,7 +58,7 @@ export function PublishTab({ term, year, reload }: OfficeContext) {
         {term.status !== "PLANNING" && (
           <div aria-label="Đồng bộ lớp học liệu" className="space-y-1">
             <h3 className="font-semibold">Đồng bộ sang học liệu</h3>
-            {sync.loading ? <Loading label="Đang tải tình trạng đồng bộ…" /> : sync.error ? <LoadError message={sync.error} onRetry={sync.reload} /> : sync.data && (
+            {sync.loading ? <Loading inline label="Đang tải tình trạng đồng bộ…" /> : sync.error ? <LoadError message={sync.error} onRetry={sync.reload} /> : sync.data && (
               sync.data.total === 0 ? <p data-testid="sync-state">Không còn việc đồng bộ nào đang chờ.</p> : (
                 <div data-testid="sync-state">
                   <p>Còn {sync.data.total} việc đồng bộ đang chờ: {Object.entries(sync.data.pending).map(([kind, n]) => `${SYNC_LABEL[kind] ?? kind} ${n}`).join("; ")}.</p>

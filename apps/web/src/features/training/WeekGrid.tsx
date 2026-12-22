@@ -5,7 +5,7 @@
 // picks the cell. A cell lists the meetings covering that period; its colour follows the worst finding (red BLOCK, amber
 // WARN) and the finding codes are written in the cell, so colour is never the only signal.
 import React, { useCallback, useRef, useState, type KeyboardEvent } from "react";
-import { WEEKDAY_LABEL, type Period, type TrainingFinding } from "@/lib/training-api";
+import { FINDING_LABEL, WEEKDAY_LABEL, type Period, type TrainingFinding } from "@/lib/training-api";
 
 export interface GridEntry {
   id: string;
@@ -117,7 +117,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, days = 7, sele
                         {(entry.findings ?? []).map((f, index) => (
                           <span key={`${f.code}-${index}`} className={`block font-semibold ${f.level === "BLOCK" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"}`}
                             title={`${f.message}${f.basis ? ` — Căn cứ: ${f.basis}` : ""}`}>
-                            {f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}: {f.code}
+                            {f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}: {FINDING_LABEL[f.code] ?? f.message}
                             {f.basis && <span className="block text-[10px] font-normal opacity-80">{f.basis}</span>}
                           </span>
                         ))}

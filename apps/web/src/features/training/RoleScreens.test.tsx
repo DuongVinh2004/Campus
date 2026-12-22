@@ -126,7 +126,7 @@ describe("TeachingAssignments (trưởng bộ môn)", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Giảng viên cho lớp IT3090-01" }), { target: { value: "gv1" } });
     expect(screen.getByText(/Trùng giờ: Thứ 2 tiết 2–4/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Phân công" })[0]);
-    expect(await screen.findByText(/LECTURER_CLASH/)).toBeInTheDocument();
+    expect(await screen.findByText(/có hai buổi trùng giờ/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.writes()[0].body).toEqual({ lecturer_subject_id: "gv1" });
   });
@@ -201,7 +201,7 @@ describe("Registration (sinh viên)", () => {
     fireEvent.click(within(screen.getByRole("row", { name: /IT3090-01/ })).getByRole("button", { name: "Chọn" }));
     expect(screen.getByTestId("credit-bar")).toHaveAttribute("data-state", "above");
     expect(screen.getByTestId("credit-bar")).toHaveTextContent("đang chọn thêm 4");
-    expect(screen.getByText(/CREDITS_ABOVE_MAX/)).toBeInTheDocument();
+    expect(screen.getByText(/lưu đăng ký sẽ bị chặn/)).toBeInTheDocument();
     // the basket shows on the preview week grid, with a clash against MI2020-01 on Monday
     const grid = screen.getByRole("grid", { name: "Lịch tuần xem thử" });
     expect(within(grid).getByTestId("cell-0-2")).toHaveAttribute("data-level", "BLOCK");

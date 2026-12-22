@@ -121,7 +121,7 @@ export function YearTab({ year, terms, reload, onYearCreated }: OfficeContext) {
                 {Object.entries(PERIOD_SET_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
               <label className="text-sm">Số tuần học<input type="number" min={1} max={30} value={term.teaching_weeks} onChange={e => setTerm({ ...term, teaching_weeks: Number(e.target.value) })} /></label>
               <label className="text-sm">Số tuần thi<input type="number" min={1} max={30} value={term.exam_weeks} onChange={e => setTerm({ ...term, exam_weeks: Number(e.target.value) })} /></label>
-              <p className="text-xs sm:col-span-2">Học kỳ chính cần ít nhất 15 tuần học và 3 tuần thi, học kỳ phụ 5 và 1 (TERM_WEEKS_TOO_FEW, Điều 6.2). Bộ 15 tiết: tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút, các tiết khác 50 phút.</p>
+              <p className="text-xs sm:col-span-2">Học kỳ chính cần ít nhất 15 tuần học và 3 tuần thi, học kỳ phụ 5 và 1 (Điều 6.2). Bộ 15 tiết: tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút, các tiết khác 50 phút.</p>
               <button type="submit" className="fluent-btn-secondary sm:w-max" disabled={write.busy}>Thêm học kỳ</button>
             </form>
           )}

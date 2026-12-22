@@ -209,7 +209,7 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
     <form className="space-y-2 border-t pt-2 text-sm" onSubmit={add} aria-label="Thêm buổi học">
       <h4 className="font-semibold">Thêm buổi từ tiết {period}</h4>
       <WriteOutcome error={write.error} findings={write.findings} />
-      {sectionsLoading ? <Loading label="Đang tải lớp…" /> : (
+      {sectionsLoading ? <Loading inline label="Đang tải lớp…" /> : (
         <label className="block">Lớp học phần<select required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value, code: "" })}>
           <option value="">Chọn lớp</option>
           {open.map(s => <option key={s.id} value={s.id}>{s.course_code} {s.section_code} ({s.capacity} chỗ)</option>)}

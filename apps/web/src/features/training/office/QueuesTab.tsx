@@ -38,7 +38,7 @@ function Withdrawals({ termId }: { termId: string }) {
     <section className="campus-card space-y-2" aria-label="Yêu cầu rút bớt học phần">
       <h2 className="text-base font-semibold">Yêu cầu rút bớt học phần chờ xử lý</h2>
       <WriteOutcome error={write.error} findings={write.findings} />
-      {list.loading ? <Loading label="Đang tải yêu cầu…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+      {list.loading ? <Loading inline label="Đang tải yêu cầu…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         (list.data ?? []).length === 0 ? <Empty>Không có yêu cầu nào đang chờ.</Empty> : (
           <table className="campus-table w-full text-sm">
             <thead><tr><th>Sinh viên</th><th>Học phần</th><th>Lý do</th><th>Gửi lúc</th><th>Ghi chú</th><th /></tr></thead>
@@ -75,7 +75,7 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
     <section className="campus-card space-y-2" aria-label="Nguyện vọng mở lớp">
       <h2 className="text-base font-semibold">Nguyện vọng mở lớp</h2>
       <WriteOutcome error={write.error} findings={write.findings} />
-      {list.loading ? <Loading label="Đang tải nguyện vọng…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+      {list.loading ? <Loading inline label="Đang tải nguyện vọng…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         (list.data ?? []).length === 0 ? <Empty>Chưa có nguyện vọng nào.</Empty> : (
           <table className="campus-table w-full text-sm">
             <thead><tr><th>Học phần</th><th>Số nguyện vọng</th><th>Trạng thái</th>{editable && <th />}</tr></thead>

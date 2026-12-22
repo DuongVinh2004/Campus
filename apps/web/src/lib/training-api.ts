@@ -20,6 +20,22 @@ export type FindingLevel = "BLOCK" | "WARN" | "LIST";
 /** One rule finding (plan section 4): code, level, Vietnamese sentence and the clause it rests on. */
 export interface TrainingFinding { code: string; level: FindingLevel; message: string; basis: string; ref?: string }
 
+/** Short Vietnamese names of the finding codes (domain/training/rules.py and application/training/service.py), for places too small for the sentence. */
+export const FINDING_LABEL: Record<string, string> = {
+  TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần học hoặc tuần thi", TWO_MAIN_TERMS: "Sai số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
+  YEAR_PLAN_LATE: "Trình kế hoạch năm học muộn", TIMETABLE_LATE: "Công bố thời khóa biểu muộn", NOT_SPREAD: "Lịch không trải đều",
+  CONCENTRATED_LOAD: "Quá giờ học tập trung", SPECIAL_NEEDS_DECISION: "Lịch đặc thù chưa có quyết định", ONLINE_SHARE: "Tỷ lệ học trực tuyến cao",
+  ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng thiếu chỗ", ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Trùng ngày nghỉ",
+  LECTURER_CLASH: "Trùng giờ giảng viên", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên ngoài bộ môn", SECTION_UNASSIGNED: "Chưa có giảng viên",
+  SECTION_FULL: "Lớp đã đầy", STUDENT_CLASH: "Trùng giờ sinh viên", DUPLICATE_COURSE: "Đăng ký trùng học phần",
+  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký",
+  ROUND_CLOSED: "Đợt đăng ký không mở", COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành",
+  PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước", FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi",
+  EXAM_STUDENT_CLASH: "Trùng lịch thi", EXAM_SEATS: "Thiếu chỗ thi", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", CREDITS_CHANGED: "Đổi số tín chỉ",
+  COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", RELATION_ORDER: "Sai thứ tự học phần", NO_RULE: "Chưa có quy định",
+  WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
+};
+
 /** A problem from the training API; `findings` is set when a confirmation was refused by the rules. */
 export class TrainingApiError extends ApiClientError {
   readonly findings: TrainingFinding[];
@@ -66,17 +82,11 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
   return Array.isArray(value) ? value : value?.items ?? [];
 }
 
-// Codes that are not rules: the sentence alone is enough for people.
-const GENERIC_CODES = new Set(["HTTP_ERROR", "NETWORK_ERROR", "INTERNAL_ERROR", "FORBIDDEN", "NOT_FOUND", "RESOURCE_NOT_FOUND",
-  "VALIDATION_ERROR", "INVALID_INPUT", "AUTHENTICATION_REQUIRED", "RATE_LIMITED", "FEATURE_DISABLED"]);
-
-/** The Vietnamese sentence of a problem, with the rule code when the refusal comes from a rule (e.g. "… (SECTION_FULL)"). */
+/** The Vietnamese sentence of a problem; the machine code stays on the error and is not shown to people. */
 export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
   if (error.status === 429) return RATE_LIMITED;
-  const code = error.code;
-  const ruleCode = code && /^[A-Z][A-Z0-9_]+$/.test(code) && !GENERIC_CODES.has(code) && error.status !== 401;
-  return ruleCode ? `${error.message} (${code})` : error.message || fallback;
+  return error.message || fallback;
 }
 
 export function isForbidden(error: unknown): boolean {

@@ -33,8 +33,8 @@ export function CreditBar({ current, adding = 0, limits }: { current: number; ad
         <div className={`h-3 rounded-full ${state === "above" ? "bg-red-500" : state === "below" ? "bg-amber-500" : "bg-green-600"}`} style={{ width: `${Math.min(100, (total / scale) * 100)}%` }} />
         <span aria-hidden="true" className="absolute top-0 h-3 w-0.5 bg-black/60" style={{ left: `${(limits.minimum / scale) * 100}%` }} />
       </div>
-      {state === "above" && <p className="text-red-700 dark:text-red-300">Vượt mức tối đa: lưu đăng ký sẽ bị chặn (CREDITS_ABOVE_MAX).</p>}
-      {state === "below" && <p className="text-amber-700 dark:text-amber-300">Dưới mức tối thiểu: được lưu nhưng sẽ có tên trong danh sách khi đóng đợt (CREDITS_BELOW_MIN).</p>}
+      {state === "above" && <p className="text-red-700 dark:text-red-300">Vượt mức tối đa: lưu đăng ký sẽ bị chặn.</p>}
+      {state === "below" && <p className="text-amber-700 dark:text-amber-300">Dưới mức tối thiểu: được lưu nhưng sẽ có tên trong danh sách khi đóng đợt.</p>}
     </section>
   );
 }

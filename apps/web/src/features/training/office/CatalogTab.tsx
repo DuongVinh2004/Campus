@@ -101,7 +101,7 @@ function Departments() {
     });
     if (done) { setForm({ code: "", name: "", faculty_code: "" }); list.reload(); }
   };
-  if (list.loading) return <Loading label="Đang tải bộ môn…" />;
+  if (list.loading) return <Loading inline label="Đang tải bộ môn…" />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   const rows = list.data ?? [];
   return (
