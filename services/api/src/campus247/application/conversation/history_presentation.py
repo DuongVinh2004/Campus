@@ -1,9 +1,35 @@
 """A safe source-opening alternative when the existing history policy rejects text."""
+import json
 from dataclasses import replace
 
 from campus247.agent.state import AgentState, Route, Terminal
 from campus247.application.retrieval.citations import CitationBundle
-from campus247.application.retrieval.public_notice_contacts import is_pinned_public_notice, public_notice_contact_redactor
+from campus247.application.retrieval.public_notice_contacts import (
+    UNIT_MAILBOX,
+    is_pinned_public_notice,
+    public_notice_contact_redactor,
+)
+from campus247.domain.contact_values import EMAIL_PATTERN
+
+_IN_SOURCE = "(địa chỉ ghi trong nguồn dẫn)"
+
+
+def without_staff_mailboxes(result):
+    """The answer with each mailbox that the history may not keep replaced by a pointer to the cited source that prints it.
+
+    The history keeps shared mailboxes only (`UNIT_MAILBOX`); one address of a member of staff made the whole answer, with the office
+    and the room it names, unshowable. The address stays out of the answer and the person opens the source for it.
+    """
+    printed = []
+    for citation in result.citations:
+        view = json.loads(citation.citation_json)
+        if view.get("source_status") != "SYNTHETIC":
+            printed.append(str(view.get("quote") or ""))
+
+    def pointer(match):
+        address = match.group(0)
+        return address if UNIT_MAILBOX.fullmatch(address) or not any(address in quote for quote in printed) else _IN_SOURCE
+    return replace(result, content=EMAIL_PATTERN.sub(pointer, result.content))
 
 
 def history_policy_alternative(state, result):
