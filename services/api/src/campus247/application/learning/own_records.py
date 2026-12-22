@@ -7,9 +7,34 @@ from __future__ import annotations
 
 from typing import Any
 
-OWN_READS = {"own_records"}
-OWN_COLLECTIONS = ("offerings", "members", "versions", "materials", "annotations", "bookmarks", "questions", "replies", "exit_tickets", "exit_submissions",
-                   "page_feedback", "practice_items", "practice_attempts", "concepts", "concept_mastery", "idea_cards")
+# Whose rows they are: collection -> the field that holds the account id.
+OWNERS = {"members": "actor_subject_id", "annotations": "owner_id", "bookmarks": "actor_id", "questions": "author_id", "replies": "author_id",
+          "exit_submissions": "student_id", "page_feedback": "actor_subject_id", "practice_attempts": "student_id", "concept_mastery": "student_id",
+          "idea_cards": "owner_id"}
+# What those rows point at, for a readable copy (the class, the lecture, the question answered): collection -> (rows that point, field).
+POINTED_AT = (
+    ("questions", (("replies", "question_id"),)),
+    ("versions", (("annotations", "version_id"), ("bookmarks", "version_id"), ("questions", "version_id"), ("page_feedback", "version_id"),
+                  ("idea_cards", "source.version_id"))),
+    ("materials", (("versions", "material_id"),)),
+    ("offerings", (("members", "offering_id"),)),
+    ("exit_tickets", (("exit_submissions", "ticket_id"),)),
+    ("practice_items", (("practice_attempts", "item_id"),)),
+    ("concepts", (("concept_mastery", "concept_id"),)),
+)
+OWN_COLLECTIONS = tuple(dict.fromkeys((*OWNERS, *(name for name, _ in POINTED_AT))))
+
+
+def pointed_ids(state, pointers) -> list[str]:
+    found = set()
+    for name, field in pointers:
+        for row in state[name].values():
+            value: Any = row
+            for part in field.split("."):
+                value = (value or {}).get(part)
+            if value:
+                found.add(value)
+    return sorted(found)
 
 
 def _pick(row: dict[str, Any], *keys: str) -> dict[str, Any]:
@@ -19,7 +44,10 @@ def _pick(row: dict[str, Any], *keys: str) -> dict[str, Any]:
 class LearningOwnRecords:
     async def own_records(self, actor) -> dict[str, list[dict[str, Any]]]:
         self.identity(actor)
-        async with self.read_state(actor, "own_records") as state:
+        # Every class the person was ever in, not only today's: a copy of one's data does not end with a membership.
+        own_rows = getattr(self.repository, "own_rows", None)
+        view = self.repository.transaction() if own_rows is None else own_rows(actor.subject_id)
+        async with view as state:
             return self.collect_own_records(state, actor.subject_id)
 
     @staticmethod

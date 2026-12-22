@@ -1,5 +1,5 @@
 import React from "react";
-import { Bell, Building2, CalendarClock, FolderOpen, Megaphone, Scale } from "lucide-react";
+import { Bell, BookOpen, Building2, CalendarClock, FolderOpen, Megaphone, Scale } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import type { AppNotification } from "@/lib/campus-ops-api";
 import { agoText, whenText } from "@/lib/vn-date";
@@ -16,6 +16,8 @@ function notificationIcon(kind: string) {
       return Megaphone;
     case "POLICY_RULE":
       return Scale;
+    case "LEARNING":
+      return BookOpen;
     default:
       return Bell;
   }

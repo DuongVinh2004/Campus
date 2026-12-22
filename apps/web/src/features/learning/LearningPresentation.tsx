@@ -10,7 +10,7 @@ export type PresentationPosition={presentation_id:string;version_id:string;page_
 export function LearningPresentation({offeringId,versionId,actorId,canManage,pageNo,onPresentation}:{offeringId:string;versionId:string;actorId:string;canManage:boolean;pageNo:number;onPresentation:(position:PresentationPosition|null)=>void}){
   const t=useT();
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
-  const [sessions,setSessions]=useState<Session[]>([]),[current,setCurrent]=useState<Session|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [sessions,setSessions]=useState<Session[]>([]),[elsewhere,setElsewhere]=useState<Session[]>([]),[current,setCurrent]=useState<Session|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const currentRef=useRef(current);currentRef.current=current;
   const sending=useRef(false),latestPage=useRef(pageNo);latestPage.current=pageNo;
   const discovery=useRef<AbortController|null>(null);
@@ -20,7 +20,7 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
     discovery.current=controller;
     try{
       const rows=await api.list<Session>(`/offerings/${offeringId}/presentations`,controller.signal);
-      if(!controller.signal.aborted)setSessions(rows.filter(row=>row.version_id===versionId&&row.status==="ACTIVE"));
+      if(!controller.signal.aborted){setSessions(rows.filter(row=>row.version_id===versionId&&row.status==="ACTIVE"));setElsewhere(rows.filter(row=>row.version_id!==versionId&&row.status==="ACTIVE"));}
     }catch(e){
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:t("lpx.loadError"));
     }
@@ -105,15 +105,18 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
     },150);return()=>clearTimeout(timer);
   },[pageNo,actorId]);
   async function start(){setBusy(true);setError("");try{const session=await api.write<Session>(`/offerings/${offeringId}/presentations`,{version_id:versionId});setCurrent(session);setSessions(previous=>[session,...previous.filter(item=>item.id!==session.id)]);}catch(e){setError(e instanceof Error?e.message:t("lpx.startError"));}finally{setBusy(false);}}
-  async function end(){if(!current)return;setBusy(true);try{const ended=await api.write<Session>(`/presentations/${current.id}/end`,{});currentRef.current=ended;setCurrent(ended);setSessions(previous=>previous.filter(item=>item.id!==current.id));}catch(e){setError(e instanceof Error?e.message:t("lpx.endError"));}finally{setBusy(false);}}
+  // A class presents one lecture at a time, so any lecturer of the class can close what somebody left open.
+  async function end(id:string){setBusy(true);setError("");try{const ended=await api.write<Session>(`/presentations/${id}/end`,{});if(currentRef.current?.id===id){currentRef.current=ended;setCurrent(ended);}const others=(previous:Session[])=>previous.filter(item=>item.id!==id);setSessions(others);setElsewhere(others);}catch(e){setError(e instanceof Error?e.message:t("lpx.endError"));}finally{setBusy(false);}}
   const hosting=current?.host_id===actorId&&current?.status==="ACTIVE";
+  const open=canManage?hosting?current:sessions[0]??elsewhere[0]:undefined;
   return <section className={styles.strip} aria-label={t("lpx.label")}>
     {error&&<p role="alert">{error}</p>}
     {!current&&<p>{t(sessions.length?"lpx.live":canManage?"lpx.hostHint":"lpx.notLive")}</p>}
     {current&&<p role="status">{current.status!=="ACTIVE"?t("lpx.ended"):hosting?t("lpx.hosting",{p:current.page_no}):t("lpx.following",{p:current.page_no})}</p>}
     {sessions.filter(session=>session.id!==current?.id).map((session,index,all)=><button key={session.id} className={!current&&!canManage?styles.primary:undefined} onClick={()=>{setError("");setCurrent(session);}}>{all.length>1?t("lpx.watchN",{n:index+1,p:session.page_no}):t("lpx.watch",{p:session.page_no})}</button>)}
-    {canManage&&!hosting&&<button disabled={busy} onClick={()=>void start()}>{t("lpx.start")}</button>}
-    {hosting&&<button disabled={busy} onClick={()=>void end()}>{t("lpx.end")}</button>}
+    {canManage&&!hosting&&!sessions.length&&!!elsewhere.length&&<p>{t("lpx.elsewhere")}</p>}
+    {canManage&&!open&&<button disabled={busy} onClick={()=>void start()}>{t("lpx.start")}</button>}
+    {open&&<button disabled={busy} onClick={()=>void end(open.id)}>{t(hosting?"lpx.end":"lpx.endOther")}</button>}
     {current&&<button className="campus-text-button" onClick={()=>setCurrent(null)}>{t(hosting?"lpx.hide":"lpx.leave")}</button>}
     {!current&&<IconButton label={t("lpx.reload")} onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />}
   </section>;

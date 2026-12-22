@@ -1,9 +1,13 @@
 """Version-bound private annotations, questions, reading plans and presentation."""
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
+
+
+PRESENTATION_IDLE = timedelta(hours=6)  # a presentation nobody has moved for this long was left open, not held
+REMOVAL_NOTICES = {"QUESTION_REMOVED", "REPLY_REMOVED"}
 
 
 def stamp():
@@ -46,11 +50,18 @@ class LearningExtensions:
             if action == "annotation-share":
                 require(row["status"] == "ACTIVE")
         elif action in {"question-update", "reply-create"}:
-            row, _ = self.question_access(s, actor, target)
+            row, member = self.question_access(s, actor, target)
             if action == "question-update":
-                require(row["author_id"] == actor.subject_id)
+                # The lecturer may take a question down (command_extension lets them do nothing else to it).
+                require(row["author_id"] == actor.subject_id or member["role"] == "INSTRUCTOR")
             else:
                 require(row["status"] == "ACTIVE")
+        elif action == "reply-update":
+            row = s.get("replies", {}).get(target)
+            require(row is not None)
+            question, member = self.question_access(s, actor, row["question_id"])
+            mine = row["author_id"] == actor.subject_id
+            require(mine or member["role"] == "INSTRUCTOR")
         elif action == "reply-endorse":
             row = s.get("replies", {}).get(target)
             require(row is not None)
@@ -74,10 +85,21 @@ class LearningExtensions:
             self.access(s, actor, target, write=True)
         elif action in {"presentation-position", "presentation-end"}:
             row = s.get("presentations", {}).get(target)
-            require(row is not None and row["host_id"] == actor.subject_id)
+            # Any lecturer of the class may end one: a host who left it open would otherwise block the class.
+            require(row is not None and (row["host_id"] == actor.subject_id or action == "presentation-end"))
             self.access(s, actor, row["offering_id"], write=True)
         else:
             raise LearningError(404, "RESOURCE_NOT_FOUND", "Chức năng chưa có.")
+
+    @staticmethod
+    def open_class(s, offering_id):
+        require(s["offerings"][offering_id]["status"] == "ACTIVE", 409, "CLASS_ARCHIVED",
+                "Lớp đã được lưu trữ nên không nhận câu hỏi và trả lời mới.")
+
+    @staticmethod
+    def presentation_live(row):
+        moved = datetime.fromisoformat(row.get("updated_at") or row["created_at"])
+        return row["status"] == "ACTIVE" and datetime.now(UTC) - moved < PRESENTATION_IDLE
 
     def question_access(self, s, actor, question_id):
         question = s.get("questions", {}).get(question_id)
@@ -101,6 +123,7 @@ class LearningExtensions:
         note = s["annotations"][target]
         require(note["revision"] == payload["revision"], 409, "REVISION_CONFLICT", "Ghi chú đã thay đổi. Hãy xem trước lại.")
         version, material, _, _ = self.version(s, actor, note["version_id"])
+        self.open_class(s, material["offering_id"])
         require(version["publication_state"] == "PUBLISHED" and material["visibility"] == "VISIBLE",
                 409, "UNPUBLISHED_VERSION", "Cần công bố học liệu trước khi chia sẻ ghi chú.")
         return {key: copy.deepcopy(note[key]) for key in ("version_id", "page_no", "anchor", "body")} | {
@@ -114,8 +137,9 @@ class LearningExtensions:
         visibility = payload.get("visibility")
         require(set(payload) == {"visibility", "revision"} and visibility in {"CLASS", "PRIVATE_TO_INSTRUCTORS"}
                 and visibility != question["visibility"], 422, "INVALID_SCOPE_CHANGE", "Chỉ thay đổi phạm vi trong thao tác này.")
+        version, material, _, _ = self.version(s, actor, question["version_id"])
+        self.open_class(s, material["offering_id"])
         if visibility == "CLASS":
-            version, material, _, _ = self.version(s, actor, question["version_id"])
             require(version["publication_state"] == "PUBLISHED" and material["visibility"] == "VISIBLE",
                     409, "UNPUBLISHED_VERSION", "Cần công bố học liệu trước khi chia sẻ với lớp.")
         return {
@@ -132,19 +156,22 @@ class LearningExtensions:
             require(self.feedback_public_source(s, session, row["version_id"]))
         if row.get("event_type") == "EXIT_TICKET_UPDATED":
             self.exit_notice_access(s, actor, row)
+        if row.get("event_type") in REMOVAL_NOTICES:
+            return  # it tells its author that their words are no longer there
         if row.get("question_id"):
             question, member = self.question_access(s, actor, row["question_id"])
             require(question["version_id"] == row["version_id"] and question["status"] == "ACTIVE")
             require(row["visibility"] == "CLASS" or question["author_id"] == actor.subject_id or member["role"] == "INSTRUCTOR")
 
-    def notify_question(self, s, actor, question, event_type, *, recipient=None, visibility=None):
+    def notify_question(self, s, actor, question, event_type, *, recipients=None, visibility=None, **details):
+        """Tell the class about a question, or only `recipients`. Never the person who acted, nor anyone who may not see it."""
         version, material, _, _ = self.version(s, actor, question["version_id"])
         visibility = visibility or question["visibility"]
         event_id, created = generate_uuid7(), stamp()
         event = {
             "id": event_id, "event_type": event_type, "version_id": version["id"], "material_id": material["id"],
             "question_id": question["id"], "visibility": visibility, "page_no": question["page_no"],
-            "created_at": created, "delivered_at": created,
+            "created_at": created, "delivered_at": created, **details,
         }
         s["outbox"][event_id] = event
         session_id = next((r["session_id"] for r in s["links"].values()
@@ -152,7 +179,7 @@ class LearningExtensions:
         for member in s["members"].values():
             subject = member["actor_subject_id"]
             if (member["offering_id"] != material["offering_id"] or member["status"] != "ACTIVE"
-                    or subject == actor.subject_id or (recipient is not None and subject != recipient)):
+                    or subject == actor.subject_id or (recipients is not None and subject not in recipients)):
                 continue
             if member["role"] != "INSTRUCTOR":
                 if version["publication_state"] != "PUBLISHED" or material["visibility"] != "VISIBLE":
@@ -205,7 +232,7 @@ class LearningExtensions:
                 self.access(s, actor, target)
                 result = []
                 for row in s.get("presentations", {}).values():
-                    if row["offering_id"] == target and row["status"] == "ACTIVE":
+                    if row["offering_id"] == target and self.presentation_live(row):
                         try:
                             self.version(s, actor, row["version_id"])
                             result.append(copy.deepcopy(row))
@@ -238,7 +265,9 @@ class LearningExtensions:
             }, {})
         if action in {"annotation-create", "question-create"}:
             version_id = p.get("version_id") or target
-            version, _, _, _ = self.version(s, actor, version_id)
+            version, material, _, _ = self.version(s, actor, version_id)
+            if action == "question-create":
+                self.open_class(s, material["offering_id"])
             rendition_id = version.get('rendition_id')
             require(p.get('rendition_id') in {None, rendition_id}, 409, 'RENDITION_MISMATCH', 'Vị trí ghi chú thuộc bản xem khác.')
             if version.get('source_media_type') == 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
@@ -265,16 +294,37 @@ class LearningExtensions:
             require(row["revision"] == p["revision"], 409, "REVISION_CONFLICT", "Ghi chú đã thay đổi.")
             row.update({k: v for k, v in p.items() if k in {"body", "status"}}, revision=row["revision"] + 1)
             return row
+        if action == "reply-update":
+            row = s["replies"][target]
+            question, _ = self.question_access(s, actor, row["question_id"])
+            require(row["revision"] == p["revision"] and row["status"] == "ACTIVE", 409, "REVISION_CONFLICT", "Câu trả lời đã thay đổi.")
+            self.take_down(s, actor, question, row, "REPLY_REMOVED", p.get("reason"))
+            return row
         if action in {"question-update", "reply-create"}:
             question, _ = self.question_access(s, actor, target)
+            _, material, _, _ = self.version(s, actor, question["version_id"])
             if action == "reply-create":
+                self.open_class(s, material["offering_id"])
                 require(question["revision"] == p["question_revision"], 409, "REVISION_CONFLICT", "Phạm vi hoặc nội dung câu hỏi đã thay đổi. Tải lại trước khi trả lời.")
                 row = base | {"question_id": target, "body": p["body"], "author_id": actor.subject_id, "author_name": actor.display_name, "visibility": question["visibility"], "endorsed": False}
                 s.setdefault("replies", {})[row["id"]] = row
-                self.notify_question(s, actor, question, "QUESTION_REPLIED", recipient=question["author_id"])
+                recipients = {question["author_id"]}
+                if actor.subject_id == question["author_id"]:
+                    # The person who asked goes on: the lecturers and whoever answered before hear of it.
+                    recipients = {r["author_id"] for r in s["replies"].values() if r["question_id"] == target and r["status"] == "ACTIVE"}
+                    recipients |= {m["actor_subject_id"] for m in s["members"].values()
+                                   if m["offering_id"] == material["offering_id"] and m["role"] == "INSTRUCTOR"}
+                self.notify_question(s, actor, question, "QUESTION_REPLIED", recipients=recipients)
                 return row
-            require(question["author_id"] == actor.subject_id, 403, "FORBIDDEN", "Chỉ người hỏi được sửa câu hỏi.")
             require(question["revision"] == p["revision"], 409, "REVISION_CONFLICT", "Câu hỏi đã thay đổi.")
+            require(not question.get("removed_by"), 409, "QUESTION_REMOVED", "Giảng viên đã gỡ câu hỏi này.")
+            if question["author_id"] != actor.subject_id:
+                require(p.get("status") == "ARCHIVED" and set(p) <= {"status", "revision", "reason"}, 403, "FORBIDDEN",
+                        "Chỉ người hỏi được sửa câu hỏi; giảng viên chỉ có thể gỡ.")
+                require(question["status"] == "ACTIVE", 409, "INVALID_STATE", "Câu hỏi không còn hiển thị.")
+                self.take_down(s, actor, question, question, "QUESTION_REMOVED", p.get("reason"))
+                return self.question_dto(s, actor, question)
+            require("reason" not in p, 422, "VALIDATION_FAILED", "Lý do chỉ dùng khi giảng viên gỡ câu hỏi.")
             if "visibility" in p and p["visibility"] != question["visibility"]:
                 self.question_scope_preview(s, actor, target, p)
                 self.verify_preview(s, actor, action, target, p, supplied)
@@ -284,6 +334,8 @@ class LearningExtensions:
                 question.update(visibility=p["visibility"], revision=question["revision"] + 1)
                 self.notify_question(s, actor, question, "QUESTION_SCOPE_CHANGED")
                 return self.question_dto(s, actor, question)
+            if p.get("status") != "ARCHIVED":  # an archived class keeps its questions; the asker may still withdraw one
+                self.open_class(s, material["offering_id"])
             question.update({k: v for k, v in p.items() if k in {"body", "status"}}, revision=question["revision"] + 1)
             return self.question_dto(s, actor, question)
         if action == "reply-endorse":
@@ -295,7 +347,7 @@ class LearningExtensions:
             if row["endorsed"]:
                 return row
             row.update(endorsed=True, endorsed_by=actor.subject_id, revision=row["revision"] + 1)
-            self.notify_question(s, actor, question, "REPLY_ENDORSED", recipient=row["author_id"],
+            self.notify_question(s, actor, question, "REPLY_ENDORSED", recipients={row["author_id"]},
                                  visibility=row.get("visibility", question["visibility"]))
             return row
         if action == "instruction-seen":
@@ -335,7 +387,11 @@ class LearningExtensions:
             self.access(s, actor, target, write=True)
             version, material, _, _ = self.version(s, actor, p["version_id"])
             require(material["offering_id"] == target and version["publication_state"] == "PUBLISHED", 422, "INVALID_PRESENTATION", "Phiên bản chưa được công bố trong lớp.")
-            require(not any(r["offering_id"] == target and r["status"] == "ACTIVE" for r in s.get("presentations", {}).values()), 409, "PRESENTATION_ACTIVE", "Lớp đã có phiên trình bày đang hoạt động.")
+            for row in s.get("presentations", {}).values():
+                if row["offering_id"] == target and row["status"] == "ACTIVE":
+                    require(not self.presentation_live(row), 409, "PRESENTATION_ACTIVE",
+                            "Lớp đã có phiên trình bày đang hoạt động. Kết thúc phiên đó trước khi bắt đầu phiên mới.")
+                    self.end_presentation(row)
             row = base | {"offering_id": target, "version_id": version["id"], "host_id": actor.subject_id, "page_no": 1, "sequence": 1}
             s.setdefault("presentations", {})[row["id"]] = row
             return row
@@ -343,14 +399,28 @@ class LearningExtensions:
             row = s.get("presentations", {}).get(target)
             require(row is not None)
             self.access(s, actor, row["offering_id"], write=True)
-            require(row["host_id"] == actor.subject_id and row["status"] == "ACTIVE", 403, "FORBIDDEN", "Bạn không điều khiển phiên này.")
+            require(row["status"] == "ACTIVE" and (row["host_id"] == actor.subject_id or action == "presentation-end"),
+                    403, "FORBIDDEN", "Bạn không điều khiển phiên này.")
+            if action == "presentation-end":
+                self.end_presentation(row)
+                return row
             version, _, _, _ = self.version(s, actor, row["version_id"])
-            if action == "presentation-position":
-                require(p["sequence"] == row["sequence"], 409, "REVISION_CONFLICT", "Trang trình bày đã thay đổi.")
-                require(1 <= p["page_no"] <= version["page_count"], 422, "INVALID_PAGE", "Trang không hợp lệ.")
-                row["page_no"] = p["page_no"]
-            else:
-                row["status"] = "ENDED"
-            row.update(sequence=row["sequence"] + 1, revision=row["revision"] + 1, updated_at=stamp())
+            require(p["sequence"] == row["sequence"], 409, "REVISION_CONFLICT", "Trang trình bày đã thay đổi.")
+            require(1 <= p["page_no"] <= version["page_count"], 422, "INVALID_PAGE", "Trang không hợp lệ.")
+            row.update(page_no=p["page_no"], sequence=row["sequence"] + 1, revision=row["revision"] + 1, updated_at=stamp())
             return row
         raise LearningError(404, "RESOURCE_NOT_FOUND", "Chức năng chưa có.")
+
+    @staticmethod
+    def end_presentation(row):
+        row.update(status="ENDED", sequence=row["sequence"] + 1, revision=row["revision"] + 1, updated_at=stamp())
+
+    def take_down(self, s, actor, question, row, event_type, reason):
+        """Hide a question or a reply. Taken down by the lecturer, its author is told, with the reason when there is one."""
+        row.update(status="ARCHIVED", revision=row["revision"] + 1)
+        if row["author_id"] == actor.subject_id:
+            return
+        reason = (reason or "").strip()
+        row.update(removed_by=actor.subject_id, removed_at=stamp(), **({"removed_reason": reason} if reason else {}))
+        self.notify_question(s, actor, question, event_type, recipients={row["author_id"]},
+                             visibility=row.get("visibility", question["visibility"]), **({"reason": reason} if reason else {}))

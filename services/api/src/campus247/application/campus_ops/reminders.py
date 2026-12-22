@@ -99,6 +99,18 @@ def deliver(store, candidates: list[Candidate], *, now: datetime) -> int:
     return sent
 
 
+def notify_unless_off(store, kind: str, messages: list[dict[str, str]], *, pref_kind: str) -> int:
+    """One notification for each message ({subject_id, title, body, link}) whose reader has not switched this kind off."""
+    sent = 0
+    with store.tx() as c:
+        ensure_prefs(c)
+        for message in messages:
+            if _enabled(c, message["subject_id"], pref_kind):
+                store.notify(c, message["subject_id"], kind, message["title"], message["body"], message["link"])
+                sent += 1
+    return sent
+
+
 def exit_ticket_candidates(rows: list[dict[str, Any]]) -> list[Candidate]:
     """One candidate per student who still owes an answer; `rows` come from learning.exit_reminders.open_exit_ticket_deadlines."""
     candidates = []

@@ -734,6 +734,9 @@ export function LearningWorkspace() {
         {offeringId && offering?.status === "ACTIVE" && <section className={`${styles.wide} ${styles.archive}`}><p>Khi lớp đã kết thúc, bạn có thể lưu trữ. Nội dung và lịch sử vẫn được giữ.</p>
           <button disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/archive`,{revision:(offering as LearningOffering & {revision:number}).revision},"archive_offering","Lưu trữ lớp học phần");setOfferings(await gateway.offerings(true));})}>Lưu trữ lớp học phần</button>
         </section>}
+        {offeringId && offering?.status === "ARCHIVED" && <section className={`${styles.wide} ${styles.archive}`}><p>Lớp đang lưu trữ nên chỉ đọc. Mở lại nếu lớp còn học hoặc đã lưu trữ nhầm.</p>
+          <button disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/restore`,{revision:offering.revision},"restore_offering","Mở lại lớp học phần");setOfferings(await gateway.offerings(true));})}>Mở lại lớp học phần</button>
+        </section>}
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
@@ -751,6 +754,8 @@ export function LearningWorkspace() {
               if(currentWorkspace.current.actorId===actorId&&currentWorkspace.current.offeringId===offeringId){setSessions(rows);setSessionId(created.id);}
             }
           }}>{(values,change)=><><label>Tên buổi mới<input name="title" required maxLength={200} value={values.title} onChange={event=>change("title",event.target.value)}/></label><button className={styles.primary}>Thêm buổi</button></>}</LearningMetadataForm></details>}
+        {manageable && offering && <label className="campus-check"><input type="checkbox" checked={offering.download_allowed !== false} disabled={busy}
+          onChange={event=>{const download_allowed=event.target.checked;void run(async()=>{await gateway.write(`/offerings/${offeringId}`,{download_allowed,revision:offering.revision},"PATCH");setOfferings(await gateway.offerings(admin));});}}/><span>Cho sinh viên tải tệp gốc của học liệu</span></label>}
       </aside><section className={styles.session} aria-label={t("lwx.38")}><div className={styles.panel}>
         <header className={styles.sessionHead}><div>
           <h2>{activeSession ? sessionLabel(activeSession).what : t("lwx.39")}</h2>
@@ -919,7 +924,7 @@ export function LearningWorkspace() {
         />}
         {readerId && reader.capabilities.idea_cards && has("learning.idea_cards") && <button type="button"
           onClick={() => beginIdea({ version_id: readerId, page_no: readerPage, anchor: { kind: "PAGE" } })}>{t("lwx.54")}</button>}
-        <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} pageNo={readerPage} onClearSelection={()=>setSelection(null)} canManage={reader.capabilities.manage} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
+        <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} pageNo={readerPage} onClearSelection={()=>setSelection(null)} canManage={reader.capabilities.manage} closed={offering?.status==="ARCHIVED"} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
         {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>void run(()=>openVersion(id,page))}/>}
         </aside>
         </div>
@@ -986,6 +991,7 @@ export function LearningWorkspace() {
           add_member:'Phân công tài khoản đã chọn vào lớp theo vai trò đã xem trước.',
           update_member:'Thay đổi trạng thái phân công có thể thay đổi quyền truy cập lớp của thành viên này.',
           archive_offering:'Lưu trữ lớp học phần có thể làm thay đổi quyền truy cập lớp. Nội dung và lịch sử được giữ lại.',
+          restore_offering:'Giảng viên lại thêm được học liệu, sinh viên lại hỏi và làm bài được trong lớp này.',
           hide_material:'Cập nhật thông tin và trạng thái hiển thị bài giảng. Ẩn bài có thể làm sinh viên không mở được tài liệu.',
         } as Record<string,string>)[management?.action??'']??'Kiểm tra nội dung, phạm vi và tác động của thao tác trước khi xác nhận.'}</p>
       </>}

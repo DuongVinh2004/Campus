@@ -689,6 +689,14 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     own_readers = {"conversations": ("Hội thoại với trợ lý", own_conversations), "consents": ("Lựa chọn đồng ý", own_consents)}
     if learning_service is not None:
         own_readers["learning"] = ("Hoạt động trong lớp học số", learning_service.own_records)
+        from campus247.application.campus_ops.reminders import notify_unless_off
+        from campus247.application.learning.inbox import PREFERENCE
+
+        def learning_inbox(messages):
+            if feature_service.enabled("notifications.inbox"):
+                notify_unless_off(ops_service.store, "LEARNING", messages, pref_kind=PREFERENCE)
+
+        learning_service.inbox = learning_inbox
     app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
         ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]
