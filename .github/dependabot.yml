@@ -51,6 +51,8 @@ updates:
       prefix: "chore(deps)"
     labels: [dependencies, api]
     groups:
+      opentelemetry: # these packages pin each other exactly: they only resolve when they move together
+        patterns: ["opentelemetry-*"]
       python-minor-patch:
         update-types: [minor, patch]
 

@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*(?:\.post[0-9]+)?")
 PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([A-Za-z0-9_,.-]+)\])?==([0-9]+(?:\.[0-9]+)*(?:\.post[0-9]+)?)(?:\s*;\s*(.+))?")
-OTEL_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([A-Za-z0-9_,.-]+)\])?==(0\.66b2)(?:\s*;\s*(.+))?")
+OTEL_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([A-Za-z0-9_,.-]+)\])?==(0\.67b1)(?:\s*;\s*(.+))?")
 REGISTRY = "https://pypi.org/simple"
 RUNTIME = ">=3.12,<3.14"
 # Owner approval on 2026-11-03 covers these exact candidate bytes and the
@@ -24,8 +24,11 @@ RUNTIME = ">=3.12,<3.14"
 # Owner approval in chat on 2026-12-18: the Python minor/patch group of pull request #81 (langchain-core 1.8.5,
 # uvicorn 0.55.0, httpx 0.29.0, openai 3.60.0), no package added or removed. Earlier reference:
 # DIRECT-HUMAN-2026-11-27-PYTHON-UPDATES-001 (sha256 bf93b531...f6ee). See SECURITY_UPDATE_20261218_PYTHON.md.
-APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001"
-APPROVED_CANDIDATE_SHA256 = "35f5f3bd4f367332070c3721a46e8cc82f633ba93e223124c6dbafe87c97c0ca"
+# Owner approval in chat on 2026-12-22: the Python minor/patch group of pull request #117 and the OpenTelemetry family
+# (1.45.2->1.46.1, approved prerelease 0.66b2->0.67b1), no package added or removed. Earlier reference:
+# DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001 (sha256 35f5f3bd...c0ca). See SECURITY_UPDATE_20261222_PYTHON.md.
+APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-22-PYTHON-UPDATES-001"
+APPROVED_CANDIDATE_SHA256 = "53e0048663e8e8664521f90a7fc2243edfa0f50e304a578174322fac452f1cec"
 APPROVED_ADDITIONAL_PACKAGE_COUNT = 134
 # Owner approval in chat on 2026-11-21 ("Duyệt nâng cấp"): security updates only, the 2026-11-16 candidate with these
 # exact version changes and no added or removed package: pypdf 6.19.0->6.21.4, langgraph 1.2.12->1.2.14 (direct pins);
@@ -35,7 +38,7 @@ APPROVED_ADDITIONAL_PACKAGE_COUNT = 134
 # See tests/unit/dependency_resolution/SECURITY_UPDATE_20261127.md.
 # Explicit human approval on 2026-10-05 for only these prereleases within the
 # hash-bound candidate. A name allowlist alone never enables this exception.
-APPROVED_OTEL_PRERELEASES = frozenset((name, "0.66b2") for name in (
+APPROVED_OTEL_PRERELEASES = frozenset((name, "0.67b1") for name in (
     "opentelemetry-exporter-http-transport",
     "opentelemetry-exporter-otlp-common",
     "opentelemetry-instrumentation",
