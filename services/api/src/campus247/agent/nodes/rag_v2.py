@@ -428,6 +428,12 @@ class RagV2Node:
                             resolved.original, state.tool_flow.search_question if state.tool_flow else None)
                         if restored:
                             extra["restored"] = restored
+                    # A restatement can drop the word the source uses, so the wording as typed is searched beside it; so are the
+                    # router's official words for what is asked. Both only add to the search and reach no prompt.
+                    if not history and not rewrote and resolved.resolved != resolved.original:
+                        extra["typed"] = resolved.original
+                    if state.tool_flow and state.tool_flow.search_terms:
+                        extra["terms"] = state.tool_flow.search_terms
                     probe = getattr(self.service, "reaches_other_year", None)
                     reached = None   # whether local retrieval over all sources reaches an older year's unit (asked once)
 

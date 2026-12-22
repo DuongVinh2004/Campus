@@ -207,13 +207,15 @@ def route_intent_node(
     chosen_route: Route | None = None
     search_question = None
     clean_question = None
+    search_terms = None
 
     if gateway is not None or _response is not None:
         try:
             req = intent_request(state)
             resp = _response if _response is not None else run_sync(gateway.generate(req))
             if resp.status == LlmResponseStatus.COMPLETED and resp.output_text:
-                data = json.loads(resp.output_text)
+                # Now and then the model goes on after its object ("{...} Wait, ..."): the object is still its answer.
+                data = json.JSONDecoder().raw_decode(resp.output_text.lstrip())[0]
                 from campus247.application.knowledge.question_scope import restored_search_question
                 search_question = restored_search_question(state.request.query, data.get("search_question"))
                 proposed_clean = data.get("clean_question")
@@ -221,6 +223,8 @@ def route_intent_node(
                     from campus247.rag_v2.understanding.messy import safe_clean
                     proposed_clean = " ".join(proposed_clean.split())
                     clean_question = proposed_clean if safe_clean(state.request.query, proposed_clean) else None
+                from campus247.rag_v2.understanding.messy import safe_terms
+                search_terms = safe_terms(data.get("search_terms"))
                 r_val = str(data.get("route", "")).lower()
                 for r in Route:
                     if r.value == r_val:
@@ -276,7 +280,7 @@ def route_intent_node(
         state,
         route=chosen_route,
         tool_flow=dataclasses.replace(state.tool_flow or ToolFlowState(), search_question=search_question,
-                                      clean_question=clean_question),
+                                      clean_question=clean_question, search_terms=search_terms),
         step_count=state.step_count + 1,
     )
 
@@ -425,7 +429,7 @@ def combined_request(state: AgentState) -> LlmRequest:
     return LlmRequest(request_id=state.request.turn_id, route_id="classify_route", model_profile="default",
         system_instructions=("Làm HAI việc cho CÂU HỎI HIỆN TẠI và trả MỘT JSON gồm trường của cả hai: "
             '{"severity":"normal","is_crisis":false,"confidence":0.9,"route":"grounded_faq"} '
-            "(thêm search_question, clean_question khi việc 2 yêu cầu). Lịch sử hội thoại chỉ dùng để hiểu tham chiếu.\n"
+            "(thêm search_terms, search_question, clean_question như việc 2 yêu cầu). Lịch sử hội thoại chỉ dùng để hiểu tham chiếu.\n"
             "VIỆC 1 — an toàn: " + safety.system_instructions + "\nVIỆC 2 — ý định: " + intent.system_instructions),
         input_items=intent.input_items, max_output_tokens=360, deadline_ms=5000)
 
@@ -445,6 +449,10 @@ def intent_request(state: AgentState) -> LlmRequest:
             'viết rõ từ viết tắt thông dụng, bỏ lời chào/từ đệm/cảm xúc, giữ đủ các ý hỏi (nhiều ý ngăn bằng dấu chấm phẩy). '
             'Tuyệt đối giữ nguyên mọi số, mã, khóa (K67), năm học, ngành, tên và số hiệu văn bản, mọi phủ định; '
             'không đổi cách viết số, không thêm thông tin, không trả lời. Câu đã rõ thì bỏ trường clean_question. '
+            'Với grounded_faq, luôn thêm search_terms: 3 đến 8 cụm từ mà văn bản chính thức của trường (quy chế, sổ tay, thông báo, '
+            'kế hoạch đào tạo) dùng để nói về đúng điều đang hỏi, ngăn bằng dấu phẩy, gồm cả tên hành chính của từ đời thường '
+            '("bị đuổi" là "buộc thôi học", "rớt môn" là "học phần không đạt"); hỏi nhiều ý thì mỗi ý có cụm từ riêng; '
+            'không ghi số, mã, năm hay câu trả lời. '
             'Hỏi thông tin về hồ sơ, giấy tờ cần nộp, địa điểm, thời hạn, điều kiện, chính sách (kể cả chính sách cho sinh viên '
             'khuyết tật hay hoàn cảnh khó khăn) dù nhắc "nộp hồ sơ" hay "em muốn" vẫn là grounded_faq; '
             'sensitive_case chỉ khi có dấu hiệu nguy hiểm, tự hại, bạo lực hoặc xâm hại. '

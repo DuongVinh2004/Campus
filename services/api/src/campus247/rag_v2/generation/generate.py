@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from campus247.ports.llm import LlmGateway, LlmRequest
+from campus247.rag_v2.generation import packing
 from campus247.rag_v2.generation.contacts import contact_map, redact, restore
 from campus247.rag_v2.generation.json_output import readable_members, response_object
 from campus247.rag_v2.generation.prompt import GENERATION_PROMPT, STATEMENTS_SCHEMA
@@ -128,7 +129,7 @@ async def generate_draft(
     repair: bool = False, scope_names: Sequence[str] = (), subject_named: bool = False,
     entity_terms: Sequence[str] = (), allow_conclusion: bool = False,
 ) -> Draft:
-    selected = list(units[:12])
+    selected = list(units[:packing.MAX_SOURCES])
     if not selected:
         return Draft()
     while True:

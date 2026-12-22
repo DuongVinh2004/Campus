@@ -6,6 +6,7 @@ import math
 import os
 import re
 import time
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from weakref import WeakKeyDictionary
@@ -21,7 +22,7 @@ from campus247.rag_v2.understanding.normalize import fold, normalize_query
 RRF_K = 60
 # Without a reranker, lexical hits at this rank or better stay inside the packed rows (0 disables).
 LEXICAL_PIN = 4
-# The rows that are sure to be read; up to eight pages are, while their bytes fit (see rag_v2.service.CONTEXT_CHUNKS). Pinning inside a
+# The rows that are sure to be read; more pages are, while their bytes fit (see rag_v2.service.CONTEXT_CHUNKS). Pinning inside a
 # window of eight was tried and lost more pages than it found.
 PACK_WINDOW = 6
 # Topic-titled documents kept in the packed rows (see _topic_titled); an environment switch to measure both ways.
@@ -30,6 +31,7 @@ TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
 TOPIC_PIN = 2
 # A topic whose words appear in the titles of more than this share of documents adds no list ("chương trình", "ngành").
 TOPIC_TITLE_SHARE = 0.1
+WHOLE_WEIGHT = 2.0   # of the question itself against each of its other wordings (see fuse_wordings)
 
 
 def label_only_page(unit: Unit) -> bool:
@@ -399,6 +401,29 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     final = tuple(replace(c, final_rank=i) for i, c in enumerate(chosen[:final_limit], 1))
     trace["returned"] = len(final)
     return RetrievalResult(final, fallback, trace)
+
+
+def fuse_wordings(whole: RetrievalResult, others: list[RetrievalResult], index: UnitIndex, *, limit: int) -> RetrievalResult:
+    """The question's own ranking fused with those of its other wordings (as typed, in the words official documents use).
+
+    The question counts twice: another wording adds a page or moves one up, it does not decide the order. A page counts once whichever
+    of its pieces a wording found. Only the ranking changes: the units and their authorization are those the searches returned.
+    """
+    scores, first = Counter(), {}
+    for weight, result in ((WHOLE_WEIGHT, whole), *((1.0, other) for other in others)):
+        seen = set()
+        for rank, candidate in enumerate(result.candidates, 1):
+            unit = index.get(candidate.unit_id)
+            key = candidate.unit_id if unit is None or unit.kind == "curriculum_row" else _page(candidate.unit_id, index)
+            if key not in seen:
+                seen.add(key)
+                scores[key] += weight / (RRF_K + rank)
+                first.setdefault(key, candidate)
+    ranked = sorted(first, key=lambda key: -scores[key])[:limit]   # stable: ties keep the order in which they were found
+    candidates = tuple(replace(first[key], fused_score=scores[key], final_rank=i) for i, key in enumerate(ranked, 1))
+    failed = bool(whole.trace.get("vector_failed")) or any(other.trace.get("vector_failed") for other in others)
+    return RetrievalResult(candidates, whole.fallback_used, {**dict(whole.trace), "vector_failed": failed,
+                                                             "wordings": 1 + len(others), "returned": len(candidates)})
 
 
 def fuse_retrievals(primary: RetrievalResult, secondary: RetrievalResult, *, limit: int = 12, k: int = 60) -> RetrievalResult:

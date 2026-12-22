@@ -8,7 +8,9 @@ from campus247.rag_v2.ingest.units import heading_text
 from campus247.rag_v2.retrieval.hybrid import label_only_page
 from campus247.rag_v2.types import Unit
 
-MAX_SOURCES = 8   # the semantic verifier refuses more than eight sources
+# The byte budget is the real bound: the rows of a course table are so short that twelve of them left two thirds of it unused. An answer
+# that cites more sources than one check reads is checked in several calls (rag_v2.service._checked_together).
+MAX_SOURCES = 20
 
 
 def payload_bytes(unit: Unit) -> int:

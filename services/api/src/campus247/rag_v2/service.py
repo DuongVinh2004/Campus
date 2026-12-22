@@ -16,18 +16,18 @@ from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
-from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, retrieve, scope_allows
+from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, retrieve, scope_allows
 from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
 from campus247.rag_v2.verification.venue import campus_note, venue_conflict
-from campus247.rag_v2.types import Fact, Outcome, Statement
+from campus247.rag_v2.types import Fact, Outcome, Statement, Understanding
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch
 from campus247.rag_v2.verification.nli import rescue as nli_rescue
-from campus247.rag_v2.verification.semantic import verify_semantic
+from campus247.rag_v2.verification.semantic import CHECKED_SOURCES, verify_semantic
 from campus247.rag_v2.verification.verbatim import all_verbatim, mode as verbatim_mode
 
 REPAIRABLE = REASON_CODES - {"SEMANTIC_UNSUPPORTED"}
@@ -115,6 +115,32 @@ def other_year_note(units, index, *, today=None) -> str | None:
             "Bạn nên đối chiếu thông báo mới nhất của trường trước khi dùng.")
 
 
+_WORDS = re.compile(r"\w+(?:[/-]\w+)*")
+_CAPITALS = re.compile(r"\b[A-ZĐ]{3,}\b")
+
+
+def _official_wording(terms: str, u: Understanding) -> str:
+    """The official words together with the numbers, codes and capitalised names of the question.
+
+    On their own ("kế hoạch đào tạo, số tín chỉ") they fit every programme; "K71KDMT", "338" or "CEQT" says which one is meant.
+    """
+    named = [word for word in _WORDS.findall(u.search_query) if re.search(r"\d", word)] + _CAPITALS.findall(u.original)
+    return normalize_query(" ".join([*dict.fromkeys(named), terms]))
+
+
+def _checked_together(statements, indexes) -> list[list[int]]:
+    """The statements in runs that cite no more sources than one check reads (a list over many pages takes two checks)."""
+    runs, cited = [], set()
+    for i in indexes:
+        refs = set(statements[i].unit_ids)
+        if not runs or len(cited | refs) > CHECKED_SOURCES:
+            runs.append([])
+            cited = set()
+        runs[-1].append(i)
+        cited |= refs
+    return runs
+
+
 async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
     """Semantic check per statement, against the question as the sources can answer it.
 
@@ -137,11 +163,12 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
         lacking_by[i] = tuple(lacking)
         query = without_terms(u.search_query, lacking)[0] if lacking else u.search_query
         groups.setdefault(query, []).append(i)
+    checks = [(query, part) for query, idx in groups.items() for part in _checked_together(passed, idx)]
     runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms,
                                                   cohort=u.cohort)
-                                  for query, idx in groups.items()))
+                                  for query, idx in checks))
     verdicts = [None] * len(passed)
-    for (query, idx), run in zip(groups.items(), runs):
+    for (_query, idx), run in zip(checks, runs):
         if run is None:
             return None, lacking_by
         for i, verdict in zip(idx, run):
@@ -354,8 +381,9 @@ SLOT_GROUP = {"cohort": "cohort|academic_year", "academic_year": "cohort|academi
 # Whole pages the writer may read, as many as the verifier takes, and their bytes: what fits in one request beside the instructions. A
 # page that no longer fits is replaced by its fine unit here; packing more only had the last sources left out before sending. 22/12/2026,
 # facts that reached the writer over 1,661 questions with a checked source: 1,503 at 19,000 bytes, 1,509 at 15,000, 1,510 at 14,000,
-# 1,507 at 13,000.
-CONTEXT_CHUNKS = 8
+# 1,507 at 13,000. Twelve whole pages instead of eight cost no bytes: short ones no longer keep the next page out.
+CONTEXT_CHUNKS = 12
+RANKED = 24   # units ranked for them: pieces of one page share a place
 CONTEXT_BYTES = 14_000
 
 
@@ -488,19 +516,28 @@ class RagV2Service:
                     "rag_v2_graph_skip reason=%s", "check_failed" if verdicts else "units_missing")
         return None
 
-    async def _retrieve_stage(self, u, history_turns, index, reranker, restored):
-        """Ranked units for the question: its own wording, the restored wording, a relaxed year/cohort and the
-        name-stripped query. Returns (retrieval, relaxed) where relaxed is the original understanding when the
-        year or cohort had to be dropped."""
-        retrieval = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+    async def _retrieve_stage(self, u, history_turns, index, reranker, restored, typed=None, terms=None):
+        """Ranked units for the question: its own wording, the restored wording, the wording as typed and the official words
+        (`terms`), a relaxed year/cohort and the name-stripped query. Returns (retrieval, relaxed) where relaxed is the
+        original understanding when the year or cohort had to be dropped."""
+        retrieval = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=RANKED)
         if restored:
             # Plan 6.3.1: a question typed without diacritics is also searched in its restored form (the router's
             # search_question, accepted only when it folds back to the same words) and the two rankings are fused.
             wording = analyze(restored, history_turns, self.vocabulary).search_query
             if wording != u.search_query:
                 second = await retrieve(replace(u, search_query=wording), index, reranker, rerank_deadline_s=0,
-                                        final_limit=12)
-                retrieval = fuse_retrievals(retrieval, second, limit=12)
+                                        final_limit=RANKED)
+                retrieval = fuse_retrievals(retrieval, second, limit=RANKED)
+        # A story or everyday words ("quay cóp") hide the words the documents use: the router's official ones and the wording as typed
+        # are searched beside the question and move its ranking.
+        wordings = [analyze(typed, history_turns, self.vocabulary).search_query] if typed else []
+        wordings += [_official_wording(terms, u)] if terms else []
+        others = await asyncio.gather(*(
+            retrieve(replace(u, search_query=wording), index, reranker, rerank_deadline_s=0, final_limit=RANKED)
+            for wording in dict.fromkeys(wordings) if wording and wording != u.search_query))
+        if others:
+            retrieval = fuse_wordings(retrieval, others, index, limit=RANKED)
         relaxed = None
         if not retrieval.candidates and (u.academic_year or u.cohort):
             # Nothing applies to the exact year or cohort asked. Look again without it so the user still
@@ -508,7 +545,7 @@ class RagV2Service:
             for loosened in (replace(u, academic_year=None), replace(u, academic_year=None, cohort=None)):
                 if loosened == u:
                     continue
-                retry = await retrieve(loosened, index, reranker, rerank_deadline_s=0, final_limit=12)
+                retry = await retrieve(loosened, index, reranker, rerank_deadline_s=0, final_limit=RANKED)
                 if retry.candidates:
                     retrieval, relaxed = retry, u
                     break
@@ -519,7 +556,7 @@ class RagV2Service:
             stripped = without_terms(u.search_query, u.scope_terms)[0]
             if stripped and stripped != u.search_query:
                 second = await retrieve(replace(u, search_query=stripped, scope_terms=()), index, reranker,
-                                        rerank_deadline_s=0, final_limit=12)
+                                        rerank_deadline_s=0, final_limit=RANKED)
                 merged = list(retrieval.candidates[:7])
                 seen = {c.unit_id for c in merged}
                 merged += [c for c in second.candidates if c.unit_id not in seen][:5]
@@ -545,7 +582,7 @@ class RagV2Service:
         return derived
 
     async def answer(self, question, history_turns, *, gateway, index, reranker,
-                     embed, deadline_s=22.0, revalidate=None, restored=None) -> Outcome:
+                     embed, deadline_s=22.0, revalidate=None, restored=None, typed=None, terms=None) -> Outcome:
         started = monotonic()
         trace = TurnTrace()
         u = analyze(question, history_turns, self.vocabulary)
@@ -610,7 +647,7 @@ class RagV2Service:
                 # top 12 for 92%, while the CPU reranker (~4 s, 320-char windows) lowered survival
                 # to 83% at top 8 and 60% above a -1 logit floor. The generator reads 12 units, so
                 # reranking is left out of the request path.
-                retrieval, relaxed = await self._retrieve_stage(u, history_turns, index, reranker, restored)
+                retrieval, relaxed = await self._retrieve_stage(u, history_turns, index, reranker, restored, typed, terms)
                 table_fallback = None
 
                 async def done(outcome, units_):
