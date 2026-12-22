@@ -6,7 +6,7 @@ This repository is documentation-led. Work may be authorized by a direct human r
 
 ## Standing local execution authority
 
-The human has removed additional execution-approval checkpoints for assigned local/synthetic work under [DEC-023](docs/00-governance/LOCAL_EXECUTION_AUTHORITY_DECISION_20261007.md). Apply this decision before interpreting any older approval rule in this repository. Do necessary engineering, technical review and verification without asking again for task/package approval. Preserve technical evidence and the user's data.
+The human has removed additional execution-approval checkpoints for assigned local/synthetic work under [DEC-023](../00-governance/LOCAL_EXECUTION_AUTHORITY_DECISION_20261007.md). Apply this decision before interpreting any older approval rule in this repository. Do necessary engineering, technical review and verification without asking again for task/package approval. Preserve technical evidence and the user's data.
 
 ## Authority order
 

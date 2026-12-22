@@ -32,13 +32,59 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 - Chưa kiểm trên production bằng tài khoản đã đăng nhập. Nhắc phiếu cuối giờ và ôn tập đọc được kho Postgres, nhưng hôm nay kho chưa có phiếu hay bộ luyện tập nào để nhắc. Nhắc thi bắt đầu trước ca thi đầu tiên (05/01/2027) 96 giờ.
 - Lần đo truy hồi đêm đầu tiên sẽ báo cần đặt mốc mới.
 
-**Còn mở, thêm vào danh sách của mục 0:**
-- Chưa có bản vá cho `orjson` 3.12.0 và `pillow` 13.0.0 (GHSA-rr9w-vmjp-9cg9, mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
-- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) chỉ chạy được khi thư mục tạm nằm dưới `infra/local`, như `run_full_regression.py` đặt; chạy `pytest` trực tiếp thì tiến trình con từ chối thư mục và test đợi đến quá hạn. Không phải lỗi sản phẩm.
-- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
-- Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
-- Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.
-- Máy local: thư mục làm việc chính đã chuyển từ `docs/thesis-report-20261217` sang `main`; runtime 8015 chạy lại bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`. Môi trường Python của máy local vẫn là bộ gói cũ.
+**Đợt làm nốt 22/12, nhánh `fix/remaining-20261222`.** Nhánh này chưa push, chưa deploy. Mỗi việc một commit, có test đi kèm; danh sách thay đổi ở mục Unreleased của [CHANGELOG](../CHANGELOG.md).
+
+| Mục cũ | Kết quả |
+|---|---|
+| A4 | Bốn trang ý tưởng và các trang luyện tập, ôn tập của Học liệu phải chờ khóa của người đang ghi. Giờ chúng đọc từ một bản chụp riêng. Chưa đo lại p95 trên production |
+| A6 | Khi frontend khởi động lại, người dùng thấy trang chờ (503) thay vì lỗi 500; có `robots.txt` |
+| B3 | Mỗi trang gửi CSP riêng: chỉ chạy script của chính nó. Workflow CodeQL quét Python, TypeScript và Actions, chạy lần đầu khi mở PR |
+| B7 | Tiến trình con từ chối thư mục tạm nằm ngoài kho kiểm thử rồi thoát ngay, còn test đợi đến quá hạn. Test giờ dùng đúng thư mục và báo ngay lý do khi tiến trình con dừng |
+| C1 | Trang quản trị có mục "Xóa và khôi phục bản ghi", chỉ dành cho quản trị hệ thống. Xóa được hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời; khôi phục được các loại đó cùng học phần, buổi học, lịch thi. Luồng tự duyệt có test qua danh bạ và khóa tài khoản thật. Người duyệt duy nhất giờ cũng từ chối được tài liệu của chính mình |
+| C3 | Hết trùng phòng thi trong dữ liệu mô phỏng: 6 vụ còn 0, đúng 4 lịch thi đổi phòng. Phần giảng viên được giữ nguyên: học kỳ nhập từ nguồn cũ giữ lịch như cũ và luật chỉ báo ra |
+| C5 (một nửa) | Báo cáo thiếu thông tin che họ tên đầy đủ của người khác |
+| C6 | Mỗi người gửi tối đa 10 báo cáo thiếu thông tin một ngày, nên một người không dùng hết hạn mức chung |
+| D1, D2 | CHANGELOG ghi #116 và các thay đổi ngày 22/12; README nói đúng về phiên bản và máy chủ |
+| D3 | Sửa các liên kết có đích đã đổi chỗ. Phần còn lại trỏ tới bằng chứng chỉ có trên máy chủ dự án, có ghi chú ở [docs/README.md](README.md) |
+
+Khi deploy đợt này cần thêm một bước dữ liệu: `seed_demo_campus.py align` để 4 lịch thi trên VM nhận phòng mới. Bước này sửa dữ liệu production nên phải được chủ dự án đồng ý.
+
+**Việc còn lại.** Đây là danh sách duy nhất. Số mục giữ như lần rà sáng 22/12 để dễ đối chiếu; mục đã xong được bỏ khỏi danh sách (A2, A3, A5, B1, B2 xong ở #122).
+
+### A. Trợ lý
+
+- **A1. Trợ lý hỏi lại ngành khi không cần.** Đã sửa ở PR #123 (chủ dự án duyệt ngày 22/12), chưa merge, chưa deploy. Trong 1.861 câu eval có đáp án, 38 câu bị hỏi lại thay vì được tra cứu; đây là nguyên nhân phép đo truy xuất đêm giảm từ 15/12.
+- **C5 (nửa còn lại).** Số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Sửa sẽ đổi câu hỏi mà trợ lý nhận được, nên cần đo eval và chủ dự án duyệt.
+- **Mốc đo truy hồi đêm.** Sau lần chạy 02:30 ngày 23/12, đặt mốc bằng `nightly_retrieval.py adopt-baseline`. Chủ dự án quyết định; trước đó cảnh báo chất lượng còn mở.
+
+### B. Hạ tầng
+
+- **B4. Dọn GCP mặc định.** Mạng `default` mở SSH và RDP cho mọi nơi; VM không nằm trong mạng này (VM ở `campus247-vpc`, SSH chỉ qua IAP) nên chưa lộ gì. Tài khoản dịch vụ Compute mặc định có quyền Editor. VM chưa bật chống xóa nhầm.
+- **B5. `orjson` 3.12.0** (cao nhất là critical) và **`pillow` 13.0.0** (mức vừa; mã dự án không dùng `ImageMath`): chưa có bản vá, chỉ theo dõi. Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
+- **B6. Dọn đĩa VM, chưa gấp** (đĩa dùng 36%). Bản lưu tay trước deploy khoảng 1,6 GB không có hạn giữ. `infra/local/rag-fixture` 11 GB, trong đó `runtime-acquisition-20261004` 4,9 GB không có tiến trình nào đang mở và không có trong tệp môi trường hay unit. Cụm Postgres `17-main` chạy song song với cụm của ứng dụng nhưng chỉ có cơ sở dữ liệu mặc định. Xóa hay tắt đều phải hỏi chủ dự án.
+
+### C. Sản phẩm
+
+- **C2.** Học liệu trên VM: 48 lớp HK1 đã nối nhưng chưa có buổi học nào; 48 lớp HK2 chưa có lớp học liệu. Tạo chúng là ghi dữ liệu production.
+- **C4.** Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13). Chưa có quy định nghiệp vụ để làm theo.
+- **C7.** OCR và PowerPoint của Học liệu chưa chạy trên cloud; chờ duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md).
+
+### E. Chưa đo
+
+- Tải sau khi thêm module Phòng Đào tạo (con số 300–400 người đồng thời là của ngày 16/12).
+- Quét DAST hoặc kiểm thử xâm nhập trên cloud.
+- Người dùng thật, điện thoại thật (PWA, ghi âm, thông báo đẩy).
+
+### F. Việc của chủ dự án
+
+- **F1.** Đăng nhập production để kiểm từng vai, gồm cả Phòng Đào tạo và Ban Giám hiệu; nên xong trước kỳ thi demo 05/01/2027.
+- **F2.** Đổi token bot Telegram bằng `@BotFather` (token từng lộ trong chat ngày 21/11, chưa có ghi nhận đã đổi), rồi thay cả `data/secrets/alert-telegram-token.key` ở local và `/etc/campus247/secrets/telegram-token` trên VM.
+- **F3.** Quyết định nghiệp vụ: Q4 duyệt lịch làm việc; Q5 có mở phòng Chủ nhật không; Q6 tên đơn vị thật của HUCE.
+- **F4.** Quyết định về trợ lý: Q9 nạp lại Sổ tay trang 111–112 và các đoạn bị tách dấu, bác tiền đề sai, số khẩn cấp chính thức, dọn mục "[Kiểm định]" trên VM; N2 và N3 (eval trả phí).
+- **F5.** Quyết định khác: W12 nâng máy nếu cần 1.000 người; N8 giao diện tiếng Anh cho cán bộ và quản trị; N10 dọn ổ C; N11 seed lại dữ liệu demo local.
+- **F6.** Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1.
+
+*Máy local:* thư mục làm việc chính ở nhánh `main`; runtime 8015 chạy bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`. Môi trường Python của máy local vẫn là bộ gói cũ.
 
 ## 0. Cập nhật 19/12/2026
 
@@ -102,13 +148,7 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 - Q3: dùng trang của hệ thống làm subject cho Web Push.
 - HK2: seed lên VM bằng `align` (sau khi đã sao lưu, có biên nhận).
 
-**Còn mở:**
-- Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
-- Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
-- Đổi token bot Telegram: ghi chú ngày 21/11 trong `EXECUTION_DESIGN_20261119.md` nói token đã lộ trong chat và cần đổi; chưa có ghi nhận đã đổi. Sau khi đổi bằng `@BotFather`, thay cả `data/secrets/alert-telegram-token.key` ở local lẫn `/etc/campus247/secrets/telegram-token` trên VM.
-- Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
-- Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
-- Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
+**Còn mở:** đã gom vào danh sách ở mục 0a.
 
 
 Đây là điểm vào hiện hành để nắm toàn bộ dự án. Bản 15/12 (`PROJECT_STATUS_AND_ROADMAP_20261215.md`) chỉ nằm trên nhánh `docs/status-roadmap-20261215`, chưa từng merge; tài liệu này thay nó. Báo cáo kiểm định [17/12](08-quality/AUDIT_REPORT_20261217.md) và [bàn giao 14/12](08-quality/HANDOFF_20261214.md) giữ nguyên làm bằng chứng.
