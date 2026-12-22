@@ -698,15 +698,26 @@ class AnnouncementService:
                 "next_offset": offset + limit if len(rows) > limit else None}
 
     def approvals(self, actor: IdentityContext) -> dict:
+        """The queue carries the whole of what is waiting: an approver is usually not a recipient and cannot open it otherwise."""
         if not self._staff(actor):
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
         sole = self.sole_approver(actor)  # their own items are listed too, otherwise nobody could ever decide them
         rows = self.store.query("SELECT * FROM ann_announcements WHERE status='PENDING_APPROVAL' AND deleted_at IS NULL ORDER BY created_at")
-        items = [{**self._public(r, body=False), "kind": "PUBLISH"} for r in rows if sole or r["author_subject_id"] != actor.subject_id]
+        items = [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or r["author_subject_id"] != actor.subject_id]
         edits = self.store.query("SELECT a.*, p.author_subject_id AS editor, p.payload FROM ann_pending_revisions p JOIN ann_announcements a ON a.id=p.announcement_id "
                                  "WHERE p.status='PENDING' AND a.status='PUBLISHED' AND a.expires_at>? AND a.deleted_at IS NULL ORDER BY p.submitted_at", (_iso(self.clock()),))
-        items += [{**self._public(r, body=False), "kind": "REVISION"} for r in edits if sole or r["editor"] != actor.subject_id]
+        for r in edits:
+            if not sole and r["editor"] == actor.subject_id:
+                continue
+            m = json.loads(r["payload"])
+            flagged = self._injected(m["title"] + "\n" + m["body"])
+            items.append({**self._for_review(r), "kind": "REVISION", "proposed": {**m, "injection_flagged": flagged}})
         return {"items": items}
+
+    def _for_review(self, row: dict) -> dict:
+        spec = self._spec(row)
+        return {**self._public(row), "audience": spec.canonical(), "audience_total": len(list(self.directory.recipients(spec))),
+                "injection_flagged": bool(row["injection_flagged"])}
 
     def mine(self, actor: IdentityContext, *, filter: str = "active", category: str | None = None, offset: int = 0, limit: int = 20) -> dict:
         now = _iso(self.clock())

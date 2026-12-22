@@ -156,3 +156,26 @@ def test_a_database_made_before_this_change_opens_and_takes_revisions(tmp_path):
     assert svc.get(STUDENT, ann)["revision"] == 1
     _, result = submit(svc, ann)
     assert result["pending_approval"] is True
+
+
+def test_an_approver_reads_what_is_waiting_and_nothing_more(tmp_path):
+    svc, _, _ = make_service(tmp_path, enabled=lambda key: True)
+    links = [{"label": "Quy định", "url": "https://huce.edu.vn/quy-dinh"}]
+    created = svc.create_draft(OFFICER, draft(audience=EVERYONE, links=links))
+    pv = svc.publish_preview(OFFICER, created["id"])
+    svc.publish_confirm(OFFICER, pv["preview_id"], pv["confirmation_token"], "send")
+    [item] = svc.approvals(OFFICER2)["items"]
+    assert item["kind"] == "PUBLISH" and item["body"] == draft()["body"] and item["links"] == links
+    assert item["audience"]["groups"][0]["roles"] == [] and item["audience_total"] == 44
+    assert code_of(lambda: svc.get(OFFICER2, created["id"])) == "ANNOUNCEMENT_NOT_FOUND"  # no new way to read it
+    assert code_of(lambda: svc.approvals(STUDENT)) == "FORBIDDEN"
+    svc.approve(OFFICER2, created["id"], "Đã kiểm tra nội dung", rv(svc, created["id"]))
+
+    submit(svc, created["id"], {**CHANGE, "title": "Lịch nộp học phí mới", "links": []})
+    [item] = svc.approvals(OFFICER2)["items"]
+    assert item["kind"] == "REVISION" and item["body"] == draft()["body"] and item["links"] == links
+    proposed = item["proposed"]
+    assert (proposed["title"], proposed["body"], proposed["links"], proposed["change_note"], proposed["material"]) == (
+        "Lịch nộp học phí mới", NEW_BODY, [], "Dời hạn nộp", True)
+    svc.approve(OFFICER2, created["id"], "Đã kiểm tra bản sửa", rv(svc, created["id"]))
+    assert svc.approvals(OFFICER2)["items"] == []

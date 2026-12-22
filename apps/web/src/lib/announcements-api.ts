@@ -11,6 +11,12 @@ export interface AnnouncementSummary {
   kind?: "PUBLISH" | "REVISION";
   revision_pending?: boolean;
 }
+export type AnnouncementLink = { label: string; url?: string };
+/** One entry of the approval queue: the whole of what is waiting. `proposed` is the new text of an edit (kind REVISION). */
+export interface ApprovalItem extends AnnouncementSummary {
+  body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; audience_total: number; injection_flagged?: boolean;
+  proposed?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string; material: boolean; injection_flagged: boolean };
+}
 export interface AnnouncementDetail extends AnnouncementSummary {
   body: string; links: { label: string; url?: string }[]; source_ref: { document_no?: string };
   viewer: "recipient" | "manager"; needs_ack?: boolean; revisions?: { revision: number; change_note: string; material: number; at: string }[];
@@ -42,7 +48,7 @@ export const announcementsApi = {
   publishConfirm: (previewId: string, token: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
   stats: (id: string) => client().get<AnnouncementStats>(`/v1/announcements/${encodeURIComponent(id)}/stats`),
-  approvals: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/approvals"),
+  approvals: () => client().get<{ items: ApprovalItem[] }>("/v1/announcements/approvals"),
   approve: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:approve`, { note, row_version: rowVersion }),
   reject: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:reject`, { note, row_version: rowVersion }),
   revisionPreview: (id: string, changes: { title?: string; body?: string; change_note: string; material: boolean }) =>

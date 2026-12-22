@@ -13,6 +13,9 @@ const AnnouncementManager = () => <ConfirmProvider><Manager /></ConfirmProvider>
 const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch thi cuối kỳ", category: "EXAM", priority: "NORMAL", issuer_unit: "Phòng Đào tạo",
   status: "PUBLISHED", revision: 1, expires_at: "2026-12-31T00:00:00Z", requires_ack: false, ack_deadline: null, published_at: "2026-11-26T00:00:00Z", row_version: 3, ...over });
 
+const waiting = (over = {}) => ({ ...item({ status: "PENDING_APPROVAL" }), body: "Thi tại nhà A1.", links: [{ label: "Lịch chi tiết", url: "https://huce.edu.vn/lich" }],
+  audience: { groups: [{ class_codes: ["66IT1"] }] }, audience_total: 5, kind: "PUBLISH", ...over });
+
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
   flags.secondApproval = true;
@@ -50,7 +53,7 @@ describe("AnnouncementManager", () => {
 
   it("lets an approver approve, and reject only with a note", async () => {
     api.authored.mockResolvedValue({ items: [] });
-    api.approvals.mockResolvedValue({ items: [item({ id: "a2", status: "PENDING_APPROVAL", priority: "URGENT", row_version: 5 })] });
+    api.approvals.mockResolvedValue({ items: [waiting({ id: "a2", priority: "URGENT", row_version: 5 })] });
     api.approve.mockResolvedValue({});
     render(<AnnouncementManager />);
     expect(await screen.findByText("Chờ duyệt (1)")).toBeTruthy();
@@ -80,7 +83,8 @@ describe("AnnouncementManager", () => {
 
   it("says an edit waits for a second person, and marks it in both lists", async () => {
     api.authored.mockResolvedValue({ items: [item({ revision_pending: true })] });
-    api.approvals.mockResolvedValue({ items: [item({ kind: "REVISION" })] });
+    api.approvals.mockResolvedValue({ items: [waiting({ status: "PUBLISHED", kind: "REVISION", proposed: { title: "Lịch thi cuối kỳ", body: "Thi tại nhà A2.", links: [],
+      expires_at: "2026-12-31T00:00:00Z", ack_deadline: null, change_note: "Đổi phòng thi", material: true, injection_flagged: false } })] });
     api.revisionPreview.mockResolvedValue({ preview_id: "p", confirmation_token: "t", expires_at: "x", summary: { material: true, revision: 2, needs_approval: true } });
     render(<AnnouncementManager />);
     expect(await screen.findByText("Bản sửa chờ duyệt")).toBeTruthy();
@@ -91,6 +95,18 @@ describe("AnnouncementManager", () => {
     fireEvent.change(await screen.findByLabelText("Ghi chú thay đổi (người nhận sẽ thấy)"), { target: { value: "Đổi phòng thi" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem trước bản sửa" }));
     expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("cần người thứ hai duyệt");
+  });
+
+  it("shows the approver the text, links and audience, old and new for an edit", async () => {
+    api.authored.mockResolvedValue({ items: [] });
+    api.approvals.mockResolvedValue({ items: [waiting(), waiting({ id: "a3", status: "PUBLISHED", kind: "REVISION", proposed: { title: "Lịch thi cuối kỳ", body: "Thi tại nhà A2.", links: [],
+      expires_at: "2026-12-31T00:00:00Z", ack_deadline: null, change_note: "Đổi phòng thi", material: true, injection_flagged: false } })] });
+    render(<AnnouncementManager />);
+    expect(await screen.findByRole("region", { name: "Nội dung chờ duyệt" })).toHaveProperty("textContent", expect.stringContaining("Thi tại nhà A1."));
+    expect(screen.getByRole("region", { name: "Bản đang phát" }).textContent).toContain("Thi tại nhà A1.");
+    expect(screen.getByRole("region", { name: "Bản sửa đề nghị" }).textContent).toContain("Thi tại nhà A2.");
+    expect(screen.getAllByRole("link", { name: "https://huce.edu.vn/lich" }).length).toBe(2);
+    expect(screen.getAllByText(/Đối tượng nhận: lớp 66IT1 \(5 người\)/).length).toBe(2);
   });
 
   it("does not ask for the approval queue while second approval is off", async () => {

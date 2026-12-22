@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { BarChart3, ChevronDown, Megaphone, PencilLine, Undo2 } from "lucide-react";
-import { announcementsApi, type AnnouncementStats, type AnnouncementSummary } from "../../lib/announcements-api";
+import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type AnnouncementSummary, type ApprovalItem, type Audience } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
@@ -146,7 +146,38 @@ function Revise({ item, onDone }: { item: AnnouncementSummary; onDone: () => voi
   );
 }
 
-function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => void }) {
+const ROLE_LABEL: Record<string, string> = { STUDENT: "Sinh viên", LECTURER: "Giảng viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_ADMIN: "Quản trị tri thức",
+  KNOWLEDGE_CONTRIBUTOR: "Cộng tác viên tri thức", SYSTEM_ADMIN: "Quản trị hệ thống", TRAINING_OFFICER: "Phòng Đào tạo", ACADEMIC_BOARD: "Hội đồng đào tạo", DEPARTMENT_HEAD: "Trưởng bộ môn" };
+
+function audienceText(audience: Audience): string {
+  const groups = audience.groups.map(g => [
+    g.roles?.length ? g.roles.map(r => ROLE_LABEL[r] ?? r).join(", ") : "",
+    g.faculty_codes?.length ? `khoa ${g.faculty_codes.join(", ")}` : "",
+    g.cohorts?.length ? `khóa ${g.cohorts.join(", ")}` : "",
+    g.class_codes?.length ? `lớp ${g.class_codes.join(", ")}` : "",
+    g.offering_ids?.length ? `lớp học phần ${g.offering_ids.join(", ")}` : "",
+    g.subjects?.length ? `${g.subjects.length} người được chọn đích danh` : "",
+  ].filter(Boolean).join(" · ") || "Toàn trường");
+  return groups.join("; hoặc ") + (audience.include_guests ? " (gồm cả khách)" : "");
+}
+
+interface Version { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null }
+
+function Content({ label, version }: { label: string; version: Version }) {
+  return (
+    <section aria-label={label} className="min-w-0 space-y-1 rounded-lg bg-[var(--surface-subtle)] p-3 text-sm">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{label}</h4>
+      <p className="font-semibold break-words">{version.title}</p>
+      <p className="whitespace-pre-wrap break-words">{version.body}</p>
+      {version.links.length > 0 && (
+        <ul className="break-all">{version.links.map((link, i) => <li key={i}>{link.url ? <>{link.label}: <a href={link.url} target="_blank" rel="noopener noreferrer">{link.url}</a></> : link.label}</li>)}</ul>
+      )}
+      <p className="text-xs text-[var(--text-secondary)]">Hết hạn: {dateTime(version.expires_at)}{version.ack_deadline ? ` · Hạn xác nhận: ${dateTime(version.ack_deadline)}` : ""}</p>
+    </section>
+  );
+}
+
+function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) {
   const confirm = useConfirm();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +204,15 @@ function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
         <span className="campus-pill" data-tone={item.priority === "URGENT" ? "danger" : item.priority === "IMPORTANT" ? "warning" : "neutral"}>{PRIORITY[item.priority] ?? item.priority}</span>
         <span className="text-xs text-[var(--text-secondary)]">{item.issuer_unit}</span>
       </div>
+      <p className="text-xs text-[var(--text-secondary)]">Đối tượng nhận: {audienceText(item.audience)} ({item.audience_total} người)
+        {item.publish_at && !revision ? ` · Hẹn gửi: ${dateTime(item.publish_at)}` : ""}{item.requires_ack ? " · Yêu cầu xác nhận đã đọc" : ""}</p>
+      {(item.proposed ?? item).injection_flagged && <p className="campus-alert text-sm" data-tone="danger">Nội dung có dấu hiệu chèn lệnh cho trợ lý. Đọc kỹ trước khi duyệt.</p>}
+      {item.proposed ? (
+        <>
+          <p className="text-sm">Ghi chú thay đổi: {item.proposed.change_note}{item.proposed.material ? " (báo lại cho người đã nhận)" : ""}</p>
+          <div className="grid gap-2 sm:grid-cols-2"><Content label="Bản đang phát" version={item} /><Content label="Bản sửa đề nghị" version={item.proposed} /></div>
+        </>
+      ) : <Content label="Nội dung chờ duyệt" version={item} />}
       <label className={LABEL}>Ghi chú của người duyệt<input className={FIELD} value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="Bắt buộc khi từ chối (ít nhất 5 ký tự)" /></label>
       <div className="flex gap-2">
         <button type="button" className="fluent-btn-primary text-sm" onClick={() => void act(true)}>Duyệt</button>
@@ -187,7 +227,7 @@ function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
 export function AnnouncementManager() {
   const secondApproval = useFeature("announcements.second_approval");
   const [authored, setAuthored] = useState<AnnouncementSummary[] | null>(null);
-  const [approvals, setApprovals] = useState<AnnouncementSummary[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
