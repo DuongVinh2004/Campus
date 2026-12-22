@@ -1,4 +1,31 @@
-# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 19/12/2026
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 22/12/2026
+
+## 0a. Cập nhật 22/12/2026 (mới nhất)
+
+Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy lúc 08:00 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
+
+**Mã nguồn.** `main` = `7007f667` (PR #116), CI và kiểm chuỗi cung ứng trên `main` đều đạt. #116 gồm:
+- Module Phòng Đào tạo: kế hoạch năm học, duyệt, lớp học phần, phân công, xếp thời khóa biểu, đăng ký học phần, chốt học kỳ, điều chỉnh buổi học. Phạm vi, căn cứ và phần chưa làm: [kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13.
+- Thẻ xác nhận cho thao tác quan trọng, thông báo cho mọi thao tác ghi, rà lại quyền theo vai trò.
+
+**Kiểm trước khi deploy.** Vitest 1.358 đạt; E2E qua API 268 đạt, 0 hỏng; E2E trên trình duyệt (Playwright) đủ vai trò đạt 14/14 bước. Các ca do mô hình viết, kiểm bằng mã, chạy trên bản sao dữ liệu local. Người dùng thật chưa được đo.
+
+**Deploy 22/12 lúc 02:25–02:30.**
+- Sao lưu dữ liệu: `/var/backups/campus247/campus247-backup-20261221T192525Z`; mã cũ: `/var/backups/campus247-code-before-20261222-022524.tar`.
+- Bật `training.office`, `training.registration` trong profile cloud và `CAMPUS247_AGENT_TIMETABLE=on`. Frontend `frontend-knowledge-cloud-20261222-022753`.
+- Sau khởi động lại: sẵn sàng sau 25 giây, 0 dòng lỗi, 1 leader, `rag_v2` ở `ready` và không stale.
+- Nhập năm học 2026–2027 mô phỏng: 96 lớp học phần, 10.796/10.796 dòng lịch nối đúng. 48 lớp HK1 nối sang Học liệu; 0 buổi học được nối, vì kho Học liệu trên VM chưa có buổi nào cho các lớp này.
+- So mã băm từng tệp: nội dung mã trên VM trùng `main`. 4 script `.ps1` chỉ khác ký tự xuống dòng; 33 tệp không có trên VM là test, README, hạ tầng AWS (`infra/cdk`, `infra/specs`) và danh sách gói của ASR.
+
+**VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
+
+**Còn mở, thêm vào danh sách của mục 0:**
+- PR #117 (8 gói Python) hỏng ở bước kiểm phụ thuộc: cổng này gắn với `uv.lock` nên phải rà và cập nhật kèm. PR #118 (3 gói npm) đạt CI.
+- Dependabot không tự nâng được nhóm `opentelemetry-*`: các gói ghim cùng phiên bản và phải nâng cùng lúc.
+- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
+- Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
+- Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.
+- Máy local: thư mục làm việc chính còn ở nhánh `docs/thesis-report-20261217`, sau `main` 90 commit; runtime 8015 đang tắt.
 
 ## 0. Cập nhật 19/12/2026
 
