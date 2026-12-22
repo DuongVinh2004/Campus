@@ -827,7 +827,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Proactive assistant (F6): signals of one person -> "things to do today" and inbox nudges. No model calls.
     from campus247.application.proactive.engine import ProactiveEngine
     from campus247.application.proactive.providers import (AnnouncementProvider, ExamProvider, ExitTicketProvider, PracticeDueProvider,
-        ProcedureDraftProvider, TicketProvider, sqlite_learning_snapshot)
+        ProcedureDraftProvider, TicketProvider, learning_snapshot)
     from campus247.presentation.nudges import create_nudges_router
 
     # Who is reminded: every student account of the directory files, without the locked ones.
@@ -847,10 +847,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     nudge_providers = [ExamProvider(ops_service.store, student_subjects), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
                        ProcedureDraftProvider(ops_service.store, lambda pid: getattr(procedure_service.procedures.get(pid), "title", None))]
-    learning_repository = getattr(learning_service, "repository", None)
-    if learning_repository is not None and hasattr(learning_repository, "path"):
-        # The local learning store is SQLite: exit tickets and practice reviews are read from it, read-only.
-        snapshot = sqlite_learning_snapshot(learning_repository.path, learning_repository.tenant_id)
+    # Exit tickets and practice reviews are read, read-only, from whichever learning store runs (SQLite or PostgreSQL).
+    snapshot = learning_snapshot(getattr(learning_service, "repository", None), asyncio.get_running_loop())
+    if snapshot is not None:
         nudge_providers += [ExitTicketProvider(snapshot), PracticeDueProvider(snapshot)]
     # AG6: important rule changes of a new release as nudges (CAMPUS247_AGENT_POLICY_EXPLAINER=on); code-written lines.
     from campus247.application.agents.modes import mode as agent_mode

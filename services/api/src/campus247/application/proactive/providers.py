@@ -2,14 +2,19 @@
 procedure drafts left idle, exit tickets about to close and practice questions due for review."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
 from campus247.application.proactive.engine import VN, ActionItem
 
+LOG = logging.getLogger("campus247.proactive")
 SLA_DAYS = 7
 
 
@@ -117,6 +122,54 @@ def sqlite_learning_snapshot(database: Path, tenant_id: str) -> Callable[[], dic
         except (sqlite3.Error, ValueError, OSError):
             return None
     return read
+
+
+# The collections the two learning providers read; a schema without one of them simply has nothing to remind about.
+LEARNING_SIGNALS = ("members", "exit_tickets", "exit_submissions", "practice_sets", "practice_items", "practice_reviews")
+
+
+def postgres_learning_snapshot(repository, loop, *, ttl_s: float = 30.0, timeout_s: float = 10.0,
+                               clock: Callable[[], float] = time.monotonic) -> Callable[[], dict | None]:
+    """The same read-only view over the PostgreSQL learning store. The providers run in worker threads, the pool belongs
+    to the API's event loop: only the queries run there, the payloads are parsed here. One read is shared for `ttl_s`
+    seconds; None when it cannot be read, or when asked on that loop itself (waiting there would stop it)."""
+    lock, cached = threading.Lock(), {"at": None, "state": None}
+
+    async def fetch() -> dict[str, list]:
+        async with repository.pool.acquire() as db, db.transaction(readonly=True, isolation="repeatable_read"):
+            return {name: await db.fetch(f"SELECT record_key,payload FROM learning.{name} WHERE tenant_id=$1", repository.tenant_id)
+                    for name in LEARNING_SIGNALS if name in repository.collections}
+
+    def read():
+        try:
+            if asyncio.get_running_loop() is loop:
+                return None
+        except RuntimeError:
+            pass  # a plain worker thread: the normal case
+        with lock:
+            if cached["at"] is not None and clock() - cached["at"] < ttl_s:
+                return cached["state"]
+            pending = asyncio.run_coroutine_threadsafe(fetch(), loop)
+            try:
+                tables = pending.result(timeout_s)
+                state = {name: {r["record_key"]: json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
+                                for r in rows} for name, rows in tables.items()}
+            except Exception as error:  # noqa: BLE001 -- the other reminders go on; the next call tries again
+                pending.cancel()
+                LOG.warning("learning_signals_unavailable kind=%s", type(error).__name__)
+                return None
+            cached.update(at=clock(), state=state)
+            return state
+    return read
+
+
+def learning_snapshot(repository, loop) -> Callable[[], dict | None] | None:
+    """The view that fits the running learning store: a SQLite file, a PostgreSQL pool, or none."""
+    if hasattr(repository, "path"):
+        return sqlite_learning_snapshot(repository.path, repository.tenant_id)
+    if hasattr(repository, "pool"):
+        return postgres_learning_snapshot(repository, loop)
+    return None
 
 
 def _students(state: dict, offering_id: str, wanted: set[str]) -> set[str]:
