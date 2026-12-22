@@ -7,7 +7,7 @@ from dataclasses import replace
 from hashlib import sha256
 
 from campus247.rag_v2.types import Scope, Unit
-from campus247.rag_v2.ingest.layout import layout_of, pieces
+from campus247.rag_v2.ingest.layout import NumberedTable, layout_of, numbered_table, pieces, whole_page
 from campus247.rag_v2.ingest.tables import encode_inheritance, table_contexts
 
 CONTEXT_START = "⟦RAG_V2_CONTEXT⟧\n"
@@ -158,13 +158,47 @@ def _segments(chunk: dict):
         yield start, text[start:offset], current
 
 
-def _laid_out(chunk: dict, parts):
-    """The segments of a page whose layout is known: the headings come from the page, not from the order its text is stored in."""
+def _laid_out(chunk: dict, parts, table: NumberedTable | None = None):
+    """The segments of a page whose layout is known: the headings come from the page, not from the order its text is stored in.
+
+    The rows of a numbered table are pieces of their own: "29 Logistics đô thị Cầu Đường Cử nhân" is what a question about one of fifty
+    programmes asks for, and it was lost in the piece of a thousand characters that held them all. What is left of the page (the head of
+    the table) is searched with the words of the whole page, so the table is still found as one.
+    """
     text = chunk.get("content_text", chunk.get("text", ""))
     kind = "handbook_section" if chunk.get("doc_family") == "so_tay" else "notice"
+    numbered = table.rows if table is not None and table.header else ()
     for piece in pieces(text, parts):
         structure = (kind, " > ".join(piece.headings), "\n".join(piece.headings)) if piece.headings else None
-        yield piece.start, text[piece.start:piece.end], structure, piece.search
+        rows = [row for row in numbered if piece.start <= row.start and row.end <= piece.end]
+        edges = [piece.start, *(edge for row in rows for edge in (row.start, row.end)), piece.end]
+        search = piece.search or (whole_page(text, parts) if rows else "")
+        for start, end in zip(edges[::2], edges[1::2]):
+            if text[start:end].strip():
+                yield start, text[start:end], structure, search
+                search = ""
+        for row in rows:
+            yield (row.start, text[row.start:row.end],
+                   ("table_row", " > ".join((*table.headings, f"Dòng {row.number}")), "\n".join((*table.headings, table.header))), "")
+
+
+def _numbered_tables(chunks: list[dict], layouts: Mapping | None) -> dict[tuple[str, str], NumberedTable]:
+    """The numbered table of each laid-out page by (version, text). One that goes on over the page ("26 ..." after "25 ...") is read with
+    the head it has on the page where it starts."""
+    tables: dict[tuple[str, str], NumberedTable] = {}
+    before: dict[str, tuple[int, NumberedTable]] = {}
+    for chunk in sorted(chunks, key=lambda c: (str(c["version_id"]), c.get("page") or 0, str(c["chunk_id"]))):
+        text, version = chunk.get("content_text", chunk.get("text", "")), str(chunk["version_id"])
+        page = chunk.get("page") or 0
+        if (version, text) in tables or not (parts := layout_of(text, layouts)) or (table := numbered_table(text, parts)) is None:
+            continue
+        earlier_page, earlier = before.get(version, (0, None))
+        if (not table.header and earlier is not None and page == earlier_page + 1 and table.first == earlier.last + 1
+                and extract_scope("\n".join((*earlier.headings, earlier.header))) == Scope()):
+            table = replace(table, header=earlier.header, headings=earlier.headings)
+        tables[version, text] = table
+        before[version] = page, table
+    return tables
 
 
 def build_units(chunks: Iterable[dict], layouts: Mapping | None = None) -> list[Unit]:
@@ -176,6 +210,8 @@ def build_units(chunks: Iterable[dict], layouts: Mapping | None = None) -> list[
     ``layouts``: the page layouts by text hash (see ingest.layout); a chunk without one is cut by the structure of its text.
     """
     result: dict[str, Unit] = {}
+    chunks = list(chunks)
+    tables = _numbered_tables(chunks, layouts) if layouts else {}
     for chunk in chunks:
         text = chunk.get("content_text", chunk.get("text", ""))
         if not isinstance(text, str):
@@ -185,7 +221,8 @@ def build_units(chunks: Iterable[dict], layouts: Mapping | None = None) -> list[
         section = chunk.get("section_label") or ""
         title = chunk.get("doc_title", "")
         parts = layout_of(text, layouts)
-        for start, body, structure, search in _laid_out(chunk, parts) if parts else ((*s, "") for s in _segments(chunk)):
+        laid_out = _laid_out(chunk, parts, tables.get((str(chunk["version_id"]), text))) if parts else ((*s, "") for s in _segments(chunk))
+        for start, body, structure, search in laid_out:
             kind, path, context = structure or ("page", section or title, "")
             page = chunk.get("page")
             path = f"{path} > tr.{page}" if page is not None else path

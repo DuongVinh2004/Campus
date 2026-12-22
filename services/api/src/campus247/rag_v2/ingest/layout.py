@@ -9,6 +9,7 @@ which the writer and the checks read the page changes, and that order holds ever
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -63,6 +64,56 @@ def layout_of(text: str, layouts: Mapping | None) -> tuple[Part, ...]:
     return unpack(stored, len(text)) if stored else ()
 
 
+NUMBERED_ROWS = 5     # rows numbered one after the other on a page: a table whose rows are looked up one by one
+
+
+@dataclass(frozen=True)
+class NumberedRow:
+    """A row of a numbered table that the text of the page stores in one piece."""
+    start: int
+    end: int
+    number: int
+
+
+@dataclass(frozen=True)
+class NumberedTable:
+    rows: tuple[NumberedRow, ...]
+    header: str                     # what the columns are called, "" when the page does not say
+    headings: tuple[str, ...]
+    first: int
+    last: int
+
+
+def numbered_table(text: str, parts: Sequence[Part]) -> NumberedTable | None:
+    """The numbered table of a page ("08 | Kỹ thuật xây dựng (CEQT) | Đào tạo quốc tế | Cử nhân"), or None.
+
+    Only rows of three cells and more, numbered without a gap: a list of steps is no table. A row whose cells the text keeps apart is
+    counted and left out; it stays in its section.
+    """
+    lines: list[list[Part]] = []
+    for part in parts:
+        if part.beside and lines:
+            lines[-1].append(part)
+        else:
+            lines.append([part])
+    found, header, headings, run = [], "", (), []
+    for i, cells in enumerate(lines):
+        number = re.fullmatch(r"(\d{1,3})\.?", text[cells[0].start:cells[0].end].strip())
+        if number is None or len(cells) < 3:
+            continue
+        if run and int(number[1]) != run[-1] + 1:
+            break
+        if not run:
+            above = [text[part.start:part.end].strip() for part in lines[i - 1]] if i else []
+            header = " | ".join(map(_one_line, above)) if above and re.fullmatch(r"(?i)(?:stt|tt|số tt)\.?", above[0]) else ""
+            headings = cells[0].headings
+        run.append(int(number[1]))
+        stored = sorted(cells, key=lambda part: part.start)
+        if not any(text[a.end:b.start].strip() for a, b in pairwise(stored)) and stored[0] is cells[0]:
+            found.append(NumberedRow(stored[0].start, stored[-1].end, run[-1]))
+    return NumberedTable(tuple(found), header, headings, run[0], run[-1]) if len(run) >= NUMBERED_ROWS else None
+
+
 def _one_line(text: str) -> str:
     return " ".join(text.split())
 
@@ -94,6 +145,12 @@ def _joined(text: str, parts: Sequence[Part]) -> str:
         else:
             lines.append("\n" + words if part.heading and lines else words)     # an empty line before every heading
     return "\n".join(lines)
+
+
+def whole_page(text: str, parts: Sequence[Part]) -> str:
+    """The page in reading order, as much of it as the search reads with one piece."""
+    page = _joined(text, parts)
+    return page if len(page) <= SECTION_TEXT else page[:SECTION_TEXT].rsplit(" ", 1)[0]
 
 
 @dataclass(frozen=True)
