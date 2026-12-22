@@ -164,6 +164,15 @@ def _uncovered(facets, facet_of, verdicts, supported=None):
             if facet_id not in covering or (_WHEN.search(fold(ask)) and not any(_TIME.search(fold(t)) for t in covering[facet_id]))]
 
 
+def _speaks_to(ask: str, text: str) -> bool:
+    """A conclusion answers a part of the question: it carries the part's numbers and at least half of its content words."""
+    if _WHEN.search(fold(ask)) and not _TIME.search(fold(text)):
+        return False
+    words = {w for w in re.findall(r"\w+", fold(ask)) if w not in _RARE_STOP}
+    said = set(re.findall(r"\w+", fold(text)))
+    return bool(words) and 2 * len(words & said) >= len(words) and all(w in said for w in words if any(c.isdigit() for c in w))
+
+
 def _fact_kind(u):
     if u.question_type in {"deadline", "contact"}:
         return u.question_type
@@ -499,13 +508,16 @@ class RagV2Service:
         return retrieval, relaxed
 
     async def _derived_conclusions(self, gateway, proposed, verdicts, aligned, units, u, budget):
-        """Plan 6.4.3: the proposed conclusion that passed its own checks, after the accepted statements (or none)."""
-        used = {ref for v, ok in zip(verdicts, aligned) if v.passed and ok for ref in v.statement.unit_ids}
+        """Plan 6.4.3: the proposed conclusion that passed its own checks, after the accepted statements (or none).
+
+        A proposal the model wrote as plain text names no source: it must follow from the sources of the accepted statements."""
+        used = dict.fromkeys(ref for v, ok in zip(verdicts, aligned) if v.passed and ok for ref in v.statement.unit_ids)
+        proposed = [c if c.unit_ids else replace(c, unit_ids=tuple(used)[:8]) for c in proposed]
         from campus247.rag_v2.verification.conclusion import accept as accept_conclusions
         try:
             from campus247.rag_v2.verification.cohort_conclusion import code_agrees
             accepted = [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok]
-            derived = await accept_conclusions(_GenerationGateway(gateway), proposed, units, u.search_query, used,
+            derived = await accept_conclusions(_GenerationGateway(gateway), proposed, units, u.search_query, set(used),
                                                deadline_ms=max(1, int(budget(3.0, reserve=0.3) * 1000)), nli=self.nli,
                                                code_confirms=lambda c: code_agrees(c.text, u.original, u.cohort, accepted))
         except TimeoutError:
@@ -797,20 +809,25 @@ class RagV2Service:
                         units = {**units, **extra_units}
                         verdicts = [*verdicts, *(check_statement(sentence, units) for _, sentence in extra)]
                         aligned = [*aligned, *(True for _ in extra)]
-                derived = (await self._derived_conclusions(gateway, proposed_conclusions, verdicts, aligned, units, u, budget)
-                           if allow_conclusion and proposed_conclusions and any(aligned) else [])
-                if allow_conclusion and not proposed_conclusions and any(aligned):
-                    # AG2: a cohort-range question is concluded by code from the accepted statements, no model needed.
-                    # Only when the model proposed none: a proposal its checks refused is never replaced.
-                    from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion
-                    derived = cohort_conclusion(u.original, u.cohort,
-                                                [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok])
-                    if derived:
-                        logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
-                if allow_conclusion and derived and u.cohort:
-                    # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
-                    from campus247.rag_v2.verification.cohort_conclusion import other_regime
-                    derived = [*derived, *other_regime(u.cohort, units, derived)]
+                derived = []
+                if allow_conclusion and any(aligned):
+                    from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion, other_regime
+                    from campus247.rag_v2.verification.conclusion import adds_to
+                    shown = [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok]
+                    proposed = [c for c in proposed_conclusions
+                                if missing or adds_to(c.text, u.search_query, [s.text for s in shown])]
+                    if not any(c.unit_ids for c in proposed):
+                        # AG2: a cohort-range question is concluded by code from the accepted statements, no model needed. Not when
+                        # the model bound a proposal to sources: one its checks refused is never replaced.
+                        derived = cohort_conclusion(u.original, u.cohort, shown)
+                        if derived:
+                            logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
+                    if proposed and not derived:
+                        derived = await self._derived_conclusions(gateway, proposed, verdicts, aligned, units, u, budget)
+                    if derived and u.cohort:
+                        # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
+                        derived = [*derived, *other_regime(u.cohort, units, derived)]
+                    missing = [ask for ask in missing if not any(_speaks_to(ask, c.text) for c in derived)]
                 return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
                     scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)

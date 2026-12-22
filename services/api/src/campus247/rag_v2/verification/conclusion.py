@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 
 from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.ingest.units import heading_text, source_text
+from campus247.rag_v2.scope_ranges import covers
 from campus247.rag_v2.types import Statement, Unit
 from campus247.rag_v2.understanding.normalize import fold
 
@@ -36,12 +37,48 @@ def enabled() -> bool:
     return bool(value("chat.applicability_conclusion", raw))
 
 
+_NEGATED = re.compile(r"\b(?:khong|chua|chang)\b")
+# Words that frame a conclusion ("theo nguồn, với trường hợp của bạn thì …") and carry none of its content.
+_FRAME = frozenset("theo nguon voi truong hop cua ban em minh toi thi la nen vay va co duoc cho o tai trong cac nhung mot nay do nhu ve "
+                   "tu den neu khi se can phai bang so voi quy dinh hoc phan mon nganh chuyen chuong trinh khoa thuoc sinh vien".split())
+
+
+# "Nguồn không nêu …" cannot be checked: the model read twelve passages, not every source.
+_ABSENCE = re.compile(r"\b(?:nguon|tai lieu|van ban|thong tin)\b.{0,30}\b(?:khong|chua|chi)\b.{0,12}\b(?:neu|co|quy dinh|de cap|ghi|noi)\b"
+                      r"|\b(?:chua|khong) the khang dinh\b")
+
+
+def _names(line: str, fact: str) -> bool:
+    """The line carries a fact of the question; a cohort also counts inside a class code (K71CD, 71MTC) or a range (K70 trở về trước)."""
+    if re.fullmatch(r"k\d{2,3}", fact):
+        return (bool(re.search(rf"\bk(?:hoa)?\s*{fact[1:]}(?!\d)|\b{fact[1:]}[a-z]{{2,}}\b", fold(line)))
+                or covers(line, fact.upper()))
+    return fact in set(re.findall(r"\w+", fold(line))) or fact in {m.group() for m in _ATOM.finditer(fold(line))}
+
+
+def adds_to(text: str, question: str, statements: Sequence[str]) -> bool:
+    """Whether a conclusion says something no accepted statement says by itself.
+
+    "Kinh tế số là môn 2 tín chỉ" after the row that says so is noise. "K68 không thuộc phạm vi" after "áp dụng từ khóa 70"
+    is the answer: it uses the person's own fact (K68, a score, a date) or turns the rule into a yes or no.
+    """
+    facts = {m.group() for m in _ATOM.finditer(fold(text))} & {m.group() for m in _ATOM.finditer(fold(question))}
+    content = {w for w in re.findall(r"\w+", fold(text)) if w not in _FRAME and w not in facts and not _NEGATED.fullmatch(w)}
+    negated = bool(_NEGATED.search(fold(text)))
+    for line in statements:
+        known = set(re.findall(r"\w+", fold(line)))
+        if (all(_names(line, fact) for fact in facts) and negated == bool(_NEGATED.search(fold(line)))
+                and not re.search(r"[=→|]", line) and len(content & known) >= 0.75 * len(content)):
+            return False
+    return True
+
+
 def code_check(statement: Statement, units: Mapping[str, Unit], question: str, used: set[str]) -> bool:
     cited = [units[ref] for ref in statement.unit_ids if ref in units]
     if not cited or len(cited) != len(statement.unit_ids) or not used.intersection(statement.unit_ids):
         return False
     text = restore(statement.text, cited)
-    if not text or len(text.split()) > MAX_WORDS or re.search(r"https?:|www\.|@", text):
+    if not text or len(text.split()) > MAX_WORDS or re.search(r"https?:|www\.|@", text) or _ABSENCE.search(fold(text)):
         return False
     haystack = fold(" ".join([question, *(source_text(u) + " " + (heading_text(u) or "") for u in cited)])).replace(" ", "")
     return all(atom.replace(" ", "") in haystack for atom in (fold(m.group()) for m in _ATOM.finditer(text)))

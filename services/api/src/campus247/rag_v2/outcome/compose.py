@@ -27,7 +27,7 @@ REFUSAL_MESSAGES = {
 TOPIC_CHIPS = ("Học phí", "Học bổng", "Đăng ký học phần", "Bảo lưu kết quả học tập", "Điều kiện tốt nghiệp")
 EXEMPTION_CHIPS = ("Điều kiện miễn giảm học phí", "Miễn học phần ngoại ngữ", "Miễn giáo dục thể chất")
 PARTIAL_NOTE ="Mình chỉ xác minh được phần thông tin trên; các phần còn lại chưa đủ căn cứ."
-TRANSIENT_MESSAGE = "Mình đang gặp lỗi kết nối khi kiểm tra thông tin."
+TRANSIENT_MESSAGE = "Mình chưa trả lời được lúc này vì hệ thống gặp lỗi tạm thời khi kiểm tra thông tin."
 RETRY_HINT = "Bạn vui lòng thử lại sau ít phút."
 # The turn ran out of its time budget while checking sources; nothing unverified is shown.
 TIMEOUT_MESSAGE = "Câu hỏi này cần đối chiếu nhiều nguồn nên mình chưa kịp xác minh xong trong thời gian cho phép."
@@ -65,7 +65,7 @@ def build_outcome(
     candidates = len(units_by_id) if candidate_count is None else candidate_count
     semantic_valid = (semantic_results is not None and len(semantic_results) == len(verdicts)
                       and all(type(item) is bool for item in semantic_results))
-    accepted, citations, accepted_facets, checks = [], {}, [], []
+    accepted, shown, citations, accepted_facets, checks = [], set(), {}, [], []
     rejected: dict[str, int] = {}
     for index, verdict in enumerate(verdicts):
         rechecked = (check_statement(verdict.statement, units_by_id, polarity_ok=polarity_ok, question=understanding.asked)
@@ -86,6 +86,7 @@ def build_outcome(
         text = restore(stmt.text, units)
         if text is None:
             continue
+        shown.add(index)
         accepted.append(Statement(text, stmt.unit_ids))
         checks.append(_check(text, units, semantic_valid))
         accepted_facets.append(facet_of[index] if index < len(facet_of) else "")
@@ -97,7 +98,7 @@ def build_outcome(
                 unit.doc_title, unit.path, unit.page, unit.text,
             )
     # Plan 6.4.3: checked conclusions (their own code, model and NLI checks) follow the quoted statements, never alone.
-    quoted = len(accepted)
+    gap = _leaves_a_gap([v.statement for i, v in enumerate(verdicts) if i not in shown], accepted, units_by_id)
     for stmt in derived if accepted else ():
         units = [units_by_id[ref] for ref in stmt.unit_ids if ref in units_by_id]
         text = restore(stmt.text, units) if len(units) == len(stmt.unit_ids) else None
@@ -112,7 +113,7 @@ def build_outcome(
     if not accepted:
         reason = "unverified" if candidates or verdicts else "no_source"
         return Outcome("refuse", REFUSAL_MESSAGES[reason], reason=reason, suggestions=tuple(suggestions), rejected_counts=rejected)
-    incomplete = quoted < len(verdicts) or coverage < 1.0 or bool(missing_parts)
+    incomplete = gap or coverage < 1.0 or bool(missing_parts)
     # An answer that holds for several scopes (cohort, programme, term) is complete for what the sources say;
     # the server then invites the user to narrow it down instead of calling it incomplete.
     open_scope = bool(understanding.missing_slots) and bool(understanding.ask_back)
@@ -129,13 +130,26 @@ def build_outcome(
             note += " " + understanding.ask_back
     elif open_scope:
         note = understanding.ask_back
-    elif partial:
+    elif partial and not scope_note:
+        # A scope note already says, above the answer, what the sources do not match; nothing asked is missing then.
         note = PARTIAL_NOTE
     if note:
         text += "\n\n" + note
     return Outcome("partial" if partial else "answer", text, tuple(accepted), tuple(citations.values()),
                    partial_note=note, suggestions=tuple(suggestions), preface=scope_note,
                    groups=_groups(facets, accepted_facets), checks=tuple(checks), rejected_counts=rejected)
+
+
+def _leaves_a_gap(refused: Sequence[Statement], accepted: Sequence[Statement], units_by_id: Mapping[str, Unit]) -> bool:
+    """Whether a sentence that was refused may be a missing item of what is shown (one step, one condition of a list).
+
+    It may when it quotes a document the shown sentences also quote, or no known one. A refused sentence taken only from other
+    documents was an aside (another major's course, another cohort's rule): "the rest has no evidence" would then be untrue.
+    """
+    def documents(statement):
+        return {units_by_id[ref].document_id for ref in statement.unit_ids if ref in units_by_id}
+    shown = set().union(*(documents(statement) for statement in accepted))
+    return any(not (own := documents(statement)) or own & shown for statement in refused)
 
 
 def _check(text: str, units: Sequence[Unit], semantic_ran: bool) -> StatementCheck:

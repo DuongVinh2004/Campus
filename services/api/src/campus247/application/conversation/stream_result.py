@@ -228,9 +228,11 @@ def _prepare_chat_result(state: AgentState) -> FinalChatResult:
                 content = note_block(state.draft.preface) + "\n\n" + content
             guidance = render_guidance(state.draft.guidance) + _agent_blocks(state)
             if "AI_PARTIAL_COVERAGE" in state.errors:
-                return FinalChatResult(status, "partial_answer", content +
-                    "\n\n" + note_block(state.draft.partial_note or
-                    "Thông tin hiện có chỉ đủ cho một phần câu hỏi. Tôi chưa có đủ nguồn để xác minh phần còn thiếu.") + guidance, citations, evidence=_evidence(state, citations))
+                # The preface above the answer may already be the whole caveat (sources of another year, cohort or programme).
+                note = state.draft.partial_note or ("" if state.draft.preface else
+                    "Thông tin hiện có chỉ đủ cho một phần câu hỏi. Tôi chưa có đủ nguồn để xác minh phần còn thiếu.")
+                return FinalChatResult(status, "partial_answer", content + ("\n\n" + note_block(note) if note else "") + guidance,
+                                       citations, evidence=_evidence(state, citations))
             return FinalChatResult(status, "grounded_answer", content + guidance, citations, evidence=_evidence(state, citations))
         if state.route == Route.PERSONAL_SCHEDULE:
             return FinalChatResult(status, "tool_result", state.draft.text)

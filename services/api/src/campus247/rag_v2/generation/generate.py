@@ -6,12 +6,13 @@ import json
 from hashlib import sha256
 import logging
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from campus247.ports.llm import LlmGateway, LlmRequest
 from campus247.rag_v2.generation.contacts import contact_map, redact, restore
-from campus247.rag_v2.generation.json_output import response_object
+from campus247.rag_v2.generation.json_output import readable_members, response_object
 from campus247.rag_v2.generation.prompt import GENERATION_PROMPT, STATEMENTS_SCHEMA
 from campus247.rag_v2.types import Statement, Understanding, Unit
 from campus247.rag_v2.ingest.units import heading_text
@@ -36,7 +37,9 @@ class Draft:
     malformed: bool = False      # the model output could not be parsed into the statement schema
     facets: tuple[tuple[str, str], ...] = ()   # (id, ask): the distinct things the question asks, in its own words
     statement_facets: tuple[str, ...] = ()     # facet id per statement ("" when unassigned)
-    conclusions: tuple[Statement, ...] = ()    # plan 6.4.3: at most one proposed conclusion for the asker's case (unchecked)
+    # Plan 6.4.3: at most one proposed conclusion for the asker's case (unchecked). Without unit ids when the model wrote it as
+    # plain text: the service then binds it to the sources of the accepted statements.
+    conclusions: tuple[Statement, ...] = ()
 
 
 async def generate_statements(
@@ -86,6 +89,7 @@ def _facets(raw, question):
     return tuple(result) if len(result) >= 2 else ()
 
 
+_LABELS = re.compile(r"\s*\[U\d{1,2}\]")
 PROVIDER_INPUT_BUDGET_BYTES = 27_000   # the gateway's bound is 28,000 including a 512-byte allowance
 _FIXED_REQUEST_BYTES = len(GENERATION_PROMPT.encode()) + len(json.dumps(STATEMENTS_SCHEMA).encode()) + 1_200
 
@@ -166,6 +170,11 @@ async def generate_draft(
     async with asyncio.timeout(deadline_ms / 1000):
         response = await gateway.generate(request)
     value = response_object(response)
+    if not value or not {"decision", "statements"} & value.keys():   # no object, or one from inside a broken reply
+        members, broken = readable_members(response)
+        if isinstance(members.get("statements"), list) and broken != "statements":
+            value = members
+            logging.getLogger("campus247.rag_v2").warning("rag_v2_gen salvaged broken=%s", broken if broken == "conclusions" else "other")
     output = json.dumps(value, ensure_ascii=False)
     debug_capture("generation", {"request_id": "rag_v2_generation",
         "question_sha": sha256(question.encode()).hexdigest(), "question_length": len(question),
@@ -213,9 +222,14 @@ async def generate_draft(
         assigned.append(facet if isinstance(facet, str) and facet in facet_ids else "")
     conclusions = []
     for row in (value.get("conclusions") or [])[:1] if allow_conclusion and isinstance(value.get("conclusions"), list) else []:
-        text, refs = (row.get("text"), row.get("unit_ids")) if isinstance(row, dict) else (None, None)
-        if (isinstance(text, str) and text.strip() and len(text) <= 400 and isinstance(refs, list) and 1 <= len(refs) <= 4
-                and all(isinstance(ref, str) and ref in labels for ref in refs)):
+        text, refs = (row.get("text"), row.get("unit_ids")) if isinstance(row, dict) else (row, None)
+        if not isinstance(text, str) or not text.strip() or len(text) > 400:
+            continue
+        if isinstance(row, str):
+            text = _LABELS.sub("", text).strip()
+            if restore(text, selected) is not None:
+                conclusions.append(Statement(text, ()))
+        elif isinstance(refs, list) and 1 <= len(refs) <= 4 and all(isinstance(ref, str) and ref in labels for ref in refs):
             cited = [labels[ref] for ref in refs]
             if restore(text, cited) is not None:
                 conclusions.append(Statement(text, tuple(dict.fromkeys(unit.unit_id for unit in cited))))
