@@ -1,9 +1,12 @@
 """The record of the index builds on the real local PostgreSQL: a build that is not on this machine is made again, and old ones are
 removed only when the installation says how many to keep. Opt in: KNOWLEDGE_PLATFORM_LIVE_TESTS=1."""
+import asyncio
 import os
+from uuid import uuid4
 
 import pytest
 
+from campus247.infrastructure.knowledge.auto_publication_store import AutoPublicationStore
 from campus247.ports.identity import IdentityRole
 
 from .test_auto_publication_postgres import drain, meta, person, run, states, upload
@@ -64,4 +67,106 @@ def test_old_builds_are_removed_only_when_the_installation_says_how_many_to_keep
             await publish(service, worker, admin, number)
         tags = [tag for _, tag in builder.calls]
         assert folders.present == {"data/rag_v2_index/embedded-" + tag for tag in tags[-left:]} and folders.removed == tags[:4 - left]
+    run(scenario, retained_directory)
+
+
+def test_the_index_the_api_starts_with_stays_and_a_folder_in_use_does_not_stop_the_others(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin, folders = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN), Folders(builder)
+        service.index_builder, service.keep_builds = folders, 2
+        await publish(service, worker, admin, 1)
+        first = builder.calls[0][1]
+        service.baseline_index = f"data/rag_v2_index/embedded-{first}"
+        await publish(service, worker, admin, 2)
+        held, usual = builder.calls[1][1], folders.remove
+
+        def remove(tag):
+            if tag == held:
+                raise PermissionError("in use")
+            usual(tag)
+        folders.remove = remove
+        for number in (3, 4, 5):
+            await publish(service, worker, admin, number)
+        tags = [tag for _, tag in builder.calls]
+        assert folders.removed == [tags[2]] and folders.present == {"data/rag_v2_index/embedded-" + tag for tag in (first, held, *tags[3:])}
+        folders.remove = usual
+        await publish(service, worker, admin, 6)
+        assert held in folders.removed and first not in folders.removed
+    run(scenario, retained_directory)
+
+
+def test_a_build_that_a_shutdown_ends_is_no_failure_and_starts_again_at_once(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin, folders, started = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN), Folders(builder), asyncio.Event()
+        usual = folders.build
+
+        async def endless(base, *, tag):
+            started.set()
+            await asyncio.Event().wait()
+        folders.build, service.index_builder = endless, folders
+        title = "Quy định thử nghiệm"
+        await service.submit(admin, upload("a.txt", "Quy định thử nghiệm\n\nĐiều 1. Lệ phí thử nghiệm là 15.000 đồng.\n"), meta(title), "a", publish_directly=True, attested=True)
+        await worker.run_once()
+        await service.tick()
+        await service.tick()
+        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(service.stop(), 5)
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT state,detail FROM rag_v2_index_registry WHERE tenant_id=$1", tenant)
+        assert row["state"] == "FAILED" and row["detail"].startswith("STOPPED")
+        folders.build = usual
+        await drain(worker, service, rounds=1)
+        assert (await states(service, admin))[title]["state"] == "ACTIVE"
+    run(scenario, retained_directory)
+
+
+def test_a_build_of_a_later_release_than_the_one_asked_for_is_used(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        store = service.store
+        await store.ensure()
+        old, new = {"release_id": uuid4(), "generation": 1, "policy_generation": 1}, {"release_id": str(uuid4()), "generation": 2, "policy_generation": 1}
+        async with repo.transaction() as conn:
+            identifier = await store.registry_start(conn, **old, path="(building)")
+            await store.registry_finish(conn, identifier, "READY", "built", path="data/rag_v2_index/embedded-x", built=new)
+            assert await store.registry_for(conn, *old.values()) is None
+            assert str((await store.registry_for(conn, *new.values()))["id"]) == str(identifier)
+    run(scenario, retained_directory)
+
+
+def test_a_database_of_the_previous_release_learns_the_new_states_once(retained_directory):
+    """In a schema of its own: the tables of the installation are not touched."""
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        import asyncpg
+        from knowledge_platform import connection
+        schema = "test_states_" + uuid4().hex[:10]
+        async with pool.acquire() as conn:
+            await conn.execute(f"CREATE SCHEMA {schema}")
+        own = await asyncpg.create_pool(**connection(), min_size=1, max_size=2, server_settings={"search_path": schema})
+        try:
+            class Repo:
+                pool = own
+            Repo.tenant = tenant
+            await AutoPublicationStore(Repo()).ensure()
+            async with own.acquire() as conn:
+                await conn.execute("ALTER TABLE knowledge_auto_publication DROP CONSTRAINT knowledge_auto_publication_state_check")
+                await conn.execute("ALTER TABLE knowledge_auto_publication ADD CONSTRAINT knowledge_auto_publication_state_check CHECK (state IN ('PROCESSING','ACTIVE'))")
+            store = AutoPublicationStore(Repo())
+            await store.ensure()
+
+            async def state(value):
+                async with own.acquire() as conn:
+                    await conn.execute("INSERT INTO knowledge_auto_publication(tenant_id,version_id,source_id,mode,state,author_id,author_role) VALUES ($1,$2,$2,'REVIEW',$3,$2,'x')",
+                                       tenant, uuid4(), value)
+            await state("SUPERSEDED")
+            with pytest.raises(asyncpg.CheckViolationError):
+                await state("NOTHING")
+            async with own.acquire() as conn:
+                before = await conn.fetchval("SELECT oid FROM pg_constraint WHERE conname='knowledge_auto_publication_state_check' AND conrelid='knowledge_auto_publication'::regclass")
+            await AutoPublicationStore(Repo()).ensure()
+            async with own.acquire() as conn:
+                assert before == await conn.fetchval("SELECT oid FROM pg_constraint WHERE conname='knowledge_auto_publication_state_check' AND conrelid='knowledge_auto_publication'::regclass")
+        finally:
+            await own.close()
+            async with pool.acquire() as conn:
+                await conn.execute(f"DROP SCHEMA {schema} CASCADE")
     run(scenario, retained_directory)

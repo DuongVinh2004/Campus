@@ -487,7 +487,8 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
             heartbeat_file, once=once, auto=None if rehearsal else Ticks(), models_ready=models_probe(),
             publish_status=None if rehearsal else publish_status)
     finally:
-        await crawl.stop()  # it holds a connection: the pool would wait for the end of the whole run
+        await crawl.stop()  # it holds a connection: the pool would wait for the end of the whole run, and so does an index build
+        await auto.stop()
         await pool.close()
 
 

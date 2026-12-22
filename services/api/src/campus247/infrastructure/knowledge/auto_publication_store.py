@@ -23,10 +23,6 @@ SCHEMA = (
         created_at timestamptz NOT NULL DEFAULT clock_timestamp(), updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         state_changed_at timestamptz NOT NULL DEFAULT clock_timestamp(), published_at timestamptz, usable_at timestamptz,
         PRIMARY KEY (tenant_id, version_id))""",
-    # The set of states grew after the first version of the table: bring an existing table's constraint up to date.
-    "ALTER TABLE knowledge_auto_publication DROP CONSTRAINT IF EXISTS knowledge_auto_publication_state_check",
-    """ALTER TABLE knowledge_auto_publication ADD CONSTRAINT knowledge_auto_publication_state_check CHECK (state IN
-        ('PROCESSING','AWAITING_REVIEW','READY_TO_PUBLISH','WAITING_EFFECTIVE','INDEXING','ACTIVE','NEEDS_ATTENTION','REJECTED','REVOKED','SUPERSEDED'))""",
     "CREATE INDEX IF NOT EXISTS knowledge_auto_publication_state ON knowledge_auto_publication (tenant_id, state)",
     """CREATE TABLE IF NOT EXISTS knowledge_auto_publication_event (
         id uuid PRIMARY KEY, tenant_id text NOT NULL, version_id uuid NOT NULL,
@@ -52,6 +48,14 @@ SCHEMA = (
         started_at timestamptz NOT NULL DEFAULT clock_timestamp(), heartbeat_at timestamptz NOT NULL DEFAULT clock_timestamp())""",
 )
 
+# The set of states grew after the first version of the table. Changing the constraint locks the table and reads all of it, so it
+# happens once and not at every start of every process.
+STATES = ("PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "ACTIVE", "NEEDS_ATTENTION", "REJECTED", "REVOKED", "SUPERSEDED")
+STATE_CHECK = "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='knowledge_auto_publication'::regclass AND conname='knowledge_auto_publication_state_check'"
+WIDEN_STATES = (
+    "ALTER TABLE knowledge_auto_publication DROP CONSTRAINT IF EXISTS knowledge_auto_publication_state_check",
+    f"ALTER TABLE knowledge_auto_publication ADD CONSTRAINT knowledge_auto_publication_state_check CHECK (state IN ({','.join(map(repr, STATES))}))")
+
 JSON_COLUMNS = ("flags", "checks", "attestation")
 
 
@@ -61,7 +65,8 @@ def _pipeline_row(record) -> dict:
     return row | {name: json.loads(row[name]) for name in JSON_COLUMNS if isinstance(row.get(name), str)}
 
 
-UNFINISHED = ["PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "NEEDS_ATTENTION"]
+FOR_A_PERSON = ["AWAITING_REVIEW", "NEEDS_ATTENTION"]
+RUNNING = ["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"]
 
 
 class AutoPublicationStore:
@@ -80,7 +85,15 @@ class AutoPublicationStore:
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtext('campus247:auto_publication_schema'))")
                 for statement in SCHEMA:
                     await conn.execute(statement)
+                allowed = await conn.fetchval(STATE_CHECK) or ""
+                if any(f"'{state}'" not in allowed for state in STATES):
+                    for statement in WIDEN_STATES:
+                        await conn.execute(statement)
         self._ready = True
+
+    def check_again(self):
+        """After a failure that nobody expected: a process of the previous release may have put its own set of states back."""
+        self._ready = False
 
     async def service_identity(self, conn, name):
         """Stable id of a service principal (auto-publisher, crawler); created once per tenant."""
@@ -131,20 +144,28 @@ class AutoPublicationStore:
             WHERE tenant_id=$1 AND ($2::uuid IS NULL OR author_id=$2) GROUP BY state""", self.tenant, author_id)}
 
     async def listing(self, conn, *, author_id=None, limit=200):
-        """What still needs somebody or something comes first: one crawl can bring more documents than a page shows."""
+        """What waits for a person comes first, then what is still running: one crawl can bring more documents than a page shows."""
         rows = await conn.fetch("""SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
             job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state,
             EXISTS (SELECT 1 FROM document_version older JOIN knowledge_ingest_version read ON read.version_id=older.id
-                WHERE older.knowledge_source_id=p.source_id AND older.created_at<v.created_at AND read.rendition_id IS NOT NULL) AS has_previous
+                WHERE older.knowledge_source_id=p.source_id AND older.created_at<v.created_at AND read.rendition_id IS NOT NULL) AS has_previous,
+            p.state='WAITING_EFFECTIVE' AND EXISTS (SELECT 1 FROM knowledge_auto_publication later WHERE later.tenant_id=p.tenant_id AND later.source_id=p.source_id
+                AND later.created_at>p.created_at AND later.state IN ('READY_TO_PUBLISH','INDEXING','ACTIVE')) AS replaces_newer
             FROM knowledge_auto_publication p
             JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
             JOIN document_version v ON v.id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
             LEFT JOIN LATERAL (SELECT j.stage, j.progress, j.state FROM knowledge_ingestion_job j
                 WHERE p.state='PROCESSING' AND j.tenant_id=p.tenant_id AND j.version_id=p.version_id
                 ORDER BY j.created_at DESC LIMIT 1) job ON true
-            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY p.state=ANY($4::text[]) DESC, p.created_at DESC LIMIT $3""",
-            self.tenant, author_id, limit, UNFINISHED)
+            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY
+            CASE WHEN p.state=ANY($4::text[]) THEN 0 WHEN p.state=ANY($5::text[]) THEN 1 ELSE 2 END, p.created_at DESC LIMIT $3""",
+            self.tenant, author_id, limit, FOR_A_PERSON, RUNNING)
         return [_pipeline_row(r) for r in rows]
+
+    async def count_attempt(self, conn, version_id, state):
+        """One more unexpected failure of a document in `state`; the number of them, or None when it is no longer there."""
+        return await conn.fetchval("""UPDATE knowledge_auto_publication SET attempts=attempts+1, updated_at=clock_timestamp()
+            WHERE tenant_id=$1 AND version_id=$2 AND state=$3 RETURNING attempts""", self.tenant, version_id, state)
 
     # --- versions of one document
     async def by_editions(self, conn, source_id):
@@ -153,14 +174,16 @@ class AutoPublicationStore:
             """SELECT EXISTS(SELECT 1 FROM knowledge_version_lineage l JOIN document_version v ON v.id=l.version_id
                 WHERE l.tenant_id=$1 AND v.knowledge_source_id=$2)""", self.tenant, source_id)
 
-    async def other_versions(self, conn, version_id):
-        """The other versions of the same document in the pipeline, newest first: {version_id, state, author_id, newer, in_force}."""
-        rows = await conn.fetch("""SELECT other.version_id,other.source_id,other.state,other.author_id,other.created_at>own.created_at AS newer,
-            (v.effective_from IS NULL OR v.effective_from<=clock_timestamp()) AS in_force
-            FROM knowledge_auto_publication own
-            JOIN knowledge_auto_publication other ON other.tenant_id=own.tenant_id AND other.source_id=own.source_id AND other.version_id<>own.version_id
-            JOIN document_version v ON v.id=other.version_id
-            WHERE own.tenant_id=$1 AND own.version_id=$2 ORDER BY other.created_at DESC""", self.tenant, version_id)
+    async def other_versions(self, conn, version_id, release_id):
+        """The other versions of the same document that were not withdrawn, newest first: {version_id, state, author_id, newer, in_force, serving}.
+        One that was published by hand on the page Nguồn tri thức has no `state`: only `serving` tells that the chatbot uses it."""
+        rows = await conn.fetch(member_reads("""SELECT v.id AS version_id,v.knowledge_source_id AS source_id,p.state,p.author_id,v.created_at>own.created_at AS newer,
+            (v.effective_from IS NULL OR v.effective_from<=clock_timestamp()) AS in_force,
+            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$3 AND member.version_id=v.id) AS serving
+            FROM document_version own JOIN document_version v ON v.knowledge_source_id=own.knowledge_source_id AND v.id<>own.id
+            JOIN knowledge_ingest_version x ON x.version_id=v.id AND x.tenant_id=$1 AND x.revoked_at IS NULL
+            LEFT JOIN knowledge_auto_publication p ON p.tenant_id=$1 AND p.version_id=v.id
+            WHERE own.id=$2 ORDER BY v.created_at DESC"""), self.tenant, version_id, release_id)
         return [] if not rows or await self.by_editions(conn, rows[0]["source_id"]) else [dict(r) for r in rows]
 
     async def source_states(self, conn, source_id):
@@ -171,7 +194,7 @@ class AutoPublicationStore:
     async def previous_version(self, conn, version_id, release_id):
         """The version to compare a new one with: the one in the present release, else the last one that was used, else the last one read before it."""
         row = await conn.fetchrow(member_reads("""SELECT x.version_id,x.filename,older.created_at,EXISTS(SELECT 1 FROM knowledge_release_member member
-                WHERE member.release_id=$3 AND member.version_id=x.version_id) AS serving
+                WHERE member.release_id=$3 AND member.version_id=x.version_id) AND x.revoked_at IS NULL AS serving
             FROM document_version own JOIN document_version older ON older.knowledge_source_id=own.knowledge_source_id AND older.created_at<own.created_at
             JOIN knowledge_ingest_version x ON x.version_id=older.id AND x.tenant_id=$1 AND x.rendition_id IS NOT NULL
             WHERE own.id=$2 ORDER BY serving DESC, older.published_at IS NOT NULL DESC, older.created_at DESC LIMIT 1"""), self.tenant, version_id, release_id)
@@ -196,7 +219,13 @@ class AutoPublicationStore:
         """{state, age_seconds, heartbeat_at} of the background worker, or None when none has ever reported."""
         row = await conn.fetchrow("""SELECT state, heartbeat_at, extract(epoch FROM clock_timestamp()-heartbeat_at)::float8 AS age_seconds
             FROM knowledge_worker_status WHERE tenant_id=$1""", self.tenant)
-        return dict(row) if row else None
+        if row is not None:
+            return dict(row)
+        # None ever reported although a document has been waiting for minutes: it does not run, which on a new server means that
+        # it cannot start. Without any document there is nothing to tell.
+        waiting = await conn.fetchval("""SELECT min(created_at) FROM knowledge_ingestion_job WHERE tenant_id=$1 AND state='QUEUED'
+            AND created_at<clock_timestamp()-interval '5 minutes'""", self.tenant)
+        return {"state": "STOPPED", "heartbeat_at": waiting, "age_seconds": 0.0} if waiting else None
 
     # --- RAG v2 index registry (built by the worker, loaded by every API process) and per-process acknowledgements
     async def registry_latest_ready(self, conn):
@@ -232,9 +261,11 @@ class AutoPublicationStore:
         return dict(row) if row else None
 
     async def registry_failures(self, conn, release_id, generation, policy_generation):
-        """(failed builds of this release, seconds since the last one started or None)."""
+        """(failed builds of this release, seconds since the last one started or None). A build that a shutdown ended or whose folder
+        was lost or removed later did not fail."""
         row = await conn.fetchrow("""SELECT count(*) AS failures, extract(epoch FROM clock_timestamp()-max(created_at))::float8 AS age
-            FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='FAILED' AND release_id=$2 AND generation=$3 AND policy_generation=$4""",
+            FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='FAILED' AND COALESCE(detail,'') !~ '^(STOPPED|MISSING|REMOVED)'
+            AND release_id=$2 AND generation=$3 AND policy_generation=$4""",
             self.tenant, release_id, generation, policy_generation)
         return row["failures"], row["age"]
 
@@ -249,10 +280,13 @@ class AutoPublicationStore:
             VALUES ($1,$2,$3,$4,$5,$6,'BUILDING')""", identifier, self.tenant, path, release_id, generation, policy_generation)
         return identifier
 
-    async def registry_finish(self, conn, identifier, state, detail=None, *, path=None):
-        await conn.execute("""UPDATE rag_v2_index_registry SET state=$2, detail=$3, path=COALESCE($4,path),
+    async def registry_finish(self, conn, identifier, state, detail=None, *, path=None, built=None):
+        """`built`: the release the index was made from. It is a later one than asked for when something was published meanwhile."""
+        built = built or {}
+        await conn.execute("""UPDATE rag_v2_index_registry SET state=$2, detail=$3, path=COALESCE($4,path), release_id=COALESCE($5::uuid,release_id),
+            generation=COALESCE($6,generation), policy_generation=COALESCE($7,policy_generation),
             ready_at=CASE WHEN $2='READY' THEN clock_timestamp() ELSE ready_at END WHERE id=$1""",
-            identifier, state, detail, path)
+            identifier, state, detail, path, built.get("release_id"), built.get("generation"), built.get("policy_generation"))
 
     async def registry_adopt_baseline(self, conn, *, release_id, generation, policy_generation, path):
         """Record the index the runtime was started with, once, when it provably matches the serving release."""

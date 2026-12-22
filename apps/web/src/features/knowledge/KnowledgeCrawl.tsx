@@ -39,6 +39,7 @@ export function KnowledgeCrawl() {
   const [sources, setSources] = useState<CrawlSource[] | null>(null);
   const [worker, setWorker] = useState<WorkerState>();
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");  // apart from `error`: a reload every 8 seconds must not wipe why an action was refused
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const ask = useConfirm();
@@ -48,8 +49,8 @@ export function KnowledgeCrawl() {
   const [denied, setDenied] = useState(false);
 
   const load = useCallback(async () => {
-    try { const listed = await (await call(base)).json(); setSources(listed.items); setWorker(listed.worker); setError(""); } catch (failure) {
-      setError((failure as Error).message);
+    try { const listed = await (await call(base)).json(); setSources(listed.items); setWorker(listed.worker); setLoadError(""); } catch (failure) {
+      setLoadError((failure as Error).message);
       if (failure instanceof CallError && failure.status === 403) setDenied(true);
     }
   }, []);
@@ -57,7 +58,7 @@ export function KnowledgeCrawl() {
     if (denied) return;
     void load(); const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 8000); return () => window.clearInterval(timer);
   }, [load, denied]);
-  if (denied) return <div className="space-y-6" data-testid="knowledge-crawl"><p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p></div>;
+  if (denied) return <div className="space-y-6" data-testid="knowledge-crawl"><p role="alert" className="campus-alert text-sm" data-tone="danger">{loadError}</p></div>;
 
   async function run<T>(work: () => Promise<T>, done: string) {
     setBusy(true); setError(""); setNotice("");
@@ -75,6 +76,7 @@ export function KnowledgeCrawl() {
   }
 
   async function openReport(source: CrawlSource) {
+    setError("");
     try { setReport({ source, runs: (await (await call(`${base}/${source.id}/runs`)).json()).items }); } catch (failure) { setError((failure as Error).message); }
   }
 
@@ -95,7 +97,7 @@ export function KnowledgeCrawl() {
         <button type="submit" className="fluent-btn-primary">Thêm nguồn</button>
       </fieldset>
     </form>
-    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
+    {(error || loadError) && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error || loadError}</p>}
     {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     <section className="campus-panel space-y-3" aria-label="Danh sách nguồn tự động">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Nguồn tự động</h2><IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>

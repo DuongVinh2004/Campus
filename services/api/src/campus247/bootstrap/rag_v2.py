@@ -158,9 +158,9 @@ class RagV2IndexReloader:
 
     async def run(self):
         import logging
-        await self.store.ensure()
         while True:
             try:
+                await self.store.ensure()  # does nothing after the first time; a database that is busy then must not end this loop
                 await self.step()
             except asyncio.CancelledError:
                 raise

@@ -4,16 +4,17 @@ when a decision would bring old text back, and what a person took out does not r
 Opt in like the other live-DB tests: KNOWLEDGE_PLATFORM_LIVE_TESTS=1."""
 import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 
 from campus247.application.knowledge.crawl.service import CrawlService
-from campus247.application.knowledge.platform_models import IntakeMetadata, PlatformError
+from campus247.application.knowledge.platform_models import ConfirmInput, PlatformError, PreviewInput, ReviewInput
 from campus247.infrastructure.knowledge.crawl_store import CrawlStore
 from campus247.ports.identity import IdentityRole
 
-from .test_auto_publication_postgres import drain, meta, person, retrieve, run, setup, states, upload  # noqa: F401 -- setup is used by run
+from .test_auto_publication_postgres import TEXT_INJECTION, drain, meta, person, retrieve, run, states, upload
 from .test_crawl_postgres import ARTICLE, decisions, site
 
 pytestmark = pytest.mark.skipif(os.environ.get("KNOWLEDGE_PLATFORM_LIVE_TESTS") != "1", reason="Explicit task-owned PostgreSQL opt-in required")
@@ -161,4 +162,112 @@ def test_a_source_that_was_changed_only_tries_first(retained_directory):
         with pytest.raises(PlatformError) as error:
             await crawler.update_source(admin, uuid4(), {"active": False})
         assert error.value.status == 404
+    run(scenario, retained_directory)
+
+
+def test_a_newer_version_published_by_hand_on_the_other_page_counts_too(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin, second = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN), person(tenant, "second", IdentityRole.KNOWLEDGE_ADMIN)
+        about = meta("Quy định sân bóng mini")
+        older = await service.submit(admin, upload("v1.txt", text("55.000")), about, "a")
+        await drain(worker, service)
+        # The page Nguồn tri thức: upload, review, release and confirmation as separate steps, without a row in the pipeline.
+        newer = await platform.upload(admin, about.model_copy(update={"source_id": older["source_id"]}), upload("v2.txt", text("56.000")), "b")
+        await worker.run_once()
+        async with pool.acquire() as conn:
+            revision = (await repo.version(conn, newer["version_id"]))["revision"]
+            generation = (await repo.pointer(conn))["generation"]
+        await platform.review(second, newer["version_id"], ReviewInput(expected_revision=revision, verdict="APPROVED", note="Đã đối chiếu."))
+        release = await platform.build_batch_release(second, [newer["version_id"]], "by-hand")
+        seen = await platform.preview(second, PreviewInput(operation="activate", target_id=release["release_id"], expected_generation=generation))
+        await platform.confirm(second, ConfirmInput(preview_id=seen["preview_id"], confirmation_token=seen["confirmation_token"], confirmed=True), "by-hand-confirm")
+        with pytest.raises(PlatformError) as error:
+            await service.approve(second, older["version_id"])
+        assert code(error) == "NEWER_VERSION_EXISTS" and "quay lại nội dung cũ" in error.value.detail
+        assert "56.000" in (await retrieve(runtime, tenant, QUESTION))[0]["content_text"]
+    run(scenario, retained_directory)
+
+
+def test_a_version_that_waits_for_its_date_can_be_stopped_and_says_what_it_will_replace(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        about = meta("Quy định sân bóng mini")
+        later = about.model_copy(update={"effective_from": datetime.now(UTC) + timedelta(days=5)})
+        waiting = await service.submit(admin, upload("v1.txt", text("57.000")), later, "a", publish_directly=True, attested=True)
+        await drain(worker, service)
+        [item] = await versions(service, admin, about.canonical_uri)
+        assert item["state"] == "WAITING_EFFECTIVE" and item["can_reject"] and not item["replaces_newer"]
+        await service.submit(admin, upload("v2.txt", text("58.000")), about, "b", publish_directly=True, attested=True)
+        await drain(worker, service)
+        newer, older = await versions(service, admin, about.canonical_uri)
+        assert (newer["state"], older["state"]) == ("ACTIVE", "WAITING_EFFECTIVE") and older["replaces_newer"]
+        await service.reject(admin, waiting["version_id"], "Bản này nhập nhầm ngày.")
+        assert [entry["state"] for entry in await versions(service, admin, about.canonical_uri)] == ["ACTIVE", "REJECTED"]
+        async with pool.acquire() as conn:
+            assert (await repo.version(conn, waiting["version_id"]))["review_state"] == "REJECTED"  # the other page cannot publish it either
+    run(scenario, retained_directory)
+
+
+def test_the_text_of_a_changed_page_replaces_the_waiting_one_only_when_it_passed_the_checks(retained_directory):
+    async def scenario(pool, repo, platform, auto, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        fake, source = site()
+        crawler = CrawlService(platform, auto, CrawlStore(repo), fake, sleep=lambda seconds: asyncio.sleep(0))
+        source_id = UUID((await crawler.create_source(admin, source))["id"])
+        await crawler.update_source(admin, source_id, {"ingest_enabled": True})
+        page = fake.url("/files/quy-dinh.txt")
+        await crawler.run_source(source_id)
+        await drain(worker, auto)
+        assert [item["state"] for item in await versions(auto, admin, page)] == ["AWAITING_REVIEW"]
+        fake.pages[page] = ("text/plain", TEXT_INJECTION.encode())
+        await crawler.run_source(source_id)
+        await drain(worker, auto)
+        assert [item["state"] for item in await versions(auto, admin, page)] == ["NEEDS_ATTENTION", "AWAITING_REVIEW"]
+    run(scenario, retained_directory)
+
+
+def test_the_second_of_two_decisions_at_the_same_moment_changes_nothing(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        author, admin = person(tenant, "author", IdentityRole.KNOWLEDGE_CONTRIBUTOR), person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        sent = await service.submit(author, upload("v1.txt", text("59.000")), meta("Quy định sân bóng mini"), "a")
+        await drain(worker, service)
+        async with pool.acquire() as conn:
+            seen = await service.store.get(conn, sent["version_id"])  # what the other administrator has on the screen
+        await service.reject(admin, sent["version_id"], "Không phải bản chính thức.")
+        async with repo.transaction() as conn:
+            assert not await service._after_acceptance(conn, seen, {"AWAITING_REVIEW"}, actor_id=admin.subject_id)
+        with pytest.raises(PlatformError) as error:
+            service._changed(False)
+        assert error.value.status == 409
+        assert (await states(service, admin))["Quy định sân bóng mini"]["state"] == "REJECTED"
+    run(scenario, retained_directory)
+
+
+def test_one_document_the_system_fails_on_does_not_hold_up_the_others(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        broken = await service.submit(admin, upload("a.txt", text("61.000")), meta("Tài liệu mất tệp"), "a", publish_directly=True, attested=True)
+        await service.submit(admin, upload("b.txt", text("62.000")), meta("Tài liệu tốt"), "b", publish_directly=True, attested=True)
+        for _ in range(4):
+            await worker.run_once()
+        async with pool.acquire() as conn:  # the disk came back from a backup without this file
+            key = await conn.fetchval("""SELECT a.object_key FROM knowledge_ingest_version x JOIN knowledge_artifact a ON a.id=x.original_id
+                WHERE x.version_id=$1""", UUID(broken["version_id"]))
+        platform.storage.path(key).unlink()
+        for _ in range(4):
+            await drain(worker, service, rounds=1)
+        found = await states(service, admin)
+        assert found["Tài liệu tốt"]["state"] == "ACTIVE"
+        assert found["Tài liệu mất tệp"]["state"] == "NEEDS_ATTENTION" and "Thử lại" in found["Tài liệu mất tệp"]["error_detail"], found["Tài liệu mất tệp"]
+    run(scenario, retained_directory)
+
+
+def test_a_worker_that_never_started_is_noticed_once_a_document_has_waited(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        sent = await service.submit(admin, upload("a.txt", text("63.000")), meta("Quy định sân bóng mini"), "a", publish_directly=True, attested=True)
+        assert (await service.worker())["running"] is None
+        async with pool.acquire() as conn:
+            await conn.execute("UPDATE knowledge_ingestion_job SET created_at=created_at-interval '10 minutes' WHERE version_id=$1", UUID(sent["version_id"]))
+        assert (await service.worker())["running"] is False and "không chạy" in (await service.listing(admin))["worker"]["label"]
     run(scenario, retained_directory)

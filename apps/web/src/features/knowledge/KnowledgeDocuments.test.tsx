@@ -257,3 +257,43 @@ it("says how many documents there are when the list holds only a part of them", 
   const line = await screen.findByText(/253 tài liệu/);
   expect(line.textContent).toBe("253 tài liệu: 18 chatbot đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước.");
 });
+
+it("keeps the reason a decision was refused on the page when the list reloads", async () => {
+  listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
+  vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (init?.method === "POST") return new Response(JSON.stringify({ detail: "Đã có bản mới hơn đang dùng.", code: "NEWER_VERSION_EXISTS" }), { status: 409 });
+    return new Response(JSON.stringify(listing));
+  });
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  await screen.findByText("Đã có bản mới hơn đang dùng.");
+  const before = calls.filter(call => !call.init?.method).length;
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  await waitFor(() => expect(calls.filter(call => !call.init?.method).length).toBeGreaterThan(before));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(screen.getByText("Đã có bản mới hơn đang dùng.")).toBeTruthy();
+});
+
+it("a version that waits for its date can be stopped, and says when it would replace a newer one", async () => {
+  listing = { items: [item({ state: "WAITING_EFFECTIVE", label: "Chờ tới ngày hiệu lực", effective_from: "2030-01-01T00:00:00Z", can_reject: true, replaces_newer: true })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  expect((await screen.findByText(/hãy từ chối bản này/)).textContent).toContain("thêm sau bản này");
+  expect(screen.getByRole("button", { name: "Từ chối" })).toBeTruthy();
+});
+
+it("a document with possible personal data is never ticked together with others, and the list says what an approval replaces", async () => {
+  const personal = { name: "personal_data", label: "Có phần giống dữ liệu cá nhân, người duyệt cần xem", ok: true, look: true, detail: "số điện thoại (3)" };
+  listing = { items: [item({ can_approve: true, version_id: "v1", title: "Danh bạ khoa", checks: [personal] }),
+    item({ can_approve: true, version_id: "v2", title: "Mức học phí mới", flags: ["NEW_VERSION_OF_SERVED", "EFFECTIVE_FROM_ASSUMED"] }),
+    item({ can_approve: true, version_id: "v3", title: "Lịch nghỉ Tết" })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.click(await screen.findByText("Duyệt nhiều tài liệu cùng lúc (3 đang chờ)"));
+  const boxOf = (title: string) => within(screen.getAllByText(title).map(node => node.closest("label")).find(Boolean)!).getByRole("checkbox") as HTMLInputElement;
+  expect(boxOf("Danh bạ khoa").disabled).toBe(true);
+  expect(boxOf("Mức học phí mới").closest("label")!.textContent).toContain("Lưu ý: thay bản đang dùng; ngày hiệu lực chưa nhập, lấy lúc thêm");
+  fireEvent.click(screen.getByRole("button", { name: "Chọn hết" }));
+  expect(screen.getByRole("button", { name: "Duyệt 2 tài liệu đã chọn" })).toBeTruthy();
+  expect(screen.getByText(/! Có phần giống dữ liệu cá nhân, người duyệt cần xem — số điện thoại \(3\)/)).toBeTruthy();
+});

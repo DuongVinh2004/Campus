@@ -230,8 +230,6 @@ class CrawlService:
         async with self.repo.transaction() as conn:
             await self.auto.register(conn, version_id=result["version_id"], source_id=result["source_id"], author_id=actor.subject_id,
                 author_role="KNOWLEDGE_CONTRIBUTOR", mode=mode, origin="CRAWL", flags=flags, attestation=attestation)
-            # The page says something else now: what it said before is no longer worth a person's time.
-            await self.auto.replace_waiting(conn, result["version_id"], actor_id=actor.subject_id, only_by=actor.subject_id)
         return {**result, "mode": mode}
 
     async def _upload(self, actor, source, key, title, filename, content_type, body, content_sha, known, effective):

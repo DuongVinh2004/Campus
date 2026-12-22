@@ -20,11 +20,11 @@ const STEP_LABELS: Record<string, string> = { PROCESSING: "Xử lý", AWAITING_R
 
 const ENDED = ["REJECTED", "REVOKED", "SUPERSEDED"];
 
-type Check = { name: string; label: string; ok: boolean; detail: string };
+type Check = { name: string; label: string; ok: boolean; look?: boolean; detail: string };
 export type PipelineItem = {
   version_id: string; title: string; filename: string; canonical_uri: string; mode: "DIRECT" | "REVIEW"; origin: string; state: string; label: string;
   flags: string[]; checks: Check[]; error_code: string | null; error_detail: string | null; created_at: string; state_changed_at: string;
-  usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean;
+  usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean; replaces_newer?: boolean;
   can_read_text?: boolean; can_compare?: boolean; progress?: { percent: number | null; label: string } | null;
 };
 type Listing = { items: PipelineItem[]; totals?: Record<string, number>; generation: number; can_publish_directly: boolean; worker?: WorkerState };
@@ -45,6 +45,8 @@ const when = (value: string | null) => value ? new Date(value).toLocaleString("v
 export function KnowledgeDocuments() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState("");
+  // Kept apart from `error`: the list reloads every 5 seconds, and a successful reload must not wipe the reason an action was refused.
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [direct, setDirect] = useState(true);
@@ -53,8 +55,8 @@ export function KnowledgeDocuments() {
   const key = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    try { setListing(await (await call(base)).json()); setError(""); }
-    catch (failure) { setError((failure as Error).message); }
+    try { setListing(await (await call(base)).json()); setLoadError(""); }
+    catch (failure) { setLoadError((failure as Error).message); }
   }, []);
   useEffect(() => {
     void load();
@@ -65,7 +67,7 @@ export function KnowledgeDocuments() {
   const directByRole = shellAllows(useShellActor(), DIRECT_ROLES);
   const canDirect = listing ? listing.can_publish_directly : directByRole === true;
   // Until the listing says whether this account may publish directly, the form cannot know which way it would send.
-  const modeKnown = listing !== null || error !== "";
+  const modeKnown = listing !== null || loadError !== "";
   // Whether the publishing choice is shown is known once the app shell has the roles (or the listing came). Until then the
   // part of the page below the fields is not drawn, so the choice cannot appear later and push it down (audit N7: CLS 0.22).
   const layoutKnown = modeKnown || directByRole !== undefined;
@@ -138,7 +140,7 @@ export function KnowledgeDocuments() {
       setNotice(action === "approve" ? "Đã duyệt. Hệ thống tự phát hành và cập nhật chatbot." : action === "reject" ? "Đã từ chối tài liệu."
         : action === "revoke" ? "Đã thu hồi: chatbot không dùng tài liệu này nữa (có hiệu lực ngay)." : "Đã thử lại.");
       await load();
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError((failure as Error).message); void load(); } finally { setBusy(false); }
   }
 
   const approveOne = (versionId: string) =>
@@ -170,14 +172,14 @@ export function KnowledgeDocuments() {
         </>}
       </fieldset>
     </form>
-    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}
+    {(error || loadError) && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error || loadError}</p>}
     {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     {layoutKnown && <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
       <WorkerNotice worker={listing?.worker} />
       {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} />}
-      {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: reading(item) }))} />}
+      {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item), facts: facts(item) }))} />}
       {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
         : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -192,10 +194,11 @@ export function KnowledgeDocuments() {
           {item.state === "WAITING_EFFECTIVE" && <p className="text-xs text-[var(--text-secondary)]">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
           {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
           {item.progress && <p className="text-xs text-[var(--text-secondary)]">{item.progress.label}{item.progress.percent ? ` (${item.progress.percent}%)` : ""}</p>}
-          {item.state === "AWAITING_REVIEW" && reading(item) && <p className="text-xs text-[var(--color-warning)]">Cần đối chiếu: {reading(item)}.</p>}
+          {item.state === "WAITING_EFFECTIVE" && item.replaces_newer && <p className="text-xs text-[var(--color-warning)]">Chatbot đang dùng một bản thêm sau bản này. Tới ngày trên, bản này sẽ thay bản đó; nếu không đúng ý, hãy từ chối bản này.</p>}
+          {item.state === "AWAITING_REVIEW" && toLookAt(item) && <p className="text-xs text-[var(--color-warning)]">{toLookAt(item)}.</p>}
           {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && !ENDED.includes(item.state) && <p className="text-xs text-[var(--text-secondary)]">Đây là bản mới của tài liệu chatbot đang dùng; khi phát hành, bản này thay bản cũ.</p>}
           {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && item.state === "AWAITING_REVIEW" && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
-          {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
+          {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{!check.ok ? "✗" : check.look ? "!" : "✓"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
           {item.state === "SUPERSEDED" && <p className="text-xs text-[var(--text-secondary)]">Có bản mới hơn của tài liệu này; chatbot không dùng bản này.</p>}
           {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
           {item.can_compare && <DocumentChanges versionId={item.version_id} title={item.title} />}
@@ -234,7 +237,12 @@ function stepIndex(state: string, item: PipelineItem) {
   return stepsOf(item).indexOf(state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : state);
 }
 
-const reading = (item: PipelineItem) => item.checks.find(check => check.name === "reading")?.detail;
+/** What a person has to compare or read before saying yes; such a document cannot be approved together with others. */
+const toLookAt = (item: PipelineItem) => item.checks.filter(check => check.ok && check.detail && (check.look || check.name === "reading"))
+  .map(check => `${check.name === "personal_data" ? "Có phần giống dữ liệu cá nhân" : "Cần đối chiếu"}: ${check.detail}`).join(". ");
+
+/** What else changes with the approval, in a few words for the list where several are approved at once. */
+const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVED") && "thay bản đang dùng", item.flags.includes("EFFECTIVE_FROM_ASSUMED") && "ngày hiệu lực chưa nhập, lấy lúc thêm"].filter(Boolean).join("; ");
 
 function StateBadge({ item }: { item: PipelineItem }) {
   const Icon = item.state === "ACTIVE" ? CheckCircle2 : item.state === "NEEDS_ATTENTION" ? AlertTriangle : item.state === "REJECTED" || item.state === "REVOKED" ? XCircle : item.state === "SUPERSEDED" ? History
