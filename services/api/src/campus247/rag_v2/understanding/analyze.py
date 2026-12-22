@@ -48,6 +48,44 @@ def contains(text: str, phrase: str) -> bool:
     return bool(re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text))
 
 
+def _as_typed(*phrases: str, marked: Sequence[str] = ()) -> re.Pattern:
+    """Finds phrases whose words carry their own diacritics or none: "toán khoa" folds to "toàn khóa" but is not it.
+    The `marked` ones count only with their diacritics."""
+    either = [r"\s+".join(f"(?:{word}|{fold(word)})" for word in phrase.split())
+              for phrase in sorted(phrases, key=len, reverse=True)]
+    return re.compile(r"(?<!\w)(?:" + "|".join([*either, *marked]) + r")(?!\w)")
+
+
+# Total credits of a whole programme. _TOTAL_WORDS are the words such a question can be made of without saying which programme it
+# means. They belong to the question, never to a document: a programme, class code, course or document, known today or added
+# later, is not among them, so a question that names one is always looked up. A word missing here costs one look-up, never a
+# dead end; a word that could be a name by itself ("may", "anh", "nhi") is listed inside a phrase or only with its diacritics.
+_WHOLE_TOTAL = _as_typed("tổng", "toàn khóa", "toàn khoá", "ra trường")
+_TOTAL_WORDS = _as_typed(
+    "tổng", "tổng số", "tổng cộng", "tín chỉ", "số tín chỉ", "bao nhiêu", "bn", "mấy tín chỉ", "là mấy",
+    "toàn khóa", "toàn khoá", "cả khóa", "cả khoá", "toàn bộ", "chương trình", "chương trình đào tạo", "ngành", "lớp", "trường",
+    "ra trường", "tốt nghiệp", "tích lũy", "tích luỹ", "hoàn thành", "đang", "học", "hết", "xong", "đủ",
+    "cho", "hỏi", "xin", "muốn", "biết", "với", "anh chị", "sinh viên", "em", "e", "mình", "tôi", "ad", "admin", "ơi",
+    "của", "trong", "để", "là", "thì", "có", "cần", "phải", "này", "vậy", "v", "z", "thế", "ạ", "a",
+    marked=("khóa học", "khoá học", "hệ", "được", "dạ", "nhỉ", "nhé"))
+WHICH_PROGRAMME = ("Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn học ngành nào, "
+                   "hệ kỹ sư, kiến trúc sư hay cử nhân, khóa nào? Bạn cho biết để mình tra đúng chương trình.")
+# Shown under an answer found without a recognised programme. It is true whether the user named theirs in words we do not know or
+# named none, so nothing has to guess which: one programme's total is never passed off as the user's own.
+PROGRAMME_ASK_BACK = ("Nội dung trên áp dụng đúng cho chương trình hoặc đối tượng ghi trong nguồn được dẫn. Nếu bạn học ngành, hệ "
+                      "hoặc khóa khác, bạn cho biết để mình tra đúng nhé.")
+# Added when such a look-up finds nothing. It asks for the full name, which also helps someone who did write a short one.
+PROGRAMME_NOT_FOUND = ("Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn ghi tên đầy đủ của ngành, hệ (kỹ sư, "
+                       "kiến trúc sư hay cử nhân) và khóa để mình tra lại nhé.")
+_COHORT_OR_YEAR = re.compile(r"\b(?:(?:khóa|khoá|khoa)\s+)?k\s*\d{2,3}\b|\b(?:khóa|khoá|khoa)\s+\d{2,3}\b"
+                             r"|\b(?:(?:năm|nam)\s+(?:(?:học|hoc)\s+)?)?20\d{2}(?:-20\d{2})?\b")
+
+
+def _names_nothing(query: str) -> bool:
+    """Whether a total-credits question has no word left that could tell one programme from another (a cohort does not)."""
+    return not re.search(r"\w", _TOTAL_WORDS.sub(" ", _COHORT_OR_YEAR.sub(" ", query.lower())))
+
+
 def _exemption_object(query: str) -> bool:
     # Folding makes the conjunction "thì" indistinguishable from the exam "thi".
     return (any(contains(fold(query), p) for p in _EXEMPTION_OBJECTS if p != "thi")
@@ -191,6 +229,15 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     elif text in {"xin chao", "chao", "hello", "hi", "cam on"}:
         qtype = "smalltalk"
 
+    # The total credits of a programme differ by major and degree. A question that names nothing to look up by has no one answer:
+    # ask which programme. One that names anything is looked up; when no programme is recognised in it the slot stays open, so the
+    # answer says whose total it is, and a look-up that finds nothing asks for the programme (service).
+    # A per-semester load or a debt count is a different question.
+    total_credits = (contains(text, "tin chi") and bool(_WHOLE_TOTAL.search(query.lower()))
+                     and not any(contains(text, p) for p in ("hoc ky", "ky nay", "dang ky", "toi da", "toi thieu", "no",
+                                                             "hoc phi", "tien", "mien")))
+    which_programme = total_credits and not program and _names_nothing(query)
+
     required, missing = [], []
     # A general explanation, rule, contact or procedure remains answerable even
     # when a concrete amount/date in a second facet needs more context.
@@ -210,6 +257,10 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
         elif qtype == "deadline" and ("hoc_phi" in topics or contains(text, "mien giam") or contains(text, "hoc bong")):
             required = ["semester|academic_year"]
             missing = [] if semester or year else required.copy()
+        elif total_credits and not which_programme:
+            class_code = _cohorts(_COHORT_OR_YEAR.sub(" ", text))  # "K71KTE": letters after the cohort name the programme
+            required = ["program"]
+            missing = [] if program or degree or many_program or class_code else required.copy()
     prompt = None
     subject = [w for w in re.findall(r"\w+", text) if w not in _NO_SUBJECT]
     # "Cách tính điểm đó?" with no earlier turn: the pronoun points at nothing we can see.
@@ -221,14 +272,8 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     unclear = not letter_grade and (dangling or not topics and (
         not subject or (len(subject) == 1 and subject[0] in {"diem", "thi", "hoc", "phi", "lop", "mon"})
         or (len(subject) <= 2 and not re.search(r"\d", text))))
-    # The total credits of a programme differ by major and degree (kỹ sư / cử nhân): with neither named there is no one
-    # answer, so ask instead of searching. A per-semester load or a debt count is a different, answerable question.
-    total_credits = (contains(text, "tin chi") and any(contains(text, p) for p in ("tong", "toan khoa", "ra truong"))
-                     and not any(contains(text, p) for p in ("hoc ky", "ky nay", "dang ky", "toi da", "toi thieu", "no",
-                                                             "hoc phi", "tien", "mien")))
-    if not out and not prompt and total_credits and not (program or degree or many_program):
-        qtype, prompt = "unclear", ("Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn học ngành nào, "
-                                    "hệ kỹ sư, kiến trúc sư hay cử nhân, khóa nào? Bạn cho biết để mình tra đúng chương trình.")
+    if not out and which_programme:
+        qtype, prompt = "unclear", WHICH_PROGRAMME
     elif not out and unnamed_exemption:
         qtype, prompt = "unclear", "Bạn muốn hỏi điều kiện miễn học phí, miễn thi, miễn học phần, ngoại ngữ hay giáo dục thể chất?"
     elif not out and qtype != "smalltalk" and unclear:
@@ -237,8 +282,9 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     if missing and not prompt:
         # Answer first from whatever the sources hold per scope, then invite the user to narrow it down.
         # Blocking here made "học phí bao nhiêu?" a dead end although the fee table is public.
-        ask_back = ("Mức này phụ thuộc vào " + " và ".join(SLOT_PHRASES[s] for s in missing) +
-                    ". Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.")
+        ask_back = PROGRAMME_ASK_BACK if required == ["program"] else (
+            "Mức này phụ thuộc vào " + " và ".join(SLOT_PHRASES[s] for s in missing) +
+            ". Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.")
     from campus247.rag_v2.vocabulary import EMPTY
     expansion = (vocabulary or EMPTY).expand(question)
     if expansion and expansion not in fold(query):
