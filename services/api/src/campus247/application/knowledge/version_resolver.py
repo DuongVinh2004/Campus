@@ -248,6 +248,7 @@ async def load_resolution_state(platform, conn, query, *, admitted_only=False, m
     """
     from campus247.application.knowledge.platform_models import PlatformError, digest
     from campus247.application.knowledge.platform_models import json_value
+    from campus247.application.knowledge.review_validity import VALID_REVIEWER_SQL
     if not await conn.fetchval("SELECT to_regclass('knowledge_document_edition') IS NOT NULL"):
         raise PlatformError(503, "IDENTITY_SCHEMA_NOT_READY", "Chưa có mapping định danh phiên bản cho nguồn này.")
     rows = await conn.fetch("""SELECT e.*,NOT EXISTS(SELECT 1 FROM knowledge_version_lineage l
@@ -265,7 +266,7 @@ async def load_resolution_state(platform, conn, query, *, admitted_only=False, m
             WHERE l.tenant_id=$1 AND e.source_id=ANY($2::uuid[]) AND x.review_state='APPROVED'
             AND (v.published_at IS NOT NULL OR x.version_id=ANY($3::uuid[]) OR $4::boolean) AND EXISTS(
                 SELECT 1 FROM knowledge_review rv WHERE rv.version_id=x.version_id AND rv.verdict='APPROVED'
-                AND rv.reviewer_id<>x.created_by AND rv.rendition_sha256=x.rendition_sha256
+                AND """ + VALID_REVIEWER_SQL + """ AND rv.rendition_sha256=x.rendition_sha256
                 AND rv.metadata_sha256=x.metadata_sha256) ORDER BY l.edition_id,x.version_id""", platform.repo.tenant, list(query.family_ids), list(member_version_ids), include_prepared)
         admitted_ids = {row['edition_id'] for row in admitted}
         rows = [row for row in rows if row['id'] in admitted_ids]

@@ -12,6 +12,7 @@ from campus247.application.knowledge.platform_models import (
 )
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.application.knowledge.release_members import canonical_members, member_reads, merge_members, split_members
+from campus247.application.knowledge.review_validity import VALID_REVIEWER_SQL
 from campus247.domain.action.preview import create_action_preview
 from campus247.domain.shared.values import generate_uuid7
 from campus247.domain.title_spacing import spaced_title
@@ -247,7 +248,7 @@ class KnowledgePlatform:
                     AND (v.effective_until IS NULL OR v.effective_until>clock_timestamp())
                     AND EXISTS(SELECT 1 FROM knowledge_release_member m WHERE m.release_id=$2 AND m.version_id=x.version_id)
                     AND EXISTS(SELECT 1 FROM knowledge_review rv WHERE rv.version_id=x.version_id
-                        AND rv.verdict='APPROVED' AND rv.reviewer_id<>x.created_by
+                        AND rv.verdict='APPROVED' AND """ + VALID_REVIEWER_SQL + """
                         AND rv.rendition_sha256=x.rendition_sha256 AND rv.metadata_sha256=x.metadata_sha256)) AS eligible
                 FROM knowledge_ingest_version x JOIN document_version v ON v.id=x.version_id
                 JOIN knowledge_source s ON s.id=v.knowledge_source_id
@@ -337,6 +338,7 @@ class KnowledgePlatform:
                 VALUES ($1,$2,$3,$4,$5,$6,$7)""", generate_uuid7(), version_id, actor.subject_id, body.verdict,
                 row["rendition_sha256"], row["metadata_sha256"], body.note)
             await conn.execute("UPDATE knowledge_ingest_version SET review_state=$2,revision=revision+1 WHERE version_id=$1", version_id, body.verdict)
+            # self_approval is the mark review_validity.py reads: only written here, after the sole-approver check above.
             await self.repo.audit(conn, actor.subject_id, "knowledge.review", version_id,
                                   {"verdict": body.verdict, "rendition_sha256": row["rendition_sha256"], "metadata_sha256": row["metadata_sha256"],
                                    "identity_issuer":actor.issuer,"is_synthetic_identity":actor.is_synthetic,
@@ -355,10 +357,11 @@ class KnowledgePlatform:
             raise PlatformError(409,"NON_OPERATIONAL_SOURCE","Nguồn fixture/local verification không được xuất bản trong phiên vận hành.")
         if row["processor_profile"].startswith("verified-original-span-v1:"):
             raise PlatformError(409,"PROCESSOR_SUPERSEDED","Bản này chưa có mapping rerank đạt envelope; dùng bản trích nguyên bản v2 đã đối chiếu.")
-        reviewed = await conn.fetchrow("""SELECT * FROM knowledge_review WHERE version_id=$1
-            ORDER BY created_at DESC,id DESC LIMIT 1""", version_id)
+        reviewed = await conn.fetchrow("SELECT rv.*," + VALID_REVIEWER_SQL + """ AS reviewer_valid
+            FROM knowledge_review rv JOIN knowledge_ingest_version x ON x.version_id=rv.version_id
+            WHERE rv.version_id=$1 ORDER BY rv.created_at DESC,rv.id DESC LIMIT 1""", version_id)
         if (row["review_state"] != "APPROVED" or not row["index_version"] or not reviewed
-            or reviewed["verdict"] != "APPROVED" or str(reviewed["reviewer_id"]) == str(row["created_by"])
+            or reviewed["verdict"] != "APPROVED" or not reviewed["reviewer_valid"]
             or reviewed["rendition_sha256"] != row["rendition_sha256"]
             or reviewed["metadata_sha256"] != row["metadata_sha256"] or metadata_binding(row) != row["metadata_sha256"]
             or not row["effective_from"] or row["revoked_at"] and not allow_revoked):

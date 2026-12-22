@@ -21,6 +21,7 @@ from campus247.application.knowledge.platform_models import (
     EMBED_ARTIFACT, EMBED_MODEL, EMBED_REVISION, PlatformError, digest, metadata_binding,
 )
 from campus247.application.knowledge.release_members import MEMBERS_SQL
+from campus247.application.knowledge.review_validity import VALID_REVIEWER_SQL
 from campus247.application.retrieval.bm25 import bm25_order
 from campus247.application.retrieval.filters import RetrievalFilterCompiler
 from campus247.application.retrieval.profile import load_retrieval_profile
@@ -52,7 +53,7 @@ ELIGIBILITY = """
     AND ($11::boolean OR (s.approval_status='APPROVED' AND v.status='PUBLISHED'
                          AND v.applicability_reviewed_at IS NOT NULL))
     AND EXISTS(SELECT 1 FROM knowledge_review rv WHERE rv.version_id=x.version_id
-        AND rv.verdict='APPROVED' AND rv.reviewer_id<>x.created_by
+        AND rv.verdict='APPROVED' AND """ + VALID_REVIEWER_SQL + """
         AND rv.rendition_sha256=x.rendition_sha256 AND rv.metadata_sha256=x.metadata_sha256)
     AND m.build_status='READY' AND m.validated_at IS NOT NULL
     AND m.embedding_model_id='BAAI/bge-m3'

@@ -172,6 +172,7 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             rows = await self.store.listing(conn, author_id=None if admin else actor.subject_id)
             pointer = await self.repo.pointer(conn)
+        sole = admin and self.platform.sole_approver(actor)  # may then approve their own document, as approve() allows
         items = []
         for row in rows:
             items.append({
@@ -184,7 +185,7 @@ class AutoPublicationService:
                 "usable_at": row["usable_at"].isoformat() if row["usable_at"] else None,
                 "effective_from": row["effective_from"].isoformat() if row["effective_from"] else None,
                 "author_id": str(row["author_id"]), "review_note": row["review_note"],
-                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) != actor.subject_id,
+                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (sole or str(row["author_id"]) != actor.subject_id),
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
                 "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
                 "can_reject": admin and row["state"] in {"AWAITING_REVIEW", "NEEDS_ATTENTION"} and not (
