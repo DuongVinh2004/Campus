@@ -31,6 +31,7 @@ from campus247.rag_v2.understanding.normalize import fold, normalize_query
 from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch, without_place
 from campus247.rag_v2.verification.nli import rescue as nli_rescue
 from campus247.rag_v2.verification.semantic import CHECKED_SOURCES, verify_semantic
+from campus247.rag_v2.verification.term_calendar import end_of_term_exams
 from campus247.rag_v2.verification.verbatim import all_verbatim, mode as verbatim_mode
 
 REPAIRABLE = REASON_CODES - {"SEMANTIC_UNSUPPORTED"}
@@ -864,6 +865,14 @@ class RagV2Service:
                             or not reasons or not set(reasons) <= REPAIRABLE):
                         break
                 trace.latency_ms["generation"] = (monotonic() - phase) * 1000
+                misread, exams = end_of_term_exams(u.asked, [v.statement for v in verdicts if v.passed], units)
+                read = [check_statement(exam, units, question=u.asked) for exam in exams]
+                if read and all(v.passed for v in read):
+                    # The lines of the calendar decide which round ends the semester; a statement naming the earlier one goes.
+                    part = next((f for v, f in zip(verdicts, facet_of) if v.statement.text in misread), "")
+                    kept = [(v, f) for v, f in zip(verdicts, facet_of) if v.statement.text not in misread]
+                    verdicts, facet_of = [*read, *(v for v, _ in kept)], [*([part] * len(read)), *(f for _, f in kept)]
+                    proposed_conclusions = ()        # drawn from the reading that was wrong
                 if (link := _printed_link(u.asked, verdicts, units)) and (check := check_statement(link, units, question=u.asked)).passed:
                     verdicts, facet_of = [*verdicts, check], [*facet_of, ""]
                 passed = [v.statement for v in verdicts if v.passed]

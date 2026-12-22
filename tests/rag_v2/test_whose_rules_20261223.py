@@ -10,9 +10,10 @@ from campus247.rag_v2.generation.packing import pack_context, payload_bytes
 from campus247.rag_v2.retrieval.hybrid import scope_allows
 from campus247.rag_v2.scope_ranges import document_applicability, excludes, says_not_for
 from campus247.rag_v2.scope_terms import missing_terms
-from campus247.rag_v2.types import Unit
+from campus247.rag_v2.types import Statement, Unit
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.understanding.normalize import normalize_query
+from campus247.rag_v2.verification.term_calendar import end_of_term_exams
 from campus247.rag_v2.verification.venue import outside_note
 from campus247.rag_v2.vocabulary import EMPTY
 
@@ -187,3 +188,41 @@ def test_a_major_written_short_in_the_source_is_that_major():
     unit = page("a", "SƠ ĐỒ CHƯƠNG TRÌNH NGÀNH KỸ THUẬT XD/CHUYÊN NGÀNH XD DD&CN")
     assert missing_terms(["xay dung dan dung va cong nghiep"], [unit], EMPTY) == []
     assert missing_terms(["cau duong"], [unit], EMPTY) == ["cau duong"]
+
+
+# --- which exam round of a weekly calendar ends the semester
+
+CALENDAR = """KẾ HOẠCH GIẢNG DẠY VÀ HỌC TẬP
+Tuần | Ngày BĐ | Ký hiệu | Nền màu theo chú giải
+8 | 21/09/2026 |  |
+9 | 28/09/2026 | . | Thi hết HP
+10 | 05/10/2026 | . | Thi hết HP
+20 | 14/12/2026 |  |
+21 | 21/12/2026 | . | Thi hết HP
+22 | 28/12/2026 | . | Thi hết HP
+34 | 22/03/2027 | . | Thi hết HP
+46 | 14/06/2027 | . | Thi hết HP
+Ngày bắt đầu học kỳ I : 03/8/2026 (tuần 1)
+Ngày bắt đầu học kỳ II : 11/01/2027 (tuần 24)"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "said", "has", "not_first"), [
+    ("Thi hết học phần cuối kỳ 1 bắt đầu ngày nào?", "Đợt thi cuối học kỳ I bắt đầu ngày 28/09/2026.", "21/12/2026", "28/09/2026"),
+    ("Thi cuối học kỳ II bắt đầu ngày nào?", "Đợt thi cuối học kỳ II bắt đầu ngày 22/03/2027.", "14/06/2027", "22/03/2027"),
+])
+async def test_the_last_exam_round_before_the_next_semester_ends_it(question, said, has, not_first):
+    unit = page("lich", CALENDAR)
+    result = await answer(gateway=FakeGateway(drafts=[[said]]), index=UnitIndex([unit]), question=question)
+    text = " ".join(s.text for s in result.statements)
+    assert said not in text and text.index(has) < text.index(not_first)
+
+
+@pytest.mark.parametrize(("question", "said"), [
+    ("Thi hết học phần cuối kỳ 1 bắt đầu ngày nào?", "Đợt thi cuối học kỳ I bắt đầu ngày 21/12/2026."),        # read rightly
+    ("Các tuần thi của học kỳ I?", "Tuần thi hết học phần: 28/09/2026, 21/12/2026."),                          # not about the end
+    ("Cuối học kỳ I có được nghỉ không?", "Cuối học kỳ I: 28/09/2026."),                                       # not about exams
+])
+def test_a_calendar_read_rightly_is_left_alone(question, said):
+    unit = page("lich", CALENDAR)
+    assert end_of_term_exams(question, [Statement(said, (unit.unit_id,))], {unit.unit_id: unit}) == (set(), [])
