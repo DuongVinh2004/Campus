@@ -147,6 +147,18 @@ def inventory():
     print(json.dumps({"inventory": str(target), "files": len(rows), "bytes": report["input_byte_count"], "ports": ports}))
 
 
+def set_first_password(postgres, cluster, password):
+    """Give a new cluster its owner's password before it ever listens, so no copy of it is left in a file for initdb.
+
+    initdb made the cluster refuse everyone; single-user mode reads the password from the pipe, then logins need it.
+    """
+    subprocess.run([str(postgres), "--single", "-D", str(cluster), "postgres"], cwd=ROOT, check=True,
+        input=f"ALTER ROLE knowledge_owner PASSWORD '{password}'\n".encode(), stdout=subprocess.DEVNULL)
+    rules = Path(cluster) / "pg_hba.conf"
+    rules.write_text("".join(line if line.startswith("#") else re.sub(r"\breject\s*$", "scram-sha-256\n", line)
+        for line in rules.read_text(encoding="utf-8").splitlines(keepends=True)), encoding="utf-8")
+
+
 async def bootstrap_local():
     if CONNECTION.exists() or CLUSTER.exists():
         raise ValueError("Fresh database targets required; retained state is never reinitialized")
@@ -165,11 +177,9 @@ async def bootstrap_local():
             stream.write(content)
     STATE.mkdir(parents=True, exist_ok=True)
     password = secrets.token_urlsafe(36)
-    password_file = checked_path(STATE / "bootstrap-password.txt", ROOT)
-    with password_file.open("x", encoding="utf-8") as stream:
-        stream.write(password + "\n")
     subprocess.run([str(PGROOT / "bin/initdb.exe"), "-D", str(CLUSTER), "--no-clean", "--encoding=UTF8",
-        "--locale=C", "--username=knowledge_owner", "--auth=scram-sha-256", "--pwfile=" + str(password_file)], cwd=ROOT, check=True)
+        "--locale=C", "--username=knowledge_owner", "--auth=reject"], cwd=ROOT, check=True)
+    set_first_password(PGROOT / "bin/postgres.exe", CLUSTER, password)
     with socket.socket() as client:
         if client.connect_ex(("127.0.0.1", DB_PORT)) == 0:
             raise ValueError("Target port already occupied; existing listener preserved")
