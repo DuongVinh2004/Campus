@@ -27,6 +27,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const write = useTrainingWrite();
   const [form, setForm] = useState({ kind: "" as RoundKind | "", planned_from: "", planned_to: "", text: "" });
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<TrainingRound | null>(null);
   const [report, setReport] = useState<ReportKind>("BELOW_MIN");
 
   if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
@@ -40,6 +41,27 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
       title: "Thêm đợt vào kế hoạch?", confirmLabel: "Thêm đợt",
     });
     if (done) { setForm({ kind: "", planned_from: "", planned_to: "", text: "" }); setAdding(false); refresh(); }
+  };
+  const edit = (round: TrainingRound) => {
+    write.clear(); setAdding(false); setEditing(round);
+    setForm({ kind: round.kind, planned_from: round.planned_from ?? "", planned_to: round.planned_to ?? "", text: round.notice?.text ?? "" });
+  };
+  const closeForm = () => { setAdding(false); setEditing(null); setForm({ kind: "", planned_from: "", planned_to: "", text: "" }); };
+  const save = async (round: TrainingRound) => {
+    const text = form.text.trim();
+    const done = await write.run(trainingApi.updateRound(round.id, { planned_from: form.planned_from, planned_to: form.planned_to,
+      // The other settings of the round (a reason required, credits left after a withdrawal) stay as they are.
+      ...(text !== (round.notice?.text ?? "") ? { notice: { ...round.notice, text: text || undefined } } : {}) }), {
+      title: "Lưu thay đổi của đợt?", confirmLabel: "Lưu đợt",
+    });
+    if (done) { closeForm(); refresh(); }
+  };
+  const remove = async (round: TrainingRound) => {
+    const done = await write.run(trainingApi.deleteRound(round.id), {
+      title: `Bỏ đợt ${ROUND_KIND_LABEL[round.kind].toLowerCase()} khỏi kế hoạch?`, confirmLabel: "Bỏ đợt", destructive: true,
+      details: [{ label: "Học kỳ", value: term.name }, { label: "Kế hoạch", value: `${viDate(round.planned_from)} – ${viDate(round.planned_to)}` }],
+    });
+    if (done) { closeForm(); refresh(); }
   };
   const list = rounds.data ?? [];
   const live = (sections.data ?? []).filter(s => s.status === "OPEN");
@@ -66,17 +88,18 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
       <section className="campus-panel" aria-label="Các đợt">
         <div className="campus-panel-head">
           <h2>Các đợt của {shortTerm(term.name)}</h2>
-          {editable && !adding && list.length > 0 && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setAdding(true); }}><Plus size={18} aria-hidden="true" />Thêm đợt</button>}
+          {editable && !adding && !editing && list.length > 0 && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setAdding(true); }}><Plus size={18} aria-hidden="true" />Thêm đợt</button>}
         </div>
         {!approved && <p className="campus-note">Mở được đợt sau khi Ban Giám hiệu duyệt kế hoạch năm học. Trừ đợt lấy nguyện vọng, còn phải công bố thời khóa biểu trước (Điều 6.6).</p>}
         {approved && term.status === "PLANNING" && list.some(r => r.kind !== "WISH_COLLECT" && roundState(r) !== "OPEN") && (
           <p className="campus-note">Đợt đăng ký mở được sau khi công bố thời khóa biểu (Điều 6.6). <button type="button" className="campus-text-button" onClick={() => onOpenTab("publish")}>Đến phần Công bố</button></p>
         )}
         <WriteOutcome error={write.error} findings={write.findings} />
-        {adding && (
-          <CheckedForm label="Thêm đợt" title="Thêm đợt" submit="Thêm đợt" busy={write.busy} onSubmit={create} onClose={() => setAdding(false)}
+        {(adding || editing) && (
+          <CheckedForm label={editing ? "Sửa đợt" : "Thêm đợt"} title={editing ? "Sửa đợt" : "Thêm đợt"} submit={editing ? "Lưu đợt" : "Thêm đợt"} busy={write.busy}
+            onSubmit={() => editing ? save(editing) : create()} onClose={closeForm}
             note={term.kind === "SUMMER" ? "Học kỳ phụ chỉ mở lớp theo nguyện vọng: dùng đợt lấy nguyện vọng rồi đợt đăng ký lớp nguyện vọng." : undefined}>
-            <Field label="Loại đợt"><select value={kind} onChange={e => setForm({ ...form, kind: e.target.value as RoundKind })}>
+            <Field label="Loại đợt" hint={editing ? "Đổi loại thì bỏ đợt này và thêm đợt khác." : undefined}><select value={kind} disabled={!!editing} onChange={e => setForm({ ...form, kind: e.target.value as RoundKind })}>
               {kinds.map(k => <option key={k} value={k}>{ROUND_KIND_LABEL[k]}</option>)}</select></Field>
             <Field label="Từ ngày"><DateInput required value={form.planned_from} onChange={e => setForm({ ...form, planned_from: e.target.value })} /></Field>
             <Field label="Đến ngày"><DateInput required min={form.planned_from || undefined} value={form.planned_to} onChange={e => setForm({ ...form, planned_to: e.target.value })} /></Field>
@@ -101,6 +124,10 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
                     {r.notice?.text && <small>Lời nhắn: {r.notice.text}</small>}
                   </div>
                   <span className="campus-pill" data-tone={ROUND_TONE[state]}>{ROUND_STATE_LABEL[state]}</span>
+                  {state === "PLANNED" && editable && editing?.id !== r.id && <>
+                    <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Sửa đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => edit(r)}>Sửa</button>
+                    <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Bỏ đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => void remove(r)}>Bỏ</button>
+                  </>}
                   {state !== "CLOSED" && approved && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => toggle(r)}>{state === "OPEN" ? "Đóng đợt" : "Mở đợt"}</button>}
                 </li>
               );

@@ -39,11 +39,11 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
                 client_id=body.client_id,
             )
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except StorageConflict:
-            raise HTTPException(status_code=409,detail="Privacy request client ID conflict") from None
+            raise HTTPException(status_code=409,detail="Mã yêu cầu này đã dùng cho một yêu cầu khác. Hãy tải lại trang rồi gửi lại.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 
@@ -69,9 +69,9 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         try:
             views = service.list_my_requests(identity)
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         return JSONResponse(status_code=200, headers={"Cache-Control": "no-store"},
             content={"items": [asdict(v) for v in views]})
 
@@ -84,11 +84,11 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         try:
             status_view = service.get_my_request_status(identity, privacy_request_id)
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         if not status_view:
-            raise HTTPException(status_code=404, detail="Privacy request not found")
+            raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu này.")
 
         return JSONResponse(
             status_code=200,

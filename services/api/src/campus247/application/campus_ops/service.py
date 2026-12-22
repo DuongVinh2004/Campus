@@ -302,6 +302,8 @@ class CampusOpsService:
         closure = self._room_closure(d)
         if closure:
             raise OpsError(422, "ROOM_CLOSED_DAY", closure)
+        if t1 <= t0:
+            raise OpsError(422, "INVALID_SLOT", "Giờ kết thúc phải sau giờ bắt đầu.")
         if not (OPEN_TIME <= t0 < t1 <= CLOSE_TIME):
             raise OpsError(422, "OUTSIDE_HOURS", "Chỉ nhận đặt chỗ trong khung 07:00–21:00.")
         minutes = (datetime.combine(d, t1) - datetime.combine(d, t0)).seconds // 60
@@ -469,7 +471,7 @@ class CampusOpsService:
                 "ends_at": b["ends_at"], "purpose": b["purpose"], "attendees": b["attendees"],
                 # A request nobody answered in time says so at once; the job that stores it and tells the person runs later.
                 "status": "EXPIRED" if b["status"] == "PENDING" and b["starts_at"] <= now_iso() else b["status"],
-                "created_at": b["created_at"], "cancelled_at": b["cancelled_at"],
+                "created_at": b["created_at"], "cancelled_at": b["cancelled_at"], "cancel_reason": b.get("cancel_reason") or None,
                 "owner_display": b["owner_display"], "decided_by_display": b.get("decided_by_display"),
                 "decided_at": b.get("decided_at"), "decision_note": b.get("decision_note"),
                 "can_cancel": b["status"] in ("CONFIRMED", "PENDING") and b["starts_at"] > now_iso()}
@@ -580,7 +582,7 @@ class CampusOpsService:
                          WHERE id=?""", (status, identity.subject_id, identity.display_name, now_iso(), note or None, booking_id))
             when = _parse(row["starts_at"], "starts_at").astimezone(ICT).strftime("%H:%M %d/%m/%Y")
             title = ("Yêu cầu phòng " + room["code"] + (" đã được duyệt" if status == "CONFIRMED" else " bị từ chối"))
-            body = f"Mã {row['code']} · {when}" + (f" · Lý do: {note}" if note else "")
+            body = f"Mã {row['code']} · {when}" + (f" · {'Ghi chú' if status == 'CONFIRMED' else 'Lý do'}: {note}" if note else "")
             self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", title, body, "/rooms#my-bookings")
             self.store.audit(c, identity.subject_id, "room.approve" if status == "CONFIRMED" else "room.reject", booking_id,
                              {"code": row["code"], "room": room["code"], **({"self_approval": True} if own else {})})

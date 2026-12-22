@@ -60,6 +60,7 @@ def test_an_officer_who_cancels_for_someone_else_says_why_and_the_person_reads_i
     svc.cancel_booking(OFFICER, booking["id"], "Phòng hỏng điều hòa")
     note = svc.list_notifications(STUDENT, False, 5)["items"][0]
     assert "Người hủy: Cán bộ B. Lý do: Phòng hỏng điều hòa" in note["body"]
+    assert svc.my_bookings(STUDENT)["items"][0]["cancel_reason"] == "Phòng hỏng điều hòa"
     assert svc.room_requests(OFFICER, "CONFIRMED")["items"] == []
 
 
@@ -92,6 +93,13 @@ def test_the_officers_hear_about_a_request_and_the_person_who_sent_it_does_not_a
     svc.set_account_lock(identity(IdentityRole.KNOWLEDGE_ADMIN, "Quản trị"), ACCOUNTS[3], True, "Nghỉ việc từ hôm nay")
     book(svc, LECTURER, "lecture", "k-2", start="15:00", end="16:00")
     assert len(titles(svc, OFFICER)) == 2 and len(titles(svc, SECOND)) == 1  # a locked account is not written to
+
+
+def test_a_word_with_an_approval_is_a_note_and_with_a_refusal_the_reason(svc):
+    for number, (decision, word) in enumerate((("APPROVE", "Ghi chú: Lấy chìa khóa ở H1"), ("REJECT", "Lý do: Lấy chìa khóa ở H1"))):
+        booking = book(svc, LECTURER, "lecture", key=f"note-{number}", days=2 + number)
+        svc.decide_room_request(OFFICER, booking["id"], decision, "Lấy chìa khóa ở H1")
+        assert svc.list_notifications(LECTURER, False, 1)["items"][0]["body"].endswith(word)
 
 
 def test_a_request_nobody_answers_in_time_expires_and_its_sender_is_told_once(svc):

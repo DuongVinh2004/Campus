@@ -401,6 +401,32 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
   });
 
+  it("corrects or drops a planned round while the year plan is a draft, and leaves an opened one alone", async () => {
+    const planned = { id: "r1", term_id: "t1", kind: "WITHDRAW", planned_from: "2026-11-23", planned_to: "2026-12-13", opened_at: null, closed_at: null, notice: { text: "Nhắn cũ", min_credits_after: 3 } };
+    const opened = { ...planned, id: "r2", kind: "ENROL", opened_at: "2026-10-01T00:00:00+00:00", closed_at: "2026-10-20T00:00:00+00:00", notice: {} };
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "DRAFT" })],
+      "GET /v1/training/terms/t1/rounds": () => [planned, opened],
+      "PUT /v1/training/rounds/r1": () => preview({ preview_id: "pv-u", effects: ["Sửa đợt rút bớt học phần."] }),
+      "POST /v1/training/previews/pv-u:confirm": () => ({ id: "r1" }),
+      "DELETE /v1/training/rounds/r1": () => preview({ preview_id: "pv-d", effects: ["Bỏ đợt rút bớt học phần khỏi kế hoạch."] }),
+      "POST /v1/training/previews/pv-d:confirm": () => ({ id: "r1", deleted: true }),
+    }));
+    show("rounds");
+    expect(await screen.findAllByRole("button", { name: /^(Sửa|Bỏ) đợt/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Sửa đợt/ }));
+    const form = screen.getByRole("form", { name: "Sửa đợt" });
+    expect(within(form).getByLabelText(/Loại đợt/)).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText(/Lời nhắn/), { target: { value: "Nhắn mới" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu đợt" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu đợt" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-u:confirm"));
+    expect(api.writes()[0].body).toEqual({ planned_from: "2026-11-23", planned_to: "2026-12-13", notice: { text: "Nhắn mới", min_credits_after: 3 } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Bỏ đợt/ }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Bỏ đợt" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-d:confirm"));
+  });
+
   it("previews a KHGD import and shows the refusal of an unreadable document with its code", async () => {
     fakeApi(base({
       "GET /v1/training/curricula": () => [],

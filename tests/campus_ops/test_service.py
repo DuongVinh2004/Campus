@@ -74,7 +74,7 @@ def test_booking_conflict_and_rules(svc, student):
         svc.confirm_booking(other, clash["preview_id"], "b")
     assert e.value.code == "SLOT_TAKEN"
     cases = [({"start": "06:00", "end": "07:30"}, "OUTSIDE_HOURS"), ({"start": "09:00", "end": "09:10"}, "INVALID_DURATION"),
-             ({"start": "09:07", "end": "10:07"}, "INVALID_DURATION"), ({"attendees": 999}, "CAPACITY_EXCEEDED"),
+             ({"start": "10:00", "end": "09:00"}, "INVALID_SLOT"), ({"start": "09:07", "end": "10:07"}, "INVALID_DURATION"), ({"attendees": 999}, "CAPACITY_EXCEEDED"),
              ({"days": -1}, "IN_THE_PAST"), ({"days": 30}, "TOO_FAR"), ({"code": "L2-04"}, "ROOM_KIND_FORBIDDEN")]
     for kwargs, code in cases:
         with pytest.raises(OpsError) as e:

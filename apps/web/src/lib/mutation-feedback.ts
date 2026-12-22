@@ -140,7 +140,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.",
   "year.submit": "Đã trình kế hoạch năm học lên Ban Giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
   "year.approve": "Đã duyệt kế hoạch năm học.", "year.return": "Đã trả lại kế hoạch năm học.", "decision.create": "Đã ghi quyết định.",
-  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "round.create": "Đã thêm đợt.",
+  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "round.create": "Đã thêm đợt.", "round.update": "Đã sửa đợt.", "round.delete": "Đã bỏ đợt khỏi kế hoạch.",
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
   "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",

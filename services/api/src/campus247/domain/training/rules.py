@@ -44,6 +44,7 @@ RULES: dict[str, tuple[str, str]] = {
     "YEAR_PLAN_LATE": (WARN, "QĐ 1486 Điều 6.5"),
     "TIMETABLE_LATE": (WARN, "QĐ 1486 Điều 6.6; ST 2026–2027 (ĐKMH đóng 4 tuần trước học kỳ)"),
     "NOT_SPREAD": (WARN, "QĐ 1486 Điều 6.4"),
+    "MEETING_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
     "CONCENTRATED_LOAD": (BLOCK, "QĐ 1486 Điều 6.4; Điều 3.2a (1 giờ trên lớp = 50 phút)"),
     "SPECIAL_NEEDS_DECISION": (BLOCK, "QĐ 1486 Điều 6.4"),
     "ONLINE_SHARE": (WARN, "QĐ 1486 Điều 8.2b"),
@@ -189,6 +190,17 @@ def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, period
         parts.append("có buổi ngoài các tuần học (tuần " + ", ".join(map(str, sorted(outside))) + ")")
     return [finding("NOT_SPREAD", f"Lớp {section.section_code} không học tập trung nhưng lịch không trải đều trong học kỳ: "
                     + "; ".join(parts) + ".", section.id)]
+
+
+def meeting_outside_term(section: Section, meetings: Iterable[Meeting], term: Term) -> list[Finding]:
+    """Điều 6.2: a class meets within its term, concentrated or not. The exam weeks are not refused here: a layout that
+    uses them is what ``not_spread`` warns about."""
+    weeks = range(term.first_week, term.first_week + term.teaching_weeks + term.exam_weeks)
+    outside = sorted({w for m in meetings for w in m.weeks if w not in weeks})
+    if not outside:
+        return []
+    return [finding("MEETING_OUTSIDE_TERM", f"Lớp {section.section_code} có buổi ở tuần {', '.join(map(str, outside))}, ngoài {term.code} "
+                    f"(tuần {weeks[0]}–{weeks[-1]}).", section.id)]
 
 
 def concentrated_load(section: Section, sessions: Iterable[Session]) -> list[Finding]:

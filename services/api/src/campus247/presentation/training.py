@@ -61,6 +61,8 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("PUT", _T + "/terms/{term_id}"): _act("term.update"),
     ("GET", _T + "/terms/{term_id}/rounds"): OFFICE_READ,
     ("POST", _T + "/terms/{term_id}/rounds"): _act("round.create"),
+    ("PUT", _T + "/rounds/{round_id}"): _act("round.update"),
+    ("DELETE", _T + "/rounds/{round_id}"): _act("round.delete"),
     ("POST", _T + "/rounds/{round_id}:open"): _act("round.open"),
     ("POST", _T + "/rounds/{round_id}:close"): _act("round.close"),
     ("GET", _T + "/approvals"): ("training.year_approve",),
@@ -180,6 +182,12 @@ class RoundBody(_Body):
     kind: str = Field(max_length=20)
     planned_from: str = Field(max_length=10)
     planned_to: str = Field(max_length=10)
+    notice: Notice | None = None
+
+
+class RoundUpdateBody(_Body):
+    planned_from: str | None = Field(default=None, max_length=10)
+    planned_to: str | None = Field(default=None, max_length=10)
     notice: Notice | None = None
 
 
@@ -399,6 +407,14 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.post(base + "/terms/{term_id}/rounds")
     def create_round(term_id: str, body: RoundBody, request: Request):
         return preview(request, "round.create", body, term_id=term_id)
+
+    @router.put(base + "/rounds/{round_id}")
+    def update_round(round_id: str, body: RoundUpdateBody, request: Request):
+        return preview(request, "round.update", body, id=round_id)
+
+    @router.delete(base + "/rounds/{round_id}")
+    def delete_round(round_id: str, request: Request):
+        return preview(request, "round.delete", id=round_id)
 
     @router.post(base + "/rounds/{round_id}:open")
     def open_round(round_id: str, request: Request, body: RoundOpenBody | None = None):

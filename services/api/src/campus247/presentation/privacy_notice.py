@@ -27,7 +27,7 @@ def create_privacy_router(consent_service: PrivacyConsentService, authorize=None
         try:
             notice = consent_service.get_active_notice()
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503, detail="Active privacy notice is currently unavailable")
+            raise HTTPException(status_code=503, detail="Chưa có bản thông báo quyền riêng tư đang hiệu lực.")
 
         content = {
             "notice_id": notice.notice_id,
@@ -84,7 +84,7 @@ def create_privacy_router(consent_service: PrivacyConsentService, authorize=None
                 notice_version=body.notice_version,
             )
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503, detail="Consent service unavailable")
+            raise HTTPException(status_code=503, detail="Chưa ghi nhận được lựa chọn của bạn. Hãy thử lại sau ít phút.")
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 

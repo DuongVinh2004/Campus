@@ -33,7 +33,7 @@ BASIS = {
     "DUPLICATE_COURSE": "QĐ 1486 Điều 7.2", "CREDITS_ABOVE_MAX": "QĐ 1486 Điều 7.3b", "CREDITS_BELOW_MIN": "QĐ 1486 Điều 7.3a",
     "NOT_REGISTERED": "QĐ 1486 Điều 7.5", "ROUND_CLOSED": "QĐ 1486 Điều 7.1; ST tr. 27", "COREQUISITE_MISSING": "QĐ 1486 Điều 3.2b",
     "COREQUISITE_DROP": "QĐ 1486 Điều 3.2b", "PREREQUISITE_MISSING": "QĐ 1486 Điều 3.2b", "PRIOR_MISSING": "QĐ 1486 Điều 3.2b",
-    "FINAL_OUTSIDE_EXAM_WEEKS": "QĐ 1486 Điều 6.2", "MIDTERM_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "EXAM_STUDENT_CLASH": "—",
+    "FINAL_OUTSIDE_EXAM_WEEKS": "QĐ 1486 Điều 6.2", "MIDTERM_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "MEETING_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "EXAM_STUDENT_CLASH": "—",
     "EXAM_SEATS": "—", "EXAM_CLASS_CLASH": "—", "ROOM_OUT_OF_SERVICE": "—",
 }
 HUCE = period_map(HUCE_15_PERIODS)
@@ -116,6 +116,13 @@ def test_not_spread_every_teaching_week_same_hours_day_off_excused():
     only(rules.not_spread(section(), [meeting(range(1, 11))], term(), HUCE, {}), "NOT_SPREAD", WARN)
     only(rules.not_spread(section(), [meeting(), meeting(range(1, 8), weekday=3, mid="m2")], term(), HUCE, {}), "NOT_SPREAD", WARN)
     assert rules.not_spread(section(concentrated=True), [meeting(range(1, 4))], term(), HUCE, {}) == []
+
+
+def test_a_class_meets_within_its_term_concentrated_or_not():
+    last = term().teaching_weeks + term().exam_weeks
+    for s in (section(), section(concentrated=True)):
+        assert rules.meeting_outside_term(s, [meeting([1, last])], term()) == []
+        only(rules.meeting_outside_term(s, [meeting([1, last + 1])], term()), "MEETING_OUTSIDE_TERM", BLOCK)
 
 
 def test_concentrated_load_uses_real_minutes_in_50_minute_hours():

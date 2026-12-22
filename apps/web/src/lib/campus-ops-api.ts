@@ -40,7 +40,7 @@ export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
   starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED" | "EXPIRED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
-  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null;
+  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null;
 }
 /** What a change of a room's status leaves to do: bookings to come, and classes or exams of the booking window, still in it. */
 export interface RoomStatusChange { room: Room; changed: boolean; bookings: number; lessons: number }
@@ -271,7 +271,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.year.submit": "Trình kế hoạch năm học", "training.year.amend": "Điều chỉnh kế hoạch năm học đã duyệt",
   "training.year.approve": "Duyệt kế hoạch năm học", "training.year.return": "Trả lại kế hoạch năm học",
   "training.decision.create": "Ra quyết định của Ban Giám hiệu", "training.term.create": "Thêm học kỳ",
-  "training.term.update": "Sửa học kỳ", "training.round.create": "Thêm đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
+  "training.term.update": "Sửa học kỳ", "training.round.create": "Thêm đợt đăng ký", "training.round.update": "Sửa đợt đăng ký", "training.round.delete": "Bỏ đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
   "training.round.close": "Đóng đợt đăng ký", "training.department.create": "Thêm bộ môn", "training.course.create": "Thêm học phần",
   "training.course.update": "Sửa học phần", "training.course.delete": "Xóa học phần",
   "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.item_update": "Sửa học phần trong chương trình",

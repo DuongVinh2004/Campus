@@ -268,3 +268,38 @@ def test_a_notice_waits_for_the_timetable_it_speaks_of(world, monkeypatch):
     w.clock.moment += timedelta(minutes=20)
     outbox.process_local(w.store, clock=w.clock)
     assert len(w.notices("sv001")) == before + 1
+
+
+# ---------------------------------------------------------------------------------------------------- the rounds of a plan
+def test_a_round_is_planned_once_and_can_be_corrected_until_it_opens(world):
+    w = world
+    w.approved_year()
+    enrol = w.rounds["ENROL"]  # 21/06/2027-11/07/2027
+    refused(lambda: w.preview("qldt", "round.update", id=enrol, planned_to="2027-07-18"), 409, "YEAR_LOCKED")
+    w.do("qldt", "year.amend", id=w.year_id, reason="Dời đợt đăng ký một tuần")
+    refused(lambda: w.preview("qldt", "round.create", term_id=w.hk1, kind="ENROL", planned_from="2027-07-11", planned_to="2027-07-20"), 409, "ROUND_OVERLAP")
+    refused(lambda: w.preview("qldt", "round.update", id=enrol, planned_to="2027-06-01"), 422, "INVALID_INPUT")
+    refused(lambda: w.preview("bgh", "round.update", id=enrol, planned_to="2027-07-18"), 403, "FORBIDDEN")
+    moved = w.do("qldt", "round.update", id=enrol, planned_to="2027-07-18")["round"]
+    assert (moved["planned_from"], moved["planned_to"], moved["notice"]) == ("2027-06-21", "2027-07-18", {})
+    extra = w.do("qldt", "round.create", term_id=w.hk1, kind="ENROL", planned_from="2027-07-19", planned_to="2027-07-25")["id"]
+    refused(lambda: w.preview("qldt", "round.update", id=extra, planned_from="2027-07-18"), 409, "ROUND_OVERLAP")
+    w.do("qldt", "round.delete", id=extra)
+    assert extra not in {x["id"] for x in w.service.list_rounds(w["qldt"], w.hk1)}
+
+
+def test_a_round_that_was_opened_keeps_its_plan(world):
+    w = published(world)
+    w.do("qldt", "round.open", id=w.rounds["ENROL"])
+    w.do("qldt", "year.amend", id=w.year_id, reason="Điều chỉnh các đợt còn lại")
+    for action, extra in (("round.update", {"planned_to": "2027-07-18"}), ("round.delete", {})):
+        refused(lambda action=action, extra=extra: w.preview("qldt", action, id=w.rounds["ENROL"], **extra), 409, "ROUND_ALREADY_OPENED")
+
+
+def test_a_refused_box_is_called_by_its_name_on_the_screen(world):
+    w = world
+    w.approved_year()
+    for fields, words in (({"capacity": 0}, "Sĩ số tối đa phải là số nguyên từ 1 đến 500."), ({"section_code": ""}, "Mã lớp phải dài 1–40 ký tự.")):
+        with pytest.raises(Exception) as error:
+            w.preview("qldt", "section.create", **{"term_id": w.hk1, "course_code": "608825", "section_code": "AI-09", "capacity": 40, **fields})
+        assert error.value.detail == words

@@ -66,6 +66,7 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
         periods = snapshot.period_sets[term.period_set]
         own = sessions.get(section.id, [])
         out += rules.not_spread(section, meetings[section.id], term, periods, context.days_off)
+        out += rules.meeting_outside_term(section, meetings[section.id], term)
         out += rules.concentrated_load(section, own)
         out += rules.special_needs_decision(section, course, meetings[section.id], section.id in context.decided_section_ids)
         out += rules.on_day_off(own, context.days_off)

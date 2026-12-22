@@ -38,7 +38,7 @@ def build(tmp_path, *, publish=True, enrol=True):
     w.ai = w.section("608825", "AI-01")                                              # Mon p1-3 H3-201 weeks 1-15
     w.ai2 = w.section("608825", "AI-02", room="H3-202", weekday=1)                   # Tue p1-3 H3-202
     w.ml = w.section("608807", "ML-01", room="H3-202", weekday=1, periods=(4, 6))   # Tue p4-6 H3-202
-    w.hk2_section = w.section("608825", "AI-HK2", term=w.hk2, weekday=2, room="H3-203")
+    w.hk2_section = w.section("608825", "AI-HK2", term=w.hk2, weekday=2, room="H3-203", weeks=range(24, 39))
     w.do("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt"].subject_id)
     w.do("qldt", "exam.create", section_id=w.ai, kind="FINAL", starts_at="2027-11-16T08:00:00+07:00",
          ends_at="2027-11-16T09:30:00+07:00", rooms=[{"room_code": "H3-201", "seats": 60}])

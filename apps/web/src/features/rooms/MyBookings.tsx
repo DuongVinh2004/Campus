@@ -63,7 +63,8 @@ export function MyBookings({ items, loading, error, onReload, onCancelled, onFin
       <div className="campus-entry-what">
         <strong>{b.room_name}</strong>
         <span>{clock(b.starts_at)} – {clock(b.ends_at)} · {t("rooms3.11", { purpose: b.purpose, n: b.attendees })}</span>
-        {b.decision_note && <span>{t("rooms4.9", { note: b.decision_note })}</span>}
+        {b.cancel_reason && <span>{t("rooms4.9", { note: b.cancel_reason })}</span>}
+        {b.decision_note && !b.cancel_reason && <span>{t(b.status === "REJECTED" ? "rooms4.9" : "rooms4.26", { note: b.decision_note })}</span>}
         <small>{t("rooms5.code")} {b.code}</small>
       </div>
       <span className="campus-pill" data-tone={STATUS[b.status].tone}>{t(STATUS[b.status].label)}</span>

@@ -111,7 +111,7 @@ describe("training office and registration toasts", () => {
 
   it("has a message for every action the service can confirm", () => {
     const actions = ["year.create", "year.update", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
-      "term.create", "term.update", "round.create", "round.open", "round.close", "department.create", "course.create",
+      "term.create", "term.update", "round.create", "round.update", "round.delete", "round.open", "round.close", "department.create", "course.create",
       "course.update", "course.delete", "curriculum.import", "curriculum.item_update", "section.create", "section.update",
       "section.cancel", "section.enrol_class", "section.assign", "meeting.create", "meeting.update", "meeting.delete",
       "exam.create", "exam.update", "exam.delete", "term.publish", "term.finalize", "meeting.change", "wishes.open_section", "withdrawal.decide",

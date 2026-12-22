@@ -86,7 +86,7 @@ class PrivacyRequestService:
             raise ValueError(f"Invalid request_type: {request_type}")
 
         if request_type == "CORRECTION" and not (correction_summary and correction_summary.strip()):
-            raise ValueError("correction_summary is required for CORRECTION requests")
+            raise ValueError("Hãy ghi rõ dữ liệu nào sai và cần sửa thành gì.")
 
         if self.desk is not None:
             self.desk.check_new(actor.subject_id, request_type, client_id)

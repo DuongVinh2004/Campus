@@ -162,6 +162,7 @@ export const vi = {
   "rooms4.21": "Đang tải yêu cầu…",
   "rooms4.22": "Quay lại",
   "rooms4.23": "Lịch dạy",
+  "rooms4.26": "Ghi chú khi duyệt: {note}",
   "rooms4.25": "Lịch dạy đang là dữ liệu mô phỏng, chưa lấy từ Cổng đào tạo HUCE.",
   "rooms3.1": "Số người phải từ 1 đến {max}.",
   "rooms3.2": "Tòa {b}",

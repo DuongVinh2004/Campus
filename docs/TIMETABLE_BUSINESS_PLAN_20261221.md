@@ -190,6 +190,7 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `FINAL_OUTSIDE_EXAM_WEEKS` | BLOCK | Thi cuối kỳ nằm ngoài các tuần thi | Điều 6.2. Thi giữa kỳ nằm trong tuần học nên không chịu quy tắc này |
 | `EXAM_STUDENT_CLASH` | BLOCK | Một sinh viên có hai buổi thi trùng giờ | — |
 | `EXAM_SEATS` | BLOCK | Tổng số chỗ thi < số sinh viên của lớp | — |
+| `MEETING_OUTSIDE_TERM` | BLOCK | Buổi học ở tuần không thuộc học kỳ (tuần học và tuần thi) | Điều 6.2 |
 | `MIDTERM_OUTSIDE_TERM` | BLOCK | Thi giữa kỳ nằm ngoài học kỳ | Điều 6.2 |
 | `EXAM_CLASS_CLASH` | WARN | Buổi thi trùng giờ buổi học của lớp khác có chung sinh viên; ghi số sinh viên | — |
 

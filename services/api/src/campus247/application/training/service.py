@@ -86,13 +86,28 @@ FIELD_LABELS = {
     "room_kind": "loại phòng", "special": "học phần đặc thù", "hours": "số giờ", "capacity": "sĩ số tối đa", "delivery": "hình thức học",
     "concentrated": "học tập trung", "target_classes": "lớp sinh viên", "code": "mã buổi", "weekday": "thứ", "period_from": "tiết học",
     "period_to": "tiết học", "room_code": "phòng", "weeks": "các tuần học", "kind": "loại buổi", "starts_at": "giờ bắt đầu", "ends_at": "giờ kết thúc",
-    "rooms": "phòng thi và số chỗ", "note": "ghi chú",
+    "rooms": "phòng thi và số chỗ", "note": "ghi chú", "planned_from": "ngày bắt đầu đợt", "planned_to": "ngày kết thúc đợt",
+    "notice": "lời nhắn cho sinh viên",
+}
+# The same boxes where one of them is refused, plus the ones that are only ever filled in, not edited.
+BOX_LABELS = {
+    **FIELD_LABELS, "code": "mã", "period_from": "tiết bắt đầu", "period_to": "tiết kết thúc", "section_code": "mã lớp", "course_code": "mã học phần",
+    "faculty_code": "mã khoa", "program_code": "mã chương trình", "cohort": "khóa", "degree": "bậc đào tạo", "text": "lời nhắn cho sinh viên",
+    "reason": "lý do", "source_page": "trang nguồn", "min_credits_after": "số tín chỉ tối thiểu sau khi rút", "prerequisites": "học phần tiên quyết",
+    "priors": "học phần học trước", "corequisites": "học phần song hành", "class_code": "mã lớp sinh viên",
+    "reason_required": "yêu cầu ghi lý do",
 }
 FOLLOWS_LATER = "Danh sách lớp đã chốt: lịch học và lớp học liệu của bạn được cập nhật sau đó ít phút."
 
 
 def _changed(fields: Iterable[str]) -> str:
     return ", ".join(dict.fromkeys(FIELD_LABELS.get(key, key) for key in fields)) + "."
+
+
+def _box(key: str) -> str:
+    """The name of a box at the start of a sentence."""
+    label = BOX_LABELS.get(key, key)
+    return label[:1].upper() + label[1:]
 
 
 class TrainingError(OpsError):
@@ -131,6 +146,8 @@ ACTIONS: dict[str, Action] = {
     "term.create": Action("training.year_plan", "Thêm học kỳ"),
     "term.update": Action("training.year_plan", "Sửa học kỳ"),
     "round.create": Action("training.year_plan", "Thêm đợt đăng ký"),
+    "round.update": Action("training.year_plan", "Sửa đợt đăng ký"),
+    "round.delete": Action("training.year_plan", "Bỏ đợt đăng ký khỏi kế hoạch"),
     "round.open": Action("training.schedule", "Mở đợt"),
     "round.close": Action("training.schedule", "Đóng đợt"),
     "department.create": Action("training.catalog", "Thêm bộ môn"),
@@ -191,10 +208,10 @@ def _text(p: Mapping[str, Any], key: str, *, required: bool = True, min_len: int
     value = p.get(key)
     if value is None:
         if required:
-            raise _invalid(f"Thiếu {key}.")
+            raise _invalid(f"Thiếu {BOX_LABELS.get(key, key)}.")
         return None
     if not isinstance(value, str) or not (min_len <= len(value.strip()) <= max_len):
-        raise _invalid(f"{key} phải dài {min_len}–{max_len} ký tự.")
+        raise _invalid(f"{_box(key)} phải dài {min_len}–{max_len} ký tự.")
     return value.strip()
 
 
@@ -214,14 +231,14 @@ def _int(p: Mapping[str, Any], key: str, lo: int, hi: int, *, required: bool = T
     if value is None and not required:
         return None
     if type(value) is not int or not lo <= value <= hi:
-        raise _invalid(f"{key} phải là số nguyên từ {lo} đến {hi}.")
+        raise _invalid(f"{_box(key)} phải là số nguyên từ {lo} đến {hi}.")
     return value
 
 
 def _bool(p: Mapping[str, Any], key: str, default: bool | None = None) -> bool | None:
     value = p.get(key, default)
     if value is not None and type(value) is not bool:
-        raise _invalid(f"{key} phải là true hoặc false.")
+        raise _invalid(f"{_box(key)} phải là có hoặc không (true, false).")
     return value
 
 
@@ -232,23 +249,23 @@ def _day(p: Mapping[str, Any], key: str, *, required: bool = True) -> date | Non
     try:
         return date.fromisoformat(value)
     except (TypeError, ValueError):
-        raise _invalid(f"{key} phải là ngày dạng YYYY-MM-DD.") from None
+        raise _invalid(f"{_box(key)} phải là một ngày (YYYY-MM-DD).") from None
 
 
 def _moment(p: Mapping[str, Any], key: str) -> datetime:
     try:
         moment = datetime.fromisoformat(p[key])
     except (KeyError, TypeError, ValueError):
-        raise _invalid(f"{key} phải là thời điểm ISO 8601 có múi giờ.") from None
+        raise _invalid(f"{_box(key)} phải là thời điểm ISO 8601 có múi giờ.") from None
     if moment.tzinfo is None:
-        raise _invalid(f"{key} phải có múi giờ (ví dụ +07:00).")
+        raise _invalid(f"{_box(key)} phải có múi giờ (ví dụ +07:00).")
     return moment
 
 
 def _codes(p: Mapping[str, Any], key: str, *, max_items: int = 40, pattern: str = r"^[0-9A-Za-z._-]{1,40}$") -> list[str]:
     value = p.get(key, [])
     if not isinstance(value, list) or len(value) > max_items or not all(isinstance(v, str) and re.match(pattern, v) for v in value):
-        raise _invalid(f"{key} phải là danh sách mã (tối đa {max_items}).")
+        raise _invalid(f"{_box(key)} phải là danh sách mã (tối đa {max_items}).")
     return list(dict.fromkeys(value))
 
 
@@ -839,7 +856,7 @@ class TrainingService:
         if current is None:
             code = p.get("code")
             if code not in TERM_KINDS:
-                raise _invalid("code là HK1, HK2 hoặc HK3.")
+                raise _invalid("Mã học kỳ là HK1, HK2 hoặc HK3.")
             out["code"], out["kind"] = code, TERM_KINDS[code]
         for key in ("name",):
             value = _text(p, key, required=current is None, max_len=120)
@@ -910,7 +927,7 @@ class TrainingService:
         if value is None:
             return {}
         if not isinstance(value, dict) or set(value) - {"text", "reason_required", "min_credits_after"}:
-            raise _invalid("notice gồm text, reason_required, min_credits_after.")
+            raise _invalid("Lời nhắn của đợt chỉ gồm text, reason_required và min_credits_after.")
         out = {}
         if "text" in value:
             out["text"] = _text(value, "text", max_len=2000)
@@ -926,12 +943,11 @@ class TrainingService:
         self._draft_year(r, year["id"])
         kind = p.get("kind")
         if kind not in ROUND_KINDS:
-            raise _invalid("kind là ENROL, WISH_COLLECT, WISH_ENROL hoặc WITHDRAW.")
+            raise _invalid("Loại đợt là ENROL, WISH_COLLECT, WISH_ENROL hoặc WITHDRAW.")
         if term.kind == "SUMMER" and kind == "ENROL":
             raise _invalid("Học kỳ phụ chỉ mở lớp theo nguyện vọng: dùng đợt WISH_COLLECT và WISH_ENROL.")
         start, end = _day(p, "planned_from"), _day(p, "planned_to")
-        if end < start:
-            raise _invalid("planned_to không được trước planned_from.")
+        self._round_dates(r, row, kind, start, end)
         notice = self._notice(p.get("notice"))
         return Plan([], [f"Thêm đợt {rules.ROUND_LABELS[kind]} của {row['name']}: {start:%d/%m/%Y}–{end:%d/%m/%Y}."],
                     _rev("trn_years", year), {"notice": notice})
@@ -940,6 +956,52 @@ class TrainingService:
         round_id = self._insert(c, "trn_rounds", {"term_id": p["term_id"], "kind": p["kind"], "planned_from": p["planned_from"],
                                                   "planned_to": p["planned_to"], "notice": plan.extra["notice"]})
         return {"id": round_id, "round": self._round_view(r.one("SELECT * FROM trn_rounds WHERE id=?", (round_id,)))}
+
+    @staticmethod
+    def _round_dates(r, term_row: Mapping[str, Any], kind: str, start: date, end: date, round_id: str = "") -> None:
+        """One round of a kind at a time: two of them over the same days is a round entered twice."""
+        if end < start:
+            raise _invalid("Ngày kết thúc đợt không được trước ngày bắt đầu đợt.")
+        for other in r.query("""SELECT * FROM trn_rounds WHERE term_id=? AND kind=? AND id<>? AND planned_from IS NOT NULL AND planned_to IS NOT NULL
+                                AND deleted_at IS NULL""", (term_row["id"], kind, round_id)):
+            if other["planned_from"] <= end.isoformat() and start.isoformat() <= other["planned_to"]:
+                raise _conflict("ROUND_OVERLAP", f"{term_row['name']} đã có đợt {rules.ROUND_LABELS[kind]} từ {date.fromisoformat(other['planned_from']):%d/%m/%Y} "
+                                                 f"đến {date.fromisoformat(other['planned_to']):%d/%m/%Y}; hai đợt cùng loại không được trùng ngày.")
+
+    def _planned_round(self, r, round_id) -> tuple[dict, dict, dict]:
+        """(round, term, year) of a round that is still only a plan: the year is a draft and nobody has registered in it."""
+        rnd = self._row(r, "trn_rounds", round_id, "đợt")
+        row, year, _ = self._term(r, rnd["term_id"])
+        self._draft_year(r, year["id"])
+        if rnd["opened_at"]:
+            raise _conflict("ROUND_ALREADY_OPENED", "Đợt này đã mở nên kế hoạch của nó được giữ lại; hãy thêm một đợt khác.")
+        return rnd, row, year
+
+    def _plan_round_update(self, r, identity, p) -> Plan:
+        _only(p, ("id", "planned_from", "planned_to", "notice"))
+        rnd, row, year = self._planned_round(r, p.get("id"))
+        fields: dict[str, Any] = {k: _day(p, k).isoformat() for k in ("planned_from", "planned_to") if k in p}
+        if "notice" in p:
+            fields["notice"] = self._notice(p["notice"])
+        if not fields:
+            raise _invalid("Không có gì để sửa.")
+        start, end = (_day({**rnd, **fields}, k) for k in ("planned_from", "planned_to"))
+        self._round_dates(r, row, rnd["kind"], start, end, rnd["id"])
+        return Plan([], [f"Sửa đợt {rules.ROUND_LABELS[rnd['kind']]} của {row['name']}: {_changed(fields)}", f"Thời gian: {start:%d/%m/%Y}–{end:%d/%m/%Y}."],
+                    {**_rev("trn_rounds", rnd), **_rev("trn_years", year)}, fields)
+
+    def _apply_round_update(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_rounds", p["id"], plan.extra)
+        return {"id": p["id"], "round": self._round_view(r.one("SELECT * FROM trn_rounds WHERE id=?", (p["id"],)))}
+
+    def _plan_round_delete(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        rnd, row, year = self._planned_round(r, p.get("id"))
+        return Plan([], [f"Bỏ đợt {rules.ROUND_LABELS[rnd['kind']]} khỏi kế hoạch của {row['name']}."], {**_rev("trn_rounds", rnd), **_rev("trn_years", year)})
+
+    def _apply_round_delete(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_rounds", p["id"], {"deleted_at": self._stamp()})
+        return {"id": p["id"], "deleted": True}
 
     def _plan_round_open(self, r, identity, p) -> Plan:
         _only(p, ("id", "notice"))
@@ -1030,7 +1092,7 @@ class TrainingService:
         if "hours" in p:
             hours = p["hours"]
             if not isinstance(hours, dict) or set(hours) - {"LT", "TH", "TN", "TT", "DA"} or not all(type(v) is int and 0 <= v <= 500 for v in hours.values()):
-                raise _invalid("hours là số giờ theo loại LT, TH, TN, TT, DA.")
+                raise _invalid("Số giờ được ghi theo loại LT, TH, TN, TT, DA, mỗi loại từ 0 đến 500.")
             out["hours"] = hours
         return out
 
@@ -1166,7 +1228,7 @@ class TrainingService:
             values = _codes(p, key)
             bad = [v for v in values if v not in codes or v == item["course_code"]]
             if bad:
-                raise _invalid(f"{key}: {', '.join(bad)} không thuộc chương trình hoặc trùng chính học phần này.")
+                raise _invalid(f"{_box(key)}: {', '.join(bad)} không thuộc chương trình hoặc trùng chính học phần này.")
             if key != "corequisites":
                 late = [v for v in values if codes[v]["semester_no"] >= item["semester_no"]]
                 if late:
@@ -1213,7 +1275,7 @@ class TrainingService:
         if "delivery" in p or required:
             delivery = p.get("delivery", "ONSITE")
             if delivery not in DELIVERIES:
-                raise _invalid("delivery là ONSITE hoặc ONLINE.")
+                raise _invalid("Hình thức học là ONSITE hoặc ONLINE.")
             out["delivery"] = delivery
         concentrated = _bool(p, "concentrated", False if required else None)
         if concentrated is not None:
@@ -1334,12 +1396,12 @@ class TrainingService:
         if "weeks" in p or required:
             weeks = p.get("weeks")
             if not isinstance(weeks, list) or not weeks or len(weeks) > 60 or not all(type(w) is int and 1 <= w <= 60 for w in weeks):
-                raise _invalid("weeks là danh sách số tuần (1–60) trong năm học.")
+                raise _invalid("Các tuần học là danh sách số tuần từ 1 đến 60 của năm học.")
             out["weeks"] = sorted(set(weeks))
         if "kind" in p or required:
             kind = p.get("kind", "LT")
             if kind not in MEETING_KINDS:
-                raise _invalid("kind là LT, TH hoặc TN.")
+                raise _invalid("Loại buổi là LT, TH hoặc TN.")
             out["kind"] = kind
         return out
 
@@ -1442,7 +1504,7 @@ class TrainingService:
         out: dict[str, Any] = {}
         if "kind" in p or required:
             if p.get("kind") not in EXAM_KINDS:
-                raise _invalid("kind là MIDTERM hoặc FINAL.")
+                raise _invalid("Loại buổi thi là MIDTERM hoặc FINAL.")
             out["kind"] = p["kind"]
         if "starts_at" in p or required:
             out["starts_at"] = iso(_moment(p, "starts_at"))
@@ -1451,7 +1513,7 @@ class TrainingService:
         if "rooms" in p or required:
             rooms = p.get("rooms")
             if not isinstance(rooms, list) or not rooms or len(rooms) > 20:
-                raise _invalid("rooms là danh sách {room_code, seats}.")
+                raise _invalid("Phòng thi là danh sách mã phòng (room_code) và số chỗ (seats).")
             clean, codes = [], set()
             for x in rooms:
                 if not isinstance(x, dict) or set(x) != {"room_code", "seats"} or type(x["seats"]) is not int or not 1 <= x["seats"] <= 1000:
@@ -1761,7 +1823,7 @@ class TrainingService:
         planned = json.loads(row["weeks"])
         if (not isinstance(weeks, list) or not weeks or len(weeks) > 20 or not all(type(w) is int for w in weeks)
                 or len(set(weeks)) != len(weeks)):
-            raise _invalid("weeks là danh sách (1–20) số tuần của các buổi cần điều chỉnh.")
+            raise _invalid("Chọn từ 1 đến 20 tuần có buổi cần điều chỉnh.")
         if any(w not in planned for w in weeks):
             raise _invalid(f"Buổi {row['code']} không học vào tuần {', '.join(str(w) for w in weeks if w not in planned)}.")
         cancel = _bool(p, "cancel")
@@ -1903,7 +1965,7 @@ class TrainingService:
         row = self._row(r, "trn_withdrawals", p.get("id"), "yêu cầu rút bớt")
         decision = p.get("decision")
         if decision not in ("APPROVED", "REJECTED"):
-            raise _invalid("decision là APPROVED hoặc REJECTED.")
+            raise _invalid("Quyết định là APPROVED hoặc REJECTED.")
         _note(p, required=decision == "REJECTED")
         if row["status"] != "PENDING":
             raise _conflict("ALREADY_DECIDED", "Yêu cầu này đã được xử lý.")

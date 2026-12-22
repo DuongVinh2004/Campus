@@ -286,6 +286,9 @@ export const trainingApi = {
   rounds: (termId: string) => list<TrainingRound>(`${T}/terms/${id(termId)}/rounds`),
   createRound: (termId: string, body: { kind: RoundKind; planned_from: string; planned_to: string; notice?: RoundNotice }) =>
     writeAction("POST", `${T}/terms/${id(termId)}/rounds`, { ...body }),
+  /** Both need a draft year plan and a round that was never opened. */
+  updateRound: (roundId: string, body: { planned_from?: string; planned_to?: string; notice?: RoundNotice }) => writeAction("PUT", `${T}/rounds/${id(roundId)}`, body),
+  deleteRound: (roundId: string) => writeAction("DELETE", `${T}/rounds/${id(roundId)}`),
   openRound: (roundId: string, notice?: RoundNotice) => writeAction("POST", `${T}/rounds/${id(roundId)}:open`, notice ? { notice } : {}),
   closeRound: (roundId: string) => writeAction("POST", `${T}/rounds/${id(roundId)}:close`),
   // catalog
@@ -407,7 +410,7 @@ export const FINDING_LABEL: Record<string, string> = {
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
-  MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
+  MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
   COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
   RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };
