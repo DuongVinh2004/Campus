@@ -27,7 +27,7 @@ export type PipelineItem = {
   usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean;
   can_read_text?: boolean; can_compare?: boolean; progress?: { percent: number | null; label: string } | null;
 };
-type Listing = { items: PipelineItem[]; generation: number; can_publish_directly: boolean; worker?: WorkerState };
+type Listing = { items: PipelineItem[]; totals?: Record<string, number>; generation: number; can_publish_directly: boolean; worker?: WorkerState };
 class CallError extends Error { constructor(message: string, readonly code: string | null) { super(message); } }
 
 async function call(path: string, init: RequestInit = {}) {
@@ -141,10 +141,8 @@ export function KnowledgeDocuments() {
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
-  const approveOne = async (versionId: string) => {
-    await call(`${base}/${versionId}/approve`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ note: null }) });
-    await load();
-  };
+  const approveOne = (versionId: string) =>
+    call(`${base}/${versionId}/approve`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ note: null }) });
 
   return <div className="space-y-6" data-testid="knowledge-documents">
     <form noValidate className="campus-panel space-y-4" onSubmit={submit} onChange={() => { key.current = null; }}>
@@ -178,7 +176,8 @@ export function KnowledgeDocuments() {
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
       <WorkerNotice worker={listing?.worker} />
-      {listing && <BulkApproval busy={busy} approve={approveOne} items={listing.items.map(item => ({ ...item, note: reading(item) }))} />}
+      {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} />}
+      {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: reading(item) }))} />}
       {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
         : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -214,6 +213,16 @@ export function KnowledgeDocuments() {
         </li>)}</ul>}
     </section>}
   </div>;
+}
+
+/** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
+function Totals({ totals, shown }: { totals: Record<string, number>; shown: number }) {
+  const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
+  if (!all) return null;
+  const parts = [[count("ACTIVE"), "chatbot đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
+    [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), "đang chạy"]] as const;
+  return <p className="text-sm text-[var(--text-secondary)]">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
+    {all > shown && ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước.`}</p>;
 }
 
 // A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.

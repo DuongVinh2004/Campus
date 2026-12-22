@@ -9,7 +9,7 @@ const SHOWN = 8; // titles in the question; more would push its buttons off a ph
 
 /** A crawl brings many short notices at once. A person still picks each one here; only the clicks in between are saved.
  *  A document whose text a machine read from a scan has to be compared first, so it is approved on its own. */
-export function BulkApproval({ items, busy, approve }: { items: Waiting[]; busy: boolean; approve: (versionId: string) => Promise<void> }) {
+export function BulkApproval({ items, busy, approve, onDone }: { items: Waiting[]; busy: boolean; approve: (versionId: string) => Promise<unknown>; onDone: () => Promise<void> }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [progress, setProgress] = useState("");
   const [failed, setFailed] = useState<string[]>([]);
@@ -28,6 +28,7 @@ export function BulkApproval({ items, busy, approve }: { items: Waiting[]; busy:
       setProgress(`Đang duyệt ${index + 1}/${picked.length}…`);
       try { await approve(item.version_id); } catch (failure) { problems.push(`${item.title}: ${(failure as Error).message}`); }
     }
+    await onDone();
     setProgress(""); setFailed(problems); setChosen([]);
   }
 

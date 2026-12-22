@@ -629,7 +629,14 @@ class KnowledgeIngestionWorker:
             with suppress(LeaseLost):
                 await self.repo.finish(job, "RETRY_WAIT" if transient else "FAILED", error.code)
         except asyncio.CancelledError:
-            # Retain lease/checkpoints for restart; do not mark success on shutdown.
+            # Shutdown. First the work ends (its finished steps are kept), then the job goes back to the queue, never the other way round.
+            if processing is not None:
+                processing.cancel()
+                await asyncio.gather(processing, return_exceptions=True)
+            try:
+                await asyncio.wait_for(self.repo.give_back(job), 5)
+            except Exception as error:  # noqa: BLE001 -- the lease runs out in 90 seconds and has the same effect
+                LOGGER.info("ingestion_job_not_given_back kind=%s", type(error).__name__)
             raise
         except Exception as error:  # noqa: BLE001 -- recorded on the job; the type and place go to the log, never the content
             frame = error.__traceback__

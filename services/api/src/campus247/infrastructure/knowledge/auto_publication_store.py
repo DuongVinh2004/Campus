@@ -61,7 +61,7 @@ def _pipeline_row(record) -> dict:
     return row | {name: json.loads(row[name]) for name in JSON_COLUMNS if isinstance(row.get(name), str)}
 
 
-ACTIVE_STATES = ("PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "NEEDS_ATTENTION")
+UNFINISHED = ["PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "NEEDS_ATTENTION"]
 
 
 class AutoPublicationStore:
@@ -112,12 +112,26 @@ class AutoPublicationStore:
                                   + (" FOR UPDATE" if lock else ""), self.tenant, version_id)
         return _pipeline_row(row) if row else None
 
-    async def in_states(self, conn, states, *, limit=200):
+    async def in_states(self, conn, states, *, limit=200, skip=()):
         rows = await conn.fetch("""SELECT * FROM knowledge_auto_publication WHERE tenant_id=$1 AND state=ANY($2::text[])
-            ORDER BY state_changed_at, version_id LIMIT $3""", self.tenant, list(states), limit)
+            AND NOT version_id=ANY($4::uuid[]) ORDER BY state_changed_at, version_id LIMIT $3""", self.tenant, list(states), limit, list(skip))
         return [_pipeline_row(r) for r in rows]
 
+    async def read_documents(self, conn, *, limit=200):
+        """Documents whose file the worker is done with, well or badly. After a crawl hundreds wait for their turn: those are left out here."""
+        rows = await conn.fetch("""SELECT p.* FROM knowledge_auto_publication p
+            WHERE p.tenant_id=$1 AND p.state='PROCESSING' AND NOT EXISTS (SELECT 1 FROM knowledge_ingestion_job j
+                WHERE j.tenant_id=p.tenant_id AND j.version_id=p.version_id AND j.state IN ('QUEUED','RUNNING','RETRY_WAIT'))
+            ORDER BY p.state_changed_at, p.version_id LIMIT $2""", self.tenant, limit)
+        return [_pipeline_row(r) for r in rows]
+
+    async def totals(self, conn, *, author_id=None):
+        """{state: number of documents}, also of those a long list leaves out."""
+        return {row["state"]: row["total"] for row in await conn.fetch("""SELECT state,count(*) AS total FROM knowledge_auto_publication
+            WHERE tenant_id=$1 AND ($2::uuid IS NULL OR author_id=$2) GROUP BY state""", self.tenant, author_id)}
+
     async def listing(self, conn, *, author_id=None, limit=200):
+        """What still needs somebody or something comes first: one crawl can bring more documents than a page shows."""
         rows = await conn.fetch("""SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
             job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state,
             EXISTS (SELECT 1 FROM document_version older JOIN knowledge_ingest_version read ON read.version_id=older.id
@@ -128,8 +142,8 @@ class AutoPublicationStore:
             LEFT JOIN LATERAL (SELECT j.stage, j.progress, j.state FROM knowledge_ingestion_job j
                 WHERE p.state='PROCESSING' AND j.tenant_id=p.tenant_id AND j.version_id=p.version_id
                 ORDER BY j.created_at DESC LIMIT 1) job ON true
-            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY p.created_at DESC LIMIT $3""",
-            self.tenant, author_id, limit)
+            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY p.state=ANY($4::text[]) DESC, p.created_at DESC LIMIT $3""",
+            self.tenant, author_id, limit, UNFINISHED)
         return [_pipeline_row(r) for r in rows]
 
     # --- versions of one document

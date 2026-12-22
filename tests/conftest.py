@@ -2,7 +2,7 @@
 
 The Linux acceptance run (rollout step 1.11) covers everything the server executes. These files do not run on a server:
 - they read evidence manifests that were written on Windows (paths with backslashes or absolute C:\\ paths);
-- or they test Windows-only tooling (the PowerShell/pg_ctl launcher, the parser interpreter lookup, the restore script).
+- or they test Windows-only tooling (the PowerShell/pg_ctl launcher, the restore script).
 On Windows nothing is skipped.
 """
 import os
@@ -15,7 +15,7 @@ WINDOWS_EVIDENCE_FILES = {
     "test_huce_service_release.py", "test_stem_publication_binding.py", "test_regulation_publication_binding.py",
     "test_merged_table_layout.py", "test_curriculum_axis_binding.py",
 }
-WINDOWS_TOOLING_FILES = {"test_campus_parser_runtime.py", "test_restore_script.py"}
+WINDOWS_TOOLING_FILES = {"test_restore_script.py"}
 WINDOWS_LAUNCHER_TESTS = ("test_start_passes_explicit_engine_and_index_to_api",)
 
 

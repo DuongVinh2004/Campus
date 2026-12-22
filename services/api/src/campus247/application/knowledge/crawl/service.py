@@ -274,7 +274,7 @@ def _public_source(source):
 def _public_run(run, detail=False):
     value = {"id": str(run["id"]), "trigger": run["trigger"], "dry_run": run["dry_run"], "state": run["state"], "counts": run["counts"] or {},
              "error": _error_label(run["error"]), "error_code": run["error"], "started_at": run["started_at"].isoformat(), "finished_at": run["finished_at"].isoformat() if run["finished_at"] else None}
-    if detail:
+    if detail and run["state"] != "RUNNING":  # the report is written when the run ends
         value["decisions"] = run["decisions"] or []
         value["decisions_cut"] = max(0, sum(count for name, count in value["counts"].items() if name != "NOT_REACHED") - len(value["decisions"]))
     return value

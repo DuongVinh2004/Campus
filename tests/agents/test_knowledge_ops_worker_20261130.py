@@ -36,8 +36,11 @@ class Store:
         self.rows = rows
         self.transitions = []
 
-    async def in_states(self, conn, states):
-        return [r for r in self.rows if r["state"] in states]
+    async def in_states(self, conn, states, *, skip=()):
+        return [r for r in self.rows if r["state"] in states and r["version_id"] not in skip][:2]
+
+    async def get(self, conn, version_id):
+        return next((r for r in self.rows if r["version_id"] == version_id), None)
 
     async def transition(self, *args, **kwargs):
         self.transitions.append(args)
@@ -76,6 +79,16 @@ async def test_reviews_are_written_once_per_document_without_touching_its_state(
     assert agent.reviewed == [("Văn bản 1", {"c1": "Áp dụng từ khóa 70."})]
     assert reviews.load(V1)["state_at_review"] == "AWAITING_REVIEW" and reviews.load(V2) is None
     assert store.transitions == []
+
+
+@pytest.mark.asyncio
+async def test_reviewed_documents_do_not_keep_later_ones_waiting(tmp_path):
+    rows = [{"version_id": f"0000000{n}-0000-0000-0000-00000000000{n}", "state": "ACTIVE", "title": "t"} for n in range(5)]
+    platform, store, agent = Platform(rows), Store(rows), Agent()      # the store hands out two at a time
+    service = AutoPublicationService(platform, store, agent_review=agent, review_store=AgentReviewStore(tmp_path))
+    for _ in range(6):
+        await service._agent_reviews()
+    assert len(agent.reviewed) == 5
 
 
 @pytest.mark.asyncio

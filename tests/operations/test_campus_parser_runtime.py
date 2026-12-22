@@ -2,6 +2,7 @@
 import asyncio
 import importlib
 import json
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -25,7 +26,11 @@ def test_project_commands_use_the_retained_runtime_instead_of_the_blocked_venv()
     assert scripts["dev"] == scripts["start"] == expected + "start"
     assert scripts["build"] == expected + "build"
 
-def test_parser_uses_the_current_interpreters_base_installation_without_path_fallback(monkeypatch):
+def interpreter():
+    """Windows: the base installation. Elsewhere: this environment's own python, unresolved, because its target lacks the locked packages."""
+    return (Path(sys.base_prefix) / "python.exe").resolve(strict=True) if os.name == "nt" else Path(os.path.abspath(sys.executable))
+
+def test_parser_uses_the_one_interpreter_of_the_system_without_path_fallback(monkeypatch):
     module = runtime_module()
     calls = []
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-not-to-be-inherited")
@@ -34,7 +39,7 @@ def test_parser_uses_the_current_interpreters_base_installation_without_path_fal
         return result()
     monkeypatch.setattr(module.subprocess, "run", run)
     selected = module.resolve_parser_python(ROOT)
-    assert selected == (Path(sys.base_prefix) / "python.exe").resolve(strict=True)
+    assert selected == interpreter()
     assert len(calls) == 1 and calls[0][0][0] == str(selected)
     assert calls[0][0][1:3] == ["-B", "-c"]
     assert calls[0][1]["cwd"] == ROOT
@@ -56,9 +61,14 @@ def test_unavailable_or_incomplete_parser_fails_without_fallback(monkeypatch, pr
         module.resolve_parser_python(ROOT)
     assert len(calls) == 1
 
+@pytest.mark.skipif(os.name == "nt", reason="the environment of a Linux server")
+def test_the_installed_environment_of_a_server_can_read_documents():
+    assert runtime_module().resolve_parser_python(ROOT) == interpreter()
+
 def test_missing_base_interpreter_is_not_replaced_by_a_different_python(monkeypatch, tmp_path):
     module = runtime_module()
     monkeypatch.setattr(module.sys, "base_prefix", str(tmp_path))
+    monkeypatch.setattr(module.sys, "executable", str(tmp_path / "python"))
     monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs: pytest.fail("No process may start"))
     with pytest.raises(RuntimeError, match="parser runtime"):
         module.resolve_parser_python(ROOT)

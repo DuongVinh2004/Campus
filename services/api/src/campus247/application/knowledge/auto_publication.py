@@ -60,6 +60,7 @@ class AutoPublicationService:
         self._settled = None  # the release whose replaced versions are marked
         # AG1 (application/agents/knowledge_ops.py): an advisory review for the approver; it never changes a state.
         self.agent_review, self.review_store = agent_review, review_store
+        self._reviewed = set()  # versions that have their report: not read again on every tick
 
     # ------------------------------------------------------------------ identities
     async def system_actor(self, name="auto-publisher") -> IdentityContext:
@@ -294,7 +295,8 @@ class AutoPublicationService:
         await self.store.ensure()
         admin = self.platform.is_admin(actor)
         async with self.repo.pool.acquire() as conn:
-            rows = await self.store.listing(conn, author_id=None if admin else actor.subject_id)
+            author = None if admin else actor.subject_id
+            rows, totals = await self.store.listing(conn, author_id=author), await self.store.totals(conn, author_id=author)
             pointer = await self.repo.pointer(conn)
             worker = worker_view(await self.store.worker_status(conn))
             failures, _ = await self.store.registry_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"]) \
@@ -323,7 +325,7 @@ class AutoPublicationService:
                 "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
                 "can_reject": admin and row["state"] in {"AWAITING_REVIEW", "NEEDS_ATTENTION"} and not (
                     row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id and not (sole or row["mode"] == "DIRECT"))})
-        return {"items": items, "generation": pointer["generation"], "can_publish_directly": admin, "worker": worker}
+        return {"items": items, "totals": totals, "generation": pointer["generation"], "can_publish_directly": admin, "worker": worker}
 
     # ------------------------------------------------------------------ the worker loop
     async def tick(self):
@@ -355,11 +357,12 @@ class AutoPublicationService:
     async def _agent_reviews(self, limit=2):
         """AG1: review documents that passed the automatic checks; model calls run outside any transaction."""
         async with self.repo.pool.acquire() as conn:
-            rows = await self.store.in_states(conn, list(self.REVIEWED_STATES))
+            rows = await self.store.in_states(conn, list(self.REVIEWED_STATES), skip=self._reviewed)
         done = 0
         for row in rows:
             version_id = str(row["version_id"])
             if self.review_store.load(version_id) is not None:
+                self._reviewed.add(row["version_id"])
                 continue
             if done >= limit:
                 break
@@ -387,8 +390,8 @@ class AutoPublicationService:
         if report is None or report.get("retrieval") is not None or retrieval_check is None:
             return report
         async with self.repo.pool.acquire() as conn:
-            rows = await self.store.in_states(conn, ["ACTIVE"])
-        if any(str(r["version_id"]) == str(version_id) for r in rows):
+            row = await self.store.get(conn, version_id)
+        if row and row["state"] == "ACTIVE":
             report["retrieval"] = await retrieval_check(report.get("cases") or [])
             store.save(str(version_id), report)
         return report
@@ -415,14 +418,14 @@ class AutoPublicationService:
 
     async def _advance_processing(self):
         async with self.repo.pool.acquire() as conn:
-            rows = await self.store.in_states(conn, ["PROCESSING"])
+            rows = await self.store.read_documents(conn)
         moved = 0
         for row in rows:
             async with self.repo.transaction() as conn:
                 job = await conn.fetchrow("""SELECT state,error_code FROM knowledge_ingestion_job
                     WHERE tenant_id=$1 AND version_id=$2 ORDER BY created_at DESC LIMIT 1""", self.repo.tenant, row["version_id"])
                 if not job or job["state"] in {"QUEUED", "RUNNING", "RETRY_WAIT"}:
-                    continue
+                    continue  # started again a moment ago
                 if job["state"] != "SUCCEEDED":
                     await self._attention(conn, row, "JOB_" + job["state"], job_error_text(job["error_code"]), resume="PROCESSING",
                                           job_error=job["error_code"])

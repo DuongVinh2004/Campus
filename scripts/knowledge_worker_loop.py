@@ -107,7 +107,8 @@ async def serve_worker(worker, database, heartbeat_file=None, *, once=False, int
                 print(json.dumps({"worker": outcome}), flush=True)
             if once:
                 return outcome
-            await asyncio.sleep(interval)
+            # A crawl leaves hundreds of documents: after one of them the next follows at once.
+            await asyncio.sleep(interval if outcome in {"IDLE", "RESOURCE_WAIT", "MODEL_WAIT"} else min(interval, 0.1))
     finally:
         tasks = [task for task in (monitor, announcer) if task is not None]
         for task in tasks:

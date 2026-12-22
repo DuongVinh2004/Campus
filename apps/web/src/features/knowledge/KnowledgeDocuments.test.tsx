@@ -11,7 +11,7 @@ const item = (over: Partial<PipelineItem>): PipelineItem => ({
   created_at: "2026-11-16T10:00:00Z", state_changed_at: "2026-11-16T10:00:00Z", usable_at: null, effective_from: null, review_note: null,
   can_approve: false, can_retry: false, can_reject: false, ...over });
 
-let listing: { items: PipelineItem[]; generation: number; can_publish_directly: boolean };
+let listing: { items: PipelineItem[]; totals?: Record<string, number>; generation: number; can_publish_directly: boolean };
 let calls: Array<{ url: string; init?: RequestInit }>;
 beforeEach(() => {
   calls = [];
@@ -248,4 +248,12 @@ it("shows what a new version changes, and closes the version it replaced", async
   expect(region.textContent).toContain("So với bản chatbot đang dùng: hoc-phi.txt");
   expect(region.querySelector("del")?.textContent).toBe("Khóa 68 | 498.000 đồng/tín chỉ");
   expect(region.querySelector("ins")?.textContent).toBe("Khóa 68 | 512.000 đồng/tín chỉ");
+});
+
+// A crawl of 250 pages (2026-12-22): the list holds 200, and what still waits must not be lost behind it.
+it("says how many documents there are when the list holds only a part of them", async () => {
+  listing = { generation: 1, can_publish_directly: true, totals: { AWAITING_REVIEW: 230, ACTIVE: 18, PROCESSING: 3, INDEXING: 2 }, items: [item({ can_approve: true })] };
+  render(<KnowledgeDocuments />);
+  const line = await screen.findByText(/253 tài liệu/);
+  expect(line.textContent).toBe("253 tài liệu: 18 chatbot đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước.");
 });
