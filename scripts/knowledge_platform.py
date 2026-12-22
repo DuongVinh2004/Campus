@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -253,6 +254,39 @@ def models():
 # (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
 BUDGET_SNAPSHOT_SECONDS = 60
 _budget_snapshots: dict[str, tuple[float, dict]] = {}
+_budget_refreshing: set[str] = set()
+
+
+def _read_budget(namespace, policy):
+    from model_usage_accounting import native_snapshot
+    latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
+    if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
+        raise ValueError("Accounting-only runtime binding mismatch")
+    value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
+        "usage_counts":latest["counts"]}
+    _budget_snapshots[str(namespace)]=(time.monotonic(), value)
+    return value
+
+
+def _refresh_budget_beside(loop, namespace, policy):
+    """One rescan at a time in a worker thread. A failed one drops the snapshot, so the next caller reads in place and
+    gets the error."""
+    key=str(namespace)
+    if key in _budget_refreshing:
+        return
+    _budget_refreshing.add(key)
+
+    def refresh():
+        try:
+            _read_budget(namespace, policy)
+        except Exception as error:  # noqa: BLE001 -- reported again to the next caller
+            import logging
+            _budget_snapshots.pop(key, None)
+            logging.getLogger("campus247.models").warning("model_budget_refresh_failed kind=%s", type(error).__name__)
+        finally:
+            _budget_refreshing.discard(key)
+
+    loop.run_in_executor(None, refresh)
 
 
 def model_budget():
@@ -267,16 +301,17 @@ def model_budget():
             if live:
                 namespace=checked_path(live[-1], ROOT)
         cached=_budget_snapshots.get(str(namespace))
-        if cached is not None and time.monotonic()-cached[0]<BUDGET_SNAPSHOT_SECONDS:
+        if cached is not None:
+            loop=None
+            if time.monotonic()-cached[0]>=BUDGET_SNAPSHOT_SECONDS:
+                try:
+                    loop=asyncio.get_running_loop()
+                except RuntimeError:  # a script: read the current numbers below
+                    return json.loads(json.dumps(_read_budget(namespace, policy)))
+                # On the API's event loop the old snapshot is answered and the folder is listed beside it.
+                _refresh_budget_beside(loop, namespace, policy)
             return json.loads(json.dumps(cached[1]))
-        from model_usage_accounting import native_snapshot
-        latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
-        if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
-            raise ValueError("Accounting-only runtime binding mismatch")
-        value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
-            "usage_counts":latest["counts"]}
-        _budget_snapshots[str(namespace)]=(time.monotonic(), value)
-        return json.loads(json.dumps(value))
+        return json.loads(json.dumps(_read_budget(namespace, policy)))
     namespace=checked_path(ROOT / "infra/local/rag-advanced-models-20261013-18", ROOT)
     reservations=sorted(namespace.glob("native-*-reservation.json"))
     if not reservations:
@@ -332,6 +367,9 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
     platform.operational = True
     platform.runtime_environment = "rehearsal" if rehearsal or learning_rehearsal else "operational"
     platform.model_budget = model_budget
+    # The first reading lists the whole record folder: take it now, off the loop, so that no request pays for it.
+    with contextlib.suppress(Exception):  # a broken binding is still reported by the request that reads it
+        await asyncio.to_thread(model_budget)
     embedding, reranker = models()
     runtime = KnowledgeReleaseRuntime(platform, embedding, reranker, instance_id="knowledge-local-api")
     return pool, settings, platform, runtime
