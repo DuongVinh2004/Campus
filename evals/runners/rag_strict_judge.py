@@ -108,6 +108,9 @@ def worked_out(text: str, known: str) -> set[str]:
     return found
 
 
+_COHORT = re.compile(r"\bkh(?:óa|oá)\s*(\d{2,3})\b", re.IGNORECASE)
+
+
 def literal_gaps(statements: list[dict], cited: list[dict], chunks: dict, question: str) -> list[int]:
     """Statements holding a number, date or code that neither their cited passages (title and heading included) nor the question has,
     and that is not worked out from them (worked_out)."""
@@ -117,6 +120,7 @@ def literal_gaps(statements: list[dict], cited: list[dict], chunks: dict, questi
         known = [question] + [" ".join(filter(None, (source_text(by_marker[m], chunks), by_marker[m].get("title"), by_marker[m].get("section"))))
                               for m in statement["markers"] if m in by_marker]
         stated = unglued("\n".join(known))
+        stated += "".join(f" K{number}" for number in _COHORT.findall(stated))      # "khóa 67" of the question is the K67 of the answer
         if statement["markers"] and scoring._literals(statement["text"]) - scoring._literals(stated) - worked_out(statement["text"], stated):
             gaps.append(i)
     return gaps

@@ -136,3 +136,10 @@ def test_every_other_number_without_a_source_is_still_found(line):
     chunks = {"c1": {"text": "Học lại quá 5% tổng số tín chỉ thì giảm một mức. Anh ngữ 1–4, bậc 5: 10."}}
     cited = [{"marker": "CIT-001", "chunk_id": "c1", "title": "Quy chế"}]
     assert strict.literal_gaps(strict.statements_of(line), cited, chunks, "Chương trình 130 tín") == [0]
+
+
+def test_a_cohort_written_in_words_in_the_question_is_the_same_cohort():
+    cited, chunks = [{"marker": "CIT-001", "chunk_id": "c", "title": "Quyết định 94", "section": "", "quote": "áp dụng từ khóa 70"}], {}
+    said = strict.statements_of("- K67 không thuộc phạm vi áp dụng (từ khóa 70). [CIT-001]")
+    assert strict.literal_gaps(said, cited, chunks, "em khóa 67 có áp dụng không") == []
+    assert strict.literal_gaps(said, cited, chunks, "em khóa 68 có áp dụng không") == [0]
