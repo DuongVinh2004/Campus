@@ -74,6 +74,6 @@ def closed_grid_cells(lines, characters):
                 and top <= (char["bbox"][1]+char["bbox"][3])/2 < bottom]
             cells.append({"row": top_row, "column": left_column, "row_span": bottom_row-top_row,
                 "column_span": right_column-left_column, "bbox": [left,top,right,bottom],
-                "text": "".join(char["text"] for char in content), "characters": content,
+                "text": "".join(char["text"] for char in content),
                 "structure_verified": False})
     return cells, issues

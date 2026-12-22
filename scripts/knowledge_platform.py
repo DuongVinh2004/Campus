@@ -437,6 +437,7 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     pool, _, platform, runtime = await components(rehearsal=rehearsal)
     worker = KnowledgeIngestionWorker(platform.repo, platform.storage, runtime.embedding, owner="worker-" + str(uuid4()),
         parser_python=parser_python, platform=platform, ocr_adapter=ocr_adapter(platform.storage))
+    worker.clear_scratch()
     from campus247.agent.guardrails.prompt_injection import PromptInjectionDetector
     from campus247.agent.prompts.composer import TrustDomain
     from campus247.application.knowledge.auto_publication import AutoPublicationService

@@ -1,6 +1,7 @@
 """Authenticated transport for the real PostgreSQL-backed knowledge platform."""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Literal
 from urllib.parse import quote
@@ -320,9 +321,17 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         return JSONResponse(await intake.ocr(actor(request),str(intake_id),page,offset,limit),headers={"Cache-Control":"no-store"})
 
     @router.get("/v1/knowledge/platform/versions/{version_id}/rendition")
-    async def rendition(version_id: UUID, request: Request):
+    async def rendition(version_id: UUID, request: Request, part: str = "all"):
+        """`part=text`: the words of each page and how they were read. The rest is geometry, tens of megabytes for a long document."""
         content, _, _ = await platform.artifact(actor(request), str(version_id), "rendition")
-        return JSONResponse(json.loads(content), headers={"Cache-Control": "no-store"})
+
+        def body():
+            value = json.loads(content)
+            if part == "text":
+                value = {"pages": [{name: page.get(name) for name in ("page", "text", "read_by", "ocr_confidence")}
+                                   | ({"unclear": True} if page.get("unclear_text") else {}) for page in value["pages"]]}
+            return JSONResponse(value, headers={"Cache-Control": "no-store"})
+        return await asyncio.to_thread(body)
 
     @router.post("/v1/knowledge/platform/versions/{version_id}/reviews")
     async def review(version_id: UUID, body: ReviewInput, request: Request):

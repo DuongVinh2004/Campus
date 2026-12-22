@@ -15,7 +15,7 @@ export function WorkerNotice({ worker }: { worker?: WorkerState }) {
     {!worker.running && worker.seen_at && <> Lần cuối hoạt động: {new Date(worker.seen_at).toLocaleString("vi-VN")}.</>}</p>;
 }
 
-type Page = { page: number | null; text: string; read_by?: string; ocr_confidence?: number | null };
+type Page = { page: number | null; text: string; read_by?: string; ocr_confidence?: number | null; unclear?: boolean };
 
 async function open(path: string) {
   const response = await fetch(`/v1/knowledge/platform/${path}`, { credentials: "include", cache: "no-store" });
@@ -36,7 +36,7 @@ export function DocumentReading({ versionId, filename }: { versionId: string; fi
     setBusy(true); setError("");
     try { await work(); } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
-  const show = () => run(async () => { setPages((await (await open(`versions/${versionId}/rendition`)).json()).pages ?? []); });
+  const show = () => run(async () => { setPages((await (await open(`versions/${versionId}/rendition?part=text`)).json()).pages ?? []); });
   const download = () => run(async () => {
     const url = URL.createObjectURL(await (await open(`versions/${versionId}/original`)).blob());
     const link = document.createElement("a"); link.href = url; link.download = filename; link.click();
@@ -52,7 +52,7 @@ export function DocumentReading({ versionId, filename }: { versionId: string; fi
     {pages && <div tabIndex={0} role="region" aria-label={`Chữ đọc được từ ${filename}`} className="max-h-96 overflow-auto rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm">
       {!pages.some(page => page.text.trim()) ? <p>Không có chữ nào.</p> : pages.map((page, index) => <section key={index} className="mb-4">
         {page.page !== null && <h3 className="mb-1 text-xs font-semibold text-[var(--text-secondary)]">Trang {page.page}{page.read_by ? ` · chữ do máy nhận dạng${page.ocr_confidence ? `, độ tin cậy ${Math.round(page.ocr_confidence * 100)}%` : ""}` : ""}</h3>}
-        <p className="whitespace-pre-wrap break-words">{page.text.trim() || "(trang không có chữ)"}</p>
+        <p className="whitespace-pre-wrap break-words">{page.text.trim() || (page.unclear ? "(trang quá mờ, hệ thống không lấy chữ)" : "(trang không có chữ)")}</p>
       </section>)}
     </div>}
   </div>;

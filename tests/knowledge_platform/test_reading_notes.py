@@ -52,9 +52,9 @@ def test_a_recognised_page_needs_a_person_even_when_it_was_sent_for_direct_publi
 
 
 def test_a_scan_too_poor_to_trust_is_refused_with_advice():
-    settled = notes.settle(extraction(page(1, read_by="ocr", ocr_confidence=0.52), page(2, TEXT * 3, read_by="ocr", ocr_confidence=0.71)))
+    settled = notes.settle(extraction(page(1, read_by="ocr", ocr_confidence=0.52), page(2, TEXT * 3, read_by="ocr", ocr_confidence=0.68)))
     result = notes.summary(settled)
-    assert result["ocr"]["confidence"] == pytest.approx(0.6625) and result["ocr"]["lowest"] == 0.52  # weighted by length
+    assert result["ocr"]["confidence"] == pytest.approx(0.64) and result["ocr"]["lowest"] == 0.52  # weighted by length
     check = notes.assess(result, direct=False)
     assert not check["ok"] and "thêm bản rõ hơn" in check["detail"]
 

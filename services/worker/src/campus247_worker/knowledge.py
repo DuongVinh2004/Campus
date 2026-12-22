@@ -32,7 +32,8 @@ LOGGER = logging.getLogger("campus247.ingestion")
 MAX_OCR_PAGES = 200
 PARSE_SECONDS = 600
 # Reasons the parser gives for refusing a file, as the job's error code; anything else stays DOCUMENT_EXTRACTION_FAILED.
-PARSER_REASONS = {"ENCRYPTED_PDF": "PDF_PASSWORD_REQUIRED", "PAGE_LIMIT": "PDF_PAGE_LIMIT", "EXTRACTION_LIMIT": "CHUNK_LIMIT"}
+PARSER_REASONS = {"ENCRYPTED_PDF": "PDF_PASSWORD_REQUIRED", "PAGE_LIMIT": "PDF_PAGE_LIMIT", "EXTRACTION_LIMIT": "CHUNK_LIMIT", "DOCX_TEXT_TOO_LONG": "CHUNK_LIMIT",
+                  "LEGACY_FONT": "LEGACY_FONT"}
 
 
 def chunks_for_pages(pages, version_id, title):
@@ -204,33 +205,56 @@ class KnowledgeIngestionWorker:
                 async with self.repo.fenced(job) as conn:
                     await self.repo.save_step(conn, job, stage, input_hash, config, saved.sha256, saved,
                         {"page": number, "confidence": reading["confidence"], "characters": len(reading["text"]), "reason": page["needs_ocr"]})
-            native, text = page["text"], unicodedata.normalize("NFC", reading["text"])
-            # Over a scan the text layer can be the longer one (a scan that was already recognised by the scanner): keep it then.
-            if page["needs_ocr"] == "TEXT_OVER_SCAN" and len(native.strip()) >= len(text.strip()):
-                page.pop("needs_ocr")
+            native, text, reason = page["text"], unicodedata.normalize("NFC", reading["text"]), page.pop("needs_ocr")
+            # The text layer over a scan is either the page as the scanner recognised it, or something printed on it such as the stamp of
+            # a signature. It is the page only when it holds the words that were recognised now; a stamp over an illegible page does not.
+            if reason == "TEXT_OVER_SCAN" and len(native.strip()) >= len(text.strip()) and extraction_notes.same_words(text, native):
+                page.update(ocr_reason=reason, ocr_confidence=reading["confidence"], read_by="text-layer-of-scan")
                 continue
-            page.update(text=text, native_text=native, ocr_reason=page.pop("needs_ocr"), ocr_confidence=reading["confidence"],
-                        read_by=self.ocr.profile["engine"])
+            page.update(text=text, native_text=native, ocr_reason=reason, ocr_confidence=reading["confidence"], read_by=self.ocr.profile["engine"])
         return extracted
 
     async def _recognize_page(self, artifact, number):
         """{text, confidence, image_sha256}. The picture is drawn into a scratch folder of this call and removed afterwards: the
         original PDF is kept, and hundreds of page pictures per document would only fill the disk."""
-        if not hasattr(self.ocr, "read_page"):   # the bundled engine of the Windows machine works on stored pictures
-            image, _ = await self.renderer.render(artifact, number)
-            output, _ = await self.ocr.recognize(artifact, asdict(image), number)
-            payload = json.loads(self.storage.read(asdict(output)))
-            return {"text": payload.get("text") or "", "confidence": round(float(payload.get("confidence") or 0) / 100, 4), "image_sha256": image.sha256}
-        scope = checked_path(self.storage.root.parent / "ocr-scratch" / uuid4().hex, self.storage.workspace)
+        scope = checked_path(self._scratch / uuid4().hex, self.storage.workspace)
         scope.mkdir(parents=True)
         try:
-            image = await self.renderer.rasterize(artifact, number, scope, gray=True)
+            whole = hasattr(self.ocr, "read_page")
+            image = await self.renderer.rasterize(artifact, number, scope, gray=whole)
+            if not whole:
+                return await self._recognize_stored(artifact, image.read_bytes(), number)
             reading = await self.ocr.read_page(image)
             return {"text": reading["text"], "confidence": reading["confidence"], "image_sha256": digest(image.read_bytes()),
                     "lines": [{"text": line["text"], "confidence": line["confidence"], "bbox": line["bbox"]}
                               for block in reading["blocks"] for paragraph in block["paragraphs"] for line in paragraph["lines"]]}
         finally:
             shutil.rmtree(scope, ignore_errors=True)
+
+    @property
+    def _scratch(self):
+        return self.storage.root.parent / "ocr-scratch"
+
+    async def _recognize_stored(self, artifact, png, number):
+        """The bundled engine of the Windows machine works on stored pictures in a folder of its own and leaves both behind. After a
+        good reading they are removed; after a failure they stay for whoever looks into it."""
+        work = self.storage.root.parent / "ocr-work"
+        before = set(work.iterdir()) if work.is_dir() else set()
+        image = self.storage.write_bytes(png, "review-preview", "image/png")
+        output, _ = await self.ocr.recognize(artifact, asdict(image), number)
+        payload = json.loads(self.storage.read(asdict(output)))
+        for stored in (image, output):
+            self.storage.path(stored.object_key).unlink(missing_ok=True)
+        for folder in (set(work.iterdir()) if work.is_dir() else set()) - before:
+            shutil.rmtree(folder, ignore_errors=True)
+        return {"text": payload.get("text") or "", "confidence": round(float(payload.get("confidence") or 0) / 100, 4), "image_sha256": image.sha256}
+
+    def clear_scratch(self, *, older_than_seconds=3600):
+        """Page pictures of a process that was killed. Newer ones may belong to another worker that is at work."""
+        for folder in self._scratch.iterdir() if self._scratch.is_dir() else ():
+            with suppress(OSError):
+                if time.time() - folder.stat().st_mtime > older_than_seconds:
+                    shutil.rmtree(folder, ignore_errors=True)
 
     async def _evidence(self, job, artifact, extracted, extraction_sha256, parser_config_hash=None):
         from campus247.application.knowledge.evidence_units import EvidenceManifest, build_manifest, verify_manifest

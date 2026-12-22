@@ -1,4 +1,4 @@
-"""Text of a .docx file (paragraphs, list numbers, tables and footnotes, in order) with zipfile and ElementTree; bounded against
+"""Text of a .docx file (paragraphs, list numbers, tables, formulas and footnotes, in order) with zipfile and ElementTree; bounded against
 hostile archives."""
 from __future__ import annotations
 
@@ -8,25 +8,26 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 MAX_XML_BYTES = 20 * 1024 * 1024
 MAX_ENTRIES = 2000
+MAX_TEXT = 8_000_000       # characters. A merged cell is repeated in every row it covers, so a file of a few kilobytes could unfold to gigabytes
 # Subtrees that are not part of the visible text: the second copy of a text box, deleted and moved-away text.
 HIDDEN = {FALLBACK, W + "del", W + "moveFrom", W + "pPr", W + "rPr"}
 # Containers whose children are ordinary document content (content controls, tracked insertions, custom XML).
 CONTAINERS = {W + "sdt", W + "sdtContent", W + "ins", W + "moveTo", W + "customXml", W + "smartTag"}
 
 
+# Signs that Word inserts out of a picture font: the code says nothing without the font. Bit F000 is only a marker.
+SYMBOLS = {"symbol": {0xA3: "≤", 0xB0: "°", 0xB1: "±", 0xB3: "≥", 0xB4: "×", 0xB7: "•", 0xB8: "÷", 0xB9: "≠", 0xBB: "≈", 0xAE: "→", 0xDE: "⇒", 0xD7: "·", 0xD6: "√",
+                      0x44: "Δ", 0x53: "Σ", 0x57: "Ω", 0x61: "α", 0x62: "β", 0x67: "γ", 0x64: "δ", 0x65: "ε", 0x6C: "λ", 0x6D: "μ", 0x70: "π", 0x72: "ρ", 0x73: "σ", 0x6A: "φ", 0x77: "ω"},
+           "wingdings": {0xFC: "✓", 0xFE: "☑", 0xFD: "☒", 0xA8: "☐", 0x6F: "☐", 0xFB: "✗", 0xE0: "→", 0xF0: "⇨", 0xA7: "▪", 0x6E: "■", 0x6C: "●", 0x76: "❖", 0xD8: "➢"},
+           "wingdings 2": {0x50: "✓", 0x52: "☑", 0x54: "☒", 0xA3: "☐", 0x4F: "✗", 0x51: "☒"}}
+
+
 class DocxError(ValueError):
     pass
-
-
-def _visible(node):
-    """Descendants in document order, without the hidden subtrees."""
-    for child in node:
-        if child.tag not in HIDDEN:
-            yield child
-            yield from _visible(child)
 
 
 def _blocks(node):
@@ -69,7 +70,8 @@ class _Numbering:
         for abstract in (numbering.findall(W + "abstractNum") if numbering is not None else ()):
             self.levels[abstract.get(W + "abstractNumId")] = {
                 self._int(level.get(W + "ilvl"), 0): {"start": self._int(_value(level, W + "start"), 1), "format": _value(level, W + "numFmt", "decimal"),
-                                                     "text": _value(level, W + "lvlText", ""), "style": _value(level, W + "pStyle")}
+                                                     "text": _value(level, W + "lvlText", ""), "style": _value(level, W + "pStyle"),
+                                                     "restart": self._int(_value(level, W + "lvlRestart"), None)}
                 for level in abstract.findall(W + "lvl")}
         for item in (numbering.findall(W + "num") if numbering is not None else ()):
             overrides = {self._int(o.get(W + "ilvl"), 0): self._int(_value(o, W + "startOverride"), None) for o in item.findall(W + "lvlOverride")}
@@ -116,8 +118,12 @@ class _Numbering:
             if level in overrides:
                 counters[level] = overrides[level] - 1
         counters[level] = counters.get(level, levels[level]["start"] - 1) + 1
+        # A deeper level starts again under a new number of this one, unless the list says otherwise: the articles of a law are counted
+        # through all of its chapters (restart 0), or start again only under a certain level.
         for deeper in [key for key in counters if key > level]:
-            del counters[deeper]
+            restart = levels.get(deeper, {}).get("restart")
+            if restart is None or level < restart:
+                del counters[deeper]
 
         def shown(match):
             index = int(match.group(1)) - 1
@@ -127,13 +133,58 @@ class _Numbering:
         return re.sub(r"%([1-9])", shown, levels[level]["text"]).strip() if levels[level]["format"] != "none" else ""
 
 
+def _symbol(node) -> str:
+    try:
+        code = int(node.get(W + "char", ""), 16) & 0xFFF
+    except ValueError:
+        return ""
+    return SYMBOLS.get(node.get(W + "font", "").strip().lower(), {}).get(code, "")
+
+
+def _formula(node) -> str:
+    """A formula on one line: a fraction as (a)/(b), a power as x^(2). The bare letters would say something else: "x2" for x²."""
+    def part(name):
+        found = node.find(M + name)
+        return "" if found is None else "".join(map(_formula, found)).strip()
+
+    def group(text):
+        return text if len(text) <= 1 or text.isalnum() else f"({text})"
+    if node.tag == M + "t":
+        return node.text or ""
+    if node.tag == M + "f":
+        return f"{group(part('num'))}/{group(part('den'))}"
+    if node.tag in {M + "sSup", M + "sSub", M + "sSubSup"}:
+        return part("e") + ("_" + group(part("sub")) if part("sub") else "") + ("^" + group(part("sup")) if part("sup") else "")
+    if node.tag == M + "rad":
+        return (f"căn bậc {part('deg')} của " if part("deg") else "√") + f"({part('e')})"
+    if node.tag == M + "nary":
+        sign = node.find(f"{M}naryPr/{M}chr")
+        limits = "".join((f" từ {part('sub')}" if part("sub") else "", f" đến {part('sup')}" if part("sup") else ""))
+        return (sign.get(M + "val", "∫") if sign is not None else "∫") + limits + f" ({part('e')})"
+    if node.tag == M + "d":
+        begin, end = (node.find(f"{M}dPr/{M}{name}") for name in ("begChr", "endChr"))
+        inside = ", ".join("".join(map(_formula, item)) for item in node.findall(M + "e"))
+        return (begin.get(M + "val", "(") if begin is not None else "(") + inside + (end.get(M + "val", ")") if end is not None else ")")
+    if node.tag == M + "oMathPara":
+        return "\n".join(map(_formula, node.findall(M + "oMath")))
+    return "".join(map(_formula, node))
+
+
 class _Reader:
     def __init__(self, numbering):
-        self.numbering, self.footnotes = numbering, []
+        self.numbering, self.footnotes, self.size = numbering, [], 0
 
-    def paragraph(self, node) -> str:
-        parts = []
-        for element in _visible(node):
+    def _count(self, text: str) -> str:
+        self.size += len(text)
+        if self.size > MAX_TEXT:
+            raise DocxError("DOCX_TEXT_TOO_LONG")
+        return text
+
+    def _words(self, node, parts):
+        """What the reader of the page sees of this element, in document order."""
+        for element in node:
+            if element.tag in HIDDEN:
+                continue
             if element.tag == W + "t":
                 parts.append(element.text or "")
             elif element.tag == W + "tab":
@@ -142,12 +193,24 @@ class _Reader:
                 parts.append("\n")
             elif element.tag == W + "noBreakHyphen":
                 parts.append("-")
+            elif element.tag == W + "sym":
+                parts.append(_symbol(element))
+            elif element.tag in (M + "oMath", M + "oMathPara"):
+                parts.append(" " + _formula(element).strip() + " ")
+            elif element.tag == W + "txbxContent":  # a text box is a small document of its own
+                parts.append("\n" + "\n".join(line for block in _blocks(element) for line in self.block(block)) + "\n")
             elif element.tag == W + "footnoteReference":
                 self.footnotes.append(element.get(W + "id"))
                 parts.append(f" [chú thích {len(self.footnotes)}]")
-        text = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
-        # An empty paragraph shows its number in Word too, but carries nothing to cite.
-        return " ".join(filter(None, (self.numbering.label(node), text))) if text else ""
+            else:
+                self._words(element, parts)
+
+    def paragraph(self, node) -> str:
+        parts = []
+        self._words(node, parts)
+        text = re.sub(r"\s*\n\s*", "\n", re.sub(r"[ \t\xa0]+", " ", "".join(parts))).strip()
+        label = self.numbering.label(node)  # also for an empty paragraph: Word counts it, though it carries nothing to cite
+        return self._count(" ".join(filter(None, (label, text)))) if text else ""
 
     def table(self, node) -> list[str]:
         """One line per row. A cell merged over several rows is repeated in each of them, so every line can be read alone."""
@@ -158,7 +221,7 @@ class _Reader:
                 span = _Numbering._int(_value(cell, f"{W}tcPr/{W}gridSpan"), 1)
                 merged = cell.find(f"{W}tcPr/{W}vMerge")
                 if merged is not None and merged.get(W + "val") != "restart":
-                    text = above.get(column, "")
+                    text = self._count(above.get(column, ""))
                 else:
                     text = " ".join(line for block in _blocks(cell) for line in self.block(block)).replace("\n", " ")
                     above[column] = text if merged is not None else ""
@@ -227,6 +290,16 @@ def docx_to_text(data: bytes) -> str:
         except RecursionError:
             raise DocxError("DOCX_NESTED_TOO_DEEP") from None
     return "\n".join(lines)
+
+
+def has_embedded_parts(data: bytes) -> bool:
+    """Whether the file shows another file inside its text (w:altChunk, written by some converters). Its words are not in the text."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            info = archive.getinfo("word/document.xml")
+            return info.file_size <= MAX_XML_BYTES and b"altChunk" in archive.read(info)
+    except (zipfile.BadZipFile, KeyError, OSError, EOFError, RuntimeError, NotImplementedError):
+        return False
 
 
 def has_pictures(data: bytes) -> bool:

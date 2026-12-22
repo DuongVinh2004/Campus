@@ -23,3 +23,11 @@ def test_a_long_comparison_is_cut_and_says_by_how_much():
     after = rendition("\n".join(f"dòng {i}" if i % 2 else f"mới {i}" for i in range(1000)))
     result = compare(before, after)
     assert len(result["changes"]) == MAX_CHANGES and result["cut"] == 500 - MAX_CHANGES
+
+
+def test_of_a_very_long_line_the_part_that_differs_is_shown():
+    line = "Điều 1. " + "Sinh viên nộp học phí đúng hạn. " * 200
+    [change] = compare(rendition(line + "Mức thu 498.000 đồng. " + line), rendition(line + "Mức thu 512.000 đồng. " + line))["changes"]
+    assert "498.000" in change["removed"][0] and "512.000" in change["added"][0] and change["added"][0].startswith("… ") and change["added"][0].endswith(" …")
+    [longer] = compare(rendition(line), rendition(line + "Thêm: phạt 10%."))["changes"]
+    assert "phạt 10%" in longer["added"][0]

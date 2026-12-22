@@ -13,19 +13,28 @@ def image_coverage(images, width, height):
     return round(min(1.0, total / (width * height)), 4) if width > 0 and height > 0 else 0.0
 
 
+MOST_SHAPES = 10_000       # lines and curves of one page: a map or a drawing exported from CAD has more, and they say nothing about the text
+
+
 def enrich(raw, result):
     from pdfminer.high_level import extract_pages
     from pdfminer.layout import LTChar, LTImage, LTLine, LTRect, LTCurve, LTContainer
     # Use the same native PDFMiner engine as the retained pipeline, without
     # importing a rendering library into the read-only/no-socket parser.
     for page, output in zip(extract_pages(io.BytesIO(raw)), result["pages"], strict=True):
-        chars, images, lines, rectangles, curves, shapes = [], [], [], [], [], []
+        chars, images, lines, rectangles, curves, shapes, drawn = [], [], [], [], [], [], 0
         def visit(item):
+            nonlocal drawn
             box = [float(item.x0), float(page.height-item.y1), float(item.x1), float(page.height-item.y0)] if hasattr(item, "bbox") else None
             if isinstance(item, LTChar):
                 chars.append({"bbox": box, "text": item.get_text()})
             elif isinstance(item, LTImage):
                 images.append({"bbox": box, "name": item.name})
+            elif isinstance(item, (LTLine, LTRect, LTCurve)) and drawn >= MOST_SHAPES:
+                drawn += 1
+                if not isinstance(item, (LTLine, LTRect)):
+                    curves.append(None)
+                return
             elif isinstance(item, LTLine):
                 lines.append(box)
             elif isinstance(item, LTRect):
@@ -35,14 +44,15 @@ def enrich(raw, result):
             elif isinstance(item, LTCurve):
                 curves.append(box)
             if isinstance(item, (LTLine, LTRect, LTCurve)):
+                drawn += 1
                 shapes.append({"object_index": len(shapes), "kind": type(item).__name__, "bbox": box,
                     "points": [[float(x), float(page.height-y)] for x,y in item.pts]})
-                if len(shapes) > 10000:
-                    raise ValueError("PDF_GRAPHIC_OBJECT_LIMIT")
             if isinstance(item, LTContainer):
                 for child in item:
                     visit(child)
         visit(page)
+        if drawn > MOST_SHAPES:
+            lines, shapes = [], []  # a part of them would be a wrong table; the text and the pictures of the page stay
         from campus247_worker.knowledge_table_layout import closed_grid_cells
         cells, grid_issues = closed_grid_cells(lines, chars)
         tables = [{"cells": cells, "method": "closed-axis-regions-v2", "semantics_verified": False}] if len(cells)>=4 else []
@@ -52,15 +62,15 @@ def enrich(raw, result):
             route, reason = "RASTER_OR_MIXED", "RASTER_COVERAGE_REQUIRES_REVIEW"
         elif tables:
             route, reason = "NATIVE_TABLE", "TABLE_CONDITIONS_REQUIRES_REVIEW"
-        elif lines or curves or rectangles:
+        elif drawn:
             route, reason = "NATIVE_GRAPHICS", "GRAPHIC_RELATIONS_REQUIRES_REVIEW"
         else:
             route, reason = "NATIVE_TEXT", None
         output["layout"] = {"route": route, "width": page.width, "height": page.height,
             "coordinate_system": "PDF points; x from left, y from top", "rotation": page.rotate,
             "tables": tables, "images": images, "lines": lines, "curve_count": len(curves),
-            "shapes": shapes,
-            "rectangle_count": len(rectangles), "characters": chars, "semantics_verified": False, "ocr_applied": False}
+            "shapes": shapes, "shape_count": drawn,
+            "rectangle_count": len(rectangles), "semantics_verified": False, "ocr_applied": False}
         if reason:
             result["issues"].append({"page": output["page"], "code": reason,
                 "fields": ["coverage", "units", "conditions", "relationships"]})

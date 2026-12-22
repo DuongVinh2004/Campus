@@ -18,7 +18,7 @@ it("shows the text of every page, marks recognised pages, and closes again", asy
   render(<DocumentReading versionId="v1" filename="a.pdf" />);
   fireEvent.click(screen.getByRole("button", { name: "Xem chữ hệ thống đọc được" }));
   const region = await screen.findByRole("region", { name: "Chữ đọc được từ a.pdf" });
-  expect(fetched.mock.calls[0][0]).toBe("/v1/knowledge/platform/versions/v1/rendition");
+  expect(fetched.mock.calls[0][0]).toBe("/v1/knowledge/platform/versions/v1/rendition?part=text");
   expect(region.textContent).toContain("Trang 1 · chữ do máy nhận dạng, độ tin cậy 91%");
   expect(region.textContent).toContain("583.000");
   expect(region.textContent).toContain("(trang không có chữ)");

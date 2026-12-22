@@ -14,6 +14,7 @@ MIN_PAGE_CHARS = 20
 # A page mostly covered by a picture with fewer native characters than this is a scan with something printed over it, most
 # often the stamp of a digital signature ("Người ký: ..."), so its text layer is not the document.
 SCAN_COVERAGE, SCAN_OVERLAY_CHARS = 0.4, 600
+PAGE_PICTURE = 800         # pixels on its shorter side: a picture that can hold a page, when the layout engine could not measure it
 # Characters the pre-Unicode Vietnamese fonts (TCVN3/ABC, VNI) use for accented letters: such a page looks right on paper, but its
 # text layer is unreadable. In real Vietnamese text they practically never occur; signs that do (° ² ³ « » ·) are left out.
 LEGACY_LETTERS = re.compile(r"[\u00a1-\u00aa\u00ac-\u00af\u00b1\u00b4-\u00b6\u00b8-\u00ba\u00bc-\u00bf\u00c6\u00d0\u00d1\u00d8\u00de\u00df"
@@ -30,6 +31,20 @@ def broken_encoding(text: str) -> bool:
     return legacy >= 8 and legacy * 25 > letters and legacy > 2 * len(VIETNAMESE_LETTERS.findall(text))
 
 
+def legacy_font_share(text: str) -> float:
+    """Share of a text without pages (Word, plain text) that was typed in a pre-Unicode font, judged line by line."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    return sum(len(line) for line in lines if broken_encoding(line)) / max(1, sum(map(len, lines)))
+
+
+def refuse_legacy_font(text: str) -> list[dict]:
+    """A text typed in TCVN3 or VNI looks right in Word and is unreadable to everything else: nobody could find or quote it."""
+    share = legacy_font_share(text)
+    if share > 0.1 or broken_encoding(text):
+        raise ValueError("LEGACY_FONT")
+    return [{"page": None, "code": "LEGACY_FONT_PARTS"}] if share else []
+
+
 def mark_scans(pages: list[dict], unreadable=()) -> None:
     """`needs_ocr` on every page whose words are not in the text layer. A page with neither text nor picture is just blank."""
     for page in pages:
@@ -42,7 +57,7 @@ def mark_scans(pages: list[dict], unreadable=()) -> None:
             page["needs_ocr"] = "BROKEN_ENCODING"
         elif chars < MIN_PAGE_CHARS and pictured:
             page["needs_ocr"] = "NO_TEXT_LAYER"
-        elif (coverage or 0) >= SCAN_COVERAGE and chars < SCAN_OVERLAY_CHARS:
+        elif ((coverage or 0) >= SCAN_COVERAGE or coverage is None and (page.get("layout") or {}).get("page_picture")) and chars < SCAN_OVERLAY_CHARS:
             page["needs_ocr"] = "TEXT_OVER_SCAN"
         elif chars < MIN_PAGE_CHARS and (page.get("layout") or {}).get("route") == "NATIVE_GRAPHICS" \
                 and (page["layout"].get("curve_count", 0) >= 200):
@@ -95,10 +110,13 @@ def identity():
 def extract(raw: bytes, media_type: str) -> dict:
     pages, issues, notes = [], [], []
     if media_type == DOCX_MEDIA:
-        from campus247.application.knowledge.crawl.docx_text import docx_to_text, has_pictures
+        from campus247.application.knowledge.crawl.docx_text import docx_to_text, has_embedded_parts, has_pictures
         text = docx_to_text(raw)
         if has_pictures(raw):
             notes.append({"page": None, "code": "DOCUMENT_PICTURES"})
+        if has_embedded_parts(raw):
+            notes.append({"page": None, "code": "EMBEDDED_PARTS"})
+        notes += refuse_legacy_font(text)
         if len(text) > 16_000_000:
             raise ValueError("EXTRACTION_LIMIT")
         pages = [{"page": None, "text": text}]
@@ -106,6 +124,7 @@ def extract(raw: bytes, media_type: str) -> dict:
         text = raw.decode("utf-8-sig")
         if "\x00" in text:
             raise ValueError("BINARY_TEXT")
+        notes += refuse_legacy_font(text)
         pages = [{"page": None, "text": text}]
     elif media_type == "application/pdf":
         reader, notes = open_pdf(raw)
@@ -139,6 +158,14 @@ def extract(raw: bytes, media_type: str) -> dict:
     return {"pages": pages, "issues": issues, "notes": notes, "page_count": len(pages), "processor": "text-pdf-pages-v1"}
 
 
+def _holds_a_page(item) -> bool:
+    try:
+        item = item.get_object()
+        return item.get("/Subtype") == "/Image" and min(int(item.get("/Width", 0)), int(item.get("/Height", 0))) >= PAGE_PICTURE
+    except Exception:  # noqa: BLE001 -- a damaged object is not a picture anybody sees
+        return False
+
+
 def with_layout(raw, result, profile):
     """Add the geometry of every page. A file the layout engine cannot read keeps its text and its pictures are still seen."""
     if profile["packages"].get("pdfminer.six"):
@@ -152,7 +179,7 @@ def with_layout(raw, result, profile):
         resources = source.get("/Resources", {})
         objects = resources.get("/XObject", {}) if resources else {}
         if objects:
-            page["layout"] = {"route": "UNCLASSIFIED_GRAPHICS", "semantics_verified": False}
+            page["layout"] = {"route": "UNCLASSIFIED_GRAPHICS", "page_picture": any(map(_holds_a_page, objects.values())), "semantics_verified": False}
             result["issues"].append({"page": page["page"], "code": "LAYOUT_ADAPTER_REQUIRED"})
     return result
 
