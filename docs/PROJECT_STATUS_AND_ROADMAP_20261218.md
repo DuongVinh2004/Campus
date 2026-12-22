@@ -32,7 +32,7 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 - Chưa kiểm trên production bằng tài khoản đã đăng nhập. Nhắc phiếu cuối giờ và ôn tập đọc được kho Postgres, nhưng hôm nay kho chưa có phiếu hay bộ luyện tập nào để nhắc. Nhắc thi bắt đầu trước ca thi đầu tiên (05/01/2027) 96 giờ.
 - Lần đo truy hồi đêm đầu tiên sẽ báo cần đặt mốc mới.
 
-**Đợt làm nốt 22/12, nhánh `fix/remaining-20261222`.** Nhánh này chưa push, chưa deploy. Mỗi việc một commit, có test đi kèm; danh sách thay đổi ở mục Unreleased của [CHANGELOG](../CHANGELOG.md).
+**Đợt làm nốt 22/12, nhánh `fix/remaining-20261222`.** Đã mở PR #124, chưa deploy. Mỗi việc một commit, có test đi kèm; danh sách thay đổi ở mục Unreleased của [CHANGELOG](../CHANGELOG.md).
 
 | Mục cũ | Kết quả |
 |---|---|
