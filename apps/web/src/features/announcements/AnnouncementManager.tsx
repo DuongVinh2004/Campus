@@ -229,7 +229,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
 /** Reach numbers of one announcement, with editing and withdrawal folded below while it is still out. */
 function Sent({ item, onClose, onDone }: { item: AnnouncementSummary; onClose: () => void; onDone: () => void }) {
   return (
-    <AccessibleDialog open onClose={onClose} labelledBy="ann-sent-title" className="campus-sheet">
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} labelledBy="ann-sent-title" className="campus-sheet">
       <div className="campus-sheet-head">
         <div><p className="news-row"><StatusPill status={item.status} /><span>{item.code}</span></p><h2 id="ann-sent-title">{item.title}</h2></div>
         <IconButton label="Đóng" icon={<X size={20} />} onClick={onClose} />

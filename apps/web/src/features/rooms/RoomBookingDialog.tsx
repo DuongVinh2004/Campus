@@ -69,7 +69,7 @@ export function RoomBookingDialog({ room, slot, onClose, onPick, onBooked, onChe
   const alternatives = preview && !preview.can_confirm ? preview.alternatives ?? [] : [];
 
   return (
-    <AccessibleDialog open onClose={onClose} preventClose={busy} labelledBy="booking-dialog-title" className="campus-sheet" testId="booking-dialog">
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="booking-dialog-title" className="campus-sheet" testId="booking-dialog">
       <div className="campus-sheet-head">
         <h2 id="booking-dialog-title">{done ? (done.pending ? t("rooms4.5") : t("rooms.15")) : asRequest ? t("rooms4.4") : t("rooms2.18")}</h2>
         <IconButton label={t("rooms.35")} icon={<X size={20} />} onClick={onClose} disabled={busy} />

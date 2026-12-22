@@ -41,8 +41,8 @@ async function login(role, ordinal = 0, width = 1280) {
   const page = await context.newPage();
   page.on("pageerror", error => errors.push(safe(error.message)));
   await page.goto(`${base}/login?redirect=%2Flearning`);
-  await page.getByLabel("Tài khoản", { exact: true }).fill(account.username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(account.password);
+  await page.locator("input[name=username]").fill(account.username);
+  await page.locator("input[name=password]").fill(account.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL("**/learning");
   await page.getByRole("heading", { name: "Buổi 1" }).first().waitFor({ timeout: 20000 });

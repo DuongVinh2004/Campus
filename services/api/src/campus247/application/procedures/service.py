@@ -70,8 +70,8 @@ class ProcedureService:
         missing = missing_required(proc, with_defaults(proc, values)) if proc else []
         ticket = None
         if row["ticket_id"]:
-            t = self.store.one("SELECT code, status FROM ops_tickets WHERE id=?", (row["ticket_id"],))
-            ticket = {"id": row["ticket_id"], **(t or {})}
+            t = self.store.one("SELECT code, status FROM ops_tickets_live WHERE id=?", (row["ticket_id"],))
+            ticket = {"id": row["ticket_id"], **t} if t else None  # None: the administrator deleted the case
         return {"id": row["id"], "procedure_id": row["procedure_id"], "title": proc.title if proc else "", "service_kind": proc.service_kind if proc else "",
             "state": row["state"], "fields": values,
             "field_origin": json.loads(row["field_origin"]), "blocked": json.loads(row["blocked"]) if proc else [], "missing": missing, "row_version": row["row_version"],

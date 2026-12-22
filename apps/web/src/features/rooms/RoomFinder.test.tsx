@@ -222,9 +222,14 @@ describe("RoomFinder", () => {
 
     const dialog = screen.getByTestId("booking-dialog");
     expect(dialog).toBeInTheDocument();
+    // Audit 2026-12-22: the dialog opened while the keyboard focus stayed on the page behind it.
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
 
     const purposeInput = screen.getByLabelText(/Mục đích sử dụng/);
     fireEvent.change(purposeInput, { target: { value: "Họp nhóm đồ án tốt nghiệp" } });
+    // A stray tap outside must not throw away what was typed.
+    fireEvent.mouseDown(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.getByTestId("booking-dialog")).toBeInTheDocument();
 
     const previewBtn = screen.getByTestId("booking-preview-button");
     fireEvent.click(previewBtn);

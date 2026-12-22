@@ -9,6 +9,7 @@ import pytest
 from starlette.datastructures import Headers, UploadFile
 
 from campus247.application.knowledge.auto_publication import AutoPublicationService
+from campus247.application.knowledge.crawl.service import CrawlService
 from campus247.application.knowledge.platform import KnowledgePlatform
 from campus247.application.knowledge.platform_models import PROCESSOR, IntakeMetadata, PlatformError, digest
 from campus247.domain.shared.values import generate_uuid7
@@ -16,13 +17,14 @@ from campus247.ports.identity import IdentityContext, IdentityRole
 
 TENANT = "submit-idempotency"
 DAY = datetime(2026, 9, 1, tzinfo=UTC)
+CRAWLER = generate_uuid7()
 
 
 class Repo:
     tenant = TENANT
 
     def __init__(self):
-        self.requests, self.dates = {}, []
+        self.requests, self.dates, self.pool = {}, [], SimpleNamespace(acquire=self.transaction)
 
     @asynccontextmanager
     async def transaction(self, connection=None):
@@ -66,6 +68,9 @@ class Store:
     async def create(self, conn, **values):
         self.flags = values["flags"]
 
+    async def service_identity(self, conn, name):
+        return CRAWLER
+
 
 def world():
     repo, store = Repo(), Store()
@@ -106,3 +111,20 @@ def test_a_request_with_a_date_keeps_the_fingerprint_already_stored_for_it():
         "effective_until": None, "authority_level": 50}, "source_id": None, "sha256": digest("Điều 1. Nội dung.".encode()),
         "filename": "a.txt", "processor": PROCESSOR})
     assert repo.requests["upload:key"][0] == stored
+
+
+def crawl(service, repo, published, content="noi dung"):
+    crawler = CrawlService(service.platform, service, service.store, None)
+    source = {"id": "src-1", "programs": ["PUBLIC"], "audiences": ["STUDENT"], "owner_unit": "Đơn vị", "mode": "REVIEW"}
+    return asyncio.run(crawler._ingest(source, "https://example.test/tin", "page", "Thông báo nghỉ lễ", "tin.txt", "text/plain",
+                                       content.encode(), digest(content.encode()), published, [], None))
+
+
+@pytest.mark.parametrize("published", [None, DAY])
+def test_a_crawl_that_stopped_after_the_upload_continues_with_the_same_version(published):
+    repo, store = Repo(), Store()
+    service = AutoPublicationService(KnowledgePlatform(repo, Storage(), None), store)
+    first = crawl(service, repo, published)
+    again = crawl(service, repo, published)  # the page was not saved as ingested, so the next run sends it again
+    assert again["version_id"] == first["version_id"] and again["is_replay"] is True
+    assert len(repo.dates) == 1 and (repo.dates[0] == DAY if published else repo.dates[0] < datetime.now(UTC))

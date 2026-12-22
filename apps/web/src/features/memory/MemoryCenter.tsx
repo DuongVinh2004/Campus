@@ -120,7 +120,7 @@ function ActorMemory({ actorKey, guard }: { actorKey: string; guard: () => Promi
       </section>
 
       {writing && !pending && (
-        <AccessibleDialog open onClose={() => setWriting(false)} preventClose={busy} labelledBy="memory-form-title" className="campus-sheet">
+        <AccessibleDialog closeOnBackdrop={false} open onClose={() => setWriting(false)} preventClose={busy} labelledBy="memory-form-title" className="campus-sheet">
           <form className="campus-form" onSubmit={save}>
             <div className="campus-sheet-head"><h2 id="memory-form-title">{t(editing ? "mcx.19" : "mcx.20")}</h2></div>
             <div className="campus-field"><label htmlFor="memory-kind">{t("mcx.13")}</label>

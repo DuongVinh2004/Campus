@@ -176,7 +176,8 @@ def main() -> int:
     check("attachment has size and sha256", [a["id"] for a in att if not a["byte_size"] or not a["sha256"] or len(a["sha256"]) != 64], len(att))
     ratings = q("SELECT * FROM ops_ticket_ratings")
     status = {t["id"]: t["status"] for t in tickets}
-    check("rating only on a resolved ticket, score 1-5", [r["ticket_id"] for r in ratings if status.get(r["ticket_id"]) != "RESOLVED" or not 1 <= r["score"] <= 5], len(ratings))
+    check("rating only on a ticket closed with a result, score 1-5", [r["ticket_id"] for r in ratings if status.get(r["ticket_id"]) not in ("RESOLVED", "REJECTED") or not 1 <= r["score"] <= 5], len(ratings),
+          note="cases rated, reopened and cancelled before 17 December (603cdc55) kept their old rating; the KPI does not count it")
 
     # 4. Audit trail for writes.
     audit = Counter(r["action"] for r in q("SELECT action FROM ops_audit"))

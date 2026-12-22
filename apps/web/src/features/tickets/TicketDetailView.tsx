@@ -274,7 +274,7 @@ function CancelCase({ detail, onChange }: FormProps) {
   return (
     <div className="case-cancel">
       <button type="button" data-testid="ticket-cancel-button" className="campus-text-button" data-tone="danger" onClick={() => setOpen(true)}>{t("stx.29")}</button>
-      <AccessibleDialog open={open} onClose={close} preventClose={busy} labelledBy="case-cancel-title" describedBy="case-cancel-note" className="campus-sheet">
+      <AccessibleDialog closeOnBackdrop={false} open={open} onClose={close} preventClose={busy} labelledBy="case-cancel-title" describedBy="case-cancel-note" className="campus-sheet">
         <form onSubmit={(event) => void submit(event)}>
           <div className="campus-sheet-head"><h2 id="case-cancel-title">{t("stx.30")}</h2></div>
           <p id="case-cancel-note" className="campus-sheet-lead">{t("stx.31")}</p>

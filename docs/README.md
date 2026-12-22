@@ -15,6 +15,8 @@ last_updated: "2026-10-07"
 
 Thiết kế quản trị tri thức RAG mới (23/10/2026): [spec hệ thống](KNOWLEDGE_PLATFORM_SPEC_20261023.md) và [kế hoạch triển khai từng bước](KNOWLEDGE_PLATFORM_IMPLEMENTATION_PLAN_20261023.md). Giữ BGE, tối ưu RAM 16 GB, nối quản trị với kho chatbot thật và tự động hóa xử lý/phát hành; đây là tài liệu để thực hiện, chưa phải báo cáo đã triển khai.
 
+Báo cáo và tài liệu cũ có thể dẫn tới tệp trong `archive/`, `.tooling/`, `infra/local/` hoặc `.dependency-candidate-*/`. Đó là bằng chứng và bản lưu chỉ có trên máy của chủ dự án, không nằm trong Git, nên các liên kết này không mở được trên GitHub.
+
 Đọc [kế hoạch đồ án tốt nghiệp](GRADUATION_PROJECT_PLAN_20261013.md) để xác định phạm vi, kiến trúc, lịch implementation theo giờ Codex và thực nghiệm RAG/agent/multi-agent trong bối cảnh học kỳ sáu tháng. [Bảng lưu trữ](../archive/legacy-plans-20261013/README.md) ghi vị trí mới, hash và cách phục hồi của sáu kế hoạch cũ.
 
 [Bộ thiết kế các chặng tiếp theo](graduation-design/README.md) cụ thể hóa single-agent, multi-agent, điều phối thích ứng, đồ thị quy định, nghiệp vụ và đánh giá. Lịch implementation dùng giờ Codex hoạt động; Codex được linh hoạt tái thiết kế để đạt mục tiêu với dữ liệu và cơ chế bảo vệ được bảo toàn.

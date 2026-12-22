@@ -622,7 +622,7 @@ export function WeekSchedule() {
         )}
       </AccessibleDialog>
 
-      <AccessibleDialog open={isDialogOpen} onClose={closeDialog} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
+      <AccessibleDialog closeOnBackdrop={false} open={isDialogOpen} onClose={closeDialog} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
         <div className="campus-sheet-head">
           <h2 id="event-dialog-title">{editingItem ? t("week.43") : t("week.44")}</h2>
           <IconButton label={t("week.45")} icon={<X size={20} />} onClick={closeDialog} />

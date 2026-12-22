@@ -13,14 +13,15 @@
 import { chromium } from "../../../apps/web/node_modules/@playwright/test/index.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "C:/Users/Duong Vinh/Vinh/";
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..").replaceAll("\\", "/") + "/";
 const BASE = process.env.CAMPUS_BASE || "http://127.0.0.1:8015";
 const args = process.argv.slice(2);
 const out = args[0];
 const username = args[1] || "anon";
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
-const ALL_PAGES = "login,offline,chat,services,services/procedures,tickets,schedule,rooms,notifications,announcements,announcements/manage,policy/simulator,privacy,learning,memory,staff,admin,admin/features,knowledge,knowledge/documents,knowledge/sources,knowledge/freshness,knowledge/quality,knowledge/crawl,knowledge/policy-rules,knowledge/policy-graph,knowledge/policy-impact";
+const ALL_PAGES = "login,offline,chat,services,services/procedures,tickets,schedule,rooms,notifications,announcements,announcements/manage,policy/simulator,privacy,learning,memory,staff,admin,admin/features,knowledge,knowledge/documents,knowledge/sources,knowledge/freshness,knowledge/quality,knowledge/crawl,knowledge/policy-rules,knowledge/policy-graph,knowledge/policy-impact,registration,training,training/approvals,training/assignments";
 const pages = opt("--pages", ALL_PAGES).split(",").filter(Boolean).map((p) => "/" + p.replace(/^\/+/, ""));
 const modes = opt("--modes", "desktop-light,mobile-light,desktop-dark,mobile-dark").split(",");
 const doClick = !args.includes("--no-click");

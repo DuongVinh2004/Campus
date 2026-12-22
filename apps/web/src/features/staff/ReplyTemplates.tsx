@@ -102,7 +102,7 @@ function TemplateManager({ items, placeholders, onClose, onChanged }: {
 
   const heading = view.name === "list" ? "Mẫu trả lời dùng chung" : view.name === "archive" ? "Lưu trữ mẫu này?" : view.item ? "Sửa mẫu" : "Thêm mẫu";
   return (
-    <AccessibleDialog open onClose={onClose} preventClose={busy} labelledBy="template-manager-title" className="campus-sheet desk-manager">
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="template-manager-title" className="campus-sheet desk-manager">
       <div className="campus-sheet-head"><h2 id="template-manager-title" ref={top} tabIndex={-1}>{heading}</h2></div>
 
       {view.name === "list" && (

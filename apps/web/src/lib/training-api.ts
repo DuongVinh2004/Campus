@@ -400,6 +400,8 @@ export const FINDING_LABEL: Record<string, string> = {
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
+  COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
+  RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };
 /** A rule without a name here (a newer server) is still said by its message; the heading stays general. */
 export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng quy định";

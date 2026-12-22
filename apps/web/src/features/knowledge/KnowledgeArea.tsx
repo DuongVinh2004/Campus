@@ -10,7 +10,10 @@ const MANAGERS = ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"];
 
 export type KnowledgePage = "sources" | "documents" | "crawl" | "freshness" | "quality" | "policy-impact" | "policy-rules" | "policy-graph";
 
-/** The pages about what the assistant answers from. Each shows only while its feature is on; a contributor has only "Thêm tài liệu". */
+/** What a contributor may open too: sending a document, and drafting a rule (AUTHOR_ROLES in application/policy_rules/service.py). */
+const CONTRIBUTOR_PAGES: KnowledgePage[] = ["documents", "policy-rules"];
+
+/** The pages about what the assistant answers from. Each shows only while its feature is on and to the people it is for. */
 function useKnowledgePages(): { key: KnowledgePage; label: string }[] {
   const on = {
     sources: useFeature("knowledge.sources"), documents: useFeature("knowledge.documents"), crawl: useFeature("knowledge.crawl"),
@@ -28,10 +31,11 @@ function useKnowledgePages(): { key: KnowledgePage; label: string }[] {
 
 /** Heading, the row of knowledge pages and the content, the same on all of them. */
 export function KnowledgeArea({ current, title, description, children }: { current: KnowledgePage; title: string; description: string; children: React.ReactNode }) {
-  const pages = useKnowledgePages();
-  const manager = shellAllows(useShellActor(), MANAGERS);
+  const actor = useShellActor();
+  const manager = shellAllows(actor, MANAGERS) !== false;
+  const pages = useKnowledgePages().filter(({ key }) => manager || CONTRIBUTOR_PAGES.includes(key));
   const bar = useRef<HTMLElement>(null);
-  const row = manager !== false && pages.length > 1;
+  const row = (manager || shellAllows(actor, ["KNOWLEDGE_CONTRIBUTOR"])) && pages.length > 1;
   // On a phone the row scrolls sideways: the page that is open is brought into view.
   useEffect(() => {
     const open = bar.current?.querySelector<HTMLElement>("[aria-current=page]");
@@ -45,7 +49,7 @@ export function KnowledgeArea({ current, title, description, children }: { curre
           {pages.map(({ key, label }) => <Link key={key} href={`/knowledge/${key}`} aria-current={key === current ? "page" : undefined}>{label}</Link>)}
         </nav>
       )}
-      <RoleGate roles={current === "documents" ? [...MANAGERS, "KNOWLEDGE_CONTRIBUTOR"] : MANAGERS} who="người quản trị tri thức">{children}</RoleGate>
+      <RoleGate roles={CONTRIBUTOR_PAGES.includes(current) ? [...MANAGERS, "KNOWLEDGE_CONTRIBUTOR"] : MANAGERS} who="người quản trị tri thức">{children}</RoleGate>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -253,6 +254,7 @@ def models():
 # 1 s per call on the cloud copy (load test 2026-12-16). In accounting-only mode the answer never limits a turn
 # (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
 BUDGET_SNAPSHOT_SECONDS = 60
+ANNOUNCEMENT_PATH = re.compile(r"announcements/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
 _budget_snapshots: dict[str, tuple[float, dict]] = {}
 _budget_refreshing: set[str] = set()
 
@@ -623,7 +625,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     vapid = VapidKey(checked_path(STATE / "webpush-vapid.pem", ROOT)) if push_subject else None
     push_service = WebPushService(ops_service.store, public_key=vapid.public_key if vapid else None, endpoint_allowed=allowed_endpoint,
                                   enabled=lambda: feature_service.enabled("notifications.web_push"),
-                                  reason="" if vapid else "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT nên chưa gửi được thông báo đẩy.")
+                                  reason="" if vapid else "Máy chủ chưa bật gửi thông báo đẩy. Thông báo vẫn hiện trong ứng dụng.")
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
     def admin_accounts():
@@ -655,6 +657,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
     app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
+    from campus247.application.campus_ops.records import RecordsService
+    from campus247.presentation.admin_records import create_admin_records_router
+    records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
+    app.include_router(create_admin_records_router(records_service))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -678,7 +684,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
     register_announcement_errors(app)
-    app.state.announcements = announcement_service
+    app.state.announcements = records_service.announcements = announcement_service
 
     # Training office and course registration (plan TIMETABLE_BUSINESS_PLAN_20261221 §5-§6; features training.office and
     # training.registration, off by default). Wired only when the API starts with training.office on: the trn_* tables
@@ -739,7 +745,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         for router in build_training_routers(service):
             app.include_router(router)
         register_training_errors(app)
-        app.state.training = service
+        app.state.training = records_service.training = service
         if learning_service is not None:
             from campus247.application.training.learning_sync import (
                 TRAINING_SYNC_SUBJECT,
@@ -940,7 +946,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3"), release_time=freshness_service.release_served_at))
+    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3",
+        sender_key=settings.CONFIRMATION_SIGNING_KEY.encode()), release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):
@@ -1254,11 +1261,16 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     if frontend_port is not None:
         from knowledge_frontend_proxy import proxy_frontend
-        @app.get("/{page_path:path}", include_in_schema=False)
+        @app.api_route("/{page_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         async def frontend(page_path: str, request: Request):
+            if request.method == "HEAD" and page_path.startswith(("v1/", "health/")):
+                raise HTTPException(405, headers={"Allow": "GET"})  # pages answer HEAD (link previews, monitors); the API does not
             if page_path == "knowledge":
                 from starlette.responses import RedirectResponse
                 return RedirectResponse("/knowledge/sources")
+            if old_link := ANNOUNCEMENT_PATH.fullmatch(page_path):
+                from starlette.responses import RedirectResponse
+                return RedirectResponse(f"/announcements?id={old_link[1]}")  # links stored in notices sent before 2026-12-22
             if not is_served_path(page_path):
                 return not_found_response(request)
             page_owner = feature_for_page(page_path)

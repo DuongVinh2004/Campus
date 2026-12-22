@@ -231,6 +231,12 @@ export interface AdminAccount {
   subject_id: string; display_name: string; username: string; roles: string[]; code: string; source: string; class_code?: string | null;
   locked: boolean; lock_reason: string | null; lockable: boolean;
 }
+export interface AdminRecord {
+  kind: string; kind_label: string; id: string; code: string; title: string; note: string;
+  deleted_at: string | null; deleted_by?: string; reason?: string;
+}
+/** `deletable`: false for the training office's records, which are deleted on its own pages and restored here. */
+export interface AdminRecordKind { kind: string; label: string; deletable: boolean }
 const auditQuery = (filters: AuditFilters, extra: Record<string, string> = {}) => {
   const qs = new URLSearchParams();
   Object.entries({ ...filters, ...extra }).forEach(([k, v]) => { if (v) qs.set(k, v); });
@@ -244,6 +250,12 @@ export const adminApi = {
   accounts: (q = "", role = "") => client().get<{ items: AdminAccount[]; total: number; roles: string[]; note: string }>(`/v1/admin/accounts${auditQuery({}, { q, role })}`),
   setLock: (subjectId: string, locked: boolean, reason = "") =>
     client().post<{ subject_id: string; locked: boolean }>(`/v1/admin/accounts/${encodeURIComponent(subjectId)}/lock`, { locked, reason }),
+  records: (state: "live" | "deleted", kind = "", q = "") =>
+    client().get<{ items: AdminRecord[]; more: boolean; kinds: AdminRecordKind[] }>(`/v1/admin/records${auditQuery({}, { state, kind, q })}`),
+  deleteRecord: (kind: string, id: string, reason: string) =>
+    client().post<{ deleted: boolean }>(`/v1/admin/records/${kind}/${encodeURIComponent(id)}:delete`, { reason }),
+  restoreRecord: (kind: string, id: string) =>
+    client().post<{ restored: boolean; warnings: { code: string; message: string }[] }>(`/v1/admin/records/${kind}/${encodeURIComponent(id)}:restore`, {}),
 };
 
 const AUDIT_LABELS: Record<string, string> = {
@@ -280,7 +292,10 @@ const AUDIT_LABELS: Record<string, string> = {
   "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
   "seed.timetable.align": "Căn thời khóa biểu theo học kỳ", "room.request": "Gửi yêu cầu mượn phòng", "room.approve": "Duyệt yêu cầu mượn phòng",
   "room.reject": "Từ chối yêu cầu mượn phòng", "ticket.close": "Đóng hồ sơ", "ticket.create": "Tạo hồ sơ", "ticket.update": "Cập nhật hồ sơ",
-  "ticket.handover": "Chuyển giao hồ sơ",
+  "ticket.handover": "Chuyển giao hồ sơ", "ticket.delete": "Xóa hồ sơ", "ticket.restore": "Khôi phục hồ sơ",
+  "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
+  "room.booking_restore": "Khôi phục lượt đặt phòng", "template.restore": "Khôi phục mẫu trả lời",
+  "training.course.restore": "Khôi phục học phần", "training.meeting.restore": "Khôi phục buổi học", "training.exam.restore": "Khôi phục lịch thi",
   // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).
   PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
@@ -293,6 +308,7 @@ const AUDIT_LABELS: Record<string, string> = {
   ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
   ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
   ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
+  ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];

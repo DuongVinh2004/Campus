@@ -1385,6 +1385,7 @@ a {
  * In the base layer and behind :where(), these lose to any utility or component class, so styled markup is untouched.
  */
 @layer base {
+  summary { min-height: 24px; } /* WCAG 2.5.8: one-line disclosures in small text were 16 to 20 px tall */
   :where(#main-content, [role="dialog"]) :where(h2, h3, h4, h5):not([class]) { font-weight: 600; color: var(--text-primary); line-height: 1.35; margin-block: .25rem; }
   :where(#main-content, [role="dialog"]) :where(h2):not([class]) { font-size: 1.0625rem; }
   :where(#main-content, [role="dialog"]) :where(h3):not([class]) { font-size: .9375rem; }

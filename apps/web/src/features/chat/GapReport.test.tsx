@@ -51,6 +51,19 @@ describe("report missing information (P2)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Chưa có gì được lưu");
   });
 
+  it("tells a sender whose reports of the day are used up to come back tomorrow, not to try again", async () => {
+    const { ApiClientError } = await import("../../lib/api/client");
+    const post = setup();
+    post.mockRejectedValueOnce(new ApiClientError({ status: 429, code: "GAP_REPORT_PERSON_LIMIT", detail: "x" } as never));
+    fireEvent.click(screen.getByRole("button", { name: "Báo thiếu thông tin" }));
+    expect(await screen.findByText(/không nối với báo cáo nào/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Hãy gửi lại vào ngày mai");
+    expect(alert).not.toHaveTextContent("Hãy thử lại");
+  });
+
   it("finds an earlier report by its code, says what staff did, and can still delete it", async () => {
     const post = setup();
     post.mockResolvedValueOnce({ reported_at: "2026-12-01T03:00:00Z", expires_at: "2027-03-01T03:00:00Z", decision: { action: "RESOLVED", at: "2026-12-05T03:00:00Z" } });

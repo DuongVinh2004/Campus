@@ -7,6 +7,7 @@ import { addDays, vnToday } from "@/lib/vn-date";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { sessionLoginHref } from "./local-session";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 
 interface ConversationSummary { id: string; title: string; pinned?: boolean; archived?: boolean; version?: number; created_at?: string }
 const UUID7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -55,6 +56,7 @@ export function groupByDay(items: ConversationSummary[], today: string): Group[]
 
 export function ConversationHistory({ activeId, revision, onSelect }: { activeId: string | null; revision: number; onSelect?: (id: string) => void }) {
   const t = useT();
+  const gate = roleGate(useShellActor(), ["STUDENT"]); // UAM chat.ask: the list of past conversations is kept for students only
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [state, setState] = useState<"loading" | "success" | "error" | "expired" | "forbidden">("loading");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -87,6 +89,7 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     }
   };
   useEffect(() => {
+    if (gate !== "call") { setItems([]); setNextCursor(null); setState(gate === "deny" ? "forbidden" : "loading"); return; }
     let active = true;
     let loading = false;
     let controller: AbortController | null = null;
@@ -141,7 +144,7 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     loadMore.current = () => { void load(true); };
     void load(false);
     return () => { active = false; controller?.abort(); window.clearTimeout(timeout); };
-  }, [revision, title, archived, reload]);
+  }, [gate, revision, title, archived, reload]);
 
   // The menu closes like any other one: Escape, or a press anywhere else.
   useEffect(() => {

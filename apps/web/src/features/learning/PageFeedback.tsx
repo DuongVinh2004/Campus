@@ -172,7 +172,7 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
       event.currentTarget.focus({ preventScroll: true });
       void open();
     }}><CircleHelp size={18} aria-hidden="true" /> {t("pfx.16")}</button>
-    <AccessibleDialog open={isOpen} labelledBy={title} describedBy={pageDescription} className={`campus-sheet ${styles.dialog}`}
+    <AccessibleDialog closeOnBackdrop={false} open={isOpen} labelledBy={title} describedBy={pageDescription} className={`campus-sheet ${styles.dialog}`}
       preventClose={busy} onClose={close}>
       <h2 id={title} tabIndex={0}>{t("pfx.16")}</h2>
       <p id={pageDescription}>Phiên bản {versionNumber} · Trang {target}</p>

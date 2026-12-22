@@ -7,6 +7,8 @@ interface AccessibleDialogProps {
   open: boolean;
   onClose: () => void;
   preventClose?: boolean;
+  /** False when the dialog holds typed text a stray tap outside must not throw away. */
+  closeOnBackdrop?: boolean;
   labelledBy: string;
   describedBy?: string;
   className?: string;
@@ -32,6 +34,7 @@ export function AccessibleDialog({
   open,
   onClose,
   preventClose = false,
+  closeOnBackdrop = true,
   labelledBy,
   describedBy,
   className = "",
@@ -122,7 +125,7 @@ export function AccessibleDialog({
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in"
       onMouseDown={(event) => {
-        if (!preventClose && event.target === event.currentTarget) onClose();
+        if (closeOnBackdrop && !preventClose && event.target === event.currentTarget) onClose();
       }}
     >
       <div

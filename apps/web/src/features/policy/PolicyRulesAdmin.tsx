@@ -5,7 +5,9 @@ import { FileCheck2, Scale } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { Forbidden } from "@/components/Forbidden";
 import { useT } from "@/lib/i18n";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { clock, fullDate, whenIn, whenText } from "@/lib/vn-date";
 import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
 
@@ -147,6 +149,9 @@ function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => voi
   );
 }
 
+/** The server's AUTHOR_ROLES (application/policy_rules/service.py): who may list, read and draft rules. */
+const AUTHOR_ROLES = ["KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN"];
+
 /** Rules authored from the regulation: what applies now, drafts waiting for review, and publish/retire with a confirm step. */
 export function PolicyRulesAdmin() {
   const t = useT();
@@ -154,7 +159,9 @@ export function PolicyRulesAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ kind: "draft" | "rule"; id: string } | null>(null);
   const load = useCallback(async () => { try { setList(await policyRulesApi.list()); setError(null); } catch (e) { setError(message(e)); } }, []);
-  useEffect(() => { void load(); }, [load]);
+  const gate = roleGate(useShellActor(), AUTHOR_ROLES);
+  useEffect(() => { if (gate === "call") void load(); }, [gate, load]);
+  if (gate === "deny") return <Forbidden who="cán bộ tri thức" />;
   if (!list) return <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải danh sách luật…" onRetry={() => void load()} /></div>;
   const toggle = (kind: "draft" | "rule", id: string) => setOpen(old => old?.kind === kind && old.id === id ? null : { kind, id });
   const nameOf = (ruleId: string) => list.rules.find(r => r.rule_id === ruleId)?.label ?? ruleId;

@@ -195,7 +195,7 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
   };
 
   return (
-    <AccessibleDialog open onClose={onClose} preventClose={busy} labelledBy="feature-edit-title" className="campus-sheet">
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="feature-edit-title" className="campus-sheet">
       <div className="campus-sheet-head"><h2 id="feature-edit-title">{item.title}</h2></div>
       {preview ? (
         <>

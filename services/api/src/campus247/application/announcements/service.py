@@ -85,6 +85,11 @@ def _parse(value: Any, field: str) -> datetime | None:
         raise AnnouncementInvalid([{"field": field, "code": "DATETIME_INVALID"}]) from None
 
 
+def _page_link(announcement_id: str) -> str:
+    """The inbox opens one announcement by query; there is no page at /announcements/<id> (the API has that shape, the web does not)."""
+    return f"/announcements?id={announcement_id}"
+
+
 class AnnouncementService:
     def __init__(self, store, directory, *, enabled: Callable[[str], bool] = lambda key: True, clock: Callable[[], datetime] | None = None,
                  signing_key: str = "announcements-local", injection_check: Callable[[str], bool] | None = None, knowledge_sync=None,
@@ -241,6 +246,31 @@ class AnnouncementService:
         with self.store.tx() as c:
             c.execute("UPDATE ann_announcements SET deleted_at=?,row_version=row_version+1 WHERE id=?", (_iso(self.clock()), announcement_id))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_DRAFT_HIDDEN", announcement_id, {})
+
+    def delete_by_admin(self, actor: IdentityContext, announcement_id: str, reason: str) -> None:
+        """Hide an announcement nobody is being shown (application/campus_ops/records.py checks the permission). One that is
+        out is withdrawn first: that tells the recipients and takes it out of the assistant's sources."""
+        row = self._row(announcement_id)
+        if row["status"] in ("PUBLISHING", "PUBLISHED"):
+            raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo đang được đăng; hãy thu hồi trước khi xóa.")
+        with self.store.tx() as c:
+            changed = c.execute("UPDATE ann_announcements SET deleted_at=?,updated_at=?,row_version=row_version+1 WHERE id=? AND row_version=?",
+                                (_iso(self.clock()), _iso(self.clock()), announcement_id, row["row_version"])).rowcount
+            if not changed:
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_DELETED", announcement_id, {"code": row["code"], "reason": reason})
+
+    def restore_by_admin(self, actor: IdentityContext, announcement_id: str) -> None:
+        """Bring a deleted announcement back. A scheduled one comes back as a draft: its hour may have passed, and it must
+        not go out by itself."""
+        with self.store.tx() as c:
+            row = c.execute("SELECT code, status FROM ann_announcements WHERE id=? AND deleted_at IS NOT NULL", (announcement_id,)).fetchone()
+            if row is None:
+                raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Không tìm thấy thông báo.")
+            status = "DRAFT" if row["status"] == "SCHEDULED" else row["status"]
+            c.execute("UPDATE ann_announcements SET deleted_at=NULL,status=?,updated_at=?,row_version=row_version+1 WHERE id=?",
+                      (status, _iso(self.clock()), announcement_id))
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_RESTORED", announcement_id, {"code": row["code"], "status": status})
 
     # ------------------------------------------------------------------ audience
     def audience_preview(self, actor: IdentityContext, announcement_id: str) -> dict:
@@ -466,7 +496,7 @@ class AnnouncementService:
         chunk = people[start:start + batch]
         now = _iso(self.clock())
         title = ("[Khẩn] " if row["priority"] == "URGENT" else "") + row["title"]
-        link = f"/announcements?id={row['id']}"
+        link = _page_link(row["id"])
         with self.store.tx() as c:
             for who in chunk:
                 inserted = c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'PUBLISH')",
@@ -545,7 +575,7 @@ class AnnouncementService:
                 for who in fresh:
                     if c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'RECONCILE')",
                                  (row["id"], who.subject_id, who.faculty_code, who.cohort, who.roles[0] if who.roles else "", now)).rowcount:
-                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], f"/announcements?id={row['id']}")
+                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], _page_link(row["id"]))
                         added += 1
                 self.store.audit(c, "system", "ANNOUNCEMENT_RECONCILED", row["id"], {"added": len(fresh)})
         return added
@@ -560,7 +590,7 @@ class AnnouncementService:
                 candidates.append(Candidate(
                     item_key=f"ann-ack:{row['id']}", recipient=d["recipient_subject_id"], kind="REMINDER", deadline=deadline,
                     describe=lambda left, r=row: (f"Cần xác nhận đã đọc: {r['title']}", f"Còn {time_left_text(left)} để xác nhận."),
-                    link=f"/announcements?id={row['id']}", offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
+                    link=_page_link(row["id"]), offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
         return deliver(self.store, candidates, now=now) if candidates else 0
 
     # ------------------------------------------------------------------ revise and withdraw
@@ -621,7 +651,7 @@ class AnnouncementService:
                   (m["title"], m["body"], links, expires, ack, int(self._injected(m["title"] + "\n" + m["body"])), revision, now, row["id"]))
         if m["material"]:
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements?id={row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], _page_link(row["id"]))
         self.store.audit(c, actor, "ANNOUNCEMENT_REVISED", row["id"], {"revision": revision, "material": bool(m["material"]), **detail})
         return revision
 
@@ -678,7 +708,7 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
             self._discard_pending(c, row["id"], actor.subject_id, "withdrawn")
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, f"/announcements?id={row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, _page_link(row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c)
         self._snapshots.pop(row["id"], None)

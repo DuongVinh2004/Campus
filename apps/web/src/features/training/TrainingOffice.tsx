@@ -3,6 +3,7 @@
 // Phòng QLĐT workspace (plan section 7, "/training", items 1-9): one year and one term at a time, nine tabs. The open tab
 // is in the address (`?tab=`), so a reload or a shared link comes back to it.
 import React, { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { trainingApi, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 import { Forbidden, Loading, LoadError, shortTerm, SimulatedNote, useLoad } from "./shared";
 import { OverviewTab } from "./office/OverviewTab";
@@ -39,10 +40,14 @@ export interface OfficeContext {
 /** Value of the year select that opens the empty "create a school year" form. */
 export const NEW_YEAR = "__new__";
 
+/** Same roles as the menu entry. Every account may read the published plan, so the API answering is no sign that this workspace is theirs. */
+const OFFICE_ROLES = ["TRAINING_OFFICER", "SYSTEM_ADMIN"];
+
 export function TrainingOffice({ initialTab = "overview" }: { initialTab?: OfficeTab }) {
   const [tab, setTab] = useState<OfficeTab>(initialTab);
   const bar = useRef<HTMLDivElement>(null);
-  const years = useLoad("years", () => trainingApi.years());
+  const gate = roleGate(useShellActor(), OFFICE_ROLES);
+  const years = useLoad(gate === "call" ? "years" : null, () => trainingApi.years());
   const [yearId, setYearId] = useState<string>("");
   const [termId, setTermId] = useState<string>("");
   const yearList = years.data ?? [];
@@ -69,7 +74,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
     if (open && bar.current) bar.current.scrollLeft = open.offsetLeft - bar.current.clientWidth / 2 + open.offsetWidth / 2;
   }, [tab]);
 
-  if (years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
+  if (gate === "deny" || years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
   const openTab = (next: OfficeTab) => {
     setTab(next);
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname : `?tab=${next}`);
@@ -117,7 +122,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         ))}
       </div>
       <div role="tabpanel" id="office-panel" aria-labelledby={`office-tab-${tab}`} className="tr-panel">
-        {years.loading && !years.data ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? null : (
+        {!years.data && !years.error ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? null : (
           <>
             {tab === "overview" && <OverviewTab {...context} />}
             {tab === "year" && <YearTab key={creating ? NEW_YEAR : "year"} {...context} />}

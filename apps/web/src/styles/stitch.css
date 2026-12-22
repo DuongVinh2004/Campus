@@ -420,6 +420,8 @@
   [data-campus-ui] .campus-toolbar-actions { gap: 2px; }
   [data-campus-ui] .campus-breadcrumb-title { font-size: 15px; }
   [data-campus-ui] .campus-footer { padding: 16px 16px 96px; font-size: 13px; align-items: flex-start; }
+  /* The footer starts below the first screen: it was drawn high while a page loaded, then pushed away (CLS up to 0.18). */
+  [data-campus-ui] .campus-content { min-height: 100dvh; }
   .campus-bottom-navigation { position: fixed; inset: auto 0 0; z-index: 25; min-height: 66px; padding: 5px 4px max(5px, env(safe-area-inset-bottom)); display: flex; justify-content: space-around; border-top: 1px solid var(--border-color); background: var(--surface-card); }
   .campus-bottom-navigation a { flex: 1; min-width: 0; min-height: 52px; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; font-size: 13px; color: var(--text-secondary); border-radius: 8px; }
   .campus-bottom-navigation a[aria-current=page] { color: var(--color-primary); background: var(--color-primary-light); font-weight: 600; }

@@ -123,7 +123,7 @@ function LockDialog({ account, onClose, onDone }: { account: AdminAccount; onClo
     }
   };
   return (
-    <AccessibleDialog open onClose={onClose} preventClose={busy} labelledBy="lock-title" describedBy="lock-desc" className="campus-sheet">
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="lock-title" describedBy="lock-desc" className="campus-sheet">
       <form onSubmit={(event) => void submit(event)} noValidate>
         <div className="campus-sheet-head"><h2 id="lock-title">{locking ? "Khóa tài khoản này?" : "Mở khóa tài khoản này?"}</h2></div>
         <p id="lock-desc" className="campus-sheet-lead">
