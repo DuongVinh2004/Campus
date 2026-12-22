@@ -56,6 +56,12 @@ class CrawlSourcePatch(BaseModel):
     interval_hours: int | None = Field(default=None, ge=1, le=720)
     max_pages: int | None = Field(default=None, ge=1, le=1000)
     max_depth: int | None = Field(default=None, ge=0, le=4)
+    name: str | None = Field(default=None, min_length=3, max_length=160)
+    owner_unit: str | None = Field(default=None, min_length=2, max_length=160)
+    kind: Literal["LIST", "SITEMAP", "PAGE"] | None = None
+    seed_urls: list[str] | None = Field(default=None, min_length=1, max_length=20)
+    include: list[str] | None = Field(default=None, max_length=30)
+    exclude: list[str] | None = Field(default=None, max_length=30)
 
 
 class CrawlRunRequest(BaseModel):

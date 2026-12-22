@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -46,6 +47,10 @@ def checked_path(path: Path, workspace: Path) -> Path:
     return path.resolve()
 
 
+# The file server behind the public school pages names the site in `token=portal-1`: it is in every public link, and is no secret.
+PORTAL_NUMBER = re.compile(r"portal-\d{1,3}")
+
+
 def public_document_url(value: str) -> str:
     try:
         url = urlsplit(value)
@@ -54,7 +59,8 @@ def public_document_url(value: str) -> str:
         if (len(value) > 1000 or url.scheme != "https" or not allowed or url.port not in {None, 443}
                 or url.username or url.password or url.fragment or "\\" in value
                 or any(ord(c) < 33 for c in value)
-                or any(k.casefold() in {"token", "access_token", "api_key", "password", "signature", "sig"} for k, _ in parse_qsl(url.query))):
+                or any(k.casefold() in {"token", "access_token", "api_key", "password", "signature", "sig"} and not PORTAL_NUMBER.fullmatch(v)
+                       for k, v in parse_qsl(url.query))):
             raise ValueError
     except ValueError:
         raise PlatformError(422, "URL_SOURCE_REVIEW_REQUIRED", "Cần URL HTTPS công khai thuộc HUCE, không chứa thông tin đăng nhập.") from None

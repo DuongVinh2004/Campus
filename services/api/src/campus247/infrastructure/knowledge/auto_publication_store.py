@@ -138,6 +138,27 @@ class AutoPublicationStore:
             ORDER BY created_at DESC, id DESC LIMIT 1""", self.tenant)
         return dict(row) if row else None
 
+    async def registry_ready_paths(self, conn):
+        """Folders of the finished builds, newest first."""
+        return [row["path"] for row in await conn.fetch("""SELECT path FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='READY'
+            ORDER BY created_at DESC, id DESC LIMIT 50""", self.tenant)]
+
+    async def registry_lost(self, conn, identifier):
+        """The folder of this build is not on this machine, for example after the database came back from a backup."""
+        await conn.execute("UPDATE rag_v2_index_registry SET state='FAILED', detail='MISSING: the index folder is not on this machine' WHERE id=$1", identifier)
+
+    async def registry_removable(self, conn, keep):
+        """Builds of the worker that nothing needs any more: older than the newest `keep` finished ones and loaded by no API process."""
+        return [row["id"] for row in await conn.fetch("""WITH kept AS (SELECT id, created_at FROM rag_v2_index_registry
+                WHERE tenant_id=$1 AND state='READY' ORDER BY created_at DESC, id DESC LIMIT $2)
+            SELECT r.id FROM rag_v2_index_registry r WHERE r.tenant_id=$1 AND r.state IN ('READY','FAILED') AND COALESCE(r.detail,'') NOT LIKE 'REMOVED%'
+              AND COALESCE(r.detail,'')<>'baseline' AND (SELECT count(*) FROM kept)>=$2 AND r.created_at < (SELECT min(created_at) FROM kept)
+              AND NOT EXISTS(SELECT 1 FROM rag_v2_index_ack a WHERE a.tenant_id=$1 AND a.valid_until>clock_timestamp() AND a.registry_id=r.id)
+            ORDER BY r.created_at LIMIT 20""", self.tenant, keep)]
+
+    async def registry_removed(self, conn, identifier):
+        await conn.execute("UPDATE rag_v2_index_registry SET state='FAILED', detail='REMOVED: an old build, its folder was deleted' WHERE id=$1", identifier)
+
     async def registry_for(self, conn, release_id, generation, policy_generation):
         row = await conn.fetchrow("""SELECT * FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='READY'
             AND release_id=$2 AND generation=$3 AND policy_generation=$4 ORDER BY created_at DESC LIMIT 1""",

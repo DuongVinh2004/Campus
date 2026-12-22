@@ -457,7 +457,8 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),
         baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"),
-        agent_review=agent_review, review_store=review_store)
+        agent_review=agent_review, review_store=review_store,
+        keep_builds=int(os.environ.get("CAMPUS247_RAG_V2_KEEP_BUILDS", "0") or 0))
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
@@ -486,6 +487,7 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
             heartbeat_file, once=once, auto=None if rehearsal else Ticks(), models_ready=models_probe(),
             publish_status=None if rehearsal else publish_status)
     finally:
+        await crawl.stop()  # it holds a connection: the pool would wait for the end of the whole run
         await pool.close()
 
 

@@ -41,7 +41,7 @@ def main(argv=None) -> int:
     if args.tag is not None and not re.fullmatch(r"[A-Za-z0-9-]{4,40}", args.tag):
         parser.error("--tag: 4-40 characters A-Z a-z 0-9 -")
     stamp = args.tag or datetime.now().strftime("%Y%m%d-%H%M%S")
-    corpus = Path("evals") / f"corpus-refresh-{stamp}"
+    corpus = Path("data/rag_v2_corpus") / f"refresh-{stamp}"  # under data/: the service user of a server may write there
     output = Path("data/rag_v2_index") / f"embedded-{stamp}"
     base = args.base if args.base.is_absolute() else ROOT / args.base
     first = not base.exists()

@@ -112,6 +112,40 @@ KillMode=control-group
 [Install]
 WantedBy=multi-user.target
 """,
+        # Reads every document that is uploaded or crawled, publishes it and rebuilds the index: `scripts/knowledge_platform.py worker`.
+        # Until 2026-12-22 the kit had no unit for it, so on a server uploads stayed at "Đang xử lý" and no crawl ever ran.
+        "campus247-worker.service": f"""[Unit]
+Description=Campus 24/7 knowledge worker (documents, crawl sources, retrieval index)
+After=network.target postgresql@17-campus247.service campus247-models.service campus247-gateway.service clamav-daemon.service
+# It waits by itself for the model server and the scanner, so neither has to be up first and neither stops it.
+Wants=campus247-models.service clamav-daemon.service
+{common}
+Environment=CAMPUS247_RAG_ENGINE=v2
+Environment=CAMPUS247_PROFILE={profile.name}
+Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
+Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
+SupplementaryGroups=clamav
+Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
+# Scanned pages: the distribution's Tesseract with the Vietnamese language pack, as for image questions in the API.
+Environment=CAMPUS247_OCR_TESSERACT=/usr/bin/tesseract
+# Below this much free memory the next document waits, so that a large file never takes the memory of the chat.
+Environment=CAMPUS247_WORKER_MIN_FREE_MB={profile.reserve_mb}
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
+Environment=CAMPUS247_GATEWAY_URL=http://127.0.0.1:{profile.gateway_port}
+Environment=CAMPUS247_GATEWAY_TOKEN_FILE={root}/infra/local/public-rag-20261013/gateway-sidecar.token
+ExecStart={python_cmd} scripts/knowledge_platform.py worker
+Restart=always
+# Ends the document or crawl at work first; what is cut off is taken up again at the next start.
+TimeoutStopSec=90
+# The chat comes first: the worker only gets the processor and the disk when they are free, and is the first to go when memory runs out.
+Nice=10
+IOSchedulingClass=idle
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=multi-user.target
+""",
         "campus247-frontend.service": f"""[Unit]
 Description=Campus 24/7 web frontend (internal, behind the HTTPS proxy)
 After=network.target

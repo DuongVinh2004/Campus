@@ -77,22 +77,69 @@ class CrawlStore:
         return [self._source(r) for r in await conn.fetch("SELECT * FROM knowledge_crawl_source WHERE tenant_id=$1 ORDER BY created_at", self.tenant)]
 
     async def due(self, conn):
-        return [self._source(r) for r in await conn.fetch("""SELECT * FROM knowledge_crawl_source WHERE tenant_id=$1 AND active
+        # A run a person asked for goes ahead on a paused source too: only the schedule is paused.
+        return [self._source(r) for r in await conn.fetch("""SELECT * FROM knowledge_crawl_source WHERE tenant_id=$1 AND (active OR pending_run IS NOT NULL)
             AND next_run_at IS NOT NULL AND next_run_at <= clock_timestamp() ORDER BY next_run_at LIMIT 5""", self.tenant)]
 
     async def update_source(self, conn, identifier, **fields):
-        allowed = {"active", "ingest_enabled", "mode", "interval_hours", "max_pages", "max_depth", "name", "next_run_at", "last_run_at", "last_status", "pending_run"}
+        lists = {"seed_urls", "include", "exclude"}
+        allowed = {"active", "ingest_enabled", "mode", "interval_hours", "max_pages", "max_depth", "name", "owner_unit", "kind", "next_run_at", "last_run_at",
+                   "last_status", "pending_run"} | lists
         assignments, values = ["updated_at=clock_timestamp()"], [self.tenant, identifier]
         for name, value in fields.items():
             if name not in allowed:
                 raise ValueError("field not updatable: " + name)
-            values.append(value)
-            assignments.append(f"{name}=${len(values)}")
+            values.append(json.dumps(value) if name in lists else value)
+            assignments.append(f"{name}=${len(values)}" + ("::jsonb" if name in lists else ""))
         await conn.execute(f"UPDATE knowledge_crawl_source SET {', '.join(assignments)} WHERE tenant_id=$1 AND id=$2", *values)
 
-    async def page(self, conn, source_id, url):
-        row = await conn.fetchrow("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 AND url=$2", source_id, url)
-        return dict(row) if row else None
+    async def finish_source(self, conn, source, *, status, next_run_at):
+        """The run is over. A run that a person asked for while this one was at work stays in line."""
+        await conn.execute("""UPDATE knowledge_crawl_source SET last_run_at=clock_timestamp(), last_status=$3, updated_at=clock_timestamp(),
+            next_run_at=CASE WHEN next_run_at IS NOT DISTINCT FROM $5 THEN $4 ELSE next_run_at END,
+            pending_run=CASE WHEN next_run_at IS NOT DISTINCT FROM $5 THEN NULL ELSE pending_run END
+            WHERE tenant_id=$1 AND id=$2""", self.tenant, source["id"], status, next_run_at, source["next_run_at"])
+
+    async def page(self, conn, source_id, urls):
+        """What this source knows about a page, whichever of its addresses it was met under; the first address goes first."""
+        rows = await conn.fetch("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 AND url=ANY($2::text[])", source_id, urls)
+        return dict(min(rows, key=lambda row: (row["version_id"] is None, urls.index(row["url"])))) if rows else None
+
+    async def ingested(self, conn, source_id):
+        """Pages whose text is in the knowledge base, the one checked longest ago first."""
+        return [dict(r) for r in await conn.fetch("""SELECT url,last_seen_at FROM knowledge_crawl_page WHERE source_id=$1 AND version_id IS NOT NULL
+            ORDER BY last_seen_at""", source_id)]
+
+    async def same_content(self, conn, content_sha, *, besides):
+        """(address or title, "page" or "document") of what already holds these bytes: a page another address gave, or a stored file."""
+        page = await conn.fetchval("""SELECT url FROM knowledge_crawl_page WHERE tenant_id=$1 AND content_sha=$2 AND version_id IS NOT NULL
+            AND url<>ALL($3::text[]) LIMIT 1""", self.tenant, content_sha, besides)
+        if page:
+            return page, "page"
+        title = await conn.fetchval("""SELECT s.title FROM knowledge_ingest_version x JOIN knowledge_artifact a ON a.id=x.original_id AND a.tenant_id=x.tenant_id
+            JOIN document_version v ON v.id=x.version_id JOIN knowledge_source s ON s.id=v.knowledge_source_id
+            WHERE x.tenant_id=$1 AND a.sha256=$2 AND x.revoked_at IS NULL AND x.review_state<>'REJECTED' AND s.canonical_uri<>ALL($3::text[]) LIMIT 1""",
+            self.tenant, content_sha, besides)
+        return (title, "document") if title else None
+
+    async def registered(self, conn, source_id, urls, crawler_id):
+        """The document already registered under one of these addresses, or None. `unfinished`: the crawler stored it, but its run
+        stopped before it wrote that down; `version` is then what it stored."""
+        row = await conn.fetchrow("""SELECT s.id, x.created_by, CASE WHEN x.source_id IS NOT NULL THEN s.title END AS title,
+              (SELECT c.name FROM knowledge_crawl_page p JOIN knowledge_crawl_source c ON c.id=p.source_id
+               WHERE p.tenant_id=$1 AND p.knowledge_source_id=s.id AND p.source_id<>$3 LIMIT 1) AS followed_by
+            FROM knowledge_source s LEFT JOIN knowledge_source_scope x ON x.source_id=s.id AND x.tenant_id=$1
+            WHERE s.canonical_uri=ANY($2::text[]) LIMIT 1""", self.tenant, urls, source_id)
+        if row is None:
+            return None
+        value = {**dict(row), "unfinished": str(row["created_by"]) == str(crawler_id) and row["followed_by"] is None, "version": None}
+        if value["unfinished"]:
+            version = await conn.fetchrow("""SELECT x.version_id, a.sha256, EXISTS(SELECT 1 FROM knowledge_auto_publication p
+                  WHERE p.tenant_id=x.tenant_id AND p.version_id=x.version_id) AS in_pipeline
+                FROM knowledge_ingest_version x JOIN document_version v ON v.id=x.version_id JOIN knowledge_artifact a ON a.id=x.original_id
+                WHERE x.tenant_id=$1 AND v.knowledge_source_id=$2 ORDER BY x.version_id DESC LIMIT 1""", self.tenant, row["id"])
+            value["version"] = dict(version) if version else None
+        return value
 
     async def pages(self, conn, source_id, *, limit=500):
         return [dict(r) for r in await conn.fetch("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 ORDER BY last_seen_at DESC LIMIT $2", source_id, limit)]
@@ -115,6 +162,9 @@ class CrawlStore:
                            identifier, self.tenant, source_id, trigger, dry_run)
         return identifier
 
+    async def progress_run(self, conn, identifier, counts):
+        await conn.execute("UPDATE knowledge_crawl_run SET counts=$2::jsonb WHERE id=$1 AND state='RUNNING'", identifier, json.dumps(counts))
+
     async def finish_run(self, conn, identifier, state, counts, decisions, error=None):
         await conn.execute("""UPDATE knowledge_crawl_run SET state=$2, counts=$3::jsonb, decisions=$4::jsonb, error=$5, finished_at=clock_timestamp() WHERE id=$1""",
                            identifier, state, json.dumps(counts), json.dumps(decisions, default=str), error)
@@ -130,7 +180,7 @@ class CrawlStore:
             result.append(value)
         return result
 
-    async def stale_running(self, conn, source_id, *, minutes=45):
-        return await conn.fetchval("""UPDATE knowledge_crawl_run SET state='FAILED', error='interrupted', finished_at=clock_timestamp()
-            WHERE tenant_id=$1 AND source_id=$2 AND state='RUNNING' AND started_at < clock_timestamp() - make_interval(mins => $3)
-            RETURNING id""", self.tenant, source_id, minutes)
+    async def close_interrupted(self, conn, source_id):
+        """Runs that never ended. The caller holds the lock of the source, so none of them is still at work."""
+        await conn.execute("""UPDATE knowledge_crawl_run SET state='FAILED', error='INTERRUPTED', finished_at=clock_timestamp()
+            WHERE tenant_id=$1 AND source_id=$2 AND state='RUNNING'""", self.tenant, source_id)

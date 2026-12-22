@@ -84,3 +84,26 @@ it("an account that may not manage crawl sources gets the reason once: no form, 
     vi.useRealTimers();
   }
 });
+
+it("a source can be changed after its trial run, one address or pattern per line", async () => {
+  render(<KnowledgeCrawl />);
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa cấu hình" }));
+  const form = screen.getByRole("form", { name: "Sửa cấu hình Thông báo đào tạo" });
+  fireEvent.change(form.querySelector('textarea[name="exclude"]')!, { target: { value: "^/su-kien\n\n^/anh" } });
+  fireEvent.change(form.querySelector('input[name="max_pages"]')!, { target: { value: "50" } });
+  fireEvent.submit(form);
+  await waitFor(() => expect(calls.some(c => c.url.endsWith("/s1/settings"))).toBe(true));
+  expect(JSON.parse(calls.find(c => c.url.endsWith("/s1/settings"))!.body!)).toEqual({ seed_urls: ["https://huce.edu.vn/thong-bao"], include: [], exclude: ["^/su-kien", "^/anh"],
+    max_depth: 2, max_pages: 50, interval_hours: 24 });
+  expect(await screen.findByText("Đã lưu cấu hình nguồn.")).toBeTruthy();
+});
+
+it("says when the background worker is off, and names files that a person has to add", async () => {
+  sources = [source({ last_status_label: "Chạy thử xong", last_run: { ...source().last_run!, counts: { NEEDS_PERSON: 2, NOT_REACHED: 40 } } })];
+  vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ items: sources,
+    worker: { running: false, state: "STOPPED", label: "Bộ xử lý nền không chạy.", seen_at: null } })));
+  render(<KnowledgeCrawl />);
+  expect(await screen.findByText(/Bộ xử lý nền không chạy/)).toBeTruthy();
+  expect(screen.getByText(/Cần thêm bằng tay: 2 · Chưa đọc tới: 40/)).toBeTruthy();
+  expect(screen.getByText(/Chạy thử xong/)).toBeTruthy();
+});

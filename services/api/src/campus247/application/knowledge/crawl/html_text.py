@@ -1,28 +1,62 @@
-"""Main-content extraction from an HTML page: text, title, links, publication date. Standard library only."""
+"""Main-content extraction from an HTML page: text, title, links, publication date. Standard library only.
+
+The page becomes a small tree first. The article is then the innermost container that still holds most of the running text, so
+menus, side columns and lists of related news stay out without a rule for each site.
+"""
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
-SKIP_TAGS = {"script", "style", "noscript", "nav", "header", "footer", "form", "aside", "svg", "iframe", "button", "select", "template", "head"}
-BLOCK_TAGS = {"p", "div", "section", "article", "main", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "br", "table", "ul", "ol",
-              "blockquote", "pre", "dd", "dt", "figcaption"}
+from campus247.application.knowledge.crawl.rules import classify, is_page_number, normalize_link
+
+HEAD_TAGS = {"title", "meta", "link", "script", "style", "base", "noscript", "template"}
+SKIP_TAGS = {"script", "style", "noscript", "nav", "header", "footer", "aside", "svg", "iframe", "object", "button", "select", "textarea", "label",
+             "template", "head", "dialog", "video", "audio", "canvas"}
+BLOCK_TAGS = {"p", "div", "section", "article", "main", "header", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "form",
+              "blockquote", "pre", "dl", "dd", "dt", "figure", "figcaption", "fieldset", "center", "address", "hr", "details", "summary"}
 VOID = {"br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
+CELL_LIMITS = {"table", "td", "th", "caption"}
+TABLE_TAGS = {"table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption"}
+MAX_DEPTH = 250
 MAIN_HINT = re.compile(r"(article|post|entry|content|detail|noi-?dung|chi-?tiet|news|item-page)", re.I)
-DATE_TEXT = re.compile(r"(?:ngày\s*(?:đăng|ban hành)?\s*[:\-]?\s*)?\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b", re.I)
+BOILERPLATE = re.compile(r"(?:[a-z0-9]+[-_])*(?:footer|sidebar|side-?bar|breadcrumbs?|menu|navbar|nav|navigation|topbar|pagination|paging|pager|phan-?trang|related|relate"
+                         r"|lien-?quan|tin-?khac|share|sharing|social|socials|comments?|copyright|cookies?|popup|modal|banner|slider|carousel|toolbar)"
+                         r"(?:[-_][a-z0-9]+)*", re.I)
+SCREEN_READER = {"sr-only", "visually-hidden", "screen-reader-text"}
+RELATED = re.compile(r"^(?:các\s+|những\s+)?(?:(?:tin|bài|thông báo|văn bản|sự kiện)(?:\s+(?:tức|viết|bài))?\s+(?:khác|liên quan|cùng (?:chuyên mục|loại|chủ đề)|mới(?:\s+(?:nhất|hơn))?"
+                     r"|cũ hơn|đã đưa)|xem thêm|đọc thêm|có thể bạn quan tâm)\b.{0,30}$", re.I)
+VISITS = re.compile(r"[\s|•·–\-/(]*(?:(?:số\s+)?lượt\s+(?:xem|đọc|truy cập)|đã xem|views?)\s*[:\-]?\s*[\d.,]+(?:\s*(?:lượt|lần|views?)\b)?\)?"
+                    r"|[\s|•·–\-/(]*\b[\d.,]+\s*(?:lượt xem|lượt đọc|views?)\b\)?", re.I)
+PAGE_TOOLS = {"chia sẻ", "chia sẻ:", "in trang", "in bài viết", "bản in", "in", "facebook", "zalo", "twitter", "email", "gửi email", "print", "share", "tweet", "quay lại",
+              "trang chủ", "về đầu trang", "lên đầu trang", "a-", "a+", "a", "tải về", "xem chi tiết"}
+SITE_NAME = re.compile(r"\bhuce\b|\bnuce\b|đại học xây dựng|cổng thông tin|^trang chủ$|^website\b|^home$", re.I)
+SMALL_PICTURE = re.compile(r"(?:icon|logo|avatar|banner|spacer|loading|pixel|sprite)", re.I)
+VIETNAM = timezone(timedelta(hours=7))
+DATE_TEXT = re.compile(r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})(?!\d)")
+DATE_WORDS = re.compile(r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})", re.I)
+DATE_LINE = re.compile(r"^(?:(?:ngày|thời gian)?\s*(?:đăng(?:\s+(?:tin|bài|ngày|lúc))?|xuất bản|cập nhật|ban hành)|ngày|hà nội,?|thứ\s+\w+|chủ nhật|date|posted(?: on)?"
+                       r"|\d{1,2}[:h]\d{2}(?::\d{2})?|\W)*\s*(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})(?!\s*[-–đ])", re.I)
+FILE_HOSTS = re.compile(r"^(?:drive\.google\.com|docs\.google\.com|1drv\.ms|onedrive\.live\.com|(?:[\w-]+\.)*sharepoint\.com|(?:www\.)?dropbox\.com)$", re.I)
 
 
 @dataclass
 class Page:
     title: str = ""
     text: str = ""
-    links: list[str] = field(default_factory=list)
+    links: list[str] = field(default_factory=list)          # every link of the page, menus included: the way to other pages
+    content_links: list[str] = field(default_factory=list)  # links in and around the article: its attachments
+    link_texts: dict[str, str] = field(default_factory=dict)
+    pictures: list[str] = field(default_factory=list)       # pictures in the article large enough to hold text
+    file_hosts: list[str] = field(default_factory=list)     # Google Drive and similar places the article shows its document from
     published_at: datetime | None = None
     link_count: int = 0
     link_text_chars: int = 0
+    is_listing: bool = False
 
     @property
     def link_density(self) -> float:
@@ -30,114 +64,285 @@ class Page:
         return self.link_text_chars / max(1, len(self.text))
 
 
-class _Extractor(HTMLParser):
-    def __init__(self, base_url):
-        super().__init__(convert_charrefs=True)
-        self.base, self.links, self.stack = base_url, [], []
-        self.skip = 0
-        self.main_depth = 0                    # >0 while inside an article/main/content-like element
-        self.all_blocks, self.main_blocks = [], []
-        self.row: list[str] | None = None      # cells of the table row being read
-        self.cell: list[str] | None = None
-        self.line: list[str] = []
-        self.in_link = 0
-        self.link_chars = 0
-        self.h1, self.title_tag, self.in_title, self.in_h1 = [], [], False, False
-        self.meta_date = None
-        self.time_dates = []
+class _Node:
+    __slots__ = ("tag", "attrs", "children", "parent", "plain", "linked", "dropped")
 
-    # --- helpers
-    def _flush(self):
-        text = re.sub(r"\s+", " ", "".join(self.line)).strip()
-        self.line = []
-        if text:
-            self.all_blocks.append(text)
-            if self.main_depth:
-                self.main_blocks.append(text)
+    def __init__(self, tag, attrs=None, parent=None):
+        self.tag, self.attrs, self.parent, self.children = tag, attrs or {}, parent, []
+        self.plain = self.linked = 0
+        self.dropped = False
+
+    def nodes(self):
+        """This element and everything below it, in document order."""
+        waiting = [self]
+        while waiting:
+            node = waiting.pop()
+            yield node
+            waiting.extend(child for child in reversed(node.children) if isinstance(child, _Node))
+
+    def ancestors(self):
+        node = self.parent
+        while node is not None:
+            yield node
+            node = node.parent
+
+    def words(self):
+        waiting, found = [self], []
+        while waiting:
+            node = waiting.pop()
+            if isinstance(node, str):
+                found.append(node)
+            elif node.tag not in {"script", "style", "svg"}:
+                waiting.extend(reversed(node.children))
+        return _clean("".join(found))
+
+    @property
+    def names(self):
+        return (self.attrs.get("class", "") + " " + self.attrs.get("id", "")).lower().split()
+
+
+class _Tree(HTMLParser):
+    """Builds the tree and closes what the page left open, the way browsers do for the common cases."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _Node("html")
+        self.stack = [self.root]
+
+    def _close(self, tags, limits):
+        """Close the nearest open element out of `tags`, unless one of `limits` stands in between."""
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index].tag in tags:
+                del self.stack[index:]
+                return
+            if self.stack[index].tag in limits:
+                return
 
     def handle_starttag(self, tag, attrs):
-        a = {k: (v or "") for k, v in attrs}
-        if tag == "title":
-            self.in_title = True
-        if tag == "meta":
-            if a.get("property") == "article:published_time" or a.get("name") in {"date", "pubdate", "publishdate", "dc.date", "created"}:
-                self.meta_date = self.meta_date or a.get("content")
-        if tag == "time" and a.get("datetime"):
-            self.time_dates.append(a["datetime"])
-        skipped = tag in SKIP_TAGS or "display:none" in a.get("style", "").replace(" ", "").lower() or "hidden" in a
-        if tag == "a" and a.get("href"):
-            self.links.append(urljoin(self.base, a["href"]))
-        if tag in VOID:
-            if tag == "br":
-                self._flush()
+        attributes = {name: value or "" for name, value in attrs}
+        if tag == "html":
+            self.root.attrs.update(attributes)
             return
-        self.stack.append((tag, skipped, bool(not skipped and (tag in {"article", "main"} or MAIN_HINT.search(a.get("class", "") + " " + a.get("id", ""))))))
-        if skipped:
-            self.skip += 1
-            return
-        if self.stack[-1][2]:
-            self.main_depth += 1
-        if self.skip:
-            return
+        if tag not in HEAD_TAGS and tag != "head":
+            self._close({"head"}, set())
         if tag in BLOCK_TAGS:
-            self._flush()
-        if tag == "tr":
-            self.row = []
-        if tag in {"td", "th"}:
-            self.cell = []
-        if tag == "a":
-            self.in_link += 1
-        if tag == "h1":
-            self.in_h1 = True
+            self._close({"p"}, CELL_LIMITS | {"div", "li", "section", "article"})
+        if tag == "li":
+            self._close({"li"}, {"ul", "ol"} | CELL_LIMITS)
+        elif tag in {"dt", "dd"}:
+            self._close({"dt", "dd"}, {"dl"} | CELL_LIMITS)
+        elif tag in {"td", "th"}:
+            self._close({"td", "th"}, {"tr", "table"})
+        elif tag == "tr":
+            self._close({"tr"}, {"table"})
+        elif tag in {"thead", "tbody", "tfoot"}:
+            self._close({"thead", "tbody", "tfoot"}, {"table"})
+        elif tag == "a":
+            self._close({"a"}, CELL_LIMITS)
+        node = _Node(tag, attributes, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag not in VOID and len(self.stack) < MAX_DEPTH:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID and tag in {"svg", "path", "g", "use", "circle", "rect", "iframe", "object"} and self.stack[-1].tag == tag:
+            self.stack.pop()
 
     def handle_endtag(self, tag):
-        if tag == "title":
-            self.in_title = False
-        if tag in VOID:
-            return
-        for index in range(len(self.stack) - 1, -1, -1):   # tolerate unclosed tags
-            if self.stack[index][0] == tag:
-                for name, skipped, main in reversed(self.stack[index:]):
-                    if skipped:
-                        self.skip -= 1
-                    elif main:
-                        self.main_depth -= 1
-                del self.stack[index:]
-                break
-        else:
-            return
-        if self.skip:
-            return
-        if tag in {"td", "th"} and self.cell is not None:
-            if self.row is not None:
-                self.row.append(re.sub(r"\s+", " ", "".join(self.cell)).strip())
-            self.cell = None
-        elif tag == "tr" and self.row is not None:
-            cells = [c for c in self.row if c]
-            self.line = [" | ".join(cells)] if cells else []
-            self._flush()
-            self.row = None
-        elif tag == "a":
-            self.in_link = max(0, self.in_link - 1)
-        elif tag == "h1":
-            self.in_h1 = False
-        if tag in BLOCK_TAGS and self.cell is None:
-            self._flush()
+        if tag not in VOID and tag != "html":
+            self._close({tag}, set() if tag in TABLE_TAGS or tag == "body" else {"table", "td", "th"})
 
     def handle_data(self, data):
-        if self.in_title:
-            self.title_tag.append(data)
+        if data.strip() and self.stack[-1].tag not in HEAD_TAGS:
+            self._close({"head"}, set())
+        self.stack[-1].children.append(data)
+
+
+def _clean(text):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", re.sub("[\u200b\u200c\u200d\u2060\ufeff\u00ad]", "", text))).strip()
+
+
+def _hidden(node):
+    style = node.attrs.get("style", "").replace(" ", "").lower()
+    if "display:none" in style or "visibility:hidden" in style or "hidden" in node.attrs or node.attrs.get("aria-hidden") == "true":
+        return True
+    if node.tag == "header":  # the header of an article carries its title and date; the header of the site is a menu
+        return not any(parent.tag in {"article", "main"} for parent in node.ancestors())
+    return node.tag in SKIP_TAGS or not SCREEN_READER.isdisjoint(node.names)
+
+
+def _measure(root):
+    """Counts the characters outside and inside links of every element that is shown."""
+    order = list(root.nodes())
+    for node in order:
+        node.dropped = node.dropped or (node.parent is not None and node.parent.dropped) or _hidden(node)
+        node.plain = node.linked = 0
+    for node in reversed(order):
+        if node.dropped:
+            continue
+        node.plain += sum(len(_clean(child)) for child in node.children if isinstance(child, str))
+        if node.tag == "a":
+            node.plain, node.linked = 0, node.linked + node.plain
+        if node.parent is not None:
+            node.parent.plain += node.plain
+            node.parent.linked += node.linked
+
+
+def _drop_boilerplate(body):
+    for node in list(body.nodes()):
+        if node.dropped or node.tag in {"html", "body", "main", "article"} or not any(BOILERPLATE.fullmatch(name) for name in node.names):
+            continue
+        # "right-sidebar" also names whole layouts: an element with the title or most of the text is not a side element.
+        if node.plain <= 0.5 * body.plain and not any(child.tag in {"h1", "article", "main"} for child in node.nodes()):
+            node.dropped = True
+
+
+def _article(body):
+    """The element that holds the article."""
+    shown = [node for node in body.nodes() if not node.dropped]
+    articles = [node for node in shown if node.tag == "article"]
+    if len(articles) == 1 and articles[0].plain >= 80:
+        return _innermost(articles[0], hinted=True)
+    hinted = [node for node in shown if node.tag == "main" or any(MAIN_HINT.search(name) for name in node.names) and node.tag not in {"a", "span", "img", "body"}]
+    best = max(hinted, key=lambda node: node.plain, default=None)
+    if best is not None and best.plain >= 80:
+        return _innermost(best, hinted=True)
+    return _innermost(body, hinted=False)
+
+
+def _innermost(node, *, hinted):
+    chosen, current = node, node
+    while True:
+        # Only a container that keeps nearly all of the text is taken: a table or one long paragraph is a part of the article.
+        inner = [child for child in current.children if isinstance(child, _Node) and not child.dropped and child.tag in {"div", "section", "article", "main", "form"}]
+        step = max(inner, key=lambda child: child.plain, default=None)
+        if step is None or step.plain < 0.85 * node.plain:
+            return chosen
+        current = step
+        if not hinted or step.tag in {"article", "main"} or any(MAIN_HINT.search(name) for name in step.names):
+            chosen = step
+
+
+class _Lines:
+    """Turns an element into lines of text. Each line keeps how much of it is link text and whether a headline link starts it."""
+
+    def __init__(self, base):
+        self.base, self.lines, self._text, self._linked, self._headline = base, [], [], 0, False
+
+    def _flush(self):
+        text = _clean("".join(self._text))
+        if text:
+            self.lines.append((text, min(self._linked, len(text)), self._headline))
+            self._headline = False
+        self._text, self._linked = [], 0
+
+    def add(self, node, linked=False):
+        for child in node.children:
+            if isinstance(child, str):
+                self._text.append(child)
+                self._linked += len(_clean(child)) if linked else 0
+                continue
+            if child.dropped:
+                continue
+            if child.tag == "br":
+                self._flush()
+            elif child.tag == "table":
+                self._flush()
+                self._table(child)
+            elif child.tag == "li" and node.tag == "ol":
+                self._flush()
+                self._text.append(_marker(node, child))
+                self.add(child)
+                self._flush()
+            elif child.tag == "a":
+                if not self._headline and len(child.words()) >= 20:
+                    target = normalize_link(urljoin(self.base, child.attrs.get("href", "")))
+                    self._headline = target is not None and classify(target) == "page" and target != normalize_link(self.base)
+                self.add(child, True)
+            elif child.tag in BLOCK_TAGS:
+                self._flush()
+                self.add(child, linked)
+                self._flush()
+            else:
+                self.add(child, linked)
+
+    def _inner(self, node):
+        part = _Lines(self.base)
+        part.add(node)
+        part._flush()
+        return part.lines
+
+    def _table(self, table):
+        rows = [node for node in table.nodes() if node.tag == "tr" and not node.dropped and next(up for up in node.ancestors() if up.tag == "table") is table]
+        cells = [[child for child in row.children if isinstance(child, _Node) and child.tag in {"td", "th"} and not child.dropped] for row in rows]
+        layout = any(node is not table and node.tag == "table" and not node.dropped for node in table.nodes()) or max(map(len, cells), default=0) <= 1 \
+            or any(cell.plain + cell.linked > 1500 for row in cells for cell in row)
+        for node in table.children:
+            if isinstance(node, _Node) and node.tag == "caption" and not node.dropped:
+                self.lines.extend(self._inner(node))
+        if layout:  # a table that only places things on the page
+            for row in cells:
+                most = max((cell.plain for cell in row), default=0)
+                for cell in row:
+                    if cell.plain >= 0.2 * (cell.plain + cell.linked) or not most:  # a cell of links beside the text is a menu
+                        self.lines.extend(self._inner(cell))
             return
-        if self.skip:
-            return
-        if self.in_h1:
-            self.h1.append(data)
-        if self.cell is not None:
-            self.cell.append(data)
-        else:
-            self.line.append(data)
-        if self.in_link:
-            self.link_chars += len(data.strip())
+        above = {}  # column -> (rows left, text) of a cell that reaches down over several rows
+        for row in cells:
+            line, linked, headline, column, waiting = [], 0, False, 0, list(row)
+            while waiting or any(rows_left and at >= column for at, (rows_left, _) in above.items()):
+                rows_left, text = above.get(column, (0, ""))
+                if rows_left:
+                    above[column] = (rows_left - 1, text)
+                    line.append(text)
+                    column += 1
+                    continue
+                if not waiting:
+                    line.append("")
+                    column += 1
+                    continue
+                cell = waiting.pop(0)
+                parts = self._inner(cell)
+                text = " ".join(part[0] for part in parts)
+                linked += sum(part[1] for part in parts)
+                headline = headline or any(part[2] for part in parts)
+                line.append(text)
+                down = _number(cell.attrs.get("rowspan"), 200) - 1
+                if down > 0:
+                    above[column] = (down, text)
+                column += _number(cell.attrs.get("colspan"), 100)
+            while line and not line[-1]:
+                line.pop()
+            if any(line):
+                self.lines.append((" | ".join(line), linked, headline))
+
+
+def _number(value, most):
+    return max(1, min(most, int(value))) if value and value.isdigit() else 1
+
+
+def _marker(parent, item):
+    """The number a browser shows in front of an item of a numbered list; the text itself does not hold it."""
+    if "none" in (parent.attrs.get("style", "") + item.attrs.get("style", "")).lower():
+        return ""
+    position = _number(parent.attrs.get("start"), 100000) - 1
+    for child in parent.children:
+        if isinstance(child, _Node) and child.tag == "li":
+            position = int(child.attrs["value"]) if child.attrs.get("value", "").isdigit() else position + 1
+            if child is item:
+                break
+    letter = parent.attrs.get("type", "1")
+    if letter in {"a", "A"} and position <= 26:
+        return chr(ord(letter) + position - 1) + ") "
+    return f"{position}. "
+
+
+def _is_date(day, month, year):
+    try:
+        return datetime(int(year), int(month), int(day), tzinfo=VIETNAM)
+    except ValueError:
+        return None
 
 
 def _parse_date(value: str | None):
@@ -146,53 +351,190 @@ def _parse_date(value: str | None):
     value = value.strip()
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=VIETNAM)
     except ValueError:
         pass
-    match = DATE_TEXT.search(value)
-    if match:
-        day, month, year = map(int, match.groups())
-        try:
-            return datetime(year, month, day, tzinfo=UTC)
-        except ValueError:
-            return None
-    return None
+    match = DATE_TEXT.search(value) or DATE_WORDS.search(value)
+    return _is_date(*match.groups()) if match else None
 
 
-def extract_page(html: bytes | str, base_url: str) -> Page:
-    if isinstance(html, bytes):
-        html = _decode(html)
-    parser = _Extractor(base_url)
-    parser.feed(html)
+def _published(tree, body, lines, title):
+    """When the page says it was published. A deadline in the text is not a publication date, and neither is a day to come."""
+    latest = datetime.now(VIETNAM) + timedelta(days=1)
+    named = [node.attrs.get("content") for node in tree.nodes() if node.tag == "meta" and (node.attrs.get("property") == "article:published_time"
+             or node.attrs.get("name", "").lower() in {"date", "pubdate", "publishdate", "dc.date", "created"} or node.attrs.get("itemprop") == "datePublished")]
+    for node in tree.nodes():
+        if node.tag == "script" and "ld+json" in node.attrs.get("type", ""):
+            named += re.findall(r'"datePublished"\s*:\s*"([^"]{8,40})"', "".join(child for child in node.children if isinstance(child, str)))
+    named += [node.attrs.get("datetime") or node.words() for node in body.nodes() if node.tag == "time" and not node.dropped]
+    everything = _Lines("")
+    everything.add(body)
+    everything._flush()
+    all_lines = [line[0] for line in everything.lines]
+    wanted = _fold(title)
+    at = next((index for index, line in enumerate(all_lines) if wanted and _fold(line) == wanted), None)
+    near = (all_lines[at + 1:at + 7] if at is not None else []) + lines[:6]
+    named += [line for line in near if len(line) <= 120 and DATE_LINE.match(line)]
+    return next((found for found in map(_parse_date, named) if found and found <= latest), None)
+
+
+def _fold(text):
+    return re.sub(r"\W+", " ", text.casefold()).strip()
+
+
+def _title(tree, body, article):
+    page_title = next((node.words() for node in tree.nodes() if node.tag == "title" and not any(up.tag == "svg" for up in node.ancestors())), "")
+    named = next((_clean(node.attrs.get("content", "")) for node in tree.nodes() if node.tag == "meta" and node.attrs.get("property") == "og:title"), "")
+    parts = [part for part in re.split(r"\s+[|\-–—»]\s+", named or page_title) if part]
+    while len(parts) > 1 and SITE_NAME.search(parts[-1]):
+        parts.pop()
+    while len(parts) > 1 and SITE_NAME.search(parts[0]) and len(parts[0]) < 60:
+        parts.pop(0)
+    named = " - ".join(parts)
+    headings = [(node, node.words()) for node in tree.nodes() if node.tag in {"h1", "h2", "h3"} and node.words()]
+    inside = set(map(id, article.nodes()))
+    same = next((text for _, text in headings if _names_same(_fold(text), _fold(named))), "")
+    first = next((text for node, text in headings if node.tag == "h1" and id(node) in inside and not SITE_NAME.fullmatch(text)), "")
+    shown = next((text for node, text in headings if node.tag == "h1" and not node.dropped and not _only_site(text)), "")
+    named = "" if _only_site(named) else named
+    # Old pages put the name of the office in <title> and the name of the document in a bold or capital first line.
+    line = "" if len(named.split()) >= 5 else next((text for node in article.nodes() if node.tag in {"b", "strong", "p", "div"}
+        and not node.dropped and (text := node.words()) and (node.tag in {"b", "strong"} or text.isupper()) and 10 <= len(text) <= 200), "")
+    return (same or first or shown or line or named or next((text for node, text in headings if id(node) in inside), "")).strip()
+
+
+def _names_same(heading, named):
+    """The heading is what <title> says, give or take a few words. "Thông báo" alone does not name the first notice of a list."""
+    shorter, longer = sorted((heading, named), key=len)
+    return len(shorter) >= 8 and shorter in longer and len(shorter) >= 0.5 * len(longer)
+
+
+def _only_site(text):
+    return bool(SITE_NAME.search(text)) and len(text) < 60
+
+
+def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None) -> Page:
+    parser = _Tree()
+    parser.feed(_decode(html, charset) if isinstance(html, bytes) else html)
     parser.close()
-    parser._flush()
-    main = "\n".join(parser.main_blocks)
-    chosen = parser.main_blocks if len(main) >= 200 else parser.all_blocks
-    lines, previous = [], None
-    for block in chosen:
-        if block != previous:          # menus repeat the same line; keep the first
-            lines.append(block)
-        previous = block
-    text = "\n".join(lines)
-    title = re.sub(r"\s+", " ", "".join(parser.h1)).strip() or re.sub(r"\s+", " ", "".join(parser.title_tag)).strip()
-    published = _parse_date(parser.meta_date) or next((d for d in map(_parse_date, parser.time_dates) if d), None)
-    if published is None:
-        published = _parse_date(" ".join(lines[:12]) if DATE_TEXT.search(" ".join(lines[:12])) else None)
-    seen, links = set(), []
-    for link in parser.links:
-        if link.startswith(("http://", "https://")) and link not in seen:
-            seen.add(link)
-            links.append(link)
-    return Page(title=title[:300], text=text, links=links, published_at=published,
-                link_count=len(parser.links), link_text_chars=parser.link_chars)
+    tree = parser.root
+    base = next((urljoin(base_url, node.attrs["href"]) for node in tree.nodes() if node.tag == "base" and node.attrs.get("href")), base_url)
+    body = next((node for node in tree.children if isinstance(node, _Node) and node.tag == "body"), tree)
+    _measure(tree)
+    _drop_boilerplate(body)
+    _measure(tree)
+    article = _article(body)
+    title = _title(tree, body, article)
+    collected = _Lines(base)
+    collected.add(article)
+    collected._flush()
+    lines = _tidy(collected.lines)
+    region = _surroundings(article, base)
+    text = "\n".join(line[0] for line in lines)
+    everywhere = _links(tree, base)
+    nearby = _links(region, base, shown=True)
+    paged = any(is_page_number(url, base_url) for url in map(normalize_link, everywhere) if url)
+    headlines = [index for index, line in enumerate(lines) if line[2]]
+    linked = sum(line[1] for line in lines)
+    listing = linked >= 0.5 * max(1, len(text)) or len(headlines) >= 3 and (paged or len(headlines) >= 5 and (headlines[0] <= 3 or len(headlines) >= 0.4 * len(lines)))
+    return Page(title=title[:300], text=text, links=list(everywhere), content_links=list(nearby), link_texts={**everywhere, **nearby},
+                pictures=_pictures(region, base), file_hosts=[url for url in _embedded(region, base) if _is_file_host(url)],
+                published_at=_published(tree, body, [line[0] for line in lines], title),
+                link_count=len(everywhere), link_text_chars=linked, is_listing=listing)
 
 
-def _decode(data: bytes) -> str:
+def _surroundings(article, base):
+    """The article with the box of attachments that many sites put next to it, but not the lists of other pages."""
+    def others(node):
+        return sum(classify(target) == "page" for target in map(normalize_link, _links(node, base, shown=True)) if target)
+    region, own = article, others(article)
+    for parent in article.ancestors():
+        if parent.tag in {"html", "body"} or parent.plain > 1.5 * article.plain + 200 or others(parent) > own + 1:
+            break
+        region = parent
+    return region
+
+
+def _tidy(lines):
+    """Without the lists of other news under the article and what changes on every visit: neither belongs to the document, and
+    both would make an unchanged page look new at every run."""
+    for index, (text, _, _) in enumerate(lines):
+        rest = lines[index + 1:]
+        if index and len(text) <= 80 and RELATED.match(text) and rest and sum(line[1] for line in rest) >= 0.6 * sum(len(line[0]) for line in rest):
+            lines = lines[:index]
+            break
+    kept = []
+    for text, linked, headline in lines:
+        if len(text) <= 120:
+            text = VISITS.sub("", text).strip()
+        if not text or text.casefold() in PAGE_TOOLS or linked and text.isdigit() or kept and kept[-1][0] == text:
+            continue
+        kept.append((text, linked, headline))
+    return kept
+
+
+def _links(root, base, *, shown=False):
+    """address -> link text, in document order. The documents an article shows in a frame count as links."""
+    found = {}
+    for node in root.nodes():
+        if shown and node.parent is not None and node.parent.dropped:
+            continue
+        if node.tag == "a" and node.attrs.get("href"):
+            address, text = urljoin(base, node.attrs["href"].strip()), node.words() or _clean(node.attrs.get("title", ""))
+        elif node.tag in {"iframe", "embed", "object"}:
+            address, text = _frame(node, base), _clean(node.attrs.get("title", ""))
+        else:
+            continue
+        if address.startswith(("http://", "https://")) and len(text) >= len(found.get(address, "")):
+            found[address] = text
+    return found
+
+
+def _frame(node, base):
+    address = urljoin(base, (node.attrs.get("src") or node.attrs.get("data-src") or node.attrs.get("data") or "").strip())
+    for key, value in parse_qsl(urlsplit(address).query):  # a viewer that gets the document as a parameter
+        if key.lower() in {"file", "url", "src"} and re.search(r"\.(?:pdf|docx?|xlsx?|pptx?)(?:$|[?#])", value, re.I):
+            return urljoin(address, value)
+    return address
+
+
+def _embedded(root, base):
+    seen = []
+    for node in root.nodes():
+        if node.parent is not None and node.parent.dropped:
+            continue
+        address = _frame(node, base) if node.tag in {"iframe", "embed", "object"} else urljoin(base, node.attrs.get("href", "").strip()) if node.tag == "a" else ""
+        if address and address not in seen:
+            seen.append(address)
+    return seen
+
+
+def _is_file_host(url):
+    parts = urlsplit(url)
+    return parts.scheme in {"http", "https"} and bool(FILE_HOSTS.match(parts.hostname or "")) and "/forms/" not in parts.path
+
+
+def _pictures(root, base):
+    found = []
+    for node in root.nodes():
+        if node.tag != "img" or node.parent is not None and node.parent.dropped:
+            continue
+        address = urljoin(base, (node.attrs.get("data-src") or node.attrs.get("data-original") or node.attrs.get("src") or "").strip())
+        sizes = [int(value) for value in (node.attrs.get("width", ""), node.attrs.get("height", "")) if value.isdigit()]
+        if address.startswith(("http://", "https://")) and not SMALL_PICTURE.search(urlsplit(address).path.rsplit("/", 1)[-1] + " " + " ".join(node.names)) \
+                and not (sizes and min(sizes) < 200) and not address.lower().endswith((".gif", ".svg")) and address not in found:
+            found.append(address)
+    return found
+
+
+def _decode(data: bytes, charset: str | None = None) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", "replace")
     head = data[:4096].decode("ascii", "ignore")
     match = re.search(r"charset=['\"]?([A-Za-z0-9_\-]+)", head)
-    for encoding in ([match.group(1)] if match else []) + ["utf-8", "cp1258", "latin-1"]:
+    for encoding in ([charset] if charset else []) + ([match.group(1)] if match else []) + ["utf-8-sig", "cp1258", "latin-1"]:
         try:
-            return data.decode(encoding)
+            return data.decode("utf-8-sig" if encoding.lower().replace("-", "") == "utf8" else encoding)
         except (UnicodeDecodeError, LookupError):
             continue
     return data.decode("utf-8", "replace")

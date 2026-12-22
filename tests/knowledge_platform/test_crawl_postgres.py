@@ -103,8 +103,11 @@ def test_crawl_dry_run_then_ingest_then_change_detection(retained_directory):
         items = (await auto.listing(admin))["items"]
         assert len(items) == 3 and all(i["origin"] == "CRAWL" and i["mode"] == "REVIEW" for i in items), items
         assert all(i["state"] == "AWAITING_REVIEW" for i in items)
-        article = next(i for i in items if "học phí" in i["title"].lower())
-        assert article["canonical_uri"] == fake.url("/thong-bao/hoc-phi") and "EFFECTIVE_FROM_ASSUMED" not in article["flags"]  # the page carried a date
+        article = next(i for i in items if i["canonical_uri"] == fake.url("/thong-bao/hoc-phi"))
+        form = next(i for i in items if i["canonical_uri"] == fake.url("/files/mau-don.docx"))
+        assert form["filename"] == "mau-don.docx" and form["title"].startswith("Mẫu đơn (Thông báo nộp học phí")   # the original file, named after its link
+        assert "EFFECTIVE_FROM_ASSUMED" not in form["flags"]                                                      # it was published with its article
+        assert "học phí" in article["title"].lower() and "EFFECTIVE_FROM_ASSUMED" not in article["flags"]  # the page carried a date
         async with pool.acquire() as conn:
             text = await conn.fetchval("SELECT string_agg(c.content_text, ' ') FROM knowledge_chunk c WHERE c.document_version_id=$1", article["version_id"])
         assert "420.000" in text and "Trang chủ" not in text and "© Trường" not in text

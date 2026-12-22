@@ -43,10 +43,12 @@ CHECK_LABELS = {
 
 class AutoPublicationService:
     def __init__(self, platform, store, *, scan_text=None, index_builder=None, baseline_index=None,
-                 quiet_seconds=30, max_wait_seconds=300, index_retry_seconds=120, agent_review=None, review_store=None):
+                 quiet_seconds=30, max_wait_seconds=300, index_retry_seconds=120, agent_review=None, review_store=None,
+                 keep_builds=0):
         self.platform, self.store, self.repo = platform, store, platform.repo
         self.scan_text, self.index_builder, self.baseline_index = scan_text, index_builder, baseline_index
         self.quiet_seconds, self.max_wait_seconds, self.index_retry_seconds = quiet_seconds, max_wait_seconds, index_retry_seconds
+        self.keep_builds = keep_builds
         self._build_task = None
         # AG1 (application/agents/knowledge_ops.py): an advisory review for the approver; it never changes a state.
         self.agent_review, self.review_store = agent_review, review_store
@@ -224,22 +226,27 @@ class AutoPublicationService:
             if job["attempts"] < 3:
                 await self.platform.job_action(actor, str(job["id"]), "retry")
             else:
-                await self._new_job(actor, version_id, job["id"])
+                await self._restart_job(actor, version_id, job["id"])
         async with self.repo.transaction() as conn:
             await self.store.transition(conn, version_id, row["resume_state"] or "PROCESSING", from_states={"NEEDS_ATTENTION"},
                 actor_id=actor.subject_id, detail={"retry": True}, error_code=None, error_detail=None, attempts=0)
         return {"version_id": version_id, "pipeline_state": row["resume_state"] or "PROCESSING"}
 
-    async def _new_job(self, actor, version_id, previous):
-        """The three attempts of a job limit what the worker repeats by itself. A person who asks again starts a new job; the old
-        one stays as evidence, and passages it already embedded are used again."""
+    async def _restart_job(self, actor, version_id, job_id):
+        """The three attempts of a job limit what the worker repeats by itself. A person who asks again gets three more: the steps
+        that are already done stay, and the audit record keeps the attempts and the error of the round before."""
         async with self.repo.transaction() as conn:
             version = await self.repo.version(conn, version_id, lock=True)
             if version["revoked_at"] or version["publication_state"] != "DRAFT" or version["review_state"] == "APPROVED":
                 raise PlatformError(409, "IMMUTABLE_VERSION", "Không xử lý lại phiên bản đã duyệt/xuất bản.")
-            identifier = generate_uuid7()
-            await conn.execute("INSERT INTO knowledge_ingestion_job(id,tenant_id,version_id) VALUES ($1,$2,$3)", identifier, self.repo.tenant, version_id)
-            await self.repo.audit(conn, actor.subject_id, "knowledge.job.restarted", identifier, {"version_id": version_id, "previous_job_id": str(previous)})
+            job = await conn.fetchrow("SELECT state,attempts,error_code FROM knowledge_ingestion_job WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+                                      self.repo.tenant, job_id)
+            if job["state"] not in {"FAILED", "CANCELLED"}:
+                return  # someone else pressed it at the same moment
+            await conn.execute("""UPDATE knowledge_ingestion_job SET state='QUEUED',attempts=0,cancel_requested=false,error_code=NULL,
+                next_attempt_at=clock_timestamp(),fencing_token=fencing_token+1,updated_at=clock_timestamp() WHERE id=$1""", job_id)
+            await self.repo.audit(conn, actor.subject_id, "knowledge.job.restarted", job_id,
+                                  {"version_id": str(version_id), "attempts": job["attempts"], "error_code": job["error_code"]})
 
     async def listing(self, actor):
         self.platform.contributor(actor)
@@ -508,6 +515,10 @@ class AutoPublicationService:
                     policy_generation=pointer["policy_generation"], path=str(self.baseline_index))
             ready = await self.store.registry_for(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"])
             known = await self.store.registry_latest_ready(conn)
+            if ready is not None and not self._has_index(ready["path"]):
+                LOGGER.warning("auto_publication_index_missing")
+                await self.store.registry_lost(conn, ready["id"])
+                ready = None
         if self._build_task is not None and self._build_task.done():
             self._build_task.exception()  # logged by the task itself; never raised here
             self._build_task = None
@@ -530,7 +541,22 @@ class AutoPublicationService:
             for row in rows:
                 moved += bool(await self.store.transition(conn, row["version_id"], "ACTIVE", from_states={"INDEXING"},
                     actor_id="system:auto-publisher", detail={"registry_id": str(ready["id"])}, usable_at=datetime.now(UTC)))
+        await self._remove_old_builds()
         return moved
+
+    def _has_index(self, path) -> bool:
+        has = getattr(self.index_builder, "has", None)
+        return True if has is None else has(path)
+
+    async def _remove_old_builds(self):
+        """Every build is a full copy of the index. An installation that says how many to keep gets its disk space back; without that
+        setting nothing is ever deleted."""
+        if not self.keep_builds or self.index_builder is None:
+            return
+        async with self.repo.pool.acquire() as conn:
+            for identifier in await self.store.registry_removable(conn, max(2, self.keep_builds)):
+                await asyncio.to_thread(self.index_builder.remove, str(identifier)[:13])
+                await self.store.registry_removed(conn, identifier)
 
     def _baseline_matches(self, pointer):
         """The index the runtime started with counts as a baseline only if its manifest names the serving release."""
@@ -578,10 +604,10 @@ class AutoPublicationService:
             # 2, 4, 8 ... at most 32 minutes between attempts: a build uses every core for half a minute or more.
             if failures and age is not None and age < self.index_retry_seconds * 2 ** min(failures - 1, 4):
                 return False
-            latest = await self.store.registry_latest_ready(conn)
+            finished = await self.store.registry_ready_paths(conn)
             identifier = await self.store.registry_start(conn, release_id=pointer["release_id"], generation=pointer["generation"],
                 policy_generation=pointer["policy_generation"], path="(building)")
-        base = latest["path"] if latest else self.baseline_index
+        base = next(filter(self._has_index, finished), self.baseline_index)
         self._build_task = asyncio.create_task(self._build(identifier, pointer, base, lock), name="auto-publication-index-build")
         return True
 
