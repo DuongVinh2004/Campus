@@ -274,7 +274,7 @@ def backup(root: Path, out: Path, pg_bin: str | None, keep: int, with_credential
     if too_large:
         print(f"WARNING: {len(too_large)} file(s) over {EXTRA_MAX_BYTES} bytes are NOT in this backup: " + "; ".join(too_large[:5]), file=sys.stderr)
     if learning_missing:
-        print(f"ERROR: learning materials are incomplete in this backup: " + "; ".join(learning_missing[:5]), file=sys.stderr)
+        print("ERROR: learning materials are incomplete in this backup: " + "; ".join(learning_missing[:5]), file=sys.stderr)
     (target / "MANIFEST.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     if keep:
         old = sorted(p for p in out.glob("campus247-backup-*") if p.is_dir())[:-keep]
