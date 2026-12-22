@@ -4,7 +4,7 @@ import { ApiClient } from "./api/client";
 export interface PolicyTopic { topic: string; label: string; description: string; rule_count: number; effective_from: string | null }
 export interface PolicyField {
   var: string; label: string; type: "number" | "integer" | "boolean" | "enum" | "string" | "date"; unit: string | null;
-  min: number | null; max: number | null; step: number | null; values: string[]; input: string; help: string; source: { path: string | null };
+  min: number | null; max: number | null; step: number | null; values: string[]; value_labels?: Record<string, string>; input: string; help: string; source: { path: string | null };
 }
 export interface PolicyForm { topic: string; fields: PolicyField[]; conclusion: string; needs_cohort: boolean }
 export type TriValue = "T" | "F" | "U";

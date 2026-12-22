@@ -4,7 +4,9 @@ from __future__ import annotations
 import os
 
 MODES = ("off", "shadow", "on")
-AGENTS = ("planner", "rules", "knowledge_ops", "staff_brief", "policy_explainer", "tutor_dialogue", "mcp", "timetable")
+AGENTS = ("planner", "rules", "knowledge_ops", "staff_brief", "policy_explainer", "mcp", "timetable")
+# The learning tutor (AG7) is not here: it follows the feature flag learning.tutor and each course's own tutor setting. A switch named
+# tutor_dialogue stood in this list until 2026-12-23 but no code read it, so turning it off changed nothing.
 
 
 def mode(agent: str) -> str:
