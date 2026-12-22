@@ -48,6 +48,19 @@ _ABSENCE = re.compile(r"\b(?:nguon|tai lieu|van ban|thong tin)\b.{0,30}\b(?:khon
                       r"|\b(?:chua|khong) the khang dinh\b")
 
 
+# A level with or without its step ("Bậc 3", "bậc 3.2").
+_LEVEL = re.compile(r"\b(?:bac|cap|muc)\s*(\d)(?:[.,](\d))?(?![\d.,]*\d)")
+
+
+def _compares_a_step_nobody_stated(text: str) -> bool:
+    """"JLPT N4 là Bậc 3, yêu cầu tối thiểu bậc 3.2": level 3 alone is neither below nor above step 3.2, so no yes or no follows.
+
+    From the same sources the model concluded "đạt" three times and "không đạt" once; the quoted rules already say what is known.
+    """
+    levels = _LEVEL.findall(fold(text))
+    return bool({level for level, step in levels if not step} & {level for level, step in levels if step})
+
+
 def _names(line: str, fact: str) -> bool:
     """The line carries a fact of the question; a cohort also counts inside a class code (K71CD, 71MTC) or a range (K70 trở về trước)."""
     if re.fullmatch(r"k\d{2,3}", fact):
@@ -79,6 +92,8 @@ def code_check(statement: Statement, units: Mapping[str, Unit], question: str, u
         return False
     text = restore(statement.text, cited)
     if not text or len(text.split()) > MAX_WORDS or re.search(r"https?:|www\.|@", text) or _ABSENCE.search(fold(text)):
+        return False
+    if _compares_a_step_nobody_stated(text):
         return False
     haystack = fold(" ".join([question, *(source_text(u) + " " + (heading_text(u) or "") for u in cited)])).replace(" ", "")
     return all(atom.replace(" ", "") in haystack for atom in (fold(m.group()) for m in _ATOM.finditer(text)))
