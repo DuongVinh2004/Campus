@@ -52,7 +52,7 @@ const RULES: Rule[] = [
   // ---- announcements
   { test: /announcements:publish-confirm/, message: "Đã gửi thông báo." },
   { test: /announcements:withdraw-confirm/, message: "Đã thu hồi thông báo." },
-  { test: /announcements:revision-confirm/, message: "Đã sửa thông báo." },
+  { test: /announcements:revision-confirm/, message: "Đã lưu bản sửa." },
   { test: /announcements\/[^/]+:approve/, message: "Đã duyệt thông báo." },
   { test: /announcements\/[^/]+:reject/, message: "Đã từ chối thông báo." },
   { test: /announcements\/[^/]+\/ack$/, message: "Đã xác nhận đã đọc." },
