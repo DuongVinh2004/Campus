@@ -24,6 +24,8 @@ describe("cookie session login", () => {
     ["STUDENT", "//outside.invalid/", "/"],
     ["STUDENT", "/\\outside.invalid/", "/"],
     ["STUDENT", "/\noutside.invalid/", "/"],
+    ["STUDENT", "javascript:alert(1)", "/"],
+    ["SUPPORT_OFFICER", "/no-such-page", "/staff"],
   ])("uses an HttpOnly session and safe redirect (%s, %s)", async (role, redirect, expected) => {
     const assign = vi.fn();
     const realWindow = window;

@@ -214,7 +214,7 @@ function ConceptManager({ offeringId, onChanged }: { offeringId: string; onChang
 }
 
 function cell(value: Cell): string {
-  return typeof value === "number" ? String(value) : value.replace("<", "< ");
+  return typeof value === "number" ? String(value) : value.replaceAll("<", "< ");
 }
 
 /** The lecturer's view: tutor settings, concepts and the class map (counts only; groups under 5 show "< 5"). */
