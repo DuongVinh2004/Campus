@@ -7,6 +7,7 @@ import logging
 import math
 import re
 from dataclasses import replace
+from itertools import pairwise
 from time import monotonic
 
 from campus247.application.knowledge.source_snapshot import asks_layout, current_academic_year
@@ -19,7 +20,7 @@ from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPI
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
 from campus247.rag_v2.retrieval.frames import fitting_rows
 from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, keep_first, pin_agreed, retrieve, scope_allows
-from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, says_not_for, unit_covers
+from campus247.rag_v2.scope_ranges import Listing, document_applicability, listing, listing_note, says_not_for, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
@@ -216,13 +217,31 @@ _WEB_ADDRESS = re.compile(r"(?<![@\w.])(?:https?://)?(?:[\w-]+\.)+(?:vn|com|org|
 def _printed_link(question: str, verdicts, units) -> Statement | None:
     """The web address a cited source prints, for a question that asks for the link and got none ("link một cửa là gì").
 
-    Only when the sources of the accepted statements print one address: which of several is meant is not for code to say."""
+    Of several addresses only the one named like two words of the question ("một cửa" and motcua.huce.edu.vn), else none."""
     ask, gives = _ASKED_THINGS[0]
     passed = [v.statement for v in verdicts if v.passed]
     if not ask.search(" ".join(fold(question).split())) or any(gives.search(fold(s.text)) for s in passed):
         return None
     links = {link: ref for s in passed for ref in s.unit_ids if ref in units for link in _WEB_ADDRESS.findall(units[ref].text)}
+    if len(links) > 1:
+        pairs = ["".join(pair) for pair in pairwise(re.findall(r"[a-z]+", fold(question)))]
+        links = {link: ref for link, ref in links.items()
+                 if any(len(pair) > 4 and pair in re.sub(r"^https?://|[/-].*", "", link.lower()) for pair in pairs)}
     return Statement(f"Địa chỉ trang web ghi trong nguồn: {next(iter(links))}", tuple(links.values())) if len(links) == 1 else None
+
+
+_ASKS_FOR_WHOM = re.compile(r"\bkh(?:óa|oá) nào\b|\bap dung (?:cho|voi|doi voi|tu) (?:khoa nao|ai\b|nhung ai|sinh vien nao|doi tuong nao)", re.IGNORECASE)
+
+
+def _said_for_whom(question: str, units: dict, index) -> dict:
+    """The passage in which the best document that has one says whom it applies to, for a question that asks just that.
+
+    It is one line in the first article ("áp dụng ... từ khóa 70"), far from the words the question uses for the subject."""
+    document = next((unit.document_id for unit in units.values() if unit.applies_to), None)
+    if document is None or not (_ASKS_FOR_WHOM.search(question) or _ASKS_FOR_WHOM.search(fold(question))):
+        return {}
+    said = [unit for uid in index.all_ids() if (unit := index.get(uid)).document_id == document and document_applicability(unit.text)]
+    return {unit.unit_id: unit for unit in sorted(said, key=lambda unit: len(unit.text))[:1]}
 
 
 def _uncovered(facets, facet_of, verdicts, supported=None):
@@ -725,6 +744,7 @@ class RagV2Service:
                 trace.candidate_count = len(retrieval.candidates)
                 trace.rerank_scores = [c.rerank_score for c in retrieval.candidates if c.rerank_score is not None]
                 units = {c.unit_id: unit for c in retrieval.candidates if (unit := index.get(c.unit_id)) is not None}
+                units = {**_said_for_whom(u.asked, units, index), **units}
                 chunk_unit = getattr(index, "chunk_unit", None)
                 if units:
                     # Read the whole parent rows of the best units (answers often sit in sibling

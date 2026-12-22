@@ -63,6 +63,23 @@ async def test_the_article_that_says_the_rules_are_not_for_this_cohort_is_an_ans
         assert out.kind == kind
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "first"), [("quy định tiếng anh mới cho khoá nào", True), ("quy định tiếng anh mới có gì", False)])
+async def test_a_question_for_whom_reads_the_article_that_says_it(question, first):
+    article, subject = page("a", FIRST_ARTICLE), page("b", "Quy định tiếng Anh mới: thi xếp lớp đầu vào.")
+    units = {u.unit_id: replace(u, applies_to=document_applicability(FIRST_ARTICLE)) for u in (article, subject)}
+
+    class OnlySubject(UnitIndex):       # the search finds the subject, not the line that says for whom
+        def lexical(self, query, limit, *, allowed=None):
+            return [(subject.unit_id, 1.0)]
+
+        async def vector(self, *_, **__):
+            return []
+    gateway = FakeGateway(drafts=[["Quy định tiếng Anh mới: thi xếp lớp đầu vào."]])
+    await answer(gateway=gateway, index=OnlySubject(units.values()), question=question)
+    assert ("từ khóa 70" in "".join(item["content"] for item in gateway.requests[0].input_items)) == first
+
+
 # --- a study mode no source names
 
 @pytest.mark.parametrize(("question", "mode"), [
@@ -117,7 +134,8 @@ async def test_a_missing_link_is_asked_for_once_more():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("text", "given"), [
     ("Hệ thống một cửa là nền tảng trực tuyến.\nWebsite: https://motcua.huce.edu.vn/login", True),
-    ("Hệ thống một cửa là nền tảng trực tuyến.\nmotcua.huce.edu.vn hoặc ctsv.huce.edu.vn", False),     # which one is not for code to say
+    ("Hệ thống một cửa là nền tảng trực tuyến.\nWebsite: https://motcua.huce.edu.vn/login hoặc ctsv.huce.edu.vn", True),
+    ("Hệ thống một cửa là nền tảng trực tuyến.\ndichvu.huce.edu.vn hoặc ctsv.huce.edu.vn", False),     # which one is not for code to say
     ("Hệ thống một cửa là nền tảng trực tuyến.\nEmail: motcua@huce.edu.vn", False)])
 async def test_the_only_link_of_the_cited_source_is_given_when_the_writer_leaves_it_out(text, given):
     asked = await answer(gateway=FakeGateway(drafts=[["Hệ thống một cửa là nền tảng trực tuyến."]]), index=UnitIndex([page("a", text)]),
