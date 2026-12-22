@@ -116,8 +116,9 @@ class AutoPublicationService:
             row = await self.store.get(conn, version_id)
             if not row or row["state"] not in {"AWAITING_REVIEW", "NEEDS_ATTENTION"}:
                 raise PlatformError(409, "NOT_REJECTABLE", "Tài liệu không ở trạng thái có thể từ chối.")
-            if str(row["author_id"]) == actor.subject_id and row["state"] == "AWAITING_REVIEW":
-                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không tự xử lý bản của mình ở bước duyệt.")
+            if (str(row["author_id"]) == actor.subject_id and row["state"] == "AWAITING_REVIEW"
+                    and not self.platform.sole_approver(actor)):
+                raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự từ chối khi còn quản trị khác duyệt được.")
             version = await self.repo.version(conn, version_id)
         if version["review_state"] != "REJECTED" and version.get("index_version"):
             await self.platform.review(actor, version_id, ReviewInput(expected_revision=version["revision"], verdict="REJECTED", note=note))
@@ -172,7 +173,7 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             rows = await self.store.listing(conn, author_id=None if admin else actor.subject_id)
             pointer = await self.repo.pointer(conn)
-        sole = admin and self.platform.sole_approver(actor)  # may then approve their own document, as approve() allows
+        sole = admin and self.platform.sole_approver(actor)  # may then decide their own document, as approve() and reject() allow
         items = []
         for row in rows:
             items.append({
@@ -189,7 +190,7 @@ class AutoPublicationService:
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
                 "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
                 "can_reject": admin and row["state"] in {"AWAITING_REVIEW", "NEEDS_ATTENTION"} and not (
-                    row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id)})
+                    row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id and not sole)})
         return {"items": items, "generation": pointer["generation"], "can_publish_directly": admin}
 
     # ------------------------------------------------------------------ the worker loop
