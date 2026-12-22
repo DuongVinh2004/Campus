@@ -82,8 +82,9 @@ def start(args) -> None:
     code = scope / "code"
     shutil.copytree(HERE / "services/api/src/campus247", code / "campus247", ignore=shutil.ignore_patterns("__pycache__"))
     paid = args.max_paid_calls > 0
+    # The recorder counts this run's paid calls; the sidecar's own call cap counts the whole day, so it is only used to pay nothing.
     run("gateway", ["scripts/gateway_sidecar.py", "serve", "--port", str(SIDECAR), "--concurrency", "16",
-                    "--daily-usd-cap", args.usd_cap, "--daily-call-cap", str(args.max_paid_calls or 1)],
+                    "--daily-usd-cap", args.usd_cap, "--daily-call-cap", "0" if paid else "1"],
         lambda: launcher.gateway_ready(SIDECAR), 120)
     run("recorder", [str(HERE / "evals/replay/gateway_replay.py"), "--port", str(RECORDER), "--token-file", str(launcher.GATEWAY_TOKEN),
                      "--store", str(args.store), "--mode", "record" if paid else "replay",
