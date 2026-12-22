@@ -645,6 +645,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
     ops_service.accounts = admin_accounts
+    feature_service.names = ops_service.people_names  # the history of switches names who changed them
     platform.sole_approver = lambda actor: ops_service.sole_approver("knowledge.publish", actor)
     app.state.account_locked = ops_service.is_locked
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they

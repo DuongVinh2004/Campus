@@ -5,7 +5,7 @@ import hashlib
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
@@ -83,7 +83,7 @@ def create_features_router(service) -> APIRouter:
         return JSONResponse(service.admin_items(), headers=NO_STORE)
 
     @r.get("/v1/admin/features/audit")
-    def admin_audit(request: Request, key: Optional[str] = None, cursor: Optional[int] = None, limit: int = 50):
+    def admin_audit(request: Request, key: Optional[str] = None, cursor: Optional[int] = Query(None, ge=1), limit: int = Query(50, ge=1, le=200)):
         return JSONResponse(service.audit(actor(request), key, cursor, limit), headers=NO_STORE)
 
     @r.post("/v1/admin/features/confirm")

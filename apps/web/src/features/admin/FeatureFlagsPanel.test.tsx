@@ -47,6 +47,53 @@ describe("FeatureFlagsPanel", () => {
     await screen.findByText(/Đã đổi “Đặt phòng”/);
   });
 
+  it("shows a change that is for some people only, and says that a new one replaces it", async () => {
+    api.adminList.mockResolvedValue({ version: 1, profile: "local", store_error: false, items: [
+      item({ limited: { value: false, audience: { roles: ["STUDENT"] }, reason: "Kiểm kê phòng", expires_at: null } }), item({ key: "schedule.ics", title: "Tải lịch" })] });
+    render(<FeatureFlagsPanel />);
+    expect(await screen.findByText("Đặt riêng cho Sinh viên: tắt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Quản trị đã đổi/ }));
+    expect(screen.queryByText("Tải lịch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Đổi Đặt phòng" }));
+    expect(screen.getByText(/Lưu thay đổi mới sẽ thay cho cài đặt này, với mọi người\. Lý do lần trước: Kiểm kê phòng/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Trả về mặc định" })).toBeTruthy();
+  });
+
+  it("sets a change for a while, and says what taking one back leads to", async () => {
+    api.adminList.mockResolvedValue({ version: 4, profile: "local", store_error: false, items: [item({ configured: { value: true, source: "override", reason: "Mở thử cho cả trường" } })] });
+    const impact = { also_off: [], api_prefixes: [], pages: [], jobs: [], restart_required: false, data_kept: true };
+    api.preview.mockResolvedValueOnce({ preview_id: "p1", confirmation_token: "t1", expires_at: "x", change: { key: "rooms.booking", from: true, to: false, becomes: false, remove: false }, impact })
+      .mockResolvedValueOnce({ preview_id: "p2", confirmation_token: "t2", expires_at: "x", change: { key: "rooms.booking", from: true, to: null, becomes: false, remove: true }, impact });
+    render(<FeatureFlagsPanel />);
+    fireEvent.click(await screen.findByText("Đổi"));
+    fireEvent.change(screen.getByLabelText("Áp dụng"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Bảo trì phòng tầng 3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem ảnh hưởng" }));
+    expect(await screen.findByText(/trong 7 ngày rồi tự trở về như đã cấu hình/)).toBeTruthy();
+    const until = new Date((api.preview.mock.calls[0][1] as { expires_at: string }).expires_at).getTime();
+    expect(Math.abs(until - Date.now() - 7 * 86_400_000)).toBeLessThan(60_000);
+    fireEvent.click(screen.getByRole("button", { name: "Sửa lại" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trả về mặc định" }));
+    expect((await screen.findByText(/trở về giá trị đã cấu hình/)).textContent).toContain("tắt");
+    expect(api.preview.mock.calls[1][1]).toMatchObject({ remove: true });
+    expect(api.preview.mock.calls[1][1]).not.toHaveProperty("expires_at");
+  });
+
+  it("names who changed a switch and goes back page by page", async () => {
+    api.adminList.mockResolvedValue({ version: 1, profile: "local", store_error: false, items: [item({})] });
+    const row = (id: number, by_name: string | null) => ({ id, at: "2026-12-20T02:00:00Z", by: "019a0000-0000-7000-8000-000000000001", by_name, key: "rooms.booking", before: null, after: { value: false }, reason: `Lần ${id}` });
+    api.audit.mockResolvedValueOnce({ items: [row(9, "Trần Quản Trị")], next_cursor: 9 }).mockResolvedValueOnce({ items: [row(3, null)], next_cursor: null });
+    render(<FeatureFlagsPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lịch sử thay đổi" }));
+    expect(await screen.findByText(/Trần Quản Trị/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Xem thay đổi cũ hơn" }));
+    expect(await screen.findByText(/Lần 3/)).toBeTruthy();
+    expect(api.audit).toHaveBeenLastCalledWith(9);
+    expect(screen.getByText(/Lần 9/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xem thay đổi cũ hơn" })).toBeNull();
+    expect(screen.queryByText(/019a0000/)).toBeNull();
+  });
+
   it("shows an error state when the list cannot be loaded", async () => {
     api.adminList.mockRejectedValue(new Error("Chỉ quản trị viên"));
     render(<FeatureFlagsPanel />);

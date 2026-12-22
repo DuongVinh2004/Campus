@@ -5,7 +5,8 @@ import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useT } from "@/lib/i18n";
 import { whenText } from "@/lib/vn-date";
-import { featuresApi, type FeatureAdminList, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
+import { featuresApi, type FeatureAdminList, type FeatureAudience, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
+import { ROLE_LABEL } from "../../lib/role-labels";
 import { searchKey } from "../knowledge/platform-model";
 import { UUID } from "./AdminOverviewPanel";
 
@@ -13,10 +14,12 @@ type Filter = "all" | "off" | "override" | "restart";
 const FILTERS: { key: Filter; label: string; has: (item: FeatureItem) => boolean }[] = [
   { key: "all", label: "Tất cả", has: () => true },
   { key: "off", label: "Đang tắt", has: (item) => !item.effective_for_all },
-  { key: "override", label: "Quản trị đã đổi", has: (item) => item.configured.source === "override" },
+  { key: "override", label: "Quản trị đã đổi", has: (item) => item.configured.source === "override" || !!item.limited },
   { key: "restart", label: "Chờ khởi động lại", has: (item) => item.off_reasons.includes("NOT_WIRED_RESTART_REQUIRED") },
 ];
 const MIN_REASON = 10;
+const DAY = 86_400_000;
+const PERIODS = [{ days: 0, label: "Đến khi đổi lại" }, { days: 1, label: "Trong 1 ngày" }, { days: 7, label: "Trong 7 ngày" }, { days: 30, label: "Trong 30 ngày" }];
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Không thực hiện được. Thử lại sau.";
@@ -49,6 +52,11 @@ export function reasonText(code: string, titles: Record<string, string> = {}): s
 }
 
 const valueText = (value: unknown): string => value === true ? "Bật" : value === false ? "Tắt" : typeof value === "string" ? VARIANT_LABEL[value] ?? value : "Mặc định";
+/** "Sinh viên", "5 tài khoản", "20% người dùng": whom a change is for. */
+export function audienceText({ roles = [], subjects = [], percent }: FeatureAudience): string {
+  return [roles.map((role) => role === "GUEST" ? "khách chưa đăng nhập" : ROLE_LABEL[role] ?? role).join(", "), subjects.length ? `${subjects.length} tài khoản` : "",
+    percent !== undefined ? `${percent}% người dùng` : ""].filter(Boolean).join(", ");
+}
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function FeatureFlagsPanel() {
@@ -59,6 +67,7 @@ export function FeatureFlagsPanel() {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"flags" | "history">("flags");
   const [audit, setAudit] = useState<FeatureAuditRow[] | null>(null);
+  const [older, setOlder] = useState<number | null>(null);
   const [editing, setEditing] = useState<FeatureItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -73,8 +82,9 @@ export function FeatureFlagsPanel() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (view !== "history") return;
-    featuresApi.audit().then((r) => setAudit(r.items)).catch((e) => setError(errorText(e)));
+    featuresApi.audit().then((r) => { setAudit(r.items); setOlder(r.next_cursor); }).catch((e) => setError(errorText(e)));
   }, [view, data?.version]);
+  const more = () => featuresApi.audit(older).then((r) => { setAudit((all) => [...(all ?? []), ...r.items]); setOlder(r.next_cursor); }).catch((e) => setError(errorText(e)));
 
   if (!data) {
     return error ? (
@@ -119,13 +129,16 @@ export function FeatureFlagsPanel() {
                 <li key={row.id} className="campus-entry">
                   <div className="campus-entry-what">
                     <strong>{titles[row.key] ?? row.key}</strong>
-                    <span>{row.after.removed ? "Trả về mặc định" : `Chuyển sang: ${valueText(row.after.value).toLowerCase()}`}. Lý do: {row.reason}</span>
-                    <small>{[UUID.test(row.by) ? null : row.by, whenText(row.at, t)].filter(Boolean).join(", ")}</small>
+                    <span>{row.after.removed ? "Trả về mặc định" : `Chuyển sang: ${valueText(row.after.value).toLowerCase()}`}
+                      {row.after.audience && audienceText(row.after.audience) && `, chỉ cho ${audienceText(row.after.audience)}`}
+                      {row.after.expires_at && `, đến ${whenText(row.after.expires_at, t)}`}. Lý do: {row.reason}</span>
+                    <small>{[row.by_name ?? (UUID.test(row.by) ? null : row.by), whenText(row.at, t)].filter(Boolean).join(", ")}</small>
                   </div>
                 </li>
               ))}
             </ul>
           )}
+          {audit && older && <button type="button" className="fluent-btn-secondary adm-more" onClick={() => void more()}>Xem thay đổi cũ hơn</button>}
         </div>
       ) : (
         <>
@@ -140,7 +153,8 @@ export function FeatureFlagsPanel() {
                       <strong>{item.title}</strong>
                       {causes(item) && <span>{sentence(causes(item))}</span>}
                       {item.limitation && <span>Chưa có cài đặt đầy đủ: {item.limitation}</span>}
-                      {item.configured.source !== "default" && <small>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}</small>}
+                      {item.limited && <span>Đặt riêng cho {audienceText(item.limited.audience)}: {valueText(item.limited.value).toLowerCase()}{item.limited.expires_at ? `, đến ${whenText(item.limited.expires_at, t)}` : ""}</span>}
+                      {item.configured.source !== "default" && <small>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}{item.configured.expires_at ? `, đến ${whenText(item.configured.expires_at, t)}` : ""}</small>}
                     </div>
                     <div className="adm-flag-side">
                       <span className="campus-pill" data-tone={item.effective_for_all ? "success" : "neutral"}>{item.effective_for_all ? (item.variants.length ? valueText(item.configured.value) : "Bật") : "Tắt"}</span>
@@ -170,10 +184,13 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
   const options = item.variants.length ? item.variants : ["true", "false"];
   const now = String(item.configured.value);
   const [target, setTarget] = useState(options.find((option) => option !== now) ?? options[0]);
+  const t = useT();
   const [reason, setReason] = useState("");
+  const [days, setDays] = useState(0);
   const [preview, setPreview] = useState<FeaturePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: boolean; text: string } | null>(null);
+  const change = item.configured.source === "override" ? item.configured : item.limited;
   const optionText = (option: string) => option === "true" ? "Bật" : option === "false" ? "Tắt" : valueText(option);
 
   const look = async (remove = false) => {
@@ -182,7 +199,8 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
       setBusy(true);
       setError(null);
       const value: boolean | string = item.variants.length ? target : target === "true";
-      setPreview(await featuresApi.preview(item.key, { value: remove ? undefined : value, reason, expected_version: version, remove }));
+      setPreview(await featuresApi.preview(item.key, { value: remove ? undefined : value, reason, expected_version: version, remove,
+        ...(!remove && days ? { expires_at: new Date(Date.now() + days * DAY).toISOString() } : {}) }));
     } catch (e) { setError({ text: errorText(e) }); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -200,7 +218,7 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
       <div className="campus-sheet-head"><h2 id="feature-edit-title">{item.title}</h2></div>
       {preview ? (
         <>
-          <p className="campus-sheet-lead">{preview.change.remove ? "Trả về giá trị mặc định." : <>Chuyển từ <strong>{valueText(preview.change.from).toLowerCase()}</strong> sang <strong>{valueText(preview.change.to).toLowerCase()}</strong>.</>} Dữ liệu được giữ nguyên.</p>
+          <p className="campus-sheet-lead">{preview.change.remove ? <>Bỏ thay đổi của quản trị, trở về giá trị đã cấu hình: <strong>{valueText(preview.change.becomes).toLowerCase()}</strong>.</> : <>Chuyển từ <strong>{valueText(preview.change.from).toLowerCase()}</strong> sang <strong>{valueText(preview.change.to).toLowerCase()}</strong>{days ? `, ${PERIODS.find((period) => period.days === days)!.label.toLowerCase()} rồi tự trở về như đã cấu hình` : ""}.</>} Dữ liệu được giữ nguyên.</p>
           <div role="status" className="adm-impact">
             {preview.impact.also_off.length > 0 && <p>Cũng bị tắt theo: {preview.impact.also_off.map((key) => titles[key] ?? key).join(", ")}</p>}
             {preview.impact.restart_required && <p>Cần khởi động lại máy chủ thì thay đổi mới có tác dụng.</p>}
@@ -215,12 +233,17 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
       ) : (
         <form noValidate className="campus-form" onSubmit={(event) => { event.preventDefault(); void look(); }}>
           {item.limitation && <p role="note" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{item.limitation}</span></p>}
+          {change && <p role="note" className="campus-note">{item.limited ? `Đang đặt riêng cho ${audienceText(item.limited.audience)}. Lưu thay đổi mới sẽ thay cho cài đặt này, với mọi người.` : "Quản trị đang đặt giá trị này."}{change.reason ? ` Lý do lần trước: ${change.reason}` : ""}{change.expires_at ? ` (đến ${whenText(change.expires_at, t)})` : ""}</p>}
           <fieldset className="desk-outcome">
             <legend>Chuyển sang</legend>
             <div className="campus-options">
               {options.map((option) => <label key={option}><input type="radio" name="feature-value" value={option} checked={target === option} onChange={() => setTarget(option)} />{optionText(option)}</label>)}
             </div>
           </fieldset>
+          <div className="campus-field">
+            <label htmlFor="feature-period">Áp dụng</label>
+            <select id="feature-period" value={days} onChange={(event) => setDays(Number(event.target.value))}>{PERIODS.map((period) => <option key={period.days} value={period.days}>{period.label}</option>)}</select>
+          </div>
           <div className="campus-field">
             <label htmlFor="feature-reason">Lý do</label>
             <input id="feature-reason" value={reason} onChange={(event) => { setReason(event.target.value); setError(null); }} maxLength={300} aria-invalid={error?.field || undefined} />
@@ -236,7 +259,7 @@ function ChangeDialog({ item, version, titles, onClose, onDone }: { item: Featur
               {item.entry_points.pages.length > 0 && <div><dt>Trang</dt><dd>{item.entry_points.pages.map((page) => `/${page}`).join(", ")}</dd></div>}
               {item.entry_points.jobs.length > 0 && <div><dt>Việc chạy nền</dt><dd>{item.entry_points.jobs.join(", ")}</dd></div>}
             </dl>
-            {item.configured.source === "override" && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void look(true)}>Trả về mặc định</button>}
+            {change && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void look(true)}>Trả về mặc định</button>}
           </details>
           <div className="campus-sheet-foot">
             <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={onClose}>Quay lại</button>

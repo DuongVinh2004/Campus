@@ -1763,6 +1763,7 @@ html [data-campus-ui] .kb-window > .campus-field > select { width: auto; min-wid
 .kb-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 :is(.kb-pair figure, .kb-source) { display: grid; gap: 8px; margin: 0; align-content: start; }
 :is(.kb-pair figcaption, .kb-source figcaption) { font-size: 14.5px; font-weight: 600; color: var(--text-secondary); }
+.kb-pair figcaption small { display: block; font-size: 14px; font-weight: 500; color: var(--text-muted); }
 .kb-quote { margin: 0; padding: 12px 16px; border-left: 3px solid var(--color-primary-border); border-radius: 4px 12px 12px 4px; background: var(--surface-subtle); font-size: 15px; font-weight: 400; line-height: 1.65; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .campus-entry-form .kb-quote { background: var(--surface-card); }
 .kb-source > .kb-quote { max-height: 380px; overflow: auto; }

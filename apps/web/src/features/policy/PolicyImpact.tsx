@@ -13,14 +13,17 @@ interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM"
   numeric: { old: string | null; new: string | null }[] }
 interface Report { old_release: string | null; new_release: string; status: "ANALYZED" | "BASELINE_ONLY"; summary: { by_status?: Record<string, number>; by_severity?: Record<string, number> };
   truncated?: boolean; items: Change[]; dependencies: { rules?: { rule_id: string; version?: number }[]; eval_cases?: unknown[] } }
-interface Conflict { code: string; kind: string; subject: string; a: { value: string; quote: string }; b: { value: string; quote: string } }
+interface Side { value: string; quote: string; doc_title?: string | null; path?: string | null }
+interface Conflict { code: string; kind: string; subject: string; a: Side; b: Side }
+interface ConflictList { count: number; facts?: number; items: Conflict[] }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 const SEVERITY: Record<Change["severity"], { text: string; tone: string; hint: string }> = {
   HIGH: { text: "Cao", tone: "danger", hint: "Đổi số liệu, đối tượng áp dụng hoặc bị gỡ bỏ" }, MEDIUM: { text: "Vừa", tone: "warning", hint: "Đổi nội dung khác" }, LOW: { text: "Thấp", tone: "neutral", hint: "Chỉ đổi câu chữ hoặc vị trí" },
 };
 const RANK: Change["severity"][] = ["HIGH", "MEDIUM", "LOW"];
-const STATUS: Record<string, string> = { ADDED: "Thêm mới", REMOVED: "Bị gỡ", MODIFIED: "Sửa đổi", MOVED: "Chuyển chỗ", UNCHANGED: "Giữ nguyên" };
+const STATUS: Record<string, string> = { ADDED: "Thêm mới", REMOVED: "Bị gỡ", MODIFIED: "Sửa đổi", MOVED: "Chuyển chỗ", UNCHANGED: "Giữ nguyên",
+  UNCHANGED_TEXT_NEW_EDITION: "Văn bản mới, nội dung như cũ" };
 // The labels of domain/policy_impact/diff.py.
 const LABEL: Record<string, string> = { NUMERIC: "số liệu", DEADLINE: "thời hạn", NEGATION: "phủ định", SCOPE: "đối tượng áp dụng",
   EFFECTIVE: "hiệu lực", WORDING_ONLY: "chỉ câu chữ", TEXT_OTHER: "nội dung khác" };
@@ -111,22 +114,24 @@ function ImpactReport() {
 }
 
 function Conflicts() {
-  const [data, setData] = useState<{ count: number; items: Conflict[] } | null>(null);
+  const [data, setData] = useState<ConflictList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => { setError(null); client().get<{ count: number; items: Conflict[] }>("/v1/policy-conflicts").then(setData).catch(e => setError(message(e))); }, []);
+  const load = useCallback(() => { setError(null); client().get<ConflictList>("/v1/policy-conflicts").then(setData).catch(e => setError(message(e))); }, []);
   useEffect(() => { load(); }, [load]);
   return (
     <section aria-labelledby="conflicts-title" className="campus-panel">
       <h2 id="conflicts-title">Các nguồn ghi khác nhau</h2>
       {!data && <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang đối chiếu các nguồn…" onRetry={load} />}
-      {data && (data.count === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Các nguồn thống nhất với nhau</h2><p>Không thấy hai nguồn nào ghi khác nhau cho cùng một dữ kiện.</p></div> : (
+      {data && (data.facts === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Chưa có dữ kiện để đối chiếu</h2><p>Bộ tài liệu đang phát hành chưa có dữ kiện (mức phí, thời hạn, điểm số) được trích ra để so giữa các nguồn.</p></div>
+        : data.count === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Các nguồn thống nhất với nhau</h2><p>Không thấy hai nguồn nào ghi khác nhau cho cùng một dữ kiện.</p></div> : (
         <ul className="campus-entries">{data.items.map((c, i) => (
           <li key={i} className="campus-entry">
             <div className="campus-entry-what"><strong>{c.subject}</strong><span>Một nguồn ghi <b>{c.a.value}</b>, nguồn khác ghi <b>{c.b.value}</b>.</span></div>
-            <details className="campus-more"><summary>Xem hai đoạn</summary><div className="kb-pair">{[c.a, c.b].map((side, n) => <figure key={n}><figcaption>{side.value}</figcaption><blockquote className="kb-quote">{side.quote}</blockquote></figure>)}</div></details>
+            <details className="campus-more"><summary>Xem hai đoạn</summary><div className="kb-pair">{[c.a, c.b].map((side, n) => <figure key={n}><figcaption>{side.value}{side.doc_title && <small>{[side.doc_title, side.path && place(side.path)].filter(Boolean).join(", ")}</small>}</figcaption><blockquote className="kb-quote">{side.quote}</blockquote></figure>)}</div></details>
           </li>
         ))}</ul>
       ))}
+      {data && data.count > data.items.length && <p className="campus-note">Có {data.count} chỗ khác nhau; danh sách hiện {data.items.length} chỗ đầu.</p>}
     </section>
   );
 }
