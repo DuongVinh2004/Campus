@@ -8,6 +8,7 @@ import { useNavEnabled } from "../lib/features";
 import { useRegistrationOpen } from "../lib/registration-api";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { GlobalSearch } from "./GlobalSearch";
+import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
@@ -206,6 +207,7 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
   const signOut = useCallback(async () => {
     setSigningOut(true);
+    await removeBrowserPush(); // first: removing the server's row needs the session
     try {
       // The server revokes the session and clears the HttpOnly cookie; the browser cannot do either itself.
       await fetch(`${CAMPUS_API_BASE_URL}/v1/auth/logout`, { method: "POST", credentials: "include", cache: "no-store" });
@@ -230,6 +232,8 @@ export function AppShell({
       .catch(() => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : null); setActorLoaded(true); } });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
+  const signedInId = localActor?.user_id || localActor?.subject_id;
+  useEffect(() => { if (operational && signedInId) void releaseForeignPush(); }, [operational, signedInId]);
   // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
   const teachingLabel = (item: NavigationItem): NavigationItem =>
     userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;

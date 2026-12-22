@@ -65,6 +65,18 @@ class WebPushService:
                 self.store.audit(c, identity.subject_id, "push.unsubscribe", _hash(endpoint)[:16], {})
         return {**self.config(identity), "removed": n}
 
+    def check_device(self, identity: IdentityContext, endpoint: str) -> dict[str, bool]:
+        """Asked by a signed-in browser about the subscription it holds. One made under another account (that session
+        ended without a sign-out) is dropped here, and `mine: False` tells the browser to drop its side too."""
+        key = _hash(endpoint)
+        with self.store.tx() as c:
+            row = c.execute("SELECT subject_id FROM ops_push_subscriptions WHERE endpoint_hash=?", (key,)).fetchone()
+            mine = row is not None and row["subject_id"] == identity.subject_id
+            if row is not None and not mine:
+                c.execute("DELETE FROM ops_push_subscriptions WHERE endpoint_hash=?", (key,))
+                self.store.audit(c, identity.subject_id, "push.release", key[:16], {})
+        return {"mine": mine}
+
 
 class PushDispatcher:
     def __init__(self, store: CampusOpsStorePort, sender: PushSender, *, batch: int = 50):
