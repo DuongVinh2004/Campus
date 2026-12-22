@@ -9,7 +9,8 @@ that writes answers, no paid call), keeps its raw output in a NEW folder named b
 trend.jsonl and writes LATEST.json with the numbers and any regression against baseline.json. It is skipped, and says so in LATEST.json,
 when the embedding or rerank server is not answering. The probe runs with --production (the answering service's own retrieval
 settings and vocabulary); numbers recorded without "configuration": "production" were measured differently and do not
-compare with these, so after that change the owner adopts a new baseline. Regressions are reported, never repaired: changing retrieval is the owner's decision.
+compare with these: the run asks for a new baseline instead of reporting a drop.
+Regressions are reported, never repaired: changing retrieval is the owner's decision.
 The first successful run with no baseline.json becomes the baseline (recorded with "auto": true); an existing baseline is never replaced by a run.
 """
 from __future__ import annotations
@@ -52,6 +53,8 @@ def metrics_from(probe_output: dict) -> dict:
 def regressions(metrics: dict, baseline: dict | None) -> list[str]:
     if baseline is None:
         return []
+    if baseline.get("configuration") != metrics.get("configuration"):  # the numbers differ for that reason alone
+        return ["the baseline was measured with other retrieval settings; adopt this run (or a later one) as the new baseline"]
     found = []
     for key, allowed in TOLERANCE.items():
         drop = round(baseline[key] - metrics[key], 6)  # exactly at the limit is allowed; rounding hides float noise

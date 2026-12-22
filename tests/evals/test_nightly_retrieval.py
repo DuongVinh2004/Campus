@@ -159,3 +159,10 @@ def test_a_run_that_is_skipped_or_crashes_does_not_create_a_baseline(tmp_path):
         raise subprocess.SubprocessError("boom")
     nightly.run(tmp_path, probe=crash, check=UP, now=T)
     assert not (tmp_path / "baseline.json").exists()
+
+
+def test_a_baseline_measured_with_other_settings_is_not_compared():
+    old = {"fused_top8": 0.9, "survive": 0.9}
+    now = {"fused_top8": 0.5, "survive": 0.95, "configuration": "production"}
+    assert nightly.regressions(now, old) == ["the baseline was measured with other retrieval settings; adopt this run (or a later one) as the new baseline"]
+    assert len(nightly.regressions(now, {**old, "configuration": "production"})) == 1  # the real drop, once the settings match
