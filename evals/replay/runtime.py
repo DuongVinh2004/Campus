@@ -32,7 +32,7 @@ from local_root import local_root  # noqa: E402
 ROOT = local_root()
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "services/api/src"), str(ROOT / "data/rag_v2_vendor")]
 
-INDEX = "data/rag_v2_index/embedded-layout-20261222e"  # this code's index, built for the release of the local database
+INDEX = "data/rag_v2_index/embedded-layout-20261223f"  # this code's index, built for the release of the local database
 # Production's answer settings (infra/cloud/campus247.env.example). The one difference: the shadow classifier is off, because it
 # makes one more paid call per turn that is only logged and never changes an answer.
 ANSWER_SETTINGS = {"CAMPUS247_RAG_ENGINE": "v2", "CAMPUS247_RAG_CURRICULUM_GRAPH": "on",
