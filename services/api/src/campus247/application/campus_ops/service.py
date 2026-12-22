@@ -58,6 +58,7 @@ DEFAULT_UNIT = "MOT_CUA"
 NUDGE_EVERY = timedelta(hours=24)
 RATING_KINDS = ("RESOLVED", "REJECTED")
 TEMPLATE_LIMIT = 100
+STAFF_QUEUE_LIMIT = 500
 DEFAULT_TEMPLATES = (
     ("Đề nghị bổ sung giấy tờ", "Chào {ho_ten}, để xử lý hồ sơ {ma_ho_so} ({loai_thu_tuc}), bạn vui lòng bổ sung: ... "
      "Bạn có thể đính kèm tệp PDF hoặc ảnh ngay trong hồ sơ này."),
@@ -915,29 +916,44 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_UNIT", "Đơn vị không hợp lệ.")
         if status and status != "OPEN" and status not in TICKET_STATUSES:
             raise OpsError(422, "INVALID_STATUS", "Trạng thái lọc không hợp lệ.")
-        rows = self.store.query("""SELECT * FROM ops_tickets ORDER BY (status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')) DESC,
-                                   (priority='HIGH') DESC, due_at, created_at LIMIT 500""")
-        unit_counts = {u: 0 for u in UNITS}
-        for r in rows:
-            if r["status"] in TICKET_OPEN:
-                unit_counts[r.get("unit") or DEFAULT_UNIT] = unit_counts.get(r.get("unit") or DEFAULT_UNIT, 0) + 1
+        # Counted, filtered and searched in SQL over every ticket; only the returned list is limited.
+        def marks(values) -> str:
+            return ",".join("?" * len(values))
+
+        unit_of = "COALESCE(NULLIF(unit, ''), ?)"
+        unit_counts = {r["u"]: r["n"] for r in self.store.query(
+            f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets WHERE status IN ({marks(TICKET_OPEN)}) GROUP BY u",
+            (DEFAULT_UNIT, *TICKET_OPEN))}
+        where, args = ["1"], []
         if unit:
-            rows = [r for r in rows if (r.get("unit") or DEFAULT_UNIT) == unit]
+            where.append(f"{unit_of} = ?")
+            args += [DEFAULT_UNIT, unit]
         counts = {s: 0 for s in TICKET_STATUSES}
-        for r in rows:
-            counts[r["status"]] += 1
-        items = []
-        for r in rows:
-            if status and status != "OPEN" and r["status"] != status:
-                continue
-            if status == "OPEN" and r["status"] not in TICKET_OPEN:
-                continue
-            if mine and r["assignee_subject_id"] != identity.subject_id:
-                continue
-            if q and q.casefold() not in f"{r['code']} {r['title']} {r['owner_display']} {r['owner_code']}".casefold():
-                continue
-            items.append(self._ticket_view(r))
-        return {"items": items, "counts": counts, "overdue": sum(1 for i in items if i["overdue"]),
+        for r in self.store.query(f"SELECT status, COUNT(*) AS n FROM ops_tickets WHERE {' AND '.join(where)} GROUP BY status", args):
+            counts[r["status"]] = r["n"]
+        if status == "OPEN":
+            where.append(f"status IN ({marks(TICKET_OPEN)})")
+            args += TICKET_OPEN
+        elif status:
+            where.append("status = ?")
+            args.append(status)
+        if mine:
+            where.append("assignee_subject_id = ?")
+            args.append(identity.subject_id)
+        if q:
+            # casefold() is Python's, registered by the store: SQLite's lower() leaves Vietnamese capitals as they are.
+            where.append("instr(casefold(code || ' ' || title || ' ' || COALESCE(owner_display, '') || ' ' || "
+                         "COALESCE(owner_code, '')), ?) > 0")
+            args.append(q.casefold())
+        matching = " AND ".join(where)
+        running = tuple(s for s in TICKET_OPEN if s not in CLOCK_STOPPED)
+        overdue = self.store.one(
+            f"SELECT COUNT(*) AS n FROM ops_tickets WHERE {matching} AND status IN ({marks(running)}) "
+            "AND due_at <> '' AND due_at < ?", (*args, *running, now_iso()))["n"]
+        rows = self.store.query(
+            f"SELECT * FROM ops_tickets WHERE {matching} ORDER BY (status IN ({marks(TICKET_OPEN)})) DESC, "
+            "(priority='HIGH') DESC, due_at, created_at LIMIT ?", (*args, *TICKET_OPEN, STAFF_QUEUE_LIMIT))
+        return {"items": [self._ticket_view(r) for r in rows], "counts": counts, "overdue": overdue,
                 "units": [{"key": k, "label": v, "open": unit_counts.get(k, 0)} for k, v in UNITS.items()]}
 
     def staff_claim(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:

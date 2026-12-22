@@ -126,6 +126,9 @@ class CampusOpsStore:
         c = sqlite3.connect(self.path, timeout=15, isolation_level=None, check_same_thread=False)
         c.row_factory = sqlite3.Row
         enable_wal(c)
+        # Case-insensitive search of Vietnamese text (SQLite's own lower() handles ASCII only).
+        c.create_function("casefold", 1, lambda value: value.casefold() if isinstance(value, str) else value,
+                          deterministic=True)
         c.execute("PRAGMA foreign_keys=ON")
         c.execute("PRAGMA synchronous=NORMAL")
         return c
