@@ -16,6 +16,8 @@ trace ids. Two consequences for an evaluation:
 `POST /v1/replay/control {"bypass": true}` makes every request a fresh paid sample (used to ask a lost case again).
 `--requests FILE` also writes down every request in the order it came: ask the questions one at a time in replay mode and the
 file shows, for nothing, which passages the model was given for each of them.
+`--unpaid-step rag_v2_generation` (with --requests) pays only for the short steps before the search: the file then shows what the
+writer would have been given, and the later full run replays those steps.
 The store holds answers to evaluation questions. Never put this in front of a runtime that serves people.
 """
 from __future__ import annotations
@@ -74,8 +76,9 @@ class Store:
 
 
 def create_app(store: Store, upstream: str, token: str, *, mode: str = "record", max_paid_calls: int = 0,
-               client: httpx.AsyncClient | None = None, requests: Path | None = None) -> FastAPI:
-    """`max_paid_calls` bounds the calls forwarded by this process (0 = no bound)."""
+               client: httpx.AsyncClient | None = None, requests: Path | None = None,
+               unpaid_steps: frozenset[str] = frozenset()) -> FastAPI:
+    """`max_paid_calls` bounds the calls forwarded by this process (0 = no bound); a step in `unpaid_steps` is never forwarded."""
     if not upstream.startswith("http://127.0.0.1:"):
         raise ValueError("the gateway sidecar must be on loopback")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -161,10 +164,11 @@ def create_app(store: Store, upstream: str, token: str, *, mode: str = "record",
             if key in store.first:
                 counts["replayed"] += 1
                 return store.first[key]
-        if mode == "replay" or (max_paid_calls and counts["paid"] >= max_paid_calls):
+        unpaid = mode == "replay" or body.get("request_id") in unpaid_steps
+        if unpaid or (max_paid_calls and counts["paid"] >= max_paid_calls):
             counts["refused"] += 1
             unseen[kind] += 1
-            return JSONResponse({"error": "not recorded" if mode == "replay" else "paid call limit reached"}, status_code=429)
+            return JSONResponse({"error": "not recorded" if unpaid else "paid call limit reached"}, status_code=429)
         task = asyncio.ensure_future(forward(raw, key, kind))
         pending[key] = task
         try:
@@ -185,13 +189,14 @@ def main() -> None:
     parser.add_argument("--mode", choices=("record", "replay"), default="replay", help="replay (default) never pays")
     parser.add_argument("--max-paid-calls", type=int, default=0, help="record mode: refuse after this many forwarded calls")
     parser.add_argument("--requests", type=Path, help="also append every request to this file")
+    parser.add_argument("--unpaid-step", action="append", default=[], help="record mode: never pay for this step (its request_id)")
     args = parser.parse_args()
     if args.mode == "record" and args.max_paid_calls <= 0:
         sys.exit("record mode needs --max-paid-calls: state the most calls this run may pay for")
     import uvicorn
     token = Path(args.token_file).read_text(encoding="ascii").strip()
     app = create_app(Store(Path(args.store)), args.upstream, token, mode=args.mode, max_paid_calls=args.max_paid_calls,
-                     requests=args.requests)
+                     requests=args.requests, unpaid_steps=frozenset(args.unpaid_step))
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

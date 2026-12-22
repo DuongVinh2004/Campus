@@ -165,3 +165,15 @@ def test_requests_are_written_down_in_order_only_when_asked_for(tmp_path):
     kept = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [row["input_items"][0]["content"] for row in kept] == ["Một?", "Hai?", "Một?"]
     assert kept[0]["key"] == kept[2]["key"] != kept[1]["key"]
+
+
+def test_a_step_left_unpaid_is_written_down_and_never_forwarded(tmp_path):
+    async def scenario():
+        sidecar = Sidecar()
+        gateway, _ = client_for(sidecar, tmp_path / "store.jsonl", max_paid_calls=9, requests=tmp_path / "requests.jsonl",
+                                unpaid_steps=frozenset({"rag_v2_generation"}))
+        assert (await gateway.generate(ask(request_id="route"))).output_text == "answer 1"
+        with pytest.raises((GatewayRefused, GatewayCallFailed)):
+            await gateway.generate(ask("Nguồn và câu hỏi.", request_id="rag_v2_generation"))
+        assert sidecar.paid == 1 and "Nguồn và câu hỏi." in (tmp_path / "requests.jsonl").read_text(encoding="utf-8")
+    run(scenario())

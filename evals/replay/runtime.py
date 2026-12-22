@@ -88,7 +88,8 @@ def start(args) -> None:
     run("recorder", [str(HERE / "evals/replay/gateway_replay.py"), "--port", str(RECORDER), "--token-file", str(launcher.GATEWAY_TOKEN),
                      "--store", str(args.store), "--mode", "record" if paid else "replay",
                      "--max-paid-calls", str(args.max_paid_calls),
-                     *(["--requests", str(scope / "requests.jsonl")] if args.keep_requests else [])], lambda: answers(RECORDER), 60)
+                     *(["--requests", str(scope / "requests.jsonl")] if args.keep_requests else []),
+                     *(word for step in args.unpaid_step for word in ("--unpaid-step", step))], lambda: answers(RECORDER), 60)
     run("api", ["scripts/knowledge_platform.py", "serve", "--generation", "--port", str(API)],
         lambda: launcher.api_state(engine="v2"), 240,
         {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / args.index),
@@ -143,6 +144,7 @@ def main() -> None:
     parser.add_argument("--store", type=Path, default=STORE)
     parser.add_argument("--index", default=INDEX, help="index folder, relative to the main checkout")
     parser.add_argument("--keep-requests", action="store_true", help="write every request to requests.jsonl in the run's folder")
+    parser.add_argument("--unpaid-step", action="append", default=[], help="never pay for this step, e.g. rag_v2_generation")
     args = parser.parse_args()
     {"start": start, "stats": stats, "stop": stop}[args.command](args)
 
