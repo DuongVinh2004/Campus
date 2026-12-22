@@ -830,14 +830,22 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         ProcedureDraftProvider, TicketProvider, sqlite_learning_snapshot)
     from campus247.presentation.nudges import create_nudges_router
 
+    # Who is reminded: every student account of the directory files, without the locked ones.
+    from campus247.application.campus_ops.student_accounts import active_students, student_resolver
+
+    def reminded_students():
+        accounts = list(directory_adapter.directory()["accounts"]) if directory_adapter.path.is_file() else []
+        if campus_adapter.student.path.is_file():
+            accounts.append({**campus_adapter.student.directory(), "role": "STUDENT"})
+        return active_students(accounts, ops_service.account_locks())
+
+    def student_subjects():
+        return student_resolver(reminded_students())
+
     def nudge_subjects():
-        return [a["subject_id"] for a in announcement_accounts() if a["role"] == "STUDENT"]
+        return [a["subject_id"] for a in reminded_students()]
 
-    def nudge_student_subject(student_code):
-        student = campus_adapter.student.directory()
-        return student["subject_id"] if student["student_code"] == student_code else None
-
-    nudge_providers = [ExamProvider(ops_service.store, nudge_student_subject), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
+    nudge_providers = [ExamProvider(ops_service.store, student_subjects), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
                        ProcedureDraftProvider(ops_service.store, lambda pid: getattr(procedure_service.procedures.get(pid), "title", None))]
     learning_repository = getattr(learning_service, "repository", None)
     if learning_repository is not None and hasattr(learning_repository, "path"):
@@ -957,11 +965,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 leader = application.state.background_leader = BackgroundLeader(lambda: pool)
 
                 from campus247.application.campus_ops.reminder_job import run_reminders
-
-                def student_subjects():
-                    # student code -> subject id for the local student account (the only account with a schedule here)
-                    student = campus_adapter.student.directory()
-                    return {student["student_code"]: student["subject_id"]}.get
 
                 from campus247.application.features.jobs import run_gated
 

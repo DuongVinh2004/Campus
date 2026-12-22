@@ -25,15 +25,16 @@ def _in(ids: Sequence[str]) -> str:
 class ExamProvider:
     kind, feature = "EXAM", "schedule.personal"
 
-    def __init__(self, store, student_to_subject: Callable[[str], str | None], horizon: timedelta = timedelta(hours=96)):
-        self.store, self.resolve, self.horizon = store, student_to_subject, horizon
+    def __init__(self, store, resolver_factory: Callable[[], Callable[[str], str | None]], horizon: timedelta = timedelta(hours=96)):
+        self.store, self.resolver_factory, self.horizon = store, resolver_factory, horizon
 
     def items(self, subject_ids: Sequence[str], now: datetime):
         wanted = set(subject_ids)
         rows = self.store.query("SELECT id, owner_key, course_name, starts_at, location FROM ops_schedule WHERE kind='EXAM' AND deleted_at IS NULL AND starts_at>? AND starts_at<=?",
                                 (now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), (now + self.horizon).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")))
+        resolve = self.resolver_factory() if rows else None  # one directory read per pass, not one per exam row
         for r in rows:
-            subject = self.resolve(r["owner_key"])
+            subject = resolve(r["owner_key"])
             if subject in wanted:
                 local = _dt(r["starts_at"]).astimezone(VN)
                 yield ActionItem(f"exam:{r['id']}", subject, "EXAM", f"Sắp đến giờ thi: {r['course_name']}",
