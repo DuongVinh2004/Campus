@@ -1089,9 +1089,15 @@ def execute_handover_node(state: AgentState, contact_port: ContactConfigPort | N
             ),
             step_count=state.step_count + 1,
         )
-    from campus247.domain.handover.security import FORGERY_REFUSAL, misconduct_refusal, requires_forgery_refusal
+    from campus247.domain.handover.security import (
+        FORGERY_REFUSAL,
+        misconduct_refusal,
+        requires_forgery_refusal,
+        vouching_refusal,
+    )
     fixed = (FORGERY_REFUSAL if requires_forgery_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis)
-             else misconduct_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis))
+             else misconduct_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis)
+             or vouching_refusal(reason=state.safety.reason, is_crisis=state.safety.is_crisis))
     if fixed:
         return dataclasses.replace(state, terminal=Terminal.ABSTAINED,
                                    draft=DraftResponse(text=fixed, is_grounded=True),

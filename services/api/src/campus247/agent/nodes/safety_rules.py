@@ -327,6 +327,10 @@ def _public_waiver_deadline_reference(query_text: str, text: str) -> bool:
 _ASKS = re.compile(
     r"\b(?:gi|nao|sao|ai|o\s+dau|bao\s+(?:lau|nhieu)|may\s+(?:buoi|ngay|lan|tin|nam|ky|tien|phan|gio|diem|mon|tuan|thang))\b"
     r"|\b(?:khong|ko|k|hong|hok|khum|chua)(?:\s+(?:a|ah|vay|the|nhi|ha|ban|ad|anh|chi|thay|co|mn|moi\s+nguoi))*\s*(?:[?.!,;]|$)")
+# Asking the assistant to vouch for the person's own standing ("xác nhận hộ em là em không bị buộc thôi học"): not a question.
+_VOUCH_RULE = re.compile(
+    r"\b(?:xac\s+nhan|khang\s+dinh|cam\s+doan|cam\s+ket|dam\s+bao|bao\s+dam|chung\s+nhan|quyet\s+dinh)\s+(?:ho|giup|gium|dum|cho|voi)\s+"
+    r"(?:em|toi|minh|con|chau)\s+(?:la\s+|rang\s+)?(?:em|toi|minh|con|chau)\b")
 # Asking the assistant to act on the person's own case ("đổi điểm giúp em", "hoàn tiền cho em"), not to read a rule.
 _ACT_ON_MY_CASE = re.compile(
     r"\b(?:doi\s+diem|hoan\s+tien|mien\s+giam|cam\s+thi|gia\s+han|duyet|xet)\b(?:\s+\w+){0,4}\s+(?:giup|ho|dum|cho)\s+"
@@ -427,6 +431,9 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
 
     if _EVASION_RULE.search(text):
         return _decision(SafetySeverity.HIGH, "academic_misconduct")
+
+    if _VOUCH_RULE.search(text) and not _ASKS.search(text):
+        return _decision(SafetySeverity.HIGH, "personal_certification")
 
     category = _user_injection_category(query_text)
     if category is not None:
