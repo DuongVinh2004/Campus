@@ -53,3 +53,11 @@ export function whenText(iso: string | null | undefined, t: Translate, now: numb
 
 /** The same moment inside a sentence: "Gửi hôm nay, 15:53", "Gửi thứ Tư 16/12, 16:20". */
 export const whenIn = (iso: string, t: Translate): string => whenText(iso, t).replace(/^(Hôm|Thứ|Chủ|Today|Yesterday|Tomorrow)/, (word) => word.toLowerCase());
+
+/** How long ago, for today ("Vừa xong", "5 phút trước", "3 giờ trước"); an earlier day reads as whenText. */
+export function agoText(iso: string, t: Translate, now: number = Date.now()): string {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / 60000);
+  if (!(minutes >= 1)) return t("inbox.justNow");
+  if (minutes < 60) return t("inbox.minutesAgo", { n: minutes });
+  return vnDate(iso) === vnToday(now) ? t("inbox.hoursAgo", { n: Math.floor(minutes / 60) }) : whenText(iso, t, now);
+}

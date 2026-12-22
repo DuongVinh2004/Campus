@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { addDays, clock, dayName, fullDate, minutesOf, slotText, vnDate, vnToday, whenIn, whenText, type Translate } from "./vn-date";
+import { addDays, agoText, clock, dayName, fullDate, minutesOf, slotText, vnDate, vnToday, whenIn, whenText, type Translate } from "./vn-date";
 import { vi as messages } from "./i18n/vi";
 
-const t: Translate = key => messages[key] as string;
+const t: Translate = (key, vars) => String(messages[key]).replace(/\{(\w+)\}/g, (_, name) => String(vars?.[name]));
 const NOW = Date.parse("2026-12-21T17:30:00Z"); // 00:30 on Tuesday 22/12 in Hanoi, still Monday in UTC
 
 it("counts days on the Hanoi clock, whatever zone the browser is in", () => {
@@ -36,4 +36,14 @@ it("says today and yesterday, and the year only when it is another one", () => {
 
 it("starts in lower case inside a sentence", () => {
   expect(whenIn(new Date().toISOString(), t)).toMatch(/^hôm nay, \d\d:\d\d$/);
+});
+
+it("counts back within today, and names the day and the time before that", () => {
+  const noon = Date.parse("2026-12-22T12:00:00+07:00");
+  expect(agoText("2026-12-22T11:59:30+07:00", t, noon)).toBe("Vừa xong");
+  expect(agoText("2026-12-22T12:05:00+07:00", t, noon)).toBe("Vừa xong"); // a clock that runs ahead
+  expect(agoText("2026-12-22T11:55:00+07:00", t, noon)).toBe("5 phút trước");
+  expect(agoText("2026-12-22T08:30:00+07:00", t, noon)).toBe("3 giờ trước");
+  expect(agoText("2026-12-21T23:50:00+07:00", t, noon)).toBe("Hôm qua, 23:50");
+  expect(agoText("2026-12-15T09:05:00+07:00", t, noon)).toBe("Thứ Ba 15/12, 09:05");
 });
