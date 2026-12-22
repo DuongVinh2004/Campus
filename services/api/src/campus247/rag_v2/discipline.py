@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import replace
 from hashlib import sha256
 
 from campus247.application.retrieval.citations import CitationBundle
 from campus247.domain.publication import official_huce_uri
+from campus247.rag_v2.outcome.compose import PARTIAL_NOTE
 from campus247.rag_v2.types import Outcome
+from campus247.rag_v2.verification.conclusion import LABEL as CONCLUSION_LABEL
 
 _CONNECTIVES = frozenset({
     "and", "cac", "cho", "cua", "duoc", "khi", "mot", "neu", "nhung", "theo", "thi", "trong", "voi",
@@ -176,3 +179,28 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
 
 def verified_general_discipline_rule(outcome: Outcome, rows) -> bool:
     return discipline_failure(outcome, rows) is None
+
+
+def only_verified_rules(outcome: Outcome, rows) -> Outcome:
+    """The outcome without its statements about discipline that the rule check refuses, when others stay.
+
+    One sentence about the person ("Với CPA 3,7 và đã bị kỷ luật mức cảnh cáo, hạng giảm một mức") hid the whole answer, with it the rule
+    of the regulation the person asked for. Every statement is checked by itself with the same check, so nothing passes that did not
+    pass before. A conclusion only repeated the rule; any other refused statement leaves a gap, which the answer says.
+    """
+    if outcome.kind not in {"answer", "partial"} or discipline_failure(outcome, rows) in {None, "no_statement"}:
+        return outcome
+    kept = [i for i, statement in enumerate(outcome.statements) if not re.search(r"kỷ luật", statement.text, re.IGNORECASE)
+            or discipline_failure(replace(outcome, statements=(statement,)), rows) is None]
+    if not any(not outcome.statements[i].text.startswith(CONCLUSION_LABEL) for i in kept):
+        return outcome
+    statements = tuple(outcome.statements[i] for i in kept)
+    gap = any(i not in kept and not statement.text.startswith(CONCLUSION_LABEL) for i, statement in enumerate(outcome.statements))
+    note = outcome.partial_note or (PARTIAL_NOTE if gap else None)
+    groups = tuple((ask, own) for ask, indexes in outcome.groups if (own := tuple(kept.index(i) for i in indexes if i in kept)))
+    used = {ref for statement in statements for ref in statement.unit_ids}
+    return replace(outcome, kind="partial" if gap else outcome.kind, statements=statements,
+                   text="\n".join(statement.text for statement in statements) + (f"\n\n{note}" if note else ""),
+                   citations=tuple(c for c in outcome.citations if c.unit_id in used), partial_note=note,
+                   groups=groups if len(groups) > 1 else (),
+                   checks=tuple(outcome.checks[i] for i in kept) if outcome.checks else ())

@@ -1,6 +1,7 @@
 """Build display text exclusively from verified statements and original units."""
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 
 from campus247.rag_v2.generation.contacts import restore
@@ -98,7 +99,8 @@ def build_outcome(
                 unit.doc_title, unit.path, unit.page, unit.text,
             )
     # Plan 6.4.3: checked conclusions (their own code, model and NLI checks) follow the quoted statements, never alone.
-    gap = _leaves_a_gap([v.statement for i, v in enumerate(verdicts) if i not in shown], accepted, units_by_id)
+    refused = [v.statement for i, v in enumerate(verdicts) if i not in shown]
+    gap = _leaves_a_gap([s for s in refused if not _said(s, [*accepted, *derived])], accepted, units_by_id)
     for stmt in derived if accepted else ():
         units = [units_by_id[ref] for ref in stmt.unit_ids if ref in units_by_id]
         text = restore(stmt.text, units) if len(units) == len(stmt.unit_ids) else None
@@ -138,6 +140,14 @@ def build_outcome(
     return Outcome("partial" if partial else "answer", text, tuple(accepted), tuple(citations.values()),
                    partial_note=note, suggestions=tuple(suggestions), preface=scope_note,
                    groups=_groups(facets, accepted_facets), checks=tuple(checks), rejected_counts=rejected)
+
+
+def _said(statement: Statement, shown: Sequence[Statement]) -> bool:
+    """Whether what is shown already says what a refused sentence said: the writer's second try, or the checked conclusion, in other words."""
+    def words(text):
+        return set(re.findall(r"\w*\d\w*|\w{3,}", text.lower()))
+    said, own = set().union(*(words(s.text) for s in shown)), words(statement.text)
+    return bool(own) and all(word in said for word in own if any(c.isdigit() for c in word)) and len(own & said) >= .9 * len(own)
 
 
 def _leaves_a_gap(refused: Sequence[Statement], accepted: Sequence[Statement], units_by_id: Mapping[str, Unit]) -> bool:

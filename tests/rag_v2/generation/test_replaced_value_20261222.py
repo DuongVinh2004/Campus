@@ -10,6 +10,9 @@ STANDARD = "Lớp chương trình chuẩn được quy đổi điểm ngoại ng
      "Lớp Anh ngữ được quy đổi điểm ngoại ngữ thế nào?"),
     ("thế hệ vừa làm vừa học thì sao", "Hệ chính quy được bảo lưu mấy học kỳ?", "Hệ chính quy, hệ vừa làm vừa học được bảo lưu mấy học kỳ?",
      "Hệ vừa làm vừa học được bảo lưu mấy học kỳ?"),
+    ("còn lớp Anh ngữ thì sao", "em học lớp chương trình chuẩn, IELTS 5.0 thì quy đổi được điểm các môn anh ngữ thế nào",   # "lớp" said once
+     "Lớp Anh ngữ của chương trình chuẩn với IELTS 5.0 thì quy đổi được điểm các môn anh ngữ thế nào?",
+     "em học lớp Anh ngữ, IELTS 5.0 thì quy đổi được điểm các môn anh ngữ thế nào"),
     ("còn ngành Quy hoạch đô thị?", "Ngành Kinh tế xây dựng K71 học phí bao nhiêu?", "Ngành Kinh tế xây dựng K71 và Quy hoạch đô thị học phí bao nhiêu?",
      "Ngành Quy hoạch đô thị K71 học phí bao nhiêu?"),
 ])

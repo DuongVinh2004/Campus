@@ -17,7 +17,8 @@ from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
-from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, pin_agreed, retrieve, scope_allows
+from campus247.rag_v2.retrieval.frames import fitting_rows
+from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, keep_first, pin_agreed, retrieve, scope_allows
 from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
@@ -450,8 +451,8 @@ class RagV2Service:
         near = related_documents(list(units)) if draft.decision == "no_source" else ()
         return build_outcome(u, refuse_reason=draft.decision, suggestions=near)
 
-    async def reaches_other_year(self, question, history_turns, index, reranker) -> bool:
-        """Whether local retrieval over `index` ranks a year-bound unit of another year in the units the generator reads.
+    async def reaches_other_year(self, question, history_turns, index, reranker, *, near=12) -> bool:
+        """Whether local retrieval over `index` ranks a year-bound unit of another year among the first `near`.
 
         No model call (the query vector is cached from the first pass): it decides whether a second, old-year pass can
         possibly help a question the current sources could not answer.
@@ -463,7 +464,7 @@ class RagV2Service:
         if u.clarify_prompt or u.out_of_scope:
             return False
         try:
-            found = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=12)
+            found = await retrieve(u, index, reranker, rerank_deadline_s=0, final_limit=near)
         except Exception:  # noqa: BLE001 -- the probe never fails a turn; no second pass then
             return False
         return any((unit := index.get(c.unit_id)) is not None and reader(unit) for c in found.candidates)
@@ -545,9 +546,12 @@ class RagV2Service:
             retrieve(replace(u, search_query=wording), index, reranker, rerank_deadline_s=0, final_limit=RANKED)
             for wording in dict.fromkeys(wordings) if wording and wording != u.search_query))
         if others:
-            retrieval = fuse_wordings(retrieval, others, index, limit=RANKED)
+            whole = retrieval
+            retrieval = fuse_wordings(whole, others, index, limit=RANKED)
+            retrieval = keep_first(retrieval, whole, index)
         if terms:
             retrieval = pin_agreed(retrieval, [normalize_query(part) for part in terms.split(",") if part.strip()], u, index)
+        retrieval = fitting_rows(retrieval, " ".join(filter(None, (u.original, typed))), u, index)
         relaxed = None
         if not retrieval.candidates and (u.academic_year or u.cohort):
             # Nothing applies to the exact year or cohort asked. Look again without it so the user still
@@ -866,7 +870,7 @@ class RagV2Service:
                 unmatched = tuple(t for t in u.scope_terms if accepted and all(t in lacking_by.get(i, ()) for i in accepted))
                 if unmatched:
                     note = " ".join(filter(None, (_not_split_by_note(u, unmatched), note)))
-                outside = outside_note(u.search_query, units.values(), used, getattr(index, "mentions", lambda phrase: True))
+                outside = outside_note(u.asked, units.values(), used, getattr(index, "mentions", lambda phrase: True))
                 drawn = LAYOUT_NOTE if asks_layout(u.search_query) and any(unit.layout_unproven for unit in used) else None
                 note = " ".join(filter(None, (outside, note, drawn))) or None
                 accepted_text = [v.statement.text for v, ok in zip(verdicts, aligned) if v.passed and ok]

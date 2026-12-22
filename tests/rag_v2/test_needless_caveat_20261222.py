@@ -39,6 +39,18 @@ def test_a_refused_sentence_of_the_same_document_may_be_a_missing_item():
     assert result.kind == "partial" and result.partial_note == PARTIAL_NOTE
 
 
+@pytest.mark.parametrize(("again", "kind"), [
+    ("Vật lí 1, mã 250101, là học phần 3 tín chỉ.", "answer"),          # the same in other words
+    ("Vật lí 1, mã 250101, là học phần 4 tín chỉ.", "partial"),         # another figure is something else
+    ("Vật lí 1 là 3 tín chỉ, học song hành với Toán cao cấp.", "partial"),
+])
+def test_a_refused_sentence_that_only_says_again_what_is_shown_leaves_no_gap(again, kind):
+    shown = replace(A, text="Học phần Vật lí 1 (mã 250101) là 3 tín chỉ.")
+    verdicts = [StatementVerdict(Statement(text, (A.unit_id,)), True, ()) for text in (shown.text, again)]
+    result = build_outcome(ASKED, verdicts, {A.unit_id: shown}, semantic_results=[True, False])
+    assert result.kind == kind and result.text.startswith(shown.text)
+
+
 def test_a_missing_part_is_still_named_whatever_was_refused():
     result = outcome(A, B, supported=[True, False], missing_parts=("học kỳ mấy",), coverage=0.9)
     assert result.kind == "partial" and "“học kỳ mấy”" in result.partial_note

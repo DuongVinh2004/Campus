@@ -113,6 +113,7 @@ class System:
         """The index this question is answered from: the rows it may read, and those of another year only when only they answer."""
         if self._scopes is None:
             return self.index
+        from campus247.agent.nodes.rag_v2 import OTHER_YEAR_NEAR
         from campus247.application.knowledge.source_snapshot import (
             other_year_scope,
             scope_allows,
@@ -134,7 +135,7 @@ class System:
             units = {uid: unit for uid, unit in self.index.units.items() if all(chunk in rows for chunk in unit.chunk_ids)}
             view = self._views[key] = AuthorizedIndex(self.index.index, units, rows=rows, **self._extra)
         current = view.without_other_years()
-        if current is None or not names_current_period(question) and await self.service.reaches_other_year(question, (), view, None):
+        if current is None or not names_current_period(question) and await self.service.reaches_other_year(question, (), view, None, near=OTHER_YEAR_NEAR):
             return view
         return current
 

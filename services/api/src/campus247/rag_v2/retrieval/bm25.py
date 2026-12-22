@@ -18,7 +18,7 @@ def _parts(word: str) -> list[str]:
     return [word[a:b] for a, b in pairwise([0, *cuts, len(word)])]
 
 
-def _words(text: str) -> list[str]:
+def split_words(text: str) -> list[str]:
     """The words, and after a word printed without its spaces also what it is made of: "IELTS5.0" is found by "IELTS 5.0", "Bảng2" by
     "bảng 2". A class or course code ("K71QD", "71CS") is one name and stays whole."""
     found = []
@@ -33,7 +33,7 @@ def _words(text: str) -> list[str]:
 
 
 def features(text: str) -> list[str]:
-    words = _words(text)
+    words = split_words(text)
     result = []
     for prefix, tokens in (("a", words), ("f", [fold(w) for w in words])):
         result.extend(prefix + ":" + word for word in tokens)

@@ -17,7 +17,7 @@ from campus247.agent.state import DraftResponse, RetrievalState, Route, Terminal
 from campus247.application.retrieval.evidence_gate import GroundedClaim
 from campus247.domain.title_spacing import spaced_title
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
-from campus247.rag_v2.discipline import discipline_failure
+from campus247.rag_v2.discipline import discipline_failure, only_verified_rules
 from campus247.rag_v2.ingest.units import source_text
 from campus247.rag_v2.outcome.compose import RETRY_HINT, TIMEOUT_HINT, TIMEOUT_MESSAGE, TRANSIENT_MESSAGE
 from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
@@ -61,6 +61,8 @@ from campus247.rag_v2.service import vague_reference
 # check) and the workflow budget is 30 s, so a longer ceiling only rescues the slow tail; no verification step changes.
 TURN_BUDGET_S = 22.0
 OTHER_YEAR_RETRY_MIN_S = 8.0  # a second pass needs room for one generation and one verification
+# An old notice that a question naming no year needs stands among the first three; lower ones only took the place of current pages.
+OTHER_YEAR_NEAR = 3
 
 GUARD_BLOCKED_MESSAGE = ("Nội dung này liên quan đến quy định cần được xác nhận trực tiếp. "
     "Bạn vui lòng mở tài liệu chính thức được trích dẫn hoặc liên hệ Phòng Đào tạo.")
@@ -435,13 +437,9 @@ class RagV2Node:
                     if state.tool_flow and state.tool_flow.search_terms:
                         extra["terms"] = state.tool_flow.search_terms
                     probe = getattr(self.service, "reaches_other_year", None)
-                    reached = None   # whether local retrieval over all sources reaches an older year's unit (asked once)
 
-                    async def reaches():
-                        nonlocal reached
-                        if reached is None:
-                            reached = probe is None or await probe(resolved.resolved, history, index, self.reranker)
-                        return reached
+                    async def reaches(**near):   # whether local retrieval over all sources reaches an older year's unit
+                        return probe is None or await probe(resolved.resolved, history, index, self.reranker, **near)
                     versioned = False
                     if current is not None and probe is not None:
                         from campus247.rag_v2.service import names_current_period
@@ -449,7 +447,7 @@ class RagV2Node:
                             # Plan 6.4.4: a question that names no year at all ("hạn nộp học kỳ 1?") and reaches an older
                             # year's notice is answered from both, each statement with its own year, under the server's
                             # note on which one applies now. "năm nay / kỳ này" asks for the current one only.
-                            versioned = await reaches()
+                            versioned = await reaches(near=OTHER_YEAR_NEAR)
                             if versioned:
                                 import logging
                                 logging.getLogger("campus247.rag_v2").warning("rag_v2_versioned_sources")
@@ -474,6 +472,8 @@ class RagV2Node:
                     if chunk in rows and isinstance(fresh, dict):
                         rows[chunk] = {**rows[chunk], **{key: fresh[key] for key in (
                             "_verified_publication", "_verified_curriculum", "applicability_note") if key in fresh}}
+                if state.route == Route.GROUNDED_FAQ:
+                    outcome = only_verified_rules(outcome, rows)
                 mapped = self.map_outcome(state, outcome, rows)
                 if mapped.terminal == Terminal.ANSWERED:
                     discipline = re.search(r"kỷ luật", mapped.draft.text, re.IGNORECASE)

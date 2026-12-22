@@ -177,8 +177,8 @@ def replace_value(question: str, previous: Sequence[str], rewritten: str) -> str
             old = _value_of(kind, turn)
             if old is None or _words(turn[old[0]:old[1]]) == _words(value):
                 continue
-            kept = " ".join(_words(f"{kind} {turn[old[0]:old[1]]}"))
-            if f" {kept} " not in f" {' '.join(_words(rewritten))} ":
+            kept, replacing = (f" {' '.join(_words(text))} " for text in (turn[old[0]:old[1]], value))
+            if kept not in f" {' '.join(_words(rewritten))} ".replace(replacing, " | "):
                 return None
             return " ".join((turn[:old[0]] + value + turn[old[1]:]).split())
     return None

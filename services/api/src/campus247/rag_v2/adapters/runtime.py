@@ -104,6 +104,10 @@ class AuthorizedIndex:
         row = self._rows.get(unit.chunk_ids[0]) if unit.doc_family == "chunk" and unit.chunk_ids else None
         return row["content_text"] if row else source_text(unit)
 
+    def table_rows(self, unit_id):
+        rows_of = getattr(self.index, "table_rows", lambda _: ())
+        return tuple(row for row in rows_of(unit_id) if row[0] in self.units)
+
     def _allowed(self, allowed):
         return set(self.units) if allowed is None else set(self.units).intersection(allowed)
 

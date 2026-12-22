@@ -61,3 +61,22 @@ def test_members_are_read_up_to_the_error():
     members, broken = readable_members(reply('ok {"a": 1, "b": ["x", "y": 2], "c": 3}'))
     assert members == {"a": 1, "b": ["x", "y"]} and broken == "b"
     assert readable_members(LlmResponse(LlmResponseStatus.FAILED, "fake", "fake", output_text='{"a": 1')) == ({}, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("written", "kept"), [
+    ("Theo nguồn [U1], sinh viên nộp đơn tại Phòng Đào tạo.", "Theo nguồn dẫn, sinh viên nộp đơn tại Phòng Đào tạo."),
+    ("Sinh viên nộp đơn trong 05 ngày theo quy định tại [U1].", "Sinh viên nộp đơn trong 05 ngày theo quy định tại nguồn dẫn."),
+    ("Sinh viên nộp đơn tại Phòng Đào tạo [U1].", "Sinh viên nộp đơn tại Phòng Đào tạo."),
+    ("Sinh viên nộp đơn tại Phòng Đào tạo (nhà H1).", "Sinh viên nộp đơn tại Phòng Đào tạo (nhà H1)."),
+])
+async def test_the_label_of_a_source_is_not_part_of_a_sentence(written, kept):
+    """19 of 1,073 answers of the writer named a label; no source prints it, so the whole sentence was refused."""
+    got = await draft('{"decision":"answer","statements":[{"text":"' + written + '","unit_ids":["U1"]}]}')
+    assert [s.text for s in got.statements] == [kept]
+
+
+def test_a_code_of_that_shape_that_the_source_prints_stays():
+    from campus247.rag_v2.generation.generate import _without_labels
+    unit = Unit("a" * 16, ("c",), "d", "v", "t", "f", "page", "p", None, "Giải bóng đá U23 khai mạc ngày 05/10.")
+    assert _without_labels("Giải U23 khai mạc ngày 05/10.", [unit]) == "Giải U23 khai mạc ngày 05/10."

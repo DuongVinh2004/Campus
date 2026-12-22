@@ -20,8 +20,9 @@ from campus247.rag_v2.understanding.normalize import fold, normalize_query
 
 
 RRF_K = 60
-# Without a reranker, lexical hits at this rank or better stay inside the packed rows (0 disables).
+# Without a reranker, lexical and vector hits at these ranks or better stay inside the packed rows (0 disables).
 LEXICAL_PIN = 4
+VECTOR_PIN = 1
 # The rows that are sure to be read; more pages are, while their bytes fit (see rag_v2.service.CONTEXT_CHUNKS). Pinning inside a
 # window of eight was tried and lost more pages than it found.
 PACK_WINDOW = 6
@@ -367,14 +368,16 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
             trace["status"] = ("RRF_ONLY" if rerank_deadline_s == 0
                                else "RRF_TIMEOUT" if isinstance(error, TimeoutError) else "RRF_ERROR")
     if LEXICAL_PIN and chosen and rerank_deadline_s == 0:
-        # Only the first PACK_WINDOW rows are sure to be read, so the strongest lexical hits
-        # (exact codes and names that vectors miss) must sit inside that window.
+        # Only the first PACK_WINDOW rows are sure to be read, and fusion puts what one branch alone finds below everything both find.
+        # The strongest lexical hits (exact codes and names that vectors miss) and the page nearest by meaning (asked for in words
+        # that no document uses: "lam online truoc hay mang giay to len phong") must sit inside that window.
         pinned = sorted((c for c in ranked if c.lexical_rank is not None and c.lexical_rank <= LEXICAL_PIN
                          and c.unit_id not in labels),
                         key=lambda c: c.lexical_rank)
+        pinned += [c for c in ranked if c.vector_rank is not None and c.vector_rank <= VECTOR_PIN and c.unit_id not in labels]
         head = chosen[:PACK_WINDOW]
         read = {_page(h.unit_id, index) for h in head}
-        missing = [c for c in _one_per_page(pinned, index, LEXICAL_PIN) if _page(c.unit_id, index) not in read]
+        missing = [c for c in _one_per_page(pinned, index, LEXICAL_PIN + VECTOR_PIN) if _page(c.unit_id, index) not in read]
         if missing:
             head = head[:max(0, PACK_WINDOW - len(missing))] + missing
             kept = {c.unit_id for c in head}
@@ -430,6 +433,22 @@ def fuse_wordings(whole: RetrievalResult, others: list[RetrievalResult], index: 
     failed = bool(whole.trace.get("vector_failed")) or any(other.trace.get("vector_failed") for other in others)
     return RetrievalResult(candidates, whole.fallback_used, {**dict(whole.trace), "vector_failed": failed,
                                                              "wordings": 1 + len(others), "returned": len(candidates)})
+
+
+def keep_first(result: RetrievalResult, whole: RetrievalResult, index: UnitIndex) -> RetrievalResult:
+    """Keep the page nearest to the question by meaning inside the rows that are sure to be read.
+
+    `retrieve` put it there (see its pins), and fused with the other wordings of the question it falls out again: a page that both branches
+    find for two wordings stands above it. Nothing else moves.
+    """
+    read = {_page(c.unit_id, index) for c in result.candidates[:PACK_WINDOW]}
+    pins = [c for c in whole.candidates if c.vector_rank is not None and c.vector_rank <= VECTOR_PIN and _page(c.unit_id, index) not in read]
+    if not pins:
+        return result
+    head = list(result.candidates[:PACK_WINDOW - len(pins)]) + pins
+    kept = {c.unit_id for c in head}
+    rows = head + [c for c in result.candidates if c.unit_id not in kept]
+    return replace(result, candidates=tuple(replace(c, final_rank=i) for i, c in enumerate(rows[:max(len(result.candidates), len(head))], 1)))
 
 
 def pin_agreed(result: RetrievalResult, phrases: list[str], u: Understanding, index: UnitIndex) -> RetrievalResult:

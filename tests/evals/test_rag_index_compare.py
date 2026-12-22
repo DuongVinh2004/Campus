@@ -6,6 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+from campus247.agent.nodes.rag_v2 import OTHER_YEAR_NEAR
+
 from tests.rag_v2.test_service import UnitIndex, unit
 
 spec = importlib.util.spec_from_file_location("rag_index_compare", Path(__file__).resolve().parents[2] / "evals/runners/rag_index_compare.py")
@@ -47,8 +49,8 @@ def test_a_question_is_given_the_rows_it_would_be_given_in_use():
     scopes = {"general": None, "k71": {"kind": "COHORT_SNAPSHOT", "cohorts": ["K71"]}, "k64": {"kind": "COHORT_SNAPSHOT", "cohorts": ["K64"]},
               "old-year": {"kind": "ACADEMIC_YEAR", "requires_academic_year": True, "academic_years": ["2020-2021"]}}
 
-    async def only_there(*_):
-        return reached
+    async def only_there(*_, near):
+        return reached and near == OTHER_YEAR_NEAR            # looks as far down as the running system does
     system = compare.System.__new__(compare.System)
     system.index = SimpleNamespace(index=UnitIndex(units), units={u.unit_id: u for u in units})
     system._scopes, system._extra, system._views, system.service = scopes, {}, {}, SimpleNamespace(reaches_other_year=only_there)

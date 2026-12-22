@@ -41,6 +41,8 @@ LIBRARY_SOUTH = unit("Dịch vụ thư viện", "Thư viện của Phân hiệu 
     ("Thư viện ở phân hiệu TP.HCM làm thẻ ở tầng mấy?", [GENERIC], False),
     ("Thư viện làm thẻ ở tầng mấy?", [LIBRARY], False),
     ("Ký túc xá cơ sở Hà Nam có mấy giường?", [unit("KTX", "Ký túc xá Mễ Trì có 100 giường.")], True),
+    ("Ký túc xá có mấy giường?", [unit("tr. 16", "THƯ VIỆN\nPhòng đọc tầng 2.\nKÝ TÚC XÁ:\n500 giường")], False),   # its own line and a colon
+    ("Ký túc xá có mấy giường?", [unit("tr. 16", "THƯ VIỆN\nPhòng đọc tầng 2 có 500 chỗ.")], True),
 ])
 def test_the_library_of_the_main_site_is_not_the_library_of_a_branch(question, cited, expected):
     assert venue_conflict(question, cited) is expected

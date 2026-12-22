@@ -117,9 +117,8 @@ def outside_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit],
 
 
 def _venues(text: str) -> set[str]:
-    folded = f" {fold(text)} "
-    return {name for name, terms in _VENUES.items() if any(f" {term} " in folded or f" {term}," in folded
-                                                          or f" {term}." in folded for term in terms)}
+    folded = " ".join(fold(text).split())
+    return {name for name, terms in _VENUES.items() if any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", folded) for term in terms)}
 
 
 def venue_conflict(question: str, cited: Iterable[Unit]) -> bool:

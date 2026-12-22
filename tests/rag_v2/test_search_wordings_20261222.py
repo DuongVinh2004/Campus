@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from campus247.agent.nodes.definitions import intent_request, route_intent_node
 from campus247.agent.state import Route
-from campus247.rag_v2.retrieval.hybrid import RetrievalResult, fuse_wordings
+from campus247.rag_v2.retrieval.hybrid import PACK_WINDOW, RetrievalResult, fuse_wordings, keep_first, retrieve
 from campus247.rag_v2.service import _checked_together, _official_wording
 from campus247.rag_v2.types import Candidate, Outcome, Statement
 from campus247.rag_v2.understanding.messy import safe_terms
@@ -87,6 +87,32 @@ def test_a_failed_vector_search_of_any_wording_is_reported():
     index = pages("a")
     assert fuse_wordings(ranked("a"), [ranked("a", failed=True)], index, limit=3).trace["vector_failed"] is True
     assert fuse_wordings(ranked("a"), [ranked("a")], index, limit=3).trace["vector_failed"] is False
+
+
+def test_the_page_nearest_by_meaning_stays_among_the_rows_that_are_read():
+    index = pages(*"abcdefgh")
+    whole = ranked(*"abcdefg")
+    near = replace(whole.candidates[6], vector_rank=1)       # "g": no word of the question is in it, `retrieve` put it in the window
+    whole = replace(whole, candidates=(*whole.candidates[:5], near, whole.candidates[5]))
+    fused = fuse_wordings(whole, [ranked(*"hfabc"), ranked(*"hfabc")], index, limit=10)
+    assert "g" not in order(fused)[:PACK_WINDOW]
+    kept = keep_first(fused, whole, index)
+    assert order(kept)[:PACK_WINDOW] == [*order(fused)[:PACK_WINDOW - 1], "g"] and set(order(kept)) == set(order(fused))
+    assert [c.final_rank for c in kept.candidates] == list(range(1, len(kept.candidates) + 1))
+    assert keep_first(kept, whole, index) is kept            # already read: nothing moves
+
+
+@pytest.mark.asyncio
+async def test_a_page_only_the_meaning_finds_is_read_though_every_other_is_found_in_both_ways():
+    from campus247.rag_v2.understanding.analyze import analyze
+    index = pages(*"abcdefghx")
+
+    async def nearest(query, limit, *, allowed=None):
+        return [(uid, 1.0) for uid in "xabcdefgh"][:limit]
+    index.vector = nearest
+    index.lexical = lambda query, limit, *, allowed=None: [(uid, 1.0) for uid in "abcdefgh"][:limit]
+    found = await retrieve(analyze("Điều kiện bảo lưu là gì?", ()), index, None, rerank_deadline_s=0, final_limit=9)
+    assert "x" in order(found)[:PACK_WINDOW] and order(found)[:4] == list("abcd")
 
 
 # --- what the service and the node do with them

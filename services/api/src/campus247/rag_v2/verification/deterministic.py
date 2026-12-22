@@ -29,7 +29,8 @@ def _fold(text: str) -> str:
 NUMBER = re.compile(r"(?<!\w)\d+(?:[.,\u00a0\u202f ]\d+)*(?!\w)")
 DATE = re.compile(r"\b(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})\b")
 LONG_DATE = re.compile(r"\bngay\s+(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})\b")
-DAY_MONTH = re.compile(r"\b(\d{1,2})\s*[/-]\s*(\d{1,2})(?!\d)(?:\s*[/-]\s*\d{4})?\b")
+# "2,5/4.0" and "3.2-4.0" are marks, not the fifth of April and the second of April.
+DAY_MONTH = re.compile(r"(?<!\d[.,])\b(\d{1,2})\s*[/-]\s*(\d{1,2})(?!\d|[.,]\d)(?:\s*[/-]\s*\d{4})?\b")
 LONG_DAY_MONTH = re.compile(r"\bngay\s+(\d{1,2})\s+thang\s+(\d{1,2})\b")
 CODE = re.compile(
     r"(?<!\w)(?:\d+\s*/\s*[a-zđ]+(?:\s*[-/]\s*[a-zđ0-9]+)*"
@@ -105,6 +106,8 @@ def _lines(text: str) -> list[str]:
 
 # "Học kỳ 2 Học kỳ 3": the number after "Học kỳ" labels that semester, it is not a quantity of the next "Học kỳ".
 _LABEL_BEFORE = re.compile(r"hoc ky\s*$")
+# "từ 08h30 đến 11h15 ngày 06/10": the minutes of a time are not a number of days.
+_CLOCK = re.compile(r"(?<!\d)\d{1,2}\s?(?:[hg]|:)\s?\d{2}(?!\d)")
 
 
 def _unit_pairs(text: str) -> set[tuple[str, str]]:
@@ -112,7 +115,7 @@ def _unit_pairs(text: str) -> set[tuple[str, str]]:
     # measured in the next row's "Học kỳ N" header.
     pairs = set()
     for line in _lines(text):
-        folded = _fold(_without_dates(line))
+        folded = _CLOCK.sub(" ", _fold(_without_dates(line)))
         for m in _UNIT_PAIR.finditer(folded):
             if not _LABEL_BEFORE.search(folded[:m.start()]):
                 pairs.add((_number(m.group(1)), _UNITS[m.group(2)]))
@@ -153,11 +156,17 @@ def _codes(text: str) -> set[str]:
     return {re.sub(r"\s", "", match.group()) for match in CODE.finditer(normalized(text))}
 
 
+# "Bảng2,3,4", "khoản 1,2": small numbers in a row, or behind the name of a part of a document, are a list and no decimal.
+_NUMBER_LIST = re.compile(r"(?<![\d.,])\d{1,2}(?:,\d{1,2}){2,}(?![\d.,]*\d)"
+                          r"|(?:(?<=bảng )|(?<=khoản )|(?<=điều )|(?<=mục )|(?<=chương ))\d{1,2},\d{1,2}(?![\d.,]*\d)", re.IGNORECASE)
+
+
 def _unglued(text: str) -> str:
     """PDF text loses spaces around digits ("là8TC", "Điều5/6về", "Anh ngữ1=10,2=9"): the source text with them put back.
 
     Twice, one reading per line: with a word after a digit left on it ("8TC" is one code) and with it split off ("5/6 về")."""
     text = re.sub(r"(?<=\d),(?=\d+\s*=)", ", ", re.sub(r"(?<=[^\W\d_]{2})(?=\d)", " ", text))
+    text = _NUMBER_LIST.sub(lambda match: match.group().replace(",", ", "), text)
     return text + "\n" + re.sub(r"(?<=\d)(?=[^\W\d_]{2,}\b)", " ", text)
 
 
@@ -250,6 +259,9 @@ def program_mismatch(asked_program: str | None, units: list[Unit]) -> bool:
 
 
 STRICT_SOURCE_CHARS = 600
+# A word that tells which sentence is restated: one of three letters or more, or a figure of any length ("N4", "B1"). Without the figures
+# the row "CEFR B1; Tiếng Nhật JLPT N4" was no closer to a statement about it than the note below the table.
+_SAYING_WORD = re.compile(r"\w*\d\w*|\w{3,}")
 # Three words identify a proposition; two ("duoc su", "truy nhap") also occur in unrelated affirmative text.
 _TAIL = r"((?:\s+\w+){1,3})"
 
@@ -263,8 +275,8 @@ def _supporting_sentences(statement: str, source: str) -> str:
     sentences = [part for part in re.split(r"(?<=[.;!?])\s+|\n+", source) if part.strip()]
     if len(sentences) < 2:
         return source
-    words = set(re.findall(r"\w{3,}", statement))
-    overlaps = [len(words & set(re.findall(r"\w{3,}", part))) for part in sentences]
+    words = set(_SAYING_WORD.findall(statement))
+    overlaps = [len(words & set(_SAYING_WORD.findall(part))) for part in sentences]
     best = max(overlaps)
     chosen = [part for part, overlap in zip(sentences, overlaps) if overlap == best]
     return " ".join(chosen) if best >= 2 else source
@@ -412,9 +424,11 @@ def _polarity_mismatch(statement: str, source: str) -> bool:
         # A negator of the statement must govern the same words in the row.
         for match in pattern.finditer(statement):
             first = re.match(r"\s+\w+", statement[match.end():])
-            # The first word after the negator is enough: abbreviations ("học phần" / "HP") follow it.
+            # The first word after the negator is enough: abbreviations ("học phần" / "HP") follow it. What an exception names may stand
+            # a few words further ("trừ bằng tiếng Pháp DELF" restated as "trừ DELF").
+            between = r"(?:\s+\w+){0,4}?" if pattern is EXCEPTION else ""
             if first and not re.search(
-                    r"(?<!\w)" + re.escape(match.group()) + re.escape(first.group()) + r"(?!\w)", source) \
+                    r"(?<!\w)" + re.escape(match.group()) + between + re.escape(first.group()) + r"(?!\w)", source) \
                     and not restated(match.group(), statement[match.end():]):
                 return True
         for match in pattern.finditer(source):

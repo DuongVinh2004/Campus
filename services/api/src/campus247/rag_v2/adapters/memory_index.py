@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from campus247.rag_v2.adapters.npy import load_matrix
 from campus247.rag_v2.retrieval.bm25 import BM25
+from campus247.rag_v2.retrieval.frames import framed_rows
 from campus247.rag_v2.types import Scope, Unit
 
 EmbedQuery = Callable[[str], Awaitable[Sequence[float]]]
@@ -75,6 +76,7 @@ class MemoryIndex:
         self._embed_query = embed_query
         self._bm25 = BM25((u.unit_id, f"{u.doc_title}\n{u.path}\n{u.search_context}\n{u.text}" if u.search_context
                            else f"{u.doc_title}\n{u.path}\n{u.text}") for u in units)
+        self._table_rows = framed_rows(units)
 
     def get(self, unit_id: str) -> Unit | None:
         return self._units.get(unit_id)
@@ -90,6 +92,10 @@ class MemoryIndex:
 
     def units_with(self, phrase: str) -> set[str]:
         return self._bm25.units_with(phrase)
+
+    def table_rows(self, unit_id: str) -> tuple[tuple[str, str], ...]:
+        """All rows (with what only each of them says) of the table this unit is a row of, when its rows are stored one by one."""
+        return self._table_rows.get(unit_id, ())
 
     async def vector(self, query: str, limit: int, *, allowed: set[str] | None = None) -> list[tuple[str, float]]:
         if limit <= 0 or not self._ids or allowed == set():

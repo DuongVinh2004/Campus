@@ -90,7 +90,17 @@ def _facets(raw, question):
     return tuple(result) if len(result) >= 2 else ()
 
 
-_LABELS = re.compile(r"\s*\[U\d{1,2}\]")
+_LABEL_RUN = r"\[?\bU\d{1,2}\b\]?(?:(?:\s*,|\s+và)?\s*\[?\bU\d{1,2}\b\]?)*"
+_LED_LABELS = re.compile(rf"(?<!\w)(nguồn|theo|tại|trong)\s+{_LABEL_RUN}", re.IGNORECASE)
+_LABELS = re.compile(rf"\s*{_LABEL_RUN}")
+
+
+def _without_labels(text: str, cited: Sequence[Unit]) -> str:
+    """A sentence without the labels its sources carry in the request ("Theo nguồn [U1], …", "… theo quy định tại [U2]."): no source
+    prints them, so the sentence was refused for a code that is not in its source. A code of that shape the source does print stays."""
+    if any(re.search(r"(?<!\w)U\d{1,2}(?!\w)", unit.text) for unit in cited):
+        return text
+    return _LABELS.sub("", _LED_LABELS.sub(lambda m: m[1] + (" dẫn" if m[1].lower() == "nguồn" else " nguồn dẫn"), text)).strip()
 PROVIDER_INPUT_BUDGET_BYTES = 27_800   # the gateway's bound is 28,000
 # What it counts beside the instructions and the content: the model settings and its own allowance of 512 bytes. The output schema is not
 # sent (the instructions describe the reply); counting it, and a guess for the escapes, left 2,000 bytes of every request unused.
@@ -234,6 +244,7 @@ async def generate_draft(
             drops["ref"] += 1
             continue
         cited = [labels[ref] for ref in refs]
+        text = _without_labels(text, cited)
         # Unknown or cross-source contact labels cannot become display text.
         if restore(text, cited) is None:
             drops["contact"] += 1
@@ -247,11 +258,12 @@ async def generate_draft(
         if not isinstance(text, str) or not text.strip() or len(text) > 400:
             continue
         if isinstance(row, str):
-            text = _LABELS.sub("", text).strip()
+            text = _without_labels(text, selected)
             if restore(text, selected) is not None:
                 conclusions.append(Statement(text, ()))
         elif isinstance(refs, list) and 1 <= len(refs) <= 4 and all(isinstance(ref, str) and ref in labels for ref in refs):
             cited = [labels[ref] for ref in refs]
+            text = _without_labels(text, cited)
             if restore(text, cited) is not None:
                 conclusions.append(Statement(text, tuple(dict.fromkeys(unit.unit_id for unit in cited))))
     logging.getLogger("campus247.rag_v2").warning("rag_v2_gen %s kept=%d", json.dumps(drops), len(result))
