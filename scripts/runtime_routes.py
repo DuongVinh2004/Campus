@@ -20,7 +20,7 @@ STATIC_FILES = frozenset({"sw.js", "manifest.webmanifest", "favicon.ico", "robot
 ALLOWED_API_PREFIXES = (
     "/v1/knowledge/", "/v1/conversations", "/v1/privacy/", "/v1/assistant/", "/v1/student-preparations", "/v1/learning/",
     "/v1/rooms", "/v1/tickets", "/v1/students/me/schedule", "/v1/staff/tickets", "/v1/staff/reply-templates", "/v1/notifications",
-    "/v1/admin/overview", "/v1/admin/operations/", "/v1/admin/audit", "/v1/admin/accounts", "/v1/answer-gap-reports", "/v1/features", "/v1/admin/features",
+    "/v1/admin/overview", "/v1/admin/operations/", "/v1/admin/audit", "/v1/admin/accounts", "/v1/admin/records", "/v1/answer-gap-reports", "/v1/features", "/v1/admin/features",
     "/v1/announcements", "/v1/answer-receipts",
     "/v1/nudges", "/v1/policy-simulator", "/v1/policy-rules", "/v1/policy-impact", "/v1/policy-conflicts", "/v1/procedures", "/v1/input/image", "/v1/input/voice",
     "/v1/training", "/v1/registration",

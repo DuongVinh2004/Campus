@@ -655,6 +655,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
     app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
+    from campus247.application.campus_ops.records import RecordsService
+    from campus247.presentation.admin_records import create_admin_records_router
+    records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
+    app.include_router(create_admin_records_router(records_service))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -678,7 +682,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
     register_announcement_errors(app)
-    app.state.announcements = announcement_service
+    app.state.announcements = records_service.announcements = announcement_service
 
     # Training office and course registration (plan TIMETABLE_BUSINESS_PLAN_20261221 §5-§6; features training.office and
     # training.registration, off by default). Wired only when the API starts with training.office on: the trn_* tables
@@ -739,7 +743,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         for router in build_training_routers(service):
             app.include_router(router)
         register_training_errors(app)
-        app.state.training = service
+        app.state.training = records_service.training = service
         if learning_service is not None:
             from campus247.application.training.learning_sync import (
                 TRAINING_SYNC_SUBJECT,

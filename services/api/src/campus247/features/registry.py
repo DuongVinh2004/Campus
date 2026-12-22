@@ -139,7 +139,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("knowledge.release_check", "Kiểm truy hồi khi đổi release", "knowledge", kind="job", depends_on=("knowledge.sources",), jobs=("release_check",)),
     _f("knowledge.policy_graph", "Đồ thị quy chế", "knowledge", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-graph",), pages=("knowledge/policy-graph",)),
     # ---- admin, identity, web
-    _f("admin.overview", "Tổng quan quản trị", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts"), pages=("admin",), nav_keys=("admin",)),
+    _f("admin.overview", "Tổng quan quản trị", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts", "/v1/admin/records"), pages=("admin",), nav_keys=("admin",)),
     _f("admin.operations", "Trang vận hành", "admin", depends_on=("admin.overview",), api_prefixes=("/v1/admin/operations/",)),
     _f("ops.alerts", "Cảnh báo vận hành", "ops", kind="ops", jobs=("alerts",)),
     _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers"), limitation="Đường đăng nhập tài khoản trường vẫn bị chặn ở lớp ngoài của runtime 8015 (quyết định có sẵn): bật cờ này chưa mở đăng nhập."),

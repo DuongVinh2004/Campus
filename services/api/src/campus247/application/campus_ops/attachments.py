@@ -47,7 +47,7 @@ class TicketAttachmentService:
         self.ops, self.store, self.storage, self.scanner = ops, ops.store, storage, scanner
 
     def _ticket_for(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
-        row = self.store.one("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,))
+        row = self.store.one("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,))
         if row is None or (row["owner_subject_id"] != identity.subject_id and not is_staff(identity)):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         return row
@@ -98,7 +98,7 @@ class TicketAttachmentService:
             staged = None
             attachment_id = uuid7()
             with self.store.tx() as c:
-                t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+                t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
                 if t is None or t["status"] not in TICKET_OPEN:  # closed while the scan ran
                     raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
                 # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
