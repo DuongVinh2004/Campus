@@ -1,4 +1,33 @@
-# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 19/12/2026
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 22/12/2026
+
+## 0a. Cập nhật 22/12/2026 (mới nhất)
+
+Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy từ 08:00 đến 08:30 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
+
+**Mã nguồn.** PR #116 (`7007f667`) và #118 (`2715aa98`) đã vào `main`. #118 nâng next 16.5.3, lucide-react 1.94.0 và @playwright/test 1.66.1. #116 gồm:
+- Module Phòng Đào tạo: kế hoạch năm học, duyệt, lớp học phần, phân công, xếp thời khóa biểu, đăng ký học phần, chốt học kỳ, điều chỉnh buổi học. Phạm vi, căn cứ và phần chưa làm: [kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13.
+- Thẻ xác nhận cho thao tác quan trọng, thông báo cho mọi thao tác ghi, rà lại quyền theo vai trò.
+
+**Kiểm trước khi deploy.** Vitest 1.358 đạt; E2E qua API 268 đạt, 0 hỏng; E2E trên trình duyệt (Playwright) đủ vai trò đạt 14/14 bước. Các ca do mô hình viết, kiểm bằng mã, chạy trên bản sao dữ liệu local. Người dùng thật chưa được đo.
+
+**Deploy 22/12 lúc 02:25–02:30.**
+- Sao lưu dữ liệu: `/var/backups/campus247/campus247-backup-20261221T192525Z`; mã cũ: `/var/backups/campus247-code-before-20261222-022524.tar`.
+- Bật `training.office`, `training.registration` trong profile cloud và `CAMPUS247_AGENT_TIMETABLE=on`. Frontend `frontend-knowledge-cloud-20261222-022753`.
+- Sau khởi động lại: sẵn sàng sau 25 giây, 0 dòng lỗi, 1 leader, `rag_v2` ở `ready` và không stale.
+- Nhập năm học 2026–2027 mô phỏng: 96 lớp học phần, 10.796/10.796 dòng lịch nối đúng. 48 lớp HK1 nối sang Học liệu; 0 buổi học được nối, vì kho Học liệu trên VM chưa có buổi nào cho các lớp này.
+- So mã băm từng tệp: nội dung mã trên VM trùng `7007f667`. 4 script `.ps1` chỉ khác ký tự xuống dòng; 33 tệp không có trên VM là test, README, hạ tầng AWS (`infra/cdk`, `infra/specs`) và danh sách gói của ASR.
+
+**Deploy giao diện 22/12 lúc 08:11–08:13 (#118).** Thay `apps/web/package.json` và `pnpm-lock.yaml`, dựng `frontend-knowledge-cloud-20261222-081146`, chỉ khởi động lại frontend. 11 trang và 16 tệp tĩnh của trang đăng nhập trả 200, 0 dòng lỗi. Bản cũ: `/var/backups/campus247-code-before-20261222-081146.tar`.
+
+**VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
+
+**Còn mở, thêm vào danh sách của mục 0:**
+- PR #117 (8 gói Python) hỏng ở bước kiểm phụ thuộc: cổng này gắn với `uv.lock` nên phải rà và cập nhật kèm.
+- Dependabot không tự nâng được nhóm `opentelemetry-*`: các gói ghim cùng phiên bản và phải nâng cùng lúc.
+- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
+- Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
+- Kiểm trên production bằng tài khoản đã đăng nhập: chủ dự án tự làm.
+- Máy local: thư mục làm việc chính đã chuyển từ `docs/thesis-report-20261217` sang `main`; runtime 8015 đang tắt.
 
 ## 0. Cập nhật 19/12/2026
 
@@ -50,7 +79,11 @@
 - Watchdog chạy dưới user `campus247` đọc đủ 7 chỉ số, tất cả đạt. Các lượt chạy theo timer sau đó không gửi gì, và trạng thái lưu có thêm `watchdog_rag_warm` và `watchdog_knowledge_release` ở `OK`.
 - Mọi tệp mã trên VM trùng với `main` `062f64f`.
 
-**Watchdog trên VM chưa gửi được cảnh báo ra ngoài.** `/etc/campus247/alerts.env` có nhưng không đặt biến nào. Vì vậy cảnh báo chỉ ghi vào journal (`journalctl -u campus247-watchdog`), không tới Telegram hay email. Bot Telegram mới nối ở máy local (mục 2 của `EXECUTION_DESIGN_20261119.md`).
+**Bật Telegram cho watchdog trên VM, 15:26.** Trước đó `/etc/campus247/alerts.env` chỉ là bản mẫu, không gán biến nào, nên cảnh báo chỉ ghi vào journal. Chủ dự án đồng ý đưa token bot lên VM. Đã làm:
+- Token đặt ở `/etc/campus247/secrets/telegram-token` (0600, `campus247`); thư mục `secrets` 0750 `root:campus247`.
+- `alerts.env` (vẫn 0640 `root:campus247`) giờ đặt `CAMPUS247_ALERT_TELEGRAM_TOKEN_FILE` và `CAMPUS247_ALERT_TELEGRAM_CHAT_ID` (chat riêng của chủ dự án, cùng chat với bot ở local). Bản cũ lưu ở `/var/backups/alerts.env.before-telegram-20261219-152629`.
+- Kiểm: chạy dưới user `campus247` với đúng tệp env mà unit watchdog nạp, notifier gồm `LogNotifier` và `TelegramNotifier`; một tin thử gửi qua kênh Telegram được Telegram trả 200. Các lượt watchdog sau đó thành công, không có dòng `alert_channel_skipped` hay `alert_send_failed`; 7 luật ở `OK`.
+- Unit `campus247-alert@` (báo khi một dịch vụ rơi vào failed) nạp cùng tệp nên cũng gửi Telegram. Tiến trình API không nạp tệp này.
 
 **Quyết định đã tự đưa ra vì chủ dự án dặn không cần hỏi:**
 - Q7: giữ cả hai đường xin giấy xác nhận như hiện nay.
@@ -61,7 +94,7 @@
 **Còn mở:**
 - Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
 - Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
-- Bật kênh cảnh báo cho watchdog trên VM (Telegram hoặc email trong `/etc/campus247/alerts.env`). Cần chủ dự án quyết định có đưa token bot lên VM không.
+- Đổi token bot Telegram: ghi chú ngày 21/11 trong `EXECUTION_DESIGN_20261119.md` nói token đã lộ trong chat và cần đổi; chưa có ghi nhận đã đổi. Sau khi đổi bằng `@BotFather`, thay cả `data/secrets/alert-telegram-token.key` ở local lẫn `/etc/campus247/secrets/telegram-token` trên VM.
 - Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
 - Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
 - Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
