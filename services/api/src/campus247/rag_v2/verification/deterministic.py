@@ -13,7 +13,7 @@ from campus247.rag_v2.types import Statement, StatementVerdict, Unit
 
 REASON_CODES = frozenset({
     "NUMBER_NOT_IN_SOURCE", "CODE_NOT_IN_SOURCE", "DATE_NOT_IN_SOURCE",
-    "NEGATION_MISMATCH", "UNIT_NOT_CITED", "SEMANTIC_UNSUPPORTED", "SCOPE_MISMATCH", "UNIT_MISMATCH",
+    "NEGATION_MISMATCH", "UNIT_NOT_CITED", "SEMANTIC_UNSUPPORTED", "SCOPE_MISMATCH", "UNIT_MISMATCH", "LAYOUT_NOT_PROVEN",
 })
 
 
@@ -130,6 +130,16 @@ def _unit_mismatch(text: str, source: str) -> bool:
     return False
 
 
+# A semester named as a place ("học kỳ 8", "kỳ 8", "HK2"), read with its accents: "đăng ký 2 môn" names none.
+_PLACED = re.compile(r"\b(?:k[ỳì]|hk)\s*(?:thứ\s*)?(\d{1,2}|viii|vii|vi|iv|ix|iii|ii|i|v|x)\b")
+_PLACE = {**_ROMAN, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
+_RELATION = re.compile(r"\b(?:tien quyet|song hanh|hoc truoc|dieu kien (?:de )?hoc)\b")
+
+
+def _placed(text: str) -> set[int]:
+    return {_PLACE.get(value) or int(value) for value in _PLACED.findall(unicodedata.normalize("NFC", text).lower())}
+
+
 def _semesters(text: str) -> set[int]:
     return {_ROMAN.get(g, None) or int(g) for g in _SEMESTER.findall(_fold(text))}
 
@@ -179,13 +189,16 @@ def _day_months(text: str) -> set[tuple[int, int]]:
     return found | {(d, m) for d, m, _ in _dates(text)}
 
 
+_FULL_DATE = re.compile(r"\bngay\s+\d{1,2}\s+thang\s+\d{1,2}\s+nam\s+20\d{2}\b")
+
+
 def _scope_mismatch(text: str, units: list[Unit]) -> bool:
     text = _fold(text)
     cohorts = {"k" + match for match in re.findall(r"\b(?:k\s*|khoa\s+)(\d{2,3})\b", text)}
     years = re.findall(r"\b(?:nam(?:\s+hoc)?\s+)?(20\d{2})\s*[-/]\s*(20\d{2})\b", text)
     # The year of a full date ("ngay 21 thang 6 nam 2024", the date of a decision the source mentions) is
     # checked as a date against the source; it does not claim an academic year for the unit.
-    undated = re.sub(r"\bngay\s+\d{1,2}\s+thang\s+\d{1,2}\s+nam\s+20\d{2}\b", " ", text)
+    undated = _FULL_DATE.sub(" ", text)
     single_years = set(re.findall(r"\bnam(?:\s+hoc)?\s+(20\d{2})\b", undated))
     programs = set(re.findall(r"\b(?:nganh|chuong trinh)\s+(\d{7})\b", text))
     named_programs = re.findall(r"\b(?:nganh|chuong trinh)\s+([^.;\n]+)", text)
@@ -199,6 +212,12 @@ def _scope_mismatch(text: str, units: list[Unit]) -> bool:
             return True
     declared_years = {_fold(y).replace("/", "-").replace(" ", "") for unit in units for y in unit.scope.academic_years}
     if declared_years:
+        # "Năm 2017: trường đạt chuẩn ..." in a handbook of 2026-2027 is an event the text dates, no academic year it applies to. What a
+        # statement says applies in a year is held against the years the source declares, whatever else its text prints.
+        printed = _FULL_DATE.sub(" ", _fold(" ".join(unit.text for unit in units)))
+        single_years = {year for year in single_years
+                        if re.search(rf"\bnam\s+hoc\s+{year}\b|\bap dung\b[^.;\n]{{0,30}}\bnam\s+{year}\b", undated)
+                        or not re.search(rf"\bnam\s+{year}\b(?!\s*[-/]\s*\d)", printed)}
         if any(f"{start}-{end}" not in declared_years for start, end in years):
             return True
         if any(not any(year in item.split("-") for item in declared_years) for year in single_years):
@@ -471,6 +490,11 @@ def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit], *,
     claimed_semesters = _semesters(text)
     if source_semesters and not claimed_semesters <= source_semesters:
         reasons.append("NUMBER_NOT_IN_SOURCE")
+    if any(unit.layout_unproven for unit in units):
+        # A drawn plan: which column a course stands in and what an arrow joins are not in its text. Another cited source may prove it.
+        proven = "\n".join(body for unit, body in zip(units, bodies) if not unit.layout_unproven)
+        if not _placed(text) <= _placed(proven) or _RELATION.search(_fold(text)) and not _RELATION.search(_fold(proven)):
+            reasons.append("LAYOUT_NOT_PROVEN")
     # The document title is a label, not a statement about what the cited text says: a title such as "... (không phải văn bản chính thức)"
     # must not count as a negator of every sentence taken from the document.
     polarity_source = "\n".join(unit.text.replace(unit.doc_title, " ", 1) if unit.doc_title else unit.text for unit in units)

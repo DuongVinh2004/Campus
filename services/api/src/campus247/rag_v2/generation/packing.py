@@ -39,6 +39,9 @@ def pack_context(units: Iterable[Unit], chunk_unit: Callable[[str], Unit | None]
     The parent row is preferred because conditions, footnotes and sibling rows sit there. When the
     parent alone does not fit, the fine unit is used instead (never silently dropped, never over
     budget) and the result is flagged, since the conditions around it were not available.
+
+    A page stored as several rows (one per search piece, or in two versions of a document) holds the same text in each: it is one
+    page and is sent once, and so is a fine unit that repeats another word for word.
     """
     selected: dict[str, Unit] = {}
     parents_seen: set[str] = set()
@@ -51,17 +54,20 @@ def pack_context(units: Iterable[Unit], chunk_unit: Callable[[str], Unit | None]
         parent = chunk_unit(chunk_id) if chunk_unit is not None and chunk_id else None
         if parent is not None and unit.kind == "curriculum_row" and label_only_page(parent):
             parent = None   # the page is only a label ("71CS / Học phần tiên quyết:"); the row with its headings says it all
-        if parent is not None and chunk_id in parents_seen:
+        page = parent.text if parent is not None else None      # the title is part of it
+        if page in parents_seen:
             used += _keep_heading_row(unit, parent, selected, budget - used)
             continue
         if parent is not None and len(parents_seen) < max_parents and used + payload_bytes(parent) <= budget:
-            parents_seen.add(chunk_id)
+            parents_seen.add(page)
             selected[parent.unit_id] = parent
             used += payload_bytes(parent)
             used += _keep_heading_row(unit, parent, selected, budget - used)
             continue
         # Parent unavailable or too large: fall back to the fine unit if it fits.
-        if unit.unit_id not in selected and used + payload_bytes(unit) <= budget:
+        if any(same.text == unit.text for same in selected.values()):
+            continue
+        if used + payload_bytes(unit) <= budget:
             selected[unit.unit_id] = unit
             used += payload_bytes(unit)
             truncated = truncated or parent is not None

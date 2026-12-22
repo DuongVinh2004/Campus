@@ -9,6 +9,7 @@ import re
 from dataclasses import replace
 from time import monotonic
 
+from campus247.application.knowledge.source_snapshot import asks_layout, current_academic_year
 from campus247.ports.llm import LlmResponseStatus
 from campus247.rag_v2.generation.generate import clarification_question, generate_draft
 from campus247.rag_v2.generation.packing import pack_context
@@ -16,12 +17,12 @@ from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
-from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, retrieve, scope_allows
+from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, pin_agreed, retrieve, scope_allows
 from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
-from campus247.rag_v2.verification.venue import campus_note, venue_conflict
+from campus247.rag_v2.verification.venue import outside_note, venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement, Understanding
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
@@ -80,14 +81,6 @@ def names_current_period(question: str) -> bool:
     return bool(_NOW_PERIOD.search(fold(question)))
 
 
-def current_academic_year(today=None) -> str:
-    """The HUCE academic year running on `today` (it starts in August): "2026-2027" from August 2026 to July 2027."""
-    from datetime import date
-    today = today or date.today()
-    start = today.year if today.month >= 8 else today.year - 1
-    return f"{start}-{start + 1}"
-
-
 def _year_key(value) -> str:
     return re.sub(r"\D", "", str(value))
 
@@ -141,7 +134,22 @@ def _checked_together(statements, indexes) -> list[list[int]]:
     return runs
 
 
-async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
+def _as_typed(typed: str | None, question: str) -> str | None:
+    """The person's own wording when the restated question differs from it in its words, not only in capitals and punctuation.
+
+    A restatement is checked for figures, names and negations, yet it can lose what the question is about ("môn học đơn" became
+    "môn học đồ án"; the name of a course that opens like a request was left out). Who writes and who checks the answer sees both.
+    """
+    def words(text):
+        return re.findall(r"\w+", text.lower())
+    return " ".join(typed.split())[:600] if typed and words(typed) != words(question) else None
+
+
+LAYOUT_NOTE = ("Chữ lấy từ sơ đồ chương trình không giữ được cột và mũi tên, nên mình không nói chắc được môn nào nằm ở học kỳ nào hay phải học "
+               "trước môn nào: bạn xem trực tiếp sơ đồ ở nguồn dẫn.")
+
+
+async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms, typed=None):
     """Semantic check per statement, against the question as the sources can answer it.
 
     The check asks whether a statement answers what was asked. A name in the question that the statement's own sources do not carry
@@ -165,7 +173,7 @@ async def _verify_scoped(gateway, passed, units, u, vocabulary, *, deadline_ms):
         groups.setdefault(query, []).append(i)
     checks = [(query, part) for query, idx in groups.items() for part in _checked_together(passed, idx)]
     runs = await asyncio.gather(*(verify_semantic(gateway, [passed[i] for i in idx], units, query, deadline_ms=deadline_ms,
-                                                  cohort=u.cohort)
+                                                  cohort=u.cohort, typed=typed if query == u.search_query else None)
                                   for query, idx in checks))
     verdicts = [None] * len(passed)
     for (_query, idx), run in zip(checks, runs):
@@ -538,6 +546,8 @@ class RagV2Service:
             for wording in dict.fromkeys(wordings) if wording and wording != u.search_query))
         if others:
             retrieval = fuse_wordings(retrieval, others, index, limit=RANKED)
+        if terms:
+            retrieval = pin_agreed(retrieval, [normalize_query(part) for part in terms.split(",") if part.strip()], u, index)
         relaxed = None
         if not retrieval.candidates and (u.academic_year or u.cohort):
             # Nothing applies to the exact year or cohort asked. Look again without it so the user still
@@ -586,6 +596,7 @@ class RagV2Service:
         started = monotonic()
         trace = TurnTrace()
         u = analyze(question, history_turns, self.vocabulary)
+        as_typed = _as_typed(typed, u.search_query)
         trace.latency_ms["understanding"] = (monotonic() - started) * 1000
 
         async def validate(units):
@@ -715,7 +726,7 @@ class RagV2Service:
                             u.search_query, u, list(units.values()), deadline_ms=milliseconds,
                             max_output_tokens=1000 if repair else 900, focus=focus, relaxed=relaxed is not None, repair=repair,
                             subject_named=subject_named, entity_terms=entity_terms,
-                            scope_names=u.scope_terms, allow_conclusion=allow_conclusion)
+                            scope_names=u.scope_terms, allow_conclusion=allow_conclusion, typed=as_typed)
                         statements = list(draft.statements)
                         proposed_conclusions = draft.conclusions or proposed_conclusions
                     except TimeoutError:
@@ -822,7 +833,7 @@ class RagV2Service:
                     await validate(units)
                     try:
                         semantic, lacking_by = await _verify_scoped(_GenerationGateway(gateway), passed, units, u, self.vocabulary,
-                            deadline_ms=max(1, int(budget(3.5, reserve=0.5 if attempt == 0 else 0) * 1000)))
+                            deadline_ms=max(1, int(budget(3.5, reserve=0.5 if attempt == 0 else 0) * 1000)), typed=as_typed)
                     except TimeoutError:
                         semantic = None
                     if semantic is not None:
@@ -855,7 +866,9 @@ class RagV2Service:
                 unmatched = tuple(t for t in u.scope_terms if accepted and all(t in lacking_by.get(i, ()) for i in accepted))
                 if unmatched:
                     note = " ".join(filter(None, (_not_split_by_note(u, unmatched), note)))
-                note = " ".join(filter(None, (campus_note(u.search_query, units.values(), used), note))) or None
+                outside = outside_note(u.search_query, units.values(), used, getattr(index, "mentions", lambda phrase: True))
+                drawn = LAYOUT_NOTE if asks_layout(u.search_query) and any(unit.layout_unproven for unit in used) else None
+                note = " ".join(filter(None, (outside, note, drawn))) or None
                 accepted_text = [v.statement.text for v, ok in zip(verdicts, aligned) if v.passed and ok]
                 if u.scope_terms and any(not any(t in fold(text) for t in u.scope_terms) for text in accepted_text):
                     # An answer that rests on a table not written along the name is complete only with every row that applies to the

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from itertools import pairwise
 
 from campus247.rag_v2.types import Unit
 from campus247.rag_v2.understanding.normalize import fold
@@ -39,6 +40,80 @@ def campus_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit]) 
         return None
     return (f"Nguồn mình tìm được không nói riêng về {asked}: thông tin dưới đây là quy định chung của trường, "
             "bạn nên hỏi lại phân hiệu hoặc cơ sở đó trước khi làm theo.")
+
+
+# The other universities that carry the same name with another region behind it.
+_OTHER_SCHOOL = re.compile(r"\b(?:dai hoc|dh|truong|dhxd) (?:xay dung )?mien (trung|tay)\b")
+# Who the rules of the sources are often not about: they are written for undergraduates. "Khoa có bao nhiêu tiến sĩ" is about the staff.
+_AUDIENCES = {
+    "học viên cao học": re.compile(r"\b(?:cao hoc|sau dai hoc)\b|(?<!bao nhieu )(?<!may )(?<!so )\bthac si\b"),
+    "nghiên cứu sinh": re.compile(r"\b(?:nghien cuu sinh|ncs|(?:hoc|he|bac|chuong trinh|trinh do|lam) tien si)\b"),
+}
+# A person is not a subject the sources would name.
+_FAMILY_NAMES = frozenset("nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly".split())
+
+
+def names_in(question: str) -> list[str]:
+    """Runs of capitalised words ("Mỹ Đình") in a question. The word that opens a sentence is capitalised anyway and does not count;
+    abbreviations (all capitals), codes and the names of people are left out."""
+    found = []
+    for sentence in re.split(r"(?<=[.!?;:])\s+|\n", question):
+        words, run = list(re.finditer(r"\w+", sentence)), []
+        for word in [*words, None]:
+            apart = word is None or run and sentence[run[-1].end():word.start()].strip()
+            named = word is not None and word[0][0].isupper() and not word[0].isupper() and word[0].isalpha()
+            if run and (apart or not named):
+                if run[0] is words[0]:
+                    run = run[1:]
+                if len(run) > 1 and fold(run[0][0]) not in _FAMILY_NAMES:
+                    found.append(" ".join(match[0] for match in run))
+                run = []
+            if named:
+                run.append(word)
+    return found
+
+
+def _unknown_part(name: str, mentions: Callable[[str], bool]) -> str | None:
+    """The words of a name that no source has side by side ("Đại Học Xây Dựng Miền Trung" → "Miền Trung"), or None.
+
+    Only for a name with Vietnamese accents, a place or an institution: a foreign product or certificate can stand in the sources under
+    another name ("Word" in "Microsoft 365"), and the writer is told to refuse one it does not find. Another name of one of the
+    university's own sites ("Sài Gòn") is known."""
+    words = name.split()
+    missing = [not mentions(f"{a} {b}") for a, b in pairwise(words)]
+    if not any(missing) or fold(name) == name.lower() or campus_named(f"ở {name}"):
+        return None
+    start, end = missing.index(True), len(missing) - missing[::-1].index(True)
+    if start and end - start > 1:
+        start += 1      # its first word belongs to the known words before it
+    return " ".join(words[start:end + 1])
+
+
+def outside_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit], mentions: Callable[[str], bool]) -> str | None:
+    """What to say before an answer to a question about another school, another audience, another site or a name that the sources do not
+    have: the rules shown are those of the documents cited, not of what was named."""
+    cited = list(cited)
+    if not cited:
+        return None
+    asked = " ".join(fold(question).split())
+    if school := _OTHER_SCHOOL.search(asked):
+        region = {"trung": "Trung", "tay": "Tây"}[school[1]]
+        return (f"Mình chỉ có tài liệu của Trường Đại học Xây dựng Hà Nội (HUCE), không có tài liệu của Trường Đại học Xây dựng Miền {region}: "
+                "thông tin dưới đây là quy định của HUCE, bạn nên hỏi trực tiếp trường kia.")
+    evidence, documents = list(evidence), {unit.document_id for unit in cited}
+    for audience, pattern in _AUDIENCES.items():
+        if pattern.search(asked) and not any(pattern.search(" ".join(fold(f"{unit.doc_title} {unit.path} {unit.text}").split()))
+                                             for unit in (*evidence, *cited) if unit.document_id in documents):
+            return (f"Nguồn mình tìm được không nhắc tới {audience}, nên mình không chắc thông tin dưới đây áp dụng cho trường hợp đó: "
+                    "bạn nên hỏi lại bộ phận phụ trách đào tạo sau đại học.")
+    if note := campus_note(question, evidence, cited):
+        return note
+    unknown = list(dict.fromkeys(part for name in names_in(question) if (part := _unknown_part(name, mentions))))
+    if unknown:
+        names = ", ".join(f"“{name}”" for name in unknown[:3])
+        return (f"Các nguồn mình tra được không nhắc tới {names}: thông tin dưới đây là quy định chung của trường, "
+                "không phải thông tin riêng về nội dung đó.")
+    return None
 
 
 def _venues(text: str) -> set[str]:

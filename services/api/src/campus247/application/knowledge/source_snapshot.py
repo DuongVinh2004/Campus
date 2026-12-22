@@ -1,7 +1,7 @@
 """Explicit source snapshots: retrieval availability is not legal effectiveness."""
 import re
 from functools import lru_cache
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from campus247.application.conversation.followup import normalized_question
 from campus247.application.knowledge.platform_models import PlatformError, digest
@@ -137,18 +137,69 @@ def names_academic_year(query) -> bool:
     return bool(_query_facts(query)[1])
 
 
-def other_year_scope(query, scope):
-    """The academic years of a year-bound row reached by a question that names no year, else None.
+def current_academic_year(today=None) -> str:
+    """The HUCE academic year running on `today` (it starts in August): "2026-2027" from August 2026 to July 2027."""
+    today = today or date.today()
+    start = today.year if today.month >= 8 else today.year - 1
+    return f"{start}-{start + 1}"
+
+
+def other_year_scope(query, scope, *, today=None):
+    """The academic years of a year-bound row of another year reached by a question that names no year, else None.
 
     Such a row is let through only by `scope_allows(..., year_unstated=True)`; the caller marks it so that the answer
-    carries a server-written year caveat and old-year information is never presented as current.
+    carries a server-written year caveat and old-year information is never presented as current. A row of the running
+    year is what a question that names no year is about: it is not marked.
     """
-    if scope and scope.get("requires_academic_year") and not names_academic_year(query):
-        return tuple(scope.get("academic_years", []))
-    return None
+    if not scope or not scope.get("requires_academic_year") or names_academic_year(query):
+        return None
+    years = tuple(scope.get("academic_years", []))
+    running = re.sub(r"\D", "", current_academic_year(today))
+    return None if running in {re.sub(r"\D", "", str(year)) for year in years} else years
 
 
-def scope_allows(query, scope, *, any_requested=False, year_unstated=False, split_facets=False):
+_TABLE_LINE = re.compile(r"(?m)^[^|\n]*\S[^|\n]*\|.*\|")
+_SEMESTER_LINE = re.compile(r"^\s*học kỳ\s+(?:\d{1,2}|[ivx]+)\s*:?\s*$", re.IGNORECASE)
+_NUMBERED_LINE = re.compile(r"^\s*(\d{1,2})[.)]?\s+\S")
+
+
+def _semesters_in_reading_order(text) -> bool:
+    """Whether the text itself proves which semester its courses belong to.
+
+    A table keeps its rows when it is flattened. Two kinds are recognised: cells separated by bars (a calendar, one line a
+    week), and a course list whose every "Học kỳ N" stands alone on a line with its courses numbered 1, 2, 3… below it. In a
+    drawn plan the semesters are column heads side by side and the boxes follow row by row: its text proves nothing.
+    """
+    if len(_TABLE_LINE.findall(text)) >= 5:
+        return True
+    expected, lists, count = None, 0, 0
+    for line in text.splitlines():
+        if _SEMESTER_LINE.match(line):
+            if expected is not None and count < 2:
+                return False
+            expected, lists, count = 1, lists + 1, 0
+        elif expected is not None and (numbered := _NUMBERED_LINE.match(line)):
+            if int(numbered[1]) == expected:
+                expected, count = expected + 1, count + 1
+    return lists >= 1 and count >= 2
+
+
+def asks_layout(query) -> bool:
+    """Whether the question is about a semester or a prerequisite, which a plan often only draws."""
+    return _query_facts(query)[2]
+
+
+def layout_unproven(scope, text) -> bool:
+    """Whether a row's semesters and prerequisites are only drawn: a plan without verified geometry whose text is no table.
+
+    Its courses, codes and credits are text and can be quoted; which semester a course stands in and what an arrow joins
+    cannot be read from it (`Unit.layout_unproven`: no statement may take either from such a row).
+    """
+    return bool(scope and scope.get("kind") == "COHORT_SNAPSHOT" and not scope.get("_verified_geometry")
+                and not _semesters_in_reading_order(text))
+
+
+def scope_allows(query, scope, *, any_requested=False, year_unstated=False, split_facets=False, drawn=False):
     """Whether a snapshot row's scope fits the question.
 
     By default every cohort and programme code the question names must belong to the row. With
@@ -163,6 +214,9 @@ def scope_allows(query, scope, *, any_requested=False, year_unstated=False, spli
     With `split_facets` (RAG v2 source read) a row with verified curriculum geometry is also kept when it proves one part
     of a question that asks both a semester and a relation (`facet_questions`); each statement is then checked against the
     rows it cites, as always.
+
+    With `drawn` a plan without verified geometry is kept for a question about a semester or a prerequisite as well: the rest
+    of such a question ("is there a course X, how many credits") is in its text. The caller marks the row (`layout_unproven`).
     """
     text, years, flat_layout_question, requested_cohorts, codes = _query_facts(query)
     allowed_years = {re.sub(r"\D", "", year) for year in scope.get("academic_years", [])}
@@ -177,7 +231,7 @@ def scope_allows(query, scope, *, any_requested=False, year_unstated=False, spli
         if not geometry_allows(query, geometry) and not (
                 split_facets and any(geometry_allows(part, geometry) for part in facet_questions(query))):
             return False
-    elif flat_layout_question:
+    elif flat_layout_question and not drawn:
         # Native text alone does not encode arrow/line geometry, and flattened text does not prove the diagram's
         # column mapping (prerequisites, "học kỳ 3" placement).
         return False

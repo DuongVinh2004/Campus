@@ -28,14 +28,14 @@ def test_oversized_parent_falls_back_to_the_fine_unit_and_flags_it():
 
 
 def test_budget_is_never_exceeded_without_any_parent():
-    units = [make(f"u{i}", "z" * 3_000, f"c{i}") for i in range(12)]
+    units = [make(f"u{i}", f"{i} " + "z" * 3_000, f"c{i}") for i in range(12)]
     packed, truncated = pack_context(units, None, budget=19_000)
     assert sum(payload_bytes(unit) for unit in packed.values()) <= 19_000
     assert len(packed) <= MAX_SOURCES and truncated
 
 
 def test_source_count_is_bounded():
-    units = [make(f"u{i}", "ngắn", f"c{i}") for i in range(MAX_SOURCES + 4)]
+    units = [make(f"u{i}", f"ngắn {i}", f"c{i}") for i in range(MAX_SOURCES + 4)]
     packed, truncated = pack_context(units, None, budget=19_000)
     assert len(packed) == MAX_SOURCES and truncated
 

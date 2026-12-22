@@ -195,7 +195,9 @@ def write_index(directory: str | Path, units: Sequence[Unit], facts: Sequence[Fa
     for name, rows in (("units.jsonl", units), ("facts.jsonl", facts)):
         with (directory / name).open("x", encoding="utf-8", newline="\n") as stream:
             for row in rows:
-                stream.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
+                # Read per turn from the source row, so not part of the stored index.
+                record = {key: value for key, value in asdict(row).items() if key != "layout_unproven"}
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
     with (directory / "embeddings.npy").open("xb") as stream:
         np.save(stream, embeddings, allow_pickle=False)
     metadata["files_sha256"] = {name: sha256((directory / name).read_bytes()).hexdigest() for name in FILES[:-1]}

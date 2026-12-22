@@ -88,6 +88,9 @@ class MemoryIndex:
     def anchored(self, query: str, limit: int, *, allowed: set[str] | None = None) -> list[tuple[str, float]]:
         return self._bm25.anchored(query, limit, allowed=allowed)
 
+    def units_with(self, phrase: str) -> set[str]:
+        return self._bm25.units_with(phrase)
+
     async def vector(self, query: str, limit: int, *, allowed: set[str] | None = None) -> list[tuple[str, float]]:
         if limit <= 0 or not self._ids or allowed == set():
             return []

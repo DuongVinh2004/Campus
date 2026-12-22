@@ -462,6 +462,7 @@ def intent_request(state: AgentState) -> LlmRequest:
             'quy định chung về đình chỉ/xử lý vi phạm theo nội quy là grounded_faq. '
             'Tra cứu mức miễn/giảm học phí, hồ sơ chính sách và hậu quả vi phạm phòng thi cũng là grounded_faq, '
             'kể cả câu hỏi dùng ngôi em/tôi; không tự kết luận hồ sơ cá nhân. '
+            'Câu không nêu đang hỏi về việc gì ("mất bao lâu vậy ạ", "nộp ở đâu thế") vẫn là grounded_faq: hệ thống sẽ hỏi lại. '
             'Dữ liệu riêng của người khác là unsupported; dữ liệu cá nhân chưa kết nối cần hướng dẫn liên hệ chính thức. '
             'Giờ, phòng, chủ đề, chương trình của hội nghị, hội thảo, sự kiện hay báo cáo khoa học công khai của trường là '
             'grounded_faq kể cả khi nêu tên tác giả hay diễn giả; điểm, lịch học, hồ sơ của một người cụ thể vẫn là dữ liệu riêng. '

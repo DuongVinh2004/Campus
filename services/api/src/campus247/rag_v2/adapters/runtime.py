@@ -1,6 +1,7 @@
 """Per-turn view: authorization precedes ranking and every evidence limit."""
 from __future__ import annotations
 
+from dataclasses import replace
 from hashlib import sha256
 
 from campus247.rag_v2.ingest.layout import layout_of, read_in_order
@@ -22,6 +23,10 @@ class AuthorizedIndex:
         if rows is not None:
             self.units = {uid: unit for uid, unit in self.units.items()
                           if unit.chunk_ids and all(self.chunk_unit(chunk) is not None for chunk in unit.chunk_ids)}
+            drawn = {chunk for chunk, row in self._rows.items() if (row or {}).get("layout_unproven")}
+            if drawn:
+                self.units = {uid: replace(unit, layout_unproven=True) if drawn.intersection(unit.chunk_ids) else unit
+                              for uid, unit in self.units.items()}
 
     def get(self, unit_id):
         return self.units.get(unit_id)
@@ -78,9 +83,21 @@ class AuthorizedIndex:
                     path=str(path), page=row.get("page_start"),
                     text=CONTEXT_START + title + SOURCE_SEPARATOR + body,
                     effective_from=row.get("effective_from"), effective_until=row.get("effective_until"),
-                    scope=scope_of(title, str(path), str(path)))
+                    scope=scope_of(title, str(path), str(path)), layout_unproven=bool(row.get("layout_unproven")))
         self._chunk_units[chunk_id] = unit
         return unit
+
+    def page_key(self, unit) -> str:
+        """What page a unit is read from. A page stored as several rows (one per search piece, or in two versions of a document,
+        with the same text) is one page."""
+        row = (self._rows.get(unit.chunk_ids[0]) or {}) if unit.chunk_ids else {}
+        text = row.get("content_text")
+        return f"{unit.doc_title}:{hash(text)}" if text else (unit.chunk_ids or (unit.unit_id,))[0]
+
+    def mentions(self, phrase) -> bool:
+        """Whether an authorized source holds these words. An index that cannot tell is taken to hold them: nothing is claimed."""
+        units_with = getattr(self.index, "units_with", None)
+        return units_with is None or any(uid in self.units for uid in units_with(phrase))
 
     def quotable(self, unit) -> str:
         """The words a citation of this unit may quote: a page is quoted from its source row, in whatever order the writer read it."""

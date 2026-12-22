@@ -31,6 +31,9 @@ TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
 TOPIC_PIN = 2
 # A topic whose words appear in the titles of more than this share of documents adds no list ("chương trình", "ngành").
 TOPIC_TITLE_SHARE = 0.1
+# A page that is first for this many of the router's phrases is read, at most this many such pages (see pin_agreed; 0 pages: off).
+PHRASE_AGREE = 2
+PHRASE_PINS = 1
 WHOLE_WEIGHT = 2.0   # of the question itself against each of its other wordings (see fuse_wordings)
 
 
@@ -175,7 +178,10 @@ def _diverse(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Cand
 
 def _page(uid: str, index: UnitIndex) -> str:
     unit = index.get(uid)
-    return unit.chunk_ids[0] if unit is not None and unit.chunk_ids else uid
+    if unit is None or not unit.chunk_ids:
+        return uid
+    page_key = getattr(index, "page_key", None)
+    return page_key(unit) if page_key is not None else unit.chunk_ids[0]
 
 
 def _one_per_page(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Candidate]:
@@ -424,6 +430,34 @@ def fuse_wordings(whole: RetrievalResult, others: list[RetrievalResult], index: 
     failed = bool(whole.trace.get("vector_failed")) or any(other.trace.get("vector_failed") for other in others)
     return RetrievalResult(candidates, whole.fallback_used, {**dict(whole.trace), "vector_failed": failed,
                                                              "wordings": 1 + len(others), "returned": len(candidates)})
+
+
+def pin_agreed(result: RetrievalResult, phrases: list[str], u: Understanding, index: UnitIndex) -> RetrievalResult:
+    """Keep the page that several of the router's phrases find first inside the rows that are sure to be read.
+
+    Searched as one query the phrases find what holds a little of each: the clause that is first for "vi phạm quy chế thi" and for
+    "xử lý vi phạm thi" was lost in "quay cóp, vi phạm quy chế thi, xử lý vi phạm thi, kỷ luật sinh viên". A page that is first for one
+    phrase alone says little; first for PHRASE_AGREE of them, it is about what they have in common. The keyword branch costs a few
+    milliseconds a phrase. Nothing else moves.
+    """
+    allowed = {uid for uid in index.all_ids() if (unit := index.get(uid)) is not None and scope_allows(u, unit)}
+    votes, first = Counter(), {}
+    for phrase in phrases:
+        for uid, _ in index.lexical(phrase, 1, allowed=allowed) if allowed else ():
+            key = _page(uid, index)
+            votes[key] += 1
+            first.setdefault(key, uid)
+    read = {_page(c.unit_id, index) for c in result.candidates[:PACK_WINDOW]}
+    pins = [first[key] for key, count in votes.most_common(PHRASE_PINS) if count >= PHRASE_AGREE and key not in read]
+    if not pins:
+        return result
+    by_id = {c.unit_id: c for c in result.candidates}
+    pinned = [by_id.get(uid) or Candidate(uid, 1, None, 0.0) for uid in pins]
+    head = list(result.candidates[:PACK_WINDOW - len(pinned)]) + pinned
+    kept = {c.unit_id for c in head}
+    rows = head + [c for c in result.candidates if c.unit_id not in kept]
+    return replace(result, candidates=tuple(replace(c, final_rank=i) for i, c in enumerate(rows[:max(len(result.candidates), len(head))], 1)),
+                   trace={**dict(result.trace), "phrases_pinned": len(pinned)})
 
 
 def fuse_retrievals(primary: RetrievalResult, secondary: RetrievalResult, *, limit: int = 12, k: int = 60) -> RetrievalResult:

@@ -102,7 +102,7 @@ def test_what_the_question_names_stays_beside_the_official_words(question, wordi
 
 
 @pytest.mark.asyncio
-async def test_each_new_wording_is_one_more_search_and_reaches_no_prompt():
+async def test_each_new_wording_is_one_more_search_and_the_official_words_reach_no_prompt():
     plain, more, same = Recording([unit()]), Recording([unit()]), Recording([unit()])
     question = "Điều kiện bảo lưu là gì?"
     await answer(index=plain, question=question)
@@ -111,8 +111,10 @@ async def test_each_new_wording_is_one_more_search_and_reaches_no_prompt():
     await answer(index=same, question=question, typed=question)
     assert result.kind == "answer" and result.text == TEXT
     assert TERMS in more.seen and TERMS not in plain.seen and len(more.seen) > len(plain.seen) == len(same.seen)
-    sent = json.dumps([[r.system_instructions, *(i["content"] for i in r.input_items)] for r in gateway.requests], ensure_ascii=False)
-    assert "buộc thôi học" not in sent and "nghỉ một kỳ" not in sent
+    sent = [json.loads("".join(i["content"] for i in r.input_items)) for r in gateway.requests]
+    assert all("buộc thôi học" not in json.dumps(body, ensure_ascii=False) for body in sent)
+    assert [body.pop("as_typed") for body in sent] == ["em muốn nghỉ một kỳ thì cần gì"] * 2     # beside the question, never in its place
+    assert all("bảo lưu" in body["question"] for body in sent)
 
 
 @pytest.mark.asyncio

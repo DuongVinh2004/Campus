@@ -55,6 +55,12 @@ class BM25:
                 self.postings[term][uid] = count
         self.average_length = sum(self.lengths.values()) / max(1, len(self.lengths)) or 1
 
+    def units_with(self, phrase: str) -> set[str]:
+        """The units that hold these words one after the other, with or without their accents."""
+        words = [fold(word) for word in re.findall(r"\w+", unicodedata.normalize("NFC", phrase).lower())]
+        keys = ["f:" + a + " " + b for a, b in pairwise(words)] or ["f:" + word for word in words]
+        return set.intersection(*(set(self.postings.get(key, ())) for key in keys)) if keys else set()
+
     def search(self, query: str, limit: int, *, allowed: set[str] | None = None) -> list[tuple[str, float]]:
         if limit <= 0:
             return []
@@ -78,14 +84,19 @@ class BM25:
                  max_document_frequency: int = 200) -> list[tuple[str, float]]:
         """BM25 inside the units that contain the query's rare identifiers.
 
-        A cohort/programme code ("K71QD") or a six-digit course code names a small set of
-        units exactly; ordinary BM25 lets common words in other documents outrank them.
-        Units holding every identifier are searched first, otherwise any identifier.
+        A cohort/programme code ("K71QD"), a six-digit course code or an abbreviation ("CSQT": capitals, or
+        no vowel) names a small set of units exactly; ordinary BM25 lets common words in other documents
+        outrank them. Units holding every identifier are searched first, otherwise any identifier.
         """
         anchors = []
-        for word in set(re.findall(r"\w+", unicodedata.normalize("NFC", query.lower()))):
+        typed = unicodedata.normalize("NFC", query)
+        words = re.findall(r"\w+", typed)
+        shouted = typed.isupper() and len(words) > 3     # everything in capitals: no word stands out
+        for word in {w if w.isupper() and not shouted else w.lower() for w in words}:
+            abbreviation = re.fullmatch(r"[A-ZĐ]{3,8}", word) or re.fullmatch(r"[bcdđfghklmnpqrstvxz]{3,8}", word)
+            word = word.lower()
             mixed = re.search(r"\d", word) and re.search(r"[^\W\d_]", word)
-            if mixed or re.fullmatch(r"\d{6}", word):
+            if mixed or abbreviation or re.fullmatch(r"\d{6}", word):
                 posting = self.postings.get("a:" + word)
                 # Discriminating power is judged inside the authorized set, so the branch does not
                 # switch off when unrelated (unauthorized or other-scope) units repeat the code.

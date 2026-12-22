@@ -29,7 +29,8 @@ _STOP_ACCENTED = frozenset("""và của là có thì được đã để tại t
 đến nào mức năm khóa hệ hoặc gồm bằng sau trước ở ra vào như hay về nên nhưng mà cũng chỉ vẫn đang rất lên xuống dành áp nộp đóng bao
 mấy gì học thực hành sinh viên chương trình""".split())
 # Two words that belong together although one of them alone would end a name: "Khoa học máy tính", "Công trình thủy".
-_JOINED = frozenset({("khoa", "học"), ("công", "trình"), ("hàng", "không"), ("hóa", "học"), ("y", "học"), ("toán", "học"), ("văn", "học")})
+_JOINED = frozenset({("khoa", "học"), ("công", "trình"), ("hàng", "không"), ("hóa", "học"), ("y", "học"), ("toán", "học"), ("văn", "học"),
+                     ("ngữ", "anh"), ("tiếng", "anh")})
 _JOINED_FOLDED = frozenset((fold(first), fold(second)) for first, second in _JOINED)
 # In a document: the first word after "ngành" is capitalised, which marks where the name starts.
 _AFTER_MARKER = re.compile(rf"(?i:chuyên\s+ngành|ngành)\s+([A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&-]*(?:\s+{_WORD}){{0,11}})")

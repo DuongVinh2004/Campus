@@ -174,7 +174,7 @@ def _binding_failure(unit, rows):
 
 
 _FINGERPRINT_FIELDS = ("chunk_id", "evidence_sha256", "source_id", "document_version_id", "title", "section_path",
-                       "effective_from", "effective_until", "other_year")
+                       "effective_from", "effective_until", "other_year", "layout_unproven")
 # One digest per (text object, chunk), remembered while the text is the same object and the other fields are equal.
 # The bulk read of the authorized rows is cached for minutes and every turn builds its per-turn row dicts from the same
 # cached templates, so the text string objects are the same on every turn. A string cannot change in place, so
@@ -409,7 +409,7 @@ class RagV2Node:
                         ((f"{kind}:{reason}", count) for (kind, reason), count in drops.items()), key=lambda item: -item[1])[:8])
                 import logging
                 logging.getLogger("campus247.rag_v2").warning("rag_v2_node_stage auth_ms=%d units_ms=%d units=%d", t_auth, t_units, unit_count)
-                cache_key = (self._answers.key(_rows_fingerprint(rows), resolved.resolved)
+                cache_key = (self._answers.key(_rows_fingerprint(rows), f"{resolved.resolved} | {resolved.original}")
                              if self._answers is not None and not history else None)
                 outcome = self._answers.get(cache_key) if cache_key else None
                 if outcome is not None:
@@ -428,8 +428,8 @@ class RagV2Node:
                             resolved.original, state.tool_flow.search_question if state.tool_flow else None)
                         if restored:
                             extra["restored"] = restored
-                    # A restatement can drop the word the source uses, so the wording as typed is searched beside it; so are the
-                    # router's official words for what is asked. Both only add to the search and reach no prompt.
+                    # A restatement can drop the word the source uses or the thing that is asked, so the wording as typed is searched
+                    # beside it and shown to the writer and the check. The router's official words only add to the search.
                     if not history and not rewrote and resolved.resolved != resolved.original:
                         extra["typed"] = resolved.original
                     if state.tool_flow and state.tool_flow.search_terms:

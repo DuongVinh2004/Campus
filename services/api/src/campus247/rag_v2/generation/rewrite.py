@@ -16,6 +16,7 @@ from campus247.rag_v2.generation.generate import debug_capture
 REWRITE_PROMPT = """Viết lại câu hỏi MỚI NHẤT của sinh viên thành một câu hỏi độc lập, đủ ý, bằng tiếng Việt, dựa trên các câu hỏi trước trong hội thoại.
 Thay đại từ và từ chỉ định ("nó", "cái đó", "ở trên", "vậy còn") bằng đối tượng được nhắc ở lượt trước; bổ sung khóa, ngành, hệ, năm học, chủ đề đã nêu ở lượt trước khi câu mới thiếu; áp dụng lời đính chính ("à không, mình hỏi K67").
 Khi câu mới nêu giá trị khác cho khóa, ngành, hệ, bậc hay chương trình ("kỹ sư", "chất lượng cao", "CDIO", "K64"), giá trị mới THAY giá trị cùng loại của lượt trước: tuyệt đối không giữ lại giá trị cũ cùng loại (không để "hệ cử nhân" của lượt trước trong câu hỏi về kỹ sư hay chất lượng cao).
+Câu mới chỉ đổi đối tượng thì đặt đối tượng mới vào đúng chỗ của đối tượng cũ trong câu trước, không nối hai câu: "hệ chính quy được bảo lưu mấy kỳ" rồi "còn hệ vừa làm vừa học thì sao" thành "hệ vừa làm vừa học được bảo lưu mấy kỳ".
 Nếu câu mới không nêu nội dung hay đối tượng nào ("vậy thì sao ạ?", "rồi sao", "thế à", "ừ rồi"), trả lại đúng câu mới; đừng chép lại câu hỏi cũ thay cho nó.
 Giữ NGUYÊN từng chữ của câu mới, kể cả từ viết tắt, mã, số và tên riêng ("KS/KTS", "CN", "TC", "K67"): không viết rõ, không đổi từ đồng nghĩa; chỉ thêm phần còn thiếu lấy từ lượt trước hoặc thay đại từ.
 Nếu câu mới đã đủ ý hoặc chuyển sang chủ đề khác (ví dụ "bỏ chủ đề đó", "không hỏi ... nữa") thì trả lại đúng câu mới, không kéo ý của chủ đề cũ sang. Không thêm thông tin không có trong hội thoại, không trả lời câu hỏi.
@@ -133,6 +134,56 @@ def _safe_rewrite(question, previous, rewritten, entities=()):
     return all(m.group().casefold() in available for m in _ATOM.finditer(rewritten))
 
 
+# What a follow-up can put in the place of another value of the same kind.
+_KINDS = ("lớp", "hệ", "chương trình", "ngành", "khoa", "bậc", "cơ sở", "học kỳ", "năm học")
+# A value ends at punctuation or at one of these; "và", "trong", "học", "tính", "quy" are also parts of names.
+_VALUE_END = frozenset("""thì có được là phải cần không ko bị hay hoặc của mấy bao nào gì sao đang đã sẽ vậy thế ạ nhỉ mà nếu muốn đóng nộp đăng
+xét cho với để nên cũng áp theo từ đến lúc khi ở""".split())
+_RULE_WORDS = re.compile(r"\s*quy\s+(?:đổi|định|chế|trình|mô)\b", re.I)
+# All a follow-up of the kind "còn lớp Anh ngữ thì sao ạ" says besides the value.
+_FOLLOW_UP_FRAME = frozenset("""còn thế vậy thì sao nào như à ạ a nhỉ nhé ad ơi mà rồi nếu với đối em mình bạn cho hỏi thêm là học bên ở""".split())
+
+
+def _value_of(kind: str, text: str) -> tuple[int, int] | None:
+    """Where the value that follows a kind word stands in a text ("lớp [Anh ngữ] thì sao"), or None."""
+    for marker in re.finditer(rf"(?<!\w){kind}(?!\w)", text, re.I):
+        start = end = marker.end()
+        for word in list(re.finditer(r"\w+(?:[/–-]\w+)*", text[marker.end():]))[:10]:
+            gap = text[end:marker.end() + word.start()]
+            if (gap.strip() or word[0].lower() in _VALUE_END or _RULE_WORDS.match(text[end:])
+                    or end > start and re.search(r"\d", word[0])):      # "ngành Kinh tế xây dựng K71": a cohort is no part of the name
+                break
+            end = marker.end() + word.end()
+        if end > start:
+            return end - len(text[start:end].lstrip()), end
+    return None
+
+
+def replace_value(question: str, previous: Sequence[str], rewritten: str) -> str | None:
+    """The earlier question with the new value in the place of the old one of the same kind, when the rewrite kept both.
+
+    "lớp chương trình chuẩn được quy đổi điểm thế nào" and then "còn lớp Anh ngữ thì sao": a rewrite that holds both classes is
+    searched, and answered, for the first one. Only for a follow-up that names the new value and nothing else; None: leave the rewrite.
+    """
+    for kind in _KINDS:
+        new = _value_of(kind, question)
+        if new is None:
+            continue
+        value = question[new[0]:new[1]]
+        rest = re.sub(rf"(?<!\w){kind}(?!\w)", " ", question[:new[0]] + " " + question[new[1]:], flags=re.I)
+        if any(word not in _FOLLOW_UP_FRAME for word in re.findall(r"\w+", rest.lower())):
+            continue
+        for turn in reversed(previous):
+            old = _value_of(kind, turn)
+            if old is None or _words(turn[old[0]:old[1]]) == _words(value):
+                continue
+            kept = " ".join(_words(f"{kind} {turn[old[0]:old[1]]}"))
+            if f" {kept} " not in f" {' '.join(_words(rewritten))} ":
+                return None
+            return " ".join((turn[:old[0]] + value + turn[old[1]:]).split())
+    return None
+
+
 async def rewrite_question(gateway: LlmGateway, question: str, history: Sequence[str], *, deadline_ms: int,
                            entities: Sequence[str] = ()) -> str | None:
     """The question with earlier context resolved, or None when no safe rewrite is available."""
@@ -159,6 +210,7 @@ async def rewrite_question(gateway: LlmGateway, question: str, history: Sequence
     if not isinstance(rewritten, str):
         return None
     rewritten = " ".join(rewritten.split())
+    rewritten = replace_value(question, previous, rewritten) or rewritten
     # The rewrite only feeds retrieval and understanding: no links or addresses, and a bounded length.
     if (not 3 <= len(rewritten) <= 400 or re.search(r"https?:|www\.|@", rewritten)
             or not _safe_rewrite(question, previous, rewritten, entities)):
