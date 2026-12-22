@@ -1,6 +1,7 @@
 """F5: procedure playbooks (data), field validation, verbatim check of model-extracted values, run state machine. Pure."""
 from __future__ import annotations
 
+import logging
 import re
 import tomllib
 import unicodedata
@@ -8,6 +9,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Callable
+
+LOGGER = logging.getLogger("campus247.procedures")
 
 STATES = ("STARTED", "COLLECTING", "BLOCKED", "READY_FOR_PREVIEW", "PREVIEWED", "SUBMITTED", "CANCELLED", "EXPIRED")
 TERMINAL = frozenset({"SUBMITTED", "CANCELLED", "EXPIRED"})
@@ -81,7 +84,11 @@ class Procedure:
                 "sources": list(self.sources)}
 
 
-def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, unit_text: Callable[[str], str | None] | None = None) -> dict[str, Procedure]:
+def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, unit_text: Callable[[str], str | None] | None = None,
+                    strict: bool = False) -> dict[str, Procedure]:
+    """The playbooks to serve. A malformed file raises. A playbook whose citation does not match the index is left out and
+    logged: a new release may reword a clause, which must not stop the API, and an unverifiable rule must not be served.
+    `strict` raises for that too (tests, so that the file is corrected)."""
     out: dict[str, Procedure] = {}
     for path in sorted(Path(directory).glob("*.toml")):
         d = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -107,19 +114,24 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
         keys = [f.key for f in fields]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{pid}: duplicate field key")
-        checks = []
+        checks, stale = [], []
         for c in d.get("checks", []):
             if c["when"]["field"] not in keys or c["require"]["field"] not in keys or c["when"]["op"] not in OPS or c["require"]["op"] not in OPS:
                 raise ValueError(f"{pid}.{c['id']}: check refers to an unknown field or operator")
             if unit_text is not None:
                 text = unit_text(c["source"]["unit_id"])
                 if text is None or " ".join(c["source"]["quote"].split()) not in " ".join(text.split()):
-                    raise ValueError(f"{pid}.{c['id']}: quote is not verbatim in its unit")
+                    stale.append(f"{pid}.{c['id']}: quote is not verbatim in its unit {c['source']['unit_id']}")
             checks.append(Check(c["id"], c["when"], c["require"], c["message"], c["source"]))
         if unit_text is not None:
             for uid in d.get("sources", []):
                 if unit_text(uid) is None:
-                    raise ValueError(f"{pid}: unknown source unit {uid}")
+                    stale.append(f"{pid}: unknown source unit {uid}")
+        if stale:
+            if strict:
+                raise ValueError("; ".join(stale))
+            LOGGER.error("procedure_disabled id=%s reason=%s", pid, "; ".join(stale))
+            continue
         t = d.get("ticket", {})
         out[pid] = Procedure(pid, d["version"], d["title"], d["service_kind"], d.get("description", ""), tuple(fields), tuple(checks),
             tuple(d.get("sources", ())), t.get("title_template", d["title"]), tuple(t.get("summary_fields", keys)),

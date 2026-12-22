@@ -12,6 +12,7 @@ from pathlib import Path
 
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.local_directory import account_roles, account_units, training_fields_valid
+from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext
 
 ISSUER = "urn:campus247:issuer:local-learning"
@@ -80,9 +81,9 @@ class LocalLearningIdentityAdapter:
         directory = self.directory()
         encoded, signature = token.split(".")
         expected = hmac.new(bytes.fromhex(directory["signing_key"]), encoded.encode(), hashlib.sha256).digest()
-        if not hmac.compare_digest(expected, base64.urlsafe_b64decode(signature)):
+        if not hmac.compare_digest(expected, decode_segment(signature)):
             raise ValueError("Invalid signature")
-        claims = json.loads(base64.urlsafe_b64decode(encoded))
+        claims = json.loads(decode_segment(encoded))
         now = int(datetime.now(UTC).timestamp())
         if (claims.get("iss") != ISSUER or claims.get("tenant") != self.tenant or not claims.get("jti")
             or type(claims.get("iat")) is not int or type(claims.get("exp")) is not int

@@ -3,7 +3,8 @@
 For each rule:  OK -> PENDING (breached) -> FIRING (breached for `for_s` seconds; one message)
                 FIRING -> OK after two evaluations in a row that are not breached (one "resolved" message)
 A rule that cannot judge (None) keeps its state. A message that fails to send is retried at the next evaluation. While a rule
-keeps firing the message repeats every `repeat_s` (30 minutes), and at once if the severity rises. The state and a history of
+keeps firing the message repeats every `repeat_s` (24 hours: a phone must not be woken all night by the same fault), and at once
+if the severity rises. The state and a history of
 what was sent live in files, so a restart does not repeat a message or forget a firing alert.
 
 Messages carry only the rule's title, a short value and the time. Never user text, identifiers or error strings.
@@ -27,7 +28,7 @@ try:
     VN = ZoneInfo("Asia/Ho_Chi_Minh")
 except ZoneInfoNotFoundError:  # runtime without tzdata; Vietnam has no daylight saving
     VN = timezone(timedelta(hours=7), "ICT")
-REPEAT_S = 30 * 60
+REPEAT_S = 24 * 60 * 60
 RESOLVE_AFTER = 2  # evaluations in a row
 
 
@@ -142,20 +143,22 @@ class LogNotifier:
 
 
 class CompositeNotifier:
-    """Sends through every channel. It succeeds if at least one channel did, so a dead Telegram does not make the log channel retry."""
+    """Sends through every channel. It succeeds if at least one outside channel did: the log always works, so counting it would
+    mark a message nobody received as sent and leave it unsent until the next repeat."""
 
     def __init__(self, notifiers: Sequence[Notifier]) -> None:
         self._notifiers = list(notifiers)
 
     def send(self, message: AlertMessage) -> None:
-        failures = 0
+        failed = []
         for notifier in self._notifiers:
             try:
                 notifier.send(message)
             except Exception as error:  # noqa: BLE001
-                failures += 1
+                failed.append(notifier)
                 LOG.warning("alert_channel_failed channel=%s kind=%s", type(notifier).__name__, type(error).__name__)
-        if self._notifiers and failures == len(self._notifiers):
+        outside = [n for n in self._notifiers if not isinstance(n, LogNotifier)] or self._notifiers
+        if outside and all(n in failed for n in outside):
             raise RuntimeError("every alert channel failed")
 
 

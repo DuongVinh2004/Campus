@@ -29,6 +29,7 @@ def worker(callback):
 def pulse_path():
     path = ROOT / "infra/local/knowledge-automation-20261026" / ("worker-loop-test-"+uuid4().hex+".jsonl")
     assert path.resolve().is_relative_to(ROOT)
+    path.parent.mkdir(parents=True, exist_ok=True)  # absent in a clean checkout
     return path
 
 
@@ -40,7 +41,7 @@ def test_long_job_has_database_verified_pulses_and_shutdown_is_never_reported_li
             entered.set()
             await asyncio.Event().wait()
         task = asyncio.create_task(serve_worker(worker(process), "isolated-worker-loop", path, pulse_interval=.005))
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), 10)  # a worker that dies at start must fail the test, not hang it
         await asyncio.sleep(.025)
         during = [json.loads(line) for line in path.read_text().splitlines()]
         assert len(during) >= 2

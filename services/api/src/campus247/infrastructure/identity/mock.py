@@ -8,6 +8,7 @@ import json
 from typing import Any
 
 from identities import generate_identities
+from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import AccountState, IdentityContext, IdentityRole
 
 ALLOWED_ENVIRONMENTS = {"local", "development", "test", "testing", "demo-synthetic"}
@@ -57,11 +58,11 @@ class SyntheticIdentityAdapter:
             raise ValueError("Tampered token: invalid format")
         b64_payload, b64_sig = parts
         expected_sig = hmac.new(self._secret, b64_payload.encode("ascii"), hashlib.sha256).digest()
-        actual_sig = base64.urlsafe_b64decode(b64_sig.encode("ascii"))
+        actual_sig = decode_segment(b64_sig)
         if not hmac.compare_digest(expected_sig, actual_sig):
             raise ValueError("Invalid signature: signature verification failed")
 
-        payload = json.loads(base64.urlsafe_b64decode(b64_payload.encode("ascii")).decode("utf-8"))
+        payload = json.loads(decode_segment(b64_payload).decode("utf-8"))
         now_ts = int(datetime.now(timezone.utc).timestamp())
         if payload.get("exp", 0) <= now_ts:
             raise ValueError("Token has expired")

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -253,6 +254,39 @@ def models():
 # (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
 BUDGET_SNAPSHOT_SECONDS = 60
 _budget_snapshots: dict[str, tuple[float, dict]] = {}
+_budget_refreshing: set[str] = set()
+
+
+def _read_budget(namespace, policy):
+    from model_usage_accounting import native_snapshot
+    latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
+    if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
+        raise ValueError("Accounting-only runtime binding mismatch")
+    value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
+        "usage_counts":latest["counts"]}
+    _budget_snapshots[str(namespace)]=(time.monotonic(), value)
+    return value
+
+
+def _refresh_budget_beside(loop, namespace, policy):
+    """One rescan at a time in a worker thread. A failed one drops the snapshot, so the next caller reads in place and
+    gets the error."""
+    key=str(namespace)
+    if key in _budget_refreshing:
+        return
+    _budget_refreshing.add(key)
+
+    def refresh():
+        try:
+            _read_budget(namespace, policy)
+        except Exception as error:  # noqa: BLE001 -- reported again to the next caller
+            import logging
+            _budget_snapshots.pop(key, None)
+            logging.getLogger("campus247.models").warning("model_budget_refresh_failed kind=%s", type(error).__name__)
+        finally:
+            _budget_refreshing.discard(key)
+
+    loop.run_in_executor(None, refresh)
 
 
 def model_budget():
@@ -267,16 +301,17 @@ def model_budget():
             if live:
                 namespace=checked_path(live[-1], ROOT)
         cached=_budget_snapshots.get(str(namespace))
-        if cached is not None and time.monotonic()-cached[0]<BUDGET_SNAPSHOT_SECONDS:
+        if cached is not None:
+            loop=None
+            if time.monotonic()-cached[0]>=BUDGET_SNAPSHOT_SECONDS:
+                try:
+                    loop=asyncio.get_running_loop()
+                except RuntimeError:  # a script: read the current numbers below
+                    return json.loads(json.dumps(_read_budget(namespace, policy)))
+                # On the API's event loop the old snapshot is answered and the folder is listed beside it.
+                _refresh_budget_beside(loop, namespace, policy)
             return json.loads(json.dumps(cached[1]))
-        from model_usage_accounting import native_snapshot
-        latest=native_snapshot(namespace, lambda p: checked_path(p, ROOT))
-        if policy["aggregate_limits"]!="removed" or any(v is not None for v in latest["caps"].values()):
-            raise ValueError("Accounting-only runtime binding mismatch")
-        value={"remaining_inferences":None,"inference_cap":None,"status":"ACCOUNTING_ONLY",
-            "usage_counts":latest["counts"]}
-        _budget_snapshots[str(namespace)]=(time.monotonic(), value)
-        return json.loads(json.dumps(value))
+        return json.loads(json.dumps(_read_budget(namespace, policy)))
     namespace=checked_path(ROOT / "infra/local/rag-advanced-models-20261013-18", ROOT)
     reservations=sorted(namespace.glob("native-*-reservation.json"))
     if not reservations:
@@ -332,6 +367,9 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
     platform.operational = True
     platform.runtime_environment = "rehearsal" if rehearsal or learning_rehearsal else "operational"
     platform.model_budget = model_budget
+    # The first reading lists the whole record folder: take it now, off the loop, so that no request pays for it.
+    with contextlib.suppress(Exception):  # a broken binding is still reported by the request that reads it
+        await asyncio.to_thread(model_budget)
     embedding, reranker = models()
     runtime = KnowledgeReleaseRuntime(platform, embedding, reranker, instance_id="knowledge-local-api")
     return pool, settings, platform, runtime
@@ -827,22 +865,29 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Proactive assistant (F6): signals of one person -> "things to do today" and inbox nudges. No model calls.
     from campus247.application.proactive.engine import ProactiveEngine
     from campus247.application.proactive.providers import (AnnouncementProvider, ExamProvider, ExitTicketProvider, PracticeDueProvider,
-        ProcedureDraftProvider, TicketProvider, sqlite_learning_snapshot)
+        ProcedureDraftProvider, TicketProvider, learning_snapshot)
     from campus247.presentation.nudges import create_nudges_router
 
+    # Who is reminded: every student account of the directory files, without the locked ones.
+    from campus247.application.campus_ops.student_accounts import active_students, student_resolver
+
+    def reminded_students():
+        accounts = list(directory_adapter.directory()["accounts"]) if directory_adapter.path.is_file() else []
+        if campus_adapter.student.path.is_file():
+            accounts.append({**campus_adapter.student.directory(), "role": "STUDENT"})
+        return active_students(accounts, ops_service.account_locks())
+
+    def student_subjects():
+        return student_resolver(reminded_students())
+
     def nudge_subjects():
-        return [a["subject_id"] for a in announcement_accounts() if a["role"] == "STUDENT"]
+        return [a["subject_id"] for a in reminded_students()]
 
-    def nudge_student_subject(student_code):
-        student = campus_adapter.student.directory()
-        return student["subject_id"] if student["student_code"] == student_code else None
-
-    nudge_providers = [ExamProvider(ops_service.store, nudge_student_subject), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
+    nudge_providers = [ExamProvider(ops_service.store, student_subjects), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
                        ProcedureDraftProvider(ops_service.store, lambda pid: getattr(procedure_service.procedures.get(pid), "title", None))]
-    learning_repository = getattr(learning_service, "repository", None)
-    if learning_repository is not None and hasattr(learning_repository, "path"):
-        # The local learning store is SQLite: exit tickets and practice reviews are read from it, read-only.
-        snapshot = sqlite_learning_snapshot(learning_repository.path, learning_repository.tenant_id)
+    # Exit tickets and practice reviews are read, read-only, from whichever learning store runs (SQLite or PostgreSQL).
+    snapshot = learning_snapshot(getattr(learning_service, "repository", None), asyncio.get_running_loop())
+    if snapshot is not None:
         nudge_providers += [ExitTicketProvider(snapshot), PracticeDueProvider(snapshot)]
     # AG6: important rule changes of a new release as nudges (CAMPUS247_AGENT_POLICY_EXPLAINER=on); code-written lines.
     from campus247.application.agents.modes import mode as agent_mode
@@ -957,11 +1002,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 leader = application.state.background_leader = BackgroundLeader(lambda: pool)
 
                 from campus247.application.campus_ops.reminder_job import run_reminders
-
-                def student_subjects():
-                    # student code -> subject id for the local student account (the only account with a schedule here)
-                    student = campus_adapter.student.directory()
-                    return {student["student_code"]: student["subject_id"]}.get
 
                 from campus247.application.features.jobs import run_gated
 

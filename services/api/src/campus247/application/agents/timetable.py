@@ -12,7 +12,8 @@ A question about another student's registration or timetable is refused (OTHER_S
 
 Model proposes, code decides: here nothing is proposed by a model at all. Recognition is a fixed set of phrases plus a
 lookup of the codes and names that exist in the data (a section, room, course or lecturer is recognised only when it is
-really in the timetable), the facts come from the training tables through application/training/reads.py, and the answer
+really in the timetable; ROUND and CREDITS, which name no such code, are recognised only when every word of the question
+is understood, so a question that also asks about something else goes to the cited regulations), the facts come from the training tables through application/training/reads.py, and the answer
 text is a template over those facts. Only PUBLISHED or FINALIZED terms are read; a code that exists only in a term still
 being planned gets "chưa công bố", never its details. A student sees their own registration status, nobody else's.
 Every answer names the term it comes from and says the data is simulated.
@@ -52,12 +53,35 @@ def _has(folded: str, *phrases: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ recognition phrases
-_OTHER_STUDENT = ("sinh vien khac", "ban khac", "ban cung lop", "nguoi khac", "cua ban ay", "cua ban do", "cua no")
+_OTHER_STUDENT = ("ban cung lop", "cua ban ay", "cua ban do", "cua no", "cua sinh vien khac", "cua ban khac", "cua nguoi khac",
+                  "cua mot sinh vien khac", "cua mot ban khac")
+# "Sinh viên khác học những lớp nào" looks someone up; "sinh viên khác khoa có được đăng ký không" asks for a rule.
+_OTHER_LOOKUP = re.compile(r"(?<![a-z0-9])(?:sinh vien|ban|nguoi) khac (?:(?:trong|cung) lop )?(?:da |dang )?(?:hoc|dang ky|co) "
+                           r"(?:nhung |cac )?(?:gi|lop nao|lop gi|mon nao|mon gi|bao nhieu|lop|mon)(?![a-z0-9])")
 _SCHEDULE_TOPIC = ("lich", "lich hoc", "thoi khoa bieu", "tkb", "dang ky", "hoc lop", "hoc mon", "lop nao", "mon nao", "tin chi",
                    "hoc gi", "hoc o dau", "hoc phan")
-_CREDIT_WORDS = ("toi da", "toi thieu", "bao nhieu", "gioi han", "muc", "max", "min")
+_CREDIT_WORDS = ("toi da", "toi thieu", "bao nhieu", "gioi han", "it nhat", "nhieu nhat", "muc", "max", "min")
 _ROUND_ACTION = ("mo", "dong", "den khi nao", "bao gio", "khi nao", "han", "het han", "ket thuc", "luc nao", "den ngay",
                  "con mo", "da mo", "thoi gian")
+# The whole vocabulary of a credit-limit question and of a registration-round question. A word outside it (học phí, học
+# bổng, cảnh báo, hè, quy chế, học lại ...) means the question is about something these two answers do not cover. Phrases
+# are taken out first, so "tối thiểu" is understood while "thiếu" is not.
+_ASKING = frozenset("""em toi minh ban sinh vien cho hoi xin voi a ah ad oi nhe nhi vay la co khong duoc phep can phai trong mot moi
+    cua va nay hien tai nao gi may da dang se tro ly giup biet muon ma so luong the thoi hoc dang ky ki phan mon""".split())
+_CREDIT_PHRASES = ("tin chi", "toi da", "toi thieu", "bao nhieu", "gioi han", "it nhat", "nhieu nhat", "khoi luong", "bay gio")
+_CREDIT_VOCABULARY = _ASKING | {"muc", "max", "min"}
+_PER_COURSE = ("mot mon", "moi mon", "mon nay", "mot hoc phan", "moi hoc phan", "hoc phan nay")
+_ROUND_PHRASES = ("bao gio", "bay gio", "bat dau", "ket thuc", "nguyen vong", "thoi han", "thoi gian", "ke hoach", "hom nay",
+                  "ngay mai")
+_ROUND_VOCABULARY = _ASKING | frozenset("dot lop rut bot han chot mo dong den tu khi luc ngay thang gio con chua het sap".split())
+_NUMBERING = re.compile(r"(?:hk)?[123]|i{1,3}|20\d\d(?:-20\d\d)?|\d{7,10}|-")  # term, school year, the asker's own code
+# Subjects a question about a section, course, room or lecturer can carry that the timetable does not answer.
+_ELSEWHERE = ("hoc phi", "le phi", "bao nhieu tien", "hoc bong", "canh bao", "tot nghiep", "tien quyet", "dieu kien", "bang diem",
+              "diem thi", "xem diem", "tinh diem", "bao nhieu diem", "diem qua trinh", "phuc khao", "qua mon", "hoc lai", "tai lieu",
+              "giao trinh", "de cuong", "quy che", "quy dinh", "thu tuc", "duoc mien", "mien hoc", "vang mat", "nghi hoc",
+              "tuong duong", "thay the", "bao nhieu tin chi", "may tin chi", "so tin chi", "may chieu", "dieu hoa", "bi hong",
+              "bao hong")
+_ROOM_WORDS = ("lop", "lich", "mon", "tiet", "buoi", "hoc gi", "co hoc", "ai day", "trong", "ban")
 _WEEKDAY_WORDS = {0: ("thu 2", "thu hai"), 1: ("thu 3", "thu ba"), 2: ("thu 4", "thu tu"), 3: ("thu 5", "thu nam"),
                   4: ("thu 6", "thu sau"), 5: ("thu 7", "thu bay"), 6: ("chu nhat", "cn")}
 _LECTURER_WORDS = ("giang vien", "gv", "thay", "co giao", "giao vien", "ts", "ths", "pgs")
@@ -65,6 +89,27 @@ _TEACH_WORDS = ("day", "phu trach", "giang", "lop nao", "lop gi", "mon nao", "li
 _SECTION_WORDS = ("lop hoc phan", "lop", "hoc o dau", "o dau", "khi nao", "phong nao", "gio nao", "tiet", "lich", "hoc", "thi")
 _COURSE_WORDS = ("lop nao", "nhung lop", "may lop", "bao nhieu lop", "lop gi", "co lop", "mo lop", "cac lop", "lich hoc",
                  "hoc o dau", "hoc khi nao", "khi nao hoc", "hoc phong nao", "hoc vao")
+
+
+def _understood(folded: str, phrases: Sequence[str], vocabulary: frozenset[str]) -> bool:
+    """Every word of the question belongs to the phrases, the vocabulary or a term number."""
+    rest = folded.replace(".", " ")
+    for phrase in phrases:
+        rest = re.sub(r"(?<![a-z0-9])" + phrase + r"(?![a-z0-9])", " ", rest)
+    return all(word in vocabulary or _NUMBERING.fullmatch(word) for word in rest.split())
+
+
+def _asks_credit_limit(folded: str) -> bool:
+    return (_has(folded, "tin chi") and _has(folded, *_CREDIT_WORDS)
+            and _has(folded, "dang ky", "dang ki", "hoc ky", "hoc ki", "ky nay", "duoc hoc") and not _has(folded, *_PER_COURSE)
+            and _understood(folded, _CREDIT_PHRASES, _CREDIT_VOCABULARY))
+
+
+def _elsewhere(folded: str, *names: str) -> bool:
+    """The question is about something other than the timetable, the given course and lecturer names left out."""
+    for name in names:
+        folded = folded.replace(name, " ") if name else folded
+    return _has(folded, *_ELSEWHERE)
 
 
 @dataclass(frozen=True)
@@ -125,28 +170,29 @@ class TimetableAnswers:
             return Answer("OTHER_STUDENT", "Trợ lý không cung cấp thông tin đăng ký học phần hay thời khóa biểu của sinh viên khác. "
                           "Bạn chỉ xem được đăng ký và lịch học của chính mình ở trang [Đăng ký học phần](/registration) và "
                           "[Lịch học](/schedule).", {"refused": True})
-        if _has(folded, "tin chi") and _has(folded, *_CREDIT_WORDS) and _has(folded, "dang ky", "hoc ky", "ky nay", "duoc hoc"):
+        if _asks_credit_limit(folded):
             return self._credits(identity, snapshot)
         round_kind = self._round_kind(folded)
         if round_kind:
             return self._round(snapshot, round_kind)
         tokens = {t.upper() for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)+|[a-z]{0,4}\d{3,6}[a-z]?", folded)}
         sections = [s for s in snapshot.sections if s.section_code.upper() in tokens]
-        if sections:
+        if sections and not _elsewhere(folded):
             return self._section(identity, snapshot, sections)
-        if _has(folded, "phong"):
+        if _has(folded, "phong") and _has(folded, *_ROOM_WORDS) and not _elsewhere(folded):
             rooms = sorted(code for code in load_rooms(self.store) if code.upper() in tokens)
             if rooms:
                 return self._room(snapshot, rooms[0], self._weekday(folded))
         lecturers = self._lecturers(snapshot, folded)
-        if lecturers and _has(folded, *_TEACH_WORDS):
+        if lecturers and _has(folded, *_TEACH_WORDS) and not _elsewhere(folded, *map(_plain_name, lecturers)):
             return self._lecturer(snapshot, lecturers)
         courses = self._courses(snapshot, folded, tokens)
-        if courses and _has(folded, *_COURSE_WORDS):
+        named = [fold(snapshot.courses[c].name) for c in courses if c in snapshot.courses]
+        if courses and _has(folded, *_COURSE_WORDS) and not _elsewhere(folded, *named):
             return self._course(identity, snapshot, courses[0])
         # A code that looks like a section, asked about as a section, but found nowhere in the timetable.
         code_like = sorted(t for t in tokens if "-" in t)
-        if code_like and _has(folded, "lop hoc phan") and _has(folded, "o dau", "khi nao", "lich", "phong nao", "gio nao", "tiet"):
+        if code_like and not _elsewhere(folded) and _has(folded, "lop hoc phan") and _has(folded, "o dau", "khi nao", "lich", "phong nao", "gio nao", "tiet"):
             return Answer("NOT_FOUND", f"Không tìm thấy lớp học phần {code_like[0]} trong thời khóa biểu đã công bố. Bạn kiểm tra lại "
                           "mã lớp (ví dụ IT3080-66IT1) hoặc xem danh sách lớp ở trang [Đăng ký học phần](/registration). " + SIMULATED,
                           {"code": code_like[0]})
@@ -198,19 +244,24 @@ class TimetableAnswers:
             name = fold(s.get("display_name", ""))
             if len(name.split()) >= 2 and name != own_name and _has(folded, name):
                 return True
-        if _has(folded, *_OTHER_STUDENT):
+        if _has(folded, *_OTHER_STUDENT) or _OTHER_LOOKUP.search(folded):
             return True
         # "lịch học của bạn Lan": a name (capital letter, then small letters) right after "bạn". "Bạn ơi", "bạn đăng ký"
-        # and "sinh viên K71" are not names; a student named after "sinh viên" is caught by the directory above.
+        # and "sinh viên K71" are not names; a student named after "sinh viên" is caught by the directory above. The
+        # assistant itself ("bạn Trợ lý") and whoever is being called ("bạn Lan ơi, ...") are not asked about.
+        called = re.sub(r"(?i)(?<!\w)bạn\s+(?:trợ\s+lý|(?-i:[A-ZÀ-ỸĐ]\w*(?:\s+[A-ZÀ-ỸĐ]\w*){0,3})\s+ơi)(?!\w)", " ", question)
         return any(word[:1].isupper() and word[1:].islower() and word[1:].isalpha()
-                   for word in re.findall(r"(?i)(?<!\w)bạn\s+(\w+)", question))
+                   for word in re.findall(r"(?i)(?<!\w)bạn\s+(\w+)", called))
 
     @staticmethod
     def _round_kind(folded: str) -> str | None:
-        if not _has(folded, *_ROUND_ACTION):
+        if not _has(folded, *_ROUND_ACTION) or not _understood(folded, _ROUND_PHRASES, _ROUND_VOCABULARY):
+            return None
+        if re.search(r"(?<![a-z0-9])dot \d", folded):  # "đợt 1" is a numbered round of the school's own notices
             return None
         if _has(folded, "rut bot", "rut hoc phan", "rut mon", "dot rut"):
-            return "WITHDRAW"
+            # Without a round or a term it asks what the regulation allows, not when this term's round is.
+            return "WITHDRAW" if _has(folded, "dot", "ky nay") or re.search(r"hk ?[123]|hoc ky [123i]", folded) else None
         if _has(folded, "nguyen vong"):
             return "WISH_ENROL" if _has(folded, "dang ky lop nguyen vong", "lop nguyen vong") else "WISH_COLLECT"
         enrol = _has(folded, "dot dang ky", "han dang ky", "thoi han dang ky", "thoi gian dang ky", "dang ky mon", "dang ky hoc phan")

@@ -96,7 +96,7 @@ def test_second_approval_rule_and_same_person_block(tmp_path):
     assert svc.publish_confirm(OFFICER, preview["preview_id"], preview["confirmation_token"], "i1")["status"] == "PENDING_APPROVAL"
     row_version = svc._row(created["id"])["row_version"]
     assert code_of(lambda: svc.approve(OFFICER, created["id"], "tự duyệt thử nghiệm", row_version)) == "SAME_PERSON_APPROVAL"
-    assert code_of(lambda: svc.approve(OFFICER2, created["id"], "ngắn", row_version)) == "ANNOUNCEMENT_INVALID"
+    assert code_of(lambda: svc.approve(OFFICER2, created["id"], "ngắn", row_version, approve=False)) == "ANNOUNCEMENT_INVALID"
     assert svc.approvals(OFFICER2)["items"][0]["id"] == created["id"]
     assert svc.approve(OFFICER2, created["id"], "Đã kiểm tra nội dung", row_version)["status"] == "PUBLISHED"
     other = svc.create_draft(OFFICER, everyone)
@@ -106,6 +106,17 @@ def test_second_approval_rule_and_same_person_block(tmp_path):
     flag["on"] = False
     third = svc.create_draft(OFFICER, everyone)
     assert svc.publish_preview(OFFICER, third["id"])["summary"]["needs_approval"] is False
+
+
+def test_a_note_is_needed_to_reject_but_not_to_approve(tmp_path):
+    svc, _, _ = make_service(tmp_path, enabled=lambda key: True)
+    created = svc.create_draft(OFFICER, draft(audience={"groups": [{}]}))
+    pv = svc.publish_preview(OFFICER, created["id"])
+    svc.publish_confirm(OFFICER, pv["preview_id"], pv["confirmation_token"], "n")
+    version = svc._row(created["id"])["row_version"]
+    for note in ("", "1234567"):
+        assert code_of(lambda: svc.approve(OFFICER2, created["id"], note, version, approve=False)) == "ANNOUNCEMENT_INVALID"
+    assert svc.approve(OFFICER2, created["id"], "", version)["status"] == "PUBLISHED"
 
 
 def test_preview_token_expiry_replay_and_idempotency(tmp_path):

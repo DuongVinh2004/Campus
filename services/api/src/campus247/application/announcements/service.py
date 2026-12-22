@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS ann_revisions(
   title TEXT NOT NULL, body TEXT NOT NULL, links TEXT NOT NULL, expires_at TEXT NOT NULL, ack_deadline TEXT,
   change_note TEXT NOT NULL, material INTEGER NOT NULL, actor_subject_id TEXT NOT NULL, at TEXT NOT NULL,
   PRIMARY KEY(announcement_id, revision));
+CREATE TABLE IF NOT EXISTS ann_pending_revisions(
+  id TEXT PRIMARY KEY, announcement_id TEXT NOT NULL REFERENCES ann_announcements(id), author_subject_id TEXT NOT NULL,
+  payload TEXT NOT NULL, status TEXT NOT NULL, submitted_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ann_pending_one ON ann_pending_revisions(announcement_id) WHERE status='PENDING';
 CREATE TABLE IF NOT EXISTS ann_deliveries(
   announcement_id TEXT NOT NULL REFERENCES ann_announcements(id), recipient_subject_id TEXT NOT NULL,
   faculty_code TEXT, cohort TEXT, role TEXT NOT NULL,
@@ -284,6 +288,10 @@ class AnnouncementService:
     def _link_checks(self, row: dict) -> list[dict]:
         return []  # knowledge_version_id links are checked against the published release by the runtime wiring (F1.6)
 
+    def _needs_approval(self, spec: AudienceSpec, estimated: int, priority: str) -> bool:
+        """One rule for the first send and for every later edit of the text."""
+        return dom.needs_second_approval(flag_on=self.enabled("announcements.second_approval"), spec=spec, estimated=estimated, priority=priority)
+
     def publish_preview(self, actor: IdentityContext, announcement_id: str) -> dict:
         row = self._row(announcement_id)
         self._own(actor, row)
@@ -302,7 +310,7 @@ class AnnouncementService:
         stats = self._audience_stats(spec)
         if stats["total"] == 0 and not spec.include_guests:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Đối tượng không có người nhận.", [{"field": "audience", "code": "AUDIENCE_EMPTY"}])
-        approval = dom.needs_second_approval(flag_on=self.enabled("announcements.second_approval"), spec=spec, estimated=stats["total"], priority=row["priority"])
+        approval = self._needs_approval(spec, stats["total"], row["priority"])
         # Only true when an adapter is wired: the flag alone must not promise a sync that the runtime cannot do.
         sync = bool(self.knowledge_sync is not None and self.enabled("announcements.knowledge_sync") and dom.is_public(spec) and not row["injection_flagged"])
         warnings = list(stats["warnings"]) + (["INJECTION_FLAGGED_NO_KNOWLEDGE_SYNC"] if row["injection_flagged"] else [])
@@ -341,7 +349,7 @@ class AnnouncementService:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi sau khi xem trước.")
             spec = self._spec(row)
             total = len(list(self.directory.recipients(spec)))
-            approval = dom.needs_second_approval(flag_on=self.enabled("announcements.second_approval"), spec=spec, estimated=total, priority=row["priority"])
+            approval = self._needs_approval(spec, total, row["priority"])
             now = self.clock()
             future = bool(row["publish_at"] and row["publish_at"] > _iso(now))
             action = "submit_approval" if approval else "schedule" if future else "start_publish"
@@ -357,7 +365,8 @@ class AnnouncementService:
     def approve(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, *, approve: bool = True) -> dict:
         if not self._staff(actor):
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
-        if len((note or "").strip()) < 8:
+        note = (note or "").strip()
+        if not approve and len(note) < 8:  # an approval may be silent; a rejection must say why
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Ghi chú tối thiểu 8 ký tự.", [{"field": "note", "code": "NOTE_LENGTH"}])
         sole = self.sole_approver(actor)
         with self.store.tx() as c:
@@ -365,6 +374,11 @@ class AnnouncementService:
             if row is None:
                 raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Không tìm thấy thông báo.")
             row = dict(row)
+            pending = c.execute("SELECT * FROM ann_pending_revisions WHERE announcement_id=? AND status='PENDING'", (announcement_id,)).fetchone()
+        if row["status"] == "PUBLISHED" and pending is not None:
+            return self._decide_revision(actor, announcement_id, note.strip(), row_version, approve, sole)
+        with self.store.tx() as c:
+            row = dict(c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone())
             if row["status"] != "PENDING_APPROVAL":
                 raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo không ở trạng thái chờ duyệt.")
             own = row["author_subject_id"] == actor.subject_id
@@ -385,6 +399,43 @@ class AnnouncementService:
         if new == "PUBLISHING":
             self.publish_step(announcement_id)
         return {"id": announcement_id, "status": self._row(announcement_id)["status"]}
+
+    def _decide_revision(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, approve: bool, sole: bool) -> dict:
+        now = _iso(self.clock())
+        expired = False
+        with self.store.tx() as c:
+            row = dict(c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone())
+            pending = c.execute("SELECT * FROM ann_pending_revisions WHERE announcement_id=? AND status='PENDING'", (announcement_id,)).fetchone()
+            if row["status"] != "PUBLISHED" or pending is None:
+                raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Không còn bản sửa chờ duyệt.")
+            own = pending["author_subject_id"] == actor.subject_id
+            if own and not sole:
+                raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người soạn bản sửa không tự duyệt bản sửa của mình.")
+            if row["row_version"] != row_version:
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi.")
+            m = json.loads(pending["payload"])
+            detail = {"self_approval": True} if own else {}
+            if row["expires_at"] <= now:  # committed before refusing, so the stale edit does not stay in the queue
+                expired = True
+                self._discard_pending(c, announcement_id, "system", "expired")
+            elif approve:
+                if _iso(_parse(m["expires_at"], "expires_at")) <= now:
+                    raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Hạn mới đã qua.", [{"field": "expires_at", "code": "EXPIRY_RANGE"}])
+                c.execute("UPDATE ann_pending_revisions SET status='APPROVED',decided_at=?,decided_by=? WHERE id=?", (now, actor.subject_id, pending["id"]))
+                c.execute("INSERT INTO ann_approvals VALUES(?,?,?,?,?,?)", (uuid7(), announcement_id, actor.subject_id, "APPROVED", note, now))
+                self._apply_revision(c, row, m, pending["author_subject_id"], actor.subject_id, detail)
+            else:
+                c.execute("UPDATE ann_pending_revisions SET status='REJECTED',decided_at=?,decided_by=? WHERE id=?", (now, actor.subject_id, pending["id"]))
+                c.execute("INSERT INTO ann_approvals VALUES(?,?,?,?,?,?)", (uuid7(), announcement_id, actor.subject_id, "REJECTED", note, now))
+                c.execute("UPDATE ann_announcements SET updated_at=?,row_version=row_version+1 WHERE id=?", (now, announcement_id))
+                for who in {pending["author_subject_id"], row["author_subject_id"]}:
+                    self.store.notify(c, who, "ANNOUNCEMENT", "Bản sửa bị từ chối: " + row["title"], note, "/announcements/manage")
+                self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISION_REJECTED", announcement_id, detail)
+        if expired:
+            raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo đã hết hạn, bản sửa chờ duyệt đã bị bỏ.")
+        if approve:
+            self._sync_revision(announcement_id, m)
+        return {"id": announcement_id, "status": "PUBLISHED"}
 
     def unschedule(self, actor: IdentityContext, announcement_id: str) -> dict:
         row = self._row(announcement_id)
@@ -468,6 +519,7 @@ class AnnouncementService:
         for r in rows:
             with self.store.tx() as c:
                 c.execute("UPDATE ann_announcements SET status='EXPIRED',updated_at=? WHERE id=? AND status='PUBLISHED'", (now, r["id"]))
+                self._discard_pending(c, r["id"], "system", "expired")
                 self.store.audit(c, "system", "ANNOUNCEMENT_EXPIRED", r["id"], {})
             self._revoke_knowledge(r["knowledge_version_id"], "expired")
         return len(rows)
@@ -537,11 +589,45 @@ class AnnouncementService:
         errors = dom.validate(title=merged["title"], body=merged["body"], category=row["category"], priority=row["priority"], publish_at=None,
                               expires_at=_parse(merged["expires_at"], "expires_at"), requires_ack=bool(row["requires_ack"]),
                               ack_deadline=_parse(merged["ack_deadline"], "ack_deadline"), links=merged["links"], now=_parse(row["published_at"], "x") or self.clock())
-        errors = [e for e in errors if e["code"] not in {"PUBLISH_IN_PAST"}]
+        errors = [e for e in errors if e["code"] not in {"PUBLISH_IN_PAST"}] + self._link_checks({**row, "links": json.dumps(merged["links"])})
         if errors:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Nội dung chưa hợp lệ.", errors)
+        approval = self._revision_needs_approval(row)
+        if approval and self.store.one("SELECT 1 FROM ann_pending_revisions WHERE announcement_id=? AND status='PENDING'", (announcement_id,)):
+            raise AnnouncementError(409, "REVISION_PENDING", "Thông báo đang có một bản sửa chờ duyệt.")
+        warnings = ["INJECTION_FLAGGED_NO_KNOWLEDGE_SYNC"] if self._injected(merged["title"] + "\n" + merged["body"]) else []
         preview_id, token, expires = self._save_preview(actor, row, "revision", self._payload_hash(row, "revision", merged), merged)
-        return {"preview_id": preview_id, "confirmation_token": token, "expires_at": expires, "summary": {"material": merged["material"], "revision": row["revision"] + 1}}
+        return {"preview_id": preview_id, "confirmation_token": token, "expires_at": expires, "warnings": warnings,
+                "summary": {"material": merged["material"], "revision": row["revision"] + 1, "needs_approval": approval}}
+
+    def _revision_needs_approval(self, row: dict) -> bool:
+        spec = self._spec(row)  # audience and priority are locked after sending; the recipients are not
+        delivered = self.store.one("SELECT COUNT(*) n FROM ann_deliveries WHERE announcement_id=?", (row["id"],))["n"]
+        return self._needs_approval(spec, max(delivered, len(list(self.directory.recipients(spec)))), row["priority"])
+
+    def _discard_pending(self, c, announcement_id: str, actor: str, reason: str) -> None:
+        if c.execute("UPDATE ann_pending_revisions SET status='DISCARDED',decided_at=?,decided_by=? WHERE announcement_id=? AND status='PENDING'",
+                     (_iso(self.clock()), actor, announcement_id)).rowcount:
+            self.store.audit(c, actor, "ANNOUNCEMENT_REVISION_DISCARDED", announcement_id, {"reason": reason})
+
+    def _apply_revision(self, c, row: dict, m: dict, author: str, actor: str, detail: dict) -> int:
+        revision, now = row["revision"] + 1, _iso(self.clock())
+        expires = _iso(_parse(m["expires_at"], "expires_at"))
+        ack = _iso(_parse(m["ack_deadline"], "ack_deadline")) if m["ack_deadline"] else None
+        links = json.dumps(m["links"], ensure_ascii=False)
+        c.execute("INSERT INTO ann_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                  (row["id"], revision, m["title"], m["body"], links, expires, ack, m["change_note"], int(m["material"]), author, now))
+        c.execute("UPDATE ann_announcements SET title=?,body=?,links=?,expires_at=?,ack_deadline=?,injection_flagged=?,revision=?,updated_at=?,row_version=row_version+1 WHERE id=?",
+                  (m["title"], m["body"], links, expires, ack, int(self._injected(m["title"] + "\n" + m["body"])), revision, now, row["id"]))
+        if m["material"]:
+            for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements/{row['id']}")
+        self.store.audit(c, actor, "ANNOUNCEMENT_REVISED", row["id"], {"revision": revision, "material": bool(m["material"]), **detail})
+        return revision
+
+    def _sync_revision(self, announcement_id: str, m: dict) -> None:
+        if m["material"] and self.knowledge_sync is not None and self.enabled("announcements.knowledge_sync"):
+            self._sync(announcement_id)
 
     def revision_confirm(self, actor: IdentityContext, preview_id: str, token: str, idempotency_key: str) -> dict:
         with self.store.tx() as c:
@@ -553,20 +639,19 @@ class AnnouncementService:
             if row["status"] != "PUBLISHED" or row["row_version"] != preview["row_version"]:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi sau khi xem trước.")
             m = json.loads(preview["payload"])
-            revision, now = row["revision"] + 1, _iso(self.clock())
-            expires = _iso(_parse(m["expires_at"], "expires_at"))
-            ack = _iso(_parse(m["ack_deadline"], "ack_deadline")) if m["ack_deadline"] else None
-            c.execute("INSERT INTO ann_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)", (row["id"], revision, m["title"], m["body"], json.dumps(m["links"], ensure_ascii=False), expires, ack,
-                                                                                m["change_note"], int(m["material"]), actor.subject_id, now))
-            c.execute("UPDATE ann_announcements SET title=?,body=?,links=?,expires_at=?,ack_deadline=?,revision=?,updated_at=?,row_version=row_version+1 WHERE id=?",
-                      (m["title"], m["body"], json.dumps(m["links"], ensure_ascii=False), expires, ack, revision, now, row["id"]))
-            if m["material"]:
-                for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                    self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements/{row['id']}")
-            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISED", row["id"], {"revision": revision, "material": bool(m["material"])})
-            result = self._remember(actor, idempotency_key, {"id": row["id"], "revision": revision}, c)
-        if m["material"] and self.knowledge_sync is not None and self.enabled("announcements.knowledge_sync"):
-            self._sync(row["id"])
+            now = _iso(self.clock())
+            if self._revision_needs_approval(row):
+                if c.execute("SELECT 1 FROM ann_pending_revisions WHERE announcement_id=? AND status='PENDING'", (row["id"],)).fetchone():
+                    raise AnnouncementError(409, "REVISION_PENDING", "Thông báo đang có một bản sửa chờ duyệt.")
+                c.execute("INSERT INTO ann_pending_revisions(id,announcement_id,author_subject_id,payload,status,submitted_at) VALUES(?,?,?,?,'PENDING',?)",
+                          (uuid7(), row["id"], actor.subject_id, preview["payload"], now))
+                c.execute("UPDATE ann_announcements SET updated_at=?,row_version=row_version+1 WHERE id=?", (now, row["id"]))
+                self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISION_SUBMITTED", row["id"], {"material": bool(m["material"])})
+                return self._remember(actor, idempotency_key, {"id": row["id"], "revision": row["revision"], "pending_approval": True}, c)
+            self._discard_pending(c, row["id"], actor.subject_id, "superseded")  # left over from when the rule applied
+            revision = self._apply_revision(c, row, m, actor.subject_id, actor.subject_id, {})
+            result = self._remember(actor, idempotency_key, {"id": row["id"], "revision": revision, "pending_approval": False}, c)
+        self._sync_revision(row["id"], m)
         return result
 
     def withdraw_preview(self, actor: IdentityContext, announcement_id: str, reason: str) -> dict:
@@ -591,6 +676,7 @@ class AnnouncementService:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi sau khi xem trước.")
             reason, now = json.loads(preview["payload"])["reason"], _iso(self.clock())
             c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
+            self._discard_pending(c, row["id"], actor.subject_id, "withdrawn")
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
                 self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, f"/announcements/{row['id']}")
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
@@ -608,13 +694,31 @@ class AnnouncementService:
             sql += " AND status=?"
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
-        return {"items": [self._public(r, body=False) for r in rows[:limit]], "next_offset": offset + limit if len(rows) > limit else None}
+        waiting = {r["announcement_id"] for r in self.store.query("SELECT announcement_id FROM ann_pending_revisions WHERE status='PENDING'")}
+        return {"items": [{**self._public(r, body=False), "revision_pending": r["id"] in waiting} for r in rows[:limit]],
+                "next_offset": offset + limit if len(rows) > limit else None}
 
     def approvals(self, actor: IdentityContext) -> dict:
+        """The queue carries the whole of what is waiting: an approver is usually not a recipient and cannot open it otherwise."""
         if not self._staff(actor):
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
-        rows = self.store.query("SELECT * FROM ann_announcements WHERE status='PENDING_APPROVAL' AND author_subject_id<>? AND deleted_at IS NULL ORDER BY created_at", (actor.subject_id,))
-        return {"items": [self._public(r, body=False) for r in rows]}
+        sole = self.sole_approver(actor)  # their own items are listed too, otherwise nobody could ever decide them
+        rows = self.store.query("SELECT * FROM ann_announcements WHERE status='PENDING_APPROVAL' AND deleted_at IS NULL ORDER BY created_at")
+        items = [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or r["author_subject_id"] != actor.subject_id]
+        edits = self.store.query("SELECT a.*, p.author_subject_id AS editor, p.payload FROM ann_pending_revisions p JOIN ann_announcements a ON a.id=p.announcement_id "
+                                 "WHERE p.status='PENDING' AND a.status='PUBLISHED' AND a.expires_at>? AND a.deleted_at IS NULL ORDER BY p.submitted_at", (_iso(self.clock()),))
+        for r in edits:
+            if not sole and r["editor"] == actor.subject_id:
+                continue
+            m = json.loads(r["payload"])
+            flagged = self._injected(m["title"] + "\n" + m["body"])
+            items.append({**self._for_review(r), "kind": "REVISION", "proposed": {**m, "injection_flagged": flagged}})
+        return {"items": items}
+
+    def _for_review(self, row: dict) -> dict:
+        spec = self._spec(row)
+        return {**self._public(row), "audience": spec.canonical(), "audience_total": len(list(self.directory.recipients(spec))),
+                "injection_flagged": bool(row["injection_flagged"])}
 
     def mine(self, actor: IdentityContext, *, filter: str = "active", category: str | None = None, offset: int = 0, limit: int = 20) -> dict:
         now = _iso(self.clock())

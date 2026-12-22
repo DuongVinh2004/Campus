@@ -75,7 +75,10 @@ YEAR_LEVEL = frozenset({"TWO_MAIN_TERMS", "YEAR_PLAN_LATE", "TIMETABLE_LATE", "S
 OFFICE_READ = ("training.year_plan", "training.catalog", "training.schedule")
 STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create", "wish.create"})
 # Writes whose outbox jobs (MATERIALIZE, NOTIFY) run right after the commit; the learning sync runs in the background.
+# Registrations after finalization are left to the background job: it folds a rush of them into one pass over the term,
+# instead of one pass (and one write lock) per student.
 AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide"})
+FOLLOWS_LATER = "Danh sách lớp đã chốt: lịch học và lớp học liệu của bạn được cập nhật sau đó ít phút."
 
 
 class TrainingError(OpsError):
@@ -541,6 +544,12 @@ class TrainingService:
             out["week1_monday"] = monday.isoformat()
         return out
 
+    @staticmethod
+    def _check_year_dates(fields: Mapping[str, Any]) -> None:
+        starts, monday = date.fromisoformat(fields["starts_on"]), date.fromisoformat(fields["week1_monday"])
+        if not monday <= starts < monday + timedelta(days=7):
+            raise _invalid("Ngày bắt đầu năm học phải nằm trong tuần 1.")
+
     def _plan_year_create(self, r, identity, p) -> Plan:
         _only(p, ("code", "name", "starts_on", "week1_monday"))
         code = _text(p, "code", max_len=9)
@@ -548,9 +557,7 @@ class TrainingService:
         if m is None or int(m.group(2)) != int(m.group(1)) + 1:
             raise _invalid("Mã năm học dạng 2026-2027.")
         fields = self._year_fields(p, required=True)
-        starts, monday = date.fromisoformat(fields["starts_on"]), date.fromisoformat(fields["week1_monday"])
-        if not monday <= starts < monday + timedelta(days=7):
-            raise _invalid("Ngày bắt đầu năm học phải nằm trong tuần 1.")
+        self._check_year_dates(fields)
         if r.one("SELECT 1 FROM trn_years WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có kế hoạch năm học {code}.")
         return Plan(effects=[f"Tạo kế hoạch năm học {code} ở trạng thái nháp."], extra={"code": code, **fields})
@@ -573,6 +580,18 @@ class TrainingService:
         fields = self._year_fields(p, required=False)
         if not fields:
             raise _invalid("Không có gì để sửa.")
+        if any(key in fields and fields[key] != year[key] for key in ("starts_on", "week1_monday")):
+            # Every session date is counted from week 1, so moving it would move timetables people already follow.
+            terms = r.query("SELECT name, starts_on, status FROM trn_terms WHERE year_id=? AND deleted_at IS NULL ORDER BY starts_on", (year["id"],))
+            fixed = [t["name"] for t in terms if t["status"] != "PLANNING"]
+            if fixed:
+                raise _conflict("TERM_PUBLISHED", f"{', '.join(fixed)} đã công bố hoặc đã chốt; không đổi ngày bắt đầu hay tuần 1 của năm học "
+                                                  "(tên năm học vẫn sửa được).")
+            merged = {**year, **fields}
+            self._check_year_dates(merged)
+            early = [t["name"] for t in terms if t["starts_on"] < merged["week1_monday"]]
+            if early:
+                raise _invalid(f"{', '.join(early)} bắt đầu trước tuần 1 mới của năm học; sửa học kỳ trước.")
         return Plan(effects=[f"Sửa kế hoạch năm học {year['code']}: " + ", ".join(fields)], expect=_rev("trn_years", year), extra=fields)
 
     def _apply_year_update(self, c, r, identity, p, plan) -> dict:
@@ -1144,12 +1163,15 @@ class TrainingService:
         enrolled = r.query("SELECT id, subject_id, student_code FROM trn_enrolments WHERE section_id=? AND status='ACTIVE' AND deleted_at IS NULL",
                            (row["id"],))
         notify = sorted({e["subject_id"] for e in enrolled if e["subject_id"]} | ({row["lecturer_subject_id"]} if row["lecturer_subject_id"] else set()))
+        waiting = r.query("""SELECT w.id, e.subject_id FROM trn_withdrawals w JOIN trn_enrolments e ON e.id = w.enrolment_id
+                             WHERE e.section_id=? AND w.status='PENDING' AND w.deleted_at IS NULL ORDER BY w.created_at""", (row["id"],))
         return Plan([Finding("NO_RULE", WARN, "Hủy lớp chưa có quy định chi tiết; làm thủ công, có lý do và có thông báo.",
                              "Chưa có căn cứ (kế hoạch §10)", row["id"])],
                     [f"Hủy lớp {row['section_code']} · {row['course_code']}; {len(enrolled)} đăng ký chuyển sang đã hủy.",
-                     f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."],
+                     f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."]
+                    + ([f"Đóng {len(waiting)} yêu cầu rút bớt đang chờ của lớp này và báo cho sinh viên."] if waiting else []),
                     _rev("trn_sections", row), {"enrolments": [e["id"] for e in enrolled], "notify": notify, "label": row["section_code"],
-                                                "course": row["course_code"]})
+                                                "course": row["course_code"], "withdrawals": waiting})
 
     def _apply_section_cancel(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_sections", p["id"], {"status": "CANCELLED"})
@@ -1158,8 +1180,17 @@ class TrainingService:
         for subject in plan.extra["notify"]:
             self.store.notify(c, subject, "TRAINING_SECTION", f"Lớp {plan.extra['label']} ({plan.extra['course']}) đã bị hủy",
                               p["reason"].strip(), "/registration")
+        # There is nothing left to withdraw from. The table has no "closed" status, so the note and the notice say why.
+        for request in plan.extra["withdrawals"]:
+            self._update(c, "trn_withdrawals", request["id"], {
+                "status": "REJECTED", "decided_by": identity.subject_id, "decided_at": self._stamp(),
+                "note": f"Lớp {plan.extra['label']} đã bị hủy nên không cần xét rút bớt."})
+            if request["subject_id"]:
+                self.store.notify(c, request["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {plan.extra['course']} đã đóng vì lớp bị hủy",
+                                  f"Lớp {plan.extra['label']} đã bị hủy và đăng ký của bạn đã được hủy theo; bạn không cần rút bớt nữa.", "/registration")
         return {"id": p["id"], "section": self._section_view(r, p["id"]), "_audit": {"reason": p["reason"].strip(),
-                                                                                     "enrolments": len(plan.extra["enrolments"])}}
+                                                                                     "enrolments": len(plan.extra["enrolments"]),
+                                                                                     "withdrawals": len(plan.extra["withdrawals"])}}
 
     # ============================================================================================ meetings
     def _meeting_fields(self, r, p, term: Term, *, required: bool) -> dict[str, Any]:
@@ -1191,10 +1222,11 @@ class TrainingService:
             out["kind"] = kind
         return out
 
-    def _check_periods(self, r, term: Term, meeting: Meeting) -> None:
+    def _check_periods(self, r, term: Term, meeting: Meeting, week: int | None = None) -> None:
         numbers = {x["no"] for x in r.query("SELECT no FROM trn_period_sets WHERE code=? AND deleted_at IS NULL", (term.period_set,))}
         if meeting.period_from > meeting.period_to or meeting.period_from not in numbers or meeting.period_to not in numbers:
-            raise _invalid(f"Tiết {meeting.period_from}–{meeting.period_to} không có trong bộ tiết {term.period_set}.")
+            raise _invalid(("" if week is None else f"Tuần {week}: ")
+                           + f"Tiết {meeting.period_from}–{meeting.period_to} không có trong bộ tiết {term.period_set}.")
 
     def _plan_meeting_create(self, r, identity, p) -> Plan:
         _only(p, ("section_id", "code", "weekday", "period_from", "period_to", "room_code", "weeks", "kind"))
@@ -1565,9 +1597,10 @@ class TrainingService:
             else:
                 current[week] = new
         changed = replace(meeting, changes=tuple(sorted(current.values(), key=lambda c: c.week)))
-        effective = changed.change(weeks[0]) or OccurrenceChange(weeks[0])
-        self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
-                                             period_to=effective.period_to or meeting.period_to))
+        for week in weeks:  # each week may already have its own periods, so one valid week says nothing about the next
+            effective = changed.change(week) or OccurrenceChange(week)
+            self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
+                                                 period_to=effective.period_to or meeting.period_to), week)
         planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
         before = {s.week: s for s in sessions(term, meeting, periods)}
         after = {s.week: s for s in sessions(term, changed, periods)}
@@ -1609,6 +1642,19 @@ class TrainingService:
         return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks", "changes"),
                 "_audit": {"reason": p["reason"].strip(), "weeks": p["weeks"]}}
 
+    @staticmethod
+    def _term_finalized(r, term_id: str) -> bool:
+        return r.one("SELECT 1 FROM trn_terms WHERE id=? AND status='FINALIZED'", (term_id,)) is not None
+
+    def _enrolments_changed(self, c, r, term_id: str, section_ids: Iterable[str]) -> None:
+        """Every write to the enrolments of a finalized term ends here: the students' future timetable rows and the
+        learning memberships of these sections must follow (before finalization there are none yet)."""
+        if not self._term_finalized(r, term_id):
+            return
+        outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, self._now())
+        for section_id in section_ids:
+            outbox.enqueue(c, "LEARNING_SYNC", "section:" + section_id, {"term_id": term_id, "section_id": section_id}, self._now())
+
     # ============================================================================================== wishes
     def _plan_wishes_open_section(self, r, identity, p) -> Plan:
         _only(p, ("term_id", "course_code", "section_code", "capacity", "delivery", "concentrated", "target_classes"))
@@ -1646,6 +1692,12 @@ class TrainingService:
         if row["status"] != "PENDING":
             raise _conflict("ALREADY_DECIDED", "Yêu cầu này đã được xử lý.")
         enrolment = self._row(r, "trn_enrolments", row["enrolment_id"], "đăng ký")
+        if decision == "APPROVED":  # a request with nothing left to withdraw can still be closed by rejecting it with a note
+            section = self._section(r, enrolment["section_id"])
+            if section["status"] == "CANCELLED":
+                raise _conflict("SECTION_CANCELLED", f"Lớp {section['section_code']} đã bị hủy, không còn gì để rút; hãy từ chối kèm ghi chú để đóng yêu cầu.")
+            if enrolment["status"] != "ACTIVE":
+                raise _conflict("ENROLMENT_NOT_ACTIVE", "Đăng ký này không còn hiệu lực; hãy từ chối kèm ghi chú để đóng yêu cầu.")
         verb = "Chấp nhận" if decision == "APPROVED" else "Từ chối"
         return Plan([], [f"{verb} yêu cầu rút {enrolment['course_code']} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
                     + (["Đăng ký chuyển sang đã rút."] if decision == "APPROVED" else []),
@@ -1658,11 +1710,7 @@ class TrainingService:
                                                      "note": note})
         if p["decision"] == "APPROVED":
             self._update(c, "trn_enrolments", enrolment["id"], {"status": "WITHDRAWN"})
-            term = r.one("SELECT status FROM trn_terms WHERE id=?", (enrolment["term_id"],))
-            if term and term["status"] == "FINALIZED":  # the student's future rows go, the learning membership is closed
-                outbox.enqueue(c, "MATERIALIZE", "term:" + enrolment["term_id"], {"term_id": enrolment["term_id"]}, self._now())
-                outbox.enqueue(c, "LEARNING_SYNC", "section:" + enrolment["section_id"],
-                               {"term_id": enrolment["term_id"], "section_id": enrolment["section_id"]}, self._now())
+            self._enrolments_changed(c, r, enrolment["term_id"], [enrolment["section_id"]])
         if enrolment["subject_id"]:
             verdict = "được chấp nhận" if p["decision"] == "APPROVED" else "không được chấp nhận"
             self.store.notify(c, enrolment["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {enrolment['course_code']} {verdict}",
@@ -1733,7 +1781,8 @@ class TrainingService:
                 findings += rules.credits_below_min(total, limits, ref=student)
         labels = ", ".join(f"{x['section_code']} ({x['course_code']})" for x in rows)
         return Plan(findings, [f"Đăng ký {labels}.", f"Tổng tín chỉ tính tích lũy sau đăng ký: {total}"
-                               + (f" (giới hạn {limits.minimum:.1f}–{limits.maximum:.1f})." if limits else " (chưa xác định chương trình đào tạo).")],
+                               + (f" (giới hạn {limits.minimum:.1f}–{limits.maximum:.1f})." if limits else " (chưa xác định chương trình đào tạo).")]
+                    + ([FOLLOWS_LATER] if term.status == "FINALIZED" else []),
                     extra={"term_id": term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
 
     def _apply_enrol_create(self, c, r, identity, p, plan) -> dict:
@@ -1742,6 +1791,7 @@ class TrainingService:
             ids.append(self._insert(c, "trn_enrolments", {
                 "section_id": section_id, "term_id": plan.extra["term_id"], "course_code": course_code, "student_code": identity.student_code,
                 "subject_id": identity.subject_id, "enrol_source": "WISH" if from_wishes else "STUDENT", "status": "ACTIVE"}))
+        self._enrolments_changed(c, r, plan.extra["term_id"], [x[0] for x in plan.extra["rows"]])
         return {"id": ids[0], "enrolment_ids": ids, "_audit": {"sections": [x[0] for x in plan.extra["rows"]]}}
 
     def _own_enrolment(self, r, identity, enrolment_id) -> dict:
@@ -1763,10 +1813,12 @@ class TrainingService:
                                                     "AND deleted_at IS NULL AND id<>?", (row["student_code"], row["term_id"], row["id"]))}
         curriculum = self._student_curriculum(r, row["student_code"])
         findings += rules.corequisite_drop(row["course_code"], curriculum["coreqs"] if curriculum else {}, others)
-        return Plan(findings, [f"Hủy đăng ký {row['course_code']}."], _rev("trn_enrolments", row))
+        return Plan(findings, [f"Hủy đăng ký {row['course_code']}."] + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
+                    _rev("trn_enrolments", row), {"enrolment": row})
 
     def _apply_enrol_cancel(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_enrolments", p["id"], {"status": "CANCELLED"})
+        self._enrolments_changed(c, r, plan.extra["enrolment"]["term_id"], [plan.extra["enrolment"]["section_id"]])
         return {"id": p["id"], "status": "CANCELLED"}
 
     def _plan_withdrawal_create(self, r, identity, p) -> Plan:

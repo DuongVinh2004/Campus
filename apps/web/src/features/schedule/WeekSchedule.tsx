@@ -31,6 +31,7 @@ import {
 } from "@/lib/campus-ops-api";
 import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -82,8 +83,12 @@ function getVnDateKey(isoString: string): string {
 
 const DAY_KEYS: MessageKey[] = ["week.28", "week.29", "week.30", "week.31", "week.32", "week.33", "week.34"];
 
+// UAM schedule.view: other accounts have no timetable, so it is not asked for.
+const SCHEDULE_ROLES = ["STUDENT", "LECTURER"];
+
 export function WeekSchedule() {
   const t = useT();
+  const gate = roleGate(useShellActor(), SCHEDULE_ROLES);
   const [refDate, setRefDate] = useState<Date>(() => new Date());
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
   const [holidays, setHolidays] = useState<{ date: string; name: string; approved: boolean }[]>([]);
@@ -165,6 +170,14 @@ export function WeekSchedule() {
   });
 
   const loadData = useCallback(async () => {
+    if (gate === "wait") return;
+    if (gate === "deny") {
+      setForbidden(true);
+      setErrorMessage(t("week.59"));
+      setIsLoading(false);
+      setAnswered(true);
+      return;
+    }
     const request = ++requestSeq.current;
     // A superseded answer, or one that moves the page to another week, leaves the loading state to the next request.
     let handedOver = false;
@@ -221,7 +234,7 @@ export function WeekSchedule() {
         setAnswered(true);
       }
     }
-  }, [mondayEpoch, nextMondayEpoch]);
+  }, [mondayEpoch, nextMondayEpoch, gate]);
 
   useEffect(() => {
     void loadData();

@@ -101,6 +101,7 @@ export const notificationsApi = {
   pushSubscribe: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
     client().post<PushConfig>("/v1/notifications/push/subscriptions", subscription),
   pushUnsubscribe: (endpoint: string) => client().post<PushConfig & { removed: number }>("/v1/notifications/push/subscriptions:remove", { endpoint }),
+  pushCheck: (endpoint: string) => client().post<{ mine: boolean }>("/v1/notifications/push/subscriptions:check", { endpoint }),
 };
 
 // -------------------------------------------------------------- tickets
@@ -253,6 +254,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
   "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo đẩy", "push.unsubscribe": "Tắt thông báo đẩy",
+  "push.release": "Gỡ thông báo đẩy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
   "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
@@ -269,6 +271,8 @@ const AUDIT_LABELS: Record<string, string> = {
   ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch đăng thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu đăng thông báo",
   ANNOUNCEMENT_PUBLISHED: "Đăng thông báo", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
   ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
+  ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
+  ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];

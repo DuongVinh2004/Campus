@@ -19,7 +19,9 @@ async def run_alerts(manager: AlertManager, build_status: Callable[[], Awaitable
     done = 0
     while passes is None or done < passes:
         try:
-            manager.evaluate(await build_status(), now=clock())
+            status = await build_status()
+            # The channels send synchronously with a timeout of seconds: keep that off the API's event loop.
+            await asyncio.to_thread(manager.evaluate, status, now=clock())
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 -- the monitor must outlive a bad pass

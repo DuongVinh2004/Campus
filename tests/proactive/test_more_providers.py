@@ -1,11 +1,12 @@
 """F6.2/F6.3: the providers for procedure drafts, exit tickets and practice reviews (synthetic data, fixed clock)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from campus247.application.proactive.providers import (ExitTicketProvider, PracticeDueProvider, ProcedureDraftProvider,
+from campus247.application.proactive.providers import (ExitTicketProvider, PracticeDueProvider, ProcedureDraftProvider, learning_snapshot,
                                                        sqlite_learning_snapshot)
 
 NOW = datetime(2026, 11, 26, 9, 0, tzinfo=timezone.utc)
@@ -78,3 +79,75 @@ def test_the_learning_snapshot_reads_the_local_store_read_only(tmp_path):
     assert snapshot()["practice_sets"]["p1"]["title"] == "Ôn chương 1"
     assert sqlite_learning_snapshot(database, "other")() is None
     assert sqlite_learning_snapshot(tmp_path / "missing.sqlite3", "t")() is None
+
+
+class FakePool:
+    """The learning tables as the driver returns them: jsonb payloads as text, and only reads allowed."""
+
+    def __init__(self, state):
+        self.state, self.reads, self.readonly = state, [], []
+
+    def acquire(self):
+        pool = self
+
+        class Connection:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+            def transaction(self, **options):
+                pool.readonly.append(options.get("readonly"))
+                return self
+
+            async def fetch(self, sql, tenant_id):
+                assert sql.startswith("SELECT ") and tenant_id == "tenant-1"
+                table = sql.split("FROM learning.")[1].split()[0]
+                pool.reads.append(table)
+                return [{"record_key": k, "payload": json.dumps(v)} for k, v in pool.state.get(table, {}).items()]
+
+        return Connection()
+
+
+class PostgresRepository:
+    tenant_id = "tenant-1"
+    collections = ("members", "exit_tickets", "exit_submissions", "practice_sets", "practice_items", "practice_reviews")
+
+    def __init__(self, state):
+        self.pool = FakePool(state)
+
+
+def test_the_providers_also_read_a_postgresql_learning_store_from_a_worker_thread():
+    repository = PostgresRepository(learning_state())
+
+    async def run():
+        snapshot = learning_snapshot(repository, asyncio.get_running_loop())
+        exits, practice = ExitTicketProvider(snapshot), PracticeDueProvider(snapshot)
+        return await asyncio.to_thread(lambda: (list(exits.items(["s1", "s2"], NOW)), list(practice.items(["s1", "s2"], NOW))))
+
+    exits, practice = asyncio.run(run())
+    assert [(i.key, i.subject_id) for i in exits] == [("exit:e1", "s1")]
+    assert [(i.key, i.subject_id) for i in practice] == [("practice:p1:2026-11-25", "s1")]
+    assert repository.pool.readonly == [True]                      # one read-only read shared by both providers
+    assert sorted(repository.pool.reads) == sorted(repository.collections)
+
+
+def test_a_postgresql_store_is_never_waited_for_on_its_own_event_loop():
+    async def run():
+        return learning_snapshot(PostgresRepository(learning_state()), asyncio.get_running_loop())()
+
+    assert asyncio.run(run()) is None
+
+
+def test_a_sqlite_learning_store_is_still_read_from_its_file(tmp_path):
+    database = tmp_path / "learning.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE learning_state (tenant_id TEXT PRIMARY KEY, revision INTEGER, payload TEXT)")
+        db.execute("INSERT INTO learning_state VALUES ('tenant-1', 1, ?)", (json.dumps(learning_state()),))
+
+    class SqliteRepository:
+        path, tenant_id = database, "tenant-1"
+
+    assert learning_snapshot(SqliteRepository(), None)()["exit_submissions"] == {"e1:s2": {}}
+    assert learning_snapshot(None, None) is None

@@ -4,9 +4,29 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
+- An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+
+### Changed
+
+- Exam reminders go to every student account with an upcoming exam, and reminders for exit tickets and practice also work when the learning store is PostgreSQL. Before, a cloud deployment sent them to one account or not at all.
+- A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
+- The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
+- A procedure whose quoted clause no longer matches the served documents is switched off and logged. Before, the API did not start.
+
 ### Fixed
 
 - A question about a programme's total credits is looked up whenever it names anything to look up by (a class code, a short name, a programme added later). Before, it was asked "which major?" unless the programme was one the rule knew, which stopped 46 of the 3,018 evaluation questions. An answer found without a recognised programme says whose total it is, and a look-up that finds nothing asks for the programme's full name.
+- The timetable assistant answers from the timetable only when it understands the whole question. Questions with other conditions go to the ordinary assistant.
+- Training office: the dates of an academic year stay fixed once a term is published; a change over several weeks checks the periods of each week; registrations and cancellations after a term is finalized reach the student's timetable and learning classes; cancelling a section closes its waiting withdrawal requests; two overlapping timetable publications cannot undo each other.
+- Rooms: an exam held in several rooms keeps each of them busy, in bookings and in timetabling.
+- Sign-out ends exactly the session that authenticated the request, and removes this browser's push subscription. A session token is accepted only in the form it was issued.
+- Backups include every file of the configured learning folder, and the restore rehearsal checks them. API and scheduled-job alerts reach the outside channel.
+- The staff queue counts and searches every ticket, not the newest 500.
+- Automatic content checks read the whole document, and sending the same document again without an effective date is recognised as the same request.
+- The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
 
 ## [0.1.0] - 2026-12-19

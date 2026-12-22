@@ -9,6 +9,7 @@ import secrets
 import time
 from datetime import UTC, datetime, timedelta
 
+from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 ISSUER = "urn:campus247:issuer:local-owner"
@@ -68,9 +69,9 @@ class LocalOwnerIdentityAdapter:
         value = self.directory()
         payload, signature = token.split(".")
         expected = hmac.new(bytes.fromhex(value["signing_key"]), payload.encode(), hashlib.sha256).digest()
-        if not hmac.compare_digest(expected, base64.urlsafe_b64decode(signature)):
+        if not hmac.compare_digest(expected, decode_segment(signature)):
             raise ValueError("Invalid signature")
-        claims = json.loads(base64.urlsafe_b64decode(payload))
+        claims = json.loads(decode_segment(payload))
         now = int(datetime.now(UTC).timestamp())
         if (claims["iss"] != ISSUER or claims["tenant"] != self.tenant or claims["exp"] <= now
             or claims["iat"] > now or claims["exp"] - claims["iat"] > 3600

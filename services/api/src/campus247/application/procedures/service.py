@@ -63,16 +63,18 @@ class ProcedureService:
         return row
 
     def _view(self, row: dict) -> dict:
-        proc = self._proc(row["procedure_id"])
+        # None: the playbook was switched off after this run began (load_procedures). The run stays listed and can be
+        # cancelled, without the parts that came from the playbook, its cited conditions included.
+        proc = self.procedures.get(row["procedure_id"])
         values = json.loads(row["fields"])
-        missing = missing_required(proc, with_defaults(proc, values))
+        missing = missing_required(proc, with_defaults(proc, values)) if proc else []
         ticket = None
         if row["ticket_id"]:
             t = self.store.one("SELECT code, status FROM ops_tickets WHERE id=?", (row["ticket_id"],))
             ticket = {"id": row["ticket_id"], **(t or {})}
-        return {"id": row["id"], "procedure_id": row["procedure_id"], "title": proc.title, "service_kind": proc.service_kind,
+        return {"id": row["id"], "procedure_id": row["procedure_id"], "title": proc.title if proc else "", "service_kind": proc.service_kind if proc else "",
             "state": row["state"], "fields": values,
-            "field_origin": json.loads(row["field_origin"]), "blocked": json.loads(row["blocked"]), "missing": missing, "row_version": row["row_version"],
+            "field_origin": json.loads(row["field_origin"]), "blocked": json.loads(row["blocked"]) if proc else [], "missing": missing, "row_version": row["row_version"],
             "next_step": {"STARTED": "fill", "COLLECTING": "fill", "BLOCKED": "fix_or_ask", "READY_FOR_PREVIEW": "preview", "PREVIEWED": "confirm",
                           "SUBMITTED": "track"}.get(row["state"], "none"), "ticket": ticket, "expires_at": row["expires_at"]}
 
@@ -171,13 +173,13 @@ class ProcedureService:
     def submit_preview(self, identity: IdentityContext, run_id: str) -> dict:
         self._student(identity)
         row = self._row(identity, run_id)
+        proc = self._proc(row["procedure_id"])
         if row["state"] == "BLOCKED":
             exc = OpsError(409, "PROCEDURE_NOT_ELIGIBLE", "Chưa đủ điều kiện theo quy định.")
             exc.errors = json.loads(row["blocked"])
             raise exc
         if row["state"] not in {"READY_FOR_PREVIEW", "PREVIEWED"}:
             raise OpsError(409, "PROCEDURE_STATE", "Cần điền đủ các trường bắt buộc trước.")
-        proc = self._proc(row["procedure_id"])
         ticket = render_ticket(proc, json.loads(row["fields"]))
         payload_hash = hashlib.sha256(json.dumps(ticket, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         preview_id, expires = uuid7(), self.clock() + PREVIEW_TTL
