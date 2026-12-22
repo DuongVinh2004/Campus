@@ -107,6 +107,8 @@ def _lines(text: str) -> list[str]:
 
 # "Học kỳ 2 Học kỳ 3": the number after "Học kỳ" labels that semester, it is not a quantity of the next "Học kỳ".
 _LABEL_BEFORE = re.compile(r"hoc ky\s*$")
+# "khoản 1 điểm e" names point e of clause 1, not one mark.
+_CLAUSE_POINT = re.compile(r"\b(khoan|dieu|muc)\s+\d{1,3}\s+diem\s+(?=[a-z]\b)")
 # "từ 08h30 đến 11h15 ngày 06/10": the minutes of a time are not a number of days.
 _CLOCK = re.compile(r"(?<!\d)\d{1,2}\s?(?:[hg]|:)\s?\d{2}(?!\d)")
 
@@ -116,7 +118,7 @@ def _unit_pairs(text: str) -> set[tuple[str, str]]:
     # measured in the next row's "Học kỳ N" header.
     pairs = set()
     for line in _lines(text):
-        folded = _CLOCK.sub(" ", _fold(_without_dates(line)))
+        folded = _CLAUSE_POINT.sub(r"\1 ", _CLOCK.sub(" ", _fold(_without_dates(line))))
         for m in _UNIT_PAIR.finditer(folded):
             if not _LABEL_BEFORE.search(folded[:m.start()]):
                 pairs.add((_number(m.group(1)), _UNITS[m.group(2)]))

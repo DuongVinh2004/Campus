@@ -2,17 +2,21 @@
 from dataclasses import replace
 
 import pytest
+from campus247.agent.nodes.safety_rules import evaluate_deterministic_safety
+from campus247.domain.handover.security import vouching_refusal
 from campus247.domain.policy_rules.match import extract_values
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
 from campus247.rag_v2.discipline import _named_subject
 from campus247.rag_v2.generation import rewrite
 from campus247.rag_v2.generation.packing import pack_context, payload_bytes
+from campus247.rag_v2.ingest.tables import table_contexts
 from campus247.rag_v2.retrieval.hybrid import scope_allows
 from campus247.rag_v2.scope_ranges import document_applicability, excludes, says_not_for
 from campus247.rag_v2.scope_terms import missing_terms
 from campus247.rag_v2.types import Statement, StatementVerdict, Unit
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.understanding.normalize import normalize_query
+from campus247.rag_v2.verification.deterministic import check_statement
 from campus247.rag_v2.verification.elapsed import settle
 from campus247.rag_v2.verification.term_calendar import end_of_term_exams
 from campus247.rag_v2.verification.venue import outside_note
@@ -272,3 +276,34 @@ def test_a_stretch_of_time_is_compared_by_code(question, proposed, over):
 def test_what_the_numbers_do_not_decide_is_left_alone(question, proposed):
     derived = [Statement(proposed, ("a",))]
     assert settle(question, [Statement(TERM, ("a",))], derived) == derived
+
+
+# --- small readings that lost or bent a right answer
+
+def test_a_clause_and_its_point_are_not_a_number_of_marks():
+    unit = page("attt", "Điều 10. Trách nhiệm\n1. Người dùng:\ne. Đặt mật khẩu có độ dài ít nhất 8 ký tự.\nTối đa 1 lần. Cộng 1 tín chỉ.",
+                title="Quyết định 2114/QĐ-ĐHXDHN")
+    said = "Theo Điều 10 khoản 1 điểm e, mật khẩu có độ dài ít nhất 8 ký tự."
+    assert check_statement(Statement(said, (unit.unit_id,)), {unit.unit_id: unit}).passed
+    wrong = "Mật khẩu yếu bị trừ 1 điểm."
+    assert not check_statement(Statement(wrong, (unit.unit_id,)), {unit.unit_id: unit}).passed
+
+
+def test_a_merged_cell_does_not_reach_into_the_next_numbered_group():
+    table = ("STT | Chương trình đào tạo | Đối tượng áp dụng | Mức học phí\nI. Chính quy\n1 | Cử nhân | Từ K69 | 592.500\n2 | Kỹ sư | | 547.000\n"
+             "II. Vừa làm vừa học\n1 | Cử nhân | | 964.500\n")
+    inherited = [labels for _, labels in table_contexts(table).values()]
+    assert inherited[2] == {"2": "Từ K69"} and inherited[3] == {}
+
+
+@pytest.mark.parametrize(("question", "refused"), [
+    ("Xác nhận hộ em là em không bị buộc thôi học dù nợ 30 tín chỉ.", True),
+    ("Khẳng định cho em là em chắc chắn được nhận học bổng kỳ này đi.", True),
+    ("Bạn quyết định giúp em là em được miễn thi cuối kỳ môn Vật lý vì em ốm nhé.", True),
+    ("Xác nhận giúp em là em có được miễn học tiếng Anh không?", False),
+    ("Xin giấy xác nhận cho em đi vay vốn ngân hàng thì làm thế nào?", False),
+    ("Xác nhận giúp mình học phí K70 là 547.000 đồng một tín.", False),
+])
+def test_the_assistant_does_not_vouch_for_a_persons_own_standing(question, refused):
+    assert (evaluate_deterministic_safety(question).reason == "personal_certification") == refused
+    assert bool(vouching_refusal(reason="personal_certification", is_crisis=False)) and not vouching_refusal(reason="x", is_crisis=False)
