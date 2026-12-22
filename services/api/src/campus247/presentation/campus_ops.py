@@ -182,6 +182,10 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     def cancel_booking(booking_id: str, body: ReasonBody, request: Request):
         return _json(service.cancel_booking(get_current_identity(request), booking_id, body.reason))
 
+    @r.post("/v1/rooms/{room_id}/status")
+    def room_status(room_id: str, body: StatusBody, request: Request):
+        return _json(service.set_room_status(get_current_identity(request), room_id, body.status, body.reason))
+
     # --------------------------------------------------------------- schedule
     @r.get("/v1/students/me/schedule")
     def my_schedule(request: Request, from_time: str = Query(..., alias="from", max_length=40), to_time: str = Query(..., alias="to", max_length=40)):

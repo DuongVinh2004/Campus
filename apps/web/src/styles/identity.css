@@ -412,6 +412,7 @@ fieldset.campus-field { margin: 0; padding: 0; border: 0; }
 .campus-options label:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-light); color: var(--brand-ink); }
 .campus-options label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .campus-options input { width: 19px; height: 19px; margin: 0; accent-color: var(--color-primary); }
+.campus-options label small { display: block; font-size: 13.5px; font-weight: 400; color: var(--text-secondary); }
 .campus-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .campus-quick > button { min-height: 38px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--surface-subtle); font-size: 14.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; }
 .campus-quick > button:hover { background: var(--color-primary-light); color: var(--brand-ink); }

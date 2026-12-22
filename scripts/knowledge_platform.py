@@ -639,25 +639,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
     def admin_accounts():
-        """Every local account for the administrator page: names, roles and codes only, never a hash or a key."""
-        rows = []
-        owner = owner_adapter.directory()
-        rows.append({"subject_id": owner["owner_id"], "display_name": owner.get("display_name") or "Chủ dự án",
-                     "username": owner.get("username", ""), "roles": ["KNOWLEDGE_ADMIN"], "code": "", "source": "owner"})
-        for adapter, role, code_key in ((campus_adapter.student, "STUDENT", "student_code"), (staff_adapter, "SUPPORT_OFFICER", "staff_code")):
-            if adapter.path.is_file():
-                one = adapter.directory()
-                rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
-                             "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
-        if directory_adapter.path.is_file():
-            from campus247.infrastructure.identity.local_directory import account_roles
-            for a in directory_adapter.directory()["accounts"]:
-                # Every directory role counts here, the training office and academic board included, and a lecturer who
-                # heads a department carries DEPARTMENT_HEAD too, so UAM sole_approver sees every holder of a permission.
-                rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
-                             "roles": [r.value for r in account_roles(a)], "code": a.get("student_code") or a.get("staff_code") or "",
-                             "class_code": a.get("class_code"), "source": "directory"})
-        return rows
+        """Every account for the administrator page and for UAM sole_approver: names, roles and codes, never a hash or a key."""
+        return [{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")}
+                for a in campus_adapter.people()]
 
     # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
     ops_service.accounts = admin_accounts
@@ -682,14 +666,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.infrastructure.identity.directory_recipients import LocalRecipientDirectory
     from campus247.presentation.announcements import create_announcements_router, register_announcement_errors
 
-    def announcement_accounts():
-        accounts = list(directory_adapter.directory()["accounts"])
-        local = campus_adapter.student.directory()
-        accounts.append({"role": "STUDENT", "subject_id": local["subject_id"], "faculty_code": None, "class_code": None})
-        accounts.append({"role": "KNOWLEDGE_ADMIN", "subject_id": owner_adapter.directory()["owner_id"]})
-        return accounts
+    from campus247.infrastructure.training.class_sections import ClassSections
 
-    announcement_service = AnnouncementService(ops_service.store, LocalRecipientDirectory(announcement_accounts), enabled=feature_service.enabled,
+    def announcement_accounts():
+        locked = ops_service.account_locks()  # nobody reads with a locked account; once unlocked, it is caught up
+        return [a for a in campus_adapter.people() if a["subject_id"] not in locked]
+
+    class_sections = ClassSections(ops_service.store, lambda: {
+        a["student_code"]: a["subject_id"] for a in announcement_accounts() if a.get("student_code")})
+    announcement_service = AnnouncementService(ops_service.store, LocalRecipientDirectory(announcement_accounts, sections=class_sections), enabled=feature_service.enabled,
                                                sole_approver=lambda actor: ops_service.sole_approver("announcement.approve", actor),
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
@@ -705,9 +690,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     def wire_training():
         nonlocal training_sync
-        from campus247.infrastructure.identity.local_directory import (
-            account_roles as directory_roles,
-        )
         from campus247.infrastructure.training.wiring import (
             training_service as build_training_service,
         )
@@ -717,26 +699,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             register_training_errors,
         )
 
-        def directory_accounts():
-            return directory_adapter.directory()["accounts"] if directory_adapter.path.is_file() else []
-
         def training_lecturers():
             return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "department_code": a.get("department_code")}
-                    for a in directory_accounts() if IdentityRole.LECTURER in directory_roles(a)]
+                    for a in campus_adapter.people() if IdentityRole.LECTURER.value in a["roles"]]
 
         def training_students():
-            rows = [{"student_code": a["student_code"], "subject_id": a["subject_id"], "display_name": a["display_name"],
-                     "class_code": a.get("class_code"), "program_code": a.get("program_code"), "cohort": a.get("cohort")}
-                    for a in directory_accounts() if a.get("student_code")]
-            if campus_adapter.student.path.is_file():
-                local = campus_adapter.student.directory()
-                if local.get("student_code") and not any(r["student_code"] == local["student_code"] for r in rows):
-                    from campus247.infrastructure.repositories.campus_ops_seed import (
-                        LOCAL_STUDENT_CLASS,
-                    )
-                    rows.append({"student_code": local["student_code"], "subject_id": local["subject_id"],
-                                 "display_name": local.get("display_name") or "Sinh viên local", "class_code": LOCAL_STUDENT_CLASS})
-            return rows
+            return [{key: a.get(key) for key in ("student_code", "subject_id", "display_name", "class_code", "program_code", "cohort")}
+                    for a in campus_adapter.people() if a.get("student_code")]
 
         calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
         # Phase 7: prerequisites and prior courses are judged on a simulated transcript (the courses of the student's
@@ -1018,7 +987,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 from campus247.infrastructure.leader import BackgroundLeader
                 leader = application.state.background_leader = BackgroundLeader(lambda: pool)
 
-                from campus247.application.campus_ops.reminder_job import run_reminders
+                from campus247.application.campus_ops.reminder_job import run_reminders, run_room_request_expiry
 
                 from campus247.application.features.jobs import run_gated
 
@@ -1029,6 +998,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
+                    jobs.append(gated("room_request_expiry", lambda: run_room_request_expiry(ops_service)))
                     if push_dispatcher is not None:
                         from campus247.application.campus_ops.push import run_push_dispatch
                         jobs.append(gated("push_dispatch", lambda: run_push_dispatch(push_dispatcher)))

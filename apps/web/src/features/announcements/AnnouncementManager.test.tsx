@@ -149,6 +149,25 @@ describe("AnnouncementManager", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Chỉ hủy hẹn được");
   });
 
+  it("takes a notice that waits for approval back to a draft only after asking", async () => {
+    api.authored.mockResolvedValue({ items: [item({ status: "PENDING_APPROVAL", published_at: null })] });
+    api.unschedule.mockResolvedValue({ id: "a1", status: "DRAFT" });
+    render(<AnnouncementManager />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lấy lại để sửa" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lấy lại thông báo đang chờ duyệt?" });
+    expect(api.unschedule).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lấy lại để sửa" }));
+    await waitFor(() => expect(api.unschedule).toHaveBeenCalledWith("a1"));
+  });
+
+  it("names the class sections of a lecturer's notice instead of their ids", async () => {
+    api.authored.mockResolvedValue({ items: [] });
+    api.approvals.mockResolvedValue({ items: [waiting({ audience: { groups: [{ offering_ids: ["019a-section"] }] }, section_labels: { "019a-section": "Cấu trúc dữ liệu (CT101.01)" } })] });
+    render(<AnnouncementManager />);
+    expect(await screen.findByText(/lớp học phần Cấu trúc dữ liệu \(CT101\.01\)/)).toBeTruthy();
+    expect(screen.queryByText(/019a-section/)).toBeNull();
+  });
+
   it("does not ask for the approval queue while second approval is off", async () => {
     flags.secondApproval = false;
     api.authored.mockResolvedValue({ items: [] });

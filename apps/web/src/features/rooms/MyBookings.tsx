@@ -12,6 +12,7 @@ const STATUS: Record<Booking["status"], { label: MessageKey; tone: string }> = {
   PENDING: { label: "rooms4.7", tone: "warning" },
   REJECTED: { label: "rooms4.8", tone: "danger" },
   CANCELLED: { label: "rooms2.25", tone: "neutral" },
+  EXPIRED: { label: "rooms5.expired", tone: "neutral" },
 };
 
 /** The person's own bookings: the ones still ahead first, the finished and cancelled ones folded below. */

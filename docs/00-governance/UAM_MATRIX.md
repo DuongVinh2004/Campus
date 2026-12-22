@@ -61,27 +61,28 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Yêu cầu giảng đường, phòng thí nghiệm, xưởng, hội trường [3] | `room.request_teaching` | — | Yêu cầu | Yêu cầu | — | — | Yêu cầu | — | — | — |
 | Duyệt hoặc từ chối yêu cầu phòng | `room.approve` | — | — | Người khác | — | — | Người khác | — | — | — |
 | Hủy lượt đặt hoặc yêu cầu phòng [4] | `room.cancel` | Của mình | Của mình | ✔ | — | — | ✔ | — | — | — |
+| Báo phòng bảo trì, mở lại phòng [5] | `room.maintain` | — | — | ✔ | — | — | ✔ | — | — | — |
 
 ## Học liệu
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp | `learning.catalog` | — | — | — | — | — | ✔ | ✔ | — | — |
-| Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp [5] | `learning.teach` | — | Lớp mình | — | — | — | — | — | — | — |
+| Tạo buổi học, tải và công bố học liệu, gắn học liệu vào buổi, trả lời câu hỏi lớp [6] | `learning.teach` | — | Lớp mình | — | — | — | — | — | — | — |
 | Đọc học liệu đã công bố, ghi chú, đánh dấu, hỏi trong lớp | `learning.read` | Lớp mình | Lớp mình | — | — | — | — | — | — | — |
 | Thẻ ý chính và luyện tập | `learning.idea_cards` | Lớp mình | — | — | — | — | — | — | — | — |
-| Hỏi trợ giảng AI trên bài giảng (trích dẫn trang, kiểm chứng nguồn) [6] | `learning.study_assistant` | Lớp mình | Lớp mình | — | — | — | — | — | — | — |
-| Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi [7] | `learning.study_assistant_manage` | — | Lớp mình | — | — | — | — | — | — | — |
+| Hỏi trợ giảng AI trên bài giảng (trích dẫn trang, kiểm chứng nguồn) [7] | `learning.study_assistant` | Lớp mình | Lớp mình | — | — | — | — | — | — | — |
+| Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi [8] | `learning.study_assistant_manage` | — | Lớp mình | — | — | — | — | — | — | — |
 
 ## Đào tạo
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Soạn, trình kế hoạch năm học | `training.year_plan` | — | — | — | — | — | ✔ | ✔ | — | — |
-| Duyệt hoặc trả lại kế hoạch năm học; quyết định học kỳ phụ, lịch đặc thù [8] | `training.year_approve` | — | — | — | — | — | Người khác | — | Người khác | — |
+| Duyệt hoặc trả lại kế hoạch năm học; quyết định học kỳ phụ, lịch đặc thù [9] | `training.year_approve` | — | — | — | — | — | Người khác | — | Người khác | — |
 | Học phần, bộ môn, chương trình đào tạo; nhập kế hoạch giảng dạy | `training.catalog` | — | — | — | — | — | ✔ | ✔ | — | — |
 | Mở lớp, xếp lịch, lịch thi, công bố; mở và đóng đợt, chốt, điều chỉnh; ghi danh theo lớp; xử lý rút bớt, nguyện vọng | `training.schedule` | — | — | — | — | — | ✔ | ✔ | — | — |
-| Phân công giảng viên cho lớp học phần [9] | `training.assign` | — | — | — | — | — | ✔ | ✔ | — | Lớp mình |
+| Phân công giảng viên cho lớp học phần [10] | `training.assign` | — | — | — | — | — | ✔ | ✔ | — | Lớp mình |
 | Xem kế hoạch học kỳ và thời khóa biểu đã công bố | `training.view_plan` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Đăng ký học phần, hủy trong đợt, gửi rút bớt, gửi nguyện vọng | `registration.enrol` | Của mình | — | — | — | — | — | — | — | — |
 
@@ -90,14 +91,14 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Đọc thông báo gửi tới mình | `announcement.read` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | — |
-| Soạn và gửi thông báo (có xem trước, xác nhận) [10] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ | — | — | — |
-| Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn) [11] | `announcement.approve` | — | — | Người khác | — | Người khác | Người khác | — | — | — |
+| Soạn và gửi thông báo (có xem trước, xác nhận) [11] | `announcement.compose` | — | Của mình | Của mình | — | ✔ | ✔ | — | — | — |
+| Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn) [12] | `announcement.approve` | — | — | Người khác | — | Người khác | Người khác | — | — | — |
 
 ## Tri thức
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Thêm tài liệu nguồn cho trợ lý [12] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ | — | — | — |
+| Thêm tài liệu nguồn cho trợ lý [13] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ | — | — | — |
 | Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập | `knowledge.publish` | — | — | — | — | Người khác | Người khác | — | — | — |
 | Soạn luật chính sách (bản nháp) | `policy.author` | — | — | — | Của mình | ✔ | ✔ | — | — | — |
 | Duyệt luật chính sách | `policy.review` | — | — | — | — | ✔ | ✔ | — | — | — |
@@ -106,7 +107,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [13] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình | — | — | — |
+| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [14] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình | — | — | — |
 
 ## Dữ liệu cá nhân
 
@@ -120,7 +121,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 |---|---|---|---|---|---|---|---|---|---|---|
 | Bật, tắt tính năng | `admin.features` | — | — | — | — | ✔ | ✔ | — | — | — |
 | Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản | `admin.overview` | — | — | — | — | ✔ | ✔ | — | — | — |
-| Xóa mềm và khôi phục bản ghi nghiệp vụ [14] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
+| Xóa mềm và khôi phục bản ghi nghiệp vụ [15] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
 
 ## Ghi chú
 
@@ -128,13 +129,14 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 2. `schedule.view`: Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ.
 3. `room.request_teaching`: Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu.
 4. `room.cancel`: Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo.
-5. `learning.teach`: Chỉ giảng viên được xếp dạy lớp học phần đó.
-6. `learning.study_assistant`: Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày.
-7. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi.
-8. `training.year_approve`: Không tự duyệt kế hoạch mình trình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
-9. `training.assign`: Trưởng bộ môn phân công trong bộ môn mình ("Lớp mình" ở đây là lớp học phần của bộ môn); Phòng Quản lý đào tạo phân công mọi lớp để phối hợp với chương trình kỹ sư, kiến trúc sư (Điều 8.3).
-10. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
-11. `announcement.approve`: Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
-12. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
-13. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
-14. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.
+5. `room.maintain`: Phòng bảo trì không nhận lượt đặt mới. Người đã đặt và Phòng Đào tạo (khi phòng có lớp hoặc lịch thi) được báo; lượt đã đặt chỉ mất khi cán bộ hủy kèm lý do.
+6. `learning.teach`: Chỉ giảng viên được xếp dạy lớp học phần đó.
+7. `learning.study_assistant`: Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày.
+8. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi.
+9. `training.year_approve`: Không tự duyệt kế hoạch mình trình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
+10. `training.assign`: Trưởng bộ môn phân công trong bộ môn mình ("Lớp mình" ở đây là lớp học phần của bộ môn); Phòng Quản lý đào tạo phân công mọi lớp để phối hợp với chương trình kỹ sư, kiến trúc sư (Điều 8.3).
+11. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
+12. `announcement.approve`: Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
+13. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
+14. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
+15. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.

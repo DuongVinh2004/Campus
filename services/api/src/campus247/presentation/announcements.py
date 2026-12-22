@@ -130,6 +130,10 @@ def create_announcements_router(service: AnnouncementService) -> APIRouter:
     def withdraw_confirm(body: ConfirmBody, request: Request, idempotency_key: Optional[str] = Header(None)):
         return out(service.withdraw_confirm(get_current_identity(request), body.preview_id, body.confirmation_token, key(idempotency_key)))
 
+    @r.get("/v1/announcements/sections")
+    def sections(request: Request):
+        return out(service.sections(get_current_identity(request)))
+
     @r.get("/v1/announcements/authored")
     def authored(request: Request, status: Optional[str] = None, offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
         return out(service.authored(get_current_identity(request), status, offset, limit))

@@ -154,13 +154,14 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
 }
 
 
-export function audienceText(audience: Audience): string {
+/** The audience in words. `labels` names its class sections, which the audience itself holds by id. */
+export function audienceText(audience: Audience, labels: Record<string, string> = {}): string {
   const groups = audience.groups.map(g => [
     g.roles?.length ? g.roles.map(r => ROLE_LABEL[r] ?? r).join(", ") : "",
     g.faculty_codes?.length ? `khoa ${g.faculty_codes.join(", ")}` : "",
     g.cohorts?.length ? `khóa ${g.cohorts.join(", ")}` : "",
     g.class_codes?.length ? `lớp ${g.class_codes.join(", ")}` : "",
-    g.offering_ids?.length ? `lớp học phần ${g.offering_ids.join(", ")}` : "",
+    g.offering_ids?.length ? `lớp học phần ${g.offering_ids.map(id => labels[id] ?? "không còn mở").join(", ")}` : "",
     g.subjects?.length ? `${g.subjects.length} người được chọn đích danh` : "",
   ].filter(Boolean).join(" · ") || "Toàn trường");
   return groups.join("; hoặc ") + (audience.include_guests ? " (gồm cả khách)" : "");
@@ -212,7 +213,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
           <span>{item.issuer_unit}</span>
         </p>
         <h3>{item.title}</h3>
-        <p className="case-none">Đối tượng nhận: {audienceText(item.audience)} ({item.audience_total} người)
+        <p className="case-none">Đối tượng nhận: {audienceText(item.audience, item.section_labels)} ({item.audience_total} người)
           {item.publish_at && !revision ? ` · Hẹn gửi: ${whenText(item.publish_at, t)}` : ""}{item.requires_ack ? " · Yêu cầu xác nhận đã đọc" : ""}</p>
       </header>
       {(item.proposed ?? item).injection_flagged && <p className="campus-alert" data-tone="danger">Nội dung có dấu hiệu chèn lệnh cho trợ lý. Đọc kỹ trước khi duyệt.</p>}
@@ -264,6 +265,11 @@ function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?
     if (await confirm({ title: "Hủy lịch gửi?", description: <p>Thông báo <strong>{item.title}</strong> sẽ không tự gửi nữa và trở lại thành bản nháp để bạn sửa.</p>,
       details: [{ label: "Đang hẹn gửi", value: whenText(item.publish_at, t) }], confirmLabel: "Hủy lịch gửi" })) await run(() => announcementsApi.unschedule(item.id));
   };
+  const takeBack = async () => {
+    if (await confirm({ title: "Lấy lại thông báo đang chờ duyệt?", description: <p>Thông báo <strong>{item.title}</strong> sẽ rời hàng chờ duyệt và trở lại thành bản nháp để bạn sửa.</p>,
+      details: [{ label: "Mã", value: item.code }], confirmLabel: "Lấy lại để sửa" })) await run(() => announcementsApi.unschedule(item.id));
+  };
+  if (item.status === "PENDING_APPROVAL") return <button type="button" className="fluent-btn-secondary" onClick={() => void takeBack()}>Lấy lại để sửa</button>;
   if (item.status === "SCHEDULED") return <button type="button" className="fluent-btn-secondary" onClick={() => void hold()}>Hủy lịch gửi</button>;
   if (item.status !== "DRAFT") return null;
   return (

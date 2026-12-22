@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
+from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.application.learning.links import learning_link
 from campus247.application.proactive.engine import VN, ActionItem
 
@@ -58,10 +59,11 @@ class AnnouncementProvider:
             return
         iso = now.astimezone(timezone.utc).isoformat(timespec="seconds")
         ack = self.store.query(
-            f"SELECT a.id, a.title, a.ack_deadline, d.recipient_subject_id s FROM ann_deliveries d JOIN ann_announcements a ON a.id=d.announcement_id "
-            f"WHERE d.recipient_subject_id IN ({_in(subject_ids)}) AND a.status='PUBLISHED' AND a.requires_ack=1 AND a.ack_deadline>? AND d.acked_at IS NULL", (*subject_ids, iso))
+            f"SELECT a.id, a.title, a.ack_deadline, {LATEST_MATERIAL} changed, d.recipient_subject_id s FROM ann_deliveries d JOIN ann_announcements a ON a.id=d.announcement_id "
+            f"WHERE d.recipient_subject_id IN ({_in(subject_ids)}) AND a.status='PUBLISHED' AND a.requires_ack=1 AND a.ack_deadline>? AND NOT {ACKED}", (*subject_ids, iso))
         for r in ack:
-            yield ActionItem(f"ann-ack:{r['id']}", r["s"], "ANNOUNCEMENT_ACK", f"Cần xác nhận đã đọc: {r['title']}",
+            key = f"ann-ack:{r['id']}" + (f":r{r['changed']}" if r["changed"] else "")  # an important change asks again
+            yield ActionItem(key, r["s"], "ANNOUNCEMENT_ACK", f"Cần xác nhận đã đọc: {r['title']}",
                              "Vì thông báo này yêu cầu bạn xác nhận đã đọc và hiểu.", _dt(r["ack_deadline"]), f"/announcements?id={r['id']}")
         cutoff = (now - timedelta(hours=2)).astimezone(timezone.utc).isoformat(timespec="seconds")
         urgent = self.store.query(

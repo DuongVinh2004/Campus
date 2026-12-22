@@ -376,7 +376,7 @@ Ký hiệu cột mặc định: L = hồ sơ `local`, C = hồ sơ `cloud`, ✓ 
 
 | Khóa | Lối vào | Phụ thuộc | L | C |
 |---|---|---|---|---|
-| `rooms.booking` | `/v1/rooms*`; trang `rooms`; nav `rooms` | — | ✓ | ✓ |
+| `rooms.booking` | `/v1/rooms*`; trang `rooms`; nav `rooms`; job `room_request_expiry` | — | ✓ | ✓ |
 | `schedule.personal` | `/v1/students/me/schedule`, `/v1/students/me/schedule/events*`; trang `schedule`; nav `schedule` | — | ✓ | ✓ |
 | `schedule.ics` | `/v1/students/me/schedule.ics` | schedule.personal | ✓ | ✓ |
 | `notifications.inbox` | `/v1/notifications*`; trang `notifications`; nav `notifications` | — | ✓ | ✓ |

@@ -87,6 +87,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("room.approve", "Phòng", "Duyệt hoặc từ chối yêu cầu phòng", SUPPORT_OFFICER=OTHERS, SYSTEM_ADMIN=OTHERS),
     _p("room.cancel", "Phòng", "Hủy lượt đặt hoặc yêu cầu phòng", STUDENT=OWN, LECTURER=OWN,
        SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL, note="Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo."),
+    _p("room.maintain", "Phòng", "Báo phòng bảo trì, mở lại phòng", SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL,
+       note="Phòng bảo trì không nhận lượt đặt mới. Người đã đặt và Phòng Đào tạo (khi phòng có lớp hoặc lịch thi) được báo; "
+            "lượt đã đặt chỉ mất khi cán bộ hủy kèm lý do."),
     # ---- Học liệu
     _p("learning.catalog", "Học liệu", "Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp",
        TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),

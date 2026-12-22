@@ -38,10 +38,12 @@ export interface BookingPreview {
 }
 export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
-  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED";
+  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED" | "EXPIRED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
   owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null;
 }
+/** What a change of a room's status leaves to do: bookings to come, and classes or exams of the booking window, still in it. */
+export interface RoomStatusChange { room: Room; changed: boolean; bookings: number; lessons: number }
 export interface RoomRequest extends Booking { conflicts?: BusyInterval[]; can_decide?: boolean }
 
 export const roomsApi = {
@@ -60,11 +62,14 @@ export const roomsApi = {
     client().post<Booking>("/v1/rooms/book", { preview_id: previewId }, { "Idempotency-Key": idempotencyKey }),
   mine: () => client().get<{ items: Booking[] }>("/v1/rooms/bookings/mine"),
   cancel: (bookingId: string, reason = "") => client().post<Booking>(`/v1/rooms/bookings/${encodeURIComponent(bookingId)}/cancel`, { reason }),
-  // Teaching-room requests for the officers who approve them (403 for everyone else).
+  // For the officers who manage rooms (403 for everyone else): PENDING = teaching rooms to answer, CONFIRMED = everyone's
+  // bookings still to come, which an officer may take back with a reason.
   requests: (status: "PENDING" | "CONFIRMED" | "REJECTED" = "PENDING") =>
     client().get<{ items: RoomRequest[] }>(`/v1/rooms/requests?status=${status}`),
   decide: (bookingId: string, decision: "APPROVE" | "REJECT", note = "") =>
     client().post<Booking>(`/v1/rooms/requests/${encodeURIComponent(bookingId)}/decision`, { decision, note }),
+  setStatus: (roomId: string, status: Room["status"], reason = "") =>
+    client().post<RoomStatusChange>(`/v1/rooms/${encodeURIComponent(roomId)}/status`, { status, reason }),
   newKey,
 };
 
@@ -279,8 +284,8 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.wishes.open_section": "Mở lớp theo nguyện vọng", "training.withdrawal.decide": "Xử lý yêu cầu rút bớt học phần",
   "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
   "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
-  "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
-  "ticket.takeover": "Nhận thay hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
+  "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "room.expire": "Yêu cầu phòng hết hạn", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
+  "ticket.takeover": "Nhận thay hồ sơ", "ticket.status": "Đổi trạng thái hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
@@ -293,7 +298,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "seed.timetable.align": "Căn thời khóa biểu theo học kỳ", "room.request": "Gửi yêu cầu mượn phòng", "room.approve": "Duyệt yêu cầu mượn phòng",
   "room.reject": "Từ chối yêu cầu mượn phòng", "ticket.close": "Đóng hồ sơ", "ticket.create": "Tạo hồ sơ", "ticket.update": "Cập nhật hồ sơ",
   "ticket.handover": "Chuyển giao hồ sơ", "ticket.delete": "Xóa hồ sơ", "ticket.restore": "Khôi phục hồ sơ",
-  "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
+  "room.maintenance": "Báo phòng bảo trì", "room.reopen": "Mở lại phòng", "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
   "room.booking_restore": "Khôi phục lượt đặt phòng", "template.restore": "Khôi phục mẫu trả lời",
   "training.course.restore": "Khôi phục học phần", "training.meeting.restore": "Khôi phục buổi học", "training.exam.restore": "Khôi phục lịch thi",
   // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).

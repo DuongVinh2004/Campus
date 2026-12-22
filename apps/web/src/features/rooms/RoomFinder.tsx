@@ -20,6 +20,7 @@ import { addDays, dayName, hhmm, minutesOf, vnToday } from "@/lib/vn-date";
 import { RoomBookingDialog, type Slot } from "./RoomBookingDialog";
 import { MyBookings } from "./MyBookings";
 import { RoomDay, RoomDayScale } from "./RoomDay";
+import { RoomStatusAction } from "./RoomStatusAction";
 import { buildingText, busyDuring, featureText, KIND_KEYS, placeText } from "./room-format";
 
 export { featureLabel, viDate } from "./room-format";
@@ -43,11 +44,12 @@ export function RoomFinder(props: { approvals?: Approvals }) {
   return inBrowser ? <Finder {...props} /> : <AsyncState status="loading" loadingMessage={t("rooms.12")} />;
 }
 
-const askedTab = (): Tab | null => (window.location.hash === "#my-bookings" ? "mine" : null);
+const TAB_OF: Record<string, Tab> = { "#my-bookings": "mine", "#approve": "approve" };
+const askedTab = (): Tab | null => TAB_OF[window.location.hash] ?? null;
 
 function Finder({ approvals }: { approvals?: Approvals }) {
   const t = useT();
-  // Notifications about a booking link to /rooms#my-bookings: the page opens on that list, also when it is already open.
+  // Notifications link to /rooms#my-bookings or, for approvers, /rooms#approve: the page opens on that list, also when it is already open.
   const [picked, setPicked] = useState<Tab | null>(askedTab);
   useEffect(() => {
     const follow = () => { const asked = askedTab(); if (asked) setPicked(asked); };
@@ -147,7 +149,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const today = vnToday();
   const activeBookings = mine.filter((b) => (b.status === "CONFIRMED" || b.status === "PENDING") && new Date(b.ends_at).getTime() > Date.now());
   const mayApprove = approvals !== undefined && approvals.count !== null;
-  const tab: Tab = picked ?? (mayApprove ? "approve" : "find");
+  const tab: Tab = picked === "approve" && !mayApprove ? "find" : picked ?? (mayApprove ? "approve" : "find");
   const extraFilters = [q.trim(), building, kind, minCapacity].filter(Boolean).length;
   const clearFilters = () => { setQ(""); setQuery(""); setBuilding(""); setKind(""); setMinCapacity(""); };
 
@@ -190,6 +192,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           ) : (
             <span className="room-reason" data-free={reason === null || undefined}>{reason ?? t("rooms5.empty")}</span>
           )}
+          {mayApprove && <RoomStatusAction room={room} onChanged={() => void fetchRooms()} />}
         </div>
       </li>
     );

@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { addDays, vnToday, whenIn, whenText } from "@/lib/vn-date";
-import { announcementsApi, type Audience, type AudienceCount, type AuthoredItem } from "../../lib/announcements-api";
+import { announcementsApi, type Audience, type AudienceCount, type AuthoredItem, type TaughtSection } from "../../lib/announcements-api";
 import { PriorityPill } from "./AnnouncementInbox";
 import { ANNOUNCEMENTS_CHANGED, audienceText } from "./AnnouncementManager";
 
@@ -31,8 +31,9 @@ const beyondForm = (audience?: Audience) => !!audience && (audience.groups.lengt
   || audience.groups.some(g => g.offering_ids?.length || g.subjects?.length || g.cohorts?.length || g.roles?.some(role => !ROLES.some(([known]) => known === role))));
 
 /** Writing an announcement: the form on the left, and beside it what the recipients will see, how many they are and the send button.
- *  `draft` takes up one that was saved or sent back; mount it again (key) for another. `onNew` leaves it for an empty form. */
-export function AnnouncementCompose({ draft, onNew }: { draft?: AuthoredItem; onNew?: () => void }) {
+ *  `draft` takes up one that was saved or sent back; mount it again (key) for another. `onNew` leaves it for an empty form.
+ *  `sections` is for a lecturer: they choose among the class sections they teach and nothing else. */
+export function AnnouncementCompose({ draft, onNew, sections }: { draft?: AuthoredItem; onNew?: () => void; sections?: TaughtSection[] }) {
   const t = useT();
   const from = draft?.audience.groups[0];
   // The draft on the server: a second look at the same text updates it instead of leaving another copy behind.
@@ -45,13 +46,15 @@ export function AnnouncementCompose({ draft, onNew }: { draft?: AuthoredItem; on
   const [faculties, setFaculties] = useState(from?.faculty_codes?.join(", ") ?? "");
   const [classes, setClasses] = useState(from?.class_codes?.join(", ") ?? "");
   const [everyone, setEveryone] = useState(!!from && !Object.values(from).some(list => list?.length));
+  // A section of a draft that is over by now is no longer in the list, so it is not sent to either.
+  const [picked, setPicked] = useState<string[]>((from?.offering_ids ?? []).filter(id => sections?.some(s => s.id === id)));
   const [until, setUntil] = useState(wall(draft?.expires_at).slice(0, 10));
   const [untilTime, setUntilTime] = useState(wall(draft?.expires_at).slice(11, 16) || "17:00");
   const [day, setDay] = useState(wall(draft?.publish_at).slice(0, 10));
   const [time, setTime] = useState(wall(draft?.publish_at).slice(11, 16) || "08:00");
   const [ack, setAck] = useState(draft?.requires_ack ?? false);
   const [base, setBase] = useState(draft);
-  const [kept, setKept] = useState(beyondForm(draft?.audience) ? draft!.audience : null);
+  const [kept, setKept] = useState(!sections && beyondForm(draft?.audience) ? draft!.audience : null);
   const [count, setCount] = useState<AudienceCount | null>(null);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
@@ -61,17 +64,19 @@ export function AnnouncementCompose({ draft, onNew }: { draft?: AuthoredItem; on
   const expires = vnIso(until, untilTime), starts = vnIso(day, time);
   const late = !!starts && !!expires && Date.parse(starts) >= Date.parse(expires);
   const audience: Audience = useMemo(() => kept ?? ({
-    groups: [everyone ? {} : { roles, faculty_codes: split(faculties), class_codes: split(classes) }],
-  }), [kept, everyone, roles, faculties, classes]);
-  const chosen = !!kept || everyone || roles.length > 0 || Boolean(faculties.trim()) || Boolean(classes.trim());
+    groups: [sections ? { offering_ids: picked } : everyone ? {} : { roles, faculty_codes: split(faculties), class_codes: split(classes) }],
+  }), [kept, sections, picked, everyone, roles, faculties, classes]);
+  const chosen = sections ? picked.length > 0 : !!kept || everyone || roles.length > 0 || Boolean(faculties.trim()) || Boolean(classes.trim());
 
   useEffect(() => {
+    if (!chosen) return;  // nobody chosen yet: nothing to count
     const handle = window.setTimeout(() => {
       announcementsApi.audienceCount(audience).then(setCount).catch(() => setCount(null));
     }, 400);
     return () => window.clearTimeout(handle);
-  }, [audience]);
+  }, [audience, chosen]);
 
+  const togglePicked = (id: string) => setPicked(current => current.includes(id) ? current.filter(s => s !== id) : [...current, id]);
   const toggleRole = (role: string) => setRoles(current => current.includes(role) ? current.filter(r => r !== role) : [...current, role]);
 
   const missing = [!title.trim() && t("annw.mTitle"), !body.trim() && t("annw.mBody"), !chosen && t("annw.mAudience"), !expires && t("annw.mExpires"), day && !time && t("annw.mSchedule")].filter(Boolean) as string[];
@@ -139,12 +144,14 @@ export function AnnouncementCompose({ draft, onNew }: { draft?: AuthoredItem; on
         </div>
         <fieldset className="campus-field">
           <legend>{t("annw.audience")}</legend>
-          {kept ? <p className="compose-kept">{audienceText(kept)} <button type="button" className="campus-text-button" onClick={() => setKept(null)}>{t("annw.pickAgain")}</button></p> : <div className="campus-options">
+          {sections ? <div className="campus-options">
+            {sections.map(s => <label key={s.id}><input type="checkbox" checked={picked.includes(s.id)} onChange={() => togglePicked(s.id)} /><span>{s.label}<small>{t("annw.sectionNote", { term: s.term, n: s.students })}</small></span></label>)}
+          </div> : kept ? <p className="compose-kept">{audienceText(kept, draft?.section_labels)} <button type="button" className="campus-text-button" onClick={() => setKept(null)}>{t("annw.pickAgain")}</button></p> : <div className="campus-options">
             <label><input type="checkbox" checked={everyone} onChange={e => setEveryone(e.target.checked)} />{t("annw.everyone")}</label>
             {!everyone && ROLES.map(([value, label]) => <label key={value}><input type="checkbox" checked={roles.includes(value)} onChange={() => toggleRole(value)} />{t(label)}</label>)}
           </div>}
         </fieldset>
-        {!everyone && !kept && (
+        {!everyone && !kept && !sections && (
           <div className="campus-form-row">
             <div className="campus-field">
               <label htmlFor="ann-faculties">{t("annw.faculties")} <small>{t("proc.optional")}</small></label>

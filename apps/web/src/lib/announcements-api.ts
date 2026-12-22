@@ -14,11 +14,11 @@ export interface AnnouncementSummary {
 export type AnnouncementLink = { label: string; url?: string };
 /** What an author sees of their own: the whole text, so a draft can be taken up again. `review_note` says why it came back. */
 export interface AuthoredItem extends AnnouncementSummary {
-  body: string; links: AnnouncementLink[]; source_ref?: { document_no?: string }; audience: Audience; publish_at: string | null; review_note: string;
+  body: string; links: AnnouncementLink[]; source_ref?: { document_no?: string }; audience: Audience; section_labels?: Record<string, string>; publish_at: string | null; review_note: string;
 }
 /** One entry of the approval queue: the whole of what is waiting. `proposed` is the new text of an edit (kind REVISION). */
 export interface ApprovalItem extends AnnouncementSummary {
-  body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; audience_total: number; injection_flagged?: boolean;
+  body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; section_labels?: Record<string, string>; audience_total: number; injection_flagged?: boolean;
   proposed?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string; material: boolean; injection_flagged: boolean };
 }
 export interface AnnouncementDetail extends AnnouncementSummary {
@@ -26,6 +26,8 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   viewer: "recipient" | "manager"; needs_ack?: boolean; revisions?: { revision: number; change_note: string; material: number; at: string }[];
 }
 export interface AudienceGroup { roles?: string[]; faculty_codes?: string[]; cohorts?: string[]; class_codes?: string[]; offering_ids?: string[]; subjects?: string[] }
+/** A class section the signed-in lecturer teaches and may write to. */
+export interface TaughtSection { id: string; label: string; term: string; students: number }
 export interface Audience { groups: AudienceGroup[]; include_guests?: boolean }
 export interface AudienceCount { total: number; by_role: { key: string; n: number }[]; by_faculty: { key: string; n: number }[]; by_cohort: { key: string; n: number }[]; warnings: string[] }
 export interface DraftInput {
@@ -45,6 +47,7 @@ export const announcementsApi = {
   publicList: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/public"),
   get: (id: string) => client().get<AnnouncementDetail>(`/v1/announcements/${encodeURIComponent(id)}`),
   ack: (id: string) => client().post<{ acked: boolean }>(`/v1/announcements/${encodeURIComponent(id)}/ack`),
+  sections: () => client().get<{ items: TaughtSection[] }>("/v1/announcements/sections"),
   authored: () => client().get<{ items: AuthoredItem[] }>("/v1/announcements/authored"),
   createDraft: (input: DraftInput) => client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input),
   updateDraft: (id: string, input: DraftInput, rowVersion: number) =>
