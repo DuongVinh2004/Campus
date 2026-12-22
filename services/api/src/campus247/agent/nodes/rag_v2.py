@@ -15,6 +15,7 @@ from campus247.agent.nodes.definitions import _validate_retrieval_context, histo
 from campus247.agent.prompts.composer import TrustDomain
 from campus247.agent.state import DraftResponse, RetrievalState, Route, Terminal, ToolFlowState
 from campus247.application.retrieval.evidence_gate import GroundedClaim
+from campus247.domain.title_spacing import spaced_title
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
 from campus247.rag_v2.discipline import discipline_failure
 from campus247.rag_v2.ingest.units import source_text
@@ -70,8 +71,8 @@ _CHAR_SPAN = re.compile(r"^chars \d+:\d+$")
 
 def readable_locator(path: str, title: str = "") -> str:
     """A citation path as a reader sees it: no internal character span ("chars 0:2437") and no repeat of the title."""
-    title = " ".join(title.split())
-    parts = [" ".join(part.split()) for part in path.split("·")]
+    title = spaced_title(" ".join(title.split()))
+    parts = [spaced_title(" ".join(part.split())) for part in path.split("·")]
     return " · ".join(part for part in parts if part and part != title and not _CHAR_SPAN.match(part))
 
 
@@ -80,7 +81,7 @@ def source_pointers(outcome, limit=2) -> str:
     labels = []
     for citation in outcome.citations:
         locator = readable_locator(citation.path or "", citation.doc_title)
-        label = " ".join(citation.doc_title.split()) + (f" — {locator}" if locator else "")
+        label = spaced_title(" ".join(citation.doc_title.split())) + (f" — {locator}" if locator else "")
         if citation.doc_title and label not in labels:
             labels.append(label[:160])
     return ("\n\nVăn bản liên quan: " + "; ".join(labels[:limit]) + ".") if labels else ""

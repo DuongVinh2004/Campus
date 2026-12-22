@@ -26,7 +26,7 @@ Mỗi i phải có đúng một kết quả boolean. Chỉ trả JSON
 
 
 def covers_cohort(unit: Unit, cohort: str | None) -> bool:
-    """The asked cohort is inside a range the unit's own text states, and the unit does not list it literally.
+    """The asked cohort is inside a range the unit's own text states for its own rules, and the unit does not list it literally.
 
     Index titles write "K70 trở về trước" as "K70_and_earlier"; the deterministic check reads it the same way.
     """
@@ -34,7 +34,7 @@ def covers_cohort(unit: Unit, cohort: str | None) -> bool:
     if not cohort or cohort.upper() in {c.upper() for c in unit.scope.cohorts}:
         return False
     text = (unit.doc_title + "\n" + (unit.path or "") + "\n" + unit.text).replace("_and_earlier", " trở về trước")
-    return covers(text, cohort)
+    return covers(text, cohort, own_rules=True)
 
 
 CONCLUSION_PROMPT = """Kiểm tra: kết luận cho trường hợp người hỏi có suy ra TRỰC TIẾP và CHẮC CHẮN từ các đoạn dẫn cùng dữ kiện chính người hỏi nêu trong câu hỏi không?

@@ -17,6 +17,7 @@ from campus247.rag_v2.observability.trace import TurnTrace, emit
 from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPIC_CHIPS, build_outcome
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
 from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, retrieve, scope_allows
+from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
@@ -59,6 +60,16 @@ def scope_difference_note(asked, units) -> str:
     where = " và ".join(actual) if actual else "một phạm vi khác với câu hỏi"
     return (f"Mình chưa có văn bản áp dụng cho {' và '.join(wanted)}. Thông tin dưới đây thuộc văn bản áp dụng cho {where}; "
             "bạn nên đối chiếu lại trước khi dùng cho trường hợp của mình.")
+
+
+def listed_plans(cited, index) -> list[Listing]:
+    """The cited plans that the school lists under a group of cohorts, each with the cohorts its own pages print."""
+    bodies = {unit.document_id: (unit.doc_title, []) for unit in cited if listing(unit.doc_title, "") is not None}
+    for uid in index.all_ids() if bodies else ():
+        unit = index.get(uid)
+        if unit is not None and unit.document_id in bodies:
+            bodies[unit.document_id][1].append(source_text(unit))
+    return [listing(title, "\n".join(texts)) for title, texts in bodies.values()]
 
 
 _NOW_PERIOD = re.compile(r"\b(?:nam nay|nam hoc nay|ky nay|hoc ky nay|dot nay|hien nay|hien tai|bay gio|sap toi)\b")
@@ -365,17 +376,21 @@ class RagV2Service:
         with another cohort's plan: the person is told which cohorts the sources cover. General rules still answer for any cohort."""
         if not u.cohort or not set(u.topics) & COHORT_BOUND_TOPICS:
             return None
-        key = id(index)
-        if self._cohort_cache is None or self._cohort_cache[0] != key:
-            cohorts = set()
+        if self._cohort_cache is None or self._cohort_cache[0] is not index:   # the view itself, never its reusable id()
+            cohorts, titles = set(), set()
             for uid in index.all_ids():
                 unit = index.get(uid)
                 if unit is not None:
                     cohorts.update(unit.scope.cohorts)
-            self._cohort_cache = (key, frozenset(cohorts))
+                    titles.add(unit.doc_title)
+            for plan in filter(None, (listing(title, "") for title in titles)):   # plans listed under "K70 trở về trước"
+                cohorts.update(f"K{n}" for n in plan.cohorts)
+            self._cohort_cache = (index, frozenset(cohorts))
         known = self._cohort_cache[1]
         if not known or u.cohort in known:
             return None
+        if u.cohort < max(known) and any(unit_covers(unit, u.cohort) for uid in index.all_ids() if (unit := index.get(uid))):
+            return None   # an older cohort inside a stated range ("K66 trở về trước") or a listed group of plans
         listed = sorted(known, key=lambda c: int(re.sub(r"\D", "", c) or 0))
         recent = ", ".join(listed[-4:])
         return Outcome("refuse", f"Nguồn hiện có chưa có kế hoạch đào tạo, học phần hay học phí riêng cho {u.cohort}. "
@@ -550,6 +565,10 @@ class RagV2Service:
                 if year_note and year_note not in (outcome.preface or ""):
                     outcome = replace(outcome, preface=" ".join(filter(None, (year_note, outcome.preface))))
                     logging.getLogger("campus247.rag_v2").warning("rag_v2_other_year_note units=%d", len(cited))
+            if outcome.kind in {"answer", "partial"} and units and u.cohort:
+                note = listing_note(u.cohort, listed_plans([units[c.unit_id] for c in outcome.citations if c.unit_id in units], index))
+                if note:
+                    outcome = replace(outcome, preface=" ".join(filter(None, (note, outcome.preface))))
             trace.outcome_kind = outcome.kind
             trace.latency_ms["total"] = (monotonic() - started) * 1000
             emit(trace)
@@ -788,11 +807,12 @@ class RagV2Service:
                         for ref in verdict.statement.unit_ids]
                 chips = scope_chips(u.missing_slots, used) if u.missing_slots else ()
                 note = scope_difference_note(relaxed, used) if relaxed is not None else None
-                # Names in the question that the sources behind the accepted statements do not carry: say so, in the person's own words.
-                accepted = [ok for verdict, ok in zip(verdicts, aligned) if verdict.passed]
-                unmatched = [t for i, ok in enumerate(accepted) if ok for t in lacking_by.get(i, ())]
+                # Names in the question that no source behind an accepted statement carries: say so, in the person's own words. (Of two
+                # majors compared, each has its own source; neither is missing.)
+                accepted = [i for i, ok in enumerate(ok for verdict, ok in zip(verdicts, aligned) if verdict.passed) if ok]
+                unmatched = tuple(t for t in u.scope_terms if accepted and all(t in lacking_by.get(i, ()) for i in accepted))
                 if unmatched:
-                    note = " ".join(filter(None, (_not_split_by_note(u, tuple(dict.fromkeys(unmatched))), note)))
+                    note = " ".join(filter(None, (_not_split_by_note(u, unmatched), note)))
                 accepted_text = [v.statement.text for v, ok in zip(verdicts, aligned) if v.passed and ok]
                 if u.scope_terms and any(not any(t in fold(text) for t in u.scope_terms) for text in accepted_text):
                     # An answer that rests on a table not written along the name is complete only with every row that applies to the

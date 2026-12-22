@@ -33,6 +33,8 @@ def snapshot_note(scope):
     if scope["kind"] == "COHORT_SNAPSHOT":
         cohorts = ", ".join(scope.get("cohorts", []))
         note += (f" Khóa đã đối chiếu: {cohorts}." if cohorts else " Nguồn chưa xác định khóa; không gán cho một khóa cụ thể.")
+        if scope.get("_listed_cohorts"):
+            note += f" Trường đăng kế hoạch này trong nhóm {scope['_listed_cohorts'][-1]} trở về trước."
         if scope.get("_verified_geometry"):
             note += " Chỉ các ô, bảng và đường nối có chứng cứ hình học đi kèm được xác nhận; không suy quan hệ khác từ vị trí môn hoặc chữ phẳng, không dùng thiếu đường nối làm bằng chứng phủ định."
             repeated = scope["_verified_geometry"].get("ambiguous_course_codes", [])
@@ -182,7 +184,8 @@ def scope_allows(query, scope, *, any_requested=False, year_unstated=False, spli
     requested = requested_cohorts
     if requested and scope.get("mixed_cohort_table"):
         return False
-    allowed = {str(value).removeprefix("K").removeprefix("k") for value in scope.get("cohorts", [])}
+    allowed = {str(value).removeprefix("K").removeprefix("k")
+               for value in (*scope.get("cohorts", []), *scope.get("_listed_cohorts", ()))}
     if requested and not (requested & allowed if any_requested else requested.issubset(allowed)):
         return False
     row_codes = {str(code).lower() for code in scope.get("programme_codes", [])}
@@ -219,6 +222,11 @@ async def read_snapshot(platform, conn, version, *, artifacts=None):
     scope = validate_snapshot(rendition, extracted, original_sha256=version["original_sha256"],
         effective_from=version["effective_from"])
     from campus247.application.knowledge.curriculum_excerpt import printed_total_excerpt
+    from campus247.rag_v2.scope_ranges import listing
+    listed = listing(version.get("title"), "\n".join(page["text"] for page in rendition["pages"]))
+    if listed and scope["kind"] == "COHORT_SNAPSHOT" and not scope.get("cohort_partitioned"):
+        # Derived from the reviewed title and pages at read time; the stored label keeps the printed cohort only.
+        scope = {**scope, "_listed_cohorts": tuple(f"K{n}" for n in listed.cohorts)}
     row_scopes = {}
     if scope.get("cohort_partitioned"):
         for page in rendition["pages"]:

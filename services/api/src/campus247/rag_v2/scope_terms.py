@@ -27,19 +27,25 @@ def _folded_with_offsets(text: str) -> tuple[str, list[int]]:
     return "".join(plain), offsets
 
 
+def _plain(text: str) -> str:
+    """Folded, one space between words, "&" and "XD" written out: "Kỹ thuật XD", "Xây dựng dân dụng & công nghiệp"."""
+    return " ".join(re.sub(r"\bxd\b", "xay dung", fold(text).replace("&", " va ")).split())
+
+
 def _pattern(term: str, aliases: Iterable[str]) -> re.Pattern[str]:
     names = [re.escape(term), *(re.escape(a) for a in aliases)]
     return re.compile(rf"(?:(?:chuyen\s+nganh|nganh)\s+)?(?<!\w)(?:{'|'.join(names)})(?!\w)")
 
 
 def missing_terms(terms: Iterable[str], units: Iterable, vocabulary: Vocabulary) -> list[str]:
-    """Terms of the question that no retrieved source mentions (by name, or by its initialism)."""
-    evidence = fold("\n".join(source_text(unit) + "\n" + unit.doc_title for unit in units))
+    """Terms of the question that no retrieved source mentions (by name, by its initialism, or by the class code of its plans)."""
+    evidence = _plain("\n".join(source_text(unit) + "\n" + unit.doc_title for unit in units))
     absent = []
     for term in terms:
         alias = initialism(term) if len(term.split()) >= 3 else ""
-        names = [term] + ([alias] if alias else [])
-        if not any(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", evidence) for name in names):
+        names = [re.escape(_plain(term)), *([re.escape(alias)] if alias else []),
+                 *(rf"k?\d{{2}}{re.escape(code)}" for code in vocabulary.codes.get(term, ()))]
+        if not any(re.search(rf"(?<!\w){name}(?!\w)", evidence) for name in names):
             absent.append(term)
     return absent
 

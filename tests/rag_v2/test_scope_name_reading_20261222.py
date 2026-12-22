@@ -1,7 +1,9 @@
 """Which words of a question are the name of a major. 22/12/2026: 60 of 2,945 questions had ordinary words taken for one, and the answer then
 said "không nêu riêng cho khác thì có" or was refused as if it were about another major."""
 import pytest
+from campus247.rag_v2.scope_terms import missing_terms
 from campus247.rag_v2.service import RagV2Service
+from campus247.rag_v2.types import Scope, Unit
 from campus247.rag_v2.vocabulary import EMPTY, Vocabulary
 
 from .test_service import FakeGateway, Reranker, UnitIndex, unit
@@ -49,3 +51,36 @@ async def test_a_rule_that_mentions_another_major_answers_a_question_about_anoth
     result = await service.answer("Em đăng ký học lẻ mấy môn của ngành khác thì có được không?", (), gateway=FakeGateway(drafts=[[rule]]),
                                   index=UnitIndex([unit(rule, uid="b" * 16)]), reranker=Reranker(), embed=None)
     assert result.kind == "answer" and not result.preface
+
+
+def plan(title, text, document):
+    return Unit(document[0] * 16, (document,), document, "v", title, "f", "page", "p", 1, text, scope=Scope())
+
+
+MISPRINTED = plan("Kế hoạch giảng dạy — Ngành Thuật đô thị (K71KDMT)", "NGÀNH THUẬT ĐÔ THỊ (K71KDMT)\nHọc kỳ 1", "b")
+PLANS = [plan("K70_and_earlier_verify_individual_row — Mỹ thuật đô thị", "NGÀNH THUẬT ĐÔ THỊ (K69KDMT)\nHọc kỳ 1", "a"), MISPRINTED,
+         plan("K70_and_earlier_verify_individual_row — Kỹ thuật XD 8 chuyên ngành",
+              "CHUYÊN NGÀNH KẾT CẤU CÔNG TRÌNH (TỪ K69XDC)\nCHUYÊN NGÀNH KỸ THUẬT CƠ SỞ HẠ TẦNG (TỪ K69XDC)", "c"),
+         plan("K71 — Kỹ thuật xây dựng/Chuyên ngành Kỹ thuật đô thị", "CHUYÊN NGÀNH KỸ THUẬT ĐÔ THỊ\nTổng số 180 TC (180TC)", "d")]
+
+
+def test_a_plan_is_recognised_by_the_class_code_it_shares_with_the_named_major():
+    """The school's listing says "Mỹ thuật đô thị"; its PDFs print "NGÀNH THUẬT ĐÔ THỊ (K71KDMT)"."""
+    names = Vocabulary.from_units(PLANS)
+    assert names.codes["my thuat do thi"] == {"kdmt"} and "ket cau cong trinh" not in names.codes   # XDC: several majors of one plan
+    assert not any("tc" in codes for codes in names.codes.values())                                  # "(180TC)" is a number of credits
+    assert missing_terms(["my thuat do thi"], [MISPRINTED], names) == []
+    assert missing_terms(["ky thuat do thi"], [MISPRINTED], names) == ["ky thuat do thi"]            # a different major stays different
+
+
+@pytest.mark.parametrize(("term", "title"), [
+    ("ky thuat xay dung", "Kỹ thuật XD 8 chuyên ngành"), ("xay dung dan dung va cong nghiep", "Chuyên ngành Xây dựng dân dụng & công nghiệp"),
+    ("ky thuat nuoc", "Kỹ thuật \nNước – MTN"),
+])
+def test_a_name_is_found_however_the_document_spaces_or_shortens_it(term, title):
+    assert missing_terms([term], [plan(title, "Học kỳ 1", "e")], Vocabulary()) == []
+
+
+def test_an_ampersand_stays_inside_the_name():
+    names = Vocabulary.from_units([plan("Sơ đồ — Chuyên ngành Xây dựng DD&CN", "Học kỳ 1", "f")])
+    assert "xay dung dd&cn" in names.majors and names.terms_in("em K70 xây dựng DD&CN, môn an toàn lao động mấy tín") == ("xay dung dd&cn",)

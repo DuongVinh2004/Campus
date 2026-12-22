@@ -19,7 +19,7 @@ from campus247.rag_v2.ingest.tables import cells as table_cells
 from campus247.rag_v2.ingest.units import context_text, source_text
 from campus247.rag_v2.understanding.normalize import fold
 
-_WORD = r"[A-Za-zÀ-ỹĐđ][A-Za-zÀ-ỹĐđ0-9-]*"
+_WORD = r"[A-Za-zÀ-ỹĐđ][A-Za-zÀ-ỹĐđ0-9&-]*"   # "&" stays inside a word: "DD&CN", "KT&QL"
 # Words that end a name ("ngành Trí tuệ nhân tạo có mức ..."). Compared folded, so one list serves text with or without diacritics.
 _STOP_WORDS = ("va", "cua", "la", "duoc", "tai", "trong", "theo", "se", "phai", "bi", "khong", "voi", "cho", "neu", "moi", "cac",
                "nhung", "nay", "den", "nao", "muc", "nam", "khoa", "hoac", "gom", "truoc", "bao", "nhieu", "gi", "he", "chuong",
@@ -32,7 +32,9 @@ mấy gì học thực hành sinh viên chương trình""".split())
 _JOINED = frozenset({("khoa", "học"), ("công", "trình"), ("hàng", "không"), ("hóa", "học"), ("y", "học"), ("toán", "học"), ("văn", "học")})
 _JOINED_FOLDED = frozenset((fold(first), fold(second)) for first, second in _JOINED)
 # In a document: the first word after "ngành" is capitalised, which marks where the name starts.
-_AFTER_MARKER = re.compile(rf"(?i:chuyên\s+ngành|ngành)\s+([A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9-]*(?:\s+{_WORD}){{0,11}})")
+_AFTER_MARKER = re.compile(rf"(?i:chuyên\s+ngành|ngành)\s+([A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&-]*(?:\s+{_WORD}){{0,11}})")
+# The class code a plan prints after its major: "NGÀNH THUẬT ĐÔ THỊ (K71KDMT)".
+_CLASS_CODE = re.compile(r"(?i:ngành)\s+([^()|;:]{4,90}?)\s*\(\s*(?:[^()\d]{0,18}\s)?K?\s*[5-9]\d\s*(?!TC\b)([A-ZĐ]{2,8})\s*\)")
 # What a document prints after the name of a major: its specialisation, its degree, the major it belongs to.
 _AFTER_NAME = frozenset({("chuyên", "ngành"), ("chuyên", "sâu"), ("kỹ", "sư"), ("cử", "nhân"), ("thuộc", "ngành")})
 # In a question the name follows "ngành" and ends at the first word that cannot belong to one. Typed with diacritics, function words,
@@ -106,6 +108,12 @@ def _usable(name: str, minimum: int = 3) -> bool:
             and not folded.startswith(("dao tao ", "chuyen nganh ", "nganh ")) and not folded.endswith(" chuyen nganh"))
 
 
+def _major_of(heading: str) -> str:
+    """The most specific name of a heading: "Kỹ thuật cơ khí/Chuyên ngành Kỹ thuật ô tô (K69KOC)" -> "ky thuat o to"."""
+    last = re.split(r"\s[—–]\s|/", heading.split("(")[0])[-1]
+    return _clean(re.split(r"\b(?:chuyen nganh|nganh)\b", fold(last))[-1])
+
+
 def initialism(name: str) -> str:
     words = fold(name).split()
     return "".join(w[0] for w in words) if len(words) >= 3 else ""
@@ -116,11 +124,13 @@ class Vocabulary:
     """Major names found in the documents (folded, no diacritics) and the aliases derived from them."""
     majors: frozenset[str] = frozenset()
     aliases: dict[str, str] = field(default_factory=dict)   # alias -> folded major name
+    codes: dict[str, frozenset[str]] = field(default_factory=dict)   # folded major name -> class codes its plans print ("kdmt")
 
     @classmethod
     def from_units(cls, units: Iterable) -> Vocabulary:
         counts: Counter[str] = Counter()
         titles: set[str] = set()
+        printed: dict[tuple[str, str], dict[str, set[str]]] = {}     # (document, title) -> class code -> names printed with it
         for unit in units:
             body, context = source_text(unit), context_text(unit)
             title = getattr(unit, "doc_title", "") or ""
@@ -135,6 +145,8 @@ class Vocabulary:
                 name = _trim(_clean(match.group(1)))
                 if _usable(name):
                     counts[fold(name)] += 1
+            for name, code in _CLASS_CODE.findall(" ".join(body.split())):
+                printed.setdefault((getattr(unit, "document_id", ""), title), {}).setdefault(code.casefold(), set()).add(_major_of(name))
             # A table column headed "Ngành" lists majors, one per row.
             header = next((line for line in context.splitlines() if "|" in line), "")
             columns = [i for i, cell in enumerate(table_cells(header)) if re.search(r"\bngành\b", cell, re.IGNORECASE)
@@ -155,7 +167,14 @@ class Vocabulary:
                 if alias:
                     candidates.setdefault(alias, set()).add(name)
         aliases = {alias: next(iter(names)) for alias, names in candidates.items() if len(names) == 1}
-        return cls(majors, aliases)
+        # A plan for one major is known by the name in its title and by the one on its page: the school's listing says "Mỹ thuật
+        # đô thị" where the PDFs print "NGÀNH THUẬT ĐÔ THỊ (K71KDMT)". A code shared by several majors of one plan says nothing.
+        codes: dict[str, set[str]] = {}
+        for (_, title), pairs in printed.items():
+            if len(pairs) == 1 and len(names := next(iter(pairs.values()))) == 1:
+                for name in {_major_of(title), *names} - {""}:
+                    codes.setdefault(name, set()).update(pairs)
+        return cls(majors, aliases, {name: frozenset(values) for name, values in codes.items()})
 
     def expand(self, question: str) -> str:
         """The full names of the initialisms a question uses ("QLĐT" -> "kinh te va quan ly do thi"), for the search query."""

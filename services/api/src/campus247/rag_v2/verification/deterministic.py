@@ -8,7 +8,7 @@ from collections.abc import Mapping
 
 from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.ingest.units import heading_text
-from campus247.rag_v2.scope_ranges import covers
+from campus247.rag_v2.scope_ranges import covers, unit_covers
 from campus247.rag_v2.types import Statement, StatementVerdict, Unit
 
 REASON_CODES = frozenset({
@@ -194,7 +194,7 @@ def _scope_mismatch(text: str, units: list[Unit]) -> bool:
     declared_cohorts = {_fold(c).replace("khoa", "k").replace(" ", "") for unit in units for c in unit.scope.cohorts}
     if declared_cohorts:
         # A cohort inside a range the cited text itself states ("K70 trở về trước") is declared by that text.
-        undeclared = {c for c in cohorts - declared_cohorts if not any(covers(unit.text, c) for unit in units)}
+        undeclared = {c for c in cohorts - declared_cohorts if not any(unit_covers(unit, c) for unit in units)}
         if undeclared:
             return True
     declared_years = {_fold(y).replace("/", "-").replace(" ", "") for unit in units for y in unit.scope.academic_years}
