@@ -69,7 +69,10 @@ only 22 and 443. It starts nothing that calls the paid provider.
 
 `campus247-backup` runs daily at about 03:10 (systemd timer) and keeps the 14 newest folders in `/var/backups/campus247`. Each holds the
 database dump, every SQLite store through the SQLite backup API (consistent while the API writes), the state files and the part of the
-paid ledger that decides the restart snapshot, with a SHA-256 manifest. **Copy backups off the server** (another host or object storage):
+paid ledger that decides the restart snapshot, with a SHA-256 manifest. It also holds the whole learning-materials folder named by
+`CAMPUS_LEARNING_CONFIG`, so keep disk space for 14 copies of it. A backup that lacks a learning file is recorded as failed
+(`LAST_BACKUP.json`, exit status 3) although it is kept and copied off-site; the monthly drill checks every learning file against
+the learning database. **Copy backups off the server** (another host or object storage):
 a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys): protect them like the server.
 
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into

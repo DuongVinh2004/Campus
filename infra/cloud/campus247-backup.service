@@ -3,4 +3,6 @@ Description=Campus 24/7 daily backup
 
 [Service]
 Type=oneshot
+# CAMPUS_LEARNING_CONFIG: the backup saves the learning folder the API uses.
+EnvironmentFile=-/etc/campus247/campus247.env
 ExecStart=/usr/local/sbin/campus247-backup
