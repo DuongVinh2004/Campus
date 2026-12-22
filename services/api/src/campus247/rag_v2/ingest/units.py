@@ -63,6 +63,18 @@ def extract_scope(text: str) -> Scope:
                                re.findall(r"(?<!\d)20\d{2}\s*[–—-]\s*20\d{2}(?!\d)", text)})))
 
 
+def scope_of(title: str, label: str, rest: str = "") -> Scope:
+    """What a passage applies to, read from its document's title and its own words.
+
+    A document named after one cohort can print a sheet for each ("... CNTT K68 · trang 1 · K71 · hàng 158"): the cohort in the
+    passage's own label is the one it is about, and the title's is left out. ``rest`` is the text the scope is read from besides.
+    """
+    whole, own = extract_scope(title + "\n" + rest), extract_scope(label.replace(title, " ") if title else label).cohorts
+    if not own:
+        return whole
+    return replace(whole, cohorts=tuple(sorted({*own, *extract_scope(rest.replace(title, " ") if title else rest).cohorts})))
+
+
 def _pieces(text: str, limit: int):
     """Keep contiguous spans; prefer paragraphs/sentences, then word boundaries."""
     start = 0
@@ -194,7 +206,7 @@ def build_units(chunks: Iterable[dict], layouts: Mapping | None = None) -> list[
                             str(chunk["version_id"]), title, chunk.get("doc_family", "khac"),
                             kind, path, page, prefix + piece,
                             chunk.get("effective_from"), chunk.get("effective_until"),
-                            extract_scope(title + "\n" + context + "\n" + piece),
+                            scope_of(title, section, context + "\n" + piece),
                             search_context=search if not relative else "")
                 if unit_id in result:
                     prior = result[unit_id]

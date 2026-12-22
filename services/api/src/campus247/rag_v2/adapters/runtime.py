@@ -7,7 +7,7 @@ from campus247.rag_v2.ingest.layout import layout_of, read_in_order
 from campus247.rag_v2.ingest.units import (
     CONTEXT_START,
     SOURCE_SEPARATOR,
-    extract_scope,
+    scope_of,
     source_text,
 )
 from campus247.rag_v2.types import Unit
@@ -78,7 +78,7 @@ class AuthorizedIndex:
                     path=str(path), page=row.get("page_start"),
                     text=CONTEXT_START + title + SOURCE_SEPARATOR + body,
                     effective_from=row.get("effective_from"), effective_until=row.get("effective_until"),
-                    scope=extract_scope(title + " " + str(path)))
+                    scope=scope_of(title, str(path), str(path)))
         self._chunk_units[chunk_id] = unit
         return unit
 
