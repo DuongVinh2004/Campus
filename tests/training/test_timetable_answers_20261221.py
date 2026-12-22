@@ -59,6 +59,12 @@ def w(tmp_path):
     return build(tmp_path)
 
 
+@pytest.fixture(scope="module")
+def shared(tmp_path_factory):
+    """One world for the many questions that only read it."""
+    return build(tmp_path_factory.mktemp("shared-world"))
+
+
 def period(w, no):
     row = w.store.one("SELECT starts, ends FROM trn_period_sets WHERE code='HUCE_15' AND no=? AND deleted_at IS NULL", (no,))
     return row["starts"][:5], row["ends"][:5]
@@ -208,6 +214,81 @@ def test_the_students_own_code_is_not_another_student(w):
                                       "Học phần Trí tuệ nhân tạo cần điều kiện tiên quyết gì?"])
 def test_other_questions_go_the_usual_way(w, question):
     assert ask(w, "sv001", question) is None
+
+
+# ------------------------------------------------------------------------------------------------ questions that only look alike
+@pytest.mark.parametrize("question", [
+    "Học phí mỗi tín chỉ học kỳ này là bao nhiêu?",
+    "Học kỳ này học phí một tín chỉ tối đa bao nhiêu tiền?",
+    "Muốn được học bổng thì học kỳ phải đăng ký tối thiểu bao nhiêu tín chỉ?",
+    "Nợ bao nhiêu tín chỉ trong một học kỳ thì bị cảnh báo học tập?",
+    "Học kỳ hè được đăng ký tối đa bao nhiêu tín chỉ?",
+    "Học kỳ phụ đăng ký tối đa mấy tín chỉ, giới hạn thế nào?",
+    "Cần tích lũy tối thiểu bao nhiêu tín chỉ để đăng ký đồ án tốt nghiệp?",
+    "Đăng ký học lại thì học phí bao nhiêu một tín chỉ?",
+    "Sinh viên bị cảnh báo học tập được đăng ký tối đa bao nhiêu tín chỉ?",
+    "Em còn thiếu bao nhiêu tín chỉ thì được đăng ký thực tập?",
+    "Đăng ký vượt mức tối đa tín chỉ một học kỳ thì cần thủ tục gì?",
+    "Theo quy chế mỗi học kỳ được đăng ký tối đa bao nhiêu tín chỉ?",
+    "Một học phần có tối đa bao nhiêu tín chỉ trong học kỳ?",
+    "Sinh viên học cùng lúc hai chương trình được đăng ký tối đa bao nhiêu tín chỉ một học kỳ?",
+    "Rút bớt học phần muộn nhất khi nào theo quy chế?",
+    "Rút học phần khi nào thì không bị tính điểm F?",
+    "Hết hạn đăng ký môn học thì làm đơn gửi ai?",
+    "Đợt đăng ký học phần đóng học phí bao giờ?",
+    "Thời gian đăng ký môn học ngoại ngữ đầu khóa là khi nào?",
+    "Hạn chót rút bớt học phần là ngày nào?",
+    "Sinh viên được rút bớt học phần trong thời gian nào?",
+    "Đợt 1 đăng ký học phần học kỳ 2 kết thúc lúc nào?",
+])
+def test_a_question_on_another_subject_is_left_to_the_cited_regulations(shared, question):
+    assert ask(shared, "sv001", question) is None
+
+
+@pytest.mark.parametrize("question", [
+    "Học phí lớp AI-01 là bao nhiêu?", "Lớp AI-01 vắng mặt mấy buổi thì bị cấm thi?", "Xem điểm thi lớp AI-01 ở đâu?",
+    "Phòng H3-202 có máy chiếu không?", "Phòng H3-202 ở đâu?", "Giảng viên GV_KHMT dạy môn nào cho tài liệu gì?",
+    "Học phần Trí tuệ nhân tạo cần điều kiện tiên quyết gì thì được học vào lớp nào?",
+])
+def test_a_known_code_does_not_pull_in_a_question_the_timetable_cannot_answer(shared, question):
+    assert ask(shared, "sv001", question) is None
+
+
+@pytest.mark.parametrize("question", [
+    "Học kỳ này em được đăng ký tối đa bao nhiêu tín chỉ?", "Cho em hỏi một kỳ đăng ký ít nhất bao nhiêu tín chỉ ạ?",
+    "Tối thiểu và tối đa bao nhiêu tín chỉ mỗi học kỳ?", "em dang ky toi da bao nhieu tin chi trong hoc ky 1",
+    "Trợ lý ơi, giới hạn tín chỉ đăng ký học kỳ này là bao nhiêu?",
+])
+def test_credit_limit_wordings_that_stay_recognised(shared, question):
+    assert ask(shared, "sv001", question).kind == "CREDITS"
+
+
+@pytest.mark.parametrize("question, kind", [
+    ("Hạn đăng ký học phần HK1 là khi nào?", "ENROL"), ("Đợt đăng ký môn học đã mở chưa?", "ENROL"),
+    ("Hạn chót rút học phần kỳ này là ngày nào, bao giờ kết thúc?", "WITHDRAW"),
+    ("Cho em hỏi thời gian đăng ký học phần kỳ này bắt đầu từ ngày nào ạ?", "ENROL"),
+])
+def test_round_wordings_that_stay_recognised(shared, question, kind):
+    a = ask(shared, "sv001", question)
+    assert (a.kind, a.facts["kind"]) == ("ROUND", kind)
+
+
+@pytest.mark.parametrize("question", [
+    "Cho em hỏi bạn Trợ lý ơi, đăng ký học phần ở đâu?", "Bạn Trợ lý cho em hỏi cách đăng ký học phần với",
+    "Bạn Lan ơi, đăng ký học phần ở đâu?", "Sinh viên khác khoa có được đăng ký học phần này không?",
+    "Đăng ký học phần hộ người khác có bị kỷ luật không?",
+])
+def test_calling_someone_or_asking_a_rule_is_not_asking_about_another_student(shared, question):
+    a = ask(shared, "sv001", question)
+    assert a is None or a.kind != "OTHER_STUDENT"
+
+
+@pytest.mark.parametrize("question", [
+    "Bạn Trợ lý ơi, lịch học của bạn Lan thế nào?", "Các sinh viên khác đăng ký lớp nào?", "Người khác trong lớp đang học môn gì?",
+    "Xem thời khóa biểu của người khác được không?",
+])
+def test_another_students_data_is_still_refused(shared, question):
+    assert ask(shared, "sv001", question).kind == "OTHER_STUDENT"
 
 
 def test_helpers():
