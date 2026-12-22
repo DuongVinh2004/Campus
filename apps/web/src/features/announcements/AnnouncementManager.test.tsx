@@ -57,7 +57,15 @@ describe("AnnouncementManager", () => {
     api.approve.mockResolvedValue({});
     render(<AnnouncementManager />);
     expect(await screen.findByText("Chờ duyệt (1)")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Từ chối" }) as HTMLButtonElement).disabled).toBe(true);
+    const reject = () => (screen.getByRole("button", { name: "Từ chối" }) as HTMLButtonElement).disabled;
+    expect(reject()).toBe(true);
+    const note = screen.getByLabelText("Ghi chú của người duyệt");
+    expect(note.getAttribute("placeholder")).toBe("Bắt buộc khi từ chối (ít nhất 8 ký tự)");
+    fireEvent.change(note, { target: { value: "1234567" } });
+    expect(reject()).toBe(true);
+    fireEvent.change(note, { target: { value: "12345678" } });
+    expect(reject()).toBe(false);
+    fireEvent.change(note, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
     expect(api.approve).not.toHaveBeenCalled();
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Duyệt thông báo?" })).getByRole("button", { name: "Duyệt" }));

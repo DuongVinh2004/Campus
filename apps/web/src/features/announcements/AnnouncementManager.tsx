@@ -213,10 +213,10 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
           <div className="grid gap-2 sm:grid-cols-2"><Content label="Bản đang phát" version={item} /><Content label="Bản sửa đề nghị" version={item.proposed} /></div>
         </>
       ) : <Content label="Nội dung chờ duyệt" version={item} />}
-      <label className={LABEL}>Ghi chú của người duyệt<input className={FIELD} value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="Bắt buộc khi từ chối (ít nhất 5 ký tự)" /></label>
+      <label className={LABEL}>Ghi chú của người duyệt<input className={FIELD} value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="Bắt buộc khi từ chối (ít nhất 8 ký tự)" /></label>
       <div className="flex gap-2">
         <button type="button" className="fluent-btn-primary text-sm" onClick={() => void act(true)}>Duyệt</button>
-        <button type="button" className="fluent-btn-secondary text-sm" disabled={note.trim().length < 5} onClick={() => void act(false)}>Từ chối</button>
+        <button type="button" className="fluent-btn-secondary text-sm" disabled={note.trim().length < 8} onClick={() => void act(false)}>Từ chối</button>
       </div>
       {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
     </li>

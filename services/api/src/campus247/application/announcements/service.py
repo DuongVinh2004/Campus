@@ -365,7 +365,8 @@ class AnnouncementService:
     def approve(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, *, approve: bool = True) -> dict:
         if not self._staff(actor):
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
-        if len((note or "").strip()) < 8:
+        note = (note or "").strip()
+        if not approve and len(note) < 8:  # an approval may be silent; a rejection must say why
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Ghi chú tối thiểu 8 ký tự.", [{"field": "note", "code": "NOTE_LENGTH"}])
         sole = self.sole_approver(actor)
         with self.store.tx() as c:
