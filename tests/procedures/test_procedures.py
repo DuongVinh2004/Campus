@@ -24,7 +24,7 @@ from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
 from campus247.presentation.procedures import create_procedures_router, register_procedure_errors  # noqa: E402
 
 UNITS = RagV2Units(ROOT / "data" / "rag_v2_index")
-PROCS = load_procedures(ROOT / "config" / "procedures", service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text)
+PROCS = load_procedures(ROOT / "config" / "procedures", service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text, strict=True)
 
 
 def student(n=1):
@@ -53,7 +53,7 @@ def test_bad_playbook_is_rejected(tmp_path):
     (tmp_path / "x.toml").write_text('id="x"\nversion=1\ntitle="t"\nservice_kind="GENERAL_SUPPORT"\n[[fields]]\nkey="a"\nlabel="A"\ntype="string"\n'
         '[[checks]]\nid="c"\nwhen={field="a",op="=",value="1"}\nrequire={field="a",op=">=",value=1}\nmessage="m"\nsource={unit_id="42ef05f36314f96d",quote="không có trong điều khoản"}\n', encoding="utf-8")
     with pytest.raises(ValueError):
-        load_procedures(tmp_path, service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text)
+        load_procedures(tmp_path, service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text, strict=True)
 
 
 def test_state_machine_edges():
