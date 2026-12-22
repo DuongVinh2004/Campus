@@ -106,3 +106,13 @@ def test_a_number_no_source_holds_counts_against_the_answer_whatever_the_reader_
         (Path(args.dir) / f"verdicts-{i}.txt").write_text("", encoding="utf-8")
     review.merge(args)
     assert judged(args)["A1"]["strict_verdict"] == "unsupported"
+
+
+def test_the_packet_shows_whom_a_page_is_for_when_the_quoted_line_stands_further_down():
+    page = "KẾ HOẠCH GIẢNG DẠY NGÀNH KINH TẾ XÂY DỰNG ANH NGỮ (K69)\n" + "430101 – 1 Tin học\n" * 30 + "Tổng: 190TC (Không tính HP giáo dục thể chất, Giáo dục quốc phòng và An ninh)"
+    said = "Ngành Anh ngữ (K69): Tổng 190TC (Không tính HP giáo dục thể chất, Giáo dục quốc phòng và An ninh). [CIT-001]"
+    line = review.shown("R001", case(0), row(0, said, chunk="p"), said,
+                        CHUNKS | {"p": {"chunk_id": "p", "document_id": "dp", "text": page}})
+    assert "[đầu trang: KẾ HOẠCH GIẢNG DẠY NGÀNH KINH TẾ XÂY DỰNG ANH NGỮ (K69)" in line and "Tổng: 190TC" in line
+    whole = review.shown("R002", case(1), row(1), row(1)["content"], CHUNKS)
+    assert "đầu trang" not in whole

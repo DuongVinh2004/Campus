@@ -46,6 +46,7 @@ strict, facts_judge, scoring = check.strict, check.facts_judge, check.scoring
 
 SEED = 20261222
 LOW_ECHO = 0.5
+HEAD = 160   # characters of a page's first lines shown when the passage quoted stands further down
 VERDICT = re.compile(r"(R\d{3})((?:\s+(?:[FSX]\d+|[CQM]))+)\s*(?:\|\s*(.*))?")
 
 
@@ -107,10 +108,13 @@ def shown(number: str, case: dict, row: dict, content: str, chunks: dict) -> str
         lines.append(f"  {i + 1}. {statement['text']}" + (f"  ⚠ {share:.0%}" if share < LOW_ECHO else ""))
         for marker in statement["markers"][:2]:
             source = by_marker.get(marker)
-            part = source and excerpt(strict.source_text(source, chunks), statement["text"], 300)
+            text = source and strict.source_text(source, chunks)
+            part = text and excerpt(text, statement["text"], 300)
             if part and part not in seen:
                 seen.add(part)
-                lines.append(f"     ‹{(source.get('title') or '')[:44]} tr.{source.get('page')}› {part}")
+                # The head of the page names the programme and the cohort a table further down is for.
+                head = f"[đầu trang: {' '.join(text.split())[:HEAD]}] " if part.startswith("…") else ""
+                lines.append(f"     ‹{(source.get('title') or '')[:44]} tr.{source.get('page')}› {head}{part}")
     lines += [f"  (không dẫn nguồn) {s['text'][:160]}" for s in strict.statements_of(content) if not s["markers"]][:3]
     return "\n".join(lines)
 
