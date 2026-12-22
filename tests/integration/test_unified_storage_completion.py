@@ -2,11 +2,8 @@
 import asyncio
 import json
 import sqlite3
-import subprocess
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 from campus247.application.conversation.messages import (
@@ -36,6 +33,7 @@ from campus247.infrastructure.repositories.sqlite_conversations import (
 from fastapi.testclient import TestClient
 
 from tests.api.test_service_stage6 import act, login, read, sent
+from tests.integration.two_process import ROOT, run_pair, worker_folder
 
 TENANT = "huce-local-public"
 OWNER = "4b419a1b-6d41-7dfb-8943-2edd9f071385"
@@ -284,28 +282,18 @@ def test_run_record_initially_corrupt_is_rejected_without_repair(tmp_path):
 
 
 @pytest.mark.parametrize("kind",["preferences","resume"])
-def test_actual_two_process_cas_or_resume_has_one_commit(tmp_path,kind):
-    root = Path(__file__).resolve().parents[2];database = tmp_path / "process.sqlite3"
-    run,conversation = generate_uuid7(),generate_uuid7()
+def test_actual_two_process_cas_or_resume_has_one_commit(kind):
+    folder = worker_folder();database = folder / "process.sqlite3";run,conversation = generate_uuid7(),generate_uuid7()
     if kind == "preferences":SQLiteActorStateStore(database)
     else:
         store = SQLiteAgentRunStore(database,tenant=TENANT)
         store.create(run,OWNER,conversation,{"goal":"Process fixture"},10)
         store.save(run,OWNER,conversation,1,"waiting_user",{"goal":"Process fixture"})
-    gate = tmp_path / "gate.json";processes = []
-    for index in range(2):
-        command = [sys.executable,"-B",str(root / "scripts/probe_unified_storage_process07.py"),"--kind",kind,
-            "--database",str(database),"--gate",str(gate),"--ready",str(tmp_path / f"ready-{index}.json"),
-            "--output",str(tmp_path / f"result-{index}.json"),"--client",generate_uuid7(),"--run",run,"--conversation",conversation,"--fixture-root",str(tmp_path)]
-        with (tmp_path / f"worker-{index}.log").open("xb") as log:
-            processes.append(subprocess.Popen(command,cwd=root,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=0x08000000))
-    deadline = time.monotonic()+10
-    while not all((tmp_path / f"ready-{index}.json").exists() for index in range(2)):
-        assert time.monotonic() < deadline
-        time.sleep(.02)
-    with gate.open("x",encoding="utf-8") as stream:json.dump({"go":True},stream)
-    for process in processes:assert process.wait(timeout=15) == 0
-    results = [json.loads((tmp_path / f"result-{index}.json").read_text()) for index in range(2)]
+    gate = folder / "gate.json";ready = [folder / f"ready-{index}.json" for index in range(2)]
+    run_pair([[sys.executable,"-B",str(ROOT / "scripts/probe_unified_storage_process07.py"),"--kind",kind,
+        "--database",str(database),"--gate",str(gate),"--ready",str(ready[index]),"--output",str(folder / f"result-{index}.json"),
+        "--client",generate_uuid7(),"--run",run,"--conversation",conversation,"--fixture-root",str(folder)] for index in range(2)],ready=ready,gate=gate)
+    results = [json.loads((folder / f"result-{index}.json").read_text()) for index in range(2)]
     assert sum(result["state"] == "conflict" for result in results) == 1
     if kind == "preferences":assert len(tables(database)["unified_state_receipt"]) == 1
     else:assert SQLiteAgentRunStore(database,tenant=TENANT).get(run,OWNER,conversation)["version"] == 3

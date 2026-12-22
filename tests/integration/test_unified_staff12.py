@@ -3,13 +3,12 @@
 All mutations are on new fixtures under this batch; no browser/provider calls.
 """
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
-import subprocess
 import sys
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,21 +21,34 @@ from campus247.infrastructure.identity.mock import SyntheticIdentityAdapter
 from tests.api.test_service_stage6 import login, sent, act, read
 from tests.integration.test_unified_storage_completion import tables, draft_body
 from tests.integration.test_unified_storage_completion import main_runtime as native_fixture
+from tests.integration.two_process import run_pair, worker_folder
 
 ROOT = Path(__file__).resolve().parents[2]
 main_runtime = native_fixture
 
 
-@pytest.fixture
-def runtime(tmp_path):
-    app = create_unified_demo_app(tmp_path / "business.sqlite3", state_database=tmp_path / "state.sqlite3")
+@contextmanager
+def staff_runtime(folder):
+    app = create_unified_demo_app(folder / "business.sqlite3", state_database=folder / "state.sqlite3")
     with TestClient(app) as client:
         student, record, _ = sent(client)
         staff = login(client, "OF002")
         response = act(client, staff, record, "claim")
         assert response.status_code == 200, response.text
         record = response.json()["document_request"]
-        yield app, client, student, staff, record, tmp_path
+        yield app, client, student, staff, record, folder
+
+
+@pytest.fixture
+def runtime(tmp_path):
+    with staff_runtime(tmp_path) as made:
+        yield made
+
+
+@pytest.fixture
+def process_runtime():
+    with staff_runtime(worker_folder()) as made:
+        yield made
 
 
 def target(record):
@@ -367,25 +379,16 @@ def test_staff_authority_is_not_accepted_from_client(runtime, injection):
 
 
 @pytest.mark.parametrize("kind", ["draft", "claim"])
-def test_actual_two_process_staff_cas(runtime, kind):
-    app, client, _, _, record, path = runtime
+def test_actual_two_process_staff_cas(process_runtime, kind):
+    app, client, _, _, record, path = process_runtime
     if kind == "claim":
         _, record, _ = sent(client)
     actor = identity(client)
-    processes = []
-    for index in range(2):
-        command = [sys.executable, "-B", str(ROOT / "scripts/probe_unified_staff_process12.py"),
-            "--fixture", str(path), "--ready", f"{kind}-ready-{index}.json", "--gate", f"{kind}-gate.json",
-            "--output", f"{kind}-result-{index}.json", "--owner", actor.subject_id, "--case", record["id"],
-            "--client", generate_uuid7(), "--kind", kind, "--version", str(record["version"])]
-        with (path / f"{kind}-worker-{index}.log").open("xb") as log:
-            processes.append(subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, creationflags=0x08000000))
-    deadline = time.monotonic() + 20
-    while not all((path / f"{kind}-ready-{i}.json").exists() for i in range(2)):
-        assert time.monotonic() < deadline, [p.poll() for p in processes]
-        time.sleep(.03)
-    with (path / f"{kind}-gate.json").open("x", encoding="utf-8") as stream: json.dump({"go": True}, stream)
-    for process in processes: assert process.wait(timeout=20) == 0
+    run_pair([[sys.executable, "-B", str(ROOT / "scripts/probe_unified_staff_process12.py"),
+        "--fixture", str(path), "--ready", f"{kind}-ready-{index}.json", "--gate", f"{kind}-gate.json",
+        "--output", f"{kind}-result-{index}.json", "--owner", actor.subject_id, "--case", record["id"],
+        "--client", generate_uuid7(), "--kind", kind, "--version", str(record["version"])] for index in range(2)],
+        ready=[path / f"{kind}-ready-{index}.json" for index in range(2)], gate=path / f"{kind}-gate.json")
     results = [json.loads((path / f"{kind}-result-{i}.json").read_text()) for i in range(2)]
     assert sorted(r["state"] for r in results) == ["committed", "conflict"]
     if kind == "draft": assert app.state.staff_drafts.read(actor, target(record))["draft_version"] == 1
