@@ -3,13 +3,15 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 from pathlib import Path
+import sqlite3
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
 
 from campus247.infrastructure.learning import repository as module
-from campus247.infrastructure.learning.repository import PostgresLearningRepository
+from campus247.infrastructure.learning.repository import PostgresLearningRepository, SQLiteLearningRepository
 sys.path.insert(0, str(Path(__file__).parent))
 from test_postgres_contract import FakeConnection, FakePool  # noqa: E402
 
@@ -117,3 +119,56 @@ class OffLoopTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task
         self.assertNotIn("term-b", self.pool.connection.rows["terms"])
+
+
+class SQLiteOffLoopTests(unittest.IsolatedAsyncioTestCase):
+    """The same promises for the file store, which reads and writes the whole school at once."""
+    slow = OffLoopTests.slow
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "learning.sqlite3"
+        self.repo = SQLiteLearningRepository(self.path, workspace=Path(folder.name), tenant_id="test-tenant", create=True)
+
+    def stored(self):
+        db = sqlite3.connect(self.path)
+        try:
+            return json.loads(db.execute("SELECT payload FROM learning_state").fetchone()[0])["terms"]
+        finally:
+            db.close()
+
+    async def add(self, key, value=PAGE):
+        async with self.repo.transaction() as state:
+            state["terms"][key] = {"id": key, "name": value}
+
+    async def test_reads_and_writes_stay_off_the_loop(self):
+        await self.add("term-a")
+        self.slow("loads")
+        self.slow("dumps")
+
+        async def read():
+            async with self.repo.read_snapshot(None, ("terms",)) as state:
+                self.assertEqual(state["terms"]["term-a"]["name"], PAGE)
+        self.assertLess(await longest_stall(read), 0.3)
+        self.assertLess(await longest_stall(lambda: self.add("term-b", "short")), 0.3)
+        self.assertEqual(set(self.stored()), {"term-a", "term-b"})
+
+    async def test_a_command_cancelled_while_loading_writes_nothing_and_leaves_the_store_usable(self):
+        await self.add("term-a")
+        self.slow("loads")
+        task = asyncio.create_task(self.add("term-b"))
+        await asyncio.sleep(0.2)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(set(self.stored()), {"term-a"})
+        await self.add("term-c")
+        self.assertEqual(set(self.stored()), {"term-a", "term-c"})
+
+    async def test_a_failed_command_writes_nothing(self):
+        with self.assertRaises(ValueError):
+            async with self.repo.transaction() as state:
+                state["terms"]["term-a"] = {"id": "term-a"}
+                raise ValueError("refused")
+        self.assertEqual(self.stored(), {})

@@ -45,6 +45,21 @@ from campus247.application.learning.scanner import UnavailableScanner
 from campus247.application.learning.telemetry import record
 from campus247.ports.learning_rendition import PDF_MEDIA_TYPE, PPTX_MEDIA_TYPE
 
+# What each read uses, so it loads that and not the whole school (LearningService.read_state). ReadState refuses the rest.
+_CLASS = ("offerings", "members")
+_SOURCES = (*_CLASS, "versions", "materials")
+_SESSION_SOURCES = (*_SOURCES, "sessions", "links")
+_CONCEPTS = ("concepts", "concept_mastery")
+READ_COLLECTIONS = {
+    **dict.fromkeys(IDEA_READS, (*_SOURCES, "idea_topics", "idea_cards", "idea_shares", "idea_grants")),
+    **dict.fromkeys(PRACTICE_READS, (*_SESSION_SOURCES, *_CONCEPTS, "practice_sets", "practice_items", "practice_attempts", "practice_reviews")),
+    **dict.fromkeys(TUTOR_READS, (*_CLASS, *_CONCEPTS, "tutor_settings", "practice_sets", "practice_items", "practice_attempts")),
+    **dict.fromkeys(STUDY_READS, (*_SOURCES, "study_insights")),
+    "version_changes": (*_SOURCES, "version_change_revisions"),
+    "page_explanations": (*_SESSION_SOURCES, "page_explanations"),
+    **dict.fromkeys(("page_feedback", "feedback_window", "feedback_summary"), (*_SESSION_SOURCES, "feedback_windows", "page_feedback")),
+}
+
 PROCESSING_TIMEOUT_SECONDS = 120
 INCOMPLETE_UPLOAD_STATES = {"CREATED", "RECEIVING", "RECEIVED"}
 
@@ -220,6 +235,11 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     and offering["id"] in self.page_feedback_offerings},
         }
 
+    def read_state(self, actor, kind):
+        """The collections a read of this kind uses (READ_COLLECTIONS), or everything from a store that cannot narrow."""
+        snapshot = getattr(self.repository, "read_snapshot", None)
+        return self.repository.transaction() if snapshot is None else snapshot(actor, READ_COLLECTIONS[kind])
+
     async def query(self, actor, kind, target=None, **params):
         self.identity(actor)
         if kind in OCR_READS:
@@ -229,18 +249,24 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 return copy.deepcopy(self.read_accessible_text(s, actor, kind, target, params))
         if kind in IDEA_READS:
             require(bool(self.idea_card_offerings))
-            async with self.repository.transaction() as s:
-                self.identity(actor)
+            async with self.read_state(actor, kind) as s:
+                granted = {key: row["status"] for key, row in s["idea_grants"].items()}
                 idea_result = copy.deepcopy(self.read_ideas(s, actor, kind, target))
+                lapsed = any(row["status"] != granted[key] for key, row in s["idea_grants"].items())
+            if lapsed:
+                # A share whose class, source or recipient changed is suspended for good, so this one is written.
+                async with self.repository.transaction() as s:
+                    self.identity(actor)
+                    idea_result = copy.deepcopy(self.read_ideas(s, actor, kind, target))
             require(idea_result is not None)
             return idea_result
         if kind in PRACTICE_READS:
             require(bool(self.practice_offerings))
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return copy.deepcopy(self.read_practice(s, actor, kind, target))
         if kind in TUTOR_READS:
             require(bool(self.practice_offerings) and self.tutor_available)
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return copy.deepcopy(self.read_tutor(s, actor, kind, target))
         if kind in EXIT_TICKET_READS:
             require(bool(self.exit_ticket_offerings))
@@ -249,19 +275,19 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 return self.read_exit_tickets(s, actor, kind, target)
         if kind == "version_changes":
             require(bool(self.version_change_offerings))
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return self.read_version_changes(s, actor, target)
         if kind in STUDY_READS:
             require(self.study_storage, 404, "NOT_FOUND", "Không tìm thấy.")
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return copy.deepcopy(self.read_study_insights(s, actor, target))
         if kind == "page_explanations":
             require(self.page_explanations_available and bool(self.page_feedback_offerings))
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return self.read_page_explanations(s, actor, target)
         if kind in {"page_feedback", "feedback_window", "feedback_summary"}:
             require(bool(self.page_feedback_offerings))
-            async with self.repository.transaction() as s:
+            async with self.read_state(actor, kind) as s:
                 return self.read_page_feedback(s, actor, kind, target, params)
         view = self.repository.read_view(actor, kind, target, params) if hasattr(self.repository, "read_view") else self.repository.transaction()
         async with view as s:
