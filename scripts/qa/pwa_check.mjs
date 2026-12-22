@@ -21,7 +21,7 @@ const cacheContents = (page) => page.evaluate(async () => {
   return out;
 });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const context = await browser.newContext();
 const page = await context.newPage();
 await page.goto(BASE + "/login", { waitUntil: "domcontentloaded" });
