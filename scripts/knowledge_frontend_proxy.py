@@ -17,7 +17,7 @@ RESPONSE_HEADERS = frozenset({
 })
 
 
-INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script(?:[\s/][^>]*)?>", re.DOTALL | re.IGNORECASE)
 
 
 def page_policy(html: bytes) -> str:

@@ -108,6 +108,13 @@ def test_a_page_runs_only_its_own_files_and_the_inline_scripts_it_was_built_with
     assert "'unsafe-inline'" not in rules["script-src"] and rules["default-src"] == "'self'"
 
 
+@pytest.mark.parametrize("end", [b"</script>", b"</script >", b"</SCRIPT\t\n>", b"</script/>", b'</script data-x="1">'])
+def test_an_inline_script_ends_where_a_browser_ends_it(end):
+    policy = proxy.page_policy(b"<script>one</script-x>" + end + b"<p>text</p><script>two</script>")
+    expected = {"'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'" for body in (b"one</script-x>", b"two")}
+    assert set(policy.split("script-src ")[1].split(";")[0].split()) == {"'self'"} | expected
+
+
 def test_only_pages_carry_the_page_policy(monkeypatch):
     upstream(monkeypatch, lambda incoming: httpx.Response(200, content=b"<script>1</script>", headers={"Content-Type": "text/x-component"}))
     assert "content-security-policy" not in asyncio.run(proxy.proxy_frontend("chat", request(), 3015)).headers
