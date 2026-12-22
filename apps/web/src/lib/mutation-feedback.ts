@@ -28,7 +28,7 @@ const RULES: Rule[] = [
   // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
   { test: /\/procedures\/runs(:from-text)?$|\/policy-simulator\/|\/explain$|\/drafts\/[^/]+\/validate$|\/answer-gap-reports\/status$|\/assistant\/(context|baseline\/)|\/upload-intents\/[^/]+\/content$|\/crawl-sources\/[^/]+\/run$/, message: null },
   // Saving a draft is said on the form with its receipt; when the draft goes out at once, "Đã gửi hồ sơ." is the news.
-  { test: /\/student-preparations\/save$/, message: null },
+  { test: /\/student-preparations\/(save|[^/]+\/discard)$/, message: null },
   // ---- one-stop service desk
   { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận thay hồ sơ." },

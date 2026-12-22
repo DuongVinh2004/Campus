@@ -49,6 +49,32 @@ def test_owned_draft_signed_preview_replay_restart_and_revision(setup):
         assert conn.execute("SELECT count(*) FROM campus_preparation_receipt").fetchone()[0] == 6
 
 
+def test_a_discarded_draft_leaves_nothing_of_its_text_behind(setup):
+    service, actor = setup
+    kept = save(service, actor, service.preview(actor, PreparationForm(kind="GENERAL_SUPPORT", reason="Nháp giữ lại")))["document"]
+    first = service.preview(actor, PreparationForm(kind="GRADE_APPEAL", reason="Hoàn cảnh riêng"))
+    client = generate_uuid7()
+    draft = save(service, actor, first, client)["document"]
+    draft = save(service, actor, service.preview(actor, PreparationForm(kind="GRADE_APPEAL", reason="Hoàn cảnh riêng, sửa"), draft["id"], 1))["document"]
+    open_preview = service.preview(actor, PreparationForm(kind="GRADE_APPEAL", reason="Hoàn cảnh riêng, chưa lưu"), draft["id"], 2)
+    guard = lambda: actor  # noqa: E731
+    for who, identifier, version, current, status in (
+            (replace(actor, subject_id=generate_uuid7()), draft["id"], 2, None, 404), (actor, "missing", 2, guard, 404),
+            (actor, draft["id"], 1, guard, 409), (actor, draft["id"], 2, lambda: replace(actor, session_id=generate_uuid7()), 403)):
+        with pytest.raises(PlatformError) as error:
+            service.discard(who, identifier, version, current or (lambda who=who: who))
+        assert error.value.status == status
+    assert service.discard(actor, draft["id"], 2, guard) == {"effect": "draft_discarded", "id": draft["id"]}
+    assert service.list(actor)["items"] == [kept]
+    with service.store.connect() as conn:
+        for table in ("campus_preparation", "campus_preparation_revision", "campus_preparation_preview", "campus_preparation_receipt"):
+            assert not [row for row in conn.execute(f"SELECT record FROM {table}") if "Hoàn cảnh riêng" in row[0]], table
+    for preview, key in ((first, client), (open_preview, None)):  # neither a repeat nor a preview left open brings it back
+        with pytest.raises(PlatformError) as error:
+            save(service, actor, preview, key)
+        assert error.value.status == 404
+
+
 def test_role_tenant_expiry_owner_and_session_scope(setup):
     service, actor = setup
     preview = service.preview(actor, PreparationForm(kind="GENERAL_SUPPORT", reason="Hỏi thủ tục"))

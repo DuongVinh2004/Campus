@@ -21,6 +21,11 @@ class SaveBody(BaseModel):
     confirmed: bool
 
 
+class DiscardBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int = Field(ge=1)
+
+
 def create_local_preparation_router(service):
     router = APIRouter(prefix="/v1/student-preparations", tags=["Student preparation"])
 
@@ -40,5 +45,9 @@ def create_local_preparation_router(service):
     def save(body: SaveBody, request: Request):
         return service.save(get_current_identity(request), body.preview_id, body.confirmation_token,
                             body.client_id, body.confirmed, revalidator(request))
+
+    @router.post("/{identifier}/discard")
+    def discard(identifier: str, body: DiscardBody, request: Request):
+        return service.discard(get_current_identity(request), identifier, body.expected_version, revalidator(request))
 
     return router

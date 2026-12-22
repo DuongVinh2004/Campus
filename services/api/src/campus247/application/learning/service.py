@@ -430,7 +430,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                         continue
                     result.append(copy.deepcopy(row))
                 if kind == "notifications":
-                    result.sort(key=lambda row: (row["created_at"], row["id"]), reverse=True)  # the newest is what a person opens the list for
+                    result.sort(key=lambda row: (row.get("created_at") or "", row["id"]), reverse=True)  # the newest is what a person opens the list for
                 return result
             return self.query_extension(s, actor, kind, target, params)
 

@@ -611,7 +611,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     original_lifespan = app.router.lifespan_context
     from campus247.application.document_request.local_preparation import LocalPreparationService
     from campus247.presentation.local_preparation import create_local_preparation_router
-    app.include_router(create_local_preparation_router(LocalPreparationService(app.state.actor_state_store, platform)))
+    preparation_service = LocalPreparationService(app.state.actor_state_store, platform)
+    app.include_router(create_local_preparation_router(preparation_service))
     # Durable campus operations (rooms, timetable, notifications, tickets, staff queue, admin overview).
     # The older in-memory demo routes for the same paths are removed so nothing writes to a volatile store.
     from campus247.application.campus_ops.service import CampusOpsService
@@ -662,14 +663,16 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.privacy.consent import ServiceUnavailableError
     from campus247.application.privacy.desk import PERMISSION as PRIVACY_PERMISSION, PrivacyDesk
     from campus247.application.privacy.export import PersonalDataExport
+    from campus247.ports.identity import IdentityRole
     from campus247.presentation.privacy_desk import create_privacy_desk_router
     privacy_desk = PrivacyDesk(ops_service.store, processors=lambda asker: ops_service.approvers(PRIVACY_PERMISSION, asker),
                                sole_approver=lambda actor: ops_service.sole_approver(PRIVACY_PERMISSION, actor), accounts=admin_accounts)
-    privacy_requests = app.state.privacy_request_service
-    privacy_requests.desk = privacy_desk
+    privacy_requests = getattr(app.state, "privacy_request_service", None)  # none in an app without the privacy routes
     try:
-        for filed in privacy_requests.every_request():  # those sent before there was a desk
-            privacy_desk.file(filed)
+        if privacy_requests is not None:
+            privacy_requests.desk = privacy_desk
+            for filed in privacy_requests.every_request():  # those sent before there was a desk
+                privacy_desk.file(filed)
     except ServiceUnavailableError:  # an unreadable record must not keep the whole API from starting; the next start tries again
         logging.getLogger("campus247.privacy").exception("privacy requests on file could not be handed to the desk")
 
@@ -687,7 +690,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         return [{"purpose": c.purpose, "decision": c.decision, "notice_version": c.notice_version, "recorded_at": c.recorded_at.isoformat()}
                 for c in app.state.privacy_consent_service.list_user_consents(actor.subject_id)]
 
-    own_readers = {"conversations": ("Hội thoại với trợ lý", own_conversations), "consents": ("Lựa chọn đồng ý", own_consents)}
+    def own_drafts(actor):
+        if not actor.has_role(IdentityRole.STUDENT):  # only students prepare cases
+            return []
+        return [{**row["form"], "created_at": row["created_at"], "updated_at": row["updated_at"]} for row in preparation_service.list(actor)["items"]]
+
+    own_readers = {"conversations": ("Hội thoại với trợ lý", own_conversations), "consents": ("Lựa chọn đồng ý", own_consents),
+                   "drafts": ("Bản nháp hồ sơ", own_drafts)}
     if learning_service is not None:
         own_readers["learning"] = ("Hoạt động trong lớp học số", learning_service.own_records)
         from campus247.application.campus_ops.reminders import notify_unless_off

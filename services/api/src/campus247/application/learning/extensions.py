@@ -98,8 +98,8 @@ class LearningExtensions:
 
     @staticmethod
     def presentation_live(row):
-        moved = datetime.fromisoformat(row.get("updated_at") or row["created_at"])
-        return row["status"] == "ACTIVE" and datetime.now(UTC) - moved < PRESENTATION_IDLE
+        moved = row.get("updated_at") or row.get("created_at")
+        return row["status"] == "ACTIVE" and (moved is None or datetime.now(UTC) - datetime.fromisoformat(moved) < PRESENTATION_IDLE)
 
     def question_access(self, s, actor, question_id):
         question = s.get("questions", {}).get(question_id)
