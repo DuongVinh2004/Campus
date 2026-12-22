@@ -12,7 +12,7 @@ from campus247.application.knowledge.source_snapshot import (
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
 from campus247.rag_v2.service import LAYOUT_NOTE
 from campus247.rag_v2.types import Statement, Unit
-from campus247.rag_v2.verification.deterministic import check_statement
+from campus247.rag_v2.verification.deterministic import check_statement, without_place
 
 from tests.rag_v2.test_service import FakeGateway, UnitIndex, answer
 
@@ -61,6 +61,32 @@ def test_courses_and_credits_are_quoted_and_semesters_are_not():
     for text in ("Đại số tuyến tính nằm ở học kỳ 1.", "Đại số tuyến tính học ở kỳ 2.", "Vật lý 1 xếp ở HK3.", "Đại số tuyến tính ở học kỳ II.",
                  "Đại số tuyến tính là học phần tiên quyết của Vật lý 1.", "Cần học trước Đại số tuyến tính."):
         assert "LAYOUT_NOT_PROVEN" in reasons(text), text
+
+
+@pytest.mark.parametrize(("written", "kept"), [
+    ("Đại số tuyến tính có mã 390111, tức 3 tín chỉ, thuộc học kỳ 1 của nhóm bắt buộc.", "Đại số tuyến tính có mã 390111, tức 3 tín chỉ."),
+    ("Đại số tuyến tính (390111) là 3 tín chỉ và nằm ở học kỳ 1.", "Đại số tuyến tính (390111) là 3 tín chỉ."),
+    ("Đại số tuyến tính có mã 390111 – 3, học kỳ 1, trong sơ đồ này.", "Đại số tuyến tính có mã 390111 – 3, trong sơ đồ này."),
+    ("Đại số tuyến tính nằm ở học kỳ 1.", None),                                         # nothing else is said
+    ("Đại số tuyến tính là 3 tín chỉ, học ở học kỳ 1 của K71.", None),                   # it also says for whom
+    ("Đại số tuyến tính là 3 tín chỉ, không học ở học kỳ 1.", None),                     # half a sentence would be left
+    ("Đại số tuyến tính là 3 tín chỉ nếu học ở học kỳ 1.", None),
+    ("Đại số tuyến tính ở học kỳ 1 là 3 tín chỉ, ở học kỳ 2 là 2 tín chỉ.", None),
+    ("Đại số tuyến tính là 3 tín chỉ, học trước Vật lý 1, thuộc học kỳ 1.", None),       # an arrow is no more certain than a column
+    ("Đại số tuyến tính là 4 tín chỉ, thuộc học kỳ 1.", None),
+])
+def test_what_the_drawing_proves_is_kept_without_the_semester(written, kept):
+    units = {"a" * 16: plan_unit()}
+    refused = check_statement(Statement(written, ("a" * 16,)), units)
+    left = without_place(refused, units)
+    assert not refused.passed and left.passed is (kept is not None) and left.statement.text == (kept or written)
+
+
+@pytest.mark.asyncio
+async def test_credits_are_answered_when_the_writer_also_names_a_semester():
+    written = "Đại số tuyến tính có mã 390111, tức 3 tín chỉ, thuộc học kỳ 1."
+    asked = await answer(gateway=FakeGateway(drafts=[[written]]), index=UnitIndex([plan_unit()]), question="Đại số tuyến tính K71 mấy tín chỉ?")
+    assert asked.kind == "answer" and "390111, tức 3 tín chỉ." in asked.text and "học kỳ 1" not in asked.text
 
 
 def test_another_cited_source_may_prove_the_semester():

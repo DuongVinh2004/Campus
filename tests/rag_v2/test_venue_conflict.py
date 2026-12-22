@@ -7,7 +7,7 @@ from campus247.rag_v2.verification.venue import campus_named, campus_note, names
 
 
 def unit(path: str, text: str, title: str = "", document: str = "d"):
-    return SimpleNamespace(path=path, text=text, doc_title=title, document_id=document)
+    return SimpleNamespace(path=path, text=text, doc_title=title, document_id=document, applies_to="")
 
 
 LAB = unit("Nội quy Phòng thực hành máy tính > 3", "Không được sử dụng điện thoại di động trong phòng máy.")

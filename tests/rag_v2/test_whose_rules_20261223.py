@@ -1,0 +1,121 @@
+"""Rules given to the wrong person, and right answers lost: whom a whole document applies to, study modes, follow-ups, missing links."""
+from dataclasses import replace
+
+import pytest
+from campus247.domain.policy_rules.match import extract_values
+from campus247.rag_v2.adapters.runtime import AuthorizedIndex
+from campus247.rag_v2.discipline import _named_subject
+from campus247.rag_v2.generation import rewrite
+from campus247.rag_v2.retrieval.hybrid import scope_allows
+from campus247.rag_v2.scope_ranges import document_applicability, excludes
+from campus247.rag_v2.scope_terms import missing_terms
+from campus247.rag_v2.types import Unit
+from campus247.rag_v2.understanding.analyze import analyze
+from campus247.rag_v2.verification.venue import outside_note
+from campus247.rag_v2.vocabulary import EMPTY
+
+from tests.rag_v2.test_service import FakeGateway, UnitIndex, answer
+
+FIRST_ARTICLE = "Điều 1. Phạm vi\n2. Quy định này áp dụng đối với sinh viên đại học hệ chính quy từ khóa 70 của Trường."
+ANNEX = "Bảng 2. Quy đổi điểm\nIELTS 5.0 | Bậc 3.3 | Anh ngữ 1: 10 | Anh ngữ 2: 9"
+
+
+def page(uid, text, document="doc", title="Quyết định về ngoại ngữ"):
+    return Unit(uid * 16, (f"chunk-{uid}",), document, "v", title, "chunk", "page", title, 1, text)
+
+
+def row(unit):
+    return {"chunk_id": unit.chunk_ids[0], "source_id": unit.document_id, "document_version_id": "v", "title": unit.doc_title,
+            "content_text": unit.text}
+
+
+# --- a regulation "từ khóa 70" is not for K67, on none of its pages
+
+def test_a_document_says_whom_all_of_it_is_for():
+    stated = document_applicability(FIRST_ARTICLE)
+    assert "từ khóa 70" in stated and not document_applicability(ANNEX)
+    assert [excludes(stated, cohort) for cohort in ("K67", "K69", "K70", "K71")] == [True, True, False, False]
+    assert not excludes("Quy chế này áp dụng đối với các tổ chức, đơn vị, cá nhân liên quan trong đào tạo", "K67")
+
+
+def test_an_annex_is_not_for_an_older_cohort_and_the_article_that_says_so_stays():
+    first, annex, other = page("a", FIRST_ARTICLE), page("b", ANNEX), page("c", ANNEX, document="other")
+    index = AuthorizedIndex(None, {u.unit_id: u for u in (first, annex, other)}, rows={u.chunk_ids[0]: row(u) for u in (first, annex, other)})
+    old, new = analyze("Em K67 có IELTS 5.0 thì quy đổi được mấy điểm?", ()), analyze("Em K71 có IELTS 5.0 thì quy đổi được mấy điểm?", ())
+
+    def allowed(asked):
+        return [scope_allows(asked, index.get(uid)) for uid in (first.unit_id, annex.unit_id, other.unit_id)]
+    assert allowed(old) == [True, False, True] and allowed(new) == [True, True, True]
+    assert index.chunk_unit("chunk-b").applies_to and not index.chunk_unit("chunk-c").applies_to
+
+
+# --- a study mode no source names
+
+@pytest.mark.parametrize(("question", "mode"), [
+    ("em hoc tai chuc thi chuan tieng anh dau ra can ielts may cham", "hệ vừa làm vừa học"),
+    ("con tôi học đại học từ xa thì học phí mỗi tín bao nhiêu", "hệ đào tạo từ xa"),
+    ("Em vừa làm vừa học ngoài quán thì có được nghỉ không?", None), ("K71 học phí bao nhiêu?", None)])
+def test_the_rules_of_another_study_mode_are_marked(question, mode):
+    unit = page("a", "Chuẩn đầu ra chương trình Cử nhân: IELTS 4.5.")
+    note = outside_note(question, [unit], [unit], lambda phrase: True)
+    assert (mode in note) if mode else note is None
+
+
+def test_no_mark_when_the_document_is_for_that_mode():
+    unit = replace(page("a", "Sinh viên bị cảnh báo học vụ khi điểm dưới 0,8."),
+                   applies_to="Quy chế này áp dụng đối với đào tạo theo hình thức chính quy và hình thức vừa làm vừa học")
+    assert outside_note("hệ vừa làm vừa học bị cảnh báo khi nào", [unit], [unit], lambda phrase: True) is None
+
+
+# --- follow-ups keep their subject
+
+@pytest.mark.parametrize(("before", "now", "written", "resolved"), [
+    ("em có VSTEP rồi, muốn xin miễn học tiếng Anh thì nộp ở phòng nào", "nộp vào lúc nào trong năm cũng được hả",
+     "Em có VSTEP rồi, muốn xin miễn học tiếng Anh thì nộp ở phòng nào và nộp vào lúc nào trong năm cũng được hả?",
+     "em có VSTEP rồi, muốn xin miễn học tiếng Anh thì nộp vào lúc nào trong năm cũng được hả"),
+    ("mình muốn đăng ký thi đánh giá trình độ tiếng Anh đợt tháng 10/2026", "thế nộp đến khi nào",        # it asked nothing yet
+     "Mình muốn đăng ký thi đánh giá trình độ tiếng Anh đợt tháng 10/2026, thế nộp đến khi nào?",
+     "Mình muốn đăng ký thi đánh giá trình độ tiếng Anh đợt tháng 10/2026, thế nộp đến khi nào?"),
+    ("k71 bất động sản môn định giá mấy tín", "vậy còn môn Kinh doanh... à không, môn Marketing BDS mấy tín",
+     "Môn Marketing BDS của k71 bất động sản mấy tín?", "Môn Marketing BDS của k71 bất động sản mấy tín?"),
+    ("học phí K70 là bao nhiêu", "hạn nộp là khi nào", "học phí K70 là bao nhiêu và hạn nộp là khi nào", None),   # no topic to keep
+    ("học phí K70 là bao nhiêu", "trường hợp A không nộp thì sao", "K70 không nộp học phí thì sao", None),       # "A không" withdraws nothing
+])
+def test_a_follow_up_keeps_its_subject(before, now, written, resolved):
+    kept = rewrite.topic_kept(now, [before], written) or written
+    assert (kept if rewrite._safe_rewrite(now, [before], kept) else None) == resolved
+
+
+# --- a link that was asked for
+
+@pytest.mark.asyncio
+async def test_a_missing_link_is_asked_for_once_more():
+    text = "Hệ thống một cửa là nền tảng trực tuyến.\nĐịa chỉ truy cập: https://motcua.huce.edu.vn"
+    drafts = [["Hệ thống một cửa là nền tảng trực tuyến."], ["Địa chỉ truy cập: https://motcua.huce.edu.vn"]]
+    gateway = FakeGateway(drafts=drafts)
+    asked = await answer(gateway=gateway, index=UnitIndex([page("a", text)]), question="link một cửa là gì")
+    assert asked.kind == "answer" and "motcua.huce.edu.vn" in asked.text and gateway.generated == 2
+    plain = FakeGateway(drafts=drafts)
+    await answer(gateway=plain, index=UnitIndex([page("a", text)]), question="một cửa là gì")
+    assert plain.generated == 1
+
+
+# --- small readings
+
+def test_the_mark_of_one_course_is_not_an_average():
+    fields = [{"var": "gpa", "label": "Điểm trung bình tích lũy (thang 4)", "type": "number", "unit": "point4", "min": 0, "max": 4}]
+    assert extract_values("thi hộ lần đầu chỉ bị 0 điểm môn đó thôi nhỉ", fields)[0] == {}
+    assert extract_values("trung bình tích lũy 2,7 điểm", fields)[0] == {"gpa": 2.7}
+
+
+def test_the_university_in_a_title_is_no_student():
+    title = "Sổ tay sinh viên HUCE năm học 2026–2027"
+    rule = f"Theo {title}, đối với hình thức kỷ luật buộc thôi học, sinh viên mang quyết định lên phòng CTCT & QLSV làm thủ tục."
+    assert not _named_subject(rule, title, rule)
+    assert _named_subject(f"Theo {title}, sinh viên Nam bị kỷ luật.", title) and _named_subject("Sinh viên HUCE bị kỷ luật.", "")
+
+
+def test_a_major_written_short_in_the_source_is_that_major():
+    unit = page("a", "SƠ ĐỒ CHƯƠNG TRÌNH NGÀNH KỸ THUẬT XD/CHUYÊN NGÀNH XD DD&CN")
+    assert missing_terms(["xay dung dan dung va cong nghiep"], [unit], EMPTY) == []
+    assert missing_terms(["cau duong"], [unit], EMPTY) == ["cau duong"]

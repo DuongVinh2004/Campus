@@ -81,8 +81,9 @@ def _named_subject(sentence, titles, source=""):
     if any(name not in titles and not (name.split()[0].casefold() in _INSTITUTION and name in printed) for name in runs):
         return True
     # Also recognize a one-word personal subject after the generic role.
-    subject = re.search(r"\b(?:sinh viên|bạn)\s+(\w+)\b", sentence, re.I)
-    return bool(subject and (subject[1][0].isupper() or any(c.isdigit() for c in subject[1])))
+    return any(subject[1][0].isupper() or any(c.isdigit() for c in subject[1])
+               for subject in re.finditer(r"\b(?:sinh viên|bạn)\s+(\w+)\b", sentence, re.IGNORECASE)
+               if not (subject[1].isupper() and subject[1].isalpha() and subject.group() in titles))
 
 
 # "Sinh viên <does something> ... sẽ bị ...": the act comes first, so the sentence is about whoever does it.

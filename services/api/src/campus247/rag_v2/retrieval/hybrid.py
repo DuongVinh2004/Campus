@@ -13,7 +13,7 @@ from weakref import WeakKeyDictionary
 
 from campus247.rag_v2.observability.vector_stats import VECTOR_STATS
 from campus247.rag_v2.ports import Reranker, UnitIndex
-from campus247.rag_v2.scope_ranges import unit_covers
+from campus247.rag_v2.scope_ranges import excludes, unit_covers
 from campus247.rag_v2.types import Candidate, Understanding, Unit
 from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TOPICS, _TRACKS, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
@@ -100,6 +100,11 @@ def scope_allows(u: Understanding, unit: Unit) -> bool:
     scope = unit.scope
     if (u.cohort and scope.cohorts and fold(u.cohort) not in {fold(c) for c in scope.cohorts}
             and not unit_covers(unit, u.cohort)):  # "K70 trở về trước" contains K69
+        return False
+    # An annex of a regulation "từ khóa 70" is for those cohorts too, though only its first article says so. That article stays: it tells
+    # an older cohort which rules it has instead.
+    if (u.cohort and unit.applies_to and excludes(unit.applies_to, u.cohort)
+            and not any(sentence in unit.text for sentence in unit.applies_to.split(" ; "))):
         return False
     if u.academic_year and scope.academic_years and u.academic_year not in scope.academic_years:
         return False

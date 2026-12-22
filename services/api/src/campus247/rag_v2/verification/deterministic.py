@@ -5,6 +5,7 @@ import re
 from collections import Counter
 import unicodedata
 from collections.abc import Mapping
+from dataclasses import replace
 
 from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.ingest.units import heading_text
@@ -141,6 +142,38 @@ _RELATION = re.compile(r"\b(?:tien quyet|song hanh|hoc truoc|dieu kien (?:de )?h
 
 def _placed(text: str) -> set[int]:
     return {_PLACE.get(value) or int(value) for value in _PLACED.findall(unicodedata.normalize("NFC", text).lower())}
+
+
+# "thuộc học kỳ 8 của B2: Xây dựng cầu đường (cầu)": a clause that only says where a course stands.
+_STANDS = (r"(?:và\s+)?(?:được\s+)?(?:(?:thuộc|nằm|xếp|bố trí|học|ở|trong|tại|vào)\s+)?(?:(?:ở|trong|vào|tại)\s+)?"
+           r"(?:học\s+kỳ|kỳ|HK)\s*(?:thứ\s*)?\w+\b[^,;.]*")
+_PLACE_CLAUSE = re.compile(rf"\s*{_STANDS}", re.IGNORECASE)
+_PLACE_TAIL = re.compile(rf"\s+(?=(?:và\s+)?(?:được\s+)?(?:thuộc|nằm|xếp|bố trí|học|ở|trong|tại|vào)\s){_STANDS}$", re.IGNORECASE)
+_LEFT_HANGING = re.compile(r"(?:^|\s)(?:không|chưa|(?<!tín )chỉ|đều|cũng|nếu|khi|trừ|và|hoặc|nhưng|còn|là|có|được|phải|nên)$", re.IGNORECASE)
+_COURSE_VALUE = re.compile(r"\b\d{5,6}\b|\d+\s*(?:tín chỉ|TC\b)", re.IGNORECASE)
+
+
+def without_place(verdict: StatementVerdict, units_by_id: Mapping[str, Unit], **checked) -> StatementVerdict:
+    """The part of a sentence that a drawn plan does prove, when only the place of the course in it was refused.
+
+    "Học phần X (120317) là 3 tín chỉ, thuộc học kỳ 8": code and credits are printed together, the semester is a column of the drawing.
+    Something is only taken away, what is left passes the same checks, and the model check reads it as any other sentence.
+    """
+    if verdict.passed or tuple(verdict.reasons) != ("LAYOUT_NOT_PROVEN",):
+        return verdict
+    clauses = verdict.statement.text.rstrip(" .").split(",")
+    dropped = [clause for clause in clauses[1:] if _PLACE_CLAUSE.fullmatch(clause)]
+    kept = [clause for clause in clauses if clause not in dropped]
+    if not dropped and (tail := _PLACE_TAIL.search(clauses[-1])):       # "… là 3 tín chỉ và nằm ở học kỳ 1"
+        dropped, kept[-1] = [tail.group()], clauses[-1][:tail.start()]
+    text = ",".join(kept).strip(" ,;")
+    # A clause that also names the class ("… ở học kỳ 8 của K71CD") or a second value stays: without it the sentence would hold for every
+    # programme. Half a sentence ("… nếu") is none.
+    if (len(dropped) != 1 or re.search(r"\bK\d|\b\d{5,}|tín chỉ|\bTC\b", dropped[0], re.IGNORECASE)
+            or any(_LEFT_HANGING.search(clause) for clause in kept) or not _COURSE_VALUE.search(text)):
+        return verdict
+    left = check_statement(replace(verdict.statement, text=text + "."), units_by_id, **checked)
+    return left if left.passed else verdict
 
 
 def _semesters(text: str) -> set[int]:

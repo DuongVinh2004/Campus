@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import cached_property
 from hashlib import sha256
 
 from campus247.rag_v2.ingest.layout import layout_of, read_in_order
@@ -11,6 +12,7 @@ from campus247.rag_v2.ingest.units import (
     scope_of,
     source_text,
 )
+from campus247.rag_v2.scope_ranges import document_applicability
 from campus247.rag_v2.types import Unit
 
 
@@ -27,6 +29,18 @@ class AuthorizedIndex:
             if drawn:
                 self.units = {uid: replace(unit, layout_unproven=True) if drawn.intersection(unit.chunk_ids) else unit
                               for uid, unit in self.units.items()}
+            if applies := self._applies_to:
+                self.units = {uid: replace(unit, applies_to=applies[unit.document_id]) if unit.document_id in applies else unit
+                              for uid, unit in self.units.items()}
+
+    @cached_property
+    def _applies_to(self) -> dict[str, str]:
+        """Per document, the sentence in which it says whom all of it applies to (few documents have one)."""
+        found: dict[str, dict[str, None]] = {}
+        for row in self._rows.values():
+            if sentence := document_applicability((row or {}).get("content_text") or ""):
+                found.setdefault(row["source_id"], {})[sentence] = None
+        return {document: " ; ".join(sentences) for document, sentences in found.items()}
 
     def get(self, unit_id):
         return self.units.get(unit_id)
@@ -83,7 +97,8 @@ class AuthorizedIndex:
                     path=str(path), page=row.get("page_start"),
                     text=CONTEXT_START + title + SOURCE_SEPARATOR + body,
                     effective_from=row.get("effective_from"), effective_until=row.get("effective_until"),
-                    scope=scope_of(title, str(path), str(path)), layout_unproven=bool(row.get("layout_unproven")))
+                    scope=scope_of(title, str(path), str(path)), layout_unproven=bool(row.get("layout_unproven")),
+                    applies_to=self._applies_to.get(row["source_id"], ""))
         self._chunk_units[chunk_id] = unit
         return unit
 

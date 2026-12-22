@@ -44,9 +44,13 @@ def campus_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit]) 
 
 # The other universities that carry the same name with another region behind it.
 _OTHER_SCHOOL = re.compile(r"\b(?:dai hoc|dh|truong|dhxd) (?:xay dung )?mien (trung|tay)\b")
-# Who the rules of the sources are often not about: they are written for undergraduates. "Khoa có bao nhiêu tiến sĩ" is about the staff.
+# Who the rules of the sources are often not about: they are written for full-time undergraduates. "Khoa có bao nhiêu tiến sĩ" is about
+# the staff, and "em vừa học vừa làm" about a student with a job.
+_GRADUATE, _MODE = "bộ phận phụ trách đào tạo sau đại học", "bộ phận phụ trách hệ đào tạo đó"
 _AUDIENCES = {
     "học viên cao học": re.compile(r"\b(?:cao hoc|sau dai hoc)\b|(?<!bao nhieu )(?<!may )(?<!so )\bthac si\b"),
+    "hệ vừa làm vừa học": re.compile(r"\btai chuc\b|\bvlvh\b|\bhe vua (?:hoc|lam)\b|(?<!em )(?<!minh )(?<!toi )(?<!con )\bvua lam vua hoc\b"),
+    "hệ đào tạo từ xa": re.compile(r"\b(?:dai hoc|dao tao|he|hinh thuc|chuong trinh|cu nhan|ky su) tu xa\b"),
     "nghiên cứu sinh": re.compile(r"\b(?:nghien cuu sinh|ncs|(?:hoc|he|bac|chuong trinh|trinh do|lam) tien si)\b"),
 }
 # A person is not a subject the sources would name.
@@ -102,10 +106,10 @@ def outside_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit],
                 "thông tin dưới đây là quy định của HUCE, bạn nên hỏi trực tiếp trường kia.")
     evidence, documents = list(evidence), {unit.document_id for unit in cited}
     for audience, pattern in _AUDIENCES.items():
-        if pattern.search(asked) and not any(pattern.search(" ".join(fold(f"{unit.doc_title} {unit.path} {unit.text}").split()))
+        if pattern.search(asked) and not any(pattern.search(" ".join(fold(f"{unit.doc_title} {unit.path} {unit.text} {unit.applies_to}").split()))
                                              for unit in (*evidence, *cited) if unit.document_id in documents):
             return (f"Nguồn mình tìm được không nhắc tới {audience}, nên mình không chắc thông tin dưới đây áp dụng cho trường hợp đó: "
-                    "bạn nên hỏi lại bộ phận phụ trách đào tạo sau đại học.")
+                    f"bạn nên hỏi lại {_MODE if audience.startswith('hệ') else _GRADUATE}.")
     if note := campus_note(question, evidence, cited):
         return note
     unknown = list(dict.fromkeys(part for name in names_in(question) if (part := _unknown_part(name, mentions))))

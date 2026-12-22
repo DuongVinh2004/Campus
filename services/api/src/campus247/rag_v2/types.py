@@ -40,6 +40,8 @@ class Unit:
     # Set per turn from the source row (never stored in an index): the semesters and prerequisites of this text are only drawn in
     # the document, so no statement may take either from it.
     layout_unproven: bool = False
+    # Set per turn as well: the sentence in which the unit's document says whom all of it applies to ("từ khóa 70", "hệ chính quy").
+    applies_to: str = ""
 
 
 @dataclass(frozen=True)

@@ -28,8 +28,9 @@ def _folded_with_offsets(text: str) -> tuple[str, list[int]]:
 
 
 def _plain(text: str) -> str:
-    """Folded, one space between words, "&" and "XD" written out: "Kỹ thuật XD", "Xây dựng dân dụng & công nghiệp"."""
-    return " ".join(re.sub(r"\bxd\b", "xay dung", fold(text).replace("&", " va ")).split())
+    """Folded, one space between words, "&", "XD" and "DD&CN" written out: "Kỹ thuật XD", "Xây dựng DD & CN"."""
+    plain = " ".join(re.sub(r"\bxd\b", "xay dung", fold(text).replace("&", " va ")).split())
+    return re.sub(r"\bdd va cn\b", "dan dung va cong nghiep", plain)
 
 
 def _pattern(term: str, aliases: Iterable[str]) -> re.Pattern[str]:

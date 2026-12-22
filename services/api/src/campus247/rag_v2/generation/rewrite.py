@@ -92,6 +92,23 @@ def _words(text):
     return [_SPELLING.get(w, w) for w in re.findall(r"\w+", text.casefold())]
 
 
+_ASKING = re.compile(r"\?|\b(?:nào|gì|đâu|sao|bao|mấy|ai|nhỉ|không|ko|k|chưa|nao|gi|dau|may|khong|chua)\b", re.IGNORECASE)
+_TOPIC = re.compile(r"^(.{12,}?\bth[ìi])\s+(.+)$", re.IGNORECASE | re.DOTALL)
+
+
+def topic_kept(question: str, previous: Sequence[str], rewritten: str) -> str | None:
+    """The topic of the earlier question with the new question behind it, when the rewrite only glued the two together.
+
+    "Có VSTEP rồi, muốn xin miễn học tiếng Anh thì nộp ở phòng nào" and then "nộp vào lúc nào trong năm cũng được hả": the new question
+    alone names no subject and finds the deadline of something else. All words are the student's own."""
+    if not _joins_previous(question, previous, rewritten):
+        return None
+    topic = _TOPIC.match(previous[-1])
+    if topic is None or not _ASKING.search(topic[2]) or _ASKING.search(topic[1]):
+        return None
+    return " ".join(f"{topic[1]} {question}".split())
+
+
 def _joins_previous(question, previous, rewritten):
     """The rewrite only glued a whole earlier question to the new one ("<old question> và <new question>").
 
@@ -103,7 +120,8 @@ def _joins_previous(question, previous, rewritten):
     asked = set(_words(question))
     for turn in previous:
         old = _words(turn)
-        if len(old) < 3:
+        # "Mình muốn đăng ký thi đánh giá tiếng Anh đợt tháng 10" asks nothing: "…, thế nộp đến khi nào?" is what the student means.
+        if len(old) < 3 or not _ASKING.search(turn):
             continue
         for start in range(len(new) - len(old) + 1):
             if new[start:start + len(old)] == old:
@@ -117,12 +135,14 @@ def _joins_previous(question, previous, rewritten):
 # withdrawn code (and its "không phải") out. Only codes with a digit: "không phải đóng" (need not pay) stays protected.
 _CORRECTION = re.compile(r"(?:\bchứ\s+|\bchu\s+)?\b(?:không|khong|hông|ko|k)\s+(?:phải|phai)(?:\s+(?:là|la))?\s+"
                          r"(?=\w*\d)\w+(?:[./–—-]\w+)*", re.I)
+# "môn Kinh doanh... à không, môn Marketing": what stands before it is withdrawn.
+_WITHDRAWN = re.compile(r"^.*[.,;…]\s*[àa]\s+(?:không|khong|nhầm|nham)\b[\s,.:]*(?=\S)", re.DOTALL)
 
 
 def _safe_rewrite(question, previous, rewritten, entities=()):
     if _joins_previous(question, previous, rewritten):
         return False
-    protected = _protected(_CORRECTION.sub(" ", question))
+    protected = _protected(_CORRECTION.sub(" ", _WITHDRAWN.sub("", question)))
     # Count occurrences too: dropping one of two negations changes the question. A code keeps its meaning in either
     # case ("k70" typed, "K70" restated).
     if any(len(re.findall(r"(?<!\w)" + re.escape(value) + r"(?!\w)", rewritten,
@@ -210,7 +230,7 @@ async def rewrite_question(gateway: LlmGateway, question: str, history: Sequence
     if not isinstance(rewritten, str):
         return None
     rewritten = " ".join(rewritten.split())
-    rewritten = replace_value(question, previous, rewritten) or rewritten
+    rewritten = topic_kept(question, previous, rewritten) or replace_value(question, previous, rewritten) or rewritten
     # The rewrite only feeds retrieval and understanding: no links or addresses, and a bounded length.
     if (not 3 <= len(rewritten) <= 400 or re.search(r"https?:|www\.|@", rewritten)
             or not _safe_rewrite(question, previous, rewritten, entities)):

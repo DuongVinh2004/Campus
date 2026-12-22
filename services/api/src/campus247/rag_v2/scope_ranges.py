@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 
 _K = r"\bk(?:hoa)?\s*(\d{2,3})(?!\d)"
 _PATTERNS = (
@@ -95,6 +96,23 @@ def listing(title: str, text: str) -> Listing | None:
     starts = [int(n) for n in _FROM.findall(folded) if int(n) <= last]
     printed = sorted({n for n in _PRINTED.findall(folded) if int(n) <= last})
     return Listing(min(starts, default=OLDEST), last, tuple("K" + n for n in printed), bool(starts))
+
+
+# "Quy định này áp dụng đối với sinh viên đại học hệ chính quy từ khóa 70": the sentence in which a document says whom all of it is for.
+_WHOLE_DOCUMENT = re.compile(r"(?:quy\s+định|quyết\s+định|quy\s+chế|văn\s+bản|thông\s+báo|hướng\s+dẫn)\s+này\s+(?:được\s+)?áp\s+dụng\s+"
+                             r"(?:đối\s+với|cho|từ)\s[^.;]{5,400}", re.IGNORECASE)
+
+
+def document_applicability(text: str) -> str:
+    """The sentences of a source text that say whom its whole document applies to, or ""."""
+    return " ; ".join(match.group() for match in _WHOLE_DOCUMENT.finditer(text)) if "áp" in text else ""
+
+
+@lru_cache(maxsize=512)
+def excludes(applicability: str, cohort: str) -> bool:
+    """The document names its cohorts and this one is not among them ("từ khóa 70" and K67)."""
+    folded = _fold(applicability)
+    return bool(applicability and any(p.search(folded) for p, _ in _PATTERNS) and not covers(applicability, cohort, own_rules=True))
 
 
 def unit_covers(unit, cohort: str) -> bool:

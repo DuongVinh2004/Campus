@@ -27,7 +27,7 @@ from campus247.rag_v2.verification.venue import outside_note, venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement, Understanding
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
-from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch
+from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch, without_place
 from campus247.rag_v2.verification.nli import rescue as nli_rescue
 from campus247.rag_v2.verification.semantic import CHECKED_SOURCES, verify_semantic
 from campus247.rag_v2.verification.verbatim import all_verbatim, mode as verbatim_mode
@@ -192,6 +192,22 @@ def _not_split_by_note(u, terms) -> str:
     names = ", ".join(shown)
     return (f"Các nguồn mình tìm được không nêu riêng cho {names}: thông tin dưới đây là quy định chung trong nguồn, "
             f"không phân theo {names}.")
+
+
+# What a question can ask for by name, and what an answer that gives it looks like.
+_ASKED_THINGS = (
+    (re.compile(r"\b(?:link|website|trang web|duong dan|dia chi web)\b"),
+     re.compile(r"https?://|www\.|\b[\w-]+\.(?:edu|com|org|net|gov|vn)\b")),
+    (re.compile(r"\b(?:so dien thoai|sdt|hotline)\b"), re.compile(r"\d[\d .()-]{6,}\d")),
+    (re.compile(r"\b(?:phong nao|phong may|phong so may|o phong)\b"), re.compile(r"\bphong\b|\bp\.? ?\d{3}\b")),
+)
+
+
+def _asked_thing_missing(question: str, verdicts, units) -> list[str]:
+    """The question itself, when it asks for a link, a phone number or a room, no accepted statement gives one and a source has one."""
+    asked, said = " ".join(fold(question).split()), " ".join(fold(v.statement.text) for v in verdicts if v.passed)
+    return [question] if any(ask.search(asked) and not gives.search(said) and any(gives.search(fold(unit.text)) for unit in units)
+                             for ask, gives in _ASKED_THINGS) else []
 
 
 def _uncovered(facets, facet_of, verdicts, supported=None):
@@ -775,6 +791,7 @@ class RagV2Service:
                         repair = True
                         continue
                     verdicts = [check_statement(stmt, units, polarity_ok=polarity_ok, question=u.asked) for stmt in statements]
+                    verdicts = [without_place(v, units, polarity_ok=polarity_ok, question=u.asked) for v in verdicts]
                     if self.nli is not None and any(tuple(v.reasons) == ("NEGATION_MISMATCH",) for v in verdicts):
                         # Plan 6.2.1: a local NLI model rereads the supporting sentences of statements that only the
                         # negation regex rejected (off, shadow or on; numbers, dates, codes and scope stay checked by code).
@@ -800,7 +817,7 @@ class RagV2Service:
                     logging.getLogger("campus247.rag_v2").info(
                         "rag_v2_generation_attempt attempt=%d status=%s", attempt + 1,
                         "rejected" if reasons else "checked")
-                    uncovered = _uncovered(facets, facet_of, verdicts)
+                    uncovered = _uncovered(facets, facet_of, verdicts) or _asked_thing_missing(u.asked, verdicts, units.values())
                     if (not attempt and uncovered and any(v.passed for v in verdicts)
                             and generation_end - monotonic() >= 3.0):
                         # A multi-part question answered in part: one more request for the missing parts only, with evidence looked
