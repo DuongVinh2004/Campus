@@ -47,7 +47,13 @@ def _meaningful_words(sentence: str) -> list[str]:
             if w not in _CONNECTIVES and (len(w) >= 3 or w.isdigit())]
 
 
-def _named_subject(sentence, titles):
+# The first word of the name of a body, an office or a document. Such a name, printed in the cited source itself, is not a person
+# ("... theo Quy chế thi tốt nghiệp ... do Bộ Giáo dục và Đào tạo ban hành").
+_INSTITUTION = frozenset({"bộ", "trường", "đại", "học", "phòng", "khoa", "ban", "viện", "trung", "hội", "đoàn", "ủy", "sở", "cục", "vụ",
+                          "tổng", "chính", "nhà", "hiệu", "quy", "thông", "nghị", "quyết", "luật", "điều", "công", "bảng", "phụ"})
+
+
+def _named_subject(sentence, titles, source=""):
     """An individual cannot become a generic rule by adding a conditional adjunct."""
     # A leading connective is capitalised by grammar, not because it starts a name ("Theo Quyết định 1486, ...").
     sentence = re.sub(r"^\s*(?:theo|căn cứ|tại|về|với|nếu|khi|đối với)\s+", "", sentence, flags=re.IGNORECASE)
@@ -68,11 +74,18 @@ def _named_subject(sentence, titles):
         previous_end = match.end()
     if len(run) >= 2:
         runs.append(" ".join(run))
-    if any(name not in titles for name in runs):
+    printed = " ".join(source.split())
+    if any(name not in titles and not (name.split()[0].casefold() in _INSTITUTION and name in printed) for name in runs):
         return True
     # Also recognize a one-word personal subject after the generic role.
     subject = re.search(r"\b(?:sinh viên|bạn)\s+(\w+)\b", sentence, re.I)
     return bool(subject and (subject[1][0].isupper() or any(c.isdigit() for c in subject[1])))
+
+
+# "Sinh viên <does something> ... sẽ bị ...": the act comes first, so the sentence is about whoever does it.
+_ACT_THEN_CONSEQUENCE = re.compile(
+    r"\bsinh viên (?:nào )?(?:có|vi phạm|gian lận|thi hộ|nhờ|làm|mang|sử dụng|không|tham gia|đánh|gây|tổ chức|cố tình|cố ý|đăng|bỏ|nghỉ|"
+    r"mạo danh|sao chép|đạo văn|xúc phạm|phá)\b.{4,}?\b(?:sẽ|phải) (?:bị|chịu)\b", re.DOTALL)
 
 
 def discipline_failure(outcome: Outcome, rows) -> str | None:
@@ -96,6 +109,8 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
         discipline_sentences = []
         titles = "\n".join(str(rows.get(chunk, {}).get("title") or "")
                            for c in outcome.citations if c.unit_id in statement.unit_ids for chunk in c.chunk_ids)
+        printed = "\n".join(str(rows.get(chunk, {}).get("content_text") or "")
+                            for c in outcome.citations if c.unit_id in statement.unit_ids for chunk in c.chunk_ids)
         # Check each sentence: a generic first sentence cannot license a later
         # personal accusation, even when both were quoted from a source.
         carried = False   # the conditional frame of the previous clause, carried only across ";" to a clause that continues it
@@ -109,7 +124,7 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
             if not re.search(r"kỷ luật", sentence, re.I):
                 continue
             discipline_sentences.append(sentence)
-            if _named_subject(sentence, titles):
+            if _named_subject(sentence, titles, printed):
                 return "named_subject"
             text = " ".join(sentence.casefold().split())
             if re.search(r"\b(?:bạn|em|tôi|mình|anh|chị|ông|bà|mssv|mã sinh viên|tên|"
@@ -117,7 +132,11 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
                 return "personal"
             accusation = (re.search(r"sinh viên (?:đã |sẽ |phải )?bị kỷ luật", text)
                           or re.search(r"\b(?:đã|sẽ|phải) (?:bị|chịu)(?: xử lý)? kỷ luật", text))
-            if accusation and not framed:
+            # "Sinh viên có gian lận trong thi sẽ bị xử lý kỷ luật ..." copied from the regulation is its rule for whoever does
+            # the act. "Đã bị" tells what happened to someone and is never excused this way.
+            rule_as_printed = (_ACT_THEN_CONSEQUENCE.search(text) and not re.search(r"\bđã (?:bị|chịu)\b", text)
+                               and _squash(sentence).rstrip(".;") in _squash(printed))
+            if accusation and not framed and not rule_as_printed:
                 return "accusation"
         sources = []
         for ref in statement.unit_ids:
