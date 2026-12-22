@@ -17,7 +17,7 @@ from campus247.application.learning.links import learning_link
 from campus247.application.proactive.engine import VN, ActionItem
 
 LOG = logging.getLogger("campus247.proactive")
-SLA_DAYS = 7
+WAITING_REPEAT = timedelta(days=7)
 
 
 def _dt(value: str) -> datetime:
@@ -44,7 +44,8 @@ class ExamProvider:
             subject = resolve(r["owner_key"])
             if subject in wanted:
                 local = _dt(r["starts_at"]).astimezone(VN)
-                yield ActionItem(f"exam:{r['id']}", subject, "EXAM", f"Sắp đến giờ thi: {r['course_name']}",
+                # An exam that moves is a new thing to be ready for, whatever was sent or ticked off for the old time.
+                yield ActionItem(f"exam:{r['id']}:{local:%Y%m%d%H%M}", subject, "EXAM", f"Sắp đến giờ thi: {r['course_name']}",
                                  f"Vì bạn có lịch thi môn {r['course_name']} lúc {local:%H:%M} ngày {local:%d/%m/%Y}.", _dt(r["starts_at"]), "/schedule")
 
 
@@ -84,9 +85,19 @@ class TicketProvider:
     def items(self, subject_ids: Sequence[str], now: datetime):
         if not subject_ids:
             return
-        for r in self.store.query(f"SELECT id, code, title, owner_subject_id, updated_at FROM ops_tickets_live WHERE status='NEED_INFO' AND owner_subject_id IN ({_in(subject_ids)})", tuple(subject_ids)):
-            yield ActionItem(f"ticket:{r['id']}", r["owner_subject_id"], "TICKET_NEED_INFO", f"Hồ sơ {r['code']} cần bạn bổ sung thông tin",
-                             f"Vì cán bộ đã yêu cầu bổ sung thông tin cho hồ sơ “{r['title']}”.", _dt(r["updated_at"]) + timedelta(days=SLA_DAYS), f"/tickets?id={r['id']}")
+        rows = self.store.query(
+            f"""SELECT id, code, title, owner_subject_id,
+                       (SELECT MAX(e.created_at) FROM ops_ticket_events e WHERE e.ticket_id = t.id AND e.kind = 'STATUS_CHANGE') AS asked_at
+                FROM ops_tickets_live t WHERE status='NEED_INFO' AND owner_subject_id IN ({_in(subject_ids)})""", tuple(subject_ids))
+        for r in rows:
+            # Nothing closes a case that waits, so there is no deadline to show. Each time it is sent back, and each week it
+            # then waits, is a thing to do of its own: an answer to the first request does not silence the second.
+            key = f"ticket:{r['id']}"
+            if r["asked_at"]:
+                asked = _dt(r["asked_at"])
+                key += f":{asked:%Y%m%d%H%M%S}" + (f":w{weeks}" if (weeks := (now - asked) // WAITING_REPEAT) > 0 else "")
+            yield ActionItem(key, r["owner_subject_id"], "TICKET_NEED_INFO", f"Hồ sơ {r['code']} cần bạn bổ sung thông tin",
+                             f"Vì cán bộ đã yêu cầu bổ sung thông tin cho hồ sơ “{r['title']}”.", None, f"/tickets?id={r['id']}")
 
 
 class ProcedureDraftProvider:

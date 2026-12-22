@@ -2,7 +2,8 @@
 
 A reminder is a notification in the user's inbox. Each deadline has offsets (24 hours and 2 hours before by default). At every
 run the closest offset that has already passed is the one delivered, and every passed offset is marked as sent, so a server that was
-down for a day sends one reminder with the real time left rather than two late ones, and a restart never repeats one.
+down for a day sends one reminder with the real time left rather than two late ones, and a restart never repeats one. The mark
+carries the deadline: an exam that moves is reminded about again, for its new time.
 Nothing is sent for a deadline that has passed.
 """
 from __future__ import annotations
@@ -87,8 +88,9 @@ def deliver(store, candidates: list[Candidate], *, now: datetime) -> int:
             if candidate.pref_kind and not _enabled(c, candidate.recipient, candidate.pref_kind):
                 continue  # switched off: nothing is sent and nothing is marked, so switching it back on inside the window still works
             fresh = []
+            when = candidate.deadline.astimezone(UTC).strftime("%Y%m%d%H%M")
             for offset in due:
-                key = f"{candidate.item_key}|{candidate.recipient}|{_offset_label(offset)}"
+                key = f"{candidate.item_key}|{candidate.recipient}|{_offset_label(offset)}|{when}"
                 if c.execute("INSERT OR IGNORE INTO ops_reminders_sent(key, sent_at) VALUES (?, ?)", (key, now.isoformat())).rowcount:
                     fresh.append(offset)
             if not fresh:

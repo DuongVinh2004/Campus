@@ -52,6 +52,50 @@ def test_ticket_needing_information_becomes_a_task(tmp_path):
     assert not any(i["key"] == "ticket:t1" for i in engine.today(sid(4)))
 
 
+def test_a_case_sent_back_again_and_an_exam_that_moves_are_reminded_about_again(tmp_path):
+    from campus247.application.proactive.providers import ExamProvider
+    _, store, clock, _, _ = setup(tmp_path)
+    clock.now = NOW.replace(hour=3)  # 10:00 in Vietnam
+    engine = ProactiveEngine(store, [TicketProvider(store), ExamProvider(store, lambda: lambda owner: sid(3))], clock=clock, subjects=lambda: [sid(3)])
+
+    def asked(at, event):
+        with store.tx() as c:
+            c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at) "
+                      "VALUES(?,'t1','o','SUPPORT_OFFICER','CB','STATUS_CHANGE','','PUBLIC',?)", (event, at.isoformat()))
+
+    def keys():
+        return [i["key"] for i in engine.today(sid(3))]
+
+    with store.tx() as c:
+        c.execute("INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,created_at,updated_at,idempotency_key) "
+                  "VALUES('t1','TK-1',?,'x','S1','GENERAL_SUPPORT','Xin giấy xác nhận','s','{}','NEED_INFO',?,?,'k')", (sid(3), NOW.isoformat(), NOW.isoformat()))
+    asked(clock.now, "e1")
+    [first] = engine.today(sid(3))
+    assert first["due_at"] is None and first["urgency"] == "HIGH"  # nothing closes the case: no deadline is made up
+    engine.mark(sid(3), first["key"], "DONE")
+    assert keys() == []
+    clock.now += timedelta(days=2)
+    asked(clock.now, "e2")  # answered, then sent back once more
+    [second] = keys()
+    assert second != first["key"] and engine.run_once()["sent"] == 1
+    engine.mark(sid(3), second, "DONE")
+    clock.now += timedelta(days=7)
+    assert keys() == [second + ":w1"]
+    engine.mark(sid(3), second + ":w1", "DONE")
+
+    starts = clock.now + timedelta(hours=20)
+    with store.tx() as c:
+        c.execute("DELETE FROM ops_schedule")
+        c.execute("INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at) "
+                  "VALUES('x1','S1','EXAM','MATH','Toán',?,?,'A1','','','t',?,?)",
+                  tuple(m.isoformat().replace("+00:00", "Z") for m in (starts, starts + timedelta(hours=2), clock.now, clock.now)))
+    assert engine.run_once()["sent"] == 1
+    engine.mark(sid(3), keys()[0], "DONE")
+    with store.tx() as c:
+        c.execute("UPDATE ops_schedule SET starts_at=? WHERE id='x1'", ((starts + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),))
+    assert len(keys()) == 1 and engine.run_once()["sent"] == 1
+
+
 def build_client(engine):
     app = FastAPI()
     register_ops_errors(app)
