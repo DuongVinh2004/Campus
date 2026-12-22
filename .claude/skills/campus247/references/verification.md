@@ -24,6 +24,31 @@ PYTHONPATH=data/rag_v2_vendor infra/local/rag-fixture/.venv/Scripts/python.exe -
 
 Thiết kế: `docs/04-architecture/KNOWLEDGE_AUTO_PUBLICATION_DESIGN_20261116.md`. `pnpm start` bật worker nhập liệu; worker chỉ nhận việc khi RAM trống ≥ 2 GB (thiếu thì chờ). Một lệnh duy nhất cho mọi vai trò: `POST /v1/knowledge/platform/documents` (trang `/knowledge/documents`): `KNOWLEDGE_ADMIN` đăng trực tiếp (tick xác nhận), `KNOWLEDGE_CONTRIBUTOR` gửi duyệt, người duyệt khác tác giả bấm Duyệt một lần. Phần còn lại tự chạy trong worker (`application/knowledge/auto_publication.py`): kiểm tra tự động → gom lô ~30 s → release + xác nhận bởi danh tính dịch vụ `auto-publisher` → dựng chỉ mục (`scripts/refresh_rag_v2_index.py` chạy như tiến trình con, ghi `rag_v2_index_registry`) → mỗi tiến trình API tự nạp nóng chỉ mục mới (`bootstrap/rag_v2.py`: `SwappableRagNode` + `RagV2IndexReloader`, 5 s một lần; tắt bằng `CAMPUS247_RAG_V2_HOT_RELOAD=0`) và báo `rag_v2_index_ack` → trạng thái ACTIVE ("chatbot dùng được từ …"). Trong lúc nạp `/health/ready` trả `snapshot_state: refreshing` (vẫn ready, tối đa 10 phút). Bảng trạng thái tạo idempotent bằng `CREATE TABLE IF NOT EXISTS` (không có migration Alembic vì runtime chỉ chấp nhận vài revision schema). Cấp tài khoản người đóng góp: `scripts/provision_knowledge_contributor.py --identity <owner-identity.json> --username <tên>` (chủ hệ thống chạy; không tự tạo). Bộ cào trang HUCE: `/knowledge/crawl` (chỉ quản trị), nguồn mới mặc định chỉ chạy thử, tuân robots.txt, ~3 s/yêu cầu, loại trang có dữ liệu cá nhân, URL đã có trong kho thì báo `EXISTS` chứ không ghi đè. Kiểm: `KNOWLEDGE_PLATFORM_LIVE_TESTS=1 pytest tests/knowledge_platform --basetemp=<thư mục trong repo>` (tenant riêng trong Postgres local; URL nguồn là duy nhất toàn nền tảng nên test dùng tên miền con ngẫu nhiên).
 
+### Dựng lại chỉ mục RAG v2
+
+Chỉ mục luôn dựng vào **thư mục mới**, không ghi đè bản đang phục vụ; vector của đoạn không đổi được lấy lại qua `--base`.
+
+```bash
+.venv/Scripts/python.exe -B -X utf8 evals/runners/check_served_text.py                       # văn bản nào có tiêu đề nằm xa nội dung của nó
+.venv/Scripts/python.exe -B -X utf8 scripts/rag_v2_layout.py --title "<một phần tên văn bản>" --out <file mới.json>   # thứ tự đọc trang PDF có cột
+.venv/Scripts/python.exe -B -X utf8 scripts/rag_v2_build_index.py --corpus evals/corpus/served-chunks.jsonl --output data/rag_v2_index/<tên mới> --embed --base data/rag_v2_index/<bản cũ> --batch-size 1 --contexts data/rag_v2_index/contexts.jsonl --layouts <file.json>
+.venv/Scripts/python.exe -B -X utf8 evals/runners/rag_index_compare.py --help                 # so hai chỉ mục (hoặc hai bản mã) trên các câu có nguồn đã kiểm, không gọi mô hình
+```
+
+Đổi mã ở `rag_v2/ingest` (cách cắt đoạn, phạm vi khóa/ngành) chỉ có tác dụng sau khi dựng lại chỉ mục. Đưa lên VM: `infra/gcp/make_bundle.py --index <chỉ mục mới>`.
+
+### Đo RAG mà không trả tiền hai lần
+
+`evals/replay/runtime.py start` chạy API 8015 trên mã của nhánh, qua một máy ghi (8026): câu trả lời của mô hình được ghi lại, lần chạy sau với đúng yêu cầu đó phát lại miễn phí. Mặc định chỉ phát lại; muốn trả tiền phải nêu `--max-paid-calls` và `--usd-cap`. `--unpaid-step rag_v2_generation` chỉ trả cho các bước ngắn, để xem bước viết sẽ nhận những nguồn nào.
+
+| Bộ câu hỏi | Dùng để |
+|---|---|
+| `evals/datasets/rag-v2/broad-20261222` | 300 câu, mỗi câu một loại nội dung |
+| `evals/datasets/rag-v2/people-20261222` | 300 câu văn phong người thật (`make_people_set.py` kiểm đáp án với nguồn) |
+| `evals/datasets/rag-v2/sealed-20261222` | 100 câu niêm phong: chỉ chạy khi chốt bản phát hành, không dùng để sửa |
+
+Hỏi bằng `rag_natural_eval.py run`, chấm bằng `rag_natural_judge.py` rồi `rag_strict_judge.py`; không có mô hình chấm thì đọc tay theo gói của `rag_review.py make/merge` (có cài lỗi giả để đo người chấm). Trang chấm tay cho người biết quy chế: `rag_review.py sheet`.
+
 ## Bảng kiểm tra theo loại thay đổi
 
 Chọn dòng gần nhất; chỉ chạy thứ liên quan.
