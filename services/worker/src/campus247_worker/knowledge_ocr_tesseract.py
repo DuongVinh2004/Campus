@@ -19,6 +19,7 @@ from campus247.application.knowledge.platform_models import PlatformError, diges
 
 MAX_PIXELS = 2700**2
 MAX_TSV_BYTES = 32 * 1024 * 1024
+COLUMN_GAP = 2.5  # times the height of the words: a space in justified text is far narrower
 MODEL_FOLDER = re.compile(r'in "([^"]+)"')
 
 
@@ -61,14 +62,32 @@ def read_tsv(tsv: str) -> list[dict]:
         blocks.setdefault(block, {}).setdefault(paragraph, {}).setdefault(line, []).append(word)
 
     def group(children, field, joiner):
-        return {"text": joiner.join(child["text"] for child in children),
+        return {"text": joiner(children) if callable(joiner) else joiner.join(child["text"] for child in children),
                 "confidence": round(sum(child["confidence"] for child in children) / len(children), 2),
                 "bbox": {"x0": min(c["bbox"]["x0"] for c in children), "y0": min(c["bbox"]["y0"] for c in children),
                          "x1": max(c["bbox"]["x1"] for c in children), "y1": max(c["bbox"]["y1"] for c in children)},
                 field: children}
 
-    return [group([group([group(words, "words", " ") for words in lines.values()], "lines", "\n")
+    return [group([group([group(words, "words", _cells) for words in lines.values()], "lines", "\n")
                    for lines in paragraphs.values()], "paragraphs", "\n\n") for paragraphs in blocks.values()]
+
+
+def _cells(words: list[dict]) -> str:
+    """The words of a line, with " | " where the page leaves a wide gap: between the cells of a table row, and between the two
+    halves of a letterhead. Without it a fee runs into the text of the next column."""
+    heights = sorted(word["bbox"]["y1"] - word["bbox"]["y0"] for word in words)
+    wide = COLUMN_GAP * heights[len(heights) // 2]
+    cells, right = [[]], None
+    for word in words:
+        text = word["text"].strip("|")  # the border of a table, read as a letter
+        if cells[-1] and (text != word["text"] or word["bbox"]["x0"] - right > wide):
+            cells.append([])
+        if text:
+            cells[-1].append(text)
+        if text and word["text"].endswith("|"):
+            cells.append([])
+        right = word["bbox"]["x1"]
+    return " | ".join(" ".join(cell) for cell in cells if cell) or words[0]["text"]
 
 
 def page_reading(blocks: list[dict]) -> dict:

@@ -102,7 +102,7 @@ def test_crawl_dry_run_then_ingest_then_change_detection(retained_directory):
         await drain(worker, auto)
         items = (await auto.listing(admin))["items"]
         assert len(items) == 3 and all(i["origin"] == "CRAWL" and i["mode"] == "REVIEW" for i in items), items
-        assert all(i["state"] == "AWAITING_REVIEW" for i in items)
+        assert all(i["state"] == "AWAITING_REVIEW" for i in items), [(i["title"], i["state"], i["error_code"], i["error_detail"]) for i in items]
         article = next(i for i in items if i["canonical_uri"] == fake.url("/thong-bao/hoc-phi"))
         form = next(i for i in items if i["canonical_uri"] == fake.url("/files/mau-don.docx"))
         assert form["filename"] == "mau-don.docx" and form["title"].startswith("Mẫu đơn (Thông báo nộp học phí")   # the original file, named after its link
@@ -128,7 +128,14 @@ def test_crawl_dry_run_then_ingest_then_change_detection(retained_directory):
         await drain(worker, auto)
         assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/thong-bao/hoc-phi"]["decision"] == "UPDATED"
         versions = [i for i in (await auto.listing(admin))["items"] if i["canonical_uri"] == fake.url("/thong-bao/hoc-phi")]
-        assert len(versions) == 2 and len({v["source_id"] for v in versions}) == 1 and {v["state"] for v in versions} == {"AWAITING_REVIEW"}
+        newer, older = versions                                                    # the newest first
+        assert len(versions) == 2 and newer["source_id"] == older["source_id"] and newer["state"] == "AWAITING_REVIEW"
+        assert older["version_id"] == article["version_id"] and older["state"] == "SUPERSEDED" and not older["can_approve"]  # nobody has to read it any more
+        assert "NEW_VERSION" in newer["flags"] and newer["can_compare"] and not older["can_compare"]
+        difference = await auto.changes(admin, newer["version_id"])                # what the person who decides has to look at
+        assert difference["against"]["version_id"] == older["version_id"] and difference["against"]["serving"] is False
+        [change] = difference["changes"]
+        assert any("420.000" in line for line in change["removed"]) and any("450.000" in line for line in change["added"])
 
         # --- 5. a page that disappears is reported, never silently removed
         del fake.pages[fake.url("/files/quy-dinh.txt")]

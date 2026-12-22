@@ -2,10 +2,11 @@
 
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock3, FileUp, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, FileUp, History, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { AgentReview } from "./AgentReview";
-import { DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
+import { BulkApproval } from "./BulkApproval";
+import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
@@ -17,12 +18,14 @@ const ATTEST = "Tôi xác nhận đây là văn bản chính thức, đúng ngu�
 const STEPS = ["PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "INDEXING", "ACTIVE"] as const;
 const STEP_LABELS: Record<string, string> = { PROCESSING: "Xử lý", AWAITING_REVIEW: "Duyệt", READY_TO_PUBLISH: "Phát hành", INDEXING: "Cập nhật chatbot", ACTIVE: "Dùng được" };
 
+const ENDED = ["REJECTED", "REVOKED", "SUPERSEDED"];
+
 type Check = { name: string; label: string; ok: boolean; detail: string };
 export type PipelineItem = {
   version_id: string; title: string; filename: string; canonical_uri: string; mode: "DIRECT" | "REVIEW"; origin: string; state: string; label: string;
   flags: string[]; checks: Check[]; error_code: string | null; error_detail: string | null; created_at: string; state_changed_at: string;
   usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean;
-  can_read_text?: boolean; progress?: { percent: number | null; label: string } | null;
+  can_read_text?: boolean; can_compare?: boolean; progress?: { percent: number | null; label: string } | null;
 };
 type Listing = { items: PipelineItem[]; generation: number; can_publish_directly: boolean; worker?: WorkerState };
 class CallError extends Error { constructor(message: string, readonly code: string | null) { super(message); } }
@@ -138,6 +141,11 @@ export function KnowledgeDocuments() {
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
+  const approveOne = async (versionId: string) => {
+    await call(`${base}/${versionId}/approve`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ note: null }) });
+    await load();
+  };
+
   return <div className="space-y-6" data-testid="knowledge-documents">
     <form noValidate className="campus-panel space-y-4" onSubmit={submit} onChange={() => { key.current = null; }}>
       <h2 className="font-semibold">Thêm tài liệu</h2>
@@ -170,25 +178,28 @@ export function KnowledgeDocuments() {
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
       <WorkerNotice worker={listing?.worker} />
+      {listing && <BulkApproval busy={busy} approve={approveOne} items={listing.items.map(item => ({ ...item, note: reading(item) }))} />}
       {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
         : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><p className="font-semibold text-[var(--text-primary)]">{item.title}</p><p className="text-xs text-[var(--text-secondary)] break-all">{item.filename} · {item.canonical_uri}</p></div>
             <StateBadge item={item} />
           </div>
-          <ol className="flex flex-wrap gap-2 text-xs" aria-label="Các bước">{stepsOf(item).map(step => {
+          {!ENDED.includes(item.state) && <ol className="flex flex-wrap gap-2 text-xs" aria-label="Các bước">{stepsOf(item).map(step => {
             const reached = stepIndex(item.state, item) >= stepIndex(step, item) && item.state !== "NEEDS_ATTENTION" && item.state !== "REJECTED";
             return <li key={step} aria-current={item.state === step ? "step" : undefined} className={reached ? "font-semibold text-[var(--color-primary)]" : "text-[var(--text-muted)]"}>{reached ? "● " : "○ "}{STEP_LABELS[step]}</li>;
-          })}</ol>
+          })}</ol>}
           {item.state === "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Chatbot dùng được từ {when(item.usable_at)}.</p>}
           {item.state === "WAITING_EFFECTIVE" && <p className="text-xs text-[var(--text-secondary)]">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
           {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
           {item.progress && <p className="text-xs text-[var(--text-secondary)]">{item.progress.label}{item.progress.percent ? ` (${item.progress.percent}%)` : ""}</p>}
           {item.state === "AWAITING_REVIEW" && reading(item) && <p className="text-xs text-[var(--color-warning)]">Cần đối chiếu: {reading(item)}.</p>}
-          {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Đây là bản mới của tài liệu chatbot đang dùng; khi phát hành, bản này thay bản cũ.</p>}
-          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
+          {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && !ENDED.includes(item.state) && <p className="text-xs text-[var(--text-secondary)]">Đây là bản mới của tài liệu chatbot đang dùng; khi phát hành, bản này thay bản cũ.</p>}
+          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && item.state === "AWAITING_REVIEW" && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
           {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
+          {item.state === "SUPERSEDED" && <p className="text-xs text-[var(--text-secondary)]">Có bản mới hơn của tài liệu này; chatbot không dùng bản này.</p>}
           {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
+          {item.can_compare && <DocumentChanges versionId={item.version_id} title={item.title} />}
           {listing.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
           {item.state === "NEEDS_ATTENTION" && <p role="alert" className="text-xs text-[var(--color-danger)] font-medium"><AlertTriangle size={12} className="inline mr-1" aria-hidden="true" />{item.error_detail || knowledgeErrorLabel(item.error_code)}</p>}
           {item.review_note && <p className="text-xs text-[var(--text-secondary)]">Ghi chú duyệt: {item.review_note}</p>}
@@ -217,8 +228,8 @@ function stepIndex(state: string, item: PipelineItem) {
 const reading = (item: PipelineItem) => item.checks.find(check => check.name === "reading")?.detail;
 
 function StateBadge({ item }: { item: PipelineItem }) {
-  const Icon = item.state === "ACTIVE" ? CheckCircle2 : item.state === "NEEDS_ATTENTION" ? AlertTriangle : item.state === "REJECTED" ? XCircle
+  const Icon = item.state === "ACTIVE" ? CheckCircle2 : item.state === "NEEDS_ATTENTION" ? AlertTriangle : item.state === "REJECTED" || item.state === "REVOKED" ? XCircle : item.state === "SUPERSEDED" ? History
     : item.state === "AWAITING_REVIEW" || item.state === "WAITING_EFFECTIVE" ? Clock3 : Loader2;
-  const tone = item.state === "ACTIVE" ? "success" : item.state === "REJECTED" ? "danger" : item.state === "NEEDS_ATTENTION" || item.state === "AWAITING_REVIEW" || item.state === "WAITING_EFFECTIVE" ? "warning" : "info";
+  const tone = item.state === "ACTIVE" ? "success" : item.state === "REJECTED" ? "danger" : item.state === "SUPERSEDED" || item.state === "REVOKED" ? "neutral" : item.state === "NEEDS_ATTENTION" || item.state === "AWAITING_REVIEW" || item.state === "WAITING_EFFECTIVE" ? "warning" : "info";
   return <span className="campus-pill" data-tone={tone}><Icon size={14} aria-hidden="true" /><FileUp size={0} aria-hidden="true" />{item.label}</span>;
 }

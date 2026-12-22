@@ -1,0 +1,246 @@
+"""One crawl run against a simulated site and an in-memory store: what becomes of each address, in which order, and what ends a run."""
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from campus247.application.knowledge.crawl.run import CrawlRun, RunStopped
+from campus247.application.knowledge.crawl.rules import identity
+from campus247.application.knowledge.platform_models import PlatformError
+from campus247.infrastructure.knowledge.crawl_fetch import FetchedResource
+
+from .test_crawl_pages import HOST, jpeg, portal
+from .test_crawl_pure import make_docx
+
+LONG = "<p>" + "Nhà trường thông báo tới sinh viên các khóa về nội dung nêu trên. " * 6 + "</p>"
+DRIVE = "https://drive.google.com/file/d/1AbCdEfGhIjKlMn/preview"
+
+
+class Site:
+    """address -> body, (status, body), (status, body, headers), a redirect ("->", address) or an error to raise."""
+    def __init__(self, pages):
+        self.pages, self.asked = {HOST + path if path.startswith("/") else path: value for path, value in pages.items()}, []
+
+    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*"):
+        self.asked.append(url)
+        value, final = self.pages.get(url, (404, b"")), url
+        if isinstance(value, tuple) and value[0] == "->":
+            final = value[1]
+            value = self.pages.get(final, (404, b""))
+        if isinstance(value, list):
+            value = value.pop(0) if len(value) > 1 else value[0]
+        if isinstance(value, Exception):
+            raise value
+        status, body, headers = (*value, {})[:3] if isinstance(value, tuple) else (200, value, {})
+        body = body.encode() if isinstance(body, str) else body
+        media = "text/html" if body.lstrip()[:1] == b"<" else "application/pdf" if body.startswith(b"%PDF") else "image/jpeg" if body.startswith(b"\xff\xd8") else "application/octet-stream"
+        return FetchedResource(status, final, media, body, {"content-type": media, **headers})
+
+    def paths(self):
+        return [url.removeprefix(HOST) for url in self.asked if not url.endswith("/robots.txt")]
+
+
+class Store:
+    def __init__(self):
+        self.pages, self.elsewhere, self.progress = {}, {}, []
+
+    async def ingested(self, conn, source_id):
+        return [page for page in self.pages.values() if page["version_id"]]
+
+    async def page(self, conn, source_id, urls):
+        return next((self.pages[url] for url in urls if url in self.pages), None)
+
+    async def registered(self, conn, source_id, urls, crawler):
+        return next((self.elsewhere[url] for url in urls if url in self.elsewhere), None)
+
+    async def same_content(self, conn, sha, *, besides):
+        return next(((url, "page") for url, page in self.pages.items() if page["content_sha"] == sha and url not in besides), None)
+
+    async def save_page(self, conn, source_id, url, *, kind, status, **fields):
+        page = self.pages.setdefault(url, dict.fromkeys(("version_id", "knowledge_source_id", "content_sha", "etag", "last_modified", "title")) | {"url": url})
+        page.update(status=status, **{name: value for name, value in fields.items() if value is not None})
+
+    async def progress_run(self, conn, run_id, counts):
+        self.progress.append(counts)
+
+
+class Service:
+    """The parts of CrawlService a run uses; `ingest` keeps what would have become a document."""
+    def __init__(self, site, store=None, *, file_host=None, budget=3600):
+        @asynccontextmanager
+        async def acquire():
+            yield None
+        self.fetcher, self.store, self.file_host, self.budget = site, store or Store(), file_host, budget
+        self.repo, self.last_request, self.delay, self.waits, self.documents = SimpleNamespace(pool=SimpleNamespace(acquire=acquire)), {}, 0, [], []
+
+    async def sleep(self, seconds):
+        self.waits.append(seconds)
+
+    async def crawler_actor(self):
+        return SimpleNamespace(subject_id="crawler")
+
+    async def ingest(self, source, key, label, title, filename, media, body, sha, published, known, unfinished):
+        self.documents.append(SimpleNamespace(key=key, title=title, filename=filename, media=media, body=body, published=published, known=known, unfinished=unfinished))
+        return {"version_id": str(uuid4()), "source_id": (known or {}).get("knowledge_source_id") or str(uuid4()), "mode": source["mode"]}
+
+
+def crawl(site, *, dry=False, service=None, **source):
+    service = service or Service(site)
+    source = {"id": "s1", "seed_urls": [HOST + "/tin"], "kind": "LIST", "include": [], "exclude": [], "max_depth": 2, "max_pages": 60, "mode": "REVIEW", **source}
+    run = CrawlRun(service, source, dry=dry)
+    asyncio.run(run.run())
+    return run, service, {line["url"].removeprefix(HOST): line for line in run.decisions}
+
+
+def links(*paths):
+    return "<html><head><title>Tin</title></head><body><main><h1>Tin</h1><ul>" + "".join(f'<li><a href="{path}">Tin số {i} của Nhà trường trong tháng</a></li>' for i, path in enumerate(paths)) + "</ul></main></body></html>"
+
+
+def test_no_answer_to_one_address_costs_the_others():
+    site = Site({"/tin": links("/a", "/hong", "/loi", "/cham", "/la", "/b"), "/a": portal("Thông báo A năm 2026", LONG), "/b": portal("Thông báo B năm 2026", LONG + "<p>B</p>"),
+                 "/loi": (500, b"x"), "/cham": PlatformError(504, "SOURCE_TIMEOUT", "Trang nguồn trả lời quá chậm."), "/la": RuntimeError("strange")})
+    run, service, lines = crawl(site)
+    assert [document.title for document in service.documents] == ["Thông báo A năm 2026", "Thông báo B năm 2026"]
+    assert lines["/hong"]["decision"] == "MISSING" and lines["/loi"]["reason"] == "máy chủ trả lỗi 500"
+    assert lines["/cham"]["reason"] == "Trang nguồn trả lời quá chậm." and lines["/la"]["decision"] == "ERROR"
+
+
+def test_a_host_that_stops_answering_is_left_alone_and_a_dead_source_is_said_to_be_dead():
+    dead = PlatformError(502, "SOURCE_UNREACHABLE", "Không kết nối được.")
+    site = Site({"/tin": links(*(f"/bai-{i}" for i in range(9)))} | {f"/bai-{i}": dead for i in range(9)})
+    _, _, lines = crawl(site)
+    assert len([path for path in site.paths() if path.startswith("/bai-")]) == 5 and "không trả lời nhiều lần" in lines["/bai-8"]["reason"]
+    with pytest.raises(RunStopped) as stopped:
+        crawl(Site({"/tin": dead}))
+    assert stopped.value.code == "SOURCE_UNREACHABLE"
+
+
+def test_a_second_run_finds_only_what_changed_even_on_pages_no_list_names_any_more():
+    store = Store()
+    site = Site({"/tin": links("/a", "/b"), "/a": portal("Học phí khóa 68 năm 2026", LONG + "<p>498.000 đồng</p>"), "/b": portal("Lịch thi học kỳ 1 năm 2026", LONG)})
+    crawl(site, service=Service(site, store))
+    site.pages |= {HOST + "/tin": links("/c"), HOST + "/a": portal("Học phí khóa 68 năm 2026", LONG + "<p>512.000 đồng</p>", views="9"), HOST + "/c": portal("Tin mới tháng 12 năm 2026", LONG + "c")}
+    site.asked.clear()
+    _, service, lines = crawl(site, service=Service(site, store))
+    assert {path: line["decision"] for path, line in lines.items() if path in {"/a", "/b", "/c"}} == {"/a": "UPDATED", "/b": "UNCHANGED", "/c": "CREATED"}
+    assert "512.000" in service.documents[-1].body.decode() and service.documents[-1].known["knowledge_source_id"]
+    assert site.paths().index("/c") < site.paths().index("/a")  # new pages first: they are what the run is for
+    del site.pages[HOST + "/b"]
+    _, _, lines = crawl(site, service=Service(site, store))
+    assert lines["/b"]["decision"] == "MISSING" and "vẫn được giữ" in lines["/b"]["reason"]
+
+
+def test_files_of_an_article_come_with_its_name_and_date_whatever_the_address_pattern():
+    word = make_docx("<w:p><w:r><w:t>Đơn xin nộp chậm học phí, kính gửi Phòng Công tác sinh viên của Nhà trường.</w:t></w:r></w:p>")
+    site = Site({"/tin": links("/tin/a", "/khac"), "/tin/a": portal("Thông báo thu học phí năm 2026", LONG + '<p><a href="/files/don.docx">Mẫu đơn</a> <a href="/files/qd.pdf">tại đây</a> <a href="/files/cu.doc">Bản cũ</a></p>'),
+                 "/files/don.docx": word, "/files/qd.pdf": b"%PDF-1.4 x"})
+    _, service, lines = crawl(site, include=["^/tin"])
+    word_file, pdf = [next(document for document in service.documents if document.filename == name) for name in ("don.docx", "qd.pdf")]
+    assert word_file.title == "Mẫu đơn (Thông báo thu học phí năm 2026)" and word_file.body == word
+    assert pdf.title.startswith("Thông báo thu học phí năm 2026 (tệp đính kèm") and pdf.published == word_file.published and pdf.published.year == 2026
+    assert lines["/files/cu.doc"]["decision"] == "UNSUPPORTED" and "ngoài mẫu" in lines["/khac"]["reason"]
+
+
+def test_one_text_under_two_addresses_becomes_one_document():
+    page = portal("Thông báo tuyển dụng năm 2026", LONG)
+    site = Site({"/tin": links("/a", "/a-ban-sao", "/cu", "/het-han"), "/a": page, "/a-ban-sao": page, "/cu": ("->", HOST + "/a"), "/het-han": ("->", HOST + "/")})
+    site.pages[HOST + "/"] = portal("Trang chủ", LONG)
+    _, service, lines = crawl(site)
+    assert len(service.documents) == 1 and lines["/a-ban-sao"]["decision"] == "DUPLICATE" and "đã xét" in lines["/cu"]["reason"]
+    assert lines["/het-han"]["decision"] == "MISSING"  # the site sends visitors of a removed page to its front page
+
+
+def test_a_redirect_out_of_the_allowed_place_is_not_followed_into_the_knowledge_base():
+    site = Site({"/robots.txt": (200, b"User-agent: *\nDisallow: /noi-bo/"), "/tin": links("/a", "/b", "/c"), "/a": ("->", HOST + "/dang-nhap"), "/b": ("->", HOST + "/noi-bo/x"),
+                 "/c": ("->", "https://khoa.huce.edu.vn/x"), "/dang-nhap": portal("Đăng nhập hệ thống", LONG), "/noi-bo/x": portal("Nội bộ của Trường", LONG), "https://khoa.huce.edu.vn/x": portal("Trang của khoa khác", LONG)})
+    _, service, lines = crawl(site)
+    assert not service.documents and [lines[path]["decision"] for path in ("/a", "/b", "/c")] == ["SKIPPED", "BLOCKED_ROBOTS", "SKIPPED"]
+
+
+def test_personal_lists_and_documents_someone_added_by_hand_stay_as_they_are():
+    rows = "".join(f"<tr><td>15510620{i:02d}</td><td>Nguyễn Văn Bình</td><td>62PM</td></tr>" for i in range(9))
+    store = Store()
+    store.elsewhere[HOST + "/b"] = {"unfinished": False, "followed_by": None, "title": "Quy chế đào tạo"}
+    site = Site({"/tin": links("/a", "/b"), "/a": portal("Danh sách học bổng năm 2026", f"<table>{rows}</table>" + LONG), "/b": portal("Quy chế đào tạo năm 2026", LONG)})
+    _, service, lines = crawl(site, service=Service(site, store))
+    assert not service.documents and lines["/a"]["decision"] == "BLOCKED_PII" and lines["/b"]["decision"] == "EXISTS" and "«Quy chế đào tạo»" in lines["/b"]["reason"]
+
+
+def test_a_notice_published_as_pictures_becomes_a_pdf_and_a_photo_does_not():
+    site = Site({"/tin": links("/a", "/b", "/c"), "/a": portal("Lịch thi học kỳ 1 năm 2026", '<img src="/f/1.jpg"><img src="/f/2.jpg">'), "/f/1.jpg": jpeg(900, 1300), "/f/2.jpg": jpeg(900, 1301),
+                 "/b": portal("Ảnh khai giảng năm 2026", '<img src="/f/anh.jpg">'), "/f/anh.jpg": jpeg(1600, 900), "/c": portal("Khai giảng năm học 2026-2027", LONG + '<img src="/f/anh.jpg">')})
+    _, service, lines = crawl(site)
+    notice = next(document for document in service.documents if document.key.endswith("/a"))
+    assert notice.media == "application/pdf" and notice.body.startswith(b"%PDF") and b"/Count 2" in notice.body and notice.title == "Lịch thi học kỳ 1 năm 2026"
+    assert lines["/b"]["decision"] == "NEEDS_PERSON" and next(document for document in service.documents if document.key.endswith("/c")).media == "text/plain"
+
+
+def test_files_on_a_file_service_are_named_for_a_person_or_read_when_that_was_set_up():
+    site = Site({"/tin": links("/a"), "/a": portal("Quy định thư viện năm 2026", f'<p>Xem quy định:</p><iframe src="{DRIVE}"></iframe>')})
+    view = "https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view"
+    _, service, lines = crawl(site)
+    assert not service.documents and lines[view]["decision"] == "NEEDS_PERSON" and lines[view]["title"] == "Quy định thư viện năm 2026 (tệp đính kèm)"
+
+    class Files:
+        def handles(self, url):
+            return url == view
+
+        async def get(self, url, *, max_bytes):
+            return FetchedResource(200, url, "application/pdf", b"%PDF-1.7 x", {"file-name": "Quy định mượn sách.pdf"})
+    _, service, lines = crawl(site, service=Service(site, file_host=Files()))
+    assert lines[view]["decision"] == "CREATED" and service.documents[0].title == "Quy định mượn sách (Quy định thư viện năm 2026)" and service.documents[0].filename == "Quy-dinh-muon-sach.pdf"
+
+
+def test_a_run_ends_at_its_limits_and_says_what_is_left():
+    site = Site({"/tin": links(*(f"/bai-{i}" for i in range(9)))} | {f"/bai-{i}": portal(f"Thông báo số {i} năm 2026", LONG + str(i)) for i in range(9)})
+    run, service, lines = crawl(site, max_pages=4)
+    left = run.decisions[-1]
+    assert len(service.documents) == 3 and left["decision"] == "NOT_REACHED" and run.counts["NOT_REACHED"] >= 6  # the six notices, and links of the menus
+    assert f"còn ít nhất {run.counts['NOT_REACHED']} địa chỉ chưa đọc" in left["reason"]
+    run, _, _ = crawl(site, service=Service(site, budget=-1))
+    assert "đã hết thời gian" in run.decisions[-1]["reason"]
+
+
+def test_a_dry_run_creates_nothing_and_a_busy_server_is_given_a_pause():
+    site = Site({"/tin": links("/a"), "/a": [(429, b"", {"retry-after": "45"}), portal("Thông báo A năm 2026", LONG)]})
+    _, service, lines = crawl(site, dry=True)
+    assert lines["/a"]["decision"] == "WOULD_CREATE" and not service.documents and not service.store.pages and 45 in service.waits
+
+
+def test_a_document_an_interrupted_run_stored_is_taken_over():
+    store = Store()
+    store.elsewhere[HOST + "/a"] = {"unfinished": True, "id": "k1", "version": None, "followed_by": None, "title": "x"}
+    site = Site({"/tin": links("/a"), "/a": portal("Thông báo A năm 2026", LONG)})
+    _, service, lines = crawl(site, service=Service(site, store))
+    assert lines["/a"]["decision"] == "CREATED" and service.documents[0].unfinished["id"] == "k1"
+
+
+def test_the_store_or_the_scanner_going_away_ends_the_run_with_its_reason():
+    site = Site({"/tin": links("/a"), "/a": portal("Thông báo A năm 2026", LONG)})
+    service = Service(site)
+
+    async def ingest(*_):
+        raise PlatformError(503, "SCANNER_UNAVAILABLE", "Bộ quét không chạy.")
+    service.ingest = ingest
+    with pytest.raises(RunStopped) as stopped:
+        crawl(site, service=service)
+    assert stopped.value.code == "SCANNER_UNAVAILABLE"
+
+
+def test_no_robots_answer_allows_only_the_given_addresses():
+    site = Site({"/robots.txt": (503, b""), "/tin": links("/a"), "/a": portal("Thông báo A năm 2026", LONG)})
+    _, service, lines = crawl(site)
+    assert site.paths() == ["/tin"] and lines["/a"]["decision"] == "BLOCKED_ROBOTS" and "không đọc được robots.txt" in lines["/a"]["reason"]
+
+
+def test_a_sitemap_source_reads_its_pages_and_a_broken_one_is_read_as_a_page():
+    xml = f"<urlset><url><loc>{HOST}/a</loc></url></urlset>"
+    site = Site({"/sitemap.xml": xml, "/a": portal("Thông báo A năm 2026", LONG)})
+    _, service, _ = crawl(site, kind="SITEMAP", seed_urls=[HOST + "/sitemap.xml"])
+    assert [identity(document.key) for document in service.documents] == [identity(HOST + "/a")]
+    site = Site({"/tin": links("/a"), "/a": portal("Thông báo A năm 2026", LONG)})
+    run, service, _ = crawl(site, kind="SITEMAP")
+    assert len(service.documents) == 1 and any("không đọc được sitemap" in line["reason"] for line in run.decisions)
+

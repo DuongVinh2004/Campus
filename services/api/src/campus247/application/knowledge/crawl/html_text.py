@@ -10,7 +10,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urljoin as join_address
 
 from campus247.application.knowledge.crawl.rules import classify, is_page_number, normalize_link
 
@@ -26,12 +27,12 @@ MAX_DEPTH = 250
 MAIN_HINT = re.compile(r"(article|post|entry|content|detail|noi-?dung|chi-?tiet|news|item-page)", re.I)
 BOILERPLATE = re.compile(r"(?:[a-z0-9]+[-_])*(?:footer|sidebar|side-?bar|breadcrumbs?|menu|navbar|nav|navigation|topbar|pagination|paging|pager|phan-?trang|related|relate"
                          r"|lien-?quan|tin-?khac|share|sharing|social|socials|comments?|copyright|cookies?|popup|modal|banner|slider|carousel|toolbar)"
-                         r"(?:[-_][a-z0-9]+)*", re.I)
+                         r"(?:[-_][a-z0-9]+)*|(?:(?:site|main|page|top|web)[-_]?)?header(?:[-_]?(?:top|bottom|middle|main|area|wrap(?:per)?|section|inner|container))?", re.I)
 SCREEN_READER = {"sr-only", "visually-hidden", "screen-reader-text"}
 RELATED = re.compile(r"^(?:các\s+|những\s+)?(?:(?:tin|bài|thông báo|văn bản|sự kiện)(?:\s+(?:tức|viết|bài))?\s+(?:khác|liên quan|cùng (?:chuyên mục|loại|chủ đề)|mới(?:\s+(?:nhất|hơn))?"
                      r"|cũ hơn|đã đưa)|xem thêm|đọc thêm|có thể bạn quan tâm)\b.{0,30}$", re.I)
 VISITS = re.compile(r"[\s|•·–\-/(]*(?:(?:số\s+)?lượt\s+(?:xem|đọc|truy cập)|đã xem|views?)\s*[:\-]?\s*[\d.,]+(?:\s*(?:lượt|lần|views?)\b)?\)?"
-                    r"|[\s|•·–\-/(]*\b[\d.,]+\s*(?:lượt xem|lượt đọc|views?)\b\)?", re.I)
+                    r"|[\s|•·–\-/(]*(?<![\d:/.])[\d.,]+\s*(?:lượt xem|lượt đọc|views?)\b(?!\s*[:\-]?\s*\d)\)?", re.I)
 PAGE_TOOLS = {"chia sẻ", "chia sẻ:", "in trang", "in bài viết", "bản in", "in", "facebook", "zalo", "twitter", "email", "gửi email", "print", "share", "tweet", "quay lại",
               "trang chủ", "về đầu trang", "lên đầu trang", "a-", "a+", "a", "tải về", "xem chi tiết"}
 SITE_NAME = re.compile(r"\bhuce\b|\bnuce\b|đại học xây dựng|cổng thông tin|^trang chủ$|^website\b|^home$", re.I)
@@ -41,6 +42,8 @@ DATE_TEXT = re.compile(r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})(?!\d)")
 DATE_WORDS = re.compile(r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})", re.I)
 DATE_LINE = re.compile(r"^(?:(?:ngày|thời gian)?\s*(?:đăng(?:\s+(?:tin|bài|ngày|lúc))?|xuất bản|cập nhật|ban hành)|ngày|hà nội,?|thứ\s+\w+|chủ nhật|date|posted(?: on)?"
                        r"|\d{1,2}[:h]\d{2}(?::\d{2})?|\W)*\s*(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})(?!\s*[-–đ])", re.I)
+TIME_AFTER = re.compile(r"(?:[\s,|\-–()]|\d{1,2}[:h]\d{2}(?::\d{2})?|am|pm|sa|ch|gmt|\+0?7(?::?00)?|lúc)*", re.I)
+TODAY = re.compile(r"(?:hôm nay\W*)?(?:thứ\s+\w+|chủ nhật)\W.{0,30}", re.I)
 FILE_HOSTS = re.compile(r"^(?:drive\.google\.com|docs\.google\.com|1drv\.ms|onedrive\.live\.com|(?:[\w-]+\.)*sharepoint\.com|(?:www\.)?dropbox\.com)$", re.I)
 
 
@@ -318,6 +321,16 @@ class _Lines:
                 self.lines.append((" | ".join(line), linked, headline))
 
 
+def urljoin(base, address):
+    """An address nobody can read ("http://[::1") counts as none; it must not cost the page its text."""
+    try:
+        joined = join_address(base, address)
+        urlsplit(joined)
+        return joined
+    except ValueError:
+        return ""
+
+
 def _number(value, most):
     return max(1, min(most, int(value))) if value and value.isdigit() else 1
 
@@ -418,7 +431,7 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     parser.feed(_decode(html, charset) if isinstance(html, bytes) else html)
     parser.close()
     tree = parser.root
-    base = next((urljoin(base_url, node.attrs["href"]) for node in tree.nodes() if node.tag == "base" and node.attrs.get("href")), base_url)
+    base = next((urljoin(base_url, node.attrs["href"]) for node in tree.nodes() if node.tag == "base" and node.attrs.get("href")), "") or base_url
     body = next((node for node in tree.children if isinstance(node, _Node) and node.tag == "body"), tree)
     _measure(tree)
     _drop_boilerplate(body)
@@ -429,6 +442,8 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     collected.add(article)
     collected._flush()
     lines = _tidy(collected.lines)
+    published = _published(tree, body, [line[0] for line in lines], title)
+    lines = _document(lines, title, published)
     region = _surroundings(article, base)
     text = "\n".join(line[0] for line in lines)
     everywhere = _links(tree, base)
@@ -439,7 +454,7 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     listing = linked >= 0.5 * max(1, len(text)) or len(headlines) >= 3 and (paged or len(headlines) >= 5 and (headlines[0] <= 3 or len(headlines) >= 0.4 * len(lines)))
     return Page(title=title[:300], text=text, links=list(everywhere), content_links=list(nearby), link_texts={**everywhere, **nearby},
                 pictures=_pictures(region, base), file_hosts=[url for url in _embedded(region, base) if _is_file_host(url)],
-                published_at=_published(tree, body, [line[0] for line in lines], title),
+                published_at=published,
                 link_count=len(everywhere), link_text_chars=linked, is_listing=listing)
 
 
@@ -471,6 +486,20 @@ def _tidy(lines):
             continue
         kept.append((text, linked, headline))
     return kept
+
+
+def _document(lines, title, published):
+    """Without the line above the title (name of the site, today's date, path to the page) and the date under it, which is kept
+    apart. A notice that is only a picture must not look like a short text that changes every day."""
+    at = next((index for index, line in enumerate(lines[:12]) if _fold(line[0]) == _fold(title)), -1)
+
+    def around(index, text):
+        if index < at:
+            return _only_site(text) or bool(TODAY.fullmatch(text)) or bool(re.match(r"trang chủ\s*[/>»|›]", text, re.I))
+        date = DATE_LINE.match(text) if at <= index <= at + 3 else None
+        shown = _parse_date(date.group(0)) if date and TIME_AFTER.fullmatch(text[date.end():]) else None
+        return shown is not None and published is not None and shown.date() == published.astimezone(VIETNAM).date()
+    return [line for index, line in enumerate(lines) if not around(index, line[0])]
 
 
 def _links(root, base, *, shown=False):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 
+from campus247.application.knowledge.release_members import member_reads
 from campus247.domain.shared.values import generate_uuid7
 
 SCHEMA = (
@@ -25,7 +26,7 @@ SCHEMA = (
     # The set of states grew after the first version of the table: bring an existing table's constraint up to date.
     "ALTER TABLE knowledge_auto_publication DROP CONSTRAINT IF EXISTS knowledge_auto_publication_state_check",
     """ALTER TABLE knowledge_auto_publication ADD CONSTRAINT knowledge_auto_publication_state_check CHECK (state IN
-        ('PROCESSING','AWAITING_REVIEW','READY_TO_PUBLISH','WAITING_EFFECTIVE','INDEXING','ACTIVE','NEEDS_ATTENTION','REJECTED','REVOKED'))""",
+        ('PROCESSING','AWAITING_REVIEW','READY_TO_PUBLISH','WAITING_EFFECTIVE','INDEXING','ACTIVE','NEEDS_ATTENTION','REJECTED','REVOKED','SUPERSEDED'))""",
     "CREATE INDEX IF NOT EXISTS knowledge_auto_publication_state ON knowledge_auto_publication (tenant_id, state)",
     """CREATE TABLE IF NOT EXISTS knowledge_auto_publication_event (
         id uuid PRIMARY KEY, tenant_id text NOT NULL, version_id uuid NOT NULL,
@@ -50,6 +51,15 @@ SCHEMA = (
         tenant_id text PRIMARY KEY, instance_id text NOT NULL, state text NOT NULL,
         started_at timestamptz NOT NULL DEFAULT clock_timestamp(), heartbeat_at timestamptz NOT NULL DEFAULT clock_timestamp())""",
 )
+
+JSON_COLUMNS = ("flags", "checks", "attestation")
+
+
+def _pipeline_row(record) -> dict:
+    """asyncpg gives jsonb as text. Read here, once: until 2026-12-22 every flag was lost on its way to the page."""
+    row = dict(record)
+    return row | {name: json.loads(row[name]) for name in JSON_COLUMNS if isinstance(row.get(name), str)}
+
 
 ACTIVE_STATES = ("PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "NEEDS_ATTENTION")
 
@@ -100,16 +110,18 @@ class AutoPublicationStore:
     async def get(self, conn, version_id, *, lock=False):
         row = await conn.fetchrow("SELECT * FROM knowledge_auto_publication WHERE tenant_id=$1 AND version_id=$2"
                                   + (" FOR UPDATE" if lock else ""), self.tenant, version_id)
-        return dict(row) if row else None
+        return _pipeline_row(row) if row else None
 
     async def in_states(self, conn, states, *, limit=200):
         rows = await conn.fetch("""SELECT * FROM knowledge_auto_publication WHERE tenant_id=$1 AND state=ANY($2::text[])
             ORDER BY state_changed_at, version_id LIMIT $3""", self.tenant, list(states), limit)
-        return [dict(r) for r in rows]
+        return [_pipeline_row(r) for r in rows]
 
     async def listing(self, conn, *, author_id=None, limit=200):
         rows = await conn.fetch("""SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
-            job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state
+            job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state,
+            EXISTS (SELECT 1 FROM document_version older JOIN knowledge_ingest_version read ON read.version_id=older.id
+                WHERE older.knowledge_source_id=p.source_id AND older.created_at<v.created_at AND read.rendition_id IS NOT NULL) AS has_previous
             FROM knowledge_auto_publication p
             JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
             JOIN document_version v ON v.id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
@@ -118,7 +130,47 @@ class AutoPublicationStore:
                 ORDER BY j.created_at DESC LIMIT 1) job ON true
             WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY p.created_at DESC LIMIT $3""",
             self.tenant, author_id, limit)
-        return [dict(r) for r in rows]
+        return [_pipeline_row(r) for r in rows]
+
+    # --- versions of one document
+    async def by_editions(self, conn, source_id):
+        """A source whose versions were matched to editions by hand. They stand side by side: none replaces another."""
+        return await conn.fetchval("SELECT to_regclass('knowledge_version_lineage') IS NOT NULL") and await conn.fetchval(
+            """SELECT EXISTS(SELECT 1 FROM knowledge_version_lineage l JOIN document_version v ON v.id=l.version_id
+                WHERE l.tenant_id=$1 AND v.knowledge_source_id=$2)""", self.tenant, source_id)
+
+    async def other_versions(self, conn, version_id):
+        """The other versions of the same document in the pipeline, newest first: {version_id, state, author_id, newer, in_force}."""
+        rows = await conn.fetch("""SELECT other.version_id,other.source_id,other.state,other.author_id,other.created_at>own.created_at AS newer,
+            (v.effective_from IS NULL OR v.effective_from<=clock_timestamp()) AS in_force
+            FROM knowledge_auto_publication own
+            JOIN knowledge_auto_publication other ON other.tenant_id=own.tenant_id AND other.source_id=own.source_id AND other.version_id<>own.version_id
+            JOIN document_version v ON v.id=other.version_id
+            WHERE own.tenant_id=$1 AND own.version_id=$2 ORDER BY other.created_at DESC""", self.tenant, version_id)
+        return [] if not rows or await self.by_editions(conn, rows[0]["source_id"]) else [dict(r) for r in rows]
+
+    async def source_states(self, conn, source_id):
+        """The states of the versions of a document, newest first."""
+        return [row["state"] for row in await conn.fetch("""SELECT state FROM knowledge_auto_publication WHERE tenant_id=$1 AND source_id=$2
+            ORDER BY created_at DESC""", self.tenant, source_id)]
+
+    async def previous_version(self, conn, version_id, release_id):
+        """The version to compare a new one with: the one in the present release, else the last one that was used, else the last one read before it."""
+        row = await conn.fetchrow(member_reads("""SELECT x.version_id,x.filename,older.created_at,EXISTS(SELECT 1 FROM knowledge_release_member member
+                WHERE member.release_id=$3 AND member.version_id=x.version_id) AS serving
+            FROM document_version own JOIN document_version older ON older.knowledge_source_id=own.knowledge_source_id AND older.created_at<own.created_at
+            JOIN knowledge_ingest_version x ON x.version_id=older.id AND x.tenant_id=$1 AND x.rendition_id IS NOT NULL
+            WHERE own.id=$2 ORDER BY serving DESC, older.published_at IS NOT NULL DESC, older.created_at DESC LIMIT 1"""), self.tenant, version_id, release_id)
+        return dict(row) if row else None
+
+    async def release_differences(self, conn, release_id):
+        """(versions shown as used that a newer version replaced in this release, replaced versions that are in it again)."""
+        rows = await conn.fetch(member_reads("""SELECT p.version_id,p.state,
+            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.version_id=p.version_id) AS serving,
+            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.source_id=p.source_id) AS followed
+            FROM knowledge_auto_publication p WHERE p.tenant_id=$1 AND p.state IN ('ACTIVE','SUPERSEDED')"""), self.tenant, release_id)
+        return ([r["version_id"] for r in rows if r["state"] == "ACTIVE" and not r["serving"] and r["followed"]],
+                [r["version_id"] for r in rows if r["state"] == "SUPERSEDED" and r["serving"]])
 
     async def worker_beat(self, conn, instance_id, state):
         await conn.execute("""INSERT INTO knowledge_worker_status(tenant_id,instance_id,state) VALUES ($1,$2,$3)

@@ -213,18 +213,26 @@ class CrawlService:
             known = {"knowledge_source_id": unfinished["id"], "version_id": stored["version_id"] if stored else None}
             if stored and stored["sha256"] == hashlib.sha256(body).hexdigest():
                 result = {"source_id": unfinished["id"], "version_id": stored["version_id"]}
-        flags = [] if published else ["EFFECTIVE_FROM_ASSUMED"]
+        flags, mode = [] if published else ["EFFECTIVE_FROM_ASSUMED"], source["mode"]
         if result is None:
             result = await self._upload(actor, source, key, title, filename, content_type, body, content_sha, known,
                                         published if published and published <= now else now - timedelta(minutes=1))
+        async with self.repo.pool.acquire() as conn:
+            before = [state for state in await self.auto.store.source_states(conn, result["source_id"]) if state != "SUPERSEDED"]
+        if before:
+            flags.append("NEW_VERSION_OF_SERVED" if {"ACTIVE", "INDEXING"} & set(before) else "NEW_VERSION")
+            if before[0] in {"REJECTED", "REVOKED"}:
+                mode = "REVIEW"  # a person took this page out: it does not come back by itself because its text changed
         attestation = None
-        if source["mode"] == "DIRECT":
+        if mode == "DIRECT":
             attestation = {"text": "Nguồn tự động được quản trị tri thức cấu hình ĐĂNG THẲNG.", "by": str(source["configured_by"]),
                            "at": now.isoformat(), "crawl_source": str(source["id"]), "url": key, "content_sha": content_sha}
         async with self.repo.transaction() as conn:
             await self.auto.register(conn, version_id=result["version_id"], source_id=result["source_id"], author_id=actor.subject_id,
-                author_role="KNOWLEDGE_CONTRIBUTOR", mode=source["mode"], origin="CRAWL", flags=flags, attestation=attestation)
-        return result
+                author_role="KNOWLEDGE_CONTRIBUTOR", mode=mode, origin="CRAWL", flags=flags, attestation=attestation)
+            # The page says something else now: what it said before is no longer worth a person's time.
+            await self.auto.replace_waiting(conn, result["version_id"], actor_id=actor.subject_id, only_by=actor.subject_id)
+        return {**result, "mode": mode}
 
     async def _upload(self, actor, source, key, title, filename, content_type, body, content_sha, known, effective):
         if known and known.get("knowledge_source_id"):

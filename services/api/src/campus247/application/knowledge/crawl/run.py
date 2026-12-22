@@ -437,7 +437,7 @@ class CrawlRun:
         async with self.repo.pool.acquire() as conn:
             await self.store.save_page(conn, self.source["id"], key, kind=label, status="INGESTED", **saved,
                                        version_id=version["version_id"], knowledge_source_id=version["source_id"], title=title)
-        self._decide(item.url, label, "CREATED" if fresh else "UPDATED", "đã đưa vào luồng " + ("đăng thẳng" if self.source["mode"] == "DIRECT" else "chờ duyệt"),
+        self._decide(item.url, label, "CREATED" if fresh else "UPDATED", "đã đưa vào luồng " + ("đăng thẳng" if version["mode"] == "DIRECT" else "chờ duyệt"),
                      title=title, version_id=str(version["version_id"]))
 
     # ------------------------------------------------------------------ sitemaps

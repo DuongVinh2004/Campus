@@ -195,3 +195,57 @@ it("a scanned document sent for direct publication waits at the approval step wi
   expect(within(screen.getByRole("list", { name: "Các bước" })).getByText(/Duyệt/).getAttribute("aria-current")).toBe("step");
   expect(screen.getByRole("button", { name: "Xem chữ hệ thống đọc được" })).toBeTruthy();
 });
+
+// A crawl brings many notices at once (2026-12-22): the reviewer picks what they have read and answers one question.
+it("approves the chosen documents together, but never a scan that has to be compared", async () => {
+  const scan = [{ name: "reading", label: "Đọc được đầy đủ nội dung tệp", ok: true, detail: "trang 1 là ảnh quét" }];
+  listing = { generation: 1, can_publish_directly: true, items: [
+    item({ version_id: "v1", title: "Thông báo A", can_approve: true }), item({ version_id: "v2", title: "Thông báo B", can_approve: true }),
+    item({ version_id: "v3", title: "Bản quét C", can_approve: true, checks: scan }), item({ version_id: "v4", title: "Đang dùng D", state: "ACTIVE" })] };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.click(await screen.findByText("Duyệt nhiều tài liệu cùng lúc (3 đang chờ)"));
+  const box = (name: RegExp) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  expect(box(/Bản quét C/).disabled).toBe(true);
+  expect(screen.queryByRole("checkbox", { name: /Đang dùng D/ })).toBeNull();
+  expect((screen.getByRole("button", { name: "Duyệt 0 tài liệu đã chọn" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Chọn hết" }));
+  expect(box(/Thông báo A/).checked && box(/Thông báo B/).checked && !box(/Bản quét C/).checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt 2 tài liệu đã chọn" }));
+  const card = await screen.findByRole("dialog");
+  expect(within(card).getByText("Thông báo B")).toBeTruthy();
+  expect(calls.some(call => call.init?.method === "POST")).toBe(false);
+  fireEvent.click(within(card).getByRole("button", { name: "Duyệt 2 tài liệu" }));
+  await waitFor(() => expect(calls.filter(call => call.init?.method === "POST").map(call => call.url)).toEqual(
+    ["/v1/knowledge/platform/documents/v1/approve", "/v1/knowledge/platform/documents/v2/approve"]));
+});
+
+it("names the documents that could not be approved and goes on with the others", async () => {
+  listing = { generation: 1, can_publish_directly: true, items: [item({ version_id: "v1", title: "Bản cũ", can_approve: true }), item({ version_id: "v2", title: "Bản tốt", can_approve: true })] };
+  const usual = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => String(url).endsWith("/v1/approve")
+    ? new Response(JSON.stringify({ code: "NEWER_VERSION_EXISTS", detail: "Tài liệu này đã có bản mới hơn." }), { status: 409 }) : usual(url, init));
+  render(<KnowledgeDocuments />);
+  fireEvent.click(await screen.findByText(/Duyệt nhiều tài liệu cùng lúc/));
+  fireEvent.click(screen.getByRole("button", { name: "Chọn hết" }));
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt 2 tài liệu đã chọn" }));
+  expect(await screen.findByText("Bản cũ: Tài liệu này đã có bản mới hơn.")).toBeTruthy();
+  expect(calls.some(call => call.url.endsWith("/v2/approve"))).toBe(true);
+});
+
+it("shows what a new version changes, and closes the version it replaced", async () => {
+  listing = { generation: 1, can_publish_directly: true, items: [
+    item({ version_id: "v2", title: "Học phí", flags: ["NEW_VERSION_OF_SERVED"], can_compare: true }), item({ version_id: "v1", title: "Học phí", state: "SUPERSEDED", label: "Đã có bản mới thay" })] };
+  const usual = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => String(url).endsWith("/documents/v2/changes")
+    ? new Response(JSON.stringify({ against: { filename: "hoc-phi.txt", serving: true, created_at: "2026-12-01T00:00:00Z" }, cut: 0,
+        changes: [{ removed: ["Khóa 68 | 498.000 đồng/tín chỉ"], added: ["Khóa 68 | 512.000 đồng/tín chỉ"] }] })) : usual(url, init));
+  render(<KnowledgeDocuments />);
+  expect(await screen.findByText("Đã có bản mới thay")).toBeTruthy();
+  expect(screen.getByText(/chatbot không dùng bản này/)).toBeTruthy();
+  expect(screen.getAllByRole("list", { name: "Các bước" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Xem thay đổi so với bản trước" }));
+  const region = await screen.findByRole("region", { name: "Thay đổi của Học phí" });
+  expect(region.textContent).toContain("So với bản chatbot đang dùng: hoc-phi.txt");
+  expect(region.querySelector("del")?.textContent).toBe("Khóa 68 | 498.000 đồng/tín chỉ");
+  expect(region.querySelector("ins")?.textContent).toBe("Khóa 68 | 512.000 đồng/tín chỉ");
+});

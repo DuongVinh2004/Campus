@@ -201,6 +201,11 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
             raise HTTPException(404, "Chưa có báo cáo của trợ lý cho tài liệu này.")
         return JSONResponse(report, headers={"Cache-Control": "no-store"})
 
+    @router.get("/v1/knowledge/platform/documents/{version_id}/changes")
+    async def document_changes(version_id: UUID, request: Request):
+        """What this version changes against the one the chatbot uses, line by line."""
+        return JSONResponse(await pipeline().changes(actor(request), str(version_id)), headers={"Cache-Control": "no-store"})
+
     @router.post("/v1/knowledge/platform/documents/{version_id}/approve")
     async def approve_document(version_id: UUID, body: DocumentNote, request: Request):
         return JSONResponse(await pipeline().approve(actor(request), str(version_id), body.note), headers={"Cache-Control": "no-store"})

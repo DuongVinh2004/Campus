@@ -11,6 +11,7 @@ signed preview, idempotency, audit and the SQL serving gate are unchanged), by a
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -18,8 +19,9 @@ from campus247.application.knowledge.extraction_notes import assess, job_error_t
 from campus247.application.knowledge.platform_models import (
     ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest, json_value,
 )
-from campus247.application.knowledge.worker_view import job_progress, worker_view
 from campus247.application.knowledge.release_members import member_reads
+from campus247.application.knowledge.version_changes import compare
+from campus247.application.knowledge.worker_view import job_progress, worker_view
 from campus247.domain.shared.values import generate_uuid7
 from campus247.domain.title_spacing import spaced_title
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -32,7 +34,12 @@ STATE_LABELS = {
     "PROCESSING": "Đang xử lý tài liệu", "AWAITING_REVIEW": "Chờ người duyệt", "READY_TO_PUBLISH": "Đang phát hành",
     "WAITING_EFFECTIVE": "Chờ ngày hiệu lực", "INDEXING": "Đang cập nhật chỉ mục chatbot",
     "ACTIVE": "Chatbot đã dùng được", "NEEDS_ATTENTION": "Cần xử lý", "REJECTED": "Đã từ chối", "REVOKED": "Đã thu hồi",
+    "SUPERSEDED": "Đã có bản mới thay",
 }
+# A version that waits in one of these steps gives way to a newer version of the same document. One that waits for its own date
+# (WAITING_EFFECTIVE) does not: both are wanted, one after the other.
+GIVES_WAY = {"PROCESSING", "AWAITING_REVIEW", "NEEDS_ATTENTION", "READY_TO_PUBLISH"}
+ACCEPTED = {"READY_TO_PUBLISH", "INDEXING", "ACTIVE"}
 CHECK_LABELS = {
     "processed": "Xử lý và nhúng thành công", "chunks": "Đủ đoạn trích đã nhúng", "text": "Có nội dung chữ",
     "metadata": "Thông tin nguồn đầy đủ", "duplicate": "Không trùng văn bản đang phát hành",
@@ -50,6 +57,7 @@ class AutoPublicationService:
         self.quiet_seconds, self.max_wait_seconds, self.index_retry_seconds = quiet_seconds, max_wait_seconds, index_retry_seconds
         self.keep_builds = keep_builds
         self._build_task = None
+        self._settled = None  # the release whose replaced versions are marked
         # AG1 (application/agents/knowledge_ops.py): an advisory review for the approver; it never changes a state.
         self.agent_review, self.review_store = agent_review, review_store
 
@@ -155,12 +163,17 @@ class AutoPublicationService:
             own = str(row["author_id"]) == actor.subject_id
             if own and not self._may_decide_own(actor, row):
                 raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt khi còn quản trị khác duyệt được.")
+            newer = [other for other in await self.store.other_versions(conn, version_id) if other["newer"] and other["in_force"]
+                     and other["state"] in ACCEPTED | {"AWAITING_REVIEW"}]
+            if newer:
+                raise PlatformError(409, "NEWER_VERSION_EXISTS", "Tài liệu này đã có bản mới hơn " + ("đang chờ duyệt: hãy duyệt bản đó, hoặc từ chối nó trước nếu vẫn muốn dùng bản này."
+                    if newer[0]["state"] == "AWAITING_REVIEW" else "được duyệt; duyệt bản cũ sẽ làm chatbot quay lại nội dung cũ. Nếu đúng ý, hãy thêm lại tệp này như một bản mới."))
             version = await self.repo.version(conn, version_id)
         note = (note or "").strip() or "Đã đối chiếu bản trích với văn bản nguồn."
         if own and row["mode"] == "DIRECT":
             # A direct publisher needs no second person; this document only waited for them to compare the text a machine read
             # from the scan. _direct_review records the acceptance as for every directly published document.
-            attestation = {**(row["attestation"] if isinstance(row["attestation"], dict) else json_value(row["attestation"] or {})),
+            attestation = {**(row["attestation"] or {}),
                            "compared_with_scan_at": datetime.now(UTC).isoformat()}
             async with self.repo.transaction() as conn:
                 await self._after_acceptance(conn, row, actor_id=actor.subject_id, attestation=attestation, review_note=note)
@@ -169,6 +182,29 @@ class AutoPublicationService:
         async with self.repo.transaction() as conn:
             await self._after_acceptance(conn, row, actor_id=actor.subject_id, reviewer_id=actor.subject_id, review_note=note)
         return {"version_id": version_id, "pipeline_state": "READY_TO_PUBLISH"}
+
+    async def changes(self, actor, version_id):
+        """The lines that differ from the version the chatbot uses now (or from the last one before), for the person who decides."""
+        self.platform.admin(actor)
+        await self.store.ensure()
+        async with self.repo.pool.acquire() as conn:
+            pointer = await self.repo.pointer(conn)
+            before = await self.store.previous_version(conn, version_id, pointer["release_id"])
+        if before is None:
+            return {"against": None, "changes": [], "cut": 0}
+        old, new = [json.loads((await self.platform.artifact(actor, str(identifier), "rendition"))[0]) for identifier in (before["version_id"], version_id)]
+        return {"against": {"version_id": str(before["version_id"]), "filename": before["filename"], "serving": before["serving"],
+                            "created_at": before["created_at"].isoformat()}, **await asyncio.to_thread(compare, old, new)}
+
+    async def replace_waiting(self, conn, version_id, *, actor_id, only_by=None):
+        """Older versions of the same document that still wait stop here: approving one of them later would bring old text back.
+        `only_by`: only those this author sent."""
+        done = 0
+        for other in await self.store.other_versions(conn, version_id):
+            if not other["newer"] and other["state"] in GIVES_WAY and (only_by is None or str(other["author_id"]) == str(only_by)):
+                done += bool(await self.store.transition(conn, other["version_id"], "SUPERSEDED", from_states=GIVES_WAY, actor_id=actor_id,
+                                                         detail={"replaced_by": str(version_id)}))
+        return done
 
     async def reject(self, actor, version_id, note):
         self.platform.admin(actor)
@@ -248,6 +284,11 @@ class AutoPublicationService:
             await self.repo.audit(conn, actor.subject_id, "knowledge.job.restarted", job_id,
                                   {"version_id": str(version_id), "attempts": job["attempts"], "error_code": job["error_code"]})
 
+    async def worker(self) -> dict:
+        """What the background worker last reported (see worker_view). Creates no table: the health page asks this."""
+        async with self.repo.pool.acquire() as conn:
+            return worker_view(await self.store.worker_status(conn))
+
     async def listing(self, actor):
         self.platform.contributor(actor)
         await self.store.ensure()
@@ -264,7 +305,7 @@ class AutoPublicationService:
             items.append({
                 "version_id": str(row["version_id"]), "source_id": str(row["source_id"]), "title": spaced_title(row["title"]), "filename": row["filename"],
                 "canonical_uri": row["canonical_uri"], "mode": row["mode"], "origin": row["origin"], "state": row["state"],
-                "label": STATE_LABELS.get(row["state"], row["state"]), "flags": row["flags"] if isinstance(row["flags"], list) else [],
+                "label": STATE_LABELS.get(row["state"], row["state"]), "flags": row["flags"] or [],
                 "checks": _checks_view(row["checks"]), "error_code": row["error_code"], "error_detail": row["error_detail"],
                 "created_at": row["created_at"].isoformat(), "state_changed_at": row["state_changed_at"].isoformat(),
                 "published_at": row["published_at"].isoformat() if row["published_at"] else None,
@@ -275,6 +316,7 @@ class AutoPublicationService:
                     {"percent": None, "label": f"Cập nhật chỉ mục chưa xong sau {failures} lần; hệ thống vẫn tự thử lại."}
                     if row["state"] == "INDEXING" and failures else None),
                 "can_read_text": admin and row["rendition_id"] is not None,
+                "can_compare": admin and row["rendition_id"] is not None and row["has_previous"],
                 "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (
                     sole or row["mode"] == "DIRECT" or str(row["author_id"]) != actor.subject_id),
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
@@ -360,9 +402,16 @@ class AutoPublicationService:
     async def _after_acceptance(self, conn, row, *, actor_id, **fields):
         version = await self.repo.version(conn, str(row["version_id"]))
         future = version["effective_from"] and version["effective_from"] > datetime.now(UTC)
+        newer = [] if future else [other for other in await self.store.other_versions(conn, row["version_id"])
+                                   if other["newer"] and other["in_force"] and other["state"] in ACCEPTED]
+        if newer:  # it took longer to read than the version after it
+            await self.store.transition(conn, row["version_id"], "SUPERSEDED", actor_id=actor_id, detail={"replaced_by": str(newer[0]["version_id"])}, **fields)
+            return
         await self.store.transition(conn, row["version_id"], "WAITING_EFFECTIVE" if future else "READY_TO_PUBLISH",
             actor_id=actor_id, error_code=None, error_detail=None,
             not_before=version["effective_from"] if future else None, **fields)
+        if not future:
+            await self.replace_waiting(conn, row["version_id"], actor_id=actor_id)
 
     async def _advance_processing(self):
         async with self.repo.pool.acquire() as conn:
@@ -455,6 +504,7 @@ class AutoPublicationService:
         if (now - max(r["state_changed_at"] for r in rows)).total_seconds() < self.quiet_seconds \
                 and (now - min(r["state_changed_at"] for r in rows)).total_seconds() < self.max_wait_seconds:
             return 0  # still gathering a batch
+        rows = await self._newest_versions(rows)
         system = await self.system_actor("auto-publisher")
         batch = []
         for row in rows:
@@ -467,12 +517,42 @@ class AutoPublicationService:
                     await self._attention(conn, row, error.code, error.detail, resume="READY_TO_PUBLISH")
         return await self._publish(system, batch) if batch else 0
 
+    async def _newest_versions(self, rows):
+        """A release holds one version of a document. When two became ready together (one of them waited for its date), the newer one goes."""
+        newest = {}
+        for row in sorted(rows, key=lambda row: row["created_at"]):
+            newest[row["source_id"]] = row
+        kept = []
+        for row in rows:
+            follower = newest[row["source_id"]]
+            if follower is not row:
+                async with self.repo.transaction() as conn:
+                    if not await self.store.by_editions(conn, row["source_id"]):
+                        await self.store.transition(conn, row["version_id"], "SUPERSEDED", from_states={"READY_TO_PUBLISH"}, actor_id="system:auto-publisher",
+                                                    detail={"replaced_by": str(follower["version_id"])})
+                        continue
+            kept.append(row)
+        return kept
+
+    async def _settle_versions(self, pointer):
+        """Marks what the present release replaced, so that the page shows one version of a document as the one in use."""
+        release = (str(pointer["release_id"]), pointer["generation"])
+        if self._settled == release:
+            return
+        async with self.repo.transaction() as conn:
+            replaced, back = await self.store.release_differences(conn, pointer["release_id"])
+            for versions, state, before in ((replaced, "SUPERSEDED", "ACTIVE"), (back, "ACTIVE", "SUPERSEDED")):
+                for version_id in versions:
+                    await self.store.transition(conn, version_id, state, from_states={before}, actor_id="system:auto-publisher",
+                                                detail={"release_id": str(pointer["release_id"])})
+        self._settled = release
+
     async def _direct_review(self, system, row):
         async with self.repo.pool.acquire() as conn:
             version = await self.repo.version(conn, str(row["version_id"]))
         if version["review_state"] == "APPROVED":
             return
-        attestation = row["attestation"] if isinstance(row["attestation"], dict) else {}
+        attestation = row["attestation"] or {}
         note = ("Đăng trực tiếp: người đăng (quản trị tri thức) đã xác nhận «" + ATTEST_TEXT + "» lúc " + str(attestation.get("at", "?"))
                 + "; kiểm tra tự động đạt. Bản duyệt do dịch vụ tự động ghi nhận.")[:1990]
         await self.platform.review(system, str(row["version_id"]), ReviewInput(expected_revision=version["revision"], verdict="APPROVED", note=note))
@@ -527,6 +607,8 @@ class AutoPublicationService:
             # once the runtime has a known-good index, keep it current.
             if ready is None and known is not None:
                 await self._maybe_build(pointer)
+            elif ready is not None:
+                await self._settle_versions(pointer)
             return 0
         if ready is None:
             await self._maybe_build(pointer)
@@ -541,6 +623,7 @@ class AutoPublicationService:
             for row in rows:
                 moved += bool(await self.store.transition(conn, row["version_id"], "ACTIVE", from_states={"INDEXING"},
                     actor_id="system:auto-publisher", detail={"registry_id": str(ready["id"])}, usable_at=datetime.now(UTC)))
+        await self._settle_versions(pointer)
         await self._remove_old_builds()
         return moved
 
