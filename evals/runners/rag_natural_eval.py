@@ -34,7 +34,10 @@ ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("rag_v2_scoring", Path(__file__).with_name("rag_v2_scoring.py"))
 scoring = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(scoring)
-CRED = ROOT / "infra/local/knowledge-platform-20261023/student-credentials.json"
+sys.path.insert(0, str(Path(__file__).parent))
+from local_root import local_root  # noqa: E402
+
+CRED = local_root() / "infra/local/knowledge-platform-20261023/student-credentials.json"
 ANSWERED = {"answer", "partial"}
 
 
@@ -59,6 +62,18 @@ def outcome(final) -> str:
     if final.get("response_class") == "clarification_request":
         return "clarify"
     return "answer" if final.get("status") == "answered" else "refuse"
+
+
+def cited_sources(final) -> list[dict]:
+    """What each [CIT-nnn] marker of the answer points at. The full passage is looked up by unit id (rag_strict_judge.py)."""
+    sources = []
+    for item in (final or {}).get("citations") or []:
+        citation = item.get("citation") or {}
+        locator = citation.get("locator") or {}
+        sources.append({"marker": item.get("turn_citation_id"), "unit_id": citation.get("unit_id"),
+                        "chunk_id": citation.get("chunk_id"), "title": citation.get("source_title"),
+                        "section": locator.get("section_path"), "page": locator.get("page_start"), "quote": citation.get("quote")})
+    return sources
 
 
 class Runner:
@@ -128,7 +143,7 @@ class Runner:
                         final = final_of(buffer)
                         break
             record.update(outcome=outcome(final), content=(final or {}).get("content", ""),
-                          citations=len((final or {}).get("citations") or []),
+                          citations=len((final or {}).get("citations") or []), cited=cited_sources(final),
                           response_class=(final or {}).get("response_class"))
         except Exception as exc:  # noqa: BLE001 -- recorded, never raised
             record["error"] = type(exc).__name__
@@ -143,9 +158,13 @@ def run(args):
     if args.limit:
         cases = cases[:args.limit]
     out = Path(args.out)
-    done = set()
+    done, failed = set(), set()
     if out.exists():
-        done = {json.loads(l)["case_id"] for l in out.read_text(encoding="utf-8").splitlines() if l.strip()}
+        rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+        failed = {row["case_id"] for row in rows if row["outcome"] == "error"}  # a rerun asks these again and says so in the row
+        done = {row["case_id"] for row in rows} - failed
+        if failed:
+            out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows if row["case_id"] in done), encoding="utf-8")
     todo = [c for c in cases if c["case_id"] not in done]
     runner = Runner(args.base_url, args.concurrency)
     clients = [runner.client() for _ in range(args.concurrency)]
@@ -155,6 +174,8 @@ def run(args):
         index, case = index_case
         record = runner.ask(clients[index % len(clients)], case["question"], case.get("history", ()))
         record.update(case_id=case["case_id"], style=case.get("style"), expected=case["expected"], question=case["question"])
+        if case["case_id"] in failed:
+            record["asked_again_after_error"] = True
         with lock:
             with out.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
