@@ -16,10 +16,10 @@ def create_logout_router(logout_service: LogoutService, session_service=None) ->
         token = None
         if authorization and authorization.startswith("Bearer "):
             token = authorization[7:].strip()
+        if not token and session_service is not None:
+            token = request.cookies.get("auth_token")  # what authenticated a request without a Bearer token
         if not token:
             token = authorization
-        if not token and session_service is not None:
-            token = request.cookies.get("auth_token")
 
         if not token:
             raise HTTPException(status_code=400, detail="Missing authorization token")

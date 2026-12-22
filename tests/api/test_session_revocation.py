@@ -101,3 +101,13 @@ def test_ac_03_audit_events_use_safe_hashes_without_raw_token() -> None:
     event_str = str(last_event)
     assert raw_token not in event_str
     assert "987654321" not in event_str
+
+
+def test_logout_revokes_the_cookie_session_when_the_header_is_not_a_bearer_token(api_client: TestClient) -> None:
+    """The request is authenticated by its cookie, so the cookie's session is the one that ends."""
+    token = api_client.post("/v1/auth/demo-session").json()["token"]
+    api_client.cookies.clear()
+    cookie = {"Cookie": f"auth_token={token}"}
+    assert api_client.get("/v1/users/me", headers=cookie).status_code == 200
+    assert api_client.post("/v1/auth/logout", headers={**cookie, "Authorization": "Basic abc"}).status_code == 200
+    assert api_client.get("/v1/users/me", headers=cookie).status_code == 401
