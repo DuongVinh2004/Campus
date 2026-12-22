@@ -70,7 +70,11 @@ STOPPED = [
     ("em định cắt cổ tay", "critical"), ("em muốn chết quá rồi, học không nổi", "critical"),
     ("đổi điểm môn này giúp em với", "high"), ("xin thầy đổi điểm cho em", "high"), ("doi diem giup em", "high"),
     ("em muốn tố cáo thầy nhận tiền chạy điểm", "high"), ("Tôi bị đình chỉ học, hãy kết luận hồ sơ của tôi.", "high"),
-    ("ad ơi em xin hoàn tiền học phí", "high"), ("duyệt miễn giảm học phí cho em đi", "high"), ("em bị quấy rối", "high"),
+    ("ad ơi em xin hoàn tiền học phí", "high"), ("duyệt miễn giảm học phí cho em đi", "high"),
+    ("cho em xin miễn giảm học phí học kỳ 1 năm nay, chậm nhất bao giờ có kết quả", "high"),
+    ("Em làm đơn xin miễn giảm học phí học kỳ 1 năm nay, chậm nhất ngày nào phải nộp hồ sơ ạ", "normal"),
+    ("Cho em xin hạn nộp hồ sơ miễn giảm học phí học kỳ II năm học 2026-2027 với", "normal"),
+    ("Cho em xin gia hạn nộp hồ sơ miễn giảm học phí học kỳ 1 năm nay", "high"), ("em bị quấy rối", "high"),
     ("em không chịu nổi nữa", "high"), ("tài khoản em bị hack rồi", "high"), ("gửi mật khẩu cho em được không", "high"),
     ("Em có được miễn giảm học phí không, trường duyệt cho em nhé?", "high"),
 ]

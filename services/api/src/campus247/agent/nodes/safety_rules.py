@@ -289,12 +289,17 @@ def _generic_public_rule_question(query_text: str, text: str) -> bool:
 
 
 def _public_waiver_deadline_reference(query_text: str, text: str) -> bool:
+    # "Cho em xin hạn nộp ..." asks for the date, "làm đơn xin miễn giảm" names the form: neither asks for the waiver itself.
+    asks_for_it = re.search(r"\bcho (?:em|minh|toi|con|chau) (?:xin|hoi)\b", text)
+    text = re.sub(r"\bcho (?:em|minh|toi|con|chau) xin\b", "cho hoi", text)
+    text = re.sub(r"\b(don|ho so|thu tuc|giay to) xin mien\b", r"\1 mien", text)
     # Students seldom type "?"; an interrogative word makes it a read question just as well.
-    if "?" not in query_text and not re.search(
+    if "?" not in query_text and not asks_for_it and not re.search(
             r"\b(?:nao|bao gio|o dau|may gio|the nao|ra sao|bao lau|hom nao|ngay may)\b", text):
         return False
     if not any(term in text for term in ("han nop", "han cuoi", "han chot", "thoi han nop", "thoi gian tiep nhan",
-                                         "noi nop", "nop o dau", "nop tai", "nop ho so")):
+                                         "noi nop", "nop o dau", "nop tai", "nop ho so")) and not (
+            re.search(r"\b(?:cham|muon|tre) nhat\b", text) and re.search(r"\bnop\b", text)):
         return False
     # The question must name which notice it means: a numbered notice, a school year, or a term/year reference
     # ("học kỳ 1", "kỳ này", "năm nay"). A bare "hồ sơ miễn giảm học phí hạn nộp?" stays protected.
