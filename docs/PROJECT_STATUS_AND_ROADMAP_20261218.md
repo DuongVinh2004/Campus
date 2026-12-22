@@ -21,7 +21,7 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **Deploy gói Python 22/12 lúc 08:40–08:41 (#119, thay #117).** 8 gói của #117 và nhóm OpenTelemetry 1.46.1/0.67b1; không thêm hay bớt gói. Chỉ khởi động lại API: `rag_v2` sẵn sàng sau khoảng 36 giây, 0 dòng lỗi, 1 leader. Bản cũ: `/var/backups/campus247-code-before-20261222-084001.tar` và danh sách gói `/var/backups/campus247-venv-before-20261222-084001.txt`. Dependabot giờ nâng nhóm `opentelemetry-*` cùng lúc.
 
-**VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
+**VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. Máy được khởi động lại lúc 09:01 để áp dụng bản cập nhật hệ điều hành.
 
 **Đợt sửa 22/12 (#122, `3361928b`), deploy lúc 10:45–10:51.** Danh sách thay đổi: mục Unreleased của [CHANGELOG](../CHANGELOG.md). CI thêm job "Backend API & Services Gates": trên Linux 2.366 test đạt; một test chỉ dành cho Windows giờ được bỏ qua ở đó.
 - 62 tệp trên VM trùng mã băm với `main`; frontend `frontend-knowledge-cloud-20261222-104512`. Không có migration.
@@ -120,7 +120,7 @@ Khi deploy đợt này cần thêm một bước dữ liệu: `seed_demo_campus.
 - *Nguyên nhân.* #105 thêm khoảng trắng vào tiêu đề ngay trong model metadata. Model này cũng dùng để tính lại mã băm metadata đã duyệt (`metadata_binding`). Vì vậy 8/321 phiên bản có tiêu đề bị dính chữ (đo trên DB local) không còn khớp mã băm đã duyệt và bị loại.
 - *Khắc phục.* Lúc 02:07, đưa sáu tệp của #105 trên VM về bản 18/12; hệ thống chạy lại bình thường. #111 sửa tận gốc: chỉ thêm khoảng trắng khi hiển thị, giữ nguyên tiêu đề đã lưu và mã băm. Có test tái hiện lỗi: test này hỏng trên mã cũ và đạt trên mã mới.
 - *Lỗi thứ hai cùng lần khởi động.* Hai worker API cùng tạo khóa VAPID nên một worker lỗi `FileExistsError` và API dừng; systemd tự khởi động lại sau 20 s. #111 sửa lỗi này.
-- *Bài học.* `/health/ready` vẫn báo `ready` trong lúc runtime tri thức hỏng, nên script deploy cũ không phát hiện. Script deploy bản sửa có kiểm `rag_v2.warm`, `stale` và bảng `knowledge_runtime_ack`, và tự quay lại bản trước nếu không đạt. Watchdog vẫn chưa kiểm các chỉ số này (xem "Còn mở").
+- *Bài học.* `/health/ready` vẫn báo `ready` trong lúc runtime tri thức hỏng, nên script deploy cũ không phát hiện. Script deploy bản sửa có kiểm `rag_v2.warm`, `stale` và bảng `knowledge_runtime_ack`, và tự quay lại bản trước nếu không đạt. Watchdog kiểm các chỉ số này từ #113.
 
 **Deploy bản sửa lúc 02:22.** Thay 7 tệp lên bằng `main` `2c2a317`, dùng script `hotfix_20261219.sh`.
 - Sau khi khởi động lại: `rag_v2` ở trạng thái `ready`, `stale: false`, snapshot `complete`, generation 31; bảng ack có release, không có lỗi.
@@ -310,8 +310,8 @@ Thử trên điện thoại thật (PWA, ghi âm, ảnh chụp thông báo). Cho
 
 ## 7. Cách tiếp tục trong phiên sau
 
-1. Đọc tài liệu này, chạy `git fetch`, so `main` với `967aba0`.
-2. Kiểm máy chủ bằng lệnh chỉ đọc: `GET /login` trả 200; `/v1/features` có 69/71 cờ bật; `/health/ready` có `rag_v2.enabled: true`.
+1. Đọc mục 0a, chạy `git fetch`, so `main` với commit deploy gần nhất ghi ở đó.
+2. Kiểm máy chủ bằng lệnh chỉ đọc: `GET /login` trả 200; `/health/ready` có `rag_v2.enabled: true`, `warm: ready` và không `stale`.
 3. Chọn việc theo giai đoạn ở mục 5. Mỗi việc một nhánh mới tạo từ `main`.
 4. Deploy theo cách làm ngày 18/12:
    - Kiểm kê mã băm trên VM.
