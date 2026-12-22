@@ -39,7 +39,7 @@ def test_office_board_head_office_student_flow(world):
     submit = w.preview("qldt", "year.submit", id=year["id"])
     assert submit["can_confirm"] and codes(submit) == {"SUMMER_TERM_NEEDS_DECISION"}  # a reminder for the board, not a block
     w.confirm("qldt", submit)
-    assert [n["title"] for n in w.notices("bgh")] == ["Kế hoạch năm học 2027-2028 chờ duyệt"]
+    assert [n["title"] for n in w.notices("bgh")] == ["Kế hoạch năm học 2027–2028 chờ duyệt"]
 
     # BGH: sees it, cannot approve before the summer-term decision, decides, approves.
     pending = w.service.approvals(w["bgh"])
@@ -49,11 +49,13 @@ def test_office_board_head_office_student_flow(world):
     w.do("bgh", "decision.create", kind="SUMMER_TERM", term_id=hk3, note="Tổ chức học kỳ hè theo nguyện vọng")
     approved = w.do("bgh", "year.approve", id=year["id"], note="Đồng ý kế hoạch")
     assert approved["year"]["status"] == "APPROVED" and approved["year"]["decided_by"] == w["bgh"].subject_id
-    assert w.notices("qldt")[-1]["title"] == "Kế hoạch năm học 2027-2028 đã được duyệt"
+    assert w.notices("qldt")[-1]["title"] == "Kế hoạch năm học 2027–2028 đã được duyệt"
 
     # QLĐT: imports the KHMT K71 teaching plan, opens a section with a meeting and an exam.
     w.do("qldt", "curriculum.import", catalog_id="doc-curriculum-1g6k3O-VBtvtXOS5zOPUiQw0AM2yxVMd8", program_code="KHMT", cohort="K71")
     ai = w.store.one("SELECT id FROM trn_courses WHERE code='608825'")
+    # The confirmation says which course and what about it changes, in words and not in column names.
+    assert w.preview("qldt", "course.update", id=ai["id"], department_code="KHMT")["effects"] == ["Sửa Nhập môn trí tuệ nhân tạo (608825): bộ môn."]
     w.do("qldt", "course.update", id=ai["id"], department_code="KHMT")
     section = w.do("qldt", "section.create", term_id=hk1, course_code="608825", section_code="608825-01", capacity=40,
                    target_classes=["71CS1"])
@@ -76,7 +78,7 @@ def test_office_board_head_office_student_flow(world):
     assert published["term"]["status"] == "PUBLISHED" and published["warnings"] == []
     w.clock.set(2027, 6, 22, 8, 0)
     w.do("qldt", "round.open", id=enrol)
-    assert w.notices("sv001")[-1]["title"] == "Mở đợt đăng ký môn học HK1"
+    assert w.notices("sv001")[-1]["title"] == "Mở đợt đăng ký học phần HK1"
 
     # Sinh viên: sees the offer, registers (one 3-credit course: below the 13.3 minimum, a warning), cancels, re-registers.
     current = w.service.registration_current(w["sv001"])
@@ -104,7 +106,7 @@ def test_office_board_head_office_student_flow(world):
     assert [x["status"] for x in w.service.list_withdrawals(w["qldt"], hk1)] == ["PENDING"]
     w.do("qldt", "withdrawal.decide", id=request["id"], decision="APPROVED")
     assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (done["id"],))["status"] == "WITHDRAWN"
-    assert w.notices("sv001")[-1]["title"] == "Yêu cầu rút 608825 được chấp nhận"
+    assert w.notices("sv001")[-1]["title"] == "Yêu cầu rút Nhập môn trí tuệ nhân tạo được chấp nhận"
     # Every confirmed write is in the audit log under its actor.
     actions = [r["action"] for r in w.store.query("SELECT action FROM ops_audit WHERE action LIKE 'training.%' ORDER BY id")]
     assert {"training.year.submit", "training.year.approve", "training.section.assign", "training.term.publish", "training.enrol.create",
@@ -367,7 +369,7 @@ def test_withdrawal_notice_minimum_and_reports(world):
     refused(lambda: w.do("sv001", "withdrawal.create", enrolment_id=one[0]), 409, "DUPLICATE")
     refused(lambda: w.do("qldt", "withdrawal.decide", id=request["id"], decision="REJECTED"), 422, "NOTE_TOO_SHORT")
     w.do("qldt", "withdrawal.decide", id=request["id"], decision="REJECTED", note="Quá hạn nộp minh chứng")
-    assert w.notices("sv001")[-1]["title"] == "Yêu cầu rút 608825 không được chấp nhận"
+    assert w.notices("sv001")[-1]["title"] == "Yêu cầu rút Nhập môn trí tuệ nhân tạo không được chấp nhận"
     refused(lambda: w.do("qldt", "withdrawal.decide", id=request["id"], decision="APPROVED"), 409, "ALREADY_DECIDED")
 
 
@@ -393,7 +395,7 @@ def test_section_cancel_notifies_and_reads(world):
     cancelled = w.do("qldt", "section.cancel", id=ai, reason="Không đủ sĩ số tối thiểu để mở lớp")
     assert cancelled["section"]["status"] == "CANCELLED" and cancelled["warnings"][0]["code"] == "NO_RULE"
     assert w.store.one("SELECT status FROM trn_enrolments WHERE student_code='22710001'")["status"] == "CANCELLED"
-    assert w.notices("sv001")[-1]["title"] == "Lớp AI-01 (608825) đã bị hủy" and w.notices("gv_khmt")[-1]["title"].endswith("đã bị hủy")
+    assert w.notices("sv001")[-1]["title"] == "Lớp AI-01 (Nhập môn trí tuệ nhân tạo) đã bị hủy" and w.notices("gv_khmt")[-1]["title"].endswith("đã bị hủy")
 
 
 def test_catalog_commands_and_khgd_refusal(world):

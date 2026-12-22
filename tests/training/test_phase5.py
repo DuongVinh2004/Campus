@@ -78,8 +78,8 @@ def test_finalize_writes_outbox_materializes_and_notifies_once(world):
     preview = w.preview("qldt", "term.finalize", term_id=w.hk1)
     assert preview["can_confirm"]
     # 60 students x (15 + 15 lessons + 1 exam) + 2 lecturers x 15 lessons; nothing is in the past yet.
-    assert preview["effects"][1].startswith("Phát hành 1890 dòng lịch") and "1800 buổi học của sinh viên, 30 buổi dạy, 60 buổi thi" in preview["effects"][1]
-    assert preview["effects"][2] == "Mỗi người nhận một thông báo: 60 sinh viên, 2 giảng viên."
+    assert "1800 buổi học của sinh viên, 30 buổi dạy và 60 buổi thi" in preview["effects"][1]
+    assert preview["effects"][2] == "Gửi thông báo tới 60 sinh viên và 2 giảng viên."
     done = w.confirm("qldt", preview)
     assert done["term"]["status"] == "FINALIZED" and done["outbox"] == {"materialized": 1, "notified": 62, "retry": 0}
     assert len(rows(w)) == 1890
@@ -127,7 +127,7 @@ def test_change_after_finalize_keeps_ids_and_past_rows(world):
     # One notice per affected person per change: 60 students and the lecturer.
     for who in ("sv001", "gv_khmt"):
         titles = [n["title"] for n in w.notices(who) if n["kind"] == "TRAINING_SCHEDULE"]
-        assert titles[1:] == ["Điều chỉnh lịch 608825 lớp AI-01"] * 2
+        assert titles[1:] == ["Điều chỉnh lịch Nhập môn trí tuệ nhân tạo, lớp AI-01"] * 2
     assert not [n for n in w.notices("gv_khmt2") if n["title"].startswith("Điều chỉnh")]
     # Restoring the cancelled occurrence brings the same row back.
     w.do("qldt", "meeting.change", id=mid, weeks=[6], cancel=False, reason="Giảng viên về sớm, dạy lại")

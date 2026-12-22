@@ -7,6 +7,7 @@ Pages are now read from the app folder, so a new page is served without editing 
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +98,7 @@ def foreign_origin_write(method: str, path: str, origin: str | None, own_origin:
 
 
 _PAGE_HTML = (
-    '<!doctype html><html lang="vi"><head><meta charset="utf-8">%(head)s<meta name="viewport" content="width=device-width,initial-scale=1">'
+    '<!doctype html><html lang="%(lang)s"><head><meta charset="utf-8">%(head)s<meta name="viewport" content="width=device-width,initial-scale=1">'
     "<title>%(title)s · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
     # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
     "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand:#2250D3;--brand-text:#2250D3}"
@@ -131,10 +132,20 @@ def _page(**words: str) -> str:
     return page
 
 
-NOT_FOUND_HTML = _page(head="", mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
+NOT_FOUND_HTML = _page(lang="vi", head="", mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
                        href="/", action="Về trang Hôm nay")
-UNAVAILABLE_HTML = _page(head='<meta http-equiv="refresh" content="5">', mark="Xin chờ một chút", title="Trang đang được cập nhật",
+NOT_FOUND_HTML_EN = _page(lang="en", head="", mark="Error 404", title="Page not found", text="This address does not exist, or the page is closed for now.",
+                          href="/", action="Back to Today")
+_RELOAD = '<meta http-equiv="refresh" content="5">'
+UNAVAILABLE_HTML = _page(lang="vi", head=_RELOAD, mark="Xin chờ một chút", title="Trang đang được cập nhật",
                          text="Trang sẽ tự mở lại sau vài giây.", href="", action="Tải lại")
+UNAVAILABLE_HTML_EN = _page(lang="en", head=_RELOAD, mark="One moment", title="This page is being updated",
+                            text="It opens again by itself in a few seconds.", href="", action="Reload")
+
+
+def _reads_english(request) -> bool:
+    """The interface language the reader chose, kept by the web in the `lang` cookie (apps/web/src/lib/i18n)."""
+    return re.search(r"(?:^|;\s*)lang=en(?:;|$)", request.headers.get("cookie", "")) is not None
 
 
 def unavailable_response(request):
@@ -143,7 +154,7 @@ def unavailable_response(request):
 
     headers = {"Cache-Control": "no-store", "Retry-After": "5"}
     if "text/html" in request.headers.get("accept", ""):
-        return HTMLResponse(UNAVAILABLE_HTML, status_code=503, headers=headers)
+        return HTMLResponse(UNAVAILABLE_HTML_EN if _reads_english(request) else UNAVAILABLE_HTML, status_code=503, headers=headers)
     return JSONResponse({"detail": "Giao diện đang được cập nhật."}, status_code=503, headers=headers)
 
 
@@ -154,5 +165,5 @@ def not_found_response(request):
     path = request.url.path
     wants_html = "text/html" in request.headers.get("accept", "") and not path.startswith("/v1/")
     if wants_html:
-        return HTMLResponse(NOT_FOUND_HTML, status_code=404, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(NOT_FOUND_HTML_EN if _reads_english(request) else NOT_FOUND_HTML, status_code=404, headers={"Cache-Control": "no-store"})
     return JSONResponse({"detail": "Không tìm thấy tài nguyên."}, status_code=404, headers={"Cache-Control": "no-store"})

@@ -725,8 +725,16 @@ class AnnouncementService:
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
         waiting = {r["announcement_id"] for r in self.store.query("SELECT announcement_id FROM ann_pending_revisions WHERE status='PENDING'")}
-        return {"items": [{**self._public(r, body=False), "revision_pending": r["id"] in waiting} for r in rows[:limit]],
+        return {"items": [{**self._public(r), "audience": self._spec(r).canonical(), "revision_pending": r["id"] in waiting,
+                           "review_note": self._rejection(r)} for r in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
+
+    def _rejection(self, row: dict) -> str:
+        """Why the approver sent it back: only while it is a draft again, so an old note does not follow a sent notice."""
+        if row["status"] != "DRAFT":
+            return ""
+        last = self.store.one("SELECT verdict, note FROM ann_approvals WHERE announcement_id=? ORDER BY at DESC, id DESC LIMIT 1", (row["id"],))
+        return last["note"] if last and last["verdict"] == "REJECTED" else ""
 
     def approvals(self, actor: IdentityContext) -> dict:
         """The queue carries the whole of what is waiting: an approver is usually not a recipient and cannot open it otherwise."""

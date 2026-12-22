@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from campus247.application.learning.links import learning_link
+
 DEFAULT_HORIZON = timedelta(hours=26)
 
 
@@ -36,7 +38,8 @@ def open_exit_ticket_deadlines(state: dict[str, Any], *, offerings: set[str] | f
         if not students:
             continue
         session = state.get("sessions", {}).get(ticket.get("session_id"), {})
-        rows.append({"ticket_id": ticket_id, "session_title": session.get("title") or "buổi học", "closes": closes, "students": students})
+        rows.append({"ticket_id": ticket_id, "session_title": session.get("title") or "buổi học", "closes": closes, "students": students,
+                     "link": learning_link(ticket, exit_ticket_id=ticket_id)})
     return rows
 
 

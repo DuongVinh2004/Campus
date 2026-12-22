@@ -300,6 +300,19 @@ def test_the_audit_log_filters_pages_and_exports_safely(svc, store, student, off
         svc.audit_log(officer)
 
 
+def test_the_audit_log_names_people_and_announcements_instead_of_ids(svc, store, student, admin):
+    svc.accounts = lambda: [{"subject_id": student.subject_id, "display_name": "Trịnh Quang Thắng", "roles": ["STUDENT"]}]
+    ann = "01a29ce4-51bc-77f2-a7b1-fbca3cae15e1"
+    with store.tx() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS ann_announcements(id TEXT PRIMARY KEY, code TEXT)")
+        c.execute("INSERT INTO ann_announcements(id, code) VALUES(?, 'TB-2026-000001')", (ann,))
+        store.audit(c, admin.subject_id, "ANNOUNCEMENT_UPDATED", ann, {})
+        store.audit(c, admin.subject_id, "account.lock", student.subject_id, {})
+    lock, edit = svc.audit_log(admin, limit=2)["items"]
+    assert (lock["actor"], lock["resource"]) == (admin.display_name, "Trịnh Quang Thắng")
+    assert edit["resource"] == "TB-2026-000001"
+
+
 def test_locking_an_account_stops_its_session_and_admins_cannot_be_locked(svc, student, admin):
     account = {"subject_id": student.subject_id, "roles": ["STUDENT"]}
     with pytest.raises(OpsError) as e:

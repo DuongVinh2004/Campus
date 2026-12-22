@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Literal, Protocol, Sequence
 
+from campus247.application.campus_ops.reminders import ensure_prefs
+
 VN = timezone(timedelta(hours=7))
 URGENCIES = ("LOW", "NORMAL", "HIGH", "CRITICAL")
 QUIET_START, QUIET_END = 22, 7
@@ -24,7 +26,6 @@ SCHEMA = (
     " PRIMARY KEY(subject_id, item_key))",
     "CREATE TABLE IF NOT EXISTS nudge_daily(subject_id TEXT NOT NULL, day TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY(subject_id, day))",
     "CREATE TABLE IF NOT EXISTS ops_reminders_sent(key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS ops_reminder_prefs(subject_id TEXT NOT NULL, kind TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY(subject_id, kind))",
 )
 
 
@@ -86,6 +87,7 @@ class ProactiveEngine:
         with store.tx() as c:
             for statement in SCHEMA:
                 c.execute(statement)
+            ensure_prefs(c)
 
     # ------------------------------------------------------------------ preferences and states
     def _pref_on(self, prefs: dict[str, bool], kind: str) -> bool:
@@ -101,8 +103,9 @@ class ProactiveEngine:
         if kind not in ALL_KINDS and kind != "DIGEST":
             raise ValueError("unknown nudge kind")
         with self.store.tx() as c:
-            c.execute("INSERT INTO ops_reminder_prefs(subject_id,kind,enabled) VALUES(?,?,?) ON CONFLICT(subject_id,kind) DO UPDATE SET enabled=excluded.enabled",
-                      (subject_id, "nudge:" + kind, int(enabled)))
+            c.execute("""INSERT INTO ops_reminder_prefs(subject_id,kind,enabled,updated_at) VALUES(?,?,?,?)
+                         ON CONFLICT(subject_id,kind) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at""",
+                      (subject_id, "nudge:" + kind, int(enabled), _iso(self.clock())))
 
     def _hidden(self, subject_id: str, now: datetime) -> set[str]:
         rows = self.store.query("SELECT item_key, state, until FROM nudge_states WHERE subject_id=?", (subject_id,))

@@ -1,4 +1,4 @@
-"""Training office routes (plan §6): QLĐT, Ban giám hiệu, trưởng bộ môn and the published timetable.
+"""Training office routes (plan §6): QLĐT, Ban Giám hiệu, trưởng bộ môn and the published timetable.
 
 Every write route returns a preview (findings, effects, ``preview_id``); nothing is written until
 ``POST /v1/training/previews/{preview_id}:confirm`` with an ``Idempotency-Key`` header (``/curricula:import`` is the same

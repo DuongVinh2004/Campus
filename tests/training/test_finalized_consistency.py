@@ -189,7 +189,7 @@ def test_cancelling_a_section_closes_its_pending_withdrawals(world):
     assert row["status"] != "PENDING" and "AI-01 đã bị hủy" in row["note"] and row["decided_by"] == w["qldt"].subject_id and row["decided_at"]
     assert w.service.list_withdrawals(w["qldt"], w.hk1, "PENDING") == []
     told = [n for n in w.notices("sv001") if n["kind"] == "TRAINING_WITHDRAW"]
-    assert [n["title"] for n in told] == ["Yêu cầu rút 608825 đã đóng vì lớp bị hủy"] and "đăng ký của bạn đã được hủy" in told[0]["body"]
+    assert [n["title"] for n in told] == ["Yêu cầu rút Nhập môn trí tuệ nhân tạo đã đóng vì lớp bị hủy"] and "đăng ký của bạn đã được hủy" in told[0]["body"]
     assert not [n for n in w.notices("sv002") if n["kind"] == "TRAINING_WITHDRAW"]
     refused(lambda: w.confirm("qldt", stale), 409, "ALREADY_DECIDED")
     assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (w.enrolment,))["status"] == "CANCELLED"

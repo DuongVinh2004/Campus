@@ -44,7 +44,7 @@ def problem(response, status, code):
 def test_preview_confirm_and_replay_over_http(http, world):
     preview = http("POST", "qldt", "/v1/training/years", YEAR)
     assert preview.status_code == 200 and preview.headers["cache-control"] == "no-store"
-    assert preview.json()["can_confirm"] and preview.json()["effects"] == ["Tạo kế hoạch năm học 2027-2028 ở trạng thái nháp."]
+    assert preview.json()["can_confirm"] and preview.json()["effects"] == ["Tạo kế hoạch năm học 2027–2028, để ở bản nháp."]
     assert world.store.one("SELECT COUNT(*) n FROM trn_years")["n"] == 0  # a preview writes nothing
     url = f"/v1/training/previews/{preview.json()['preview_id']}:confirm"
     done = http("POST", "qldt", url, key="key-1")
@@ -108,7 +108,7 @@ def test_student_routes(http, world):
     done = http("POST", "sv001", f"/v1/registration/previews/{preview['preview_id']}:confirm", key="e")
     assert done.status_code == 200 and done.json()["action"] == "enrol.create"
     cancel = http("DELETE", "sv001", f"/v1/registration/enrolments/{done.json()['id']}").json()
-    assert cancel["effects"] == ["Hủy đăng ký 608825."]
+    assert cancel["effects"] == ["Hủy đăng ký Nhập môn trí tuệ nhân tạo."]
     grid = http("GET", "qldt", f"/v1/training/terms/{world.hk1}/grid?by=lecturer&week=1").json()
     assert grid["groups"][0]["key"] == "(chưa phân công)"
     free = http("GET", "qldt", f"/v1/training/rooms/free?term={world.hk1}&weekday=0&from=1&to=3&capacity=200").json()["items"]

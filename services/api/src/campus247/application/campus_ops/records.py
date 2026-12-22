@@ -114,7 +114,7 @@ class RecordsService:
         page = items[:PAGE]
         if state == "deleted":
             page = sorted(items, key=lambda x: x["deleted_at"], reverse=True)[:PAGE]
-            self._add_who(chosen, page)
+            self._add_who(identity, chosen, page)
         return {"items": page, "more": len(items) > PAGE,
                 "kinds": [{"kind": key, "label": k.label, "deletable": not k.training} for key, k in kinds.items()]}
 
@@ -129,7 +129,7 @@ class RecordsService:
         return [{"kind": key, "kind_label": k.label, "id": r["id"], "code": r["code"], "title": r["title"], "note": k.note(r),
                  "deleted_at": r["hidden_at"]} for r in rows]
 
-    def _add_who(self, kinds: Mapping[str, Kind], items: list[dict[str, Any]]) -> None:
+    def _add_who(self, identity: IdentityContext, kinds: Mapping[str, Kind], items: list[dict[str, Any]]) -> None:
         """Who hid each record and why, from the audit log: the last entry that hid it."""
         actions = sorted({a for k in kinds.values() for a in k.deleted_by})
         ids = [x["id"] for x in items]
@@ -139,7 +139,7 @@ class RecordsService:
             f"""SELECT resource, actor, detail FROM ops_audit WHERE id IN (
                   SELECT MAX(id) FROM ops_audit WHERE action IN ({','.join('?' * len(actions))})
                   AND resource IN ({','.join('?' * len(ids))}) GROUP BY resource)""", [*actions, *ids])
-        names = {a["subject_id"]: a["display_name"] for a in (self.ops.accounts() if self.ops.accounts else [])}
+        names = self.ops.people_names(identity)
         found = {r["resource"]: r for r in rows}
         for x in items:
             row = found.get(x["id"])

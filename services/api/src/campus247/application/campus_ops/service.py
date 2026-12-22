@@ -646,18 +646,18 @@ class CampusOpsService:
 
     def reminder_preferences(self, identity: IdentityContext) -> dict[str, bool]:
         """Which kinds of reminders the caller receives. Everything is on until the person switches it off."""
-        from campus247.application.campus_ops.reminders import PREFS_SCHEMA
+        from campus247.application.campus_ops.reminders import ensure_prefs
         with self.store.tx() as c:
-            c.execute(PREFS_SCHEMA)
+            ensure_prefs(c)
             stored = {row[0]: bool(row[1]) for row in c.execute("SELECT kind, enabled FROM ops_reminder_prefs WHERE subject_id = ?", (identity.subject_id,))}
         return {kind: stored.get(kind, True) for kind in self.REMINDER_KINDS}
 
     def set_reminder_preferences(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, bool]:
-        from campus247.application.campus_ops.reminders import PREFS_SCHEMA
+        from campus247.application.campus_ops.reminders import ensure_prefs
         if not body or set(body) - set(self.REMINDER_KINDS) or any(type(value) is not bool for value in body.values()):
             raise OpsError(422, "INVALID_PREFERENCE", "Chỉ được bật hoặc tắt các loại nhắc: " + ", ".join(self.REMINDER_KINDS) + ".")
         with self.store.tx() as c:
-            c.execute(PREFS_SCHEMA)
+            ensure_prefs(c)
             for kind, enabled in body.items():
                 c.execute("""INSERT INTO ops_reminder_prefs(subject_id, kind, enabled, updated_at) VALUES (?,?,?,?)
                              ON CONFLICT(subject_id, kind) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at""",
@@ -1010,7 +1010,7 @@ class CampusOpsService:
         require_staff(identity)
         reason = reason.strip()
         if not 5 <= len(reason) <= 300:
-            raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do nhận chuyển hồ sơ (5 đến 300 ký tự).")
+            raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do nhận thay hồ sơ (5 đến 300 ký tự).")
         with self.store.tx() as c:
             t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             if t is None:
@@ -1024,7 +1024,7 @@ class CampusOpsService:
             self._set_status(c, t, "IN_REVIEW" if t["status"] == "SUBMITTED" else t["status"],
                              assignee=(identity.subject_id, identity.display_name))
             self._add_event(c, ticket_id, identity, "CLAIMED", f"Hồ sơ được chuyển cho {identity.display_name} tiếp tục xử lý.")
-            self._add_event(c, ticket_id, identity, "NOTE", f"Nhận chuyển từ {previous}. Lý do: {reason}", "INTERNAL")
+            self._add_event(c, ticket_id, identity, "NOTE", f"Nhận thay {previous}. Lý do: {reason}", "INTERNAL")
             self._notify_assignee(c, t, f"Hồ sơ {t['code']} đã được chuyển", f"{identity.display_name} nhận xử lý tiếp. Lý do: {reason[:100]}")
             self.store.notify(c, t["owner_subject_id"], "TICKET", f"Hồ sơ {t['code']} có cán bộ mới xử lý",
                               f"{identity.display_name} tiếp tục xử lý hồ sơ của bạn.", f"/tickets?id={ticket_id}")
@@ -1048,16 +1048,28 @@ class CampusOpsService:
             self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
-    def _readable_audit(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """The audit table keeps ids; the operations page shows a person's name and the business code (HS-…, BK-…) where one is known."""
+    def people_names(self, identity: IdentityContext) -> dict[str, str]:
+        """The names of accounts, as far as the cases, the bookings and the account directory know them."""
         names: dict[str, str] = {}
         for table, id_col, name_col in (("ops_tickets", "owner_subject_id", "owner_display"), ("ops_room_bookings", "owner_subject_id", "owner_display"),
                                         ("ops_ticket_events", "actor_subject_id", "actor_display")):
             for r in self.store.query(f"SELECT DISTINCT {id_col} AS i, {name_col} AS n FROM {table}"):
                 names.setdefault(r["i"], r["n"])
+        try:  # people who never sent or handled a case are known to the account directory only
+            names.update({a["subject_id"]: a["display_name"] for a in (self.accounts() if self.accounts else [])})
+        except Exception:  # noqa: BLE001 - an unreadable directory must not hide the log
+            pass
+        names[identity.subject_id] = identity.display_name
+        return names
+
+    def _readable_audit(self, identity: IdentityContext, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The audit table keeps ids; the operations page shows a person's name and the business code (HS-…, BK-…) where one is known."""
+        names = self.people_names(identity)
         codes = {r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_tickets")}
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_room_bookings")})
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_rooms")})
+        if self.store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ann_announcements'"):
+            codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ann_announcements")})
         kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
                  ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"))
 
@@ -1065,6 +1077,8 @@ class CampusOpsService:
             value = row["resource"]
             if value in codes:
                 return codes[value]
+            if str(row["action"]).startswith("account.") and value in names:
+                return names[value]
             if len(str(value)) >= 32 and str(value).count("-") == 4:  # a bare id: say what kind of thing it was instead
                 return next((label for prefix, label in kinds if str(row["action"]).startswith(prefix)), "—")
             return value
@@ -1082,7 +1096,7 @@ class CampusOpsService:
         upcoming = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE status='CONFIRMED' AND starts_at>?", (now,))["n"]
         rooms = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_rooms_live GROUP BY status")}
         audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit ORDER BY id DESC LIMIT 20")
-        audit = self._readable_audit(audit)
+        audit = self._readable_audit(identity, audit)
         return {"tickets": {"by_status": statuses, "overdue": overdue, "total": sum(statuses.values())},
                 "bookings": {"by_status": bookings, "upcoming": upcoming},
                 "rooms": {"by_status": rooms, "total": sum(rooms.values())},
@@ -1145,7 +1159,7 @@ class CampusOpsService:
             if t["status"] not in TICKET_OPEN:
                 raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng.")
             if t["assignee_subject_id"] not in (None, identity.subject_id):
-                raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {t['assignee_display']} xử lý; hãy nhận chuyển trước.")
+                raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {t['assignee_display']} xử lý; hãy nhận thay trước.")
             current = t.get("unit") or DEFAULT_UNIT
             if unit == current:
                 raise OpsError(409, "SAME_UNIT", "Hồ sơ đã ở đơn vị này.")
@@ -1286,7 +1300,7 @@ class CampusOpsService:
         rows = self.store.query(f"SELECT id, at, actor, action, resource, detail FROM ops_audit{where} ORDER BY id DESC LIMIT ?", args + [limit + 1])
         more = len(rows) > limit
         rows = rows[:limit]
-        readable = self._readable_audit([{k: r[k] for k in ("at", "actor", "action", "resource")} for r in rows])
+        readable = self._readable_audit(identity, [{k: r[k] for k in ("at", "actor", "action", "resource")} for r in rows])
         items = [{**view, "id": r["id"], "actor_id": r["actor"], "resource_id": r["resource"], "detail": json.loads(r["detail"] or "{}")}
                  for r, view in zip(rows, readable)]
         actions = [r["action"] for r in self.store.query("SELECT DISTINCT action FROM ops_audit ORDER BY action")]
@@ -1299,7 +1313,7 @@ class CampusOpsService:
         require_admin(identity)
         where, args = self._audit_where(actor, action, resource, frm, to)
         rows = self.store.query(f"SELECT id, at, actor, action, resource, detail FROM ops_audit{where} ORDER BY id DESC LIMIT 5000", args)
-        readable = self._readable_audit([{k: r[k] for k in ("at", "actor", "action", "resource")} for r in rows])
+        readable = self._readable_audit(identity, [{k: r[k] for k in ("at", "actor", "action", "resource")} for r in rows])
         out = io.StringIO()
         writer = csv.writer(out)
         writer.writerow(["id", "thoi_diem_utc", "nguoi_thuc_hien", "ma_nguoi_thuc_hien", "hanh_dong", "doi_tuong", "ma_doi_tuong", "chi_tiet"])

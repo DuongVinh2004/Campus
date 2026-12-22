@@ -66,6 +66,19 @@ def refused(call, status, code):
     assert (caught.value.status, caught.value.code) == (status, code)
 
 
+def test_the_list_names_who_deleted_a_record_even_when_the_directory_does_not_know_them(campus):
+    c = campus
+    t = ticket(c)
+    c.records.delete(c.admin, "ticket", t["id"], WHY)
+
+    def unreadable():
+        raise RuntimeError("directory is down")
+
+    for directory in (lambda: [], unreadable, None):
+        c.ops.accounts = directory
+        assert c.records.list(c.admin, state="deleted")["items"][0]["deleted_by"] == "Quản trị C"
+
+
 def test_a_deleted_ticket_is_gone_everywhere_and_comes_back_whole(campus):
     c = campus
     t = ticket(c)

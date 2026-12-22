@@ -78,7 +78,21 @@ STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create"
 # Registrations after finalization are left to the background job: it folds a rush of them into one pass over the term,
 # instead of one pass (and one write lock) per student.
 AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide"})
+# What an edit is called on the confirm card: the person reads which boxes change, never the column names.
+YEAR_STATE = {"DRAFT": "đang là bản nháp", "SUBMITTED": "đang chờ Ban Giám hiệu duyệt", "APPROVED": "đã được duyệt"}
+FIELD_LABELS = {
+    "name": "tên", "starts_on": "ngày bắt đầu", "week1_monday": "thứ Hai của tuần 1", "teaching_weeks": "số tuần học", "exam_weeks": "số tuần thi",
+    "period_set": "giờ học", "credits": "số tín chỉ", "department_code": "bộ môn", "counts_toward_credits": "cách tính vào tín chỉ tích lũy",
+    "room_kind": "loại phòng", "special": "học phần đặc thù", "hours": "số giờ", "capacity": "sĩ số tối đa", "delivery": "hình thức học",
+    "concentrated": "học tập trung", "target_classes": "lớp sinh viên", "code": "mã buổi", "weekday": "thứ", "period_from": "tiết học",
+    "period_to": "tiết học", "room_code": "phòng", "weeks": "các tuần học", "kind": "loại buổi", "starts_at": "giờ bắt đầu", "ends_at": "giờ kết thúc",
+    "rooms": "phòng thi và số chỗ", "note": "ghi chú",
+}
 FOLLOWS_LATER = "Danh sách lớp đã chốt: lịch học và lớp học liệu của bạn được cập nhật sau đó ít phút."
+
+
+def _changed(fields: Iterable[str]) -> str:
+    return ", ".join(dict.fromkeys(FIELD_LABELS.get(key, key) for key in fields)) + "."
 
 
 class TrainingError(OpsError):
@@ -407,6 +421,12 @@ class TrainingService:
         return row
 
     @staticmethod
+    def _course_name(r, code: str) -> str:
+        """The name people know a course by, for confirm cards and notifications; the code when the catalogue has no name."""
+        row = r.one("SELECT name FROM trn_courses WHERE code=? AND deleted_at IS NULL", (code,))
+        return (row["name"] if row else "") or code
+
+    @staticmethod
     def _section_obj(row: Mapping[str, Any], course_code: str | None = None) -> Section:
         return Section(row["id"], row["term_id"], course_code or row["course_code"], row["section_code"], row["capacity"],
                        row["delivery"], bool(row["concentrated"]), tuple(json.loads(row["target_classes"]))
@@ -581,8 +601,8 @@ class TrainingService:
         fields = self._year_fields(p, required=True)
         self._check_year_dates(fields)
         if r.one("SELECT 1 FROM trn_years WHERE code=? AND deleted_at IS NULL", (code,)):
-            raise _conflict("DUPLICATE", f"Đã có kế hoạch năm học {code}.")
-        return Plan(effects=[f"Tạo kế hoạch năm học {code} ở trạng thái nháp."], extra={"code": code, **fields})
+            raise _conflict("DUPLICATE", f"Đã có kế hoạch năm học {rules.year_text(code)}.")
+        return Plan(effects=[f"Tạo kế hoạch năm học {rules.year_text(code)}, để ở bản nháp."], extra={"code": code, **fields})
 
     def _apply_year_create(self, c, r, identity, p, plan) -> dict:
         year_id = self._insert(c, "trn_years", {"code": plan.extra["code"], "name": plan.extra["name"], "starts_on": plan.extra["starts_on"],
@@ -592,7 +612,7 @@ class TrainingService:
     def _draft_year(self, r, year_id) -> dict[str, Any]:
         year = self._row(r, "trn_years", year_id, "kế hoạch năm học")
         if year["status"] != "DRAFT":
-            raise _conflict("YEAR_LOCKED", f"Kế hoạch năm học {year['code']} đang ở trạng thái {year['status']}; chỉ sửa được bản nháp "
+            raise _conflict("YEAR_LOCKED", f"Kế hoạch năm học {rules.year_text(year['code'])} {YEAR_STATE[year['status']]}; chỉ sửa được bản nháp "
                                            "(kế hoạch đã duyệt thì tạo bản điều chỉnh).")
         return year
 
@@ -614,7 +634,7 @@ class TrainingService:
             early = [t["name"] for t in terms if t["starts_on"] < merged["week1_monday"]]
             if early:
                 raise _invalid(f"{', '.join(early)} bắt đầu trước tuần 1 mới của năm học; sửa học kỳ trước.")
-        return Plan(effects=[f"Sửa kế hoạch năm học {year['code']}: " + ", ".join(fields)], expect=_rev("trn_years", year), extra=fields)
+        return Plan(effects=[f"Sửa kế hoạch năm học {rules.year_text(year['code'])}: " + _changed(fields)], expect=_rev("trn_years", year), extra=fields)
 
     def _apply_year_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_years", p["id"], plan.extra)
@@ -638,21 +658,21 @@ class TrainingService:
         # The summer-term decision belongs to the Rector at approval time: at submission it is a reminder, not a block.
         findings = self._year_findings(r, year, summer_level=WARN, submitted_at=self._now())
         board = self._holders("training.year_approve", "ACADEMIC_BOARD", exclude=identity.subject_id)
-        return Plan(findings, [f"Trình kế hoạch năm học {year['code']} lên Ban giám hiệu.",
-                               f"Gửi thông báo tới {len(board)} tài khoản Ban giám hiệu."], _rev("trn_years", year), {"board": board})
+        return Plan(findings, [f"Trình kế hoạch năm học {rules.year_text(year['code'])} lên Ban Giám hiệu.",
+                               f"Gửi thông báo tới {len(board)} tài khoản Ban Giám hiệu."], _rev("trn_years", year), {"board": board})
 
     def _apply_year_submit(self, c, r, identity, p, plan) -> dict:
         year = self._row(r, "trn_years", p["id"], "kế hoạch năm học")
         self._update(c, "trn_years", year["id"], {"status": "SUBMITTED", "submitted_by": identity.subject_id, "submitted_at": self._stamp()})
         for subject in plan.extra["board"]:
-            self.store.notify(c, subject, "TRAINING_PLAN", f"Kế hoạch năm học {year['code']} chờ duyệt",
-                              f"{identity.display_name} đã trình kế hoạch năm học {year['code']}.", "/training/approvals")
+            self.store.notify(c, subject, "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} chờ duyệt",
+                              f"{identity.display_name} đã trình kế hoạch năm học {rules.year_text(year['code'])}.", "/training/approvals")
         return {"id": year["id"], "year": self._year_view(r, year["id"])}
 
     def _submitted_year(self, r, identity, p) -> tuple[dict, bool]:
         year = self._row(r, "trn_years", p.get("id"), "kế hoạch năm học")
         if year["status"] != "SUBMITTED":
-            raise _conflict("YEAR_NOT_SUBMITTED", f"Kế hoạch năm học {year['code']} không ở trạng thái chờ duyệt.")
+            raise _conflict("YEAR_NOT_SUBMITTED", f"Kế hoạch năm học {rules.year_text(year['code'])} không ở trạng thái chờ duyệt.")
         own = year["submitted_by"] == identity.subject_id
         if own and not self.sole_approver("training.year_approve", identity):
             raise OpsError(403, "FORBIDDEN", "Không tự duyệt kế hoạch do mình trình khi còn người duyệt khác (tách bạch trách nhiệm).")
@@ -663,7 +683,7 @@ class TrainingService:
         _note(p)
         year, own = self._submitted_year(r, identity, p)
         findings = self._year_findings(r, year, summer_level=BLOCK, submitted_at=None)
-        return Plan(findings, [f"Duyệt kế hoạch năm học {year['code']}; báo cho người trình."]
+        return Plan(findings, [f"Duyệt kế hoạch năm học {rules.year_text(year['code'])}; báo cho người trình."]
                     + (["Bạn là người duyệt duy nhất: việc tự duyệt được ghi nhật ký."] if own else []), _rev("trn_years", year), {"own": own})
 
     def _apply_year_approve(self, c, r, identity, p, plan) -> dict:
@@ -671,7 +691,7 @@ class TrainingService:
         self._update(c, "trn_years", year["id"], {"status": "APPROVED", "decided_by": identity.subject_id, "decided_at": self._stamp(),
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"] and year["submitted_by"] != identity.subject_id:
-            self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {year['code']} đã được duyệt",
+            self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} đã được duyệt",
                               p["note"].strip(), "/training")
         return {"id": year["id"], "year": self._year_view(r, year["id"]), "_audit": {"self_approval": plan.extra["own"]}}
 
@@ -679,14 +699,14 @@ class TrainingService:
         _only(p, ("id", "note"))
         _note(p)
         year, _own = self._submitted_year(r, identity, p)
-        return Plan([], [f"Trả lại kế hoạch năm học {year['code']} về bản nháp kèm ghi chú; báo cho người trình."], _rev("trn_years", year))
+        return Plan([], [f"Trả lại kế hoạch năm học {rules.year_text(year['code'])} về bản nháp kèm ghi chú; báo cho người trình."], _rev("trn_years", year))
 
     def _apply_year_return(self, c, r, identity, p, plan) -> dict:
         year = self._row(r, "trn_years", p["id"], "kế hoạch năm học")
         self._update(c, "trn_years", year["id"], {"status": "DRAFT", "decided_by": identity.subject_id, "decided_at": self._stamp(),
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"]:
-            self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {year['code']} bị trả lại",
+            self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} bị trả lại",
                               p["note"].strip(), "/training")
         return {"id": year["id"], "year": self._year_view(r, year["id"])}
 
@@ -696,7 +716,7 @@ class TrainingService:
         year = self._row(r, "trn_years", p.get("id"), "kế hoạch năm học")
         if year["status"] != "APPROVED":
             raise _conflict("YEAR_NOT_APPROVED", "Chỉ điều chỉnh kế hoạch đã duyệt; bản nháp thì sửa trực tiếp.")
-        return Plan([], [f"Lưu bản đã duyệt của {year['code']} làm lịch sử; kế hoạch trở về nháp để sửa rồi trình lại.",
+        return Plan([], [f"Lưu bản đã duyệt của {rules.year_text(year['code'])} làm lịch sử; kế hoạch trở về nháp để sửa rồi trình lại.",
                          "Lớp, lịch và đăng ký đã có giữ nguyên."], _rev("trn_years", year))
 
     def _apply_year_amend(self, c, r, identity, p, plan) -> dict:
@@ -791,11 +811,11 @@ class TrainingService:
         year = self._draft_year(r, p.get("year_id"))
         fields = self._term_fields(r, p, year, current=None)
         if r.one("SELECT 1 FROM trn_terms WHERE year_id=? AND code=? AND deleted_at IS NULL", (year["id"], fields["code"])):
-            raise _conflict("DUPLICATE", f"Năm học {year['code']} đã có {fields['code']}.")
+            raise _conflict("DUPLICATE", f"Năm học {rules.year_text(year['code'])} đã có {fields['name']}.")
         candidate = self._term_candidate(year, fields, "new")
         self._term_overlap(r, year, candidate)
         return Plan(rules.term_weeks(candidate), [(f"Thêm {fields['name']} ({candidate.starts_on:%d/%m/%Y}–{candidate.ends_on:%d/%m/%Y}) "
-                                                  f"vào kế hoạch năm học {year['code']}.")], _rev("trn_years", year), fields)
+                                                  f"vào kế hoạch năm học {rules.year_text(year['code'])}.")], _rev("trn_years", year), fields)
 
     def _apply_term_create(self, c, r, identity, p, plan) -> dict:
         term_id = self._insert(c, "trn_terms", {"year_id": p["year_id"], **plan.extra, "status": "PLANNING"})
@@ -812,7 +832,7 @@ class TrainingService:
             raise _invalid("Không có gì để sửa.")
         candidate = self._term_candidate(year, {**row, **fields}, row["id"])
         self._term_overlap(r, year, candidate)
-        return Plan(rules.term_weeks(candidate), [f"Sửa {candidate.name}: " + ", ".join(fields)],
+        return Plan(rules.term_weeks(candidate), [f"Sửa {candidate.name}: " + _changed(fields)],
                     {**_rev("trn_terms", row), **_rev("trn_years", year)}, fields)
 
     def _apply_term_update(self, c, r, identity, p, plan) -> dict:
@@ -860,7 +880,7 @@ class TrainingService:
         rnd = self._row(r, "trn_rounds", p.get("id"), "đợt")
         row, year, term = self._term(r, rnd["term_id"])
         if year["status"] != "APPROVED":
-            raise _conflict("YEAR_NOT_APPROVED", f"Kế hoạch năm học {year['code']} chưa được Ban giám hiệu duyệt.")
+            raise _conflict("YEAR_NOT_APPROVED", f"Kế hoạch năm học {rules.year_text(year['code'])} chưa được Ban Giám hiệu duyệt.")
         if rnd["kind"] != "WISH_COLLECT" and row["status"] == "PLANNING":
             raise _conflict("TERM_NOT_PUBLISHED", f"Thời khóa biểu {row['name']} chưa công bố; sinh viên cần xem lịch trước khi đăng ký "
                                                   "(QĐ 1486 Điều 6.6; ST tr. 26).")
@@ -916,7 +936,7 @@ class TrainingService:
         faculty = _text(p, "faculty_code", required=False, max_len=20)
         if r.one("SELECT 1 FROM trn_departments WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có bộ môn {code}.")
-        return Plan([], [f"Thêm bộ môn {code} · {name}."], extra={"code": code, "name": name, "faculty_code": faculty})
+        return Plan([], [f"Thêm bộ môn {name} ({code})."], extra={"code": code, "name": name, "faculty_code": faculty})
 
     def _apply_department_create(self, c, r, identity, p, plan) -> dict:
         dep_id = self._insert(c, "trn_departments", {**plan.extra, "simulated": 0})
@@ -956,7 +976,7 @@ class TrainingService:
         fields = self._course_fields(r, p, required=True)
         if r.one("SELECT 1 FROM trn_courses WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có học phần {code}.")
-        return Plan([], [f"Thêm học phần {code} · {fields['name']} ({fields['credits']} tín chỉ)."], extra={"code": code, **fields})
+        return Plan([], [f"Thêm học phần {fields['name']} ({code}, {fields['credits']} tín chỉ)."], extra={"code": code, **fields})
 
     def _apply_course_create(self, c, r, identity, p, plan) -> dict:
         course_id = self._insert(c, "trn_courses", plan.extra)
@@ -974,7 +994,7 @@ class TrainingService:
             if n:
                 findings.append(Finding("CREDITS_CHANGED", WARN, f"{n} lượt đăng ký đang có của {course['code']} sẽ tính theo số tín chỉ mới.",
                                         "—", course["id"]))
-        return Plan(findings, [f"Sửa học phần {course['code']}: " + ", ".join(fields)], _rev("trn_courses", course), fields)
+        return Plan(findings, [f"Sửa {course['name']} ({course['code']}): " + _changed(fields)], _rev("trn_courses", course), fields)
 
     def _apply_course_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_courses", p["id"], plan.extra)
@@ -987,7 +1007,7 @@ class TrainingService:
                 + r.one("SELECT COUNT(*) n FROM trn_curriculum_items WHERE course_code=? AND deleted_at IS NULL", (course["code"],))["n"])
         if used:
             raise _conflict("COURSE_IN_USE", f"Học phần {course['code']} đang có lớp hoặc nằm trong chương trình đào tạo; không xóa được.")
-        return Plan([], [f"Xóa học phần {course['code']} khỏi danh mục (xóa mềm, còn trong nhật ký)."], _rev("trn_courses", course))
+        return Plan([], [f"Xóa {course['name']} ({course['code']}) khỏi danh mục. Khôi phục được khi cần."], _rev("trn_courses", course))
 
     def _apply_course_delete(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_courses", p["id"], {"deleted_at": self._stamp()})
@@ -998,7 +1018,7 @@ class TrainingService:
         course = self._deleted_row(r, "trn_courses", p.get("id"), "học phần")
         if r.one("SELECT 1 FROM trn_courses WHERE code=? AND deleted_at IS NULL", (course["code"],)):
             raise _conflict("DUPLICATE", f"Đã có học phần {course['code']} khác trong danh mục.")
-        return Plan([], [f"Khôi phục học phần {course['code']} · {course['name']}."], _rev("trn_courses", course))
+        return Plan([], [f"Khôi phục {course['name']} ({course['code']})."], _rev("trn_courses", course))
 
     def _apply_course_restore(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_courses", p["id"], {"deleted_at": None})
@@ -1091,7 +1111,7 @@ class TrainingService:
         fields["source_page"] = page
         if self._prereq_cycle(r, curriculum["id"], item["course_code"], fields):
             raise _invalid("Quan hệ tiên quyết/học trước tạo thành vòng lặp.")
-        return Plan(findings, [f"Sửa quan hệ của {item['course_code']} trong {curriculum['name']} (nguồn: trang {page})."],
+        return Plan(findings, [f"Sửa quan hệ của {self._course_name(r, item['course_code'])} trong {curriculum['name']} (nguồn: trang {page})."],
                     _rev("trn_curriculum_items", item), fields)
 
     @staticmethod
@@ -1151,7 +1171,7 @@ class TrainingService:
         section = Section("new", term.id, course["code"], code, fields["capacity"], fields["delivery"], fields["concentrated"],
                           tuple(fields["target_classes"]), status=status)
         findings = self._diff(r, term.id, lambda s: replace(s, sections=(*s.sections, section)))
-        return Plan(findings, [f"Mở lớp {code} · {course['code']} {course['name']}, {fields['capacity']} chỗ ({'nháp đến khi công bố' if status == 'DRAFT' else 'mở ngay'})."],
+        return Plan(findings, [f"Mở lớp {code}, học phần {course['name']}, {fields['capacity']} chỗ ({'nháp đến khi công bố' if status == 'DRAFT' else 'mở ngay'})."],
                     extra={"course_id": course["id"], "section_code": code, "status": status, **fields})
 
     def _apply_section_create(self, c, r, identity, p, plan) -> dict:
@@ -1175,7 +1195,7 @@ class TrainingService:
         current = self._section_obj(row)
         changed = replace(current, **{k: (tuple(v) if k == "target_classes" else v) for k, v in fields.items()})
         findings = self._diff(r, row["term_id"], lambda s: replace(s, sections=tuple(changed if x.id == row["id"] else x for x in s.sections)))
-        return Plan(findings, [f"Sửa lớp {row['section_code']}: " + ", ".join(fields)], _rev("trn_sections", row), fields)
+        return Plan(findings, [f"Sửa lớp {row['section_code']}: " + _changed(fields)], _rev("trn_sections", row), fields)
 
     def _apply_section_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_sections", p["id"], plan.extra)
@@ -1199,12 +1219,12 @@ class TrainingService:
         waiting = r.query("""SELECT w.id, e.subject_id FROM trn_withdrawals w JOIN trn_enrolments e ON e.id = w.enrolment_id
                              WHERE e.section_id=? AND w.status='PENDING' AND w.deleted_at IS NULL ORDER BY w.created_at""", (row["id"],))
         return Plan([Finding("NO_RULE", WARN, "Hủy lớp chưa có quy định chi tiết; làm thủ công, có lý do và có thông báo.",
-                             "Chưa có căn cứ (kế hoạch §10)", row["id"])],
-                    [f"Hủy lớp {row['section_code']} · {row['course_code']}; {len(enrolled)} đăng ký chuyển sang đã hủy.",
+                             rules.NO_BASIS, row["id"])],
+                    [f"Hủy lớp {row['section_code']} ({self._course_name(r, row['course_code'])}); {len(enrolled)} đăng ký chuyển sang đã hủy.",
                      f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."]
                     + ([f"Đóng {len(waiting)} yêu cầu rút bớt đang chờ của lớp này và báo cho sinh viên."] if waiting else []),
                     _rev("trn_sections", row), {"enrolments": [e["id"] for e in enrolled], "notify": notify, "label": row["section_code"],
-                                                "course": row["course_code"], "withdrawals": waiting})
+                                                "course": self._course_name(r, row["course_code"]), "withdrawals": waiting})
 
     def _apply_section_cancel(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_sections", p["id"], {"status": "CANCELLED"})
@@ -1241,7 +1261,7 @@ class TrainingService:
             if found is None:
                 raise _invalid(f"Không có phòng {room}.")
             if found["status"] != "ACTIVE":
-                raise _conflict("ROOM_UNAVAILABLE", f"Phòng {room} đang tạm ngừng sử dụng ({found['status']}).")
+                raise _conflict("ROOM_UNAVAILABLE", f"Phòng {room} đang tạm ngừng sử dụng.")
             out["room_code"] = room
         if "weeks" in p or required:
             weeks = p.get("weeks")
@@ -1275,8 +1295,8 @@ class TrainingService:
                           fields["room_code"], tuple(fields["weeks"]), fields["kind"])
         self._check_periods(r, term, meeting)
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=(*s.meetings, meeting)))
-        return Plan(findings, [(f"Thêm buổi {fields['code']} cho lớp {section['section_code']}: thứ {fields['weekday'] + 2}, tiết "
-                               f"{fields['period_from']}–{fields['period_to']}, phòng {fields['room_code']}, {len(fields['weeks'])} tuần.")],
+        return Plan(findings, [(f"Thêm buổi {fields['code']} cho lớp {section['section_code']}: {rules.WEEKDAYS[fields['weekday']]}, tiết "
+                               f"{fields['period_from']}{'' if fields['period_to'] == fields['period_from'] else '–' + str(fields['period_to'])}, phòng {fields['room_code']}, {len(fields['weeks'])} tuần.")],
                     _rev("trn_sections", section), fields)
 
     def _apply_meeting_create(self, c, r, identity, p, plan) -> dict:
@@ -1302,7 +1322,7 @@ class TrainingService:
                           merged["room_code"], tuple(weeks), merged["kind"])
         self._check_periods(r, term, meeting)
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(meeting if m.id == row["id"] else m for m in s.meetings)))
-        return Plan(findings, [f"Sửa buổi {row['code']} của lớp {section['section_code']}: " + ", ".join(fields)], _rev("trn_meetings", row), fields)
+        return Plan(findings, [f"Sửa buổi {row['code']} của lớp {section['section_code']}: " + _changed(fields)], _rev("trn_meetings", row), fields)
 
     def _apply_meeting_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_meetings", p["id"], plan.extra)
@@ -1407,7 +1427,7 @@ class TrainingService:
             raise _invalid("Không có gì để sửa.")
         exam = self._exam_obj(row["id"], section["id"], {**row, **fields})
         findings = self._diff(r, term.id, lambda s: replace(s, exams=tuple(exam if e.id == row["id"] else e for e in s.exams)))
-        return Plan(findings, [f"Sửa {EXAM_LABELS[row['kind']].lower()} lớp {section['section_code']}: " + ", ".join(fields)],
+        return Plan(findings, [f"Sửa {EXAM_LABELS[row['kind']].lower()} lớp {section['section_code']}: " + _changed(fields)],
                     _rev("trn_exams", row), fields)
 
     def _apply_exam_update(self, c, r, identity, p, plan) -> dict:
@@ -1473,7 +1493,7 @@ class TrainingService:
         if active + len(adding) > row["capacity"]:
             findings.append(rules.finding("SECTION_FULL", f"Lớp {row['section_code']} có {active} sinh viên và {row['capacity']} chỗ; "
                                           f"không đủ chỗ cho {len(adding)} sinh viên của {class_code}.", row["id"]))
-        return Plan(findings, [f"Ghi danh {len(adding)} sinh viên lớp {class_code} vào lớp {row['section_code']} · {row['course_code']}."]
+        return Plan(findings, [f"Ghi danh {len(adding)} sinh viên lớp {class_code} vào lớp {row['section_code']} ({self._course_name(r, row['course_code'])})."]
                     + ([f"Bỏ qua {len(skipped)} sinh viên đã có lớp của học phần này."] if skipped else [])
                     + [f"Gửi thông báo tới {sum(1 for s in adding if s.get('subject_id'))} sinh viên."],
                     _rev("trn_sections", row), {"adding": [(s["student_code"], s.get("subject_id")) for s in adding]})
@@ -1485,7 +1505,7 @@ class TrainingService:
                                                "student_code": code, "subject_id": subject, "enrol_source": "CLASS_IMPORT", "status": "ACTIVE"})
             if subject:
                 self.store.notify(c, subject, "TRAINING_ENROL", f"Đã ghi danh lớp {row['section_code']}",
-                                  f"Phòng Đào tạo ghi danh bạn vào {row['course_code']} lớp {row['section_code']} theo lớp hành chính.",
+                                  f"Phòng Đào tạo ghi danh bạn vào {self._course_name(r, row['course_code'])}, lớp {row['section_code']}, theo lớp hành chính.",
                                   "/registration")
         return {"id": row["id"], "enrolled": len(plan.extra["adding"]), "section": self._section_view(r, row["id"])}
 
@@ -1512,7 +1532,7 @@ class TrainingService:
         findings += [f for f in self._diff(r, row["term_id"], lambda s: replace(s, sections=tuple(changed if x.id == row["id"] else x for x in s.sections)))
                      if f.code != "SECTION_UNASSIGNED"]
         previous = row["lecturer_subject_id"] if row["lecturer_subject_id"] != lecturer["subject_id"] else None
-        return Plan(findings, [f"Phân công {lecturer['display_name']} dạy lớp {row['section_code']} · {row['course_code']}; báo cho giảng viên."]
+        return Plan(findings, [f"Phân công {lecturer['display_name']} dạy {course['name']}, lớp {row['section_code']}; báo cho giảng viên."]
                     + ([f"Thay {row['lecturer_name']}; báo cho người được thay."] if previous else []),
                     _rev("trn_sections", row), {"lecturer": dict(lecturer), "previous": previous})
 
@@ -1521,10 +1541,10 @@ class TrainingService:
         lecturer = plan.extra["lecturer"]
         self._update(c, "trn_sections", row["id"], {"lecturer_subject_id": lecturer["subject_id"], "lecturer_name": lecturer["display_name"]})
         self.store.notify(c, lecturer["subject_id"], "TRAINING_ASSIGN", f"Phân công dạy lớp {row['section_code']}",
-                          f"Bạn được phân công dạy {row['course_code']} lớp {row['section_code']}.", "/schedule")
+                          f"Bạn được phân công dạy {self._course_name(r, row['course_code'])}, lớp {row['section_code']}.", "/schedule")
         if plan.extra["previous"]:
             self.store.notify(c, plan.extra["previous"], "TRAINING_ASSIGN", f"Thay đổi phân công lớp {row['section_code']}",
-                              f"Lớp {row['section_code']} ({row['course_code']}) đã phân công cho giảng viên khác.", "/schedule")
+                              f"Lớp {row['section_code']} ({self._course_name(r, row['course_code'])}) đã phân công cho giảng viên khác.", "/schedule")
         return {"id": row["id"], "section": self._section_view(r, row["id"])}
 
     # ============================================================================================ publish
@@ -1532,7 +1552,7 @@ class TrainingService:
         _only(p, ("term_id",))
         row, year, term = self._term(r, p.get("term_id"))
         if year["status"] != "APPROVED":
-            raise _conflict("YEAR_NOT_APPROVED", f"Kế hoạch năm học {year['code']} chưa được Ban giám hiệu duyệt.")
+            raise _conflict("YEAR_NOT_APPROVED", f"Kế hoạch năm học {rules.year_text(year['code'])} chưa được Ban Giám hiệu duyệt.")
         if row["status"] != "PLANNING":
             raise _conflict("TERM_PUBLISHED", f"{row['name']} đã công bố.")
         now = self._now()
@@ -1603,11 +1623,11 @@ class TrainingService:
         items += [{"to": who, "kind": "TRAINING_SCHEDULE", "title": f"Lịch dạy {name} đã có: {n} lớp",
                    "body": f"Phòng Đào tạo đã chốt danh sách lớp {name}. Bạn dạy {n} lớp học phần; xem ở mục Lịch dạy.",
                    "link": "/schedule"} for who, n in sorted(per_lecturer.items())]
-        effects = [f"Chốt danh sách lớp {name}: {len(sections)} lớp học phần; sau khi chốt chỉ điều chỉnh từng buổi (Điều 6.6).",
-                   (f"Phát hành {len(future)} dòng lịch từ thời điểm này: {lessons} buổi học của sinh viên, {teaching} buổi dạy, {exams} buổi thi; "
-                    "buổi đã qua giữ nguyên."),
-                   f"Mỗi người nhận một thông báo: {len(per_student)} sinh viên, {len(per_lecturer)} giảng viên.",
-                   f"Tạo hoặc cập nhật {len(sections)} lớp học liệu, thành viên và buổi học (đồng bộ nền, thử lại khi lỗi)."]
+        effects = [f"Chốt danh sách lớp {name}: {len(sections)} lớp học phần. Sau đó chỉ đổi được từng buổi (Điều 6.6).",
+                   (f"Đưa lên lịch cá nhân {lessons} buổi học của sinh viên, {teaching} buổi dạy và {exams} buổi thi. "
+                    "Buổi đã qua giữ nguyên."),
+                   f"Gửi thông báo tới {len(per_student)} sinh viên và {len(per_lecturer)} giảng viên.",
+                   f"Tạo hoặc cập nhật {len(sections)} lớp trong Học liệu, kèm thành viên và buổi học."]
         return Plan(findings, effects, _rev("trn_terms", row), {"items": items})
 
     def _apply_term_finalize(self, c, r, identity, p, plan) -> dict:
@@ -1652,7 +1672,7 @@ class TrainingService:
             if room_code not in rooms:
                 raise _invalid(f"Không có phòng {room_code}.")
             if rooms[room_code].status != "ACTIVE":
-                raise _conflict("ROOM_UNAVAILABLE", f"Phòng {room_code} đang tạm ngừng sử dụng ({rooms[room_code].status}).")
+                raise _conflict("ROOM_UNAVAILABLE", f"Phòng {room_code} đang tạm ngừng sử dụng.")
             fields["room_code"] = room_code
         if cancel is None and not fields:
             raise _invalid("Chọn đổi phòng, đổi giờ, hủy buổi (cancel=true) hoặc khôi phục buổi đã hủy (cancel=false).")
@@ -1697,7 +1717,7 @@ class TrainingService:
         people = self._section_students(r, term.id, section["id"]).get(section["id"], [])
         recipients = sorted({x["subject_id"] for x in people if x["subject_id"]}
                             | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
-        title = f"Điều chỉnh lịch {section['course_code']} lớp {section['section_code']}"
+        title = f"Điều chỉnh lịch {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
         body = "; ".join(lines) + f". Lý do: {reason.strip()}"
         items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/schedule"} for who in recipients]
         effects = [*lines, f"Lý do: {reason.strip()}",
@@ -1750,7 +1770,7 @@ class TrainingService:
             self._update(c, "trn_wishes", wish_id, {"status": "FULFILLED"})
         for subject in plan.extra["notify"]:
             self.store.notify(c, subject, "TRAINING_WISH", f"Đã mở lớp {p['section_code']} theo nguyện vọng",
-                              f"Học phần {p['course_code']} đã có lớp {p['section_code']}; hãy đăng ký trong đợt đăng ký lớp nguyện vọng.",
+                              f"{self._course_name(r, p['course_code'])} đã có lớp {p['section_code']}; hãy đăng ký trong đợt đăng ký lớp nguyện vọng.",
                               "/registration")
         return {"id": section_id, "section": self._section_view(r, section_id)}
 
@@ -1772,7 +1792,7 @@ class TrainingService:
             if enrolment["status"] != "ACTIVE":
                 raise _conflict("ENROLMENT_NOT_ACTIVE", "Đăng ký này không còn hiệu lực; hãy từ chối kèm ghi chú để đóng yêu cầu.")
         verb = "Chấp nhận" if decision == "APPROVED" else "Từ chối"
-        return Plan([], [f"{verb} yêu cầu rút {enrolment['course_code']} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
+        return Plan([], [f"{verb} yêu cầu rút {self._course_name(r, enrolment['course_code'])} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
                     + (["Đăng ký chuyển sang đã rút."] if decision == "APPROVED" else []),
                     {**_rev("trn_withdrawals", row), **_rev("trn_enrolments", enrolment)}, {"enrolment": enrolment})
 
@@ -1786,8 +1806,8 @@ class TrainingService:
             self._enrolments_changed(c, r, enrolment["term_id"], [enrolment["section_id"]])
         if enrolment["subject_id"]:
             verdict = "được chấp nhận" if p["decision"] == "APPROVED" else "không được chấp nhận"
-            self.store.notify(c, enrolment["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {enrolment['course_code']} {verdict}",
-                              note or f"Phòng Đào tạo đã xử lý yêu cầu rút học phần {enrolment['course_code']}.", "/registration")
+            self.store.notify(c, enrolment["subject_id"], "TRAINING_WITHDRAW", f"Yêu cầu rút {self._course_name(r, enrolment['course_code'])} {verdict}",
+                              note or f"Phòng Đào tạo đã xử lý yêu cầu rút học phần {self._course_name(r, enrolment['course_code'])}.", "/registration")
         return {"id": p["id"], "withdrawal": _public(r.one("SELECT * FROM trn_withdrawals WHERE id=?", (p["id"],)))}
 
     # ========================================================================================= registration
@@ -1852,9 +1872,9 @@ class TrainingService:
             findings += rules.credits_above_max(total, limits, student)
             if term.kind == "MAIN":
                 findings += rules.credits_below_min(total, limits, ref=student)
-        labels = ", ".join(f"{x['section_code']} ({x['course_code']})" for x in rows)
-        return Plan(findings, [f"Đăng ký {labels}.", f"Tổng tín chỉ tính tích lũy sau đăng ký: {total}"
-                               + (f" (giới hạn {limits.minimum:.1f}–{limits.maximum:.1f})." if limits else " (chưa xác định chương trình đào tạo).")]
+        lines = [f"Đăng ký {snapshot.courses[x['course_code']].name}, lớp {x['section_code']}." for x in rows]
+        return Plan(findings, [*lines, f"Sau khi lưu bạn có {rules.credits_text(total)} tín chỉ"
+                               + (f" (giới hạn {rules.credits_text(limits.minimum)}–{rules.credits_text(limits.maximum)})." if limits else " (chưa xác định chương trình đào tạo).")]
                     + ([FOLLOWS_LATER] if term.status == "FINALIZED" else []),
                     extra={"term_id": term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
 
@@ -1886,7 +1906,7 @@ class TrainingService:
                                                     "AND deleted_at IS NULL AND id<>?", (row["student_code"], row["term_id"], row["id"]))}
         curriculum = self._student_curriculum(r, row["student_code"])
         findings += rules.corequisite_drop(row["course_code"], curriculum["coreqs"] if curriculum else {}, others)
-        return Plan(findings, [f"Hủy đăng ký {row['course_code']}."] + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
+        return Plan(findings, [f"Hủy đăng ký {self._course_name(r, row['course_code'])}."] + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
                     _rev("trn_enrolments", row), {"enrolment": row})
 
     def _apply_enrol_cancel(self, c, r, identity, p, plan) -> dict:
@@ -1917,7 +1937,7 @@ class TrainingService:
             if remaining < minimum:
                 findings.append(Finding("WITHDRAW_BELOW_NOTICE", BLOCK, f"Sau khi rút chỉ còn {remaining} tín chỉ, dưới mức {minimum} tín chỉ "
                                         "Phòng Đào tạo quy định cho đợt rút bớt.", "Thông báo đợt rút bớt; QĐ 1486 Điều 7.3", row["id"]))
-        return Plan(findings, [f"Gửi yêu cầu rút {row['course_code']} tới Phòng Đào tạo; đăng ký còn hiệu lực đến khi có kết quả."],
+        return Plan(findings, [f"Gửi yêu cầu rút {self._course_name(r, row['course_code'])} tới Phòng Đào tạo; đăng ký còn hiệu lực đến khi có kết quả."],
                     _rev("trn_enrolments", row), {"reason": reason or ""})
 
     def _apply_withdrawal_create(self, c, r, identity, p, plan) -> dict:
@@ -1932,8 +1952,8 @@ class TrainingService:
         findings, _ = self._registration_rounds(r, term.id, ("WISH_COLLECT",))
         if r.one("SELECT 1 FROM trn_wishes WHERE term_id=? AND course_code=? AND student_code=? AND status='OPEN' AND deleted_at IS NULL",
                  (term.id, course["code"], student)):
-            raise _conflict("DUPLICATE", f"Bạn đã gửi nguyện vọng học {course['code']} trong {row['name']}.")
-        return Plan(findings, [f"Gửi nguyện vọng mở lớp {course['code']} · {course['name']} trong {row['name']}."], extra={"course": course["code"]})
+            raise _conflict("DUPLICATE", f"Bạn đã gửi nguyện vọng học {course['name']} trong {row['name']}.")
+        return Plan(findings, [f"Gửi nguyện vọng mở lớp {course['name']} ({course['code']}) trong {row['name']}."], extra={"course": course["code"]})
 
     def _apply_wish_create(self, c, r, identity, p, plan) -> dict:
         wish_id = self._insert(c, "trn_wishes", {"term_id": p["term_id"], "course_code": plan.extra["course"], "student_code": identity.student_code,
@@ -1952,6 +1972,8 @@ class TrainingService:
         view = _public(row, "day_notes")
         view["ends_on"] = term.ends_on.isoformat()
         view["first_week"] = term.first_week
+        # Terms of several years are chosen side by side and a name need not say its year.
+        view["year_code"] = r.one("SELECT code FROM trn_years WHERE id=?", (row["year_id"],))["code"]
         view["rounds"] = [self._round_view(x) for x in r.query("SELECT * FROM trn_rounds WHERE term_id=? AND deleted_at IS NULL ORDER BY planned_from",
                                                                (term_id,))]
         return view
