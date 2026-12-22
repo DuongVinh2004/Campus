@@ -6,11 +6,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The server kit installs the knowledge worker: a unit of its own (`campus247-worker`), an entry in `/health/ready`, a watchdog alert when it stops, and Tesseract for scanned pages. Before, nothing on a Linux server processed the documents added there.
+- Approving many documents at once, the differences between a new version and the one in force, and the recognised text beside its page, on the page for adding documents.
+- The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
+- `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` lets the worker remove older index builds. Off by default: nothing is deleted.
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
 
 ### Changed
 
+- Every decision about a document names the state it was taken in. A document somebody else has just handled answers 409 `DOCUMENT_STATE_CHANGED` instead of being overwritten.
+- A scanned page read with little confidence is named and left out; the average of the document no longer hides it. Texts typed in fonts from before Unicode (TCVN3, VNI) are refused with advice.
+- `GET /v1/knowledge/platform/versions/{id}/rendition` takes `part=text`: the words of each page and how they were read, without the geometry.
 - Exam reminders go to every student account with an upcoming exam, and reminders for exit tickets and practice also work when the learning store is PostgreSQL. Before, a cloud deployment sent them to one account or not at all.
 - A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
 - The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
@@ -18,6 +25,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Adding documents: automatic numbering, merged cells, formulas and text boxes of Word files; one document the system fails on no longer holds up the others; an index build that was stopped or lost is made again.
+- Crawling: the text of a page no longer changes with the day, the visit counter or the side boxes, so an unchanged page is not proposed as a new version; one broken link or slow page no longer ends a run; a source that never answered is reported as failed.
 - The timetable assistant answers from the timetable only when it understands the whole question. Questions with other conditions go to the ordinary assistant.
 - Training office: the dates of an academic year stay fixed once a term is published; a change over several weeks checks the periods of each week; registrations and cancellations after a term is finalized reach the student's timetable and learning classes; cancelling a section closes its waiting withdrawal requests; two overlapping timetable publications cannot undo each other.
 - Rooms: an exam held in several rooms keeps each of them busy, in bookings and in timetabling.
