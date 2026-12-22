@@ -67,8 +67,26 @@ def demo_ops(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------ phase 3-4 world
-MAIN_REPO = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT  # documents live in the main checkout
 KHMT_K71 = "doc-curriculum-1g6k3O-VBtvtXOS5zOPUiQw0AM2yxVMd8"
+
+
+class RecordedKhgdReader:
+    """The teaching plans the training tests import, as the PDF reader read them (public curricula: codes, credits, terms).
+    The PDFs are not in git, so a clean checkout has no other way to import a plan; test_khgd_pdf.py compares the record
+    with a fresh reading wherever the PDFs are present."""
+
+    PATH = Path(__file__).parent / "fixtures" / "khgd-recorded.json"
+
+    def __init__(self):
+        self.recorded = json.loads(self.PATH.read_text(encoding="utf-8"))
+
+    def __call__(self, catalog_id):
+        from campus247.domain.training.khgd import KhgdError, KhgdItem, KhgdPlan
+        if catalog_id not in self.recorded:
+            raise KhgdError(f"Danh mục không có kế hoạch giảng dạy dạng PDF mã {catalog_id}.")
+        entry = self.recorded[catalog_id]
+        plan = {k: tuple(v) if isinstance(v, list) else v for k, v in entry["plan"].items()}
+        return KhgdPlan(items=tuple(KhgdItem(*item) for item in entry["items"]), **plan), dict(entry["meta"])
 
 
 class Clock:
@@ -107,7 +125,7 @@ class World:
         for n in range(1, 61):
             self.add(f"sv{n:03d}", "STUDENT", student=(f"2271{n:04d}", "71CS1"))
         self.add("sv_other", "STUDENT", student=("22719999", "71XD1"), program=("XD", "K71"))
-        self.service = training_service(self.store, document_roots=[ROOT, MAIN_REPO], accounts=lambda: self.accounts,
+        self.service = training_service(self.store, khgd=RecordedKhgdReader(), accounts=lambda: self.accounts,
                                         lecturers=lambda: self.lecturers, students=lambda: self.students,
                                         days_off={date(2027, 9, 2): "Quốc khánh"}, clock=self.clock)
 

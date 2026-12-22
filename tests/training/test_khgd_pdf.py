@@ -1,4 +1,5 @@
 """KHGD reader (plan §8.2) on the real KHMT K71 teaching plan, and its refusals."""
+import importlib.util
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -88,6 +89,17 @@ def test_catalog_reader_checks_the_entry_kind_and_hash(tmp_path):
     (fake_root / KHMT_FILE).write_bytes(pdf().read_bytes() + b"\n%tampered")
     with pytest.raises(KhgdError, match="mã băm"):
         CatalogKhgdReader([fake_root])(KHMT_K71)
+
+
+def test_the_recorded_plans_of_the_training_tests_match_the_documents():
+    pdf()
+    spec = importlib.util.spec_from_file_location("training_world_record", Path(__file__).with_name("conftest.py"))
+    world = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(world)
+    recorded, reader = world.RecordedKhgdReader(), CatalogKhgdReader([ROOT, MAIN_REPO])
+    assert KHMT_K71 in recorded.recorded
+    for catalog_id in recorded.recorded:
+        assert recorded(catalog_id) == reader(catalog_id)
 
 
 def test_plan_counts_only_counted_courses():
