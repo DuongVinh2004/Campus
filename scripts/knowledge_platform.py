@@ -940,7 +940,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3"), release_time=freshness_service.release_served_at))
+    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3",
+        sender_key=settings.CONFIRMATION_SIGNING_KEY.encode()), release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):

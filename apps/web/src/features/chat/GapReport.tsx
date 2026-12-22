@@ -5,7 +5,7 @@ import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
 
 /** Must match CONSENT_VERSION in services/api/.../gap_reports.py; a different value is refused by the server. */
-export const GAP_CONSENT_VERSION = "p2-2026-11-21";
+export const GAP_CONSENT_VERSION = "p2-2026-12-22";
 const MAX_QUESTION = 500;
 
 type Receipt = { delete_code: string; question: string | null; text_kept: boolean; expires_at: string };
@@ -66,8 +66,8 @@ export function GapReport({ question, client = new ApiClient(), variant = "inlin
     setBusy(true); setError("");
     try {
       setReceipt(await client.post<Receipt>("/v1/answer-gap-reports", { question: text, consent: true, consent_version: GAP_CONSENT_VERSION }));
-    } catch {
-      setError(t("gapx.error"));
+    } catch (caught) {
+      setError(t(caught instanceof ApiClientError && caught.status === 429 ? "gapx.limit" : "gapx.error"));
     } finally {
       setBusy(false);
     }

@@ -7,13 +7,17 @@ the student; RESOLVED must name a release that was served and built after the re
 the note) with the receipt code, so the loop closes for them too. A report deleted or expired takes its decision with it.
 NOT kept: who reported, which conversation, the answer. Because nothing links a report to a person, the delete code is the only way
 for a student to withdraw it. A question that still looks personal after redaction is counted but its text is dropped.
+So that one person cannot use up the day's reports, a separate table counts reports per sender and day. The sender is a hash
+keyed with a server secret that is not in this file, the row names no report, and the row goes when its day is over.
 """
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 import sqlite3
+import unicodedata
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -26,15 +30,34 @@ from campus247.application.knowledge.answer_quality import (
 )
 from campus247.application.knowledge.crawl.pii import CCCD, EMAIL, PHONE, _fold
 
-CONSENT_VERSION = "p2-2026-11-21"
+CONSENT_VERSION = "p2-2026-12-22"
 RETENTION = timedelta(days=90)
 CLOSED_ACTIONS = ("OUT_OF_SCOPE", "RESOLVED")  # NEEDS_SOURCE and SOURCE_OUTDATED are acknowledged but still open
 MAX_DECISION_IDS = 200
 MIN_QUESTION, MAX_QUESTION = 3, 500
-DAILY_LIMIT = 200  # across everyone: a per-student limit would need to know who they are
+DAILY_LIMIT = 200  # across everyone
+PERSON_DAILY_LIMIT = 10
 HIDDEN = "[đã ẩn]"
 LONG_NUMBER = re.compile(r"(?<!\d)\d{6,}(?!\d)")
 ID_LIKE = re.compile(r"\b[A-Za-z]{1,4}[ -]?\d{5,}\b")
+# A full name: a common family name and one to four more capitalised words. Family names that are also ordinary words ("Đỗ", "Cao",
+# "Lý") count only as "Đỗ Minh Đức", not in capitals ("TỈ LỆ ĐỖ TỐT NGHIỆP"). Places and a course are not people.
+_FAMILY = ("Nguyễn|Trần|Lê|Phạm|Hoàng|Huỳnh|Phan|Vũ|Võ|Đặng|Bùi|Ngô|Dương|Đinh|Đoàn|Trịnh|Trương|Quách|Vương|Kiều|Nghiêm|Khuất|Doãn")
+_FAMILY_OR_WORD = "Đỗ|Hồ|Lý|Lương|Mai|Đào|Tạ|Cao|Hà|Phùng|Thái|Tô|Lưu|Chu|Triệu|Tống|Lại|Thân|Tăng|Bạch|Đàm|Hứa|Châu|Từ|La|Giang|Nông|Ma"
+_NOT_PERSON = ("Hồ Chí Minh|Hồ Tây|Hồ Gươm|Hà Nội|Hà Nam|Hà Giang|Hà Tĩnh|Hà Đông|Cao Bằng|Cao Đẳng|Cao Học|Thái Bình|Thái Nguyên|"
+               "Châu Âu|Châu Á|La Mã|Lý Thuyết|Lý Do|Đào Tạo|Mai Dịch|Hoàng Mai|Hoàng Sa|Đỗ Đại|Đỗ Tốt|Từ Khóa")
+_LETTER = r"[^\W\d_]"
+PERSON_NAME = re.compile(rf"(?<!\w)(?:{_FAMILY}|{_FAMILY.upper()}|{_FAMILY_OR_WORD})(?:[ ]+{_LETTER}+){{1,4}}(?!\w)")
+_PLACES = tuple(value.casefold() for value in _NOT_PERSON.split("|"))
+
+
+def _hide_name(match: re.Match) -> str:
+    """Hide the family name and the capitalised words right after it; what follows them belongs to the sentence."""
+    words = match.group().split(" ")
+    if match.group().casefold().startswith(_PLACES):
+        return match.group()
+    end = next((i for i, word in enumerate(words) if i and word and not word[0].isupper()), len(words))
+    return " ".join([HIDDEN, *words[end:]]) if end > 1 else match.group()
 
 
 def _stamp(moment: datetime) -> str:
@@ -42,14 +65,16 @@ def _stamp(moment: datetime) -> str:
 
 
 def redact(text: str) -> str | None:
-    """The text with phones, emails, identity numbers and long numbers hidden; None when it contains something like a student code."""
+    """The text with phones, emails, identity numbers, long numbers and full names hidden; None when it contains something like
+    a student code. A name written without capitals or without a family name is not recognised."""
+    text = unicodedata.normalize("NFC", text)
     if ID_LIKE.search(text):  # a prefix plus digits looks like a student code: keep no text at all
         return None
     result = EMAIL.sub(HIDDEN, text)
     result = CCCD.sub(HIDDEN, result)
     result = PHONE.sub(HIDDEN, result)
     result = LONG_NUMBER.sub(HIDDEN, result)
-    return result
+    return PERSON_NAME.sub(_hide_name, result)
 
 
 @dataclass(frozen=True)
@@ -65,21 +90,33 @@ def _hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
 
+class PersonLimit(OverflowError):
+    """This sender has used their reports of the day; other people still can report."""
+
+
 class GapReportStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, sender_key: bytes = b"") -> None:
         self.path = path
+        self._sender_key = sender_key or secrets.token_bytes(32)  # without a configured key the count restarts with the server
         with closing(self._connect()) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS gap_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, expires_at TEXT NOT NULL,
                           question_redacted TEXT, consent_version TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE)""")
             db.execute("CREATE INDEX IF NOT EXISTS gap_reports_expiry ON gap_reports(expires_at)")
             db.execute("""CREATE TABLE IF NOT EXISTS gap_report_decisions(report_id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL,
                           note TEXT NOT NULL, release_ref TEXT NOT NULL, actor TEXT NOT NULL)""")
+            # WITHOUT ROWID: rows lie in hash order, so their order says nothing about which report came from whom.
+            db.execute("""CREATE TABLE IF NOT EXISTS gap_report_senders(day TEXT NOT NULL, sender TEXT NOT NULL, reports INTEGER NOT NULL,
+                          PRIMARY KEY(day, sender)) WITHOUT ROWID""")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=10)
 
-    def submit(self, question: str, *, at: datetime | None = None) -> Receipt:
-        """Store one report. ValueError: question length. OverflowError: today's limit reached."""
+    def _sender(self, subject_id: str, day: str) -> str:
+        return hmac.new(self._sender_key, f"gap-report:{day}:{subject_id}".encode(), hashlib.sha256).hexdigest()
+
+    def submit(self, question: str, *, subject_id: str | None = None, at: datetime | None = None) -> Receipt:
+        """Store one report. ValueError: question length. PersonLimit: this sender's reports of the day are used up.
+        OverflowError: today's limit for everyone is reached. `subject_id` is only counted (see _sender), never stored."""
         text = question.strip()
         if not MIN_QUESTION <= len(text) <= MAX_QUESTION:
             raise ValueError("question length")
@@ -89,6 +126,15 @@ class GapReportStore:
         expires = _stamp(moment + RETENTION)
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM gap_reports WHERE expires_at <= ?", (_stamp(moment),))
+            day = moment.astimezone(UTC).date().isoformat()
+            db.execute("DELETE FROM gap_report_senders WHERE day <> ?", (day,))
+            if subject_id is not None:
+                # Counted first: the statement takes the write lock, so two requests at once cannot both pass the check.
+                used = db.execute("""INSERT INTO gap_report_senders(day, sender, reports) VALUES (?,?,1)
+                                     ON CONFLICT(day, sender) DO UPDATE SET reports=reports+1 RETURNING reports""",
+                                  (day, self._sender(subject_id, day))).fetchone()[0]
+                if used > PERSON_DAILY_LIMIT:
+                    raise PersonLimit("daily limit of one sender")
             today = db.execute("SELECT COUNT(*) FROM gap_reports WHERE at >= ?", (_stamp(moment - timedelta(days=1)),)).fetchone()[0]
             if today >= DAILY_LIMIT:
                 raise OverflowError("daily limit")
@@ -109,6 +155,7 @@ class GapReportStore:
     def purge(self, *, now: datetime) -> int:
         with closing(self._connect()) as db, db:
             count = db.execute("DELETE FROM gap_reports WHERE expires_at <= ?", (_stamp(now),)).rowcount
+            db.execute("DELETE FROM gap_report_senders WHERE day <> ?", (now.astimezone(UTC).date().isoformat(),))
             self._drop_orphan_decisions(db)
             return count
 
