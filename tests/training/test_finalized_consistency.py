@@ -1,11 +1,16 @@
 """After a term is published or finalized: the year's dates, enrolments, multi-week changes and pending withdrawals stay
 consistent with the timetable rows, the learning area and what people were told."""
-from datetime import timedelta
+import asyncio
 
 import pytest
-from campus247.ports.campus_ops import OpsError
+from campus247.application.training import outbox
+from campus247.ports.campus_ops import OpsError, now_iso, uuid7
 
-from tests.training.test_phase5 import published
+from tests.training.test_phase5 import (  # noqa: F401 -- learning is a fixture
+    learning,
+    learning_state,
+    published,
+)
 
 
 def refused(call, status, code):
@@ -64,3 +69,71 @@ def test_change_of_several_weeks_checks_the_periods_of_each_week(world):
     refused(lambda: w.preview("qldt", "meeting.change", id=mid, weeks=[6, 5], period_from=8, reason="Bắt đầu muộn hơn"), 422, "INVALID_INPUT")
     both = w.do("qldt", "meeting.change", id=mid, weeks=[5, 6], period_from=7, period_to=8, reason="Dời cả hai tuần sang chiều")
     assert {(c["period_from"], c["period_to"]) for c in both["meeting"]["changes"].values()} == {(7, 8)}
+
+
+# ------------------------------------------------------------------------------- enrolments after finalization
+def finalized_with_open_round(w):
+    """HK1 finalized with its first jobs done, then an enrolment round reopened; the date is Tuesday of week 3."""
+    small_term(w)
+    w.do("sv001", "enrol.create", section_ids=[w.ai])
+    w.clock.set(2027, 7, 12, 8, 0)
+    w.do("qldt", "round.close", id=w.rounds["ENROL"])
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    w.clock.set(2027, 8, 17, 12, 0)
+    w.do("qldt", "round.open", id=w.rounds["ENROL"])
+    return w
+
+
+def live(w, student):
+    return w.store.query("SELECT * FROM ops_schedule WHERE owner_key=? AND deleted_at IS NULL ORDER BY starts_at", (student,))
+
+
+def pending(w):
+    return {j["key"]: j["revision"] for j in w.store.query("SELECT kind || ' ' || key AS key, revision FROM trn_outbox WHERE done_at IS NULL")}
+
+
+def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):  # noqa: F811
+    w = finalized_with_open_round(world)
+    worker = lambda: asyncio.run(outbox.run_outbox(w.store, learning.sync.run, clock=w.clock, passes=1))  # noqa: E731
+    worker()
+    assert pending(w) == {}
+    with w.store.tx() as c:
+        c.execute("""INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at)
+                     VALUES(?,'22710002','PERSONAL','CÁ NHÂN','Họp nhóm','2027-09-01T11:30:00+00:00','2027-09-01T13:00:00+00:00','Thư viện','','','USER',?,?)""",
+                  (uuid7(), now_iso(), now_iso()))
+    preview = w.preview("sv002", "enrol.create", section_ids=[w.ai, w.ml])
+    assert any("đã chốt" in line for line in preview["effects"])
+    both = w.confirm("sv002", preview)["enrolment_ids"]
+    w.do("sv003", "enrol.create", section_ids=[w.ai])
+    w.do("sv004", "enrol.create", section_ids=[w.ai])
+    # Requests in a row share one pending job per term and per section instead of queueing one each.
+    assert pending(w) == {f"MATERIALIZE term:{w.hk1}": 3, f"LEARNING_SYNC section:{w.ai}": 3, f"LEARNING_SYNC section:{w.ml}": 1}
+    worker()
+    assert pending(w) == {}
+    # Only what is still ahead: Mondays from week 4 (AI-01) and Tuesdays from week 4 (ML-01), next to the personal row.
+    mine = live(w, "22710002")
+    assert [sum(r["section_id"] == s for r in mine) for s in (w.ai, w.ml, None)] == [12, 12, 1]
+    assert len(live(w, "22710003")) == len(live(w, "22710004")) == 12
+    members = learning_state(learning)["members"]
+    assert members["AI-01"].count(("STUDENT", "ACTIVE")) == 4 and members["ML-01"].count(("STUDENT", "ACTIVE")) == 1
+
+    w.do("sv002", "enrol.cancel", id=both[0])
+    assert pending(w) == {f"MATERIALIZE term:{w.hk1}": 1, f"LEARNING_SYNC section:{w.ai}": 1}
+    worker()
+    assert [r["id"] for r in live(w, "22710002")] == [r["id"] for r in mine if r["section_id"] != w.ai]
+    assert len(live(w, "22710003")) == 12
+    members = learning_state(learning)["members"]
+    assert (members["AI-01"].count(("STUDENT", "ACTIVE")), members["AI-01"].count(("STUDENT", "INACTIVE"))) == (3, 1)
+    assert members["ML-01"].count(("STUDENT", "ACTIVE")) == 1
+
+    w.do("sv002", "enrol.create", section_ids=[w.ai])  # back again: the same rows and the same membership
+    worker()
+    assert [r["id"] for r in live(w, "22710002")] == [r["id"] for r in mine]
+    assert learning_state(learning)["members"]["AI-01"].count(("STUDENT", "ACTIVE")) == 4
+
+
+def test_enrolments_before_finalization_queue_nothing(world):
+    w = small_term(world)
+    done = w.do("sv001", "enrol.create", section_ids=[w.ai])
+    w.do("sv001", "enrol.cancel", id=done["id"])
+    assert pending(w) == {}
