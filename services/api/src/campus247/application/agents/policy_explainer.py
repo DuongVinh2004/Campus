@@ -104,7 +104,9 @@ class SummaryStore:
 async def fill_summaries(provider, gateway, store: SummaryStore, *, limit: int = 10) -> int:
     """Model sentences for important changes that have none yet (modified units only: both texts exist)."""
     done = 0
-    for key, _, old_unit, new_unit in provider.important():
+    # Unpacks and parses two whole releases: off the event loop, which also serves every request.
+    changes = await asyncio.to_thread(provider.important)
+    for key, _, old_unit, new_unit in changes:
         if done >= limit:
             break
         if old_unit is None or new_unit is None or store.get(key) is not None:
