@@ -22,6 +22,27 @@ from campus247.application.learning.study_assistant import STUDY_COLLECTIONS
 from campus247.domain.learning import LearningError, require
 from campus247.ports.learning_repository import COLLECTIONS, empty_state
 
+# Above this much stored JSON, parsing moves to a worker thread: on the event loop it stalled every other request.
+OFFLOAD_CHARS = 64_000
+
+
+def _parse(records):
+    return {r["record_key"]: json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
+            for r in records}
+
+
+async def _decode(records):
+    if sum(len(r["payload"]) for r in records if isinstance(r["payload"], str)) < OFFLOAD_CHARS:
+        return _parse(records)
+    return await asyncio.to_thread(_parse, records)
+
+
+def _canonical(state):
+    """One canonical string per record, to find what a command changed. Many short dumps, not one long one: a single
+    dump of the whole store would hold the interpreter for its whole length even from a worker thread."""
+    return {name: {key: json.dumps(value, sort_keys=True, separators=(",", ":")) for key, value in records.items()}
+            for name, records in state.items()}
+
 
 class SQLiteLearningRepository:
     def __init__(self, path: Path, *, workspace: Path, tenant_id: str, create=False):
@@ -109,8 +130,7 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                 if collection not in self.collections:
                     continue
                 records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
-                state[collection] = {r["record_key"]: json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
-                                     for r in records}
+                state[collection] = await _decode(records)
         return state
 
     async def provision_tenant(self):
@@ -129,11 +149,7 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                 async def rows(table, condition="TRUE", *values, projection="payload"):
                     require(table in self.collections, 503, "INVALID_COLLECTION", "Kho học liệu không hợp lệ.")
                     data = await db.fetch(f"SELECT record_key,{projection} AS payload FROM learning.{table} WHERE tenant_id=$1 AND ({condition})", self.tenant_id, *values)
-                    result = {}
-                    for record in data:
-                        value = json.loads(record["payload"]) if isinstance(record["payload"], str) else record["payload"]
-                        result[record["record_key"]] = value
-                    return result
+                    return await _decode(data)
                 admin = actor.has_role("SYSTEM_ADMIN")
                 roles = (["INSTRUCTOR"] if actor.has_role("LECTURER") else []) + (["STUDENT"] if actor.has_role("STUDENT") else [])
                 state["members"] = await rows("members", "actor_subject_id=$2 AND payload->>'status'='ACTIVE' AND role=ANY($3::text[])", actor.subject_id, roles)
@@ -431,29 +447,30 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
             state = empty_state()
             if scope is None:
                 for collection in self.collections:
-                    state.setdefault(collection, {})
                     records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
-                    for record in records:
-                        state[collection][record["record_key"]] = json.loads(record["payload"]) if isinstance(record["payload"], str) else record["payload"]
+                    state.setdefault(collection, {}).update(await _decode(records))
             else:
                 load, extra, writable = loaders[scope[0]]
                 state.update({name: {} for name in extra})
                 for record in await load(db, *scope[1]):
                     payload = record["payload"]
                     state[record["collection"]][record["record_key"]] = json.loads(payload) if isinstance(payload, str) else payload
-            before = json.dumps(state, sort_keys=True, separators=(",", ":"))
-            original = json.loads(before)
+            # The whole tenant is compared in a worker thread. Locks and the database transaction stay held meanwhile,
+            # nothing else holds this state, and a cancelled command still rolls back before anything is written.
+            snapshot = (lambda: asyncio.to_thread(_canonical, state)) if scope is None else None
+            before = await snapshot() if snapshot else _canonical(state)
             yield state
-            after = json.dumps(state, sort_keys=True, separators=(",", ":"))
+            after = await snapshot() if snapshot else _canonical(state)
             if before != after:
                 collections = self.collections if scope is None else writable
                 if scope is not None:
-                    require(all(state[name] == original.get(name) for name in state.keys() - set(collections)),
+                    require(all(after[name] == before.get(name) for name in state.keys() - set(collections)),
                             503, "INVALID_COLLECTION", "Thao tác ghi vượt phạm vi kho học liệu.")
                 for collection in collections:
-                    require(set(original[collection]).issubset(state[collection]), 409, "DATA_REMOVAL_PROHIBITED", "Không được xóa bản ghi học liệu.")
+                    require(set(before[collection]).issubset(state[collection]), 409, "DATA_REMOVAL_PROHIBITED", "Không được xóa bản ghi học liệu.")
                     for key, value in state[collection].items():
-                        if original[collection].get(key) != value:
+                        old = before[collection].get(key)
+                        if old != after[collection][key] and (old is None or json.loads(old) != value):
                             await db.execute(f"INSERT INTO learning.{collection}(tenant_id,record_key,payload) VALUES($1,$2,$3::jsonb) ON CONFLICT(tenant_id,record_key) DO UPDATE SET payload=excluded.payload", self.tenant_id, key, json.dumps(value))
                 if scope is None:
                     await db.execute("UPDATE learning.tenant_state SET revision=revision+1,updated_at=clock_timestamp() WHERE tenant_id=$1 AND revision=$2", self.tenant_id, row["revision"])
