@@ -1,9 +1,11 @@
 """After a term is published or finalized: the year's dates, enrolments, multi-week changes and pending withdrawals stay
 consistent with the timetable rows, the learning area and what people were told."""
 import asyncio
+import threading
 
 import pytest
 from campus247.application.training import outbox
+from campus247.application.training.reads import SnapshotTimetableSource
 from campus247.ports.campus_ops import OpsError, now_iso, uuid7
 
 from tests.training.test_phase5 import (  # noqa: F401 -- learning is a fixture
@@ -137,3 +139,26 @@ def test_enrolments_before_finalization_queue_nothing(world):
     done = w.do("sv001", "enrol.create", section_ids=[w.ai])
     w.do("sv001", "enrol.cancel", id=done["id"])
     assert pending(w) == {}
+
+
+def test_a_running_materialization_does_not_undo_a_newer_one(world):
+    w = finalized_with_open_round(world)
+    w.do("sv002", "enrol.create", section_ids=[w.ai])
+
+    def newer():
+        w.do("sv003", "enrol.create", section_ids=[w.ai])
+        outbox.process_local(w.store, clock=w.clock)
+
+    other = threading.Thread(target=newer)
+
+    class SlowSource(SnapshotTimetableSource):
+        def timetable_rows(self, term_ids):
+            rows = super().timetable_rows(term_ids)
+            other.start()  # another registration is written and published while this run holds what it read
+            other.join(timeout=3)
+            return rows
+
+    outbox.process_local(w.store, clock=w.clock, source=SlowSource(w.store))
+    other.join()
+    outbox.process_local(w.store, clock=w.clock)
+    assert (len(live(w, "22710002")), len(live(w, "22710003"))) == (12, 12)
