@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import time
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -36,7 +37,7 @@ STATE_LABELS = {
     "PROCESSING": "Đang xử lý tài liệu", "AWAITING_REVIEW": "Chờ người duyệt", "READY_TO_PUBLISH": "Đang phát hành",
     "WAITING_EFFECTIVE": "Chờ ngày hiệu lực", "INDEXING": "Đang cập nhật chỉ mục chatbot",
     "ACTIVE": "Chatbot đã dùng được", "NEEDS_ATTENTION": "Cần xử lý", "REJECTED": "Đã từ chối", "REVOKED": "Đã thu hồi",
-    "SUPERSEDED": "Đã có bản mới thay",
+    "SUPERSEDED": "Không còn dùng",
 }
 # A version that waits in one of these steps gives way to a newer version of the same document. One that waits for its own date
 # (WAITING_EFFECTIVE) does not: both are wanted, one after the other.
@@ -44,6 +45,10 @@ GIVES_WAY = {"PROCESSING", "AWAITING_REVIEW", "NEEDS_ATTENTION", "READY_TO_PUBLI
 UNDECIDED = GIVES_WAY - {"READY_TO_PUBLISH"}
 ACCEPTED = {"READY_TO_PUBLISH", "INDEXING", "ACTIVE"}
 REJECTABLE = {"AWAITING_REVIEW", "NEEDS_ATTENTION", "WAITING_EFFECTIVE"}
+SERVED = {"INDEXING", "ACTIVE"}
+LOADING_SECONDS = 600.0  # how long publishing waits for the API processes to load a finished index
+REVIEW_PAUSE = 900.0     # after advisory reviews of which every model call failed
+REVIEWS_PER_DAY = 200    # advisory reviews; each takes up to four of the model calls the chat needs as well
 ROW_ATTEMPTS = 3      # unexpected errors one document may cause before a person has to look at it
 SAME_WARNING = 600.0  # seconds before the log repeats a failure of a loop that runs every two seconds
 CHECK_LABELS = {
@@ -54,6 +59,23 @@ CHECK_LABELS = {
 }
 # A check that passed but found something a person has to look at; "✓ Không chứa dữ liệu cá nhân" next to three findings is untrue.
 LOOK_LABELS = {"personal_data": "Có phần giống dữ liệu cá nhân, người duyệt cần xem", "reading": "Có phần đọc chưa chắc, người duyệt cần đối chiếu"}
+
+
+def _plain(text) -> str:
+    """Without case, accents and đ: people search for "hoc phi"."""
+    return "".join(c for c in unicodedata.normalize("NFD", (text or "").casefold()) if not unicodedata.combining(c)).replace("đ", "d")
+
+
+def found(text, names) -> list:
+    """The documents whose title, file name or address holds every word of `text`."""
+    words = _plain(text).split()
+    return [identifier for identifier, *fields in names if all(word in line for line in [_plain(" ".join(map(str, fields)))] for word in words)]
+
+
+def no_answer(report) -> bool:
+    """Every model call of an advisory review failed."""
+    metadata, cases = report.get("metadata_counts") or {}, report.get("case_counts") or {}
+    return bool(metadata.get("failed_calls")) and not cases.get("proposed") and not report.get("cases")
 
 
 class AutoPublicationService:
@@ -70,6 +92,8 @@ class AutoPublicationService:
         # AG1 (application/agents/knowledge_ops.py): an advisory review for the approver; it never changes a state.
         self.agent_review, self.review_store = agent_review, review_store
         self._reviewed = set()  # versions that have their report: not read again on every tick
+        self._review_task, self._review_pause = None, 0.0  # reviews run beside the pipeline: a slow model must not hold up a release
+        self._reviews_today = (None, 0)
 
     # ------------------------------------------------------------------ identities
     async def system_actor(self, name="auto-publisher") -> IdentityContext:
@@ -243,7 +267,8 @@ class AutoPublicationService:
             reviewer = await self.system_actor() if own and not self.platform.sole_approver(actor) else actor
             await self.platform.review(reviewer, version_id, ReviewInput(expected_revision=version["revision"], verdict="REJECTED", note=note))
         async with self.repo.transaction() as conn:
-            self._changed(await self.store.transition(conn, version_id, "REJECTED", from_states=REJECTABLE, actor_id=actor.subject_id,
+            # REJECTED: the worker saw the verdict above before this line and has already moved the document.
+            self._changed(await self.store.transition(conn, version_id, "REJECTED", from_states=REJECTABLE | {"REJECTED"}, actor_id=actor.subject_id,
                 detail={"note": note}, reviewer_id=actor.subject_id, review_note=note))
         return {"version_id": version_id, "pipeline_state": "REJECTED"}
 
@@ -258,14 +283,16 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             row = await self.store.get(conn, version_id)
             pointer = await self.repo.pointer(conn)
-        if not row or row["state"] not in {"INDEXING", "ACTIVE"}:
-            raise PlatformError(409, "NOT_REVOCABLE", "Chỉ thu hồi được tài liệu đã phát hành.")
-        system = await self.system_actor("auto-publisher")
-        preview = await self.platform.preview(system, PreviewInput(operation="revoke", target_id=version_id, expected_generation=pointer["generation"]))
-        await self.platform.confirm(system, ConfirmInput(preview_id=preview["preview_id"], confirmation_token=preview["confirmation_token"], confirmed=True),
-                                    "revoke-" + digest({"v": version_id, "g": pointer["generation"]})[:40])
+            if not row or row["state"] not in SERVED:
+                raise PlatformError(409, "NOT_REVOCABLE", "Chỉ thu hồi được tài liệu đã phát hành.")
+            withdrawn = (await self.repo.version(conn, version_id))["revoked_at"]  # on the page Nguồn tri thức, or just before a crash
+        if not withdrawn:
+            system = await self.system_actor("auto-publisher")
+            preview = await self.platform.preview(system, PreviewInput(operation="revoke", target_id=version_id, expected_generation=pointer["generation"]))
+            await self.platform.confirm(system, ConfirmInput(preview_id=preview["preview_id"], confirmation_token=preview["confirmation_token"], confirmed=True),
+                                        "revoke-" + digest({"v": version_id, "g": pointer["generation"]})[:40])
         async with self.repo.transaction() as conn:
-            await self.store.transition(conn, version_id, "REVOKED", from_states={"INDEXING", "ACTIVE", "SUPERSEDED"}, actor_id=actor.subject_id,
+            await self.store.transition(conn, version_id, "REVOKED", from_states=SERVED | {"SUPERSEDED", "REVOKED"}, actor_id=actor.subject_id,
                                         detail={"requested_by": actor.subject_id, "note": note}, review_note=note)
             await self.repo.audit(conn, actor.subject_id, "knowledge.auto_publication.revoke", version_id, {"note": note})
         return {"version_id": version_id, "pipeline_state": "REVOKED"}
@@ -310,13 +337,14 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             return worker_view(await self.store.worker_status(conn))
 
-    async def listing(self, actor):
+    async def listing(self, actor, text=""):
         self.platform.contributor(actor)
         await self.store.ensure()
         admin = self.platform.is_admin(actor)
         async with self.repo.pool.acquire() as conn:
             author = None if admin else actor.subject_id
-            rows, totals = await self.store.listing(conn, author_id=author), await self.store.totals(conn, author_id=author)
+            only = found(text, await self.store.names(conn, author_id=author)) if text.strip() else None
+            rows, totals = await self.store.listing(conn, author_id=author, only=only), await self.store.totals(conn, author_id=author)
             pointer = await self.repo.pointer(conn)
             worker = worker_view(await self.store.worker_status(conn))
             failures, _ = await self.store.registry_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"]) \
@@ -342,7 +370,7 @@ class AutoPublicationService:
                 "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (
                     sole or row["mode"] == "DIRECT" or str(row["author_id"]) != actor.subject_id),
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
-                "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
+                "can_revoke": admin and row["state"] in SERVED,
                 "replaces_newer": row["replaces_newer"],
                 "can_reject": admin and row["state"] in REJECTABLE and not (
                     row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id and not (sole or row["mode"] == "DIRECT"))})
@@ -357,10 +385,10 @@ class AutoPublicationService:
                 return {"leader": False}
             try:
                 report = {"leader": True}
-                steps = [("processed", self._advance_processing), ("released", self._release_waiting),
+                steps = [("followed", self._follow_other_pages), ("processed", self._advance_processing), ("released", self._release_waiting),
                          ("published", self._publish_ready), ("indexing", self._advance_indexing)]
                 if self.agent_review is not None and self.review_store is not None:
-                    steps.append(("agent_reviews", self._agent_reviews))
+                    steps.append(("agent_reviews", self._reviews_beside))
                 for name, step in steps:
                     try:
                         report[name] = await step()
@@ -378,10 +406,11 @@ class AutoPublicationService:
     async def stop(self):
         """Ends an index build at work and writes down that it was stopped. For the shutdown of the worker: the build holds a connection,
         and a build that is only cut off would look like one that failed."""
-        if self._build_task is not None and not self._build_task.done():
-            self._build_task.cancel()
-            await asyncio.gather(self._build_task, return_exceptions=True)
-        self._build_task = None
+        for task in (self._build_task, self._review_task):
+            if task is not None and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self._build_task = self._review_task = None
 
     def _warn(self, event, subject, reason):
         now, key = time.monotonic(), (event, subject, reason)
@@ -402,8 +431,33 @@ class AutoPublicationService:
 
     REVIEWED_STATES = ("AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "ACTIVE")
 
+    async def _reviews_beside(self):
+        """Starts the next advisory reviews unless some are at work. They wait for a model for many seconds, and the documents behind them
+        have nothing to do with that."""
+        task = self._review_task
+        if task is not None:
+            if not task.done():
+                return 0
+            self._review_task = None
+            if not task.cancelled() and task.exception() is not None:
+                self._review_pause = time.monotonic() + REVIEW_PAUSE
+                self._warn("auto_publication_step_failed", "agent_reviews", type(task.exception()).__name__)
+        if time.monotonic() < self._review_pause:
+            return 0
+        self._review_task = asyncio.create_task(self._agent_reviews(), name="agent-reviews")
+        return 0
+
+    def _reviews_left(self) -> int:
+        today = datetime.now(UTC).date()
+        if self._reviews_today[0] != today:
+            self._reviews_today = (today, 0)
+        return REVIEWS_PER_DAY - self._reviews_today[1]
+
     async def _agent_reviews(self, limit=2):
         """AG1: review documents that passed the automatic checks; model calls run outside any transaction."""
+        limit = min(limit, self._reviews_left())
+        if limit <= 0:
+            return 0
         async with self.repo.pool.acquire() as conn:
             rows = await self.store.in_states(conn, list(self.REVIEWED_STATES), skip=self._reviewed)
         done = 0
@@ -420,6 +474,10 @@ class AutoPublicationService:
                                           row["version_id"])
             units = {str(c["id"]): c["content_text"] or "" for c in chunks if (c["content_text"] or "").strip()}
             report = await self.agent_review.review(version.get("title") or row["title"], units)
+            self._reviews_today = (self._reviews_today[0], self._reviews_today[1] + 1)
+            if no_answer(report):  # the model was not there: an empty report would say that it had nothing to remark, for good
+                self._review_pause = time.monotonic() + REVIEW_PAUSE
+                break
             report["state_at_review"] = row["state"]
             self.review_store.save(version_id, report)
             done += 1
@@ -567,6 +625,8 @@ class AutoPublicationService:
         if (now - max(r["state_changed_at"] for r in rows)).total_seconds() < self.quiet_seconds \
                 and (now - min(r["state_changed_at"] for r in rows)).total_seconds() < self.max_wait_seconds:
             return 0  # still gathering a batch
+        if await self._index_on_its_way():
+            return 0
         rows = await self._newest_versions(rows)
         system = await self.system_actor("auto-publisher")
         batch = []
@@ -581,6 +641,19 @@ class AutoPublicationService:
             except Exception as error:  # noqa: BLE001 -- see _row_failed
                 await self._row_failed(row, error, step="READY_TO_PUBLISH")
         return await self._publish(system, batch) if batch else 0
+
+    async def _index_on_its_way(self) -> bool:
+        """An index serves the one release it was built from. While documents of the present release wait for theirs, the next batch waits
+        too: a release every minute would make each index out of date before it is loaded, and nothing would ever become usable.
+        A build that failed, or an API process that does not load the finished index, does not hold publishing back."""
+        async with self.repo.pool.acquire() as conn:
+            if not await self.store.in_states(conn, ["INDEXING"], limit=1):
+                return False
+            if self._build_task is not None and not self._build_task.done():
+                return True
+            pointer = await self.repo.pointer(conn)
+            ready = await self.store.registry_for(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"])
+        return ready is not None and ready["ready_at"] is not None and (datetime.now(UTC) - ready["ready_at"]).total_seconds() < LOADING_SECONDS
 
     async def _newest_versions(self, rows):
         """A release holds one version of a document. When two became ready together (one of them waited for its date), the newer one goes;
@@ -612,17 +685,33 @@ class AutoPublicationService:
             return
         async with self.repo.transaction() as conn:
             replaced, back = await self.store.release_differences(conn, pointer["release_id"])
-            for versions, state, before in ((replaced, "SUPERSEDED", "ACTIVE"), (back, "ACTIVE", "SUPERSEDED")):
+            for versions, state, before in ((replaced, "SUPERSEDED", SERVED), (back, "ACTIVE", {"SUPERSEDED"})):
                 for version_id in versions:
-                    await self.store.transition(conn, version_id, state, from_states={before}, actor_id="system:auto-publisher",
+                    await self.store.transition(conn, version_id, state, from_states=before, actor_id="system:auto-publisher",
                                                 detail={"release_id": str(pointer["release_id"])})
         self._settled = release
+
+    async def _follow_other_pages(self):
+        """The page Nguồn tri thức withdraws, rejects and publishes documents as well, and a process can end between a decision and its
+        entry here. What the knowledge tables say is what the chatbot does, so the state shown for a document follows them."""
+        moved = 0
+        async with self.repo.transaction() as conn:
+            pointer = await self.repo.pointer(conn)
+            for row in await self.store.decided_elsewhere(conn, pointer["release_id"]):
+                fields = {} if row["to_state"] != "INDEXING" else {"release_id": pointer["release_id"], "published_at": datetime.now(UTC),
+                                                                   "error_code": None, "error_detail": None}
+                moved += bool(await self.store.transition(conn, row["version_id"], row["to_state"], from_states={row["state"]},
+                    actor_id="system:auto-publisher", detail={"decided_elsewhere": True}, **fields))
+        return moved
 
     async def _direct_review(self, system, row):
         async with self.repo.pool.acquire() as conn:
             version = await self.repo.version(conn, str(row["version_id"]))
         if version["review_state"] == "APPROVED":
             return
+        if version["review_state"] == "REJECTED":  # a person's no is never answered by the service's yes
+            raise PlatformError(409, "REVIEW_REJECTED", "Một quản trị tri thức đã từ chối tài liệu này ở trang Nguồn tri thức nên hệ thống không phát hành. "
+                                "Nếu vẫn cần dùng, hãy thêm lại tài liệu.")
         attestation = row["attestation"] or {}
         note = ("Đăng trực tiếp: người đăng (quản trị tri thức) đã xác nhận «" + ATTEST_TEXT + "» lúc " + str(attestation.get("at", "?"))
                 + "; kiểm tra tự động đạt. Bản duyệt do dịch vụ tự động ghi nhận.")[:1990]
@@ -694,11 +783,11 @@ class AutoPublicationService:
         if acks and (not live or any(str(a["registry_id"]) != str(ready["id"]) for a in live)):
             return 0  # an API process has not loaded the new index yet
         moved = 0
+        await self._settle_versions(pointer)  # first: a version that is not in this release any more does not become usable below
         async with self.repo.transaction() as conn:
             for row in rows:
                 moved += bool(await self.store.transition(conn, row["version_id"], "ACTIVE", from_states={"INDEXING"},
                     actor_id="system:auto-publisher", detail={"registry_id": str(ready["id"])}, usable_at=datetime.now(UTC)))
-        await self._settle_versions(pointer)
         await self._remove_old_builds()
         return moved
 

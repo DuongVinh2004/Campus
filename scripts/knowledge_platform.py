@@ -452,8 +452,12 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
         from campus247.application.agents.knowledge_ops import KnowledgeOpsAgent
         from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
         from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
-        agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
-        review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        try:
+            agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
+            review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        except (OSError, ValueError) as error:  # the gateway has not been started yet: documents are read without its remarks
+            agent_review = review_store = None
+            logging.getLogger("campus247.ingestion").warning("knowledge_ops_agent_unavailable kind=%s; restart the worker once the gateway runs", type(error).__name__)
     auto = AutoPublicationService(platform, AutoPublicationStore(platform.repo),
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),

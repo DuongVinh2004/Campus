@@ -1,10 +1,12 @@
 """AG1 in the publication worker: reviews are advisory files; no state changes; retrieval is checked once served."""
+import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
-from campus247.application.knowledge.auto_publication import AutoPublicationService
+from campus247.application.knowledge.auto_publication import REVIEWS_PER_DAY, AutoPublicationService
 from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
 
 V1, V2 = "01a1f52c-0000-7000-8000-000000000001", "01a1f52c-0000-7000-8000-000000000002"
@@ -89,6 +91,38 @@ async def test_reviewed_documents_do_not_keep_later_ones_waiting(tmp_path):
     for _ in range(6):
         await service._agent_reviews()
     assert len(agent.reviewed) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_slow_model_does_not_hold_up_the_pipeline_and_an_absent_one_leaves_no_report(tmp_path):
+    rows = [{"version_id": V1, "state": "AWAITING_REVIEW", "title": "t"}]
+    platform, store, agent, answer = Platform(rows), Store(rows), Agent(), asyncio.Event()
+    reviews, usual = AgentReviewStore(tmp_path), agent.review
+    failed = {"title": "t", "metadata": {}, "metadata_counts": {"failed_calls": 1}, "cases": [], "case_counts": {"proposed": 0, "failed_calls": 1}}
+
+    async def slow(title, units):
+        await answer.wait()
+        return dict(failed)
+    agent.review = slow
+    service = AutoPublicationService(platform, store, agent_review=agent, review_store=reviews)
+    await asyncio.wait_for(service._reviews_beside(), 1)
+    running = service._review_task
+    await asyncio.wait_for(service._reviews_beside(), 1)
+    assert service._review_task is running                          # one at a time
+    answer.set()
+    await running
+    assert reviews.load(V1) is None and service._review_pause > 0   # tried again later, not taken for "nothing to remark"
+    await service._reviews_beside()
+    assert service._review_task is None
+    agent.review, service._review_pause = usual, 0.0
+    await service._reviews_beside()
+    await service._review_task
+    assert reviews.load(V1) is not None
+    service._reviewed.clear()
+    reviews._path(V1).unlink()
+    service._reviews_today = (datetime.now(UTC).date(), REVIEWS_PER_DAY)
+    assert await service._agent_reviews() == 0                      # the chat needs the rest of the day's calls
+    await service.stop()
 
 
 @pytest.mark.asyncio

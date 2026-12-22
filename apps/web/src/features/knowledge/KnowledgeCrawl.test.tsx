@@ -89,6 +89,7 @@ it("a source can be changed after its trial run, one address or pattern per line
   render(<KnowledgeCrawl />);
   fireEvent.click(await screen.findByRole("button", { name: "Sửa cấu hình" }));
   const form = screen.getByRole("form", { name: "Sửa cấu hình Thông báo đào tạo" });
+  expect(document.activeElement).toBe(form.querySelector('textarea[name="seed_urls"]'));  // the button that had the focus is gone
   fireEvent.change(form.querySelector('textarea[name="exclude"]')!, { target: { value: "^/su-kien\n\n^/anh" } });
   fireEvent.change(form.querySelector('input[name="max_pages"]')!, { target: { value: "50" } });
   fireEvent.submit(form);
@@ -96,6 +97,7 @@ it("a source can be changed after its trial run, one address or pattern per line
   expect(JSON.parse(calls.find(c => c.url.endsWith("/s1/settings"))!.body!)).toEqual({ seed_urls: ["https://huce.edu.vn/thong-bao"], include: [], exclude: ["^/su-kien", "^/anh"],
     max_depth: 2, max_pages: 50, interval_hours: 24 });
   expect(await screen.findByText("Đã lưu cấu hình nguồn.")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sửa cấu hình" })));
 });
 
 it("says when the background worker is off, and names files that a person has to add", async () => {

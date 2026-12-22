@@ -97,7 +97,8 @@ export function KnowledgeCrawl() {
         <button type="submit" className="fluent-btn-primary">Thêm nguồn</button>
       </fieldset>
     </form>
-    {(error || loadError) && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error || loadError}</p>}
+    {[error, loadError].filter((message, index, all) => message && all.indexOf(message) === index).map(message =>
+      <p key={message} role="alert" className="campus-alert text-sm" data-tone="danger">{message}</p>)}
     {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     <section className="campus-panel space-y-3" aria-label="Danh sách nguồn tự động">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Nguồn tự động</h2><IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>

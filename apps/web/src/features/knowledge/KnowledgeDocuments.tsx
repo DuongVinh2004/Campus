@@ -53,11 +53,21 @@ export function KnowledgeDocuments() {
   const [attested, setAttested] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const key = useRef<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    try { setListing(await (await call(base)).json()); setLoadError(""); }
-    catch (failure) { setLoadError((failure as Error).message); }
-  }, []);
+    const turn = ++latest.current;  // the answer to an earlier search can come after the one to the present search
+    try {
+      const next = await (await call(query ? `${base}?q=${encodeURIComponent(query)}` : base)).json();
+      if (turn === latest.current) { setListing(next); setLoadError(""); }
+    } catch (failure) { if (turn === latest.current) setLoadError((failure as Error).message); }
+  }, [query]);
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
@@ -122,7 +132,7 @@ export function KnowledgeDocuments() {
   const ASK = {
     approve: { title: "Duyệt và phát hành tài liệu?", description: "Duyệt xong, hệ thống tự phát hành và chatbot dùng tài liệu này.", confirmLabel: "Xác nhận duyệt và phát hành", destructive: false },
     reject: { title: "Từ chối tài liệu?", description: "Tài liệu không được phát hành; người gửi thấy lý do bạn ghi.", confirmLabel: "Từ chối", destructive: true },
-    revoke: { title: "Thu hồi tài liệu?", description: "Chatbot sẽ thôi dùng tài liệu này ở lần phát hành kế tiếp.", confirmLabel: "Thu hồi", destructive: true },
+    revoke: { title: "Thu hồi tài liệu?", description: "Chatbot thôi dùng tài liệu này ngay sau khi bạn xác nhận.", confirmLabel: "Thu hồi", destructive: true },
   } as const;
 
   async function act(item: PipelineItem, action: "approve" | "reject" | "retry" | "revoke") {
@@ -139,6 +149,8 @@ export function KnowledgeDocuments() {
         body: action === "retry" ? undefined : JSON.stringify({ note: note || null }) });
       setNotice(action === "approve" ? "Đã duyệt. Hệ thống tự phát hành và cập nhật chatbot." : action === "reject" ? "Đã từ chối tài liệu."
         : action === "revoke" ? "Đã thu hồi: chatbot không dùng tài liệu này nữa (có hiệu lực ngay)." : "Đã thử lại.");
+      // The note belonged to this decision. Left in the box, the words of an approval would stand as the reason of a later withdrawal.
+      setNotes(({ [item.version_id]: _done, ...others }) => others);
       await load();
     } catch (failure) { setError((failure as Error).message); void load(); } finally { setBusy(false); }
   }
@@ -165,22 +177,25 @@ export function KnowledgeDocuments() {
         </div>}
         {publishDirectly && <label className="md:col-span-2 flex items-start gap-2"><input type="checkbox" checked={attested} onChange={event => setAttested(event.target.checked)} /><span>{ATTEST}</span></label>}
         <p className="text-sm md:col-span-2"><ShieldCheck size={14} className="inline" aria-hidden="true" /> {publishDirectly
-          ? "Sau khi bấm Đăng, hệ thống tự kiểm tra, phát hành và cập nhật chatbot (khoảng 1–2 phút). Bạn có thể thu hồi bất cứ lúc nào."
+          ? "Sau khi bấm Đăng, hệ thống tự kiểm tra, phát hành và cập nhật chatbot (thường trong vài phút). Bạn có thể thu hồi bất cứ lúc nào."
           : "Tài liệu cần một người duyệt khác bạn. Sau khi họ bấm Duyệt, mọi bước còn lại tự chạy."}</p>
         <button type="submit" className="fluent-btn-primary" disabled={busy || (publishDirectly && !attested)}>
           {busy ? "Đang gửi…" : !modeKnown ? "Đang tải…" : publishDirectly ? "Đăng" : "Gửi duyệt"}</button>
         </>}
       </fieldset>
     </form>
-    {(error || loadError) && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error || loadError}</p>}
+    {[error, loadError].filter((message, index, all) => message && all.indexOf(message) === index).map(message =>
+      <p key={message} role="alert" className="campus-alert text-sm" data-tone="danger">{message}</p>)}
     {notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
     {layoutKnown && <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
       <WorkerNotice worker={listing?.worker} />
-      {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} />}
+      {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} searching={!!query} />}
+      {listing && (!!search || !!listing.items.length) && <label className="block text-sm">Tìm trong danh sách
+        <input type="search" className="fluent-input w-full" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} /></label>}
       {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item), facts: facts(item) }))} />}
-      {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
+      {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length && query ? <p role="status" className="text-sm text-[var(--text-secondary)]">Không có tài liệu nào khớp «{query}».</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
         : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><p className="font-semibold text-[var(--text-primary)]">{item.title}</p><p className="text-xs text-[var(--text-secondary)] break-all">{item.filename} · {item.canonical_uri}</p></div>
@@ -192,14 +207,15 @@ export function KnowledgeDocuments() {
           })}</ol>}
           {item.state === "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Chatbot dùng được từ {when(item.usable_at)}.</p>}
           {item.state === "WAITING_EFFECTIVE" && <p className="text-xs text-[var(--text-secondary)]">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
-          {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
+          {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường vài phút, lâu hơn khi vừa duyệt nhiều tài liệu).</p>}
+          {item.state === "READY_TO_PUBLISH" && <p className="text-xs text-[var(--text-secondary)]">Đã duyệt. Các tài liệu duyệt gần nhau được phát hành cùng lúc, sau khi lượt cập nhật chatbot đang chạy (nếu có) kết thúc.</p>}
           {item.progress && <p className="text-xs text-[var(--text-secondary)]">{item.progress.label}{item.progress.percent ? ` (${item.progress.percent}%)` : ""}</p>}
           {item.state === "WAITING_EFFECTIVE" && item.replaces_newer && <p className="text-xs text-[var(--color-warning)]">Chatbot đang dùng một bản thêm sau bản này. Tới ngày trên, bản này sẽ thay bản đó; nếu không đúng ý, hãy từ chối bản này.</p>}
           {item.state === "AWAITING_REVIEW" && toLookAt(item) && <p className="text-xs text-[var(--color-warning)]">{toLookAt(item)}.</p>}
           {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && !ENDED.includes(item.state) && <p className="text-xs text-[var(--text-secondary)]">Đây là bản mới của tài liệu chatbot đang dùng; khi phát hành, bản này thay bản cũ.</p>}
           {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && item.state === "AWAITING_REVIEW" && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
           {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{!check.ok ? "✗" : check.look ? "!" : "✓"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
-          {item.state === "SUPERSEDED" && <p className="text-xs text-[var(--text-secondary)]">Có bản mới hơn của tài liệu này; chatbot không dùng bản này.</p>}
+          {item.state === "SUPERSEDED" && <p className="text-xs text-[var(--text-secondary)]">Chatbot không dùng bản này: tài liệu đã có bản khác, hoặc hệ thống đã quay về bản phát hành trước đó.</p>}
           {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
           {item.can_compare && <DocumentChanges versionId={item.version_id} title={item.title} />}
           {listing.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
@@ -219,13 +235,13 @@ export function KnowledgeDocuments() {
 }
 
 /** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
-function Totals({ totals, shown }: { totals: Record<string, number>; shown: number }) {
+function Totals({ totals, shown, searching }: { totals: Record<string, number>; shown: number; searching: boolean }) {
   const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
   if (!all) return null;
   const parts = [[count("ACTIVE"), "chatbot đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
     [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), "đang chạy"]] as const;
   return <p className="text-sm text-[var(--text-secondary)]">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
-    {all > shown && ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước.`}</p>;
+    {all > shown && (searching ? ` Danh sách hiện ${shown} tài liệu khớp ô tìm kiếm.` : ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước; dùng ô tìm kiếm để thấy các tài liệu khác.`)}</p>;
 }
 
 // A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.

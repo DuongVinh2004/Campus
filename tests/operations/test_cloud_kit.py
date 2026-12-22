@@ -52,6 +52,7 @@ def test_the_kit_runs_the_background_worker_with_what_it_needs():
     assert "Environment=CAMPUS247_OCR_TESSERACT=/usr/bin/tesseract" in worker
     # A small server: it waits while memory is short, and it is the one to stop when there is none left.
     assert f"Environment=CAMPUS247_WORKER_MIN_FREE_MB={cloud.reserve_mb}\n" in worker and "OOMScoreAdjust=500" in worker and "Nice=10" in worker
+    assert "KillMode=mixed\n" in worker  # a stop ends the index build through the worker, which writes down that it did not fail
     assert "Restart=always" in worker and worker.count("Restart=always") == 1
     # Neither the model server nor the scanner has to be up first: the worker waits for them itself.
     assert "Requires=" not in worker and "Wants=campus247-models.service clamav-daemon.service" in worker

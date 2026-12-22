@@ -7,7 +7,7 @@ from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 from starlette.responses import JSONResponse, Response
 
@@ -182,8 +182,8 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         return JSONResponse(result, status_code=202, headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/documents")
-    async def list_documents(request: Request):
-        return JSONResponse(await pipeline().listing(actor(request, "contributor")), headers={"Cache-Control": "no-store"})
+    async def list_documents(request: Request, q: str = Query("", max_length=200)):
+        return JSONResponse(await pipeline().listing(actor(request, "contributor"), q), headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/documents/{version_id}/agent-review")
     async def document_agent_review(version_id: UUID, request: Request):

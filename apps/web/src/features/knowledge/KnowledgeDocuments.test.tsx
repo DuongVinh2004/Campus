@@ -234,14 +234,14 @@ it("names the documents that could not be approved and goes on with the others",
 
 it("shows what a new version changes, and closes the version it replaced", async () => {
   listing = { generation: 1, can_publish_directly: true, items: [
-    item({ version_id: "v2", title: "Học phí", flags: ["NEW_VERSION_OF_SERVED"], can_compare: true }), item({ version_id: "v1", title: "Học phí", state: "SUPERSEDED", label: "Đã có bản mới thay" })] };
+    item({ version_id: "v2", title: "Học phí", flags: ["NEW_VERSION_OF_SERVED"], can_compare: true }), item({ version_id: "v1", title: "Học phí", state: "SUPERSEDED", label: "Không còn dùng" })] };
   const usual = vi.mocked(globalThis.fetch).getMockImplementation()!;
   vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => String(url).endsWith("/documents/v2/changes")
     ? new Response(JSON.stringify({ against: { filename: "hoc-phi.txt", serving: true, created_at: "2026-12-01T00:00:00Z" }, cut: 0,
         changes: [{ removed: ["Khóa 68 | 498.000 đồng/tín chỉ"], added: ["Khóa 68 | 512.000 đồng/tín chỉ"] }] })) : usual(url, init));
   render(<KnowledgeDocuments />);
-  expect(await screen.findByText("Đã có bản mới thay")).toBeTruthy();
-  expect(screen.getByText(/chatbot không dùng bản này/)).toBeTruthy();
+  expect(await screen.findByText("Không còn dùng")).toBeTruthy();
+  expect(screen.getByText(/Chatbot không dùng bản này/)).toBeTruthy();
   expect(screen.getAllByRole("list", { name: "Các bước" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Xem thay đổi so với bản trước" }));
   const region = await screen.findByRole("region", { name: "Thay đổi của Học phí" });
@@ -255,7 +255,29 @@ it("says how many documents there are when the list holds only a part of them", 
   listing = { generation: 1, can_publish_directly: true, totals: { AWAITING_REVIEW: 230, ACTIVE: 18, PROCESSING: 3, INDEXING: 2 }, items: [item({ can_approve: true })] };
   render(<KnowledgeDocuments />);
   const line = await screen.findByText(/253 tài liệu/);
-  expect(line.textContent).toBe("253 tài liệu: 18 chatbot đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước.");
+  expect(line.textContent).toBe("253 tài liệu: 18 chatbot đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước; dùng ô tìm kiếm để thấy các tài liệu khác.");
+});
+
+it("asks the server for the documents a person searches for, and says so when none matches", async () => {
+  listing = { generation: 1, can_publish_directly: true, totals: { ACTIVE: 300 }, items: [item({ state: "ACTIVE", label: "Chatbot đã dùng được" })] };
+  render(<KnowledgeDocuments />);
+  const box = await screen.findByRole("searchbox", { name: "Tìm trong danh sách" });
+  listing = { ...listing, items: [] };
+  fireEvent.change(box, { target: { value: " học phí " } });
+  expect(await screen.findByText("Không có tài liệu nào khớp «học phí».")).toBeTruthy();
+  expect(calls.at(-1)!.url).toBe("/v1/knowledge/platform/documents?q=h%E1%BB%8Dc%20ph%C3%AD");
+  expect(screen.getByRole("searchbox")).toBeTruthy();  // still there to try other words
+});
+
+it("does not carry the note of an approval over into the reason of a withdrawal", async () => {
+  listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu bản gốc" } });
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  listing = { ...listing, items: [item({ state: "ACTIVE", label: "Chatbot đã dùng được", can_revoke: true })] };
+  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  await screen.findByRole("button", { name: "Thu hồi" });
+  expect((screen.getByLabelText("Ghi chú cho Quy định thử") as HTMLInputElement).value).toBe("");
 });
 
 it("keeps the reason a decision was refused on the page when the list reloads", async () => {

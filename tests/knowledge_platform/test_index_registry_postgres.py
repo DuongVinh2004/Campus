@@ -95,6 +95,19 @@ def test_the_index_the_api_starts_with_stays_and_a_folder_in_use_does_not_stop_t
     run(scenario, retained_directory)
 
 
+def test_the_folder_an_api_process_still_reads_is_kept_while_it_loads_the_next_index(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin, folders = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN), Folders(builder)
+        service.index_builder, service.keep_builds = folders, 0
+        for number in range(1, 5):
+            await publish(service, worker, admin, number)
+        tags = [tag for _, tag in builder.calls]
+        async with pool.acquire() as conn:  # it is up to date with no build, and reads the folder of the first one
+            await service.store.ack_instance(conn, "slow", None, f"/srv/campus247/data/rag_v2_index/embedded-{tags[0]}", ttl_seconds=60)
+            assert [str(identifier)[:13] for identifier in await service.store.registry_removable(conn, 2)] == [tags[1]]
+    run(scenario, retained_directory)
+
+
 def test_a_build_that_a_shutdown_ends_is_no_failure_and_starts_again_at_once(retained_directory):
     async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
         admin, folders, started = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN), Folders(builder), asyncio.Event()

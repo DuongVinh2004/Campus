@@ -138,6 +138,9 @@ ExecStart={python_cmd} scripts/knowledge_platform.py worker
 Restart=always
 # Ends the document or crawl at work first; what is cut off is taken up again at the next start.
 TimeoutStopSec=90
+# Only the worker gets the signal to stop: it ends its own index build and writes down that it was stopped. When the build gets the
+# signal as well it dies first and counts as one that failed, and the next one waits.
+KillMode=mixed
 # The chat comes first: the worker only gets the processor and the disk when they are free, and is the first to go when memory runs out.
 Nice=10
 IOSchedulingClass=idle

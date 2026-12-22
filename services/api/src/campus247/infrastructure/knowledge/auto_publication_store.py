@@ -143,24 +143,37 @@ class AutoPublicationStore:
         return {row["state"]: row["total"] for row in await conn.fetch("""SELECT state,count(*) AS total FROM knowledge_auto_publication
             WHERE tenant_id=$1 AND ($2::uuid IS NULL OR author_id=$2) GROUP BY state""", self.tenant, author_id)}
 
-    async def listing(self, conn, *, author_id=None, limit=200):
-        """What waits for a person comes first, then what is still running: one crawl can bring more documents than a page shows."""
-        rows = await conn.fetch("""SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
-            job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state,
-            EXISTS (SELECT 1 FROM document_version older JOIN knowledge_ingest_version read ON read.version_id=older.id
+    async def listing(self, conn, *, author_id=None, limit=200, only=None):
+        """What waits for a person comes first, then what is still running, then the rest, the newest of each. One crawl can bring more
+        documents than a page shows: each kind keeps a share of the places, so that a document added just now, or one that is to be
+        withdrawn, is not pushed out by those that wait. `only`: these versions (a search)."""
+        rows = await conn.fetch("""WITH mine AS (SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
+                CASE WHEN p.state=ANY($4::text[]) THEN 0 WHEN p.state=ANY($5::text[]) THEN 1 ELSE 2 END AS kind
+                FROM knowledge_auto_publication p
+                JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
+                JOIN document_version v ON v.id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
+                WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2)
+                AND ($6::uuid[] IS NULL OR p.version_id=ANY($6))),
+            ranked AS (SELECT mine.*, row_number() OVER (PARTITION BY kind ORDER BY created_at DESC, version_id)>$3/4 AS spare FROM mine),
+            shown AS (SELECT * FROM ranked ORDER BY spare, kind, created_at DESC, version_id LIMIT $3)
+            SELECT p.*, job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state,
+            EXISTS (SELECT 1 FROM document_version older JOIN knowledge_ingest_version read ON read.version_id=older.id JOIN document_version v ON v.id=p.version_id
                 WHERE older.knowledge_source_id=p.source_id AND older.created_at<v.created_at AND read.rendition_id IS NOT NULL) AS has_previous,
             p.state='WAITING_EFFECTIVE' AND EXISTS (SELECT 1 FROM knowledge_auto_publication later WHERE later.tenant_id=p.tenant_id AND later.source_id=p.source_id
                 AND later.created_at>p.created_at AND later.state IN ('READY_TO_PUBLISH','INDEXING','ACTIVE')) AS replaces_newer
-            FROM knowledge_auto_publication p
-            JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
-            JOIN document_version v ON v.id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
-            LEFT JOIN LATERAL (SELECT j.stage, j.progress, j.state FROM knowledge_ingestion_job j
+            FROM shown p LEFT JOIN LATERAL (SELECT j.stage, j.progress, j.state FROM knowledge_ingestion_job j
                 WHERE p.state='PROCESSING' AND j.tenant_id=p.tenant_id AND j.version_id=p.version_id
                 ORDER BY j.created_at DESC LIMIT 1) job ON true
-            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY
-            CASE WHEN p.state=ANY($4::text[]) THEN 0 WHEN p.state=ANY($5::text[]) THEN 1 ELSE 2 END, p.created_at DESC LIMIT $3""",
-            self.tenant, author_id, limit, FOR_A_PERSON, RUNNING)
+            ORDER BY p.kind, p.created_at DESC, p.version_id""", self.tenant, author_id, limit, FOR_A_PERSON, RUNNING, only)
         return [_pipeline_row(r) for r in rows]
+
+    async def names(self, conn, *, author_id=None):
+        """[(version_id, title, file name, address)] of every document, for a search: how a database compares Vietnamese letters depends on
+        the settings it was created with."""
+        rows = await conn.fetch("""SELECT p.version_id,s.title,x.filename,s.canonical_uri FROM knowledge_auto_publication p
+            JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
+            WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2)""", self.tenant, author_id)
+        return [tuple(row) for row in rows]
 
     async def count_attempt(self, conn, version_id, state):
         """One more unexpected failure of a document in `state`; the number of them, or None when it is no longer there."""
@@ -201,13 +214,29 @@ class AutoPublicationStore:
         return dict(row) if row else None
 
     async def release_differences(self, conn, release_id):
-        """(versions shown as used that a newer version replaced in this release, replaced versions that are in it again)."""
+        """(versions shown as used that are not in this release any more, replaced versions that are in it again)."""
         rows = await conn.fetch(member_reads("""SELECT p.version_id,p.state,
-            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.version_id=p.version_id) AS serving,
-            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.source_id=p.source_id) AS followed
-            FROM knowledge_auto_publication p WHERE p.tenant_id=$1 AND p.state IN ('ACTIVE','SUPERSEDED')"""), self.tenant, release_id)
-        return ([r["version_id"] for r in rows if r["state"] == "ACTIVE" and not r["serving"] and r["followed"]],
+            EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.version_id=p.version_id) AS serving
+            FROM knowledge_auto_publication p JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
+            WHERE p.tenant_id=$1 AND p.state IN ('INDEXING','ACTIVE','SUPERSEDED') AND x.revoked_at IS NULL"""), self.tenant, release_id)
+        return ([r["version_id"] for r in rows if r["state"] != "SUPERSEDED" and not r["serving"]],
                 [r["version_id"] for r in rows if r["state"] == "SUPERSEDED" and r["serving"]])
+
+    async def decided_elsewhere(self, conn, release_id):
+        """Documents whose state here is behind what was decided about them outside this pipeline: [{version_id, state, to_state}].
+        A withdrawal counts at once; so does a no while the document still waits; one that was published by hand only needs its index."""
+        rows = await conn.fetch(member_reads("""SELECT p.version_id,p.state,CASE WHEN x.revoked_at IS NOT NULL THEN 'REVOKED'
+                WHEN v.status='PUBLISHED' THEN 'INDEXING' ELSE 'REJECTED' END AS to_state
+            FROM knowledge_auto_publication p JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
+            JOIN document_version v ON v.id=p.version_id
+            WHERE p.tenant_id=$1 AND p.state<>ALL(ARRAY['REVOKED','SUPERSEDED']) AND (
+                (x.revoked_at IS NOT NULL AND p.state<>'REJECTED')
+                OR (x.revoked_at IS NULL AND x.review_state='REJECTED' AND v.status<>'PUBLISHED'
+                    AND p.state=ANY(ARRAY['AWAITING_REVIEW','NEEDS_ATTENTION','READY_TO_PUBLISH','WAITING_EFFECTIVE']))
+                OR (x.revoked_at IS NULL AND v.status='PUBLISHED' AND p.state<>ALL(ARRAY['INDEXING','ACTIVE'])
+                    AND EXISTS(SELECT 1 FROM knowledge_release_member member WHERE member.release_id=$2 AND member.version_id=p.version_id)))
+            ORDER BY p.created_at LIMIT 200"""), self.tenant, release_id)
+        return [dict(row) for row in rows]
 
     async def worker_beat(self, conn, instance_id, state):
         await conn.execute("""INSERT INTO knowledge_worker_status(tenant_id,instance_id,state) VALUES ($1,$2,$3)
@@ -243,12 +272,14 @@ class AutoPublicationStore:
         await conn.execute("UPDATE rag_v2_index_registry SET state='FAILED', detail='MISSING: the index folder is not on this machine' WHERE id=$1", identifier)
 
     async def registry_removable(self, conn, keep):
-        """Builds of the worker that nothing needs any more: older than the newest `keep` finished ones and loaded by no API process."""
+        """Builds of the worker that nothing needs any more: older than the newest `keep` finished ones and read by no API process. One that
+        still loads the next index names only the folder it reads, not a build it is up to date with."""
         return [row["id"] for row in await conn.fetch("""WITH kept AS (SELECT id, created_at FROM rag_v2_index_registry
                 WHERE tenant_id=$1 AND state='READY' ORDER BY created_at DESC, id DESC LIMIT $2)
             SELECT r.id FROM rag_v2_index_registry r WHERE r.tenant_id=$1 AND r.state IN ('READY','FAILED') AND COALESCE(r.detail,'') NOT LIKE 'REMOVED%'
               AND COALESCE(r.detail,'')<>'baseline' AND (SELECT count(*) FROM kept)>=$2 AND r.created_at < (SELECT min(created_at) FROM kept)
-              AND NOT EXISTS(SELECT 1 FROM rag_v2_index_ack a WHERE a.tenant_id=$1 AND a.valid_until>clock_timestamp() AND a.registry_id=r.id)
+              AND NOT EXISTS(SELECT 1 FROM rag_v2_index_ack a WHERE a.tenant_id=$1 AND a.valid_until>clock_timestamp()-interval '10 minutes'
+                  AND (a.registry_id=r.id OR right(a.loaded_path,22)='embedded-'||left(r.id::text,13)))
             ORDER BY r.created_at LIMIT 20""", self.tenant, keep)]
 
     async def registry_removed(self, conn, identifier):
@@ -268,6 +299,11 @@ class AutoPublicationStore:
             AND release_id=$2 AND generation=$3 AND policy_generation=$4""",
             self.tenant, release_id, generation, policy_generation)
         return row["failures"], row["age"]
+
+    async def registry_building(self, conn, *, within_seconds):
+        """A build is running, or was cut off no longer than `within_seconds` ago."""
+        return await conn.fetchval("""SELECT EXISTS(SELECT 1 FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='BUILDING'
+            AND created_at>clock_timestamp()-make_interval(secs => $2))""", self.tenant, float(within_seconds))
 
     async def registry_abandon(self, conn):
         """Builds whose process ended before it could report (a restart, a power cut). Call only while no build is running."""
