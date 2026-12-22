@@ -47,7 +47,7 @@ it("puts focus on the dialog heading during context loading and restores the ope
   expect(opener).toHaveAttribute("aria-haspopup", "dialog");
   expect(modal).toHaveAccessibleDescription("Phiên bản 3 · Trang 2");
   expect(heading).toHaveFocus();
-  expect(dialog.getByRole("status")).toHaveTextContent("Đang kiểm tra ngữ cảnh buổi học…");
+  expect(dialog.getByRole("status")).toHaveTextContent("Đang tải…");
 
   fireEvent.keyDown(heading, { key: "Tab", shiftKey: true });
   expect(close).toHaveFocus();

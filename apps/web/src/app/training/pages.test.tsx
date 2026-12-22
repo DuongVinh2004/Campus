@@ -59,14 +59,15 @@ describe("training office pages per role", () => {
     roles = ["ACADEMIC_BOARD"];
     render(<TrainingApprovalsPage />);
     expect(await heading("Phê duyệt kế hoạch")).toBeInTheDocument();
-    expect(await screen.findByText("Không có kế hoạch năm học nào đang chờ duyệt.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Không có kế hoạch nào đang chờ duyệt" })).toBeInTheDocument();
   });
 
   it("/training/assignments?term=: the department head sees their department's sections for that term", async () => {
     roles = ["LECTURER", "DEPARTMENT_HEAD"];
     render(await TrainingAssignmentsPage({ searchParams: Promise.resolve({ term: "t1" }) }));
     expect(await heading("Phân công giảng dạy")).toBeInTheDocument();
-    expect(await screen.findByText(/Bộ môn CNPM · 1 lớp, 1 lớp chưa có giảng viên/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "1 lớp chưa có giảng viên" })).toBeInTheDocument();
+    expect(screen.getByText(/^1 lớp học phần của bộ môn CNPM/)).toBeInTheDocument();
     expect(urls).toContain("/v1/training/assignments?term=t1");
   });
 

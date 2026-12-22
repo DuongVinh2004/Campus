@@ -44,19 +44,17 @@ afterEach(() => {
 const reason = () => screen.getByRole("textbox", { name: "Nội dung / lý do" }) as HTMLTextAreaElement;
 
 describe("a case opened from the chat", () => {
-  it("opens the grade appeal form with the answered question, above the drafts and sent cases", async () => {
+  it("opens the grade appeal form with the answered question, without the drafts and sent cases around it", async () => {
     mockApi();
     leaveHandover({ question: "Tôi muốn phúc khảo điểm môn Giải tích 1", answered: true });
     window.history.replaceState(null, "", "/tickets?kind=GRADE_APPEAL");
     render(<OperationalServiceWorkspace history />);
     await waitFor(() => expect(reason().value).toContain("Tôi muốn phúc khảo điểm môn Giải tích 1"));
     expect(reason().value).not.toContain("chưa có câu trả lời");
-    expect(screen.getByRole("heading", { name: /Chuẩn bị phúc khảo/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Phúc khảo kết quả học tập" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Học phần bạn muốn hỏi" })).toBeInTheDocument();
-    const formPanel = reason().closest("section")!;
-    const drafts = await screen.findByText("Nháp đã lưu của tôi");
-    expect(formPanel.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(formPanel.compareDocumentPosition(screen.getByTestId("submitted-tickets")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The form has the page to itself; the drafts and sent cases come back when it is closed.
+    expect(screen.queryByTestId("submitted-tickets")).toBeNull();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -67,14 +65,14 @@ describe("a case opened from the chat", () => {
     render(<OperationalServiceWorkspace history />);
     await waitFor(() => expect(reason().value).toContain("vay vốn"));
     fireEvent.change(screen.getByRole("textbox", { name: "Mục đích sử dụng" }), { target: { value: "Vay vốn sinh viên" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     const send = await screen.findByTestId("preview-send");
     expect(send).toBeDisabled();
-    fireEvent.click(screen.getByLabelText("Tôi đã xem nội dung nháp"));
+    fireEvent.click(screen.getByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
     fireEvent.click(send);
     const result = await screen.findByTestId("draft-submit-result");
     expect(result).toHaveTextContent("HS-2026-000999");
-    expect(screen.getByTestId("draft-submit-due")).toHaveTextContent("18/12/2026");
+    expect(screen.getByTestId("draft-submit-due")).toHaveTextContent("thứ Sáu 18/12");
     expect(screen.getByTestId("draft-submit-due")).toHaveTextContent("chưa được đơn vị duyệt");
     expect(submit).toHaveBeenCalledTimes(1);
     const [payload, key] = submit.mock.calls[0];
@@ -90,8 +88,8 @@ describe("a case opened from the chat", () => {
     window.history.replaceState(null, "", "/tickets?kind=GENERAL_SUPPORT");
     render(<OperationalServiceWorkspace history />);
     fireEvent.change(await screen.findByRole("textbox", { name: "Nội dung / lý do" }), { target: { value: "Em cần hỗ trợ đăng ký học phần" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
-    fireEvent.click(await screen.findByLabelText("Tôi đã xem nội dung nháp"));
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    fireEvent.click(await screen.findByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
     fireEvent.click(screen.getByTestId("preview-save"));
     expect(await screen.findByText(/Đã lưu nháp · Biên nhận r1/)).toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
@@ -103,8 +101,8 @@ describe("a case opened from the chat", () => {
     window.history.replaceState(null, "", "/tickets?kind=GENERAL_SUPPORT");
     render(<OperationalServiceWorkspace history />);
     fireEvent.change(await screen.findByRole("textbox", { name: "Nội dung / lý do" }), { target: { value: "Em cần hỗ trợ đăng ký học phần" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
-    fireEvent.click(await screen.findByLabelText("Tôi đã xem nội dung nháp"));
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    fireEvent.click(await screen.findByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
     fireEvent.click(screen.getByTestId("preview-send"));
     expect(await screen.findByTestId("draft-submit-result")).toHaveTextContent("Nháp của bạn vẫn được giữ nguyên");
     expect(screen.getByTestId("draft-submit-new-draft")).toBeInTheDocument();

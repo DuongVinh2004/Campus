@@ -66,17 +66,11 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
   return Array.isArray(value) ? value : value?.items ?? [];
 }
 
-// Codes that are not rules: the sentence alone is enough for people.
-const GENERIC_CODES = new Set(["HTTP_ERROR", "NETWORK_ERROR", "INTERNAL_ERROR", "FORBIDDEN", "NOT_FOUND", "RESOURCE_NOT_FOUND",
-  "VALIDATION_ERROR", "INVALID_INPUT", "AUTHENTICATION_REQUIRED", "RATE_LIMITED", "FEATURE_DISABLED"]);
-
-/** The Vietnamese sentence of a problem, with the rule code when the refusal comes from a rule (e.g. "… (SECTION_FULL)"). */
+/** The Vietnamese sentence of a problem. The rule code stays out of it: `FindingList` names the rule in words. */
 export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
   if (error.status === 429) return RATE_LIMITED;
-  const code = error.code;
-  const ruleCode = code && /^[A-Z][A-Z0-9_]+$/.test(code) && !GENERIC_CODES.has(code) && error.status !== 401;
-  return ruleCode ? `${error.message} (${code})` : error.message || fallback;
+  return error.message || fallback;
 }
 
 export function isForbidden(error: unknown): boolean {
@@ -362,8 +356,8 @@ export const trainingApi = {
 // The periods of a term come from the API (`periods` of the grid); the client keeps no copy of the period tables. Only the
 // labels of the sets the year form offers live here.
 export const PERIOD_SET_LABEL: Record<string, string> = {
-  HUCE_15: "15 tiết/ngày (Sổ tay sinh viên HUCE 2026–2027, tr. 30)",
-  DEMO_CA4: "4 ca/ngày (dữ liệu demo đang chạy, mô phỏng)",
+  HUCE_15: "15 tiết mỗi ngày",
+  DEMO_CA4: "4 ca mỗi ngày (mô phỏng)",
 };
 
 /** "HH:MM" in Vietnam time of an ISO datetime. */
@@ -384,7 +378,7 @@ export const YEAR_STATUS_LABEL: Record<YearStatus, string> = { DRAFT: "Bản nh�
 export const TERM_STATUS_LABEL: Record<TermStatus, string> = { PLANNING: "Đang lập", PUBLISHED: "Đã công bố", FINALIZED: "Đã chốt" };
 export const TERM_CODE_LABEL: Record<TermCode, string> = { HK1: "Học kỳ I", HK2: "Học kỳ II", HK3: "Học kỳ III (phụ)" };
 export const ROUND_KIND_LABEL: Record<RoundKind, string> = {
-  ENROL: "Đăng ký môn học (ĐKMH)", WISH_COLLECT: "Lấy nguyện vọng", WISH_ENROL: "Đăng ký lớp nguyện vọng (LOPNV)", WITHDRAW: "Rút bớt học phần",
+  ENROL: "Đăng ký học phần", WISH_COLLECT: "Lấy nguyện vọng mở lớp", WISH_ENROL: "Đăng ký lớp nguyện vọng", WITHDRAW: "Rút bớt học phần",
 };
 export const SECTION_STATUS_LABEL: Record<SectionStatus, string> = { DRAFT: "Nháp", OPEN: "Mở", CANCELLED: "Đã hủy" };
 export const MEETING_KIND_LABEL: Record<MeetingKind, string> = { LT: "Lý thuyết", TH: "Thực hành", TN: "Thí nghiệm" };
@@ -393,8 +387,22 @@ export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatus, string> = { PENDI
 export const WISH_STATUS_LABEL = { OPEN: "Đang chờ", FULFILLED: "Đã mở lớp", DECLINED: "Không mở" } as const;
 /** Teaching room kinds of ops_rooms (access_matrix.TEACHING_ROOM_KINDS). */
 export const ROOM_KIND_LABEL: Record<string, string> = { lecture: "Phòng học", lab: "Phòng thí nghiệm", hall: "Hội trường", studio: "Xưởng, studio" };
-export const WEEKDAY_LABEL = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
+export const WEEKDAY_LABEL = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
 export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer: "Giảng viên", class: "Lớp", course: "Học phần" };
+
+/** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
+export const FINDING_LABEL: Record<string, string> = {
+  TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học dồn", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
+  ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
+  SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
+  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
+  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
+  FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
+};
+/** A rule without a name here (a newer server) is still said by its message; the heading stays general. */
+export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng quy định";
 
 export function roundState(round: Pick<TrainingRound, "opened_at" | "closed_at">): "PLANNED" | "OPEN" | "CLOSED" {
   return round.closed_at ? "CLOSED" : round.opened_at ? "OPEN" : "PLANNED";
@@ -418,6 +426,13 @@ export function viDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** The year week today falls in, kept inside `weeks`: the first before they start, the last once they are over. */
+export function weekOfToday(weeks: number[], week1Monday: string | undefined, now: number = Date.now()): number {
+  if (!week1Monday) return weeks[0] ?? 1;
+  const today = Math.floor((now - Date.parse(`${week1Monday.slice(0, 10)}T00:00:00+07:00`)) / (7 * 86_400_000)) + 1;
+  return weeks.includes(today) ? today : today > weeks[weeks.length - 1] ? weeks[weeks.length - 1] : weeks[0] ?? 1;
 }
 
 /** Year week numbers of the term (teaching weeks, then exam weeks). */

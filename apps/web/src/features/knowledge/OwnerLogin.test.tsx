@@ -15,15 +15,15 @@ describe("cookie session login", () => {
       : status === 429 ? "tạm thời bị giới hạn" : "Dịch vụ đăng nhập chưa sẵn sàng");
   });
   it.each([
-    ["STUDENT", "", "/chat"],
+    ["STUDENT", "", "/"],
     ["KNOWLEDGE_ADMIN", "", "/knowledge/sources"],
     ["TRAINING_OFFICER", "", "/training"],
     ["ACADEMIC_BOARD", "", "/training/approvals"],
     ["STUDENT", "/tickets?request=fixture", "/tickets?request=fixture"],
-    ["STUDENT", "https://outside.invalid/", "/chat"],
-    ["STUDENT", "//outside.invalid/", "/chat"],
-    ["STUDENT", "/\\outside.invalid/", "/chat"],
-    ["STUDENT", "/\noutside.invalid/", "/chat"],
+    ["STUDENT", "https://outside.invalid/", "/"],
+    ["STUDENT", "//outside.invalid/", "/"],
+    ["STUDENT", "/\\outside.invalid/", "/"],
+    ["STUDENT", "/\noutside.invalid/", "/"],
   ])("uses an HttpOnly session and safe redirect (%s, %s)", async (role, redirect, expected) => {
     const assign = vi.fn();
     const realWindow = window;

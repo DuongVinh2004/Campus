@@ -64,7 +64,7 @@ describe("learning workspace authorization and publication",()=>{
   });
   it("does not load class data when capability is unavailable",async()=>{
     api.capabilities.mockResolvedValue({available:false});render(<LearningWorkspace/>);
-    await screen.findByText("Dịch vụ học liệu chưa được bật hoặc chưa sẵn sàng.");expect(api.offerings).not.toHaveBeenCalled();
+    await screen.findByText("Phần học liệu chưa được bật hoặc đang tạm nghỉ. Hãy thử lại sau.");expect(api.offerings).not.toHaveBeenCalled();
   });
   it("shows the exact class explanation in the publication preview before confirming", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ roles: ["LECTURER"], user_id: readerActor }))));
@@ -98,8 +98,8 @@ describe("learning workspace authorization and publication",()=>{
       target_guidance: "", base_available: true, base_version_id: versionId, base_version_no: 1,
       base_media_type: "application/pdf", items: [{ kind: "MOVED", old_page: 4, new_page: 8, description: "Di chuyển trang" }],
     }} onOpen={open} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mở bản trước · Trang PDF 4" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mở bản mới · Slide trong bản xem PowerPoint 8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem bản trước, trang 4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem bản mới, trang chiếu 8" }));
     expect(open.mock.calls).toEqual([[versionId, 4], [target, 8]]);
   });
   it("opens an exit ticket notice in the correct class and session before opening its exact source", async () => {
@@ -131,9 +131,10 @@ describe("learning workspace authorization and publication",()=>{
     fireEvent.click(await screen.findByText(/Cập nhật học liệu · 1 chưa xem/));
     fireEvent.click(await screen.findByRole("button", { name: "Mở phiếu ra lớp" }));
     expect(await screen.findByText("Giải thích kết quả.")).toBeTruthy();
-    expect((screen.getByRole("combobox", { name: "Lớp học phần" }) as HTMLSelectElement).value).toBe(nextOffering);
+    // The class switcher steps aside while the ticket is open, but it already points at the ticket's class.
+    expect((screen.getByRole("combobox", { name: "Lớp học phần", hidden: true }) as HTMLSelectElement).value).toBe(nextOffering);
     expect(api.reader).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mở trang nguồn 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở trang 3 của bài" }));
     await screen.findByLabelText("Reader stub");
     expect(api.reader).toHaveBeenCalledWith(versionId);
   });
@@ -201,7 +202,7 @@ describe("learning workspace authorization and publication",()=>{
       act(() => window.dispatchEvent(new Event("online")));
     } else {
       api.request.mockResolvedValueOnce({revision:7,page_no:1});
-      fireEvent.click(await screen.findByRole("button",{name:"Giữ vị trí trên thiết bị này"}));
+      fireEvent.click(await screen.findByRole("button",{name:"Giữ chỗ trên thiết bị này"}));
     }
     await waitFor(() => expect(api.write).toHaveBeenLastCalledWith(
       `/me/reader-state/${versionId}`, expect.objectContaining({page_no:3,revision:failure === "offline" ? 0 : 7}), "PUT", undefined, {"X-Campus-Reader-Actor": readerActor},

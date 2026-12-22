@@ -1,0 +1,48 @@
+import React from "react";
+import { AlertCircle, Ban, CheckCircle2, Clock, Send, XCircle } from "lucide-react";
+import type { TicketStatus } from "@/lib/campus-ops-api";
+import { useT, type MessageKey } from "@/lib/i18n";
+import { TICKET_TONE } from "@/lib/ticket-labels";
+
+const STATUS: Record<TicketStatus, { label: MessageKey; icon: typeof Clock }> = {
+  SUBMITTED: { label: "ticket.status.SUBMITTED", icon: Send },
+  IN_REVIEW: { label: "ticket.status.IN_REVIEW", icon: Clock },
+  NEED_INFO: { label: "ticket.status.NEED_INFO", icon: AlertCircle },
+  RESOLVED: { label: "ticket.status.RESOLVED", icon: CheckCircle2 },
+  REJECTED: { label: "ticket.status.REJECTED", icon: XCircle },
+  CANCELLED: { label: "ticket.status.CANCELLED", icon: Ban },
+};
+
+export const isOpenStatus = (status: TicketStatus): boolean => status === "SUBMITTED" || status === "IN_REVIEW" || status === "NEED_INFO";
+
+/** Where a case stands, in the same words and colour on every page. */
+export function CaseStatus({ status }: { status: TicketStatus }) {
+  const t = useT();
+  const known = STATUS[status];
+  const Icon = known?.icon ?? Clock;
+  return (
+    <span className="campus-pill" data-tone={TICKET_TONE[status] ?? "neutral"}>
+      <Icon size={14} aria-hidden="true" />
+      <span>{known ? t(known.label) : status}</span>
+    </span>
+  );
+}
+
+/** Sent → in progress → outcome, so the student sees how far a case is without reading its history. */
+export function CaseProgress({ status }: { status: TicketStatus }) {
+  const t = useT();
+  const open = isOpenStatus(status);
+  const at = status === "SUBMITTED" ? 0 : open ? 1 : 2;
+  const steps = [
+    t("case.sent"),
+    status === "NEED_INFO" ? t("case.waitingYou") : t("ticket.status.IN_REVIEW"),
+    open ? t("case.outcome") : t(STATUS[status].label),
+  ];
+  return (
+    <ol className="case-progress" data-status={status} aria-label={t("case.progress")}>
+      {steps.map((label, index) => (
+        <li key={index} data-state={index < at || (index === at && !open) ? "done" : index === at ? "now" : "next"} aria-current={index === at ? "step" : undefined}><span>{label}</span></li>
+      ))}
+    </ol>
+  );
+}

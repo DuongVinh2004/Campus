@@ -13,24 +13,34 @@ describe("AppShell Component (TASK-WEB-SHELL-001)", () => {
     window.localStorage.setItem("campus247_token", "legacy-fixture");
     const read = vi.spyOn(window.localStorage, "getItem");
     const write = vi.spyOn(window.localStorage, "setItem");
-    render(<AppShell activeNav="chat" />);
+    render(<AppShell activeNav="tickets"><p>Private page</p></AppShell>);
     expect(read.mock.calls.some(([key]) => key === "campus247_token")).toBe(false);
     expect(write.mock.calls.some(([key]) => key === "campus247_token")).toBe(false);
     expect(window.localStorage.getItem("campus247_token")).toBeNull();
     expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/v1/users/me"), expect.objectContaining({ credentials: "include" }));
     expect(new Headers(fetcher.mock.calls[0][1]?.headers).has("Authorization")).toBe(false);
-    expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeDefined();
-    expect(screen.getByRole("alert").textContent).toContain("Bạn chưa đăng nhập hoặc phiên đã hết hạn");
+    // One clear way in, instead of a page full of failed parts.
+    expect(within(await screen.findByRole("alert")).getByRole("link", { name: "Đăng nhập" }).getAttribute("href")).toContain("/login?redirect=");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Hồ sơ của tôi");
+    expect(screen.queryByText("Private page")).toBeNull();
+  });
+  it("leaves the pages open to visitors as they are", async () => {
+    vi.stubEnv("NEXT_PUBLIC_KNOWLEDGE_PLATFORM", "true");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 401 } as Response);
+    render(<AppShell activeNav="services"><p>Catalogue</p></AppShell>);
+    expect(await screen.findByText("Bạn chưa đăng nhập")).toBeDefined();
+    expect(screen.getByText("Catalogue")).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
   it("shows the main student services with the signed-in account and no admin navigation", async () => {
     vi.stubEnv("NEXT_PUBLIC_KNOWLEDGE_PLATFORM", "true");
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ display_name: "Sinh viên local", student_code: "LOCAL-STUDENT-001", roles: ["STUDENT"] }) } as Response);
     render(<AppShell activeNav="chat"><div>Chat</div></AppShell>);
-    await screen.findByRole("link", { name: "Đổi tài khoản: Sinh viên local" });
+    await screen.findByRole("button", { name: /^Tài khoản: Sinh viên local/ });
     const navigation = within(screen.getByRole("navigation", { name: "Điều hướng chính" }));
     expect(navigation.getByRole("link", { name: "Dịch vụ học vụ" }).getAttribute("href")).toBe("/services");
     expect(navigation.getByRole("link", { name: "Hồ sơ của tôi" }).getAttribute("href")).toBe("/tickets");
-    expect(navigation.queryByRole("link", { name: "Quản trị nguồn" })).toBeNull();
+    expect(navigation.queryByRole("link", { name: "Nguồn tài liệu" })).toBeNull();
     expect(screen.getByRole("button", { name: "Thu gọn menu" })).toBeDefined();
   });
   it("renders the Stitch institutional toolbar and shared navigation", () => {
@@ -42,8 +52,9 @@ describe("AppShell Component (TASK-WEB-SHELL-001)", () => {
 
     // Official institutional portal header
     const banner = screen.getByRole("banner");
-    expect(within(banner).getByText(/Campus 24\/7/i)).toBeDefined();
-    expect(within(banner).getByText(/HUCE/i)).toBeDefined();
+    const brand = within(banner).getByRole("link", { name: /^Campus 24\/7/ });
+    expect(brand.getAttribute("href")).toBe("/");
+    expect(within(brand).getByText("ĐH Xây dựng Hà Nội")).toBeDefined();
     expect(within(banner).getByRole("search", { name: "Tìm nhanh trong Campus" })).toBeDefined();
 
     // Semantic landmarks

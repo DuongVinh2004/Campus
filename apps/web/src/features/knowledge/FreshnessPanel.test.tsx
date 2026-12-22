@@ -58,8 +58,25 @@ describe("FreshnessPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Quá hạn rà soát/ }));
     expect(screen.queryByTestId("freshness-c")).toBeNull();
     expect(screen.getByTestId("freshness-a")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /Đã hết hiệu lực/ }));
-    expect(screen.getByTestId("freshness-empty")).toBeDefined();
+    // A state without any source has no chip to press.
+    expect(screen.queryByRole("button", { name: /Đã hết hiệu lực/ })).toBeNull();
+  });
+
+  it("says so when the chosen state has just been emptied, and when nothing is published yet", async () => {
+    api.report.mockResolvedValueOnce(report([ITEMS[0], ITEMS[2]]));
+    api.report.mockResolvedValueOnce(report([ITEMS[2]]));
+    api.reviewed.mockResolvedValue({ source_id: "a", reviewed_at: "x" });
+    const first = render(<FreshnessPanel />);
+    await screen.findByTestId("freshness-panel");
+    fireEvent.click(screen.getByRole("button", { name: /Quá hạn rà soát/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Đã rà soát/ }));
+    fireEvent.change(screen.getByLabelText(/Ghi chú rà soát/), { target: { value: "Đã đối chiếu với bản gốc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ghi nhận" }));
+    expect((await screen.findByTestId("freshness-empty")).textContent).toContain("Không còn nguồn nào ở mục này");
+    first.unmount();
+    api.report.mockResolvedValueOnce(report([]));
+    render(<FreshnessPanel />);
+    expect((await screen.findByTestId("freshness-empty")).textContent).toContain("Chưa có nguồn nào được phát hành");
   });
 
   it("offers no review button for an expired source", async () => {
@@ -77,12 +94,12 @@ describe("FreshnessPanel", () => {
     render(<FreshnessPanel />);
     await screen.findByTestId("freshness-panel");
     fireEvent.click(within(screen.getByTestId("freshness-a")).getByRole("button", { name: /Đã rà soát/ }));
-    const submit = screen.getByRole("button", { name: "Ghi nhận" }) as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    const submit = screen.getByRole("button", { name: "Ghi nhận" });
     fireEvent.change(screen.getByLabelText(/Ghi chú rà soát/), { target: { value: "ngắn" } });
-    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(screen.getByRole("alert").textContent).toContain("ít nhất 10 ký tự");
+    expect(api.reviewed).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Ghi chú rà soát/), { target: { value: "  Đã đối chiếu với bản gốc  " } });
-    expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
     await waitFor(() => expect(api.reviewed).toHaveBeenCalledWith("a", "Đã đối chiếu với bản gốc"));
     await waitFor(() => expect(screen.getByTestId("freshness-a").getAttribute("data-state")).toBe("OK"));

@@ -1,9 +1,9 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { WeekGrid, periodUnit } from "./WeekGrid";
+import { WeekGrid, lanesOf, periodUnit } from "./WeekGrid";
 import { HUCE_15 } from "./test-api";
-import { WeekStrip, yearWeeks } from "./WeekStrip";
+import { WeekStrip, daysOffRanges, yearWeeks } from "./WeekStrip";
 
 afterEach(cleanup);
 
@@ -37,7 +37,7 @@ describe("WeekGrid", () => {
     expect(onSelect).toHaveBeenCalledWith(0, 1, []);
   });
 
-  it("shows findings on the cells: red for BLOCK, amber for WARN, with the code written and the clause on hover", () => {
+  it("shows findings on the cells: red for BLOCK, amber for WARN, with the rule named and the clause on hover", () => {
     render(<WeekGrid label="Lưới" periods={periods} entries={[
       { id: "a", weekday: 0, period_from: 1, period_to: 2, title: "IT3090 01",
         findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "Phòng H3-204 bị trùng.", basis: "Không có căn cứ" }] },
@@ -49,19 +49,33 @@ describe("WeekGrid", () => {
     expect(screen.getByTestId("cell-0-2")).toHaveAttribute("data-level", "BLOCK");
     expect(screen.getByTestId("cell-2-7")).toHaveAttribute("data-level", "WARN");
     expect(screen.getByTestId("cell-4-4")).not.toHaveAttribute("data-level");
-    expect(within(screen.getByTestId("cell-0-1")).getByText("Chặn: ROOM_CLASH")).toHaveAttribute("title", "Phòng H3-204 bị trùng. — Căn cứ: Không có căn cứ");
-    expect(within(screen.getByTestId("cell-2-7")).getByText("Cảnh báo: ON_DAY_OFF")).toBeInTheDocument();
-    expect(screen.getByTestId("cell-0-1").getAttribute("aria-label")).toContain("có phát hiện chặn");
+    expect(within(screen.getByTestId("cell-0-1")).getByText("Trùng phòng")).toHaveAttribute("title", "Phòng H3-204 bị trùng. Căn cứ: Không có căn cứ");
+    expect(within(screen.getByTestId("cell-2-7")).getByText("Rơi vào ngày nghỉ")).toBeInTheDocument();
+    expect(screen.getByTestId("cell-0-1").getAttribute("aria-label")).toContain("có lỗi phải sửa");
     expect(screen.getByText("Nghỉ: Quốc khánh")).toBeInTheDocument();
   });
 });
 
 describe("WeekGrid details", () => {
-  it("writes the clause of a finding in the cell and leaves the clock times out when the periods carry none", () => {
+  it("draws a meeting once over its periods and puts two at the same time side by side", () => {
+    const entries = [
+      { id: "a", weekday: 0, period_from: 1, period_to: 3, title: "IT3090-01", subtitle: ["Cơ sở dữ liệu", "H3-204"] },
+      { id: "b", weekday: 0, period_from: 3, period_to: 4, title: "MI2020-03" },
+      { id: "c", weekday: 0, period_from: 5, period_to: 5, title: "EN2010-02" },
+    ];
+    expect(Object.fromEntries(lanesOf(entries))).toEqual({ a: { lane: 0, of: 2 }, b: { lane: 1, of: 2 }, c: { lane: 0, of: 1 } });
+    render(<WeekGrid label="Lưới" periods={periods} entries={entries} />);
+    expect(screen.getAllByText("IT3090-01")).toHaveLength(1);
+    expect(screen.getByTestId("cell-0-3")).toHaveTextContent(/^MI2020-03$/);
+    expect(screen.getByTestId("cell-0-3")).toHaveAccessibleName("Thứ Hai, tiết 3: IT3090-01, MI2020-03");
+    expect(screen.getByTestId("cell-0-5")).toHaveTextContent("EN2010-02");
+  });
+
+  it("gives the clause of a finding on hover and leaves the clock times out when the periods carry none", () => {
     render(<WeekGrid label="Lưới" periods={[{ no: 1, starts: "", ends: "" }, { no: 2, starts: "", ends: "" }]} entries={[
       { id: "a", weekday: 0, period_from: 1, period_to: 1, title: "IT3090 01",
         findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "Trùng phòng.", basis: "QĐ 1486 Điều 6.6" }] }]} />);
-    expect(within(screen.getByTestId("cell-0-1")).getByText("QĐ 1486 Điều 6.6")).toBeInTheDocument();
+    expect(within(screen.getByTestId("cell-0-1")).getByText("Trùng phòng")).toHaveAttribute("title", "Trùng phòng. Căn cứ: QĐ 1486 Điều 6.6");
     expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent(/^Tiết 1$/);
   });
 });
@@ -79,7 +93,9 @@ describe("WeekStrip", () => {
     expect(weeks[0].daysOff).toEqual([{ date: "2026-08-05", note: "Nghỉ thử" }]);
     expect(weeks[4]).toMatchObject({ no: 5, monday: "2026-08-31", term: "HK2" });
     render(<WeekStrip year={{ week1_monday: "2026-08-03" }} terms={terms} />);
-    expect(screen.getByTestId("week-strip").children).toHaveLength(6);
+    expect(within(screen.getByTestId("week-strip")).getAllByRole("listitem")).toHaveLength(6);
+    // the weeks stand under their term, the gap between the terms on its own
+    expect(within(screen.getByTestId("week-strip")).getAllByText(/^(Học kỳ I|Nghỉ giữa kỳ|Học kỳ II)$/).map(e => e.textContent)).toEqual(["Học kỳ I", "Nghỉ giữa kỳ", "Học kỳ II"]);
     expect(screen.getByText("1 ngày nghỉ")).toBeInTheDocument();
   });
 
@@ -89,6 +105,13 @@ describe("WeekStrip", () => {
     const weeks = yearWeeks({ week1_monday: "2026-08-03" }, terms, [{ date: "2026-08-05", note: "Lịch nghiệp vụ" }, { date: "2026-08-12", note: "Nghỉ lễ" }]);
     expect(weeks[0].daysOff).toEqual([{ date: "2026-08-05", note: "Lịch nghiệp vụ" }]);
     expect(weeks[1].daysOff).toEqual([{ date: "2026-08-12", note: "Nghỉ lễ" }]);
+  });
+});
+
+describe("daysOffRanges", () => {
+  it("joins a run of days off with the same name", () => {
+    expect(daysOffRanges([{ date: "2027-02-06", note: "Nghỉ Tết" }, { date: "2027-02-05", note: "Nghỉ Tết" }, { date: "2027-04-30", note: "Ngày Chiến thắng" }]))
+      .toEqual([{ from: "2027-02-05", to: "2027-02-06", note: "Nghỉ Tết" }, { from: "2027-04-30", to: "2027-04-30", note: "Ngày Chiến thắng" }]);
   });
 });
 

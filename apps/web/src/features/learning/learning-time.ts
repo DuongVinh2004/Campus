@@ -8,6 +8,20 @@ export function classTimeZone(value = CAMPUS_TIMEZONE): string {
   catch { return CAMPUS_TIMEZONE; }
 }
 
+const VIETNAM_ZONES = ["Asia/Bangkok", "Asia/Ho_Chi_Minh", "Asia/Saigon"];
+/** The class's zone in words. Every class at the university runs on Vietnam time, so its code is never shown. */
+export const zoneName = (timeZone: string): string => VIETNAM_ZONES.includes(timeZone) ? "giờ Việt Nam" : `múi giờ ${timeZone}`;
+/** " (múi giờ Europe/Paris)" after a field label, or nothing for Vietnam time. */
+export const zoneNote = (timeZone: string): string => VIETNAM_ZONES.includes(timeZone) ? "" : ` (${zoneName(timeZone)})`;
+
+/** "09:00, Thứ Ba 22/12/2026" of an instant, on the class's clock. */
+export function classDateTimeText(instant: string | number, timeZone: string): string {
+  const local = classDateTime(instant, timeZone);
+  const weekday = new Intl.DateTimeFormat("vi-VN", { timeZone, weekday: "long" }).format(new Date(instant));
+  const [year, month, day] = local.slice(0, 10).split("-");
+  return `${local.slice(11)}, ${weekday} ${day}/${month}/${year}`;
+}
+
 export function classDateTime(instant: string | number, timeZone: string): string {
   const formatter = new Intl.DateTimeFormat("sv-SE", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit",

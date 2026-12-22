@@ -55,7 +55,7 @@ it.each(["missing quote","empty quote","content hash","evidence hash","unit_id"]
   if (fault === "unit_id") payload.citation.unit_id = "unit-v2-other";
   vi.spyOn(globalThis,"fetch").mockResolvedValue({ok:true,status:200,json:async()=>payload} as Response);
   render(<CitationSource binding={bound}/>); fireEvent.click(screen.getByRole("button"));
-  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Chưa thể xác minh"));
+  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Chưa mở được đoạn gốc"));
   expect(screen.queryByTestId("original-source-text")).toBeNull();
 });
 it("opens the bound persisted source with authentication and displays plain text", async () => {
@@ -64,14 +64,14 @@ it("opens the bound persisted source with authentication and displays plain text
   render(<CitationSource binding={binding}/>);
   fireEvent.click(screen.getByRole("button"));
   await waitFor(()=>expect(screen.getByTestId("original-source-text").textContent).toBe(text));
-  expect(screen.getByText(/Nguồn mô phỏng —/)).toBeDefined();
+  expect(screen.getByText(/Nguồn mô phỏng, không dùng/)).toBeDefined();
   expect(document.querySelector("script")).toBeNull();
   expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/messages/${id}/citations/${id}/source`),expect.objectContaining({credentials:"include",cache:"no-store"}));
 });
 it.each([403,404])("conceals denied source status %s", async(status)=>{
   vi.spyOn(globalThis,"fetch").mockResolvedValue({ok:false,status} as Response);
   render(<CitationSource binding={binding}/>); fireEvent.click(screen.getByRole("button"));
-  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("không còn khả dụng"));
+  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Không mở được nguồn này"));
   expect(screen.queryByTestId("original-source-text")).toBeNull();
 });
 it("uses only cookies for a v2 source and offers login on 401 without reading a token", async () => {
@@ -92,7 +92,7 @@ it.each(["message_id","content_sha256"])("rejects mismatched %s", async(field)=>
   const payload = {...await result(),[field]:"0".repeat(64)};
   vi.spyOn(globalThis,"fetch").mockResolvedValue({ok:true,status:200,json:async()=>payload} as Response);
   render(<CitationSource binding={binding}/>); fireEvent.click(screen.getByRole("button"));
-  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Chưa thể xác minh"));
+  await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Chưa mở được đoạn gốc"));
   expect(screen.queryByTestId("original-source-text")).toBeNull();
 });
 it("aborts a pending request when the drawer unmounts",async()=>{
@@ -110,5 +110,5 @@ it("labels a reviewed snapshot without claiming a legal effective date", async (
   render(<CitationSource binding={snapshot} />); fireEvent.click(screen.getByRole("button"));
   await waitFor(() => expect(screen.getByTestId("original-source-text").textContent).toBe(text));
   expect(screen.getByText(/không phải ngày hiệu lực pháp lý/)).toBeDefined();
-  expect(screen.queryByText(/^Hiệu lực từ:/)).toBeNull();
+  expect(screen.queryByText(/^Hiệu lực từ/)).toBeNull();
 });

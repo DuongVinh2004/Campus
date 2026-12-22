@@ -23,7 +23,7 @@ describe("TodayTasks", () => {
     render(<TodayTasks />);
     expect(await screen.findByText("Gấp")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Lịch thi cuối kỳ" }).getAttribute("href")).toBe("/announcements?id=1");
-    fireEvent.click(screen.getByRole("button", { name: "Đã xong: Lịch thi cuối kỳ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đã xong : Lịch thi cuối kỳ" }));
     await waitFor(() => expect(api.done).toHaveBeenCalledWith("ann:1"));
     expect(await screen.findByText(/không có việc nào/)).toBeTruthy();
   });
@@ -32,7 +32,7 @@ describe("TodayTasks", () => {
     api.today.mockResolvedValueOnce({ items: [item] });
     api.snooze.mockRejectedValue(new Error("Không hoãn được."));
     render(<TodayTasks />);
-    fireEvent.click(await screen.findByRole("button", { name: /Hoãn 1 ngày/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Nhắc lại ngày mai/ }));
     await waitFor(() => expect(api.snooze).toHaveBeenCalledWith("ann:1", 24));
     expect((await screen.findByRole("alert")).textContent).toContain("Không hoãn được");
   });
@@ -40,7 +40,8 @@ describe("TodayTasks", () => {
   it("shows every task kind in words, never its code", async () => {
     api.today.mockResolvedValueOnce({ items: [{ ...item, key: "p:1", kind: "PRACTICE_DUE", urgency: "LOW", title: "Bộ câu hỏi 1" }] });
     render(<TodayTasks />);
-    expect(await screen.findByText(/Câu ôn tập đến hạn/)).toBeTruthy();
+    await screen.findByText("Bộ câu hỏi 1");
+    expect(document.querySelector(".today-task-kind")).toHaveTextContent("Câu ôn tập đến hạn");
     expect(screen.queryByText(/PRACTICE_DUE/)).toBeNull();
   });
 

@@ -2,11 +2,12 @@
 
 import { LearningApiError, type LearningUploadAttempt, type LearningVersion } from "../../lib/data/api/learning-gateway";
 import {useActorRouteState,useTabDraftOwner} from "../chat/route-drafts";
-import {useRef} from 'react';
+import {useId,useRef} from 'react';
+import {FileUp} from 'lucide-react';
 import styles from './learning.module.css';
+import { fileSize } from '@/lib/file-size';
 
 export type UploadDraft={title:string;file?:File;targetId?:string;creating?:boolean;createKey:string;attempt:LearningUploadAttempt;controller?:AbortController;history?:LearningUploadAttempt[]};
-const fileSize=(bytes:number)=>bytes>=1048576?`${(bytes/1048576).toFixed(1).replace('.',',')} MB`:bytes>=1024?`${Math.round(bytes/1024)} KB`:`${bytes} byte`;
 const fresh=():UploadDraft=>({title:'',createKey:crypto.randomUUID(),attempt:{intentKey:crypto.randomUUID(),contentKey:crypto.randomUUID(),completeKey:crypto.randomUUID()}});
 
 export function LearningUploadForm({actorId,draftId,existing,accept,pptxEnabled,maxBytes,disabled,onUpload,onAccepted,onCancelIntent}:{
@@ -20,7 +21,7 @@ export function LearningUploadForm({actorId,draftId,existing,accept,pptxEnabled,
   const [busy,setBusy,readBusy]=useActorRouteState(owner.scope,scope+':busy',false);
   const [error,setError]=useActorRouteState(owner.scope,scope+':error','');
   const [restart,setRestart]=useActorRouteState(owner.scope,scope+':restart',false);
-  const fileInput=useRef<HTMLInputElement>(null);
+  const fieldId=useId(),fileInput=useRef<HTMLInputElement>(null);
   const inputKey=JSON.stringify([owner.scope,scope]),activeInputScope=useRef(inputKey);activeInputScope.current=inputKey;
   const locked=busy||disabled||!!draft?.creating||!!draft?.attempt.started;
   if(owner.enabled&&!owner.scope)return <p role="status">Đang kiểm tra tài khoản trước khi chọn tệp…</p>;
@@ -41,13 +42,13 @@ export function LearningUploadForm({actorId,draftId,existing,accept,pptxEnabled,
         if(caught instanceof LearningApiError&&(['UPLOAD_ABORTED','UPLOAD_EXPIRED'].includes(caught.code)||[413,415,422].includes(caught.status)))setRestart(true);
       }).finally(()=>{submitted.controller=undefined;setBusy(false);});
   }}>
-    <fieldset className={styles.form} style={{minWidth:0}} disabled={locked}>
+    <fieldset className={styles.stack} style={{minWidth:0}} disabled={locked}>
       {!existing&&<label>Tiêu đề bài giảng<input name="title" required maxLength={200} disabled={!!draft?.targetId} value={draft?.title??''} onChange={event=>{const title=event.target.value;setDraft(current=>({...current??fresh(),title}));}}/></label>}
-      <label>{pptxEnabled?'File PDF hoặc PPTX':'File PDF'}<input key={inputKey} ref={fileInput} type="file" name="file" accept={accept} required={!draft?.file} onChange={event=>{
+      <div className="campus-upload"><input id={fieldId} key={inputKey} ref={fileInput} type="file" name="file" accept={accept} required={!draft?.file} disabled={locked} onChange={event=>{
         const file=event.target.files?.[0];if(file)setDraft(current=>({...current??fresh(),file}));
-      }}/></label>
+      }}/><label htmlFor={fieldId} data-disabled={locked||undefined}><FileUp size={18} aria-hidden="true"/> {pptxEnabled?'Chọn tệp PDF hoặc PPTX':'Chọn tệp PDF'}</label>
+        <small>{draft?.file?`Đã chọn ${draft.file.name} · ${fileSize(draft.file.size)}`:'Chưa chọn tệp'}{maxBytes>0?` (tối đa ${fileSize(maxBytes)})`:''}</small></div>
     </fieldset>
-    {draft?.file&&<p>Tệp đang giữ trong tab: {draft.file.name} · {fileSize(draft.file.size)}{maxBytes>0?` (tối đa ${fileSize(maxBytes)})`:''}.</p>}
     {error&&<p role="alert">{error}</p>}
     <div className={styles.row}><button disabled={busy||disabled||restart}>{draft?.attempt.started||draft?.creating?'Kiểm tra và tiếp tục tải':existing?'Tải phiên bản':'Tải và lưu nháp'}</button>
       {busy&&<button type="button" onClick={()=>{

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { BellRing } from "lucide-react";
 import { notificationsApi, problemMessage, type PushConfig } from "@/lib/campus-ops-api";
 import { useFeature, useFeaturesLoaded } from "@/lib/features";
 
@@ -17,12 +16,13 @@ const supported = () =>
 
 /**
  * Turn Web Push on or off for this browser. Shown only where the browser supports it; when the server has not turned it on,
- * says why instead of offering a switch that cannot work.
+ * says so instead of offering a switch that cannot work (its technical reason is for the administrator, not for this page).
  */
 export function PushNotificationToggle() {
   const [config, setConfig] = useState<PushConfig | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   // Decided after mount: the server has no browser, and a different first render broke hydration (React #418).
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -39,29 +39,22 @@ export function PushNotificationToggle() {
         setSubscribed(Boolean(await registration.pushManager.getSubscription()));
       }
     } catch {
-      setConfig({ enabled: false, public_key: null, subscriptions: 0, reason: "Không tải được cài đặt thông báo đẩy." });
+      setLoadFailed(true);
+      setConfig({ enabled: false, public_key: null, subscriptions: 0, reason: "" });
     }
   }, []);
 
   useEffect(() => { setAvailable(supported()); }, []);
   useEffect(() => { if (available && featuresLoaded && featureOn) void load(); }, [available, featuresLoaded, featureOn, load]);
 
-  // Loading sits in the same panel as every answer below, so the page does not jump when it arrives (audit 2026-12-17).
-  const loading = <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy"><p role="status">Đang tải cài đặt thông báo đẩy…</p></section>;
+  const heading = <h3 id="push-heading">Thông báo trên máy</h3>;
+  const loading = <section className="switches" aria-labelledby="push-heading">{heading}<p role="status">Đang tải cài đặt…</p></section>;
   if (available === null || (available && !featuresLoaded)) return loading;
   if (!featureOn) {
-    return (
-      <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy" data-testid="push-feature-off">
-        Nhà trường chưa bật thông báo đẩy. Mọi thông báo vẫn có trong hộp thư ứng dụng ở trên.
-      </section>
-    );
+    return <section className="switches" aria-labelledby="push-heading" data-testid="push-feature-off">{heading}<p>Nhà trường chưa bật thông báo đẩy. Mọi thông báo vẫn có trong trang này.</p></section>;
   }
   if (!available) {
-    return (
-      <section className="campus-panel text-sm text-[var(--text-secondary)]" aria-label="Thông báo đẩy">
-        Trình duyệt này không hỗ trợ thông báo đẩy. Bạn vẫn xem được mọi thông báo trong hộp thư ứng dụng.
-      </section>
-    );
+    return <section className="switches" aria-labelledby="push-heading">{heading}<p>Trình duyệt này không hiện được thông báo trên máy. Mọi thông báo vẫn có trong trang này.</p></section>;
   }
   if (!config) return loading;
 
@@ -114,29 +107,17 @@ export function PushNotificationToggle() {
   };
 
   return (
-    <section className="campus-panel space-y-2" aria-labelledby="push-heading" data-testid="push-toggle">
-      <h2 id="push-heading" className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-        <BellRing className="h-4 w-4" aria-hidden="true" /> Thông báo đẩy
-      </h2>
-      {!config.enabled ? (
-        <p className="text-sm text-[var(--text-secondary)]">{config.reason}</p>
-      ) : (
-        <>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Nhận thông báo trên máy kể cả khi không mở ứng dụng. {config.privacy}
-          </p>
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium">
-            <input type="checkbox" role="switch" checked={subscribed} disabled={busy}
-              onChange={() => void (subscribed ? turnOff() : turnOn())} className="h-5 w-5 accent-[var(--color-primary)]" />
-            Bật thông báo đẩy trên trình duyệt này
-          </label>
-        </>
+    <section className="switches" aria-labelledby="push-heading" data-testid="push-toggle">
+      {heading}
+      {!config.enabled ? <p>{loadFailed ? "Không tải được cài đặt này. Hãy mở lại trang." : "Nhà trường chưa bật thông báo trên máy. Mọi thông báo vẫn có trong trang này."}</p> : (
+        <ul>
+          <li>
+            <label htmlFor="push-switch"><strong>Bật trên trình duyệt này</strong><small>Nhận thông báo cả khi không mở Campus 24/7. {config.privacy}</small></label>
+            <input id="push-switch" type="checkbox" role="switch" className="campus-switch" checked={subscribed} disabled={busy} onChange={() => void (subscribed ? turnOff() : turnOn())} />
+          </li>
+        </ul>
       )}
-      {message && (
-        <p role={message.ok ? "status" : "alert"} className={`text-sm ${message.ok ? "text-[var(--text-secondary)]" : "text-[var(--color-danger)]"}`}>
-          {message.text}
-        </p>
-      )}
+      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "case-ok" : "campus-field-error"}>{message.text}</p>}
     </section>
   );
 }

@@ -41,17 +41,13 @@ function OpsRoomsPage() {
   );
 }
 
-// The approval queue sits above the room finder. The finder is drawn once the queue's height is known (the person is not
-// an approver, or the first list came), so the queue never pushes the finder down after it is on screen (audit N7: an
-// approver's /rooms had CLS 0.10-0.12). For everyone else the wait is the app shell's own sign-in check.
+// Approvers get their queue as the first tab of the same page, so it never pushes the room finder down (audit N7: an
+// approver's /rooms had CLS 0.10-0.12 when the queue sat above the finder).
 function OpsRoomsContent() {
-  const [queueSettled, setQueueSettled] = useState(false);
-  const settle = useCallback(() => setQueueSettled(true), []);
+  const [count, setCount] = useState<number | null>(null);
   return (
-    <div className="campus-page space-y-6">
-      <RoomRequestsQueue onSettled={settle} />
-      {/* Until then a screen-high space holds the finder's place, so the footer is not drawn on screen and then pushed off. */}
-      {queueSettled ? <RoomFinder /> : <div aria-hidden="true" className="min-h-screen" />}
+    <div className="campus-page">
+      <RoomFinder approvals={{ count, view: <RoomRequestsQueue onCount={setCount} /> }} />
     </div>
   );
 }

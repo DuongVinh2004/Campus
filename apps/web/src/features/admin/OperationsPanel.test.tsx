@@ -46,7 +46,7 @@ describe("OperationsPanel", () => {
     expect(screen.getByTestId("ops-turns").textContent).toContain("50");
     expect(screen.getByTestId("ops-gateway").textContent).toContain("940/2000");
     expect(screen.getByTestId("ops-overall").getAttribute("data-level")).toBe("ok");
-    expect(screen.getByRole("img", { name: /lượt hỏi mỗi phút/i })).toBeDefined();
+    expect(screen.getByRole("img", { name: /lượt hỏi trong 60 phút qua/i })).toBeDefined();
   });
 
   it("marks a down model as critical", async () => {

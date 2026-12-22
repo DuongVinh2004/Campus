@@ -12,11 +12,14 @@ import { featuresApi } from "./features-api";
 type Values = Record<string, boolean | string>;
 const REFRESH_MS = 60_000;
 
-let values: Values = { ...FEATURE_DEFAULTS };
-let loaded = false;
+/** `agents` is null until a server that reports agent switches answers: an agent's controls stay visible until then. */
+interface Snapshot { values: Values; loaded: boolean; agents: Record<string, string> | null }
+// What the server-rendered page was drawn with. The page hydrates in parts, and a part may hydrate after the flags were
+// fetched: it must start from this snapshot too, or its HTML does not match.
+const INITIAL: Snapshot = { values: { ...FEATURE_DEFAULTS }, loaded: false, agents: null };
+
+let current = INITIAL;
 let started = false;
-// null until a server that reports agent switches answers: an agent's controls stay visible until then.
-let agents: Record<string, string> | null = null;
 // Other component tests script `fetch` call by call; an extra request from the menu would shift their mocks, so tests opt in.
 let autoFetch = process.env.NODE_ENV !== "test";
 export function enableFeatureFetchForTests() { autoFetch = true; }
@@ -27,9 +30,7 @@ function emit() { listeners.forEach(listener => listener()); }
 export async function refreshFeatures(): Promise<void> {
   try {
     const snapshot = await featuresApi.snapshot();
-    values = { ...FEATURE_DEFAULTS, ...snapshot.features };
-    agents = snapshot.agents ?? null;
-    loaded = true;
+    current = { values: { ...FEATURE_DEFAULTS, ...snapshot.features }, loaded: true, agents: snapshot.agents ?? null };
     emit();
   } catch {
     /* keep the last known values */
@@ -38,7 +39,7 @@ export async function refreshFeatures(): Promise<void> {
 
 function start() {
   if (typeof window === "undefined" || !autoFetch) return;
-  if (!loaded) void refreshFeatures();
+  if (!current.loaded) void refreshFeatures();
   if (started) return;
   started = true;
   window.setInterval(() => void refreshFeatures(), REFRESH_MS);
@@ -47,9 +48,7 @@ function start() {
 
 /** Test helper: back to registry defaults, nothing fetched yet. */
 export function resetFeaturesForTests() {
-  values = { ...FEATURE_DEFAULTS };
-  agents = null;
-  loaded = false;
+  current = INITIAL;
   emit();
 }
 
@@ -58,39 +57,38 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function useValues(): Values {
+function useSnapshot(): Snapshot {
   useEffect(() => { start(); }, []);
-  return useSyncExternalStore(subscribe, () => values, () => values);
+  return useSyncExternalStore(subscribe, () => current, () => INITIAL);
 }
 
 /** True when the feature is on for the current user; the registry default while nothing has been fetched yet. */
 export function useFeature(key: FeatureKey): boolean {
-  const current = useValues()[key];
-  return typeof current === "string" ? current !== "off" : Boolean(current);
+  const value = useSnapshot().values[key];
+  return typeof value === "string" ? value !== "off" : Boolean(value);
 }
 
 export function useFeatureValue(key: FeatureKey): boolean | string {
-  return useValues()[key];
+  return useSnapshot().values[key];
 }
 
 /** False only when the server said this AI agent is off; true before it answers, so a control never flickers away and back. */
 export function useAgentEnabled(name: string): boolean {
-  useValues();
+  const { agents } = useSnapshot();
   return agents === null || (agents[name] ?? "off") !== "off";
 }
 
 export function useFeaturesLoaded(): boolean {
-  useValues();
-  return loaded;
+  return useSnapshot().loaded;
 }
 
 /** Whether a navigation key is shown: a nav key with no feature is always shown. */
 export function useNavEnabled(navFeature: Record<string, FeatureKey>): (navKey: string) => boolean {
-  const current = useValues();
+  const { values } = useSnapshot();
   return navKey => {
     const feature = navFeature[navKey];
     if (!feature) return true;
-    const value = current[feature];
+    const value = values[feature];
     return typeof value === "string" ? value !== "off" : value !== false;
   };
 }

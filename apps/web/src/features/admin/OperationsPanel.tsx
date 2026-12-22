@@ -1,41 +1,29 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleHelp, RefreshCw, ShieldAlert, XOctagon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleHelp, Lock, RefreshCw, XOctagon } from "lucide-react";
 import { ApiClientError } from "../../lib/api/client";
 import { IconButton } from "@/components/shared/IconButton";
 import { assessStatus, overallLevel, type Finding, type Level } from "../../lib/ops-assess";
 import { opsStatusApi, type OpsStatus } from "../../lib/ops-status-api";
+import { clock } from "../../lib/vn-date";
 
 const REFRESH_MS = 30_000;
-const TIME_ZONE = "Asia/Ho_Chi_Minh";
 
-const LEVEL_TEXT: Record<Level, string> = { ok: "Bình thường", warn: "Cần chú ý", crit: "Nghiêm trọng", unknown: "Chưa đủ dữ liệu" };
-const LEVEL_STYLE: Record<Level, string> = {
-  ok: "border-[var(--color-success,#1a7f37)]",
-  warn: "border-[var(--color-warning,#b7791f)]",
-  crit: "border-[var(--color-danger,#c0392b)]",
-  unknown: "border-[var(--border-subtle,#d0d5dd)]",
-};
+const LEVEL_TEXT: Record<Level, string> = { ok: "Bình thường", warn: "Có mục cần chú ý", crit: "Có mục nghiêm trọng", unknown: "Chưa đủ dữ liệu để đánh giá" };
+const LEVEL_TONE: Record<Level, string> = { ok: "success", warn: "warning", crit: "danger", unknown: "neutral" };
+const LEVEL_ICON = { ok: CheckCircle2, warn: AlertTriangle, crit: XOctagon, unknown: CircleHelp };
+const LEVEL_WORD: Record<Level, string> = { ok: "Bình thường", warn: "Cần chú ý", crit: "Nghiêm trọng", unknown: "Chưa đủ dữ liệu" };
+const GROUPS: { title: string; levels: Level[] }[] = [
+  { title: "Cần xem ngay", levels: ["crit", "warn"] },
+  { title: "Bình thường", levels: ["ok"] },
+  { title: "Chưa đủ dữ liệu", levels: ["unknown"] },
+];
 
-function LevelIcon({ level }: { level: Level }) {
-  const common = { className: "h-4 w-4 shrink-0", "aria-hidden": true } as const;
-  if (level === "ok") return <CheckCircle2 {...common} />;
-  if (level === "warn") return <AlertTriangle {...common} />;
-  if (level === "crit") return <XOctagon {...common} />;
-  return <CircleHelp {...common} />;
-}
-
-function time(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("vi-VN", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(date);
-}
-
-/** Two small line charts drawn as SVG paths; no chart library. `null` points leave a gap. */
+/** A small line drawn as one SVG path; no chart library. `null` points leave a gap. */
 export function Sparkline({ values, label, max }: { values: Array<number | null>; label: string; max?: number }) {
   const width = 240;
-  const height = 48;
+  const height = 56;
   const ceiling = max ?? Math.max(1, ...values.map((v) => v ?? 0));
   const step = values.length > 1 ? width / (values.length - 1) : width;
   let path = "";
@@ -51,23 +39,34 @@ export function Sparkline({ values, label, max }: { values: Array<number | null>
     pen = true;
   });
   return (
-    <svg role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} className="h-12 w-full" preserveAspectRatio="none">
-      <path d={path.trim() || `M0 ${height - 2}`} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    <svg role="img" aria-label={label} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      <path d={path.trim() || `M0 ${height - 2}`} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-function Tile({ finding }: { finding: Finding }) {
+function Hour({ title, values, none, unit, tone }: { title: string; values: Array<number | null>; none: string; unit: string; tone?: string }) {
+  const top = Math.max(0, ...values.map((value) => value ?? 0));
   return (
-    <li data-testid={`ops-${finding.id}`} data-level={finding.level}
-        className={`campus-panel min-w-0 border-l-4 p-4 ${LEVEL_STYLE[finding.level]}`}>
-      <p className="text-xs font-medium text-[var(--text-secondary)]">{finding.label}</p>
-      <p className="mt-1 break-words text-lg font-semibold text-[var(--text-primary)]">{finding.value}</p>
-      <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-        <LevelIcon level={finding.level} />
-        <span>{LEVEL_TEXT[finding.level]}</span>
-      </p>
-      {finding.detail ? <p className="mt-1 break-words text-xs text-[var(--text-secondary)]">{finding.detail}</p> : null}
+    <figure className="campus-panel adm-hour" data-tone={tone}>
+      <figcaption>{title}{top > 0 && <small>nhiều nhất {top} {unit}</small>}</figcaption>
+      {top === 0 ? <p>{none}</p> : (
+        <>
+          <Sparkline values={values} label={`${title}, theo từng phút`} />
+          <p aria-hidden="true"><span>60 phút trước</span><span>Bây giờ</span></p>
+        </>
+      )}
+    </figure>
+  );
+}
+
+function Check({ finding }: { finding: Finding }) {
+  const Icon = LEVEL_ICON[finding.level];
+  return (
+    <li data-testid={`ops-${finding.id}`} data-level={finding.level}>
+      <Icon size={20} aria-hidden="true" />
+      <div><strong>{finding.label}</strong><span className="sr-only">: {LEVEL_WORD[finding.level]}</span>{finding.detail && <small>{finding.detail}</small>}</div>
+      <span>{finding.value}</span>
     </li>
   );
 }
@@ -87,7 +86,7 @@ export function OperationsPanel({ refreshMs = REFRESH_MS }: { refreshMs?: number
       setError(null);
     } catch (caught) {
       if (caught instanceof ApiClientError && caught.problem.status === 403) setForbidden(true);
-      else setError(caught instanceof ApiClientError ? caught.message : "Không tải được trạng thái vận hành.");
+      else setError(caught instanceof ApiClientError ? caught.message : "Không tải được trạng thái máy chủ.");
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -110,60 +109,43 @@ export function OperationsPanel({ refreshMs = REFRESH_MS }: { refreshMs?: number
   }, [load, refreshMs]);
 
   if (forbidden) {
-    return (
-      <section data-testid="ops-forbidden" role="alert" className="campus-panel flex items-center gap-3 p-6">
-        <ShieldAlert className="h-6 w-6" aria-hidden="true" />
-        <p className="text-sm">Chỉ quản trị viên mới xem được trạng thái vận hành.</p>
-      </section>
-    );
+    return <section data-testid="ops-forbidden" role="alert" className="campus-panel campus-empty-state" data-tone="warning"><Lock aria-hidden="true" /><h2>Bạn chưa có quyền xem</h2><p>Chỉ quản trị viên mới xem được trạng thái máy chủ.</p></section>;
   }
   if (loading && !status) {
-    return (
-      <section data-testid="ops-loading" role="status" className="campus-panel flex items-center gap-3 p-6 text-[var(--text-secondary)]">
-        <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
-        <p className="text-sm">Đang tải trạng thái vận hành…</p>
-      </section>
-    );
+    return <section data-testid="ops-loading" role="status" className="campus-panel"><span className="sr-only">Đang tải trạng thái máy chủ…</span>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="campus-skeleton adm-row-skeleton" aria-hidden="true" />)}</section>;
   }
   if (!status) {
     return (
-      <section data-testid="ops-error" role="alert" className="campus-panel space-y-3 p-6">
-        <p className="text-sm">{error}</p>
-        <button type="button" onClick={() => void load()}
-                className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--color-on-primary)]">
-          Thử lại
-        </button>
+      <section data-testid="ops-error" role="alert" className="campus-panel campus-empty-state" data-tone="danger">
+        <AlertTriangle aria-hidden="true" />
+        <h2>Chưa tải được trạng thái máy chủ</h2>
+        <p>{error}</p>
+        <button type="button" className="fluent-btn-secondary" onClick={() => void load()}>Thử lại</button>
       </section>
     );
   }
 
   const findings = assessStatus(status);
   const overall = overallLevel(findings);
-  const series = status.series;
   return (
-    <section data-testid="ops-panel" aria-labelledby="ops-heading" className="min-w-0 space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 id="ops-heading" className="text-xl font-semibold text-[var(--text-primary)]">Vận hành hệ thống</h2>
-          <p data-testid="ops-overall" data-level={overall} className="text-sm text-[var(--text-secondary)]">
-            {LEVEL_TEXT[overall]} · cập nhật {time(status.generated_at)} · {status.workers_reporting} tiến trình API
-          </p>
-        </div>
-        <IconButton label="Làm mới trạng thái vận hành" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} />
-      </header>
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger,#c0392b)]">Không làm mới được: {error}. Đang hiện số liệu lần trước.</p> : null}
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {findings.map((finding) => <Tile key={finding.id} finding={finding} />)}
-      </ul>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <figure className="campus-panel p-4">
-          <figcaption className="text-xs font-medium text-[var(--text-secondary)]">Lượt hỏi mỗi phút (60 phút)</figcaption>
-          <Sparkline values={series.turns} label="Số lượt hỏi mỗi phút trong 60 phút gần nhất" />
-        </figure>
-        <figure className="campus-panel p-4">
-          <figcaption className="text-xs font-medium text-[var(--text-secondary)]">Lượt lỗi mỗi phút (60 phút)</figcaption>
-          <Sparkline values={series.errors} label="Số lượt lỗi mỗi phút trong 60 phút gần nhất" />
-        </figure>
+    <section data-testid="ops-panel" aria-label="Trạng thái máy chủ" className="adm">
+      <div className="adm-bar">
+        <p data-testid="ops-overall" data-level={overall} className="campus-pill adm-overall" data-tone={LEVEL_TONE[overall]}>{LEVEL_TEXT[overall]}</p>
+        <p className="adm-fresh"><span>Cập nhật lúc {clock(status.generated_at)}, tự làm mới mỗi 30 giây</span><IconButton label="Làm mới trạng thái máy chủ" onClick={() => void load()} icon={<RefreshCw size={18} />} /></p>
+      </div>
+      {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>Chưa làm mới được: {error} Đang hiện số liệu lần trước.</span></p>}
+      {GROUPS.map(({ title, levels }) => {
+        const items = findings.filter((finding) => levels.includes(finding.level)).sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
+        return items.length > 0 && (
+          <section key={title} className="campus-panel">
+            <h2>{title} <small>{items.length}</small></h2>
+            <ul className="adm-checks">{items.map((finding) => <Check key={finding.id} finding={finding} />)}</ul>
+          </section>
+        );
+      })}
+      <div className="adm-pair">
+        <Hour title="Lượt hỏi trong 60 phút qua" values={status.series.turns} unit="lượt mỗi phút" none="Chưa có lượt hỏi nào." />
+        <Hour title="Lượt lỗi trong 60 phút qua" values={status.series.errors} unit="lượt mỗi phút" none="Không có lượt lỗi nào." tone="danger" />
       </div>
     </section>
   );

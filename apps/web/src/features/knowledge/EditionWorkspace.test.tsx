@@ -25,28 +25,29 @@ function setup(canVerify = false) {
 
 it("keeps unknown facts and the loaded revision when navigating source pages", async () => {
   const writes = setup(); render(<EditionWorkspace versionId="version" actorId="author" />);
-  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu định danh và quan hệ phiên bản" }));
-  await screen.findByLabelText("Nhà ban hành");
+  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu số hiệu, phạm vi và quan hệ văn bản" }));
+  await screen.findByLabelText("Nơi ban hành");
   expect(screen.getByRole("option", { name: "Đã đối chiếu độc lập" })).toBeDisabled();
-  expect(screen.getByLabelText("Ngày bắt đầu áp dụng")).toHaveValue("");
-  fireEvent.change(screen.getByLabelText("Trang/khối chứa căn cứ"), { target: { value: "1" } });
-  await waitFor(() => expect(screen.getByLabelText("Trang/khối chứa căn cứ")).toHaveValue("1"));
-  fireEvent.click(screen.getByRole("button", { name: "Dùng trang này làm căn cứ định danh" }));
-  fireEvent.change(screen.getByLabelText("Căn cứ quyết định"), { target: { value: "Synthetic source basis only, no effective date asserted." } });
-  fireEvent.submit(screen.getByRole("button", { name: "Lưu quyết định phiên bản" }).closest("form")!);
-  await screen.findByText(/Đã lưu quyết định có lịch sử/);
+  expect(screen.getByLabelText("Bắt đầu áp dụng")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Trang làm căn cứ"), { target: { value: "1" } });
+  await waitFor(() => expect(screen.getByLabelText("Trang làm căn cứ")).toHaveValue("1"));
+  fireEvent.click(screen.getByRole("button", { name: "Dùng làm căn cứ số hiệu" }));
+  fireEvent.change(screen.getByLabelText("Vì sao bạn kết luận như vậy"), { target: { value: "Synthetic source basis only, no effective date asserted." } });
+  fireEvent.submit(screen.getByRole("button", { name: "Lưu thông tin văn bản" }).closest("form")!);
+  await screen.findByText(/Đã lưu thông tin văn bản/);
   expect(writes[0].body).toMatchObject({ expected_revision: 1, confirmed_source_basis: false,
     identity: { verification: "CANDIDATE", identity_basis: witness, effective: { from_day: null, end_kind: "UNKNOWN", basis: null }, scope: { cohorts: axis } } });
 });
 
 it("renders resolver reasons without claiming serving or silently inserting today's date", async () => {
   const writes = setup(true); render(<EditionWorkspace versionId="version" actorId="independent" />);
-  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu định danh và quan hệ phiên bản" }));
-  await screen.findByLabelText("Nhà ban hành");
-  expect(screen.getByLabelText("Ngày áp dụng cần hỏi")).toHaveValue("");
-  fireEvent.change(screen.getByLabelText("Ngày áp dụng cần hỏi"), { target: { value: "2026-10-27" } });
-  fireEvent.submit(screen.getByRole("button", { name: "Đối chiếu lựa chọn theo ngày và phạm vi" }).closest("form")!);
+  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu số hiệu, phạm vi và quan hệ văn bản" }));
+  await screen.findByLabelText("Nơi ban hành");
+  fireEvent.click(screen.getByText("Thử xem hệ thống chọn bản nào"));
+  expect(screen.getByLabelText("Áp dụng vào ngày")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Áp dụng vào ngày"), { target: { value: "2026-10-27" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Xem kết quả" }).closest("form")!);
   await screen.findByText("Chưa rõ ngày bắt đầu");
   expect(writes[0].body).toEqual({ family_ids: ["source"], at_day: "2026-10-27", programmes: [], cohorts: [], academic_years: [] });
-  expect(screen.getByText(/Kết quả xem trước chưa xác nhận phát hành/)).toBeInTheDocument();
+  expect(screen.getByText(/Đây chỉ là xem thử, không thay đổi bản trợ lý đang dùng/)).toBeInTheDocument();
 });

@@ -1256,9 +1256,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         from knowledge_frontend_proxy import proxy_frontend
         @app.get("/{page_path:path}", include_in_schema=False)
         async def frontend(page_path: str, request: Request):
-            if page_path in {"", "knowledge"}:
+            if page_path == "knowledge":
                 from starlette.responses import RedirectResponse
-                return RedirectResponse("/chat" if not page_path else "/knowledge/sources")
+                return RedirectResponse("/knowledge/sources")
             if not is_served_path(page_path):
                 return not_found_response(request)
             page_owner = feature_for_page(page_path)

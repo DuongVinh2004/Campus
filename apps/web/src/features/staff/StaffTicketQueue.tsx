@@ -841,7 +841,7 @@ export function StaffTicketQueue({
                                       )}
                                       <span className="text-xs font-semibold text-[var(--text-primary)]">{att.name}</span>
                                     </div>
-                                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                                       {att.evidence?.state === "checked" && att.evidence.locator && att.evidence.version
                                         ? `Đã kiểm · ${att.evidence.locator} · ${att.evidence.version}`
                                         : att.evidence?.state === "conflicting" ? "Xung đột" : att.evidence?.state === "error" ? "Lỗi kiểm tra" : att.evidence?.state === "missing_source" ? "Thiếu nguồn" : "Chưa kiểm"}
@@ -936,7 +936,7 @@ export function StaffTicketQueue({
                                   <div className="flex flex-1 flex-col gap-1">
                                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                                       <span className="font-semibold text-[var(--text-primary)]">{gate.label}</span>
-                                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${gate.sourceBadgeClass}`}>
+                                      <span className={`rounded-md border px-2 py-0.5 text-xs font-bold ${gate.sourceBadgeClass}`}>
                                         {gate.sourceBadge}
                                       </span>
                                     </div>
@@ -1287,13 +1287,13 @@ export function StaffTicketQueue({
               <div className="flex items-center justify-between border-t border-dashed border-[var(--border-color)] pt-4">
                 <div className="w-1/2 text-center">
                   <div className="text-xs font-semibold text-[var(--text-secondary)]">NGƯỜI NỘP HỒ SƠ</div>
-                  <div className="text-[11px] italic text-[var(--text-secondary)]">(Chưa xác minh chữ ký điện tử)</div>
+                  <div className="text-xs italic text-[var(--text-secondary)]">(Chưa xác minh chữ ký điện tử)</div>
                   <div className="mt-6 font-bold text-[var(--text-primary)]">{item.studentName}</div>
                 </div>
 
                 <div className="w-1/2 text-center">
                   <div className="text-xs font-semibold text-[var(--text-secondary)]">CÁN BỘ TIẾP NHẬN</div>
-                  <div className="text-[11px] italic text-[var(--text-secondary)]">(Cần receipt xác nhận nghiệp vụ)</div>
+                  <div className="text-xs italic text-[var(--text-secondary)]">(Cần receipt xác nhận nghiệp vụ)</div>
                   <div className="mt-6 font-bold text-[var(--color-primary)]">{item.assignedStaffId || "Cán bộ Một cửa HUCE"}</div>
                 </div>
               </div>
@@ -1350,7 +1350,7 @@ export function StaffTicketQueue({
             ) : (
               <div className="max-h-72 overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[var(--surface-subtle)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <thead className="bg-[var(--surface-subtle)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     <tr>
                       <th scope="col" className="px-3 py-2">Thời điểm</th>
                       <th scope="col" className="px-3 py-2">Cán bộ</th>
@@ -1379,7 +1379,7 @@ export function StaffTicketQueue({
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">
                           <span
-                            className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
                               entry.action === "FINALIZE_INTAKE"
                                 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
                                 : entry.action === "AI_AUTO_CHECK"

@@ -96,7 +96,7 @@ describe("WeekSchedule", () => {
     });
 
     expect(
-      screen.getByText("Lịch học và lịch thi là dữ liệu mô phỏng nội bộ, chưa kết nối Cổng đào tạo HUCE.")
+      screen.getByText("Lịch đang là dữ liệu mô phỏng, chưa lấy từ Cổng đào tạo HUCE.")
     ).toBeInTheDocument();
 
     expect(screen.getByTestId("week-prev")).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("WeekSchedule", () => {
     expect(screen.getByTestId("upcoming-panel")).toBeInTheDocument();
 
     expect(screen.getByTestId("schedule-event-class-1")).toHaveTextContent("Cơ học kết cấu");
-    expect(screen.getByTestId("schedule-event-class-1")).toHaveTextContent("Lớp học");
+    expect(screen.getByTestId("schedule-event-class-1")).toHaveTextContent("Buổi học");
     expect(screen.getByTestId("schedule-event-exam-1")).toHaveTextContent("Bê tông cốt thép");
     expect(screen.getByTestId("schedule-event-exam-1")).toHaveTextContent("Lịch thi");
     expect(screen.getByTestId("schedule-event-personal-1")).toHaveTextContent("Họp nhóm đồ án");
@@ -122,7 +122,7 @@ describe("WeekSchedule", () => {
     render(<WeekSchedule />);
 
     await waitFor(() => {
-      expect(screen.getByText("Không có lịch học hoặc sự kiện trong tuần này.")).toBeInTheDocument();
+      expect(screen.getByText("Tuần này không có lịch.")).toBeInTheDocument();
     });
 
     const emptySlots = screen.getAllByText("Không có lịch");
@@ -163,7 +163,7 @@ describe("WeekSchedule", () => {
     fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-03-04" } });
     await waitFor(() => expect(mockList.mock.calls.some(([from, to]) =>
       String(from).startsWith("2026-03-02T00:00:00") && String(to).startsWith("2026-03-09T00:00:00"))).toBe(true));
-    expect(screen.getByText(/02\/03 – 08\/03\/2026/)).toBeInTheDocument();
+    expect(screen.getByText("02/03 – 08/03/2026")).toBeInTheDocument();
   });
 
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
@@ -219,11 +219,12 @@ describe("WeekSchedule", () => {
       expect(screen.getByTestId("schedule-event-personal-1")).toBeInTheDocument();
     });
 
-    const personalCard = screen.getByTestId("schedule-event-personal-1");
-    const deleteBtn = personalCard.querySelector("button:last-child")!;
-    expect(deleteBtn).toHaveAccessibleName("Xóa");
-
-    fireEvent.click(deleteBtn);
+    // Edit and delete live in the entry's own details, next to everything else about it.
+    fireEvent.click(screen.getByRole("button", { name: "Họp nhóm đồ án" }));
+    const details = screen.getByTestId("event-detail");
+    expect(details).toHaveTextContent("Thứ Năm, 15/05, 09:00 – 11:00");
+    expect(details).toHaveTextContent("Chuẩn bị bản vẽ");
+    fireEvent.click(within(details).getByRole("button", { name: "Xóa" }));
 
     expect(await screen.findByRole("heading", { name: "Xác nhận xóa sự kiện này?" })).toBeInTheDocument();
     expect(mockRemove).not.toHaveBeenCalled();
@@ -234,5 +235,21 @@ describe("WeekSchedule", () => {
       expect(mockRemove).toHaveBeenCalledWith("personal-1");
     });
     expect(notifySpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
+  });
+
+  it("opens a school entry read-only: no edit or delete", async () => {
+    render(<WeekSchedule />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bê tông cốt thép" }));
+    const details = screen.getByTestId("event-detail");
+    expect(details).toHaveTextContent("XD102");
+    expect(details).toHaveTextContent("Đem máy tính cầm tay");
+    expect(within(details).queryByRole("button", { name: "Xóa" })).toBeNull();
+    expect(within(details).queryByRole("button", { name: "Sửa" })).toBeNull();
+  });
+
+  it("does not list an exam a second time under the other upcoming entries", async () => {
+    render(<WeekSchedule />);
+    const panel = await screen.findByTestId("upcoming-panel");
+    expect(within(panel).getAllByRole("button", { name: /Bê tông cốt thép/ })).toHaveLength(1);
   });
 });

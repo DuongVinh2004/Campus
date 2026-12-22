@@ -22,3 +22,8 @@ export function readableLocator(locator: Locator, title?: string | null): string
   if (parts.length) return parts.join(" · ");
   return (locator.paragraph_id ?? "").trim() || pages(locator);
 }
+
+/** A machine reference (version slug with a long hex/UUID tail), not a label a student can read. */
+export function internalRef(ref: string): boolean {
+  return /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}/i.test(ref) || /^metadata-/i.test(ref);
+}

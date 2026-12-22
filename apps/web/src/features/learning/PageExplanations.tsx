@@ -109,14 +109,17 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
   }
 
   if(owner.enabled&&!owner.scope)return <p role="status">{t("pex.7")}</p>;
+  // A student sees this card only when the lecturer has explained something.
+  if(!canManage&&!error&&!notice&&!visibleRows?.length)return null;
   return <section aria-label={t("pex.8")}>
-    <h3>{t("pex.8")}</h3>
+    <div className={styles.row}><h3>{t("pex.8")}</h3><IconButton label={t("pex.26")} disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
     {!visibleRows&&!error&&<p role="status">{t("pex.9")}</p>}
-    {visibleRows?.length === 0 && <p>{t("pex.10")}</p>}
-    {!!visibleRows?.length && <ul className={styles.list}>{visibleRows.map(row => <li key={row.id}>
-      <strong>{t(explanationLabels[row.category])}</strong> · {row.status === "DRAFT" ? t("pex.11") : t("pex.12")}
+    {visibleRows?.length === 0 && <p className={styles.muted}>{t("pex.10")}</p>}
+    {!!visibleRows?.length && <ul className={styles.list}>{visibleRows.map(row => <li key={row.id} className={styles.material}>
+      <div className={styles.row}><strong>{t(explanationLabels[row.category])}</strong>{canManage && <span className="campus-pill" data-tone={row.status === "DRAFT" ? undefined : "success"}>{row.status === "DRAFT" ? t("pex.11") : t("pex.12")}</span>}</div>
       <p style={{ whiteSpace: "pre-wrap" }}>{row.body}</p>
-      <button type="button" onClick={() => onOpen(row.version_id, row.page_no)}>Mở trang nguồn {row.page_no}</button>
+      <div className={styles.row}>
+      <button type="button" onClick={() => onOpen(row.version_id, row.page_no)}>Mở trang {row.page_no} của bài</button>
       {row.status === "DRAFT" && canManage && <>
         <button type="button" disabled={busy} onClick={() => {
           setEditors(current=>({active:row.id,entries:{...current.entries,[row.id]:current.entries[row.id]??{editing:row,versionId:row.version_id,page:row.page_no,category:row.category,body:row.body}}}));
@@ -124,6 +127,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
         <button type="button" disabled={busy || editing?.id === row.id}
           onClick={() => void perform(() => onPublish(row), t("pex.14"))}>{t("pex.15")}</button>
       </>}
+      </div>
     </li>)}</ul>}
     {canManage && !!sources.length && editing && freshEditing && <section className={styles.stack} aria-label={t("pex.16")}>
       <h4>{t("pex.16")}</h4>
@@ -156,8 +160,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
         <button type="button" onClick={()=>setEditors(current=>({...current,active:'new'}))}>{t("pex.25")}</button>
         </div>
       </>}</LearningMetadataForm></section>}
-    {canManage && !!sources.length && !editing && <form className={styles.stack} onSubmit={save}>
-      <h4>{editing ? t("pex.16") : t("pex.18")}</h4>
+    {canManage && !!sources.length && !editing && <details open={!!body || undefined}><summary>{t("pex.18")}</summary><form className={styles.stack} onSubmit={save}>
       <div className={styles.form}>
       {!editing && readerIsLinked && <button type="button" disabled={busy}
         onClick={() => { setVersionId(readerSource.versionId); setPage(readerSource.page); }}>{t("pex.19")}</button>}
@@ -176,11 +179,9 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
       <label>{t("pex.22")} <textarea value={body} required maxLength={5000} rows={6} disabled={busy}
         onChange={event => setBody(event.target.value)} /></label>
       <p>{t("pex.23")}</p>
-      <button disabled={busy || !body.trim() || !versionId}>{t("pex.24")}</button>
-      {editing && <button type="button" disabled={busy} onClick={() => setEditors(current=>({...current,active:"new"}))}>{t("pex.25")}</button>}
-    </form>}
+      <div className={styles.row}><button disabled={busy || !body.trim() || !versionId}>{t("pex.24")}</button></div>
+    </form></details>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <IconButton label={t("pex.26")} disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }} icon={<RefreshCw size={17} />} />
   </section>;
 }

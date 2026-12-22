@@ -47,50 +47,50 @@ export function assessStatus(status: OpsStatus): Finding[] {
   const findings: Finding[] = [];
 
   const workers = status.workers_reporting;
-  findings.push({ id: "workers", label: "Tiến trình API", value: String(workers), level: workers > 0 ? "ok" : "crit",
+  findings.push({ id: "workers", label: "Tiến trình máy chủ đang chạy", value: String(workers), level: workers > 0 ? "ok" : "crit",
     detail: workers > 0 ? undefined : "Không có tiến trình nào báo số liệu trong 60 giây gần nhất." });
 
-  findings.push({ id: "turns", label: "Lượt hỏi (5 phút)", value: String(five.turns), level: "ok",
-    detail: `${five.abstained} lượt từ chối có chủ đích` });
+  findings.push({ id: "turns", label: "Lượt hỏi trong 5 phút", value: String(five.turns), level: "ok",
+    detail: five.abstained ? `${five.abstained} lượt trợ lý chủ động từ chối` : undefined });
 
   const p95 = ten.p95_s_le;
   const p95Level: Level = ten.turns < THRESHOLDS.minTurnsForRate ? "unknown"
     : p95 === null ? (ten.p95_s_le_over ? "warn" : "unknown") : p95 > THRESHOLDS.p95SecondsWarn ? "warn" : "ok";
-  findings.push({ id: "p95", label: "p95 thời gian trả lời (10 phút)", level: p95Level,
-    value: ten.p95_s_le !== null ? `≤ ${ten.p95_s_le} giây` : ten.p95_s_le_over ? `> ${ten.p95_s_le_over} giây` : "—" });
+  findings.push({ id: "p95", label: "Thời gian trả lời của 95% lượt hỏi", level: p95Level,
+    value: ten.p95_s_le !== null ? `≤ ${ten.p95_s_le} giây` : ten.p95_s_le_over ? `> ${ten.p95_s_le_over} giây` : "Chưa có số liệu" });
 
-  findings.push({ id: "errors", label: "Tỉ lệ lỗi (10 phút)", value: ten.turns ? pct(ten.error_rate) : "—",
+  findings.push({ id: "errors", label: "Tỉ lệ lỗi trong 10 phút", value: ten.turns ? pct(ten.error_rate) : "Chưa có số liệu",
     level: rate(ten.error_rate, ten.turns, THRESHOLDS.minTurnsForRate, THRESHOLDS.errorRateWarn),
     detail: Object.entries(ten.errors).map(([code, count]) => `${code}: ${count}`).join(", ") || undefined });
 
-  findings.push({ id: "busy", label: "Quá tải 503 (5 phút)", value: String(five.admission_rejected),
+  findings.push({ id: "busy", label: "Lượt bị từ chối vì quá tải trong 5 phút", value: String(five.admission_rejected),
     level: rate(five.admission_rejected_rate, five.turns + five.admission_rejected, THRESHOLDS.minTurnsForRate, THRESHOLDS.admissionRateWarn),
     detail: `Đang xử lý ${status.load.in_flight}/${status.load.limit}, chờ ${status.load.waiting}` });
 
-  findings.push({ id: "vector", label: "Nhánh vector bị mất", value: status.retrieval.retrievals ? pct(status.retrieval.failed_rate) : "—",
+  findings.push({ id: "vector", label: "Tra cứu theo ngữ nghĩa bị lỗi", value: status.retrieval.retrievals ? pct(status.retrieval.failed_rate) : "Chưa có số liệu",
     level: rate(status.retrieval.failed_rate, status.retrieval.retrievals, THRESHOLDS.minRetrievalsForRate, THRESHOLDS.vectorFailedRateWarn) });
 
-  findings.push({ id: "loop", label: "Vòng lặp bị chặn (5 phút)", value: five.loop_blocked ? `${five.loop_blocked_max_ms} ms` : "0",
+  findings.push({ id: "loop", label: "Máy chủ bị nghẽn trong 5 phút", value: five.loop_blocked ? `${five.loop_blocked_max_ms} ms` : "Không",
     level: five.loop_blocked_max_ms >= THRESHOLDS.loopBlockedMsWarn ? "warn" : "ok" });
 
   const models = Object.entries(status.models);
-  findings.push({ id: "models", label: "Model embedding / rerank", level: models.length === 0 ? "unknown" : models.some(([, s]) => s !== "up") ? "crit" : "ok",
-    value: models.length ? models.map(([name, state]) => `${name}: ${state === "up" ? "chạy" : "ngừng"}`).join(" · ") : "chưa cấu hình" });
+  findings.push({ id: "models", label: "Mô hình tra cứu", level: models.length === 0 ? "unknown" : models.some(([, s]) => s !== "up") ? "crit" : "ok",
+    value: models.length ? models.map(([name, state]) => `${name}: ${state === "up" ? "chạy" : "ngừng"}`).join(", ") : "Chưa cấu hình" });
 
   const gateway = status.gateway;
   const today = gateway.today ?? null;
   let gatewayLevel: Level = gateway.reachable === null ? "unknown" : gateway.reachable ? "ok" : "crit";
-  let gatewayValue = gateway.reachable === null ? "chưa cấu hình" : gateway.reachable ? "kết nối được" : "không kết nối được";
+  let gatewayValue = gateway.reachable === null ? "Chưa cấu hình" : gateway.reachable ? "Kết nối được" : "Không kết nối được";
   let gatewayDetail: string | undefined;
   if (gateway.reachable && today?.cap_enabled) {
     const usdUsed = Number(today.usd) / (Number(today.usd_cap) || Infinity);
     const callsUsed = today.call_cap ? today.calls / today.call_cap : 0;
     const used = Math.max(Number.isFinite(usdUsed) ? usdUsed : 0, callsUsed);
     gatewayLevel = today.cap_reached ? "crit" : used >= THRESHOLDS.capNearFraction ? "warn" : "ok";
-    gatewayValue = `${today.calls}/${today.call_cap || "∞"} lời gọi · $${today.usd}/${Number(today.usd_cap) ? today.usd_cap : "∞"}`;
+    gatewayValue = `${today.calls}/${today.call_cap || "∞"} lần gọi, $${today.usd}/${Number(today.usd_cap) ? today.usd_cap : "∞"}`;
     gatewayDetail = today.cap_reached ? "Đã chạm trần trong ngày: lượt mới bị từ chối." : undefined;
   }
-  findings.push({ id: "gateway", label: "Chi phí hôm nay", value: gatewayValue, level: gatewayLevel, detail: gatewayDetail });
+  findings.push({ id: "gateway", label: "Mô hình trả phí hôm nay", value: gatewayValue, level: gatewayLevel, detail: gatewayDetail });
 
   const quality = status.quality;
   if (quality?.configured) {
@@ -98,36 +98,36 @@ export function assessStatus(status: OpsStatus): Finding[] {
     const regressions = quality.regressions ?? [];
     findings.push({
       id: "quality",
-      label: "Chất lượng truy hồi (đêm qua)",
-      value: !quality.ran ? "chưa chạy lần nào" : quality.skipped ? "bị bỏ qua" : metrics ? `top 8: ${pct(metrics.fused_top8)}` : "—",
+      label: "Chất lượng tra cứu, lần kiểm gần nhất",
+      value: !quality.ran ? "Chưa chạy lần nào" : quality.skipped ? "Bị bỏ qua" : metrics ? `${pct(metrics.fused_top8)} câu có đúng nguồn` : "Chưa có số liệu",
       level: !quality.ran || quality.skipped || !quality.ok ? "unknown" : regressions.length ? "warn" : "ok",
-      detail: regressions[0] ?? (quality.skipped === "models_down" ? "Model embedding/rerank không chạy nên không kiểm được." : quality.ran && !quality.has_baseline ? "Chưa có mốc so sánh." : undefined),
+      detail: regressions[0] ?? (quality.skipped === "models_down" ? "Mô hình tra cứu không chạy nên không kiểm được." : quality.ran && !quality.has_baseline ? "Chưa có mốc so sánh." : undefined),
     });
   }
 
   const data = status.storage.data_free_pct;
-  findings.push({ id: "disk", label: "Dung lượng trống", value: data === null ? "—" : `${String(data).replace(".", ",")}%`,
+  findings.push({ id: "disk", label: "Dung lượng đĩa còn trống", value: data === null ? "Chưa có số liệu" : `${String(data).replace(".", ",")}%`,
     level: data === null ? "unknown" : data < THRESHOLDS.diskCritPct ? "crit" : data < THRESHOLDS.diskWarnPct ? "warn" : "ok" });
 
   const backup = status.backup;
   if (!backup.configured) {
-    findings.push({ id: "backup", label: "Sao lưu", value: "chưa cấu hình", level: "unknown" });
+    findings.push({ id: "backup", label: "Sao lưu", value: "Chưa cấu hình", level: "unknown" });
   } else {
     const records = [backup.last, backup.offsite, backup.rehearsal].filter((r): r is NonNullable<typeof r> => r != null);
     const lastLevel: Level = !backup.last ? "warn" : !backup.last.ok || (backup.last.age_hours ?? Infinity) > THRESHOLDS.backupMaxAgeHours ? "warn" : "ok";
     const failed = records.some((record) => !record.ok);
     findings.push({ id: "backup", label: "Sao lưu", level: worst([lastLevel, failed ? "warn" : "ok"]),
-      value: backup.last ? `${backup.last.age_hours ?? "?"} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "chưa có bản nào",
+      value: backup.last ? `${backup.last.age_hours ?? "?"} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "Chưa có bản nào",
       detail: backup.offsite ? undefined : "Chưa có bản sao ngoài máy." });
   }
   const features = status.features;
   if (features) {
     const ending = features.expiring_soon ?? [];
     const level: Level = features.store_error ? "crit" : features.restart_required || ending.length ? "warn" : "ok";
-    findings.push({ id: "features", label: "Cờ tính năng", level,
-      value: `${features.off} tắt · ${features.overrides} ghi đè`,
-      detail: features.store_error ? "Không đọc được kho cờ: đang dùng giá trị mặc định."
-        : [features.restart_required ? `${features.restart_required} cờ cần khởi động lại mới có tác dụng.` : "",
+    findings.push({ id: "features", label: "Tính năng", level,
+      value: `${features.off} đang tắt, ${features.overrides} do quản trị đổi`,
+      detail: features.store_error ? "Chưa đọc được các thay đổi đã lưu: đang dùng giá trị mặc định."
+        : [features.restart_required ? `${features.restart_required} tính năng cần khởi động lại mới có tác dụng.` : "",
            ending.length ? `Sắp hết hạn trong 24 giờ: ${ending.map((e) => e.key).join(", ")}.` : ""].filter(Boolean).join(" ") || undefined });
   }
   return findings;

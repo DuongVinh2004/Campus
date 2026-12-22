@@ -3,6 +3,7 @@
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { LearningGateway, type LearningChangeItem, type LearningChangeMode, type LearningMaterial, type LearningVersion, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
+import { Field } from "@/components/shared/fields";
 import styles from "./learning.module.css";
 import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 import {LearningMetadataComparison,MetadataDraftHistory,type MetadataDraft} from './LearningMetadataComparison';
@@ -14,10 +15,11 @@ const modes: Record<LearningChangeMode, MessageKey> = {
   UNSPECIFIED: "vcx.3",
 };
 const kinds = { EDITED: "vcx.4", MOVED: "vcx.5", ADDED: "vcx.6", REMOVED: "vcx.7" } as const;
+const KIND_TONE = { EDITED: "info", MOVED: "neutral", ADDED: "success", REMOVED: "warning" } as const;
 const pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const pageLabel = (type?: string): MessageKey => type === pptx ? "vcx.8" : "vcx.pdfpage";
 type ChangeStructure={base_version_id:string;mode:LearningChangeMode|'';items:LearningChangeItem[]};
-const changeLabels={structure:'Cấu trúc so sánh',reason:'Lý do cập nhật',target_guidance:'Chỉ dẫn đọc độc lập của bản mới'};
+const changeLabels={structure:'Các trang thay đổi',reason:'Lý do cập nhật',target_guidance:'Chỉ dẫn đọc bản mới'};
 
 export function olderPublishedVersions(material: LearningMaterial, version: LearningVersion) {
   return material.versions.filter(candidate =>
@@ -28,19 +30,19 @@ export function ChangeDetails({ change, onOpen }: { change: LearningVersionChang
   const t = useT();
   return <div className={styles.stack}>
     {change.base_available ? <>
-      <p>{t("vcx.9", { a: change.base_version_no ?? "", b: change.target_version_no })} · {t(modes[change.mode])}</p>
       <p>{change.reason}</p>
+      <p className="campus-note">{t("vcx.9", { a: change.base_version_no ?? "", b: change.target_version_no })}{change.mode !== "PAGE_MAP" && ` ${t(modes[change.mode])}.`}</p>
     </> : <p>{t("vcx.10", { v: change.target_version_no })}</p>}
     {change.target_guidance && <p>{change.target_guidance}</p>}
-    {!!change.items.length && <ul>{change.items.map((item, index) => <li key={index}>
-      {item.kind && <strong>{t(kinds[item.kind])} </strong>}{item.description && <span>{item.description}</span>}
-      {item.guidance && <p>{item.guidance}</p>}
-      <div className={styles.row}>
+    {!!change.items.length && <ul className="campus-entries">{change.items.map((item, index) => <li key={index} className="campus-entry">
+      <div className="campus-entry-what">{item.description && <strong>{item.description}</strong>}{item.guidance && <span>{item.guidance}</span>}</div>
+      {item.kind && <span className="campus-pill" data-tone={KIND_TONE[item.kind]}>{t(kinds[item.kind])}</span>}
+      <div className="campus-entry-actions">
         {change.base_available && item.old_page && (onOpen && change.base_version_id
-          ? <button type="button" onClick={() => onOpen(change.base_version_id!, item.old_page!)}>{t("vcx.12", { p: t(pageLabel(change.base_media_type)), n: item.old_page })}</button>
+          ? <button type="button" className="campus-text-button" onClick={() => onOpen(change.base_version_id!, item.old_page!)}>{t("vcx.12", { p: t(pageLabel(change.base_media_type)), n: item.old_page })}</button>
           : <span>{t("vcx.13", { p: t(pageLabel(change.base_media_type)), n: item.old_page })}</span>)}
         {item.new_page && (onOpen
-          ? <button type="button" onClick={() => onOpen(change.target_version_id, item.new_page!)}>{t("vcx.14", { p: t(pageLabel(change.target_media_type)), n: item.new_page })}</button>
+          ? <button type="button" className="campus-text-button" onClick={() => onOpen(change.target_version_id, item.new_page!)}>{t("vcx.14", { p: t(pageLabel(change.target_media_type)), n: item.new_page })}</button>
           : <span>{t("vcx.15", { p: t(pageLabel(change.target_media_type)), n: item.new_page })}</span>)}
       </div>
     </li>)}</ul>}
@@ -65,7 +67,7 @@ export function VersionChangeBanner({ versionId, actorId, onOpen }: { versionId:
     return () => controller.abort();
   }, [versionId, actorId,readScope,owner.enabled,owner.scope]);
   if(loadedScope!==readScope||(owner.enabled&&!owner.scope))return null;
-  if (error) return <p role="status">{t("vcx.16")}</p>;
+  if (error) return <p role="status" className="campus-note">{t("vcx.16")}</p>;
   if (!change) return null;
   return <details className={styles.alert}><summary>{t("vcx.17")}</summary><ChangeDetails change={change} onOpen={onOpen} /></details>;
 }
@@ -126,7 +128,9 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
     {notice && <p role="status">{notice}</p>}
     {loadedScope !== readScope && !error && <p role="status">Đang đọc mô tả thay đổi…</p>}
     {draft && loadedScope === readScope && <form className={styles.stack} onSubmit={event => {
-      event.preventDefault(); if(saving)return;setSaving(true); setError(""); setNotice("");
+      event.preventDefault(); if(saving)return;
+      if (mode === "PAGE_MAP" && !items.length) { setError("Hãy thêm ít nhất một thay đổi theo trang rồi lưu."); return; }
+      setSaving(true); setError(""); setNotice("");
       const submitted=draft;
       const payload = { revision:draft.basis.revision, base_version_id: baseId, mode, reason, target_guidance: guidance, items: mode === "PAGE_MAP" ? items : [] };
       const fingerprint = JSON.stringify(payload);
@@ -137,46 +141,47 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
           if(!Number.isSafeInteger(row.revision)||row.revision<=Number(submitted.basis.revision))throw new Error('Chưa xác nhận được phiên bản đã lưu. Nháp và khóa thử lại vẫn được giữ.');
           setAttempts(current=>{const {[fingerprint]:saved,...remaining}=current;return saved===key?remaining:current;});
           setDraft(current=>current===submitted?{...current,basis:{revision:row.revision},originalValues:valuesFor(row)}:current);
-          setNotice("Máy chủ đã xác nhận lần lưu mô tả.");
+          setNotice("Đã lưu mô tả thay đổi.");
         })
         .catch(caught => { setError(caught instanceof Error ? caught.message : "Chưa lưu được mô tả."); })
         .finally(() => setSaving(false));
     }}>
       <fieldset className={styles.stack} disabled={saving} style={{minWidth:0}}>
       <div className={styles.form}>
-      <label>Bản trước <select required value={baseId} disabled={saving} onChange={event => setBaseId(event.target.value)}>
+      <Field label="Bản trước"><select required value={baseId} disabled={saving} onChange={event => setBaseId(event.target.value)}>
         <option value="">Chọn bản trước</option>{candidates.map(item => <option key={item.id} value={item.id}>Bản {item.version_no}</option>)}
-      </select></label>
-      <label>Phạm vi thay đổi <select required value={mode} disabled={saving} onChange={event => setMode(event.target.value as LearningChangeMode | "")}>
+      </select></Field>
+      <Field label="Phạm vi thay đổi"><select required value={mode} disabled={saving} onChange={event => setMode(event.target.value as LearningChangeMode | "")}>
         <option value="">Chọn phạm vi</option>
-        {Object.entries(modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
+        {Object.entries(modes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+      </select></Field>
       </div>
-      <label>Lý do cập nhật <textarea rows={4} required maxLength={2000} value={reason} disabled={saving} onChange={event => setReason(event.target.value)} /></label>
-      <label>Chỉ dẫn đọc độc lập của bản mới <textarea rows={4} maxLength={2000} value={guidance} disabled={saving} onChange={event => setGuidance(event.target.value)} /></label>
+      <Field label="Lý do cập nhật"><textarea rows={3} required maxLength={2000} value={reason} disabled={saving} onChange={event => setReason(event.target.value)} /></Field>
+      <Field label="Chỉ dẫn đọc bản mới (không bắt buộc)"><textarea rows={3} maxLength={2000} value={guidance} disabled={saving} onChange={event => setGuidance(event.target.value)} /></Field>
       {mode === "PAGE_MAP" && <>
         {items.map((item, index) => <fieldset key={index} disabled={saving}><legend>Thay đổi {index + 1}</legend>
-          <label>Loại <select value={item.kind} onChange={event => {
+          <Field label="Loại thay đổi"><select value={item.kind} onChange={event => {
             const kind = event.target.value as keyof typeof kinds;
             updateItem(index, { kind, old_page: kind === "ADDED" ? null : item.old_page, new_page: kind === "REMOVED" ? null : item.new_page,
               guidance: kind === "REMOVED" ? "" : item.guidance });
-          }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          {item.kind !== "ADDED" && <label>Bản trước · {t(pageLabel(base?.source_media_type))}
+          }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>
+          {item.kind !== "ADDED" && <Field label={`Số ${t(pageLabel(base?.source_media_type))} ở bản trước`}>
             <input required type="number" min={1} max={base?.page_count} value={item.old_page ?? ""}
-              onChange={event => updateItem(index, { old_page: event.target.value ? Number(event.target.value) : null })} /></label>}
-          {item.kind !== "REMOVED" && <label>Bản mới · {t(pageLabel(version.source_media_type))}
+              onChange={event => updateItem(index, { old_page: event.target.value ? Number(event.target.value) : null })} /></Field>}
+          {item.kind !== "REMOVED" && <Field label={`Số ${t(pageLabel(version.source_media_type))} ở bản mới`}>
             <input required type="number" min={1} max={version.page_count} value={item.new_page ?? ""}
-              onChange={event => updateItem(index, { new_page: event.target.value ? Number(event.target.value) : null })} /></label>}
-          <label>Mô tả so sánh <textarea required maxLength={1000} value={item.description ?? ""}
-            onChange={event => updateItem(index, { description: event.target.value })} /></label>
-          {item.kind !== "REMOVED" && <label>Chỉ dẫn riêng cho trang mới <textarea maxLength={1000} value={item.guidance ?? ""}
-            onChange={event => updateItem(index, { guidance: event.target.value })} /></label>}
-          <button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Bỏ mục {index + 1}</button>
+              onChange={event => updateItem(index, { new_page: event.target.value ? Number(event.target.value) : null })} /></Field>}
+          <Field label="Mô tả so sánh"><textarea rows={2} required maxLength={1000} value={item.description ?? ""}
+            onChange={event => updateItem(index, { description: event.target.value })} /></Field>
+          {item.kind !== "REMOVED" && <Field label="Chỉ dẫn riêng cho trang mới (không bắt buộc)"><textarea rows={2} maxLength={1000} value={item.guidance ?? ""}
+            onChange={event => updateItem(index, { guidance: event.target.value })} /></Field>}
+          <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Bỏ thay đổi {index + 1}</button>
         </fieldset>)}
-        <button type="button" disabled={saving || items.length >= 100}
+        {!items.length && <p className="campus-note">Thêm ít nhất một thay đổi, mỗi thay đổi gắn với một trang.</p>}
+        <button type="button" className="fluent-btn-secondary" disabled={saving || items.length >= 100}
           onClick={() => setItems(current => [...current, { kind: "EDITED", description: "" }])}>Thêm thay đổi</button>
       </>}
-      <button disabled={saving || !mode || (mode === "PAGE_MAP" && !items.length)}>{version.publication_state === "PUBLISHED" ? "Xem trước đính chính" : "Lưu mô tả thay đổi"}</button>
+      <button className="fluent-btn-primary" disabled={saving}>{version.publication_state === "PUBLISHED" ? "Xem trước đính chính" : "Lưu mô tả thay đổi"}</button>
       </fieldset>
       <LearningMetadataComparison scope={scope} draft={draft} disabled={saving} labels={changeLabels} valueLabels={{}} renderValue={renderChangeValue}
         onRead={async signal=>{
@@ -195,9 +200,9 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
     const current:ChangeStructure=JSON.parse(value);
     const source=candidates.find(candidate=>candidate.id===current.base_version_id);
     return <div className={styles.stack}>
-      <p>Bản trước: {source?`Bản ${source.version_no}`:'Chưa có bản trước khả dụng'} · {current.mode?t(modes[current.mode]):'Chưa chọn phạm vi'}</p>
+      <p>Bản trước: {source?`Bản ${source.version_no}`:'Chưa có bản trước mở được'}. {current.mode?t(modes[current.mode]):'Chưa chọn phạm vi'}</p>
       {current.items.length>0?<ol>{current.items.map((item,index)=><li key={index}>
-        <p>{item.kind?t(kinds[item.kind]):'Chưa chọn loại'} · Bản trước: {item.old_page??'—'} · Bản mới: {item.new_page??'—'}</p>
+        <p>{item.kind?t(kinds[item.kind]):'Chưa chọn loại'}{item.old_page?`, trang ${item.old_page} bản trước`:''}{item.new_page?`, trang ${item.new_page} bản mới`:''}</p>
         <p>{item.description}</p>{item.guidance&&<p>Chỉ dẫn: {item.guidance}</p>}
       </li>)}</ol>:<p>Không có cặp trang.</p>}
     </div>;

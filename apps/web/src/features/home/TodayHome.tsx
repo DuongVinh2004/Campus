@@ -1,0 +1,301 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight, ArrowUp, BookOpen, Building2, CalendarDays, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
+  ListChecks, LogIn, MapPin, Megaphone, RefreshCw, School, Settings2, ShieldCheck, Sparkles, type LucideIcon,
+} from "lucide-react";
+import { AppShell } from "../../components/AppShell";
+import { FeatureGate, useNavEnabled } from "../../lib/features";
+import { NAV_FEATURE } from "../../lib/feature-registry.generated";
+import { useLanguage, useT, type MessageKey } from "../../lib/i18n";
+import { scheduleApi, ticketsApi, TICKET_STATUS_LABEL, type ScheduleItem, type Ticket } from "../../lib/campus-ops-api";
+import { markAsk } from "../../lib/ask-handoff";
+import { vnDaysUntil } from "../../lib/exam-season";
+import { SCHEDULE_TIME_ZONE, vnDayMonth, vnTimeRange, vnWeekday } from "../../lib/schedule-time";
+import { useShellActor, useShellRole } from "../../lib/shell-actor";
+import { DESKS, type Desk, type Figure } from "./desks";
+import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
+import { TodayTasks } from "../proactive/TodayTasks";
+import { TICKET_TONE } from "../../lib/ticket-labels";
+
+const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
+const NEXT_SHOWN = 4;
+const CASES_SHOWN = 3;
+const OPEN_CASES = ["NEED_INFO", "IN_REVIEW", "SUBMITTED"];
+
+type Shortcut = { feature: string; label: MessageKey; href: string; icon: LucideIcon };
+const SHORTCUTS: Record<string, Shortcut[]> = {
+  student: [
+    { feature: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+    { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
+    { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck },
+  ],
+  lecturer: [
+    { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
+    { feature: "schedule", label: "rooms4.23", href: "/schedule", icon: CalendarDays },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+    { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
+  ],
+  staff: [
+    { feature: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+    { feature: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone },
+    { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
+  ],
+  admin: [
+    { feature: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2 },
+    { feature: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen },
+    { feature: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2 },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+  ],
+  training: [
+    { feature: "training", label: "nav.training", href: "/training", icon: School },
+    { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+    { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
+  ],
+  board: [
+    { feature: "trainingApprovals", label: "nav.trainingApprovals", href: "/training/approvals", icon: ClipboardCheck },
+    { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
+    { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
+  ],
+  contributor: [
+    { feature: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2 },
+    { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
+  ],
+  guest: [
+    { feature: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList },
+    { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ListChecks },
+  ],
+};
+
+// Three of the assistant's own starter questions, each known to have an answer in the sources.
+const QUESTIONS: { label: MessageKey; prompt: string }[] = [
+  { label: "chat.starter.q1", prompt: "Tôi cần tra học phí CNTT theo khóa và chương trình" },
+  { label: "chat.starter.q4", prompt: "Khối lượng đăng ký tối thiểu và tối đa trong một học kỳ là bao nhiêu?" },
+  { label: "chat.starter.q2", prompt: "Sinh viên khuyết tật cần giấy tờ gì để được miễn học phí?" },
+];
+
+/** "Thắng" from "Trịnh Quang Thắng": people are greeted by their given name, the last word of a Vietnamese name. */
+const givenName = (name: string) => name.trim().split(/\s+/).pop() ?? name;
+const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: SCHEDULE_TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+type Loaded<T> = { state: "loading" } | { state: "error" } | { state: "ready"; value: T };
+
+function useLoaded<T>(load: () => Promise<T>, active: boolean): [Loaded<T>, () => void] {
+  const [result, setResult] = useState<Loaded<T>>({ state: "loading" });
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    load().then((value) => { if (live) setResult({ state: "ready", value }); }).catch(() => { if (live) setResult({ state: "error" }); });
+    return () => { live = false; };
+  }, [active, load, turn]);
+  return [result, useCallback(() => { setResult({ state: "loading" }); setTurn(n => n + 1); }, [])];
+}
+
+function LoadProblem({ text, onRetry }: { text: string; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="today-empty" role="alert">
+      <p>{text}</p>
+      <button type="button" className="fluent-btn-secondary" onClick={onRetry}><RefreshCw size={16} aria-hidden="true" />{t("today.retry")}</button>
+    </div>
+  );
+}
+
+function Rows({ n }: { n: number }) {
+  return <div aria-hidden="true" className="today-skeleton">{Array.from({ length: n }, (_, i) => <span key={i} className="skeleton" />)}</div>;
+}
+
+/** The person's next lessons, exams and own events, each with its date and how far away it is. */
+export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleItem[]>; onRetry: () => void; now: number }) {
+  const t = useT();
+  const items = schedule.state === "ready" ? schedule.value : [];
+  return (
+    <section className="campus-panel today-panel" aria-labelledby="today-next-title">
+      <header><h2 id="today-next-title">{t("today.next")}</h2><Link href="/schedule" className="today-link">{t("today.nextAll")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
+      {schedule.state === "loading" && <><p role="status" className="sr-only">{t("today.nextLoading")}</p><Rows n={3} /></>}
+      {schedule.state === "error" && <LoadProblem text={t("today.nextError")} onRetry={onRetry} />}
+      {schedule.state === "ready" && items.length === 0 && <p className="today-empty">{t("today.nextEmpty")}</p>}
+      {items.length > 0 && (
+        <ul className="today-next">
+          {items.slice(0, NEXT_SHOWN).map((item) => {
+            const days = vnDaysUntil(item.starts_at, now);
+            const running = new Date(item.starts_at).getTime() <= now && new Date(item.ends_at).getTime() > now;
+            return (
+              <li key={item.id} data-kind={item.kind} data-testid={`today-next-${item.id}`}>
+                <span className="campus-date-chip"><small>{vnWeekday(item.starts_at)}</small><strong>{vnDayMonth(item.starts_at)}</strong></span>
+                <span className="today-what">
+                  <strong>{item.course_name}</strong>
+                  <span>
+                    {vnTimeRange(item.starts_at, item.ends_at)}
+                    {item.location_label && <><MapPin size={15} aria-hidden="true" />{item.location_label}</>}
+                  </span>
+                </span>
+                <span className="today-when">{running ? t("today.now") : days <= 0 ? t("today.isToday") : days === 1 ? t("today.tomorrow") : t("today.inDays", { n: days })}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {items.length > 0 && <footer><small>{t("today.simulated")}</small></footer>}
+    </section>
+  );
+}
+
+function OpenCases() {
+  const t = useT();
+  const load = useCallback(() => ticketsApi.mine().then(r => r.items), []);
+  const [cases, retry] = useLoaded<Ticket[]>(load, true);
+  const open = cases.state === "ready"
+    ? cases.value.filter(item => OPEN_CASES.includes(item.status)).sort((a, b) => OPEN_CASES.indexOf(a.status) - OPEN_CASES.indexOf(b.status) || b.updated_at.localeCompare(a.updated_at))
+    : [];
+  return (
+    <section className="campus-panel today-panel" aria-labelledby="today-cases-title">
+      <header><h2 id="today-cases-title">{t("today.cases")}</h2><Link href="/tickets" className="today-link">{t("today.casesAll")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
+      {cases.state === "loading" && <Rows n={2} />}
+      {cases.state === "error" && <LoadProblem text={t("today.casesError")} onRetry={retry} />}
+      {cases.state === "ready" && open.length === 0 && (
+        <div className="today-empty"><p>{t("today.casesEmpty")}</p><Link href="/services" className="fluent-btn-secondary"><FilePlus2 size={17} aria-hidden="true" />{t("today.casesNew")}</Link></div>
+      )}
+      {open.length > 0 && (
+        <ul className="today-rows">
+          {open.slice(0, CASES_SHOWN).map(item => (
+            <li key={item.id}>
+              <Link href={`/tickets?id=${encodeURIComponent(item.id)}`}>
+                <FolderOpen size={19} aria-hidden="true" />
+                <span><strong>{item.title}</strong><small>{item.code} · {t("today.updated", { date: vnDayMonth(item.updated_at) })}</small></span>
+                <span className="campus-pill" data-tone={TICKET_TONE[item.status]}>{TICKET_STATUS_LABEL[item.status]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DeskToday({ desk, figures, onRetry }: { desk: Desk; figures: Loaded<Figure[]>; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <section className="today-queue" aria-labelledby="today-queue-title">
+      <header><h2 id="today-queue-title">{t(desk.title)}</h2><Link href={desk.href} className="today-link">{t(desk.open)}<ArrowRight size={16} aria-hidden="true" /></Link></header>
+      {figures.state === "loading" && <Rows n={1} />}
+      {figures.state === "error" && <LoadProblem text={t(desk.error)} onRetry={onRetry} />}
+      {figures.state === "ready" && (
+        <div className="campus-figures">
+          {figures.value.map(item => <div key={item.label} className="campus-figure" data-tone={item.late && item.n > 0 ? "danger" : undefined}><span>{t(item.label)}</span><strong>{item.n}</strong></div>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TodayContent() {
+  const { language, t } = useLanguage();
+  const actor = useShellActor();
+  const shellRole = useShellRole();
+  const role = shellRole ?? "guest";
+  const enabled = useNavEnabled(NAV_FEATURE);
+  const signedIn = !!actor?.loaded && actor.roles.length > 0;
+  const guest = !!actor?.loaded && !signedIn;
+  const asking = !!actor && !actor.loaded;
+  const person = role === "student" || role === "lecturer";
+  const desk = signedIn ? DESKS.find(item => item.roles.some(name => actor.roles.includes(name)) && enabled(item.feature)) : undefined;
+  const timetable = signedIn && person && enabled("schedule");
+  const [now, setNow] = useState(0);
+  useEffect(() => setNow(Date.now()), []);
+
+  const loadSchedule = useCallback(() => {
+    const at = Date.now();
+    return scheduleApi.list(new Date(at).toISOString(), new Date(at + WINDOW_DAYS * 86_400_000).toISOString())
+      .then(r => (r.items ?? []).filter(item => new Date(item.ends_at).getTime() > at).sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
+  }, []);
+  const loadDesk = useCallback(() => desk!.load(), [desk]); // called only when there is a desk
+  const [schedule, retrySchedule] = useLoaded(loadSchedule, timetable);
+  const [figures, retryDesk] = useLoaded(loadDesk, !!desk);
+
+  const summary = (() => {
+    if (guest) return t("today.guest");
+    // One sentence, once: nothing stands here for a moment and then says something else.
+    if (asking || (timetable && schedule.state === "loading") || (desk && figures.state === "loading")) return "\u00a0";
+    if (timetable && schedule.state === "ready" && now) {
+      const today = schedule.value.filter(item => vnDaysUntil(item.starts_at, now) <= 0);
+      if (today.length) {
+        const first = today[0];
+        return first.location_label ? t("today.count", { n: today.length, time: clock(first.starts_at), room: first.location_label })
+          : t("today.countNoRoom", { n: today.length, time: clock(first.starts_at) });
+      }
+      const exam = schedule.value.find(item => item.kind === "EXAM");
+      return exam ? t("today.noneNextExam", { n: vnDaysUntil(exam.starts_at, now) }) : t("today.none");
+    }
+    if (desk && figures.state === "ready") return desk.sentence(figures.value, t);
+    return t("today.other");
+  })();
+
+  const shortcuts = (shellRole === null && asking ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature));
+  const name = actor?.displayName;
+  const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)) : "";
+
+  return (
+    <div className="today">
+      <section className="today-hero" aria-labelledby="today-title">
+        <p className="today-now">{date || " "}</p>
+        <h1 id="today-title">{name ? t("today.hello", { name: person ? givenName(name) : name }) : t("today.helloAnon")}</h1>
+        <p className="today-summary">{summary}</p>
+        <form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
+          onSubmit={(event) => markAsk(String(new FormData(event.currentTarget).get("q") ?? ""))}>
+          <Sparkles size={20} aria-hidden="true" />
+          <input name="q" required maxLength={1000} aria-label={t("today.askLabel")} placeholder={t("today.askPlaceholder")} autoComplete="off" />
+          <button type="submit" aria-label={t("today.askSend")}><ArrowUp size={20} aria-hidden="true" /></button>
+        </form>
+        <div className="today-questions">
+          {QUESTIONS.map(item => <Link key={item.label} href={`/chat?q=${encodeURIComponent(item.prompt)}`} onClick={() => markAsk(item.prompt)}>{t(item.label)}</Link>)}
+        </div>
+      </section>
+
+      {shellRole === null && asking && (
+        <div className="today-shortcuts today-wait" aria-hidden="true">{[0, 1, 2, 3].map(n => <span key={n} className="campus-skeleton" />)}</div>
+      )}
+      {shortcuts.length > 0 && (
+        <nav className="today-shortcuts" aria-label={t("today.shortcuts")}>
+          {shortcuts.map(item => <Link key={item.href + item.label} href={item.href}><span><item.icon size={21} aria-hidden="true" /></span>{t(item.label)}</Link>)}
+        </nav>
+      )}
+
+      {guest && (
+        <section className="campus-panel today-signin">
+          <div><h2>{t("today.signInTitle")}</h2><p>{t("today.signInText")}</p></div>
+          <Link href="/login" className="fluent-btn-primary"><LogIn size={18} aria-hidden="true" />{t("today.signIn")}</Link>
+        </section>
+      )}
+
+      {desk && <DeskToday desk={desk} figures={figures} onRetry={retryDesk} />}
+
+      {asking && (
+        <div className="today-grid today-wait" aria-hidden="true"><div><span className="campus-skeleton" /></div><div><span className="campus-skeleton" /></div></div>
+      )}
+      {signedIn && (
+        <div className="today-grid" data-single={!person || undefined}>
+          <div>
+            {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
+            {role === "student" && enabled("tickets") && <OpenCases />}
+          </div>
+          <div>
+            <FeatureGate feature="proactive.nudges"><TodayTasks quiet={!person} /></FeatureGate>
+            <FeatureGate feature="announcements.inbox"><AnnouncementsHomeCard /></FeatureGate>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "/" on the running platform: what the signed-in person has to know and do today, and the question box. */
+export function TodayHome() {
+  return <AppShell activeNav="home"><TodayContent /></AppShell>;
+}

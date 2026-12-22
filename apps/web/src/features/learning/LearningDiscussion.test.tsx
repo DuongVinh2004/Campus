@@ -14,6 +14,7 @@ describe("learning discussion source and visibility",()=>{
     await waitFor(()=>expect(methods.list).toHaveBeenCalledTimes(2));
     expect((screen.getByLabelText("Ai được xem") as HTMLSelectElement).value).toBe("PRIVATE_TO_INSTRUCTORS");
     fireEvent.change(screen.getByLabelText("Câu hỏi"),{target:{value:"Tại sao kết quả này?"}});
+    fireEvent.click(screen.getByRole("button",{name:/^Hỏi đáp/}));
     fireEvent.click(screen.getByRole("button",{name:"Gửi câu hỏi"}));
     await waitFor(()=>expect(methods.write).toHaveBeenCalledWith(`/versions/${version}/questions`,expect.objectContaining({page_no:2,anchor:{kind:"PAGE"},visibility:"PRIVATE_TO_INSTRUCTORS",body:"Tại sao kết quả này?"}),"POST",expect.any(String)));
   });
@@ -21,7 +22,7 @@ describe("learning discussion source and visibility",()=>{
     methods.list.mockImplementation(async(path:string)=>path.includes("questions")?[{id:"q1",page_no:2,body:"Question",visibility:"CLASS",replies:[{id:"r1",body:"Reply",author_name:"Student",endorsed:false}]}]:[]);
     render(<LearningDiscussion versionId={version} selection={null} canManage={false} onAnnotationsChange={()=>{}}/>);
     await screen.findByText("Reply");expect(screen.queryByRole("button",{name:"Xác nhận câu trả lời"})).toBeNull();
-    expect((screen.getByRole("button",{name:"Lưu ghi chú riêng"}) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button",{name:"Lưu ghi chú"}) as HTMLButtonElement).disabled).toBe(true);
   });
   it("binds a PowerPoint note to the exact rendition being displayed",async()=>{
     methods.list.mockResolvedValue([]);methods.write.mockResolvedValue({});
@@ -29,7 +30,7 @@ describe("learning discussion source and visibility",()=>{
     render(<LearningDiscussion versionId={version} renditionId={rendition} selection={selection} canManage={false} onAnnotationsChange={()=>{}}/>);
     await waitFor(()=>expect(methods.list).toHaveBeenCalledTimes(2));
     fireEvent.change(screen.getByLabelText('Nội dung ghi chú'),{target:{value:'Note on converted slide'}});
-    fireEvent.click(screen.getByRole('button',{name:'Lưu ghi chú riêng'}));
+    fireEvent.click(screen.getByRole('button',{name:'Lưu ghi chú'}));
     await waitFor(()=>expect(methods.write).toHaveBeenCalledWith('/me/annotations',expect.objectContaining({version_id:version,rendition_id:rendition,page_no:2}),"POST",expect.any(String)));
   });
   it("renders note text as text rather than executable markup",async()=>{
@@ -43,6 +44,7 @@ describe("learning discussion source and visibility",()=>{
     methods.list.mockImplementation(async(path:string)=>path.includes("questions")?[thread]:[]);
     methods.write.mockResolvedValue({preview_id:"preview",confirmation_token:"token",sharing:{from:thread.visibility,to:"CLASS",version_id:version,body:thread.body,page_no:2,anchor:{kind:"PAGE"}}});
     render(<LearningDiscussion versionId={version} selection={null} canManage={false} actorId="student" onSource={source} onAnnotationsChange={()=>{}}/>);
+    fireEvent.click(await screen.findByRole("button",{name:/^Hỏi đáp/}));
     fireEvent.click(await screen.findByRole("button",{name:"Mở trang 2 của câu hỏi"}));
     expect(source).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole("button",{name:"Xem trước khi chia sẻ với lớp"}));

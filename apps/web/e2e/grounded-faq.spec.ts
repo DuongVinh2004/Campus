@@ -62,8 +62,8 @@ describe("Grounded FAQ Browser Journey E2E (TASK-TEST-E2E-001)", () => {
     render(React.createElement(GroundedFaqJourney));
 
     // 1. Verify AppShell banner & official online status
-    const banner = screen.getByRole("banner");
-    expect(within(banner).getByText(/Campus 24\/7/i)).toBeDefined();
+    const banner = screen.getAllByRole("banner")[0]!;
+    expect(within(banner).getByRole("link", { name: /Campus 24\/7/i })).toBeDefined();
     expect(within(banner).getByRole("search", { name: "Tìm nhanh trong Campus" })).toBeDefined();
 
     // 2. Verify conversation messages
@@ -76,9 +76,10 @@ describe("Grounded FAQ Browser Journey E2E (TASK-TEST-E2E-001)", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeDefined();
-    expect(screen.getByText(/Nguồn trích dẫn & Bằng chứng/i)).toBeDefined();
+    expect(screen.getByText(/Nguồn của câu trả lời/i)).toBeDefined();
     expect(screen.getByText(/QC-2024\/HUCE-DT/i)).toBeDefined();
-    expect(screen.getByText(/Văn bản đang hiệu lực/i)).toBeDefined();
+    // Only a source that needs care carries a note; one in force shows its place and issuer.
+    expect(screen.getByText(/Phòng Quản lý Đào tạo HUCE/i)).toBeDefined();
 
     // Must NOT contain raw percentage
     expect(screen.queryByText(/Độ tin cậy: 98%/i)).toBeNull();

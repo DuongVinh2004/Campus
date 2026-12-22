@@ -20,12 +20,12 @@ describe("AuthLayout in two languages", () => {
 
   it("switches its header, back link and footer to English and back", () => {
     page();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang tiếng Anh" }));
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText("User guide")).toBeTruthy();
     expect(screen.getByText("Back to the home page")).toBeTruthy();
     expect(screen.getByText("Privacy policy")).toBeTruthy();
     expect(screen.queryByText("Hướng dẫn sử dụng")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Switch to Vietnamese" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tiếng Việt" }));
     expect(screen.getByText("Hướng dẫn sử dụng")).toBeTruthy();
   });
 

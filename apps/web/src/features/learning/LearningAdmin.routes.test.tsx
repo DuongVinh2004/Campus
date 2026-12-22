@@ -48,7 +48,7 @@ it('does not display the previous offering member controls after switching offer
 it('separates administrator identities and hides administration when the role is absent',async()=>{
   const view=render(<Root/>);await ready();draft();view.rerender(<Root show={false}/>);currentActor='admin-b';view.rerender(<Root/>);await ready();
   expect(screen.getByLabelText('Tên học kỳ')).toHaveValue('');expect(screen.getByLabelText('Mã môn')).toHaveValue('');
-  view.rerender(<Root show={false}/>);currentActor='teacher';currentRoles=['LECTURER'];view.rerender(<Root/>);await screen.findByRole('heading',{name:'Học liệu theo buổi học'});
+  view.rerender(<Root show={false}/>);currentActor='teacher';currentRoles=['LECTURER'];view.rerender(<Root/>);await screen.findByRole('heading',{name:'Học liệu'});
   expect(screen.queryByText('Quản trị học kỳ, môn học và thành viên')).toBeNull();
   view.rerender(<Root show={false}/>);currentActor='admin';currentRoles=['SYSTEM_ADMIN'];view.rerender(<Root/>);await ready();expect(screen.getByLabelText('Tên học kỳ')).toHaveValue('Unsent term');expect(screen.getByLabelText('Mã môn')).toHaveValue('UNSENT-C');expect(api.write).not.toHaveBeenCalled();
 });

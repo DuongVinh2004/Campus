@@ -42,11 +42,11 @@ describe("student", () => {
     expect((await screen.findByTestId("practice-summary")).textContent).toContain("đúng 1 câu");
   });
 
-  it("shows no authoring controls and says so when there is nothing to practise", async () => {
+  it("shows a student neither authoring controls nor an empty card when there is nothing to practise", async () => {
     calls.list.mockResolvedValue([]);
-    render(<SessionPracticeSets sessionId="ses" materials={materials} canManage={false} actorId="u" />);
-    expect(await screen.findByText("Chưa có bộ câu hỏi nào.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Tạo bộ câu hỏi" })).toBeNull();
+    const { container } = render(<SessionPracticeSets sessionId="ses" materials={materials} canManage={false} actorId="u" />);
+    await waitFor(() => expect(calls.list).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("shows the server's message when answering fails", async () => {
@@ -81,10 +81,11 @@ describe("lecturer", () => {
     render(<SessionPracticeSets sessionId="ses" materials={materials} canManage actorId="u" />);
     const form = await screen.findByRole("form", { name: "Thêm câu hỏi" });
     fireEvent.change(screen.getByLabelText("Câu hỏi"), { target: { value: "Bê tông chịu lực nào tốt?" } });
-    fireEvent.change(screen.getByLabelText(/Các lựa chọn/), { target: { value: "Nén\nKéo" } });
-    fireEvent.change(screen.getByLabelText(/Đáp án đúng/), { target: { value: "a" } });
-    fireEvent.change(screen.getByLabelText("Trang trích dẫn"), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText(/Đoạn trích/), { target: { value: "Bê tông cốt thép chịu nén tốt" } });
+    fireEvent.change(screen.getByLabelText("Lựa chọn 1"), { target: { value: "Nén" } });
+    fireEvent.change(screen.getByLabelText("Lựa chọn 2"), { target: { value: "Kéo" } });
+    expect((screen.getByLabelText("Lựa chọn 1 là đáp án đúng") as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByLabelText("Trang có đáp án"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText(/Đoạn chứng minh/), { target: { value: "Bê tông cốt thép chịu nén tốt" } });
     fireEvent.submit(form);
     await waitFor(() => expect(calls.write).toHaveBeenCalledTimes(1));
     expect(calls.write.mock.calls[0][0]).toBe("/practice-sets/s9/items");

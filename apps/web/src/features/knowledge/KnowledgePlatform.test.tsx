@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { KnowledgePlatform } from "./KnowledgePlatform";
 
@@ -34,14 +34,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("Real knowledge administration", () => {
   it("waits for runtime acknowledgement after explicit preview and confirmation", async () => {
     const calls = setup(); render(<KnowledgePlatform />);
-    await screen.findByText("Chưa có xác nhận phục vụ còn hiệu lực");
-    fireEvent.change(screen.getByLabelText("Release"), { target: { value: "release" } });
-    fireEvent.click(screen.getByText("Xem trước xuất bản"));
-    await screen.findByText("Xác nhận activate");
+    await screen.findByText("Chưa có xác nhận trợ lý đang dùng bản phát hành này");
+    fireEvent.click(screen.getByRole("button", { name: "Phát hành" }));
+    fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value: "release" } });
+    fireEvent.click(screen.getByText("Xem trước khi phát hành"));
+    const change = await screen.findByRole("region", { name: "Phát hành bản này?" });
     expect(calls.some(c => c.url.endsWith("/confirmations"))).toBe(false);
-    fireEvent.click(screen.getByText("Tôi xác nhận thao tác này"));
-    await screen.findByText("Đã ghi thay đổi; đang chờ xác nhận runtime.");
-    expect(screen.queryByText("Runtime đã xác nhận phục vụ release hiện tại")).toBeNull();
+    fireEvent.click(within(change).getByRole("button", { name: "Phát hành" }));
+    await screen.findByText(/Đã ghi thay đổi. Trợ lý chuyển sang bộ tài liệu mới khi hệ thống xác nhận/);
+    expect(screen.queryByText("Trợ lý đang trả lời từ bản phát hành hiện tại")).toBeNull();
   });
   it("shows a runtime error only for an instance that is still alive", async () => {
     setup({ runtime: [
@@ -55,11 +56,11 @@ describe("Real knowledge administration", () => {
 
   it("names the review and publication state of each document in words, and still finds it by code", async () => {
     setup(); render(<KnowledgePlatform />);
-    expect(await screen.findByText("Đã duyệt · Bản nháp")).toBeTruthy();
-    expect(screen.queryByText(/APPROVED · DRAFT/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "ban nhap" } });
+    expect(await screen.findByText("Đã duyệt, chưa phát hành")).toBeTruthy();
+    expect(screen.queryByText(/APPROVED|DRAFT/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Tìm tài liệu"), { target: { value: "chua phat hanh" } });
     expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "DRAFT" } });
+    fireEvent.change(screen.getByLabelText("Tìm tài liệu"), { target: { value: "DRAFT" } });
     expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
   });
 
@@ -72,7 +73,7 @@ describe("Real knowledge administration", () => {
   it("shows authorization failure without mock sources", async () => {
     setup({ denied: true }); render(<KnowledgePlatform />);
     await screen.findByRole("alert");
-    expect(screen.queryByText("Upload tài liệu")).toBeNull();
+    expect(screen.queryByText("Tiếp nhận tài liệu")).toBeNull();
     expect(screen.queryByText("document.txt")).toBeNull();
   });
 
@@ -86,7 +87,8 @@ describe("Real knowledge administration", () => {
       return originalFetch(url, init);
     }));
     render(<KnowledgePlatform />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mở phiên bản để đối chiếu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tiếp nhận" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Mở để đối chiếu/ }));
     await screen.findByText("Evidence nguyên văn.");
     expect(calls.some(call => call.url.endsWith("/versions/version/rendition"))).toBe(true);
   });

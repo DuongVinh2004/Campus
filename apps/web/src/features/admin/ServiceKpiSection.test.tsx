@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { ServiceKpiSection } from "./ServiceKpiSection";
+import { ServiceKpiSection, dayRange } from "./ServiceKpiSection";
 import type { ServiceKpis } from "@/lib/campus-ops-api";
 
 const base: ServiceKpis = {
@@ -25,11 +25,11 @@ describe("ServiceKpiSection", () => {
     render(<ServiceKpiSection kpis={base} />);
     expect(screen.getByTestId("kpi-sla").textContent).toContain("75%");
     expect(screen.getByTestId("kpi-sla").textContent).toContain("3/4 hồ sơ");
-    expect(screen.getByTestId("kpi-csat").textContent).toContain("4.50 / 5");
+    expect(screen.getByTestId("kpi-csat").textContent).toContain("4,5 / 5");
     expect(screen.getByTestId("kpi-csat").textContent).toContain("2 lượt");
-    expect(screen.getByTestId("kpi-first-response").textContent).toContain("2.5 giờ");
+    expect(screen.getByTestId("kpi-first-response").textContent).toContain("2,5 giờ");
     expect(screen.getByTestId("kpi-calendar").textContent).toMatch(/chưa được đơn vị nào duyệt/);
-    expect(screen.getByTestId("kpi-calendar").textContent).toContain("01/01/2027 (Tết Dương lịch)");
+    expect(screen.getByTestId("kpi-calendar").textContent).toContain("01/01/2027Tết Dương lịch");
   });
 
   it("says when there is nothing to measure yet", () => {
@@ -39,4 +39,10 @@ describe("ServiceKpiSection", () => {
     expect(screen.getByTestId("kpi-csat").textContent).toContain("Chưa có lượt đánh giá");
     expect(screen.getByTestId("kpi-calendar").textContent).toContain("7 ngày lịch");
   });
+});
+
+it("says a run of working days as one range", () => {
+  expect(dayRange(["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu"])).toBe("từ Thứ Hai đến Thứ Sáu");
+  expect(dayRange(["Thứ Hai", "Thứ Tư", "Thứ Sáu"])).toBe("trong Thứ Hai, Thứ Tư, Thứ Sáu");
+  expect(dayRange(["Thứ Bảy"])).toBe("trong Thứ Bảy");
 });

@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.uns
 
 it("hides every training office entry while its feature flag is off", async () => {
   render(<AppShell activeNav="chat"><p>page</p></AppShell>);
-  await screen.findByRole("link", { name: /Đổi tài khoản/ });
+  await screen.findByRole("button", { name: /^Tài khoản:/ });
   expect(screen.queryAllByRole("link", { name: "Học liệu" }).length).toBeGreaterThan(0);
   for (const name of ["Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Đăng ký học phần"]) {
     expect(screen.queryAllByRole("link", { name })).toHaveLength(0);

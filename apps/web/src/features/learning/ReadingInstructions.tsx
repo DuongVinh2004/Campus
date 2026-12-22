@@ -58,20 +58,21 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
   if(owner.enabled&&!owner.scope)return <p role="status">{t("rix.6")}</p>;
   const visibleItems=itemsScope===readScope?items:[];
   const currentRow=visibleItems.find(item=>item.id===editing?.id)??editing;
+  // A student sees this card only when there is something to read.
+  if(!canManage&&!error&&!visibleItems.length)return null;
   return <section className={styles.stack} aria-label={t("rix.7")}><h3>{t("rix.8")}</h3>{error&&<p role="alert">{error}</p>}
     {itemsScope!==readScope&&!error&&<p role="status">{t("rix.9")}</p>}
     {itemsScope===readScope&&!visibleItems.length && <p className={styles.muted}>{t("rix.10")}</p>}
     <ul className={styles.list}>{visibleItems.map(item => <li id={`learning-instruction-${item.id}`} tabIndex={-1} key={item.id} className={styles.material}>
-      <strong>{when[item.timing]}</strong>
-      <p>{item.purpose}</p>
+      <div className={styles.row}><span className="campus-pill" data-tone="info">{when[item.timing]}</span><strong>{item.purpose}</strong></div>
       {item.questions?.length > 0 && <ul>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>}
       <div className={styles.row}>
         {item.page_ranges.map((range, index) => (
           <button key={index} onClick={() => onOpen(item.version_id, range.start)}>Mở trang {pageLabel(range)}</button>
         ))}
-        {canManage ? <button disabled={busy} onClick={() => setEditing(item)}>{t("rix.11")}</button>
-          : item.seen_at ? <span>{t("rix.12")}</span>
-          : <button disabled={busy} onClick={() => void markSeen(item)}>{t("rix.13")}</button>}
+        {canManage ? <button className="campus-text-button" disabled={busy} onClick={() => setEditing(item)}>{t("rix.11")}</button>
+          : item.seen_at ? <span className="campus-pill" data-tone="success">{t("rix.12")}</span>
+          : <button className="campus-text-button" disabled={busy} onClick={() => void markSeen(item)}>{t("rix.13")}</button>}
       </div>
       {onExitTicket && exitTickets?.map(ticket => ticket.state !== "SOURCE_UNAVAILABLE" && ticket.state !== "DRAFT" &&
         ticket.instruction?.id === item.id && <button key={ticket.id} type="button" onClick={() => onExitTicket(ticket.id)}>

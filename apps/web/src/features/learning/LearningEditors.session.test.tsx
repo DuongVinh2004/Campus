@@ -52,8 +52,8 @@ it("recovers the version-change banner after a transient read failure and sessio
     target_version_no: 2, mode: "WHOLE_DOCUMENT", reason: "Recovered source description", target_guidance: "", items: [],
   } })));
   const resume = retained(<VersionChangeBanner actorId="student" versionId={versionId} onOpen={vi.fn()} />);
-  await screen.findByText("Chưa đọc được mô tả thay đổi.");
+  await screen.findByText("Chưa tải được danh sách trang đã thay đổi.");
   await resume();
-  await screen.findByText("Trang thay đổi trong phiên bản này");
-  expect(screen.queryByText("Chưa đọc được mô tả thay đổi.")).toBeNull();
+  await screen.findByText("Bản này có gì thay đổi");
+  expect(screen.queryByText("Chưa tải được danh sách trang đã thay đổi.")).toBeNull();
 });

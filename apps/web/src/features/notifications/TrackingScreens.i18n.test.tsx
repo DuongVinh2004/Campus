@@ -23,6 +23,6 @@ describe("tracking and memory screens in English", () => {
 
   it("personal memory says in English that the feature is off when no assistant runtime is mounted", () => {
     render(<LanguageProvider><MemoryCenter /></LanguageProvider>);
-    expect(screen.getByText("Assistant memory is not enabled in this build.")).toBeInTheDocument();
+    expect(screen.getByText("Assistant memory is not turned on")).toBeInTheDocument();
   });
 });

@@ -40,11 +40,12 @@ describe("PushNotificationToggle", () => {
     expect(Array.from(keyBytes("AQID_w"))).toEqual([1, 2, 3, 255]);
   });
 
-  it("says why it is off when the server has not turned it on", async () => {
+  it("says it is off, without server names, when the server has not turned it on", async () => {
     installBrowser();
-    vi.mocked(notificationsApi.pushConfig).mockResolvedValue({ enabled: false, public_key: null, subscriptions: 0, reason: "Máy chủ này chưa bật thông báo đẩy." });
+    vi.mocked(notificationsApi.pushConfig).mockResolvedValue({ enabled: false, public_key: null, subscriptions: 0, reason: "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT." });
     render(<PushNotificationToggle />);
-    expect(await screen.findByText("Máy chủ này chưa bật thông báo đẩy.")).toBeTruthy();
+    expect(await screen.findByText(/Nhà trường chưa bật thông báo trên máy/)).toBeTruthy();
+    expect(screen.queryByText(/CAMPUS247_/)).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 

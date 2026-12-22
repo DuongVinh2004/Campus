@@ -468,13 +468,13 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
       </aside>}
       <div ref={container} className={`learning-reader-viewport ${regionMode ? "learning-reader-region-mode" : ""}`} data-testid="learning-pdf-viewport" onMouseUp={captureTextSelection} onKeyUp={captureTextSelection} onPointerDown={regionStart} onPointerUp={regionEnd} onPointerCancel={() => { drag.current = null; }}><div ref={pages} className="pdfViewer" /></div>
     </div>
-    <AccessibleDialog open={externalUrl !== null} onClose={() => setExternalUrl(null)} labelledBy="learning-external-link-title" className={styles.dialog}>
-      <h3 id="learning-external-link-title">{t("pdfx.57")}</h3>
+    <AccessibleDialog open={externalUrl !== null} onClose={() => setExternalUrl(null)} labelledBy="learning-external-link-title" className={`campus-sheet ${styles.dialog}`}>
+      <h2 id="learning-external-link-title">{t("pdfx.57")}</h2>
       <p>{t("pdfx.58")}</p>
       <p style={{ overflowWrap: "anywhere" }}>{externalUrl}</p>
-      <div className={styles.row}>
-        <button type="button" onClick={() => setExternalUrl(null)}>{t("pdfx.59")}</button>
-        {externalUrl && <a href={externalUrl} target="_blank" rel="noopener noreferrer" onClick={() => setExternalUrl(null)}>{t("pdfx.60")}</a>}
+      <div className="campus-form-foot">
+        <button type="button" className="fluent-btn-secondary" onClick={() => setExternalUrl(null)}>{t("pdfx.59")}</button>
+        {externalUrl && <a className="fluent-btn-primary" href={externalUrl} target="_blank" rel="noopener noreferrer" onClick={() => setExternalUrl(null)}>{t("pdfx.60")}</a>}
       </div>
     </AccessibleDialog>
   </section>;

@@ -90,7 +90,7 @@ it.each([false, true])("keeps OCR review edits across resume when revalidation f
 it("unlocks an idea form after its write was cancelled by suspension", async () => {
   transport(); const resume = retained(ideas());
   for (const name of ["Vấn đề", "Ý tưởng", "Cách kiểm chứng"]) fireEvent.change(screen.getByLabelText(name), { target: { value: "Private draft" } });
-  fireEvent.click(screen.getByRole("button", { name: "Lưu phiếu ý tưởng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu phiếu" }));
   await waitFor(() => expect(writes).toBe(1));
   await resume();
   expect(screen.getByLabelText("Ý tưởng")).toBeEnabled();
@@ -100,24 +100,24 @@ it("unlocks an idea form after its write was cancelled by suspension", async () 
 
 it("unlocks OCR controls after a cancelled request without replaying it", async () => {
   transport(); const resume = retained(ocr());
-  const start = await screen.findByRole("button", { name: "Yêu cầu OCR" });
+  const start = await screen.findByRole("button", { name: "Nhận dạng chữ" });
   fireEvent.click(start);
   await waitFor(() => expect(writes).toBe(1));
   await resume();
-  expect(screen.getByRole("button", { name: "Yêu cầu OCR" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Nhận dạng chữ" })).toBeEnabled();
   expect(writes).toBe(1);
 });
 
 it("unlocks a private exit answer after cancellation and preserves the answer", async () => {
   transport(); const resume = retained(exit());
-  const answer = await screen.findByLabelText(/Câu trả lời riêng/);
+  const answer = await screen.findByLabelText(/Câu trả lời của bạn/);
   await waitFor(() => expect(answer).toBeEnabled());
   fireEvent.change(answer, { target: { value: "Unsent answer" } });
   fireEvent.click(screen.getByRole("button", { name: "Nộp câu trả lời" }));
   await waitFor(() => expect(writes).toBe(1));
   await resume();
-  expect(screen.getByLabelText(/Câu trả lời riêng/)).toBeEnabled();
-  expect(screen.getByLabelText(/Câu trả lời riêng/)).toHaveValue("Unsent answer");
+  expect(screen.getByLabelText(/Câu trả lời của bạn/)).toBeEnabled();
+  expect(screen.getByLabelText(/Câu trả lời của bạn/)).toHaveValue("Unsent answer");
   expect(screen.getByRole("button", { name: "Kiểm tra biên nhận" })).toBeEnabled();
   expect(writes).toBe(1);
 });

@@ -10,9 +10,9 @@ type Kind = "exam" | "exit_tickets" | "sources";
 type Preferences = Record<Kind, boolean>;
 
 const LABELS: Record<Kind, { title: string; help: string }> = {
-  exam: { title: "Nhắc lịch thi", help: "Thông báo trước giờ thi 24 giờ và 2 giờ." },
-  exit_tickets: { title: "Nhắc nộp phiếu ra lớp", help: "Thông báo trước khi phiếu ra lớp đóng 24 giờ và 2 giờ, nếu bạn chưa nộp." },
-  sources: { title: "Nhắc rà soát nguồn tri thức", help: "Thông báo trước khi nguồn hết hiệu lực hoặc đến hạn rà soát, và tóm tắt hằng tuần." },
+  exam: { title: "Nhắc lịch thi", help: "Báo trước giờ thi 24 giờ và 2 giờ." },
+  exit_tickets: { title: "Nhắc nộp phiếu ra lớp", help: "Báo trước khi phiếu đóng 24 giờ và 2 giờ, nếu bạn chưa nộp." },
+  sources: { title: "Nhắc rà soát nguồn tri thức", help: "Báo trước khi nguồn hết hiệu lực hoặc đến hạn rà soát, kèm bản tóm tắt hằng tuần." },
 };
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
@@ -53,10 +53,9 @@ export function ReminderPreferencesForMe() {
 /** The panel as it will look, while it loads: the loaded switches no longer push the page down (audit 2026-12-17, CLS 0.13). */
 function ReminderFrame({ rows }: { rows: number }) {
   return (
-    <section aria-label="Nhắc việc" className="campus-panel space-y-3 p-4">
-      <h2 className="text-base font-semibold">Nhắc việc</h2>
-      <p role="status" className="text-sm">Đang tải cài đặt nhắc việc…</p>
-      <ul aria-hidden="true" className="space-y-3">{Array.from({ length: rows }, (_, i) => <li key={i} className="min-h-[44px]" />)}</ul>
+    <section aria-label="Nhắc việc" className="switches">
+      <p role="status" className="sr-only">Đang tải cài đặt nhắc việc…</p>
+      <ul aria-hidden="true">{Array.from({ length: rows }, (_, i) => <li key={i}><span className="campus-skeleton" /></li>)}</ul>
     </section>
   );
 }
@@ -94,23 +93,17 @@ export function ReminderPreferences({ kinds = ["exam"] }: { kinds?: Kind[] }) {
     }
   }
 
-  if (!prefs) return error ? <p role="alert" className="text-sm">{error}</p> : <ReminderFrame rows={kinds.length} />;
+  if (!prefs) return error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : <ReminderFrame rows={kinds.length} />;
   return (
-    <section aria-labelledby="reminder-prefs-heading" data-testid="reminder-preferences" className="campus-panel space-y-3 p-4">
-      <h2 id="reminder-prefs-heading" className="text-base font-semibold">Nhắc việc</h2>
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger,#c0392b)]">{error}</p> : null}
-      <ul className="space-y-3">
+    <section aria-labelledby="reminder-prefs-heading" data-testid="reminder-preferences" className="switches">
+      <h3 id="reminder-prefs-heading">Nhắc trước hạn</h3>
+      {error ? <p role="alert" className="campus-field-error">{error}</p> : null}
+      <ul>
         {kinds.map((kind) => (
-          <li key={kind} className="flex items-start justify-between gap-3">
-            <div>
-              <p id={`pref-${kind}-label`} className="text-sm font-medium">{LABELS[kind].title}</p>
-              <p id={`pref-${kind}-help`} className="text-xs text-[var(--text-secondary)]">{LABELS[kind].help}</p>
-            </div>
-            <button type="button" role="switch" aria-checked={prefs[kind]} aria-labelledby={`pref-${kind}-label`} aria-describedby={`pref-${kind}-help`}
-                    disabled={saving === kind} onClick={() => void toggle(kind)}
-                    className="min-h-[44px] min-w-[72px] shrink-0 rounded-full border px-3 text-sm font-medium">
-              {prefs[kind] ? "Bật" : "Tắt"}
-            </button>
+          <li key={kind}>
+            <label htmlFor={`pref-${kind}`}><strong id={`pref-${kind}-label`}>{LABELS[kind].title}</strong><small id={`pref-${kind}-help`}>{LABELS[kind].help}</small></label>
+            <button type="button" id={`pref-${kind}`} role="switch" className="campus-switch" aria-checked={prefs[kind]} aria-labelledby={`pref-${kind}-label`} aria-describedby={`pref-${kind}-help`}
+              disabled={saving === kind} onClick={() => void toggle(kind)} />
           </li>
         ))}
       </ul>

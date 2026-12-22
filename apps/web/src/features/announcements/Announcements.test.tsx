@@ -30,7 +30,7 @@ describe("announcements", () => {
     expect(screen.getByText("Khẩn")).toBeTruthy();
     api.mine.mockResolvedValueOnce({ items: [], next_offset: null });
     fireEvent.click(screen.getByRole("tab", { name: "Chưa đọc" }));
-    expect(await screen.findByText("Chưa có thông báo nào.")).toBeTruthy();
+    expect(await screen.findByText("Bạn đã đọc hết thông báo")).toBeTruthy();
     expect(api.mine).toHaveBeenLastCalledWith("unread");
   });
 
@@ -43,7 +43,7 @@ describe("announcements", () => {
     expect(await screen.findByText(/huce.edu.vn\)/)).toBeTruthy();
     fireEvent.click(screen.getByText("Tôi đã đọc và hiểu"));
     await waitFor(() => expect(api.ack).toHaveBeenCalledWith("a1"));
-    expect(await screen.findByText(/đã xác nhận/)).toBeTruthy();
+    expect(await screen.findByText(/Bạn đã xác nhận/)).toBeTruthy();
   });
 
   it("shows a 404-style error for a notice that is not the reader's", async () => {
@@ -62,8 +62,8 @@ describe("announcements", () => {
     render(<ConfirmProvider><AnnouncementCompose /></ConfirmProvider>);
     fireEvent.change(screen.getByLabelText(/^Tiêu đề/), { target: { value: "Thông báo mới của khoa" } });
     fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: "Nội dung đầy đủ" } });
-    fireEvent.change(screen.getByLabelText(/Hết hạn/), { target: { value: "2026-12-30T10:00" } });
-    fireEvent.change(screen.getByLabelText(/Lớp/), { target: { value: "66IT1" } });
+    fireEvent.change(screen.getByLabelText("Hết hạn vào ngày"), { target: { value: "2026-12-30" } });
+    fireEvent.change(screen.getByLabelText(/Chỉ các lớp/), { target: { value: "66IT1" } });
     expect(await screen.findByText(/Sẽ gửi cho 5 người/)).toBeTruthy();
     fireEvent.click(screen.getByText("Xem trước khi gửi"));
     await screen.findByText(/Gửi cho 5 người/);

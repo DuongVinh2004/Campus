@@ -39,7 +39,7 @@ beforeEach(() => { localStorage.clear(); window.history.replaceState({}, "", "/s
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function openAppeal() {
   await screen.findByRole("heading", { name: "Phúc khảo kết quả học tập" });
-  fireEvent.click(screen.getAllByRole("button", { name: "Tạo yêu cầu" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[0]);
 }
 async function fill() {
   await openAppeal();

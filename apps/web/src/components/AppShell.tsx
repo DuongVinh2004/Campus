@@ -28,15 +28,16 @@ import {
   ClipboardList,
   FolderOpen,
   CalendarDays,
-  ChevronRight,
   ExternalLink,
   FilePlus2,
   FileText,
   GraduationCap,
-  HelpCircle,
   House,
   LayoutDashboard,
+  LockKeyhole,
+  LogIn,
   Menu,
+  Search,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -44,10 +45,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  LogOut,
 } from "lucide-react";
-import { ThemeToggle } from "./ThemeToggle";
-import { LanguageToggle } from "./LanguageToggle";
+import { AccountMenu } from "./AccountMenu";
 import { useT, type MessageKey } from "../lib/i18n";
 import { CERTIFICATE_DEMO } from "../lib/data/api/certificate-gateway";
 import { SERVICE_DEMO } from "../lib/data/api/service-gateway";
@@ -67,6 +66,10 @@ export interface AppShellProps {
   userRole?: Role;
   publicKnowledge?: boolean;
   checkSessionOnResume?: boolean;
+  /** Name of the page in the browser tab, where one menu entry holds several pages. */
+  title?: string;
+  /** False for a page a visitor can use without an account; other pages ask a visitor to sign in instead of failing one by one. */
+  needsAccount?: boolean;
 }
 
 type NavigationItem = {
@@ -93,6 +96,7 @@ const navigation: NavigationItem[] = [
   { key: "admin", label: "nav.admin", href: "/admin", icon: Settings2, roles: ["admin"] },
 ];
 const knowledgeNavigation: NavigationItem[] = [
+  { key: "home", label: "nav.today", href: "/", icon: House, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor", "training", "board"] },
   // UAM learning.catalog: the training office keeps terms, courses and class sections of the learning space too.
   { key: "learning", label: "nav.learning", href: "/learning", icon: BookOpen, roles: ["student", "lecturer", "admin", "training"], grantedTo: ["STUDENT", "LECTURER", "SYSTEM_ADMIN", "TRAINING_OFFICER"] },
   { key: "chat", label: "nav.assistantSourced", href: "/chat", icon: Bot, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor", "training", "board"] },
@@ -109,13 +113,45 @@ const knowledgeNavigation: NavigationItem[] = [
   { key: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
   { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff", "admin"], grantedTo: ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
   { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
-  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
+  { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor", "training", "board"] },
   { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["lecturer", "staff", "admin"] },
   { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin"] },
   { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
-  { key: "privacy", label: "nav.privacy", href: "/privacy", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin", "contributor", "guest", "training", "board"] },
 ];
+
+// The menu reads in blocks instead of one list of up to twenty entries: first the two doors everyone uses, then each person's
+// work, study, procedures and messages. An entry missing here still shows, in the first block, so none can get lost.
+const NAV_GROUPS: { label: MessageKey | null; keys: string[] }[] = [
+  { label: null, keys: ["home", "chat"] },
+  { label: "navGroup.work", keys: ["staff", "training", "trainingApprovals", "trainingAssignments", "announcementsManage"] },
+  { label: "navGroup.study", keys: ["schedule", "learning", "registration", "rooms"] },
+  { label: "navGroup.service", keys: ["services", "tickets", "policySimulator"] },
+  { label: "navGroup.news", keys: ["notifications", "announcements"] },
+  { label: "navGroup.manage", keys: ["admin", "knowledge", "documents", "crawl"] },
+];
+const GROUPED_KEYS = new Set(NAV_GROUPS.flatMap(group => group.keys));
+
+// Phone tab bar: the four pages each role opens most, the assistant always in the middle; "Thêm" opens the whole menu.
+const TAB_KEYS: Record<Role, string[]> = {
+  student: ["home", "schedule", "chat", "tickets"],
+  guest: ["home", "services", "chat", "rooms"],
+  lecturer: ["home", "schedule", "chat", "learning"],
+  staff: ["home", "staff", "chat", "rooms"],
+  admin: ["home", "admin", "chat", "staff", "notifications"],
+  contributor: ["home", "documents", "chat", "notifications"],
+  training: ["home", "training", "chat", "rooms"],
+  board: ["home", "trainingApprovals", "chat", "notifications"],
+};
+const TAB_LABELS: Record<string, MessageKey> = {
+  chat: "nav.ask", schedule: "nav.scheduleShort", tickets: "nav.ticketsShort", staff: "nav.queueShort", rooms: "nav.roomsShort",
+  trainingApprovals: "nav.approvalsShort", training: "nav.trainingShort", documents: "nav.documentsShort", admin: "nav.adminShort",
+  notifications: "nav.notificationsShort", services: "nav.services",
+};
+// Pages with something for a visitor: the assistant asks for the sign-in itself, the rest shows its public part.
+const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy"]);
+const TAB_WAIT = ["home", "wait-1", "chat", "wait-2"];
+const NAV_STATE_KEY = "campus247_nav_collapsed";
 
 const publicNavigation: NavigationItem[] = [
   { key: "chat", label: "nav.askAi", href: "/chat", icon: Sparkles, roles: ["student", "guest", "staff", "admin"] },
@@ -124,44 +160,39 @@ const publicNavigation: NavigationItem[] = [
   { key: "rooms", label: "nav.library", href: "https://thuvien.huce.edu.vn", icon: Building2, roles: ["student", "guest", "staff", "admin"], external: true },
 ];
 
-const makeTitles = (t: (key: MessageKey) => string): Record<string, string> => ({
-  learning: t("shellx.1"),
-  home: "Tổng quan",
-  chat: t("shellx.2"),
-  services: t("shellx.3"),
-  tickets: t("shellx.4"),
-  schedule: t("shellx.5"),
-  rooms: t("shellx.6"),
-  staff: t("shellx.7"),
-  knowledge: t("shellx.8"),
-  documents: t("shellx.9"),
-  crawl: "Nguồn tự động",
-  admin: t("shellx.10"),
-  privacy: t("shellx.44"),
-  notifications: t("shellx.43"),
-  memory: t("shellx.11"),
-  training: t("nav.training"),
-  trainingApprovals: t("nav.trainingApprovals"),
-  trainingAssignments: t("nav.trainingAssignments"),
-  registration: t("nav.registration"),
-});
+// The browser tab says what the heading of the page says.
+const PAGE_TITLES: Record<string, MessageKey> = {
+  home: "nav.today", chat: "nav.assistantSourced", services: "nav.servicesAcademic", tickets: "nav.myTickets", schedule: "week.1",
+  rooms: "nav.rooms", learning: "nav.learning", registration: "nav.registration", notifications: "nav.notifications",
+  announcements: "nav.announcements", announcementsManage: "nav.announcementsManage", policySimulator: "nav.policySimulator",
+  memory: "memory.title", privacy: "nav.privacy", staff: "nav.staffQueue", admin: "nav.adminOverview",
+  knowledge: "nav.knowledgeSources", documents: "nav.documents", crawl: "nav.crawl",
+  training: "nav.training", trainingApprovals: "nav.trainingApprovals", trainingAssignments: "nav.trainingAssignments",
+};
 
 export function CampusBrand({ href = "/" }: { href?: string }) {
   const t = useT();
   return (
-    <Link href={href} className="campus-brand" aria-label="Campus 24/7 — Trang chủ">
+    <Link href={href} className="campus-brand">
       <span className="campus-brand-mark">
-        <GraduationCap size={24} strokeWidth={1.7} aria-hidden="true" />
+        <GraduationCap size={22} strokeWidth={1.9} aria-hidden="true" />
       </span>
       <span className="campus-brand-text">
         <strong className="campus-brand-title">
-          Campus<span className="campus-brand-number">24/7</span>
+          Campus <span className="campus-brand-number">24/7</span>
         </strong>
         <small className="campus-brand-sub">{t("shellx.12")}</small>
+        <span className="sr-only">{t("shell.brandGo")}</span>
       </span>
     </Link>
   );
 }
+
+interface ShellActor { user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[] }
+/** The account of the page before, for the menu only. Every page draws its own shell and asks again who is signed in; without
+ *  this, each click showed a student's menu and "Bạn chưa đăng nhập" for a moment. Signing in or out loads a new document,
+ *  so it never outlives a session, and nothing but the menu reads it. */
+let lastActor: ShellActor | null = null;
 
 export function AppShell({
   children,
@@ -169,41 +200,52 @@ export function AppShell({
   userRole: suppliedRole,
   publicKnowledge = false,
   checkSessionOnResume = false,
+  title,
+  needsAccount = !OPEN_PAGES.has(activeNav),
 }: AppShellProps) {
   const t = useT();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [navigationWidth, setNavigationWidth] = useState(264);
   const [navigationCollapsed, setNavigationCollapsed] = useState(activeNav === "chat" && process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM !== "true");
   const [desktopActions, setDesktopActions] = useState<HTMLDivElement | null>(null);
   const [mobileActions, setMobileActions] = useState<HTMLDivElement | null>(null);
   const runtime = useOptionalUnifiedAssistant();
-  const [localActor, setLocalActor] = useState<{ user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[] } | null>(null);
-  const [sessionExpired, setSessionExpired] = useState(false);
+  const [localActor, setLocalActor] = useState<ShellActor | null>(null);
+  // "visitor": the server knows no account here; "ended": it knew one a moment ago, in this same visit.
+  const [signedOut, setSignedOut] = useState<"visitor" | "ended" | null>(null);
   const [actorLoaded, setActorLoaded] = useState(false);
+  const asking = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && !actorLoaded;
   const currentActor = localActor ?? runtime?.actor;
-  const actorRoles = currentActor?.roles ?? [];
+  const shownActor = currentActor ?? (asking ? lastActor : null);
+  const actorRoles = shownActor?.roles ?? [];
   const inferredRole: Role = actorRoles.some(role => ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"].includes(role))
     ? "admin" : actorRoles.includes("KNOWLEDGE_CONTRIBUTOR") ? "contributor"
     : actorRoles.includes("TRAINING_OFFICER") ? "training" : actorRoles.includes("ACADEMIC_BOARD") ? "board"
     : actorRoles.includes("LECTURER") ? "lecturer" : actorRoles.includes("SUPPORT_OFFICER") ? "staff"
     : runtime?.capabilities?.audience === "staff" ? "staff" : "student";
-  const userRole: Role = localActor ? inferredRole : suppliedRole ?? inferredRole;
+  // On the running platform nobody is a student before signing in: a visitor gets the visitor's menu.
+  const visitor = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && actorLoaded && !currentActor;
+  const userRole: Role = localActor || (asking && lastActor) ? inferredRole : visitor ? "guest" : suppliedRole ?? inferredRole;
   const shellRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const chat = activeNav === "chat";
+  // The very first page cannot know the menu yet: it shows what everyone has and holds the place of the rest.
+  const pending = asking && !shownActor && !suppliedRole;
   const isPublic = publicKnowledge && !CERTIFICATE_DEMO;
 
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport || !chat) return;
+    if (!viewport) return;
     const update = () => {
-      shellRef.current?.style.setProperty("--campus-viewport-height", `${viewport.height}px`);
+      if (chat) shellRef.current?.style.setProperty("--campus-viewport-height", `${viewport.height}px`);
       shellRef.current?.setAttribute("data-keyboard-open", String(window.innerHeight - viewport.height > 150));
     };
     update(); viewport.addEventListener("resize", update);
     return () => viewport.removeEventListener("resize", update);
   }, [chat]);
 
+  const closeMenu = useCallback(() => setMobileOpen(false), []);
   const [signingOut, setSigningOut] = useState(false);
   const signOut = useCallback(async () => {
     setSigningOut(true);
@@ -225,10 +267,10 @@ export function AppShell({
     let active = true;
     void fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" })
       .then(response => {
-        if (active) setSessionExpired(response.status === 401);
+        if (active) setSignedOut(response.status !== 401 ? null : lastActor ? "ended" : "visitor");
         return response.ok ? response.json() : null;
       })
-      .then(actor => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : actor); setActorLoaded(true); } })
+      .then(actor => { lastActor = actor; if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : actor); setActorLoaded(true); } })
       .catch(() => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : null); setActorLoaded(true); } });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
@@ -254,7 +296,7 @@ export function AppShell({
   // "Đăng ký học phần" shows only while a round (registration, wishes, wish classes, withdrawal) is open for the student,
   // and on the page itself (plan section 2.3).
   const registrationOpen = useRegistrationOpen(operational && actorRoles.includes("STUDENT") && navEnabled("registration"));
-  const navItems = allNavItems.filter(item => (item as { external?: boolean }).external
+  const navItems = allNavItems.filter(item => pending ? ["home", "chat", activeNav].includes(item.key) : item.external
     || (navEnabled(item.key) && (item.key !== "registration" || registrationOpen || activeNav === "registration")));
 
   useEffect(() => {
@@ -265,149 +307,97 @@ export function AppShell({
     clearLegacyLocalToken();
   }, []);
 
-  const closeMenu = useCallback(() => {
-    setMobileOpen(false);
+  // The choice to keep the menu narrow outlives the page: every page draws its own shell.
+  useEffect(() => {
+    try { if (window.localStorage.getItem(NAV_STATE_KEY) === "1") setNavigationCollapsed(true); } catch { /* storage refused */ }
   }, []);
+  const toggleNavigation = () => setNavigationCollapsed(value => {
+    try { window.localStorage.setItem(NAV_STATE_KEY, value ? "0" : "1"); } catch { /* storage refused */ }
+    return !value;
+  });
+
+  const locked = !!signedOut && !localActor && needsAccount;
+  const pageTitle = title ?? t(userRole === "lecturer" && activeNav === "schedule" ? "rooms4.23" : PAGE_TITLES[activeNav] ?? "shellx.37");
+
+  const spaceLabel: MessageKey = isPublic && !operational ? "shellx.13" : ({
+    staff: "shellx.14", admin: "shellx.15", lecturer: "shellx.16", training: "shellx.trainingSpace", board: "shellx.boardSpace",
+    contributor: "shellx.contributorSpace", student: "shellx.17", guest: "shellx.17",
+  } as const)[userRole];
+  const accountName = shownActor ? shownActor.display_name || shownActor.student_code || t("shellx.45") : null;
+  const accountDetail = shownActor ? t(spaceLabel) : t("account.guestHint");
+  const renderAccount = (layout: "menu" | "list") => (
+    <AccountMenu layout={layout} name={accountName} detail={accountDetail} code={shownActor?.student_code} waiting={pending} signedIn={!!shownActor} canSignOut={operational && !!localActor}
+      signingOut={signingOut} onSignOut={() => void signOut()} onNavigate={closeMenu} />
+  );
+
+  const renderNavItem = (item: NavigationItem) => {
+    const isActive = activeNav === item.key;
+    if (item.external) {
+      return (
+        <a key={item.key} href={item.href} target="_blank" rel="noreferrer" title={t(item.label)} onClick={closeMenu} className="campus-nav-item">
+          <item.icon size={20} strokeWidth={1.8} aria-hidden="true" />
+          <span className="campus-nav-label">{t(item.label)}</span>
+          <ExternalLink size={14} className="campus-external-icon" aria-hidden="true" />
+        </a>
+      );
+    }
+    const unread = item.key === "notifications" && unreadCount > 0;
+    return (
+      <Link key={item.key} href={item.href} onClick={closeMenu} title={t(item.label)}
+        aria-label={unread ? `${t(item.label)}, ${t("shell.unread", { n: unreadCount })}` : undefined}
+        aria-current={isActive ? "page" : undefined} className={"campus-nav-item" + (isActive ? " is-active" : "")}>
+        <item.icon size={20} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden="true" />
+        <span className="campus-nav-label">{t(item.label)}</span>
+        {unread && (
+          <span className="campus-nav-count" data-testid="notification-badge">
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const shownItems = navItems.filter(item => operational || isPublic || chat || item.key !== "rooms");
+  const menuBlocks = operational
+    ? NAV_GROUPS.map((group, index) => ({ label: group.label, items: [
+        ...group.keys.flatMap(key => shownItems.filter(item => item.key === key)),
+        ...(index === 0 ? shownItems.filter(item => !GROUPED_KEYS.has(item.key)) : []),
+      ] })).filter(block => block.items.length > 0)
+    : [{ label: null, items: shownItems }];
 
   const renderNavList = (isMobile = false) => (
     <>
       <div className="campus-sidebar-brand">
-        <CampusBrand href={isPublic ? "/chat" : "/"} />
+        <CampusBrand href={isPublic && !operational ? "/chat" : "/"} />
       </div>
 
-      <div className="campus-workspace-label">
-        <span className="campus-dot" aria-hidden="true" />
-        <span>
-          {isPublic
-            ? t("shellx.13")
-            : userRole === "staff"
-            ? t("shellx.14")
-            : userRole === "admin"
-            ? t("shellx.15")
-            : userRole === "lecturer"
-            ? t("shellx.16")
-            : userRole === "training"
-            ? t("shellx.trainingSpace")
-            : userRole === "board"
-            ? t("shellx.boardSpace")
-            : t("shellx.17")}
-        </span>
-      </div>
+      {isPublic && !operational && <p className="campus-space-label">{t("shellx.13")}</p>}
 
-      <nav
-        role="navigation"
-        aria-label={isMobile ? t("shellx.18") : t("shellx.19")}
-        className="campus-navigation"
-      >
-        {navItems.filter(item => operational || isPublic || chat || item.key !== "rooms").map((item) => {
-          const isActive = activeNav === item.key;
-          if (item.external) {
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={t(item.label)}
-                onClick={closeMenu}
-                className="campus-nav-item"
-              >
-                <item.icon size={19} strokeWidth={1.7} aria-hidden="true" />
-                <span className="campus-nav-label">{t(item.label)}</span>
-                <ExternalLink size={14} className="campus-external-icon" aria-hidden="true" />
-              </a>
-            );
-          }
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              onClick={closeMenu}
-              aria-label={t(item.label)}
-              title={t(item.label)}
-              aria-current={isActive ? "page" : undefined}
-              className={"campus-nav-item" + (isActive ? " is-active" : "")}
-            >
-              <item.icon size={19} strokeWidth={1.7} aria-hidden="true" />
-              <span className="campus-nav-label">{t(item.label)}</span>
-              {item.key === "chat" && (
-                <span className="campus-ai-label" aria-hidden="true">
-                  AI
-                </span>
-              )}
-              {item.key === "notifications" && unreadCount > 0 && (
-                <span className="campus-ai-label" data-testid="notification-badge" aria-label={`${unreadCount} thông báo chưa đọc`}>
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-            </Link>
-          );
-        })}
+      <nav aria-label={isMobile ? t("shellx.18") : t("shellx.19")} className="campus-navigation">
+        {menuBlocks.map((block, index) => (
+          <div key={block.label ?? index} className="campus-nav-group" role={block.label ? "group" : undefined} aria-label={block.label ? t(block.label) : undefined}>
+            {block.label && <p className="campus-nav-heading" aria-hidden="true">{t(block.label)}</p>}
+            {block.items.map(renderNavItem)}
+          </div>
+        ))}
+        {pending && <div className="campus-nav-wait" aria-hidden="true">{[62, 48, 74, 55, 68, 44].map(width => <span key={width} className="campus-skeleton" style={{ width: `${width}%` }} />)}</div>}
 
-        {chat && <div ref={isMobile ? setMobileActions : setDesktopActions} className="flex flex-col gap-1" aria-label={t("shellx.20")} />}
+        {chat && <div ref={isMobile ? setMobileActions : setDesktopActions} role="group" className="flex flex-col gap-1" aria-label={t("shellx.20")} />}
         {!operational && !isPublic && !chat && (
-          <>
-            <span className="campus-nav-divider" aria-hidden="true" />
-            {navItems.filter(item => item.key === "rooms").map(item => <Link key={item.key} href={item.href} onClick={closeMenu} aria-current={activeNav === item.key ? "page" : undefined} className={"campus-nav-item" + (activeNav === item.key ? " is-active" : "")}><item.icon size={19} aria-hidden="true" /><span>{t(item.label)}</span></Link>)}
-            <Link
-              href="/notifications"
-              onClick={closeMenu}
-              aria-label={t("shellx.43")}
-              aria-current={activeNav === "notifications" ? "page" : undefined}
-              className={"campus-nav-item" + (activeNav === "notifications" ? " is-active" : "")}
-            >
-              <Bell size={19} strokeWidth={1.7} aria-hidden="true" />
-              <span className="campus-nav-label">{t("shellx.43")}</span>
-            </Link>
-            <Link
-              href="/privacy"
-              onClick={closeMenu}
-              aria-label={t("shellx.44")}
-              aria-current={activeNav === "privacy" ? "page" : undefined}
-              className={"campus-nav-item" + (activeNav === "privacy" ? " is-active" : "")}
-            >
-              <ShieldCheck size={19} strokeWidth={1.7} aria-hidden="true" />
-              <span className="campus-nav-label">{t("shellx.44")}</span>
-            </Link>
-          </>
+          <div className="campus-nav-group">
+            {navItems.filter(item => item.key === "rooms").map(renderNavItem)}
+            {renderNavItem({ key: "notifications", label: "shellx.43", href: "/notifications", icon: Bell, roles: [] })}
+            {renderNavItem({ key: "privacy", label: "shellx.44", href: "/privacy", icon: ShieldCheck, roles: [] })}
+          </div>
         )}
       </nav>
 
-      <div className="campus-sidebar-bottom">
-        <div className="campus-help-card">
-          <span className="campus-help-icon">
-            <HelpCircle size={21} aria-hidden="true" />
-          </span>
-          <strong>{t("shellx.21")}</strong>
-          <p>{t("shellx.22")}</p>
-          <Link href="/chat" onClick={closeMenu}>
-            {t("shellx.23")} <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
-
-        <Link href="/login" onClick={closeMenu} className="campus-account" aria-label={currentActor ? `Đổi tài khoản: ${currentActor.display_name || currentActor.student_code || t("shellx.45")}` : "Đăng nhập"} title={currentActor ? `${currentActor.display_name || t("shellx.45")}${currentActor.student_code ? ` · ${currentActor.student_code}` : ""} · Đổi tài khoản` : "Đăng nhập"}>
-          <span className="campus-avatar">
-            <GraduationCap size={19} aria-hidden="true" />
-          </span>
-          <span className="campus-account-info">
-            <strong>
-              {runtime?.actor ? runtime.actor.display_name || runtime.actor.student_code || t("shellx.45") : userRole === "guest"
-                ? t("shellx.24")
-                : userRole === "staff"
-                ? t("shellx.25")
-                : userRole === "admin"
-                ? t("shellx.26")
-                : t("shellx.27")}
-            </strong>
-            <small>
-              {currentActor ? (currentActor.student_code ? `${currentActor.student_code} · Đổi tài khoản` : "Đổi tài khoản") : t("shellx.28")}
-            </small>
-          </span>
-          <ChevronRight size={15} aria-hidden="true" />
-        </Link>
-      </div>
+      <div className="campus-sidebar-bottom">{renderAccount(isMobile ? "list" : "menu")}</div>
     </>
   );
+
+  // Four pages at most beside "Thêm"; a page the account cannot open, or whose feature is off, gives its place to the next one.
+  const tabs = operational ? TAB_KEYS[userRole].flatMap(key => navItems.filter(item => item.key === key)).slice(0, 4) : [];
 
   return (
     <><LearningSessionNotice state={session.state} onCheck={() => void session.check()}
@@ -415,93 +405,97 @@ export function AppShell({
       destinationLabel={t("shellx.30")} />
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
-    <ShellRoleContext.Provider value={userRole}>
-    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: actorRoles } : null}>
+    <ShellRoleContext.Provider value={pending ? null : userRole}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
+    {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
+    <title>{`${pageTitle} · Campus 24/7`}</title>
     <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2">
       <a href="#main-content" className="skip-link">
         {t("shellx.31")}
       </a>
 
-      <aside className="campus-sidebar" aria-label={t("shellx.32")} data-collapsed={navigationCollapsed} style={{ width: navigationCollapsed ? 64 : navigationWidth }}>
-        <button type="button" className="campus-nav-collapse" aria-label={navigationCollapsed ? t("shellx.33") : t("shellx.34")} title={navigationCollapsed ? t("shellx.33") : t("shellx.34")} onClick={() => setNavigationCollapsed(value => !value)}>{navigationCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button>
+      <aside className="campus-sidebar" aria-label={t("shellx.32")} data-collapsed={navigationCollapsed} style={{ width: navigationCollapsed ? 72 : navigationWidth }}>
+        <button type="button" className="campus-nav-collapse" aria-label={navigationCollapsed ? t("shellx.33") : t("shellx.34")} title={navigationCollapsed ? t("shellx.33") : t("shellx.34")} onClick={toggleNavigation}>{navigationCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}</button>
         {renderNavList(false)}
         {!navigationCollapsed && <PanelResizeHandle label={t("shellx.35")} width={navigationWidth} onChange={setNavigationWidth} min={200} max={360} defaultWidth={264} />}
       </aside>
 
       <div className="campus-workspace">
         {chat && <button ref={menuRef} type="button" className="campus-menu-trigger campus-icon-button m-2 shrink-0 self-start" aria-label={t("shellx.36")} aria-expanded={mobileOpen} aria-controls="campus-mobile-navigation" onClick={() => setMobileOpen(true)}><Menu size={20} aria-hidden="true" /></button>}
-        {!chat && <header className="campus-toolbar" role="banner">
-          <div className="campus-toolbar-heading">
-            <button
-              ref={menuRef}
-              type="button"
-              className="campus-icon-button campus-menu-trigger"
-              aria-label={t("shellx.36")}
-              aria-expanded={mobileOpen}
-              aria-controls="campus-mobile-navigation"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu size={21} aria-hidden="true" />
-            </button>
-            <span className="campus-breadcrumb-brand">Campus 24/7</span>
-            <ChevronRight size={14} className="campus-breadcrumb-chevron" aria-hidden="true" />
-            <span className="campus-breadcrumb-title">{(userRole === "lecturer" && activeNav === "schedule" ? t("rooms4.23") : makeTitles(t)[activeNav]) || t("shellx.37")}</span>
-          </div>
+        {!chat && <header className="campus-toolbar" role="banner" data-search={searchOpen ? "open" : undefined}>
+          <button ref={menuRef} type="button" className="campus-icon-button campus-menu-trigger" aria-label={t("shellx.36")}
+            aria-expanded={mobileOpen} aria-controls="campus-mobile-navigation" onClick={() => setMobileOpen(true)}>
+            <Menu size={21} aria-hidden="true" />
+          </button>
+          <div className="campus-toolbar-brand"><CampusBrand href={isPublic ? "/chat" : "/"} /></div>
 
           <div className="campus-toolbar-actions">
             <GlobalSearch
-              pages={navItems.map(item => ({ label: t(item.label), href: item.href, external: (item as { external?: boolean }).external }))}
+              askHere={activeNav !== "home"}
+              pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external })), ...(operational ? [{ label: t("nav.privacy"), href: "/privacy" }] : [])]}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
                 : localActor.roles.some(role => role === "SUPPORT_OFFICER" || role === "SYSTEM_ADMIN") ? "staff" : "none") : "none"}
+              expanded={searchOpen}
             />
-
-            <LanguageToggle className="campus-theme-toggle" />
-            <ThemeToggle className="campus-theme-toggle" />
-
-            <Link href="/notifications" className="campus-icon-button relative" aria-label={unreadCount > 0 ? `Mở thông báo, ${unreadCount} chưa đọc` : t("shellx.38")}>
-              <Bell size={19} aria-hidden="true" />
-              {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[var(--color-primary)] px-1 text-center text-xs font-bold leading-4 text-[var(--color-on-primary)]" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+            <button type="button" className="campus-icon-button campus-search-trigger" aria-label={searchOpen ? t("shell.closeSearch") : t("shell.openSearch")}
+              aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)}>
+              {searchOpen ? <X size={21} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}
+            </button>
+            <Link href="/notifications" className="campus-icon-button campus-bell" aria-label={unreadCount > 0 ? t("shell.openUnread", { n: unreadCount }) : t("shellx.38")}>
+              <Bell size={20} aria-hidden="true" />
+              {unreadCount > 0 && <span className="campus-bell-count" aria-hidden="true">{unreadCount > 9 ? "9+" : unreadCount}</span>}
             </Link>
-
-            <span className="campus-toolbar-divider" aria-hidden="true" />
-            <span className="campus-institution">
-              <strong>HUCE</strong>
-              <small>{t("shellx.39")}</small>
-            </span>
-            {operational && localActor && (
-              <button type="button" className="campus-icon-button" aria-label="Đăng xuất" title="Đăng xuất" disabled={signingOut} onClick={() => void signOut()}>
-                <LogOut size={19} aria-hidden="true" />
-              </button>
-            )}
           </div>
         </header>}
 
-        {sessionExpired && <div role="alert" className="campus-alert shrink-0 rounded-none border-x-0 border-t-0" data-tone="warning">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-sm flex-1">
-            Bạn chưa đăng nhập hoặc phiên đã hết hạn. <a className="font-semibold underline underline-offset-2" href={sessionLoginHref()}>Đăng nhập</a>.
-          </p>
+        {signedOut === "ended" && !locked && !chat && <div role="alert" className="campus-alert campus-session-alert" data-tone="warning">
+          <AlertCircle size={18} aria-hidden="true" />
+          <p>{t("shell.sessionEnded")}. <a href={sessionLoginHref()}>{t("shell.signInAgain")}</a></p>
         </div>}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
-          {children}
+          {locked ? (
+            <div className="campus-page campus-narrow">
+              <header className="campus-page-heading"><div><h1>{pageTitle}</h1></div></header>
+              <div role="alert" className="campus-empty-state" data-tone={signedOut === "ended" ? "warning" : undefined}>
+                <LockKeyhole aria-hidden="true" />
+                <h2>{t(signedOut === "ended" ? "shell.sessionEnded" : "shell.signInFirst")}</h2>
+                <p>{t("shell.signInBack")}</p>
+                <a href={sessionLoginHref()} className="fluent-btn-primary"><LogIn size={18} aria-hidden="true" />{t("account.signIn")}</a>
+              </div>
+            </div>
+          ) : children}
         </main>
 
-        {!chat && (
+        {!chat && !operational && (
           <footer className="campus-footer" role="contentinfo">
             <span>
               © 2026 Campus 24/7 <span aria-hidden="true">·</span> {t("shellx.39")}
             </span>
-            {!operational && <Link href="/privacy">
+            <Link href="/privacy">
               Thông tin & quyền riêng tư <ArrowRight size={13} aria-hidden="true" />
-            </Link>}
+            </Link>
           </footer>
         )}
       </div>
 
       {!operational && !isPublic && <nav className="campus-bottom-navigation" aria-label={t("shellx.40")}>
         {navItems.filter(item => userRole === "student" ? ["home", "chat", "services", "tickets", "schedule"].includes(item.key) : ["home", "staff", "tickets", "knowledge", "documents", "crawl", "admin"].includes(item.key)).map(item => <Link key={item.key} href={item.href} aria-current={activeNav === item.key ? "page" : undefined}><item.icon size={20} aria-hidden="true" /><span>{t(item.label)}</span></Link>)}
+      </nav>}
+
+      {operational && tabs.length > 0 && <nav className="campus-tabbar" aria-label={t("shellx.40")}>
+        {(pending ? TAB_WAIT.map(key => tabs.find(item => item.key === key) ?? key) : tabs).map(item => typeof item === "string" ? <span key={item} className="campus-tabbar-wait" aria-hidden="true"><span className="campus-skeleton" /></span> : (
+          <Link key={item.key} href={item.href} aria-current={activeNav === item.key ? "page" : undefined} data-main={item.key === "chat" ? "" : undefined}>
+            <span className="campus-tabbar-icon"><item.icon size={22} strokeWidth={activeNav === item.key ? 2.2 : 1.8} aria-hidden="true" /></span>
+            <span>{t(TAB_LABELS[item.key] ?? item.label)}</span>
+          </Link>
+        ))}
+        <button type="button" aria-expanded={mobileOpen} aria-controls="campus-mobile-navigation" onClick={() => setMobileOpen(true)}
+          data-current={!pending && !tabs.some(item => item.key === activeNav) ? "" : undefined}>
+          <span className="campus-tabbar-icon"><Menu size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span>{t("nav.more")}</span>
+        </button>
       </nav>}
 
       <AccessibleDialog

@@ -50,11 +50,11 @@ describe("WeekSchedule in exam season", () => {
     expect(screen.getByTestId("schedule-event-exam-0109")).toBeInTheDocument();
     expect(weekLabel()).toContain("04/01 – 10/01/2027");
     expect(screen.getByTestId("exam-season-note")).toHaveTextContent("Tuần này (từ 21/12) không có buổi học");
-    expect(screen.getByTestId("upcoming-panel")).toHaveTextContent("còn 15 ngày");
+    expect(screen.getByTestId("upcoming-panel")).toHaveTextContent("Còn 15 ngày");
 
     fireEvent.click(screen.getByTestId("week-today"));
     await waitFor(() => expect(weekLabel()).toContain("21/12 – 27/12/2026"));
-    expect(await screen.findByText("Không có lịch học hoặc sự kiện trong tuần này.")).toBeInTheDocument();
+    expect(await screen.findByText("Tuần này không có lịch.")).toBeInTheDocument();
     expect(screen.queryByTestId("exam-season-note")).toBeNull();
     expect(screen.queryByTestId("schedule-event-exam-0105")).toBeNull();
     // The empty week is the person's choice now: no second move.
@@ -79,7 +79,7 @@ describe("WeekSchedule in exam season", () => {
 
     vi.setSystemTime(new Date("2027-01-18T03:00:00Z")); // after the last exam
     render(<WeekSchedule />);
-    expect(await screen.findByText("Không có lịch học hoặc sự kiện trong tuần này.")).toBeInTheDocument();
+    expect(await screen.findByText("Tuần này không có lịch.")).toBeInTheDocument();
     expect(weekLabel()).toContain("18/01 – 24/01/2027");
     expect(screen.queryByTestId("exam-season-note")).toBeNull();
   });
@@ -93,7 +93,7 @@ describe("WeekSchedule in exam season", () => {
     render(<WeekSchedule />);
     fireEvent.click(screen.getByTestId("week-next")); // 28/12 – 03/01: no lesson, no exam
     release();
-    expect(await screen.findByText("Không có lịch học hoặc sự kiện trong tuần này.")).toBeInTheDocument();
+    expect(await screen.findByText("Tuần này không có lịch.")).toBeInTheDocument();
     expect(weekLabel()).toContain("28/12 – 03/01/2027");
     expect(screen.queryByTestId("exam-season-note")).toBeNull();
   });

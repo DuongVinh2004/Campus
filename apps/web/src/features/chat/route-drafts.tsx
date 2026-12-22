@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
 import { ChatPanel, type ChatPanelProps } from "./ChatPanel";
+import { useT } from "@/lib/i18n";
 import { useShellActor } from "@/lib/shell-actor";
 
 type DraftStore = {
@@ -56,6 +57,7 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
   const store = useContext(DraftContext);
   const actor = useContext(ActorContext);
   const shell = useShellActor();
+  const t = useT();
   const key = actor ? JSON.stringify([actor, draftId]) : null;
   const pendingKey = actor ? JSON.stringify(["chat-pending", actor, draftId]) : null;
   const subscribe = useCallback((listener: () => void) => {
@@ -79,15 +81,13 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     <div key="checking" className="h-full" role="status"><span className="sr-only">Đang mở trợ lý học vụ…</span></div>
   );
   if (!key) return (
-    <div key="signed-out" className="mx-auto my-10 max-w-lg px-4">
-      <section className="campus-panel space-y-3 text-center">
-        <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Trợ lý học vụ HUCE</h1>
+    <div key="signed-out" className="chat-signed-out">
+      <section className="campus-panel">
+        <h1>Trợ lý học vụ</h1>
         {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
             button read as two answers at once to a signed-out visitor, so one sentence now fits both. */}
-        <p role="status" className="text-sm text-[var(--text-secondary)]">Cần đăng nhập để hỏi trợ lý. Nếu bạn vừa đăng nhập, trang sẽ tự mở trong giây lát.</p>
-        <div className="pt-1">
-          <a href="/login?redirect=%2Fchat" className="fluent-btn-primary inline-flex">Đăng nhập để tiếp tục</a>
-        </div>
+        <p role="status">Cần đăng nhập để hỏi trợ lý. Nếu bạn vừa đăng nhập, trang sẽ tự mở trong giây lát.</p>
+        <a href="/login?redirect=%2Fchat" className="fluent-btn-primary">Đăng nhập để tiếp tục</a>
       </section>
     </div>
   );
@@ -128,10 +128,12 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
       },
     });
   };
-  return <div key="chat" className="flex h-full min-h-0 flex-col"><div className="min-h-0 flex-1">
-    <ChatPanel {...props} composerValue={saved ?? props.initialDraft ?? ""} onComposerChange={update} onSendMessage={send} />
-    </div>{!props.isStreaming && pending.length > 0 && <aside role="status" className="max-h-40 shrink-0 overflow-auto border-t p-3 text-sm">
-      <p>Câu hỏi chưa được xác nhận đã lưu. Kiểm tra lịch sử trước khi gửi lại.</p>
-      {pending.map((question, index) => <p key={index} className="whitespace-pre-wrap">{question.text}</p>)}
-    </aside>}</div>;
+  // After a failed send the question and what to do next are already in the conversation; this is for one that is no longer there.
+  const shown = new Set(props.messages?.filter(message => message.role === "user").map(message => message.content));
+  const unseen = pending.filter(question => !shown.has(question.text));
+  const doubt = !props.isStreaming && unseen.length > 0 && <aside role="status" className="chat-doubt">
+    <p>{t("chatx.pending")}</p>
+    {unseen.map((question, index) => <blockquote key={index}>{question.text}</blockquote>)}
+  </aside>;
+  return <ChatPanel key="chat" {...props} composerNotice={doubt} composerValue={saved ?? props.initialDraft ?? ""} onComposerChange={update} onSendMessage={send} />;
 }

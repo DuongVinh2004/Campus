@@ -9,6 +9,7 @@
 @import "../styles/tokens.css";
 @import "../styles/stitch.css";
 @import "../styles/identity.css";
+@import "../styles/screens.css";
 
 /* Base Accessibility Reset */
 *, *::before, *::after {
@@ -103,7 +104,7 @@ a {
   gap: 6px;
   padding: 8px 16px;
   border-radius: var(--radius-sm, 4px);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   border: none;
@@ -167,13 +168,14 @@ a {
 }
 
 .btn-danger {
-  background: var(--gradient-danger);
+  background: var(--color-danger);
   color: #ffffff;
 }
 .btn-danger:hover:not(:disabled) {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-  filter: brightness(1.08);
+  filter: brightness(0.92);
+}
+.dark .btn-danger {
+  color: var(--color-danger-subtle);
 }
 
 .btn-success {
@@ -187,7 +189,7 @@ a {
 
 .btn-sm {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 13px;
   min-height: 32px;
 }
 
@@ -237,7 +239,7 @@ a {
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-full, 9999px);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -307,7 +309,7 @@ a {
   border-radius: var(--radius-md, 10px);
   background-color: var(--color-slate-100, #f1f5f9);
   color: var(--color-slate-800, #1e293b);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-decoration: none;
   border: 1px solid var(--color-slate-200, #e2e8f0);
@@ -493,6 +495,8 @@ a {
     width: 360px;
     max-height: 50dvh;
   }
+  /* The question box of the assistant is down there. */
+  body:has(.campus-app-chat) .toast-container { top: 72px; bottom: auto; }
 }
 
 .toast-container > * {
@@ -503,7 +507,7 @@ a {
   animation: toastIn var(--duration-normal) var(--ease-spring) both;
   border-radius: var(--radius-md);
   padding: 10px 6px 10px 12px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
   display: flex;
@@ -709,7 +713,7 @@ a {
 .campus-footer {
   border-top: 1px solid var(--border-color);
   padding: 20px 24px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
@@ -777,7 +781,7 @@ a {
 }
 
 .campus-brand-sub {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
   letter-spacing: 0.04em;
@@ -793,7 +797,7 @@ a {
   align-items: center;
   gap: 8px;
   padding: 4px 20px 14px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--color-primary);
   letter-spacing: 0.06em;
@@ -821,7 +825,7 @@ a {
   gap: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--text-secondary);
   text-decoration: none;
@@ -848,7 +852,7 @@ a {
 
 .campus-ai-label {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 6px;
@@ -888,7 +892,7 @@ a {
   border-radius: 14px;
   background-color: var(--surface-subtle);
   border: 1px solid var(--border-color);
-  font-size: 12.5px;
+  font-size: 13px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -896,7 +900,7 @@ a {
 }
 .campus-help-card strong {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 14px;
 }
 .campus-help-card p {
   margin: 0;
@@ -963,14 +967,14 @@ a {
   flex: 1;
 }
 .campus-account-info strong {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .campus-account-info small {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text-secondary);
   white-space: normal;
@@ -988,7 +992,7 @@ a {
 .campus-breadcrumb-brand {
   font-weight: 700;
   color: var(--color-primary);
-  font-size: 14.5px;
+  font-size: 15px;
   white-space: nowrap;
 }
 
@@ -1001,7 +1005,7 @@ a {
 .campus-breadcrumb-title {
   font-weight: 600;
   color: var(--text-primary);
-  font-size: 14.5px;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1027,7 +1031,7 @@ a {
   background-color: var(--surface-card);
   color: var(--text-primary);
   padding: 0 34px 0 34px;
-  font-size: 13.5px;
+  font-size: 14px;
   width: 220px;
   transition: all var(--transition-fast);
 }
@@ -1046,7 +1050,7 @@ a {
 .campus-toolbar-search kbd {
   position: absolute;
   right: 10px;
-  font-size: 12px;
+  font-size: 13px;
   padding: 2px 5px;
   border-radius: 4px;
   background-color: var(--surface-subtle);
@@ -1061,7 +1065,7 @@ a {
   gap: 7px;
   padding: 6px 12px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--status-green);
   background-color: rgba(21, 128, 61, 0.08);
@@ -1119,13 +1123,13 @@ a {
   white-space: nowrap;
 }
 .campus-institution strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
 }
 .campus-institution small {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.2;
 }
@@ -1231,7 +1235,7 @@ a {
   background-color: var(--color-primary);
   color: var(--color-on-primary) !important;
   font-weight: 600;
-  font-size: 14.5px;
+  font-size: 15px;
   min-height: var(--target-size-min, 44px);
   padding: 10px 20px;
   border-radius: var(--radius-button, 10px);
@@ -1254,7 +1258,7 @@ a {
   background-color: var(--surface-card);
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 14.5px;
+  font-size: 15px;
   min-height: var(--target-size-min, 44px);
   padding: 10px 18px;
   border-radius: var(--radius-button, 10px);
@@ -1306,13 +1310,13 @@ a {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 14px;
+  font-size: 15px;
 }
 .fluent-table th {
   background-color: var(--surface-subtle);
   color: var(--text-secondary);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 12px 16px;

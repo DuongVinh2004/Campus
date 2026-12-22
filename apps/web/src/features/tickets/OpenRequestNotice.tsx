@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Info } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { OPS_ENABLED, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
 
 const OPEN = new Set(["SUBMITTED", "IN_REVIEW", "NEED_INFO"]);
@@ -10,6 +12,7 @@ const OPEN = new Set(["SUBMITTED", "IN_REVIEW", "NEED_INFO"]);
  * kind, say which case of that kind is still open, so the same request is not sent twice by two routes.
  */
 export function OpenRequestNotice({ kind }: { kind: string | null | undefined }) {
+  const t = useT();
   const [open, setOpen] = useState<Ticket[]>([]);
   useEffect(() => {
     if (!OPS_ENABLED || !kind) return;
@@ -21,15 +24,18 @@ export function OpenRequestNotice({ kind }: { kind: string | null | undefined })
   }, [kind]);
   if (!open.length) return null;
   return (
-    <div role="status" data-testid="open-request-notice" className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm">
-      Bạn đang có {open.length > 1 ? `${open.length} hồ sơ` : "hồ sơ"} cùng loại chưa xử lý xong:{" "}
-      {open.map((t, i) => (
-        <React.Fragment key={t.id}>
-          {i > 0 && ", "}
-          <a className="font-medium underline" href={`/tickets?id=${encodeURIComponent(t.id)}`}>{t.code}</a>
-        </React.Fragment>
-      ))}
-      . Nếu cần bổ sung, hãy trả lời trong hồ sơ đó thay vì gửi hồ sơ mới.
+    <div role="status" data-testid="open-request-notice" className="campus-alert" data-tone="info">
+      <Info size={18} aria-hidden="true" />
+      <p>
+        {t("case.openSame", { n: open.length })}{" "}
+        {open.map((ticket, i) => (
+          <React.Fragment key={ticket.id}>
+            {i > 0 && ", "}
+            <a href={`/tickets?id=${encodeURIComponent(ticket.id)}`}>{ticket.code}</a>
+          </React.Fragment>
+        ))}
+        . {t("case.openSameNote")}
+      </p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ describe("notification inbox in English", () => {
   it("translates the heading, filters, relative time and the empty state; leaves the notification text alone", async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [item(5)], unread_count: 1 });
     render(<LanguageProvider><NotificationsInbox /></LanguageProvider>);
-    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My notifications" })).toBeInTheDocument();
     expect(screen.getByText("All")).toBeInTheDocument();
     expect(screen.getByText("Unread (1)")).toBeInTheDocument();
     expect(screen.getByText("Mark all as read")).toBeInTheDocument();

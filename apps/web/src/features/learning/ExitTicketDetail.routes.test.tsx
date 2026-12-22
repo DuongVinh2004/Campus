@@ -35,9 +35,9 @@ function Root({open=true,staff=false,account,confirmWrite=async()=>{}}:{open?:bo
 }
 it("retains an unsent private answer after leaving and reopening a ticket",async()=>{
   const instance=render(<Root/>);
-  fireEvent.change(await screen.findByLabelText('Câu trả lời riêng'),{target:{value:'Unsent private answer'}});
+  fireEvent.change(await screen.findByLabelText('Câu trả lời của bạn'),{target:{value:'Unsent private answer'}});
   instance.rerender(<Root open={false}/>);instance.rerender(<Root/>);
-  expect(await screen.findByLabelText('Câu trả lời riêng')).toHaveValue('Unsent private answer');
+  expect(await screen.findByLabelText('Câu trả lời của bạn')).toHaveValue('Unsent private answer');
 });
 it("retains the teacher's unsaved private review after ticket unmount",async()=>{
   closed=true;const instance=render(<Root staff/>);
@@ -47,11 +47,11 @@ it("retains the teacher's unsaved private review after ticket unmount",async()=>
   expect(await screen.findByLabelText('Chủ đề lỗi thường gặp')).toHaveValue('Private unsaved review topics');
 });
 it("conceals an expired ticket response without destroying the original unsent answer",async()=>{
-  render(<Root/>);fireEvent.change(await screen.findByLabelText('Câu trả lời riêng'),{target:{value:'Original answer before expiry'}});
+  render(<Root/>);fireEvent.change(await screen.findByLabelText('Câu trả lời của bạn'),{target:{value:'Original answer before expiry'}});
   denied=true;fireEvent(window,new Event('focus'));await screen.findByRole('alert');
-  expect(screen.queryByLabelText('Câu trả lời riêng')).toBeNull();
+  expect(screen.queryByLabelText('Câu trả lời của bạn')).toBeNull();
   denied=false;fireEvent(window,new Event('focus'));
-  expect(await screen.findByLabelText('Câu trả lời riêng')).toHaveValue('Original answer before expiry');
+  expect(await screen.findByLabelText('Câu trả lời của bạn')).toHaveValue('Original answer before expiry');
 });
 
 it("preserves an uncertain send through unmount and requires a fresh receipt check before retry",async()=>{
@@ -67,10 +67,10 @@ it("preserves an uncertain send through unmount and requires a fresh receipt che
       opens:{local:'2030-11-01T09:00',offset_minutes:420,utc:'2030-11-01T02:00:00Z'},closes:{local:'2030-11-01T10:00',offset_minutes:420,utc:'2030-11-01T03:00:00Z'}});
   });
   const instance=render(<Root/>);
-  fireEvent.change(await screen.findByLabelText('Câu trả lời riêng'),{target:{value:'Uncertain private answer'}});
+  fireEvent.change(await screen.findByLabelText('Câu trả lời của bạn'),{target:{value:'Uncertain private answer'}});
   fireEvent.click(screen.getByRole('button',{name:'Nộp câu trả lời'}));await screen.findByRole('button',{name:'Kiểm tra biên nhận'});
   instance.rerender(<Root open={false}/>);instance.rerender(<Root/>);
-  expect(await screen.findByLabelText('Câu trả lời riêng')).toHaveValue('Uncertain private answer');
+  expect(await screen.findByLabelText('Câu trả lời của bạn')).toHaveValue('Uncertain private answer');
   expect(screen.queryByRole('button',{name:'Thử lại lần gửi'})).toBeNull();expect(keys).toHaveLength(1);
   fireEvent.click(screen.getByRole('button',{name:'Kiểm tra biên nhận'}));
   fireEvent.click(await screen.findByRole('button',{name:'Thử lại lần gửi'}));
@@ -99,14 +99,14 @@ it("publishes no old receipt or prose while another account's receipt is being v
     return original(input,init);
   });
   const instance=render(<Root/>);
-  fireEvent.change(await screen.findByLabelText('Câu trả lời riêng'),{target:{value:'Unsent private answer A'}});
+  fireEvent.change(await screen.findByLabelText('Câu trả lời của bạn'),{target:{value:'Unsent private answer A'}});
   instance.rerender(<Root account="student-b"/>);
   expect(screen.queryByText('Saved private answer A')).toBeNull();
   expect(screen.queryByDisplayValue('Unsent private answer A')).toBeNull();
   await waitFor(()=>expect(finish).toBeTypeOf('function'));finish();
-  expect(await screen.findByLabelText('Câu trả lời riêng')).toHaveValue('');
+  expect(await screen.findByLabelText('Câu trả lời của bạn')).toHaveValue('');
   instance.rerender(<Root/>);
-  expect(await screen.findByLabelText('Câu trả lời riêng')).toHaveValue('Unsent private answer A');
+  expect(await screen.findByLabelText('Câu trả lời của bạn')).toHaveValue('Unsent private answer A');
 });
 
 it("retains the original edit revision and prose instead of adopting a newer server revision",async()=>{
@@ -147,9 +147,9 @@ it('compares the private review, requires a conflict choice and leaves publicati
   render(<Root staff/>);fireEvent.click(await screen.findByRole('button',{name:'Soạn bản rà bài'}));
   fireEvent.change(screen.getByLabelText('Chủ đề lỗi thường gặp'),{target:{value:'My private topics'}});
   review={...review,revision:4,topics:'Other private topics',next_plan:'New server plan'};
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByLabelText('Chọn nội dung: Chủ đề lỗi thường gặp');
-  expect(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();expect(writes).toHaveLength(0);
-  fireEvent.change(screen.getByLabelText('Chọn nội dung: Chủ đề lỗi thường gặp'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByLabelText('Chọn nội dung: Chủ đề lỗi thường gặp');
+  expect(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();expect(writes).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('Chọn nội dung: Chủ đề lỗi thường gặp'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
   expect(screen.getByLabelText('Kế hoạch buổi sau')).toHaveValue('New server plan');fireEvent.click(screen.getByRole('button',{name:'Lưu bản rà bài'}));
   await waitFor(()=>expect(writes).toHaveLength(1));expect(writes[0]).toMatchObject({operation:'SAVE_DRAFT',revision:4,topics:'My private topics',next_plan:'New server plan'});expect(review.published).toBeNull();
 });
@@ -185,10 +185,10 @@ it('keeps a cancelled ticket edit attached to its original revision when the ser
 it('keeps the proposed extension and its original revision after returning and a newer ticket read',async()=>{
   const confirm=vi.fn<React.ComponentProps<typeof ExitTicketDetail>['confirmWrite']>().mockResolvedValue(undefined);
   render(<Root staff confirmWrite={confirm}/>);fireEvent.click(await screen.findByRole('button',{name:'Gia hạn nhận bài'}));
-  fireEvent.change(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)'),{target:{value:'2030-11-01T12:00'}});
+  fireEvent.change(screen.getByLabelText('Giờ đóng mới'),{target:{value:'2030-11-01T12:00'}});
   fireEvent.click(screen.getByRole('button',{name:'Quay lại'}));ticketRevision=4;fireEvent.click(screen.getByRole('button',{name:'Tải lại phiếu'}));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Gia hạn nhận bài'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Gia hạn nhận bài'}));
-  expect(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)')).toHaveValue('2030-11-01T12:00');
+  expect(screen.getByLabelText('Giờ đóng mới')).toHaveValue('2030-11-01T12:00');
   fireEvent.click(screen.getByRole('button',{name:'Xem trước gia hạn'}));await waitFor(()=>expect(confirm).toHaveBeenCalled());
   expect(confirm.mock.calls[0][1]).toMatchObject({operation:'EXTEND',revision:3,closes:{local:'2030-11-01T12:00'}});
 });
@@ -197,16 +197,16 @@ it('requires a clock conflict choice before adopting a newer extension revision'
   const original=vi.mocked(fetch).getMockImplementation()!;
   const confirm=vi.fn<React.ComponentProps<typeof ExitTicketDetail>['confirmWrite']>().mockResolvedValue(undefined);
   render(<Root staff confirmWrite={confirm}/>);fireEvent.click(await screen.findByRole('button',{name:'Gia hạn nhận bài'}));
-  fireEvent.change(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)'),{target:{value:'2030-11-01T12:00'}});
+  fireEvent.change(screen.getByLabelText('Giờ đóng mới'),{target:{value:'2030-11-01T12:00'}});
   vi.mocked(fetch).mockImplementation(async(input,init)=>{
     const response=await original(input,init);const value=await response.json();
     if(value.id===ticketId)return json({...value,revision:4,closes:{local:'2030-11-01T11:00',offset_minutes:420,utc:'2030-11-01T04:00:00Z'}});
     return json(value);
   });
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByLabelText('Chọn nội dung: Giờ đóng mới');
-  expect(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();expect(confirm).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Chọn nội dung: Giờ đóng mới'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
-  expect(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)')).toHaveValue('2030-11-01T12:00');
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByLabelText('Chọn nội dung: Giờ đóng mới');
+  expect(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();expect(confirm).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Chọn nội dung: Giờ đóng mới'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
+  expect(screen.getByLabelText('Giờ đóng mới')).toHaveValue('2030-11-01T12:00');
   fireEvent.click(screen.getByRole('button',{name:'Xem trước gia hạn'}));await waitFor(()=>expect(confirm).toHaveBeenCalled());
   expect(confirm.mock.calls[0][1]).toMatchObject({operation:'EXTEND',revision:4,closes:{local:'2030-11-01T12:00'}});
 });
@@ -214,7 +214,7 @@ it('requires a clock conflict choice before adopting a newer extension revision'
 it('reports an extension preview failure once while keeping the proposed time',async()=>{
   const confirm=vi.fn<React.ComponentProps<typeof ExitTicketDetail>['confirmWrite']>().mockRejectedValue(new Error('Synthetic preview returned without confirmation'));
   render(<Root staff confirmWrite={confirm}/>);fireEvent.click(await screen.findByRole('button',{name:'Gia hạn nhận bài'}));
-  fireEvent.change(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)'),{target:{value:'2030-11-01T12:00'}});fireEvent.click(screen.getByRole('button',{name:'Xem trước gia hạn'}));
+  fireEvent.change(screen.getByLabelText('Giờ đóng mới'),{target:{value:'2030-11-01T12:00'}});fireEvent.click(screen.getByRole('button',{name:'Xem trước gia hạn'}));
   await screen.findByText('Synthetic preview returned without confirmation');expect(screen.getAllByText('Synthetic preview returned without confirmation')).toHaveLength(1);
-  expect(screen.getByLabelText('Giờ đóng mới (Asia/Bangkok)')).toHaveValue('2030-11-01T12:00');
+  expect(screen.getByLabelText('Giờ đóng mới')).toHaveValue('2030-11-01T12:00');
 });

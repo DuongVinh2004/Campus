@@ -47,17 +47,18 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
       {LECTURER_MODES.map(m => <label key={m}><input type="checkbox" checked={modes.includes(m)}
         onChange={e => setModes(list => e.target.checked ? LECTURER_MODES.filter(x => x === m || list.includes(x)) : list.filter(x => x !== m))} /> {t(`sta.mode.${m}` as MessageKey)}</label>)}
     </fieldset>
-    <button type="button" disabled={busy || !changed || !modes.length || !capability.manage} onClick={() => void save()}>{t("sta.manage.save")}</button>
+    {enabled && !modes.length && <p className="campus-note">{t("sta.manage.needMode")}</p>}
+    {changed && modes.length > 0 && capability.manage && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void save()}>{t("sta.manage.save")}</button>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
     <details onToggle={e => { if ((e.target as HTMLDetailsElement).open && !insights) void loadInsights(); }}>
       <summary>{t("sta.insights.title")}</summary>
       <p className={styles.muted}>{t("sta.insights.note", { k: insights?.min_learners ?? 3 })}</p>
       {insightsError && <p role="alert">{insightsError}</p>}
       {insights && (insights.pages.length ? <ul className={styles.tutorInsights}>{insights.pages.map(p => <li key={p.page_no}>
-        <button type="button" onClick={() => onOpenPage(p.page_no)}>{t("sta.page", { p: p.page_no })}</button>
+        <button type="button" className="campus-text-button" onClick={() => onOpenPage(p.page_no)}>{t("sta.page", { p: p.page_no })}</button>
         <span>{t("sta.insights.row", { n: p.asks, s: p.learners, u: p.unanswered })}</span></li>)}</ul> : <p>{t("sta.insights.empty")}</p>)}
       {insights && insights.asks_on_hidden_pages > 0 && <p className={styles.muted}>{t("sta.insights.hidden", { n: insights.asks_on_hidden_pages, k: insights.min_learners })}</p>}
-      {insights && <button type="button" onClick={() => void loadInsights()}>{t("sta.insights.refresh")}</button>}
+      {insights && <button type="button" className="campus-text-button" onClick={() => void loadInsights()}>{t("sta.insights.refresh")}</button>}
     </details>
   </section>;
 }
@@ -66,7 +67,7 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
 export function StudySettingsPreview({ value }: { value: { material_title: string; before: { enabled: boolean; modes: StudyMode[] }; after: { enabled: boolean; modes: StudyMode[] }; disclosure: string } }) {
   const t = useT();
   const line = (s: { enabled: boolean; modes: StudyMode[] }) => s.enabled
-    ? `${t("sta.manage.on")} · ${s.modes.filter(m => LECTURER_MODES.includes(m)).map(m => t(`sta.mode.${m}` as MessageKey)).join(", ")}` : t("sta.manage.off");
+    ? `${t("sta.manage.on")}: ${s.modes.filter(m => LECTURER_MODES.includes(m)).map(m => t(`sta.mode.${m}` as MessageKey)).join(", ")}` : t("sta.manage.off");
   return <div className={styles.stack}>
     <p><strong>{value.material_title}</strong></p>
     <dl><div><dt>{t("sta.manage.before")}</dt><dd>{line(value.before)}</dd></div><div><dt>{t("sta.manage.after")}</dt><dd>{line(value.after)}</dd></div></dl>

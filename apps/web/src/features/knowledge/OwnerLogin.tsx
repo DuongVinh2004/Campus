@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, ArrowRight, BookOpenCheck, ClipboardList, CalendarDays } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, BookOpenCheck, ClipboardList, CalendarDays, GraduationCap } from "lucide-react";
 import { announceSessionChange } from "../learning/learning-session";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import { ThemeToggle } from "../../components/ThemeToggle";
@@ -22,19 +22,20 @@ export function OwnerLogin() {
     <main className="campus-login">
       <section className="campus-login-panel" aria-hidden="true">
         <div className="campus-login-brand campus-login-brand-inverse">
-          <span className="campus-login-mark">C</span>
+          <span className="campus-login-mark"><GraduationCap size={25} strokeWidth={1.9} /></span>
           <span>Campus 24/7<small>{t("login.subtitle")}</small></span>
         </div>
         <div className="campus-login-pitch">
           <p className="campus-login-panel-title">{t("login.panelTitle")}</p>
           <p className="campus-login-panel-lead">{t("login.panelLead")}</p>
           <ul className="campus-login-features">
-            {features.map(({ icon: Icon, text }) => <li key={text}><span><Icon size={18} /></span>{text}</li>)}
+            {features.map(({ icon: Icon, text }) => <li key={text}><span><Icon size={20} /></span>{text}</li>)}
           </ul>
         </div>
         <p className="campus-login-panel-foot">{t("auth.footer")}</p>
       </section>
 
+      <title>{`${t("login.title")} · Campus 24/7`}</title>
       <section className="campus-login-side">
         <div className="campus-login-toolbar">
           <ThemeToggle />
@@ -42,11 +43,11 @@ export function OwnerLogin() {
         </div>
         <div className="campus-login-card space-y-6">
           <div className="campus-login-brand campus-login-brand-compact">
-            <span className="campus-login-mark" aria-hidden="true">C</span>
+            <span className="campus-login-mark" aria-hidden="true"><GraduationCap size={25} strokeWidth={1.9} /></span>
             <span>Campus 24/7<small>{t("login.subtitle")}</small></span>
           </div>
           <div>
-            <h1 className="text-[28px] leading-tight font-bold tracking-tight text-[var(--text-primary)]">{t("login.title")}</h1>
+            <h1>{t("login.title")}</h1>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{t("login.intro")}</p>
           </div>
           <form method="post" className="space-y-4" onSubmit={async event => {
@@ -63,7 +64,7 @@ export function OwnerLogin() {
               announceSessionChange();
               const redirect = new URLSearchParams(window.location.search).get("redirect") || "";
               const internal = redirect.startsWith("/") && !redirect.startsWith("//") && !/[\\\u0000- \u007f]/.test(redirect);
-              window.location.assign(internal ? redirect : result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN"].includes(role)) ? "/learning" : result.roles?.includes("STUDENT") ? "/chat" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources");
+              window.location.assign(internal ? redirect : result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN", "STUDENT"].includes(role)) ? "/" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources");
             } catch (e) { setError(e instanceof Error ? e.message : t("login.unavailable")); } finally { setBusy(false); }
           }}>
             <label className="campus-login-label">{t("login.account")}<input className="fluent-input campus-login-input" name="username" autoComplete="username" required maxLength={100} /></label>
@@ -71,7 +72,7 @@ export function OwnerLogin() {
               <span className="campus-login-password">
                 <input className="fluent-input campus-login-input" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required maxLength={200} />
                 <button type="button" className="campus-login-reveal inline-flex items-center gap-1" aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>
-                  {showPassword ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                  {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
                   <span>{showPassword ? t("login.hide") : t("login.show")}</span>
                   <span className="sr-only">{t("login.passwordWord")}</span>
                 </button>
@@ -82,7 +83,7 @@ export function OwnerLogin() {
           </form>
           <a href="/chat" className="campus-login-alt">
             <span>{t("login.openChat")}</span>
-            <ArrowRight size={14} aria-hidden="true" />
+            <ArrowRight size={17} aria-hidden="true" />
           </a>
         </div>
       </section>

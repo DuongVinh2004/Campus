@@ -1,404 +1,152 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { usePolling } from "@/lib/use-polling";
+import React, { useCallback, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, Lock, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
-import {
-  AlertTriangle,
-  Building2,
-  CalendarCheck,
-  CalendarDays,
-  Clock,
-  FileText,
-  Info,
-  RefreshCw,
-  ShieldAlert,
-} from "lucide-react";
-import {
-  adminApi,
-  AdminOverview,
-  ApiClientError,
-  problemMessage,
-  TICKET_STATUS_LABEL,
-  TicketStatus,
-  auditActionLabel,
-} from "@/lib/campus-ops-api";
+import { isOpenStatus } from "@/features/tickets/CaseStatus";
+import { adminApi, ApiClientError, auditActionLabel, problemMessage, TICKET_STATUS_LABEL, type AdminOverview, type TicketStatus } from "@/lib/campus-ops-api";
+import { useT } from "@/lib/i18n";
+import { TICKET_TONE } from "@/lib/ticket-labels";
+import { usePolling } from "@/lib/use-polling";
+import { clock, whenText } from "@/lib/vn-date";
 import { ServiceKpiSection } from "./ServiceKpiSection";
 
-const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
+const RECENT = 6;
+export const number = (value: number) => value.toLocaleString("vi-VN");
 
-function formatAuditTime(isoStr: string): string {
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return isoStr;
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: VN_TIMEZONE,
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(d);
-
-    const day = parts.find((p) => p.type === "day")?.value ?? "";
-    const month = parts.find((p) => p.type === "month")?.value ?? "";
-    const hour = parts.find((p) => p.type === "hour")?.value ?? "";
-    const minute = parts.find((p) => p.type === "minute")?.value ?? "";
-
-    return `${day}/${month} ${hour}:${minute}`;
-  } catch {
-    return isoStr;
-  }
-}
-
-function formatVnTime(date: Date): string {
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: VN_TIMEZONE,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    }).formatToParts(date);
-
-    const hour = parts.find((p) => p.type === "hour")?.value ?? "";
-    const minute = parts.find((p) => p.type === "minute")?.value ?? "";
-    const second = parts.find((p) => p.type === "second")?.value ?? "";
-
-    return `${hour}:${minute}:${second}`;
-  } catch {
-    return date.toLocaleTimeString();
-  }
-}
-
-const getActionLabel = auditActionLabel;
-
-export function AdminOverviewPanel() {
+/** The state of the services today: cases, rooms, how well cases are served and what was done last. */
+export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
+  const t = useT();
   const [data, setData] = useState<AdminOverview | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isForbidden, setIsForbidden] = useState<boolean>(false);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const [readAt, setReadAt] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
-    setIsForbidden(false);
     try {
-      const res = await adminApi.overview();
-      setData(res);
-      setLastUpdated(new Date());
-    } catch (err: unknown) {
-      if (
-        (err instanceof ApiClientError && (err.status === 403 || err.problem?.status === 403)) ||
-        (typeof err === "object" && err !== null && (err as { status?: number }).status === 403)
-      ) {
-        setIsForbidden(true);
-      } else {
-        setError(problemMessage(err, "Không thể tải dữ liệu tổng quan."));
-      }
+      setData(await adminApi.overview());
+      setReadAt(new Date().toISOString());
+      setError(null);
+      setForbidden(false);
+    } catch (err) {
+      const status = err instanceof ApiClientError ? err.status ?? err.problem?.status : (err as { status?: number } | null)?.status;
+      if (status === 403) setForbidden(true);
+      else setError(problemMessage(err, "Không thể tải dữ liệu tổng quan."));
     } finally {
       setLoading(false);
     }
   }, []);
+  usePolling(load, 60000, [load]);
 
-  usePolling(fetchData, 60000, [fetchData]);
-
-  if (isForbidden) {
+  if (forbidden) {
     return (
-      <div data-testid="admin-overview" className="campus-page min-w-0 space-y-6">
-        <header className="campus-page-heading">
-          <div data-eyebrow="Quản trị vận hành">
-            <h1 className="text-2xl font-semibold">Tổng quan vận hành</h1>
-            <p>Khu vực quản trị chỉ dành cho tài khoản có thẩm quyền.</p>
-          </div>
-        </header>
-        <div
-          role="alert"
-          className="campus-panel flex flex-col items-center justify-center p-8 text-center sm:p-12"
-        >
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)]">
-            <ShieldAlert className="h-7 w-7" aria-hidden="true" />
-          </div>
-          <h2 className="text-lg font-semibold text-[var(--text-primary)]">Truy cập bị từ chối</h2>
-          <p className="mt-2 max-w-md text-sm text-[var(--text-secondary)]">
-            Chỉ quản trị viên mới xem được trang này.
-          </p>
-        </div>
+      <div data-testid="admin-overview" role="alert" className="campus-panel campus-empty-state" data-tone="warning">
+        <Lock aria-hidden="true" />
+        <h2>Bạn chưa có quyền xem</h2>
+        <p>Chỉ quản trị viên mới xem được trang này.</p>
+      </div>
+    );
+  }
+  if (!data) {
+    return error ? (
+      <div data-testid="admin-overview" role="alert" className="campus-panel campus-empty-state" data-tone="danger">
+        <AlertTriangle aria-hidden="true" />
+        <h2>Chưa tải được số liệu</h2>
+        <p>{error}</p>
+        <button type="button" className="fluent-btn-secondary" onClick={() => void load()}>Thử lại</button>
+      </div>
+    ) : (
+      <div data-testid="admin-overview" role="status" className="adm">
+        <span className="sr-only">Đang tải…</span>
+        <div className="campus-figures" aria-hidden="true">{[0, 1, 2, 3].map((i) => <span key={i} className="campus-skeleton adm-skeleton" />)}</div>
+        <span className="campus-skeleton adm-skeleton" data-tall aria-hidden="true" />
       </div>
     );
   }
 
-  if (loading && !data) {
-    return (
-      <div data-testid="admin-overview" className="campus-page min-w-0 space-y-6">
-        <header className="campus-page-heading">
-          <div data-eyebrow="Quản trị vận hành">
-            <h1 className="text-2xl font-semibold">Tổng quan vận hành</h1>
-            <p>Theo dõi trạng thái dịch vụ, hồ sơ sinh viên và nhật ký hoạt động hệ thống.</p>
-          </div>
-        </header>
-        {/* The loaded overview is taller than a screen; reserving that room keeps the panels below from jumping (CLS 0.82 measured). */}
-        <div
-          role="status"
-          className="campus-panel flex min-h-[100dvh] flex-col items-center justify-start p-12 text-center text-[var(--text-secondary)]"
-        >
-          <RefreshCw className="h-8 w-8 animate-spin text-[var(--color-primary)]" aria-hidden="true" />
-          <p className="mt-4 text-sm font-medium">Đang tải…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <div data-testid="admin-overview" className="campus-page min-w-0 space-y-6">
-        <header className="campus-page-heading">
-          <div data-eyebrow="Quản trị vận hành">
-            <h1 className="text-2xl font-semibold">Tổng quan vận hành</h1>
-            <p>Theo dõi trạng thái dịch vụ, hồ sơ sinh viên và nhật ký hoạt động hệ thống.</p>
-          </div>
-        </header>
-        <div
-          role="alert"
-          className="campus-panel flex flex-col items-center justify-center p-8 text-center sm:p-12"
-        >
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)]">
-            <AlertTriangle className="h-7 w-7" aria-hidden="true" />
-          </div>
-          <h2 className="text-lg font-semibold text-[var(--text-primary)]">Lỗi tải dữ liệu</h2>
-          <p className="mt-2 max-w-md text-sm text-[var(--text-secondary)]">{error}</p>
-          <button
-            type="button"
-            onClick={fetchData}
-            className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--color-on-primary)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-          >
-            Thử lại
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) return null;
-
-  const ticketStatuses = Object.keys(TICKET_STATUS_LABEL) as TicketStatus[];
-  const maintenanceRooms = data.rooms.by_status?.MAINTENANCE ?? 0;
+  const statuses = Object.keys(TICKET_STATUS_LABEL) as TicketStatus[];
+  const count = (status: TicketStatus) => data.tickets.by_status[status] ?? 0;
+  const open = statuses.filter(isOpenStatus).reduce((sum, status) => sum + count(status), 0);
+  const maintenance = data.rooms.by_status?.MAINTENANCE ?? 0;
+  const { CONFIRMED: confirmed = 0, CANCELLED: cancelled = 0 } = data.bookings.by_status;
 
   return (
-    <div data-testid="admin-overview" className="campus-page min-w-0 space-y-6">
-      <header className="campus-page-heading">
-        <div data-eyebrow="Quản trị vận hành">
-          <h1 className="text-2xl font-semibold">Tổng quan vận hành</h1>
-          <p>Theo dõi trạng thái dịch vụ, hồ sơ sinh viên và nhật ký hoạt động hệ thống.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {lastUpdated && (
-            <span className="text-xs text-[var(--text-secondary)]">
-              Cập nhật lúc {formatVnTime(lastUpdated)}
-            </span>
-          )}
-          <IconButton
-            data-testid="admin-refresh"
-            label="Làm mới"
-            variant="outline"
-            onClick={fetchData}
-            disabled={loading}
-            icon={<RefreshCw size={18} className={loading ? "animate-spin" : ""} />}
-          />
-        </div>
-      </header>
+    <div data-testid="admin-overview" className="adm">
+      <div className="adm-bar">
+        {data.data_sources?.note && <p className="campus-data-note">{data.data_sources.note}</p>}
+        <p className="adm-fresh">
+          {readAt && <span>Cập nhật lúc {clock(readAt)}</span>}
+          <IconButton data-testid="admin-refresh" label="Làm mới" disabled={loading} onClick={() => void load()} icon={<RefreshCw size={18} />} />
+        </p>
+      </div>
+      {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{error} Số liệu dưới đây là của lần tải trước.</span></p>}
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-sm text-[var(--text-primary)]"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={fetchData}
-            className="inline-flex min-h-[44px] items-center font-medium text-[var(--color-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-          >
-            Thử lại
-          </button>
+      <div className="campus-figures">
+        <Link href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">
+          <span>Hồ sơ đang mở</span>
+          <strong>{number(open)}</strong>
+          <small>trong tổng số {number(data.tickets.total)} hồ sơ</small>
+          {data.tickets.overdue > 0 ? <small data-tone="danger">{number(data.tickets.overdue)} hồ sơ quá hạn</small> : <small>Không có hồ sơ quá hạn</small>}
+        </Link>
+        <Link href="/rooms" data-testid="admin-stat-bookings" className="campus-figure adm-link">
+          <span>Lượt đặt phòng sắp tới</span>
+          <strong>{number(data.bookings.upcoming)}</strong>
+          <small>từ trước đến nay: {number(confirmed)} lượt, {number(cancelled)} lượt đã hủy</small>
+        </Link>
+        <div data-testid="admin-stat-rooms" className="campus-figure">
+          <span>Phòng học</span>
+          <strong>{number(data.rooms.total)}</strong>
+          <small>{maintenance > 0 ? `${number(maintenance)} phòng đang bảo trì` : "Tất cả phòng đang hoạt động"}</small>
         </div>
-      )}
-
-      {data.data_sources?.note && (
-        <aside
-          aria-label="Ghi chú nguồn dữ liệu"
-          className="flex items-start gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4 text-xs text-[var(--text-secondary)]"
-        >
-          <Info className="h-4 w-4 shrink-0 text-[var(--color-primary)] mt-0.5" aria-hidden="true" />
-          <span className="leading-relaxed">{data.data_sources.note}</span>
-        </aside>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div data-testid="admin-stat-tickets" className="campus-panel">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[var(--text-secondary)]">Hồ sơ hỗ trợ</span>
-            <Clock className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {data.tickets.total}
-          </p>
-          {data.tickets.overdue > 0 ? (
-            <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-danger)]">
-              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{data.tickets.overdue} hồ sơ quá hạn</span>
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-[var(--text-secondary)]">Không có hồ sơ quá hạn</p>
-          )}
+        <div className="campus-figure">
+          <span>Buổi học và thi trong lịch</span>
+          <strong>{number(data.schedule_entries)}</strong>
+          <small>lịch của mọi lớp và giảng viên</small>
         </div>
+      </div>
 
-        <div data-testid="admin-stat-bookings" className="campus-panel">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[var(--text-secondary)]">Lượt đặt phòng</span>
-            <CalendarCheck className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {data.bookings.upcoming}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-x-2 text-xs text-[var(--text-secondary)]">
-            {Object.entries(data.bookings.by_status).length > 0 ? (
-              Object.entries(data.bookings.by_status).map(([st, cnt]) => (
-                <span key={st}>
-                  {st === "CONFIRMED" ? "Đã xác nhận" : st === "CANCELLED" ? "Đã hủy" : st}: {cnt}
-                </span>
-              ))
-            ) : (
-              <span>Sắp tới: {data.bookings.upcoming}</span>
+      <div className="adm-pair">
+        <section className="campus-panel" aria-labelledby="adm-status">
+          <h2 id="adm-status">Hồ sơ theo trạng thái</h2>
+          <ul className="adm-bars">
+            {statuses.map((status) => {
+              const share = data.tickets.total > 0 ? Math.round((count(status) / data.tickets.total) * 100) : 0;
+              return (
+                <li key={status}>
+                  <span>{TICKET_STATUS_LABEL[status]}</span>
+                  <strong>{number(count(status))} <small>{share}%</small></strong>
+                  <span role="img" aria-label={`${TICKET_STATUS_LABEL[status]}: ${count(status)} (${share}%)`} className="adm-track" data-tone={TICKET_TONE[status] ?? "muted"}><i style={{ width: `${share}%` }} /></span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="campus-panel" aria-labelledby="adm-recent">
+          <h2 id="adm-recent">Thao tác gần đây</h2>
+          <div data-testid="admin-audit-table">
+            {data.recent_audit.length === 0 ? <p className="case-none">Chưa có thao tác nào gần đây</p> : (
+              <ul className="adm-recent">
+                {data.recent_audit.slice(0, RECENT).map((item, index) => (
+                  <li key={`${item.at}-${index}`}>
+                    <strong>{auditActionLabel(item.action)}{item.resource && item.resource !== "—" && !UUID.test(item.resource) && <span>{item.resource}</span>}</strong>
+                    <small><span>{item.actor}</span><time dateTime={item.at}>{whenText(item.at, t)}</time></small>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-        </div>
-
-        <div data-testid="admin-stat-rooms" className="campus-panel">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[var(--text-secondary)]">Phòng học</span>
-            <Building2 className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {data.rooms.total}
-          </p>
-          <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            {maintenanceRooms > 0 ? `Đang bảo trì: ${maintenanceRooms}` : "Tất cả phòng đang hoạt động"}
-          </p>
-        </div>
-
-        <div className="campus-panel">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[var(--text-secondary)]">Mục lịch học</span>
-            <CalendarDays className="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {data.schedule_entries}
-          </p>
-          <p className="mt-2 text-xs text-[var(--text-secondary)]">Lịch giảng dạy & thời khóa biểu</p>
-        </div>
+          {onShowLog && data.recent_audit.length > 0 && <button type="button" className="campus-text-button adm-all" onClick={onShowLog}>Xem toàn bộ nhật ký</button>}
+        </section>
       </div>
 
       {data.kpis && <ServiceKpiSection kpis={data.kpis} />}
-
-      <section className="campus-panel">
-        <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-4">
-          Phân bố hồ sơ theo trạng thái
-        </h2>
-        <div className="space-y-4">
-          {ticketStatuses.map((st) => {
-            const label = TICKET_STATUS_LABEL[st];
-            const count = data.tickets.by_status[st] ?? 0;
-            const pct = data.tickets.total > 0 ? Math.round((count / data.tickets.total) * 100) : 0;
-            const barColor =
-              st === "RESOLVED"
-                ? "bg-[var(--color-status-success)]"
-                : st === "NEED_INFO"
-                ? "bg-[var(--color-status-warning)]"
-                : st === "REJECTED"
-                ? "bg-[var(--color-status-error)]"
-                : st === "CANCELLED"
-                ? "bg-[var(--text-muted)]"
-                : "bg-[var(--color-primary)]";
-            return (
-              <div key={st} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs sm:text-sm">
-                  <span className="font-medium text-[var(--text-primary)]">{label}</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">{count} ({pct}%)</span>
-                </div>
-                <div
-                  role="img"
-                  aria-label={`${label}: ${count} (${pct}%)`}
-                  className="h-3 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
-                >
-                  <div
-                    className={`h-full rounded-full ${barColor} transition-all duration-300`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="campus-panel">
-        <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-4">
-          Nhật ký thao tác gần đây
-        </h2>
-        <div className="overflow-x-auto" data-testid="admin-audit-table">
-          {data.recent_audit.length === 0 ? (
-            <div className="campus-empty-state my-2">
-              <FileText className="h-8 w-8 text-[var(--color-primary)]" aria-hidden="true" />
-              <p className="text-sm font-medium text-[var(--text-primary)]">Chưa có thao tác nào gần đây</p>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Nhật ký sẽ tự động ghi lại khi phát sinh hoạt động trên hệ thống.
-              </p>
-            </div>
-          ) : (
-            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-color)] text-xs text-[var(--text-secondary)]">
-                  <th className="px-3 py-2.5 font-semibold">Thời gian</th>
-                  <th className="px-3 py-2.5 font-semibold">Người thực hiện</th>
-                  <th className="px-3 py-2.5 font-semibold">Hành động</th>
-                  <th className="px-3 py-2.5 font-semibold">Tài nguyên</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-color)]">
-                {data.recent_audit.map((item, idx) => {
-                  const actorShort = item.actor.length > 28 ? `${item.actor.slice(0, 28)}…` : item.actor;
-                  const resourceShort =
-                    item.resource.length > 24 ? `${item.resource.slice(0, 24)}…` : item.resource;
-                  return (
-                    <tr key={`${item.at}-${idx}`} className="transition-colors hover:bg-[var(--surface-subtle)]">
-                      <td className="whitespace-nowrap px-3 py-2.5 text-xs text-[var(--text-secondary)]">
-                        {formatAuditTime(item.at)}
-                      </td>
-                      <td
-                        className="px-3 py-2.5 font-mono text-xs text-[var(--text-primary)]"
-                        title={item.actor}
-                      >
-                        {actorShort}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[var(--text-primary)]">
-                        {getActionLabel(item.action)}
-                      </td>
-                      <td
-                        className="break-all px-3 py-2.5 text-xs text-[var(--text-secondary)]"
-                        title={item.resource}
-                      >
-                        {resourceShort}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
     </div>
   );
 }
+
+/** An internal record number says nothing to a reader; it stays in the details of the log. */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;

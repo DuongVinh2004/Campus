@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppShell } from "./AppShell";
 
 // Every feature switched on, so the menu shows what roles allow rather than what a flag hides.
@@ -19,9 +19,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 // UAM (owner decisions 2026-12-21): the menu offers each role exactly what the access matrix grants it.
-const STAFF = "Hàng đợi hồ sơ", SIMULATOR = "Kiểm tra điều kiện quy chế", PRIVACY = "Quyền riêng tư", LEARNING = "Học liệu";
+const STAFF = "Hàng đợi hồ sơ", SIMULATOR = "Kiểm tra điều kiện", PRIVACY = "Quyền riêng tư", LEARNING = "Học liệu";
 const menu = async () => {
-  await screen.findByRole("link", { name: /Đổi tài khoản/ });
+  // Privacy, language, theme and signing out belong to the account, so they open from the account button.
+  fireEvent.click(await screen.findByRole("button", { name: /^Tài khoản:/ }));
   return (name: string) => screen.queryAllByRole("link", { name }).length > 0;
 };
 
@@ -42,22 +43,22 @@ it.each([
 // Training office module (docs/TIMETABLE_BUSINESS_PLAN_20261221.md sections 2.2-2.3): the whole operational menu of each
 // role, so a new role gets what the UAM grants it and nothing else (chat.ask, room.view, announcement.read, privacy for
 // everyone; learning.catalog for the training office; schedule.view and policy.simulate are not theirs).
-const NAV = ["Học liệu", "Hỏi đáp có nguồn", "Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Đăng ký học phần",
+const NAV = ["Học liệu", "Trợ lý học vụ", "Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Đăng ký học phần",
   "Thêm tài liệu", "Nguồn tự động", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Lịch dạy", "Phòng học", "Hàng đợi hồ sơ",
-  "Thông báo của tôi", "Thông báo nhà trường", "Soạn thông báo", "Kiểm tra điều kiện quy chế", "Tổng quan vận hành",
-  "Quản trị nguồn", "Quyền riêng tư"];
-const EVERYONE = ["Hỏi đáp có nguồn", "Phòng học", "Thông báo của tôi", "Thông báo nhà trường", "Quyền riêng tư"];
+  "Thông báo của tôi", "Thông báo nhà trường", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành",
+  "Nguồn tài liệu", "Quyền riêng tư"];
+const EVERYONE = ["Trợ lý học vụ", "Phòng học", "Thông báo của tôi", "Thông báo nhà trường", "Quyền riêng tư"];
 
 it.each([
   [["TRAINING_OFFICER"], ["Học liệu", "Phòng Đào tạo", ...EVERYONE]],
   [["ACADEMIC_BOARD"], ["Phê duyệt kế hoạch", ...EVERYONE]],
-  [["LECTURER", "DEPARTMENT_HEAD"], ["Học liệu", "Phân công giảng dạy", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện quy chế", ...EVERYONE]],
-  [["LECTURER"], ["Học liệu", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện quy chế", ...EVERYONE]],
-  [["STUDENT"], ["Học liệu", "Đăng ký học phần", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Kiểm tra điều kiện quy chế", ...EVERYONE]],
+  [["LECTURER", "DEPARTMENT_HEAD"], ["Học liệu", "Phân công giảng dạy", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["LECTURER"], ["Học liệu", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["STUDENT"], ["Học liệu", "Đăng ký học phần", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Kiểm tra điều kiện", ...EVERYONE]],
   [["SYSTEM_ADMIN"], ["Học liệu", "Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Thêm tài liệu", "Nguồn tự động",
-    "Dịch vụ học vụ", "Hàng đợi hồ sơ", "Soạn thông báo", "Kiểm tra điều kiện quy chế", "Tổng quan vận hành", "Quản trị nguồn", ...EVERYONE]],
-  [["KNOWLEDGE_ADMIN"], ["Thêm tài liệu", "Nguồn tự động", "Soạn thông báo", "Kiểm tra điều kiện quy chế", "Tổng quan vận hành",
-    "Quản trị nguồn", ...EVERYONE]],
+    "Dịch vụ học vụ", "Hàng đợi hồ sơ", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành", "Nguồn tài liệu", ...EVERYONE]],
+  [["KNOWLEDGE_ADMIN"], ["Thêm tài liệu", "Nguồn tự động", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành",
+    "Nguồn tài liệu", ...EVERYONE]],
 ])("whole menu for %j", async (accountRoles, expected) => {
   roles = accountRoles;
   render(<AppShell activeNav="chat"><p>page</p></AppShell>);
@@ -83,10 +84,10 @@ it("offers course registration to a student only while a round is open", async (
 it("names the space of the training office and of the academic board", async () => {
   roles = ["TRAINING_OFFICER"];
   render(<AppShell activeNav="training"><p>page</p></AppShell>);
-  expect(await screen.findByText("KHÔNG GIAN PHÒNG ĐÀO TẠO")).toBeTruthy();
-  expect(document.querySelector(".campus-breadcrumb-title")?.textContent).toBe("Phòng Đào tạo");
+  expect((await screen.findByRole("button", { name: /^Tài khoản:/ })).textContent).toContain("Cán bộ Phòng Đào tạo");
+  expect(document.title).toBe("Phòng Đào tạo · Campus 24/7");
   cleanup();
   roles = ["ACADEMIC_BOARD"];
   render(<AppShell activeNav="trainingApprovals"><p>page</p></AppShell>);
-  expect(await screen.findByText("KHÔNG GIAN BAN GIÁM HIỆU")).toBeTruthy();
+  expect((await screen.findByRole("button", { name: /^Tài khoản:/ })).textContent).toContain("Ban Giám hiệu");
 });

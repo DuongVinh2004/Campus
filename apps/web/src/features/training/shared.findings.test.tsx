@@ -26,7 +26,7 @@ describe("groupFindings", () => {
 
   it("shows the merged line once with the days", () => {
     render(<FindingList findings={[clash("05/08", 1), clash("12/08", 2)]} />);
-    expect(screen.getAllByText(/ROOM_CLASH/)).toHaveLength(1);
+    expect(screen.getAllByText("Trùng phòng")).toHaveLength(1);
     expect(screen.getByTestId("finding-count")).toHaveTextContent("2 lần: 05/08, 12/08");
     expect(screen.queryByText(/Căn cứ/)).toBeNull();
   });

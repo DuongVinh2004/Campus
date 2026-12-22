@@ -23,6 +23,8 @@ const RULES: Rule[] = [
   { test: /\/v1\/(training|registration)\//, message: null },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
+  // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
+  { test: /\/procedures\/runs(:from-text)?$|\/policy-simulator\/|\/explain$|\/drafts\/[^/]+\/validate$|\/answer-gap-reports\/status$|\/assistant\/(context|baseline\/)|\/upload-intents\/[^/]+\/content$|\/crawl-sources\/[^/]+\/run$/, message: null },
   // ---- one-stop service desk
   { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận lại hồ sơ." },
@@ -43,13 +45,20 @@ const RULES: Rule[] = [
   { test: /\/drafts$/, message: "Đã lưu nháp." },
   { test: /procedures\/runs:submit-confirm/, message: "Đã gửi hồ sơ thủ tục." },
   { test: /procedures\/runs\/[^/]+:cancel/, message: "Đã hủy thủ tục." },
+  { test: /procedures\/runs\/[^/]+\/fields$/, message: "Đã lưu thông tin thủ tục." },
   // ---- rooms
   { test: /\/rooms\/book$/, message: "Đã đặt phòng." },
   { test: /\/rooms\/bookings\/[^/]+\/cancel$/, message: "Đã hủy lượt đặt phòng." },
   { test: /\/rooms\/requests\/[^/]+\/decision$/, message: "Đã ghi quyết định cho yêu cầu phòng." },
   // ---- schedule
   { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
+  // ---- today's tasks
+  { test: /\/nudges\/[^/]+\/done$/, message: "Đã đánh dấu xong." },
+  { test: /\/nudges\/[^/]+\/snooze$/, message: "Ngày mai sẽ nhắc lại việc này." },
+  { test: /\/nudges\/[^/]+\/restore$/, message: "Đã đưa việc trở lại danh sách." },
   // ---- announcements
+  { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
+  { test: /announcements\/[^/]+:unschedule$/, message: "Đã hủy lịch gửi." },
   { test: /announcements:publish-confirm/, message: "Đã gửi thông báo." },
   { test: /announcements:withdraw-confirm/, message: "Đã thu hồi thông báo." },
   { test: /announcements:revision-confirm/, message: "Đã lưu bản sửa." },
@@ -57,6 +66,7 @@ const RULES: Rule[] = [
   { test: /announcements\/[^/]+:reject/, message: "Đã từ chối thông báo." },
   { test: /announcements\/[^/]+\/ack$/, message: "Đã xác nhận đã đọc." },
   // ---- learning
+  { test: /\/practice-items\/[^/]+\/(attempts|hints)$/, message: null }, // the answer itself is shown under the question
   { test: /\/versions\/[^/]+\/publish$/, message: "Đã công bố học liệu." },
   { test: /\/versions\/[^/]+\/(withdraw|unpublish|revoke)$/, message: "Đã thu hồi học liệu." },
   { test: /\/upload-intents\/[^/]+\/complete$/, message: "Đã tải học liệu lên." },
@@ -75,6 +85,19 @@ const RULES: Rule[] = [
   { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },
   { test: /tutor\/offerings\/[^/]+\/settings/, message: "Đã lưu cài đặt trợ giảng." },
   // ---- knowledge and policy
+  { test: /\/answer-gap-reports$/, message: "Đã gửi báo thiếu thông tin." },
+  { test: /\/answer-gap-reports\/delete$/, message: "Đã xóa báo cáo." },
+  { test: /\/(gaps\/[^/]+|gap-reports)\/decision$/, message: "Đã ghi nhận cách xử lý." },
+  { test: /\/freshness\/[^/]+\/reviewed$/, message: "Đã ghi nhận nguồn đã được rà soát." },
+  { test: /\/platform\/documents$/, message: "Đã nhận tài liệu, hệ thống đang kiểm tra." },
+  { test: /\/platform\/documents\/[^/]+\/approve$/, message: "Đã duyệt tài liệu." },
+  { test: /\/platform\/documents\/[^/]+\/reject$/, message: "Đã từ chối tài liệu." },
+  { test: /\/platform\/documents\/[^/]+\/revoke$/, message: "Đã thu hồi tài liệu." },
+  { test: /\/platform\/(documents|jobs)\/[^/]+\/retry$/, message: "Đã chạy lại." },
+  { test: /\/platform\/crawl-sources$/, message: "Đã thêm nguồn tự động." },
+  { test: /\/platform\/schedules\/[^/]+\/cancel$/, message: "Đã hủy lịch." },
+  { test: /\/(versions|corrections|drafts)\/[^/]+\/reviews?$/, message: "Đã ghi kết quả duyệt." },
+  { test: /policy-impact\/(analyze|snapshot)$/, message: "Đã phân tích bản đang phát hành." },
   { test: /knowledge\/platform\/(uploads|url-intakes)|knowledge-operations\/sources/, message: "Đã tiếp nhận tài liệu." },
   { test: /\/confirmations$|\/versions\/[^/]+\/confirm$/, message: "Đã xác nhận thao tác." },
   { test: /\/jobs\/[^/]+\/retry$/, message: "Đã chạy lại tác vụ." },

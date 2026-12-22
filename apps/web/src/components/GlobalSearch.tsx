@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bot, FileText, LayoutGrid, Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { markAsk } from "@/lib/ask-handoff";
 import { OPS_ENABLED, staffApi, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
 
 export interface SearchPage { label: string; href: string; external?: boolean }
@@ -15,7 +16,11 @@ const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").r
  * it also suggests matching pages and the person's own cases. Ctrl+K or "/" focuses it. Cases come from the same APIs the
  * case pages use, so nobody sees a case they could not open.
  */
-export function GlobalSearch({ pages, scope }: { pages: SearchPage[]; scope: "student" | "staff" | "none" }) {
+export function GlobalSearch({ pages, scope, expanded = false, askHere = true }: {
+  pages: SearchPage[]; scope: "student" | "staff" | "none"; expanded?: boolean;
+  /** False on the page that has its own question box, so the two boxes do not ask for the same thing. */
+  askHere?: boolean;
+}) {
   const t = useT();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,6 +42,9 @@ export function GlobalSearch({ pages, scope }: { pages: SearchPage[]; scope: "st
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // On a phone the field is folded behind the search button; opening it puts the caret in.
+  useEffect(() => { if (expanded) inputRef.current?.focus(); }, [expanded]);
 
   const loadTickets = () => {
     if (!OPS_ENABLED || scope === "none" || tickets !== null || loading.current) return;
@@ -62,6 +70,7 @@ export function GlobalSearch({ pages, scope }: { pages: SearchPage[]; scope: "st
 
   const go = (result: Result) => {
     setOpen(false);
+    if (result.kind === "ask") markAsk(query);
     if (result.external) window.open(result.href, "_blank", "noopener,noreferrer");
     else window.location.assign(result.href); // AppShell renders outside the app router in some surfaces
   };
@@ -70,10 +79,11 @@ export function GlobalSearch({ pages, scope }: { pages: SearchPage[]; scope: "st
   return (
     <form action="/chat" method="GET" role="search" aria-label={t("shell.searchForm")} className="campus-toolbar-search relative"
       onSubmit={(event) => {
-        if (showList && active > 0) { event.preventDefault(); go(results[active]); }
+        if (showList && active > 0) { event.preventDefault(); go(results[active]); return; }
+        if (query.trim()) markAsk(query);
       }}>
-      <Search size={16} aria-hidden="true" />
-      <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t("shell.searchPlaceholder")} value={query}
+      <Search size={18} aria-hidden="true" />
+      <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t(askHere ? "shell.searchPlaceholder" : "shell.searchPages")} value={query}
         role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined} autoComplete="off"
         onFocus={() => { setOpen(true); loadTickets(); }}
@@ -85,17 +95,17 @@ export function GlobalSearch({ pages, scope }: { pages: SearchPage[]; scope: "st
           else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => (i <= 0 ? results.length - 1 : i - 1)); }
           else if (event.key === "Escape") { setOpen(false); }
         }} />
-      <kbd aria-hidden="true">↵</kbd>
+      <kbd aria-hidden="true">Ctrl K</kbd>
       {showList && (
         <ul id={listId} role="listbox" aria-label={t("gsearch.results")}
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-1 shadow-lg">
+          className="campus-search-results">
           {results.map((result, index) => {
             const Icon = result.kind === "ask" ? Bot : result.kind === "page" ? LayoutGrid : FileText;
             return (
               <li key={`${result.kind}-${result.href}`} id={`${listId}-${index}`} role="option" aria-selected={index === active}
                 onMouseDown={(event) => { event.preventDefault(); go(result); }}
-                className={`flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2 text-sm ${index === active ? "bg-[var(--surface-subtle)]" : "hover:bg-[var(--surface-subtle)]"}`}>
-                <Icon size={16} className="mt-0.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm ${index === active ? "bg-[var(--color-primary-light)]" : "hover:bg-[var(--surface-subtle)]"}`}>
+                <Icon size={18} className="shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block break-words text-[var(--text-primary)]">{result.label}</span>
                   {result.detail && <span className="block text-xs text-[var(--text-secondary)]">{result.detail}</span>}

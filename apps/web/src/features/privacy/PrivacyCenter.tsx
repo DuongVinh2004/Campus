@@ -184,7 +184,7 @@ export function PrivacyCenter({
             <span>
               Đồng ý chia sẻ dữ liệu hội thoại ẩn danh để nâng cao chất lượng AI
             </span>
-            <span className="text-[11px] font-normal text-[var(--text-secondary)]">
+            <span className="text-xs font-normal text-[var(--text-secondary)]">
               Dữ liệu sẽ được khử định danh toàn diện trước khi đưa vào tập huấn luyện đánh giá chất lượng.
             </span>
           </div>

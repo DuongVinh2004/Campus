@@ -48,10 +48,10 @@ describe("exit ticket time and source", () => {
     render(<ExitTicketDraftForm materials={materials} instructions={[]} zoneId="America/New_York"
       source={{ versionId, page: 4 }} busy={false} onSave={save} onCancel={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Câu hỏi vận dụng"), { target: { value: "Vì sao?" } });
-    fireEvent.change(screen.getByLabelText("Giờ mở (America/New_York)"), { target: { value: "2026-03-08T02:30" } });
+    fireEvent.change(screen.getByLabelText("Giờ mở (múi giờ America/New_York)"), { target: { value: "2026-03-08T02:30" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Giờ này không tồn tại");
-    fireEvent.change(screen.getByLabelText("Giờ mở (America/New_York)"), { target: { value: "2026-11-01T01:30" } });
-    fireEvent.change(screen.getByLabelText("Giờ đóng (America/New_York)"), { target: { value: "2026-11-01T02:30" } });
+    fireEvent.change(screen.getByLabelText("Giờ mở (múi giờ America/New_York)"), { target: { value: "2026-11-01T01:30" } });
+    fireEvent.change(screen.getByLabelText("Giờ đóng (múi giờ America/New_York)"), { target: { value: "2026-11-01T02:30" } });
     expect(screen.getByRole("button", { name: "Lưu bản nháp" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Độ lệch UTC cho giờ mở"), { target: { value: "-300" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
@@ -64,7 +64,7 @@ describe("exit ticket time and source", () => {
 
   it("shows the canonical preview window and impact returned by the server", () => {
     render(<ExitTicketPreviewDetails preview={{ ...ticket, students: 12, submissions: 3 }} />);
-    expect(screen.getByText("2026-11-01 01:30 (UTC−05:00)")).toHaveAttribute("datetime", ticket.opens.utc);
+    expect(screen.getByText("01:30, Chủ Nhật 01/11/2026 (UTC−05:00)")).toHaveAttribute("datetime", ticket.opens.utc);
     expect(screen.getByText("Tại lúc xem trước, thao tác ảnh hưởng 12 sinh viên và 3 bài đã nộp.")).toBeVisible();
   });
 
@@ -74,7 +74,7 @@ describe("exit ticket time and source", () => {
       ? response({ ...ticket, instruction: { id: "instruction", revision: 4, purpose: "Đọc bản gốc", page_ranges: [{ start: 2, end: 3 }] } })
       : response({ submission: null })));
     detail({ onOpen: open });
-    fireEvent.click(await screen.findByRole("button", { name: "Mở trang nguồn 4" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mở trang 4 của bài" }));
     fireEvent.click(screen.getByRole("button", { name: "Đọc trang 2–3" }));
     expect(screen.getByText("Chỉ dẫn đọc · Lần 4")).toBeVisible();
     expect(open.mock.calls).toEqual([[versionId, 4], [versionId, 2]]);
@@ -95,7 +95,7 @@ describe("private exit ticket submission", () => {
     });
     vi.stubGlobal("fetch", fetch);
     detail();
-    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời riêng" }), { target: { value: "Bài do tôi viết." } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời của bạn" }), { target: { value: "Bài do tôi viết." } });
     fireEvent.click(screen.getByRole("button", { name: "Nộp câu trả lời" }));
     const check = await screen.findByRole("button", { name: "Kiểm tra biên nhận" });
     act(() => window.dispatchEvent(new Event("online")));
@@ -117,7 +117,7 @@ describe("private exit ticket submission", () => {
       return response({ submission: null });
     }));
     detail();
-    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời riêng" }), { target: { value: "Thử lại." } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời của bạn" }), { target: { value: "Thử lại." } });
     fireEvent.click(screen.getByRole("button", { name: "Nộp câu trả lời" }));
     fireEvent.click(await screen.findByRole("button", { name: "Kiểm tra biên nhận" }));
     const retry = await screen.findByRole("button", { name: "Thử lại lần gửi" });
@@ -139,11 +139,11 @@ describe("private exit ticket submission", () => {
     });
     vi.stubGlobal("fetch", fetch);
     detail();
-    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời riêng" }), { target: { value: "Còn trong tab." } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời của bạn" }), { target: { value: "Còn trong tab." } });
     fireEvent.click(screen.getByRole("button", { name: "Nộp câu trả lời" }));
     fireEvent.click(await screen.findByRole("button", { name: "Kiểm tra biên nhận" }));
     expect(await screen.findByText(/Không có biên nhận cho lần gửi này/)).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Câu trả lời riêng" })).toHaveValue("Còn trong tab.");
+    expect(screen.getByRole("textbox", { name: "Câu trả lời của bạn" })).toHaveValue("Còn trong tab.");
     expect(screen.queryByRole("button", { name: "Thử lại lần gửi" })).toBeNull();
     expect(fetch.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(1);
   });
@@ -160,11 +160,11 @@ describe("private exit ticket submission", () => {
       return response({ submission: saved });
     }));
     detail();
-    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời riêng" }), { target: { value: "Bản đang soạn." } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Câu trả lời của bạn" }), { target: { value: "Bản đang soạn." } });
     fireEvent.click(screen.getByRole("button", { name: "Nộp bản sửa" }));
     expect(await screen.findByText("Bản tab khác.")).toBeVisible();
     expect(await screen.findByRole("button", { name: "Giữ bản đang soạn" })).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Câu trả lời riêng" })).toHaveValue("Bản đang soạn.");
+    expect(screen.getByRole("textbox", { name: "Câu trả lời của bạn" })).toHaveValue("Bản đang soạn.");
     expect(screen.getByRole("button", { name: "Nộp bản sửa" })).toBeDisabled();
   });
 
@@ -196,7 +196,7 @@ describe("exit ticket review workflow", () => {
     vi.stubGlobal("fetch", vi.fn(async () => response(ticket)));
     detail({ staff: true, canManage: true, confirmWrite: confirm });
     fireEvent.click(await screen.findByRole("button", { name: "Gia hạn nhận bài" }));
-    fireEvent.change(screen.getByLabelText("Giờ đóng mới (America/New_York)"), { target: { value: "2026-11-01T03:30" } });
+    fireEvent.change(screen.getByLabelText("Giờ đóng mới (múi giờ America/New_York)"), { target: { value: "2026-11-01T03:30" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem trước gia hạn" }));
     await waitFor(()=>expect(confirm).toHaveBeenCalledWith(`/exit-tickets/${ticketId}`,
       { operation: "EXTEND", revision: 3, closes: { local: "2026-11-01T03:30" } }, "exit-ticket-update", "Gia hạn phiếu ra lớp", "PATCH"));

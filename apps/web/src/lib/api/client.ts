@@ -1,3 +1,5 @@
+import { SESSION_EXPIRED_MESSAGE } from "./session-message";
+
 export interface FieldError {
   code: string;
   pointer: string;
@@ -17,7 +19,7 @@ export interface ProblemDetails {
 }
 
 /** Shown for every 401: the API's own English detail ("A valid Bearer token…") never reaches the screen. */
-export const SESSION_EXPIRED_MESSAGE = "Phiên đăng nhập đã hết hạn hoặc chưa hợp lệ. Vui lòng đăng nhập lại.";
+export { SESSION_EXPIRED_MESSAGE };
 
 export class ApiClientError extends Error {
   readonly problem: ProblemDetails;

@@ -3,6 +3,7 @@
 // The year plan as a strip of numbered weeks (like the year plan table in the student handbook): teaching weeks and exam
 // weeks of each term, and the days off inside each week. Week 1 is the week of the year's first Monday.
 import React, { useEffect, useState } from "react";
+import { shortTerm } from "./shared";
 import { trainingApi, type TermDaysOff, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 
 export interface DayOff { date: string; note: string }
@@ -50,7 +51,7 @@ export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: Train
   });
 }
 
-const KIND = { TEACHING: "học", EXAM: "thi", GAP: "nghỉ giữa kỳ" } as const;
+const KIND = { TEACHING: "tuần học", EXAM: "tuần thi", GAP: "nghỉ giữa kỳ" } as const;
 
 /** The days off of every term from the API (one read per term); a failed read leaves that term to its own day notes. */
 export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayOff[]; byTerm: Record<string, TermDaysOff> } {
@@ -68,28 +69,60 @@ export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayO
   return { days, byTerm };
 }
 
-export function WeekStrip({ year, terms, label = "Dải tuần của năm học", daysOff = [] }: {
+const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** The days off in order, a run of days with the same name as one line ("13/02 – 21/02 Nghỉ Tết"). */
+export function daysOffRanges(daysOff: DayOff[]): { from: string; to: string; note: string }[] {
+  const out: { from: string; to: string; note: string }[] = [];
+  for (const day of [...daysOff].sort((a, b) => a.date.localeCompare(b.date))) {
+    const last = out[out.length - 1];
+    if (last && last.note === day.note && utc(day.date) - utc(last.to) <= DAY) last.to = day.date;
+    else out.push({ from: day.date, to: day.date, note: day.note });
+  }
+  return out;
+}
+
+export function WeekStrip({ year, terms, label = "Các tuần của năm học", daysOff = [] }: {
   year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string; daysOff?: DayOff[];
 }) {
   const weeks = yearWeeks(year, terms, daysOff);
-  if (!weeks.length) return <p className="text-sm">Chưa có học kỳ nào nên chưa có dải tuần.</p>;
+  if (!weeks.length) return <p className="campus-note">Chưa có học kỳ nào nên chưa có lịch tuần.</p>;
+  const groups: { term?: string; weeks: StripWeek[] }[] = [];
+  for (const week of weeks) {
+    const last = groups[groups.length - 1];
+    if (last && last.term === week.term) last.weeks.push(week); else groups.push({ term: week.term, weeks: [week] });
+  }
+  const off = daysOffRanges(weeks.flatMap(w => w.daysOff));
   return (
-    <div>
-      <ol aria-label={label} className="flex flex-wrap gap-1" data-testid="week-strip">
-        {weeks.map(week => (
-          <li key={week.no} data-kind={week.kind}
-            title={`Tuần ${week.no} từ ${week.monday}${week.daysOff.length ? ` · Nghỉ: ${week.daysOff.map(d => `${d.date} ${d.note}`).join("; ")}` : ""}`}
-            className={`w-14 rounded-md border px-1 py-0.5 text-center text-[11px] leading-tight ${week.kind === "TEACHING"
-              ? "border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40"
-              : week.kind === "EXAM" ? "border-violet-300 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/40"
-              : "border-[var(--border-color)]"}`}>
-            <strong className="block">T{week.no}</strong>
-            <span className="block">{week.term ? `${week.term} ${KIND[week.kind]}` : KIND.GAP}</span>
-            {week.daysOff.length > 0 && <span className="block font-semibold text-red-700 dark:text-red-300">{week.daysOff.length} ngày nghỉ</span>}
-          </li>
-        ))}
-      </ol>
-      <p className="mt-1 text-xs text-[var(--text-secondary)]">Xanh: tuần học · Tím: tuần thi · Đỏ: có ngày nghỉ trong tuần (rê chuột để xem).</p>
+    <div className="tr-weeks">
+      <div role="group" aria-label={label} data-testid="week-strip">
+        {groups.map(({ term, weeks: list }) => {
+          const name = terms.find(t => t.code === term)?.name;
+          const span = `${dayMonth(list[0].monday)} – ${dayMonth(isoOf(utc(list[list.length - 1].monday) + 6 * DAY))}`;
+          return (
+            <div key={list[0].no} className="tr-weeks-term" data-gap={term ? undefined : ""}>
+              <p><strong>{name ? shortTerm(name) : term ?? "Nghỉ giữa kỳ"}</strong><span>{span}</span></p>
+              <ol>
+                {list.map(week => (
+                  <li key={week.no} data-kind={week.kind} data-off={week.daysOff.length ? "" : undefined}
+                    title={`Tuần ${week.no}, từ ${dayMonth(week.monday)}: ${KIND[week.kind]}`}>
+                    <span className="sr-only">Tuần </span>{week.no}<span className="sr-only">, {KIND[week.kind]}</span>
+                    {week.daysOff.length > 0 && <span className="sr-only">{week.daysOff.length} ngày nghỉ</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          );
+        })}
+      </div>
+      <ul className="tr-weeks-key" aria-label="Chú thích">
+        <li data-kind="TEACHING">Tuần học</li><li data-kind="EXAM">Tuần thi</li>{off.length > 0 && <li data-kind="OFF">Có ngày nghỉ</li>}
+      </ul>
+      {off.length > 0 && (
+        <ul className="tr-weeks-off" aria-label="Ngày nghỉ">
+          {off.map(d => <li key={d.from}><strong>{d.from === d.to ? dayMonth(d.from) : `${dayMonth(d.from)} – ${dayMonth(d.to)}`}</strong> {d.note}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

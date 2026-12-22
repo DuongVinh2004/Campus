@@ -313,13 +313,14 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
   if(owner.enabled&&!owner.scope)return <p role="status">{t("etdx.21")}</p>;
   return <section className={`${styles.panel} ${styles.stack} ${styles.exitDetail}`} aria-labelledby={labelId}>
     <div className={styles.row}><h3 id={labelId} tabIndex={-1} ref={heading}>{t("etdx.22")}</h3>
+      <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={17} />} />
       <button type="button" onClick={onClose}>{t("etdx.23")}</button></div>
     {error && <p role="alert">{error}</p>}
     {visible&&notice && <p role="status">{notice}</p>}
     {!scopedTicket && !error && <p role="status">{t("etdx.24")}</p>}
     {scopedTicket && <ExitTicketStatus ticket={scopedTicket} />}
     {visible && <>
-      <p className={styles.exitAnswer}>{visible.question}</p>
+      <p className={`${styles.exitAnswer} ${styles.question}`}>{visible.question}</p>
       <ExitTicketTimes ticket={visible} />
       <button type="button" onClick={() => onOpen(visible.version_id, visible.page_no)}>{t("etdx.66", { p: visible.page_no })}</button>
       {linked && <section className={styles.stack} aria-label={t("etdx.25")}>
@@ -345,9 +346,9 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
           if (draftAnswer === undefined) setAnswerRevision(receipt?.revision ?? 0);
           setDraftAnswer(event.target.value);
         }} /></label>
-      <p id={answerDescription}>{t("etdx.28")}</p>
-      <p id={answerCounter} aria-live="polite">{t("etdx.70", { a: answerLength, b: answerLimit })}</p>
-      {editable && <button disabled={!canSubmit}>{receipt ? t("etdx.29") : t("etdx.30")}</button>}
+      <p id={answerDescription} className={styles.muted}>{t("etdx.28")}</p>
+      <div className={styles.row}>{editable && <button disabled={!canSubmit}>{receipt ? t("etdx.29") : t("etdx.30")}</button>}
+        <small id={answerCounter} aria-live="polite">{t("etdx.70", { a: answerLength, b: answerLimit })}</small></div>
     </form>}
     {visible&&!staff&&attempt && <div className={styles.row}>
       <button type="button" disabled={busy} onClick={() => checkAttempt(attempt)}>{t("etdx.31")}</button>
@@ -391,7 +392,7 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
       });setExtensionOpen(true);}}>{t("etdx.44")}</button>
     )}
     {staff && canManage && visible && visible.state !== "CANCELLED" && !(visible.state==='DRAFT'&&editing&&editingOpen) && !(['SCHEDULED','OPEN'].includes(visible.state)&&extension&&extensionOpen) &&
-      <button type="button" disabled={busy} onClick={() => change({ operation: "CANCEL", revision: visible.revision }, t("etdx.45"))}>{t("etdx.46")}</button>}
+      <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => change({ operation: "CANCEL", revision: visible.revision }, t("etdx.45"))}>{t("etdx.46")}</button>}
     {visible?.state === "CLOSED" && staff && reviewReadable && <section className={styles.stack} aria-label={t("etdx.47")}>
       <h4>{t("etdx.47")}</h4>
       <button type="button" disabled={busy} onClick={loadSubmissions}>{submissions ? t("etdx.48") : t("etdx.49")}</button>
@@ -434,6 +435,5 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
     {visible?.state === "CLOSED" && review?.published && <section className={styles.stack} aria-label={t("etdx.53")}>
       <h4>{t("etdx.53")}</h4><p className={styles.exitAnswer}>{review.published.explanation}</p>
     </section>}
-    <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={17} />} />
   </section>;
 }

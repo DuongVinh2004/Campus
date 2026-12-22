@@ -21,17 +21,17 @@ describe("ProcedureRunner", () => {
     api.preview.mockResolvedValue({ preview_id: "p1", confirmation_token: "tok", expires_at: "", ticket_preview: { title: "Xin giấy xác nhận", summary: "Mục đích: vay vốn", fields: {} } });
     api.confirm.mockResolvedValue(run({ state: "SUBMITTED", next_step: "track", ticket: { id: "t1", code: "TK-1" } }));
     render(<ProcedureRunner runId="r1" />);
-    expect(await screen.findByText(/Trợ lý điền từ câu của bạn/)).toBeTruthy();
+    expect(await screen.findByText(/Trợ lý điền từ câu hỏi của bạn/)).toBeTruthy();
     expect((screen.getByLabelText(/Mục đích/) as HTMLInputElement).value).toBe("vay vốn");
-    fireEvent.click(screen.getByRole("button", { name: "Lưu thông tin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn" }, 1, ["purpose"]));
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước hồ sơ" }));
+    await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
     expect(api.confirm).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Gửi hồ sơ" }));
     await waitFor(() => expect(api.confirm).toHaveBeenCalledTimes(1));
     expect(api.confirm.mock.calls[0].slice(0, 2)).toEqual(["p1", "tok"]);
     expect(api.confirm.mock.calls[0][2]).toMatch(/.+/);
-    expect(await screen.findByText(/Đã gửi hồ sơ \(mã TK-1\)/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Đã gửi hồ sơ TK-1" })).toBeTruthy();
   });
 
   it("shows why a blocked run cannot continue and surfaces API failures", async () => {
@@ -43,7 +43,7 @@ describe("ProcedureRunner", () => {
     expect(screen.getByText("“đã phải học tối thiểu 01 học kỳ ở Trường”")).toBeTruthy();
     expect(screen.getByText(/Còn thiếu: Mục đích\./)).toBeTruthy();  // the label, not the key
     api.cancel.mockRejectedValue(new Error("Phiên đã gửi, không hủy được."));
-    fireEvent.click(screen.getByRole("button", { name: "Hủy thủ tục" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ thủ tục này" }));
     await waitFor(() => expect(screen.getAllByRole("alert").some(a => a.textContent?.includes("không hủy được"))).toBe(true));
   });
 

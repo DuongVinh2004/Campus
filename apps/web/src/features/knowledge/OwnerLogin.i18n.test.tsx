@@ -12,16 +12,16 @@ const page = () => render(<LanguageProvider><OwnerLogin /></LanguageProvider>);
 describe("sign-in page in two languages", () => {
   it("is Vietnamese by default and has a language switch", () => {
     page();
-    expect(screen.getByRole("heading", { name: "Đăng nhập Campus 24/7" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Đăng nhập" })).toBeTruthy();
     expect(screen.getByLabelText(/^Tài khoản/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Chuyển sang tiếng Anh" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "English" })).toBeTruthy();
   });
 
   it("switches every visible text to English, including the password reveal and the error", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
     page();
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang tiếng Anh" }));
-    expect(screen.getByRole("heading", { name: "Sign in to Campus 24/7" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByLabelText(/^Account/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Show/ })).toBeTruthy();

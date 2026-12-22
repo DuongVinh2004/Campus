@@ -21,6 +21,7 @@ function View({ open = true, version = V, actor = "student-a", roles = originalR
 }
 // An icon button can share its accessible name with a field ("Sửa ghi chú"), so prefer the text field when both exist.
 const edit = (name: string, value: string) => fireEvent.change(screen.queryByRole("textbox", { name }) ?? screen.getByLabelText(name), { target: { value } });
+const openQuestions = () => fireEvent.click(screen.getByRole("button", { name: /^Hỏi đáp/ }));
 const note = () => screen.getByLabelText("Nội dung ghi chú");
 beforeEach(() => {
   api.list.mockImplementation(async (path: string) => path.includes("/questions") ? [{ id: "q1", body: "Stored question", page_no: 2,
@@ -49,7 +50,7 @@ it.each(["version", "actor", "roles"])("keeps drafts independent for a different
 it("retains a recovered draft without binding it to a source the user has not selected", () => {
   const view = render(<View />); edit("Nội dung ghi chú", "Unsent original page note");
   view.rerender(<View open={false} />); view.rerender(<View selected={false} />);
-  expect(note()).toHaveValue("Unsent original page note"); expect(screen.getByRole("button", { name: "Lưu ghi chú riêng" })).toBeDisabled();
+  expect(note()).toHaveValue("Unsent original page note"); expect(screen.getByRole("button", { name: "Lưu ghi chú" })).toBeDisabled();
   expect(api.write).not.toHaveBeenCalled();
 });
 
@@ -58,7 +59,8 @@ it.each(["note", "question", "reply"])("does not erase a newer %s edit when an e
   api.write.mockImplementation(() => new Promise(resolve => { finish = () => resolve({}); }));
   const view = render(<View />); await screen.findByText("Stored question");
   const label = kind === "note" ? "Nội dung ghi chú" : kind === "question" ? "Câu hỏi" : "Trả lời";
-  const button = kind === "note" ? "Lưu ghi chú riêng" : kind === "question" ? "Gửi câu hỏi" : "Gửi trả lời";
+  const button = kind === "note" ? "Lưu ghi chú" : kind === "question" ? "Gửi câu hỏi" : "Gửi trả lời";
+  if (kind !== "note") openQuestions();
   edit(label, "Earlier submitted body"); fireEvent.click(screen.getByRole("button", { name: button }));
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   view.rerender(<View open={false} />); view.rerender(<View />); await screen.findByText("Stored question");
@@ -77,7 +79,7 @@ it("keeps the expected revision and separate new-note draft when an existing not
   fireEvent.click(screen.getByRole("button", { name: "Sửa ghi chú" })); edit("Sửa ghi chú", "Unsent edit of saved note");
   view.rerender(<View open={false} />); view.rerender(<View />); await screen.findByText("Stored note");
   expect(screen.getByRole("textbox", { name: "Sửa ghi chú" })).toHaveValue("Unsent edit of saved note");
-  fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú riêng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
   await waitFor(() => expect(api.write).toHaveBeenCalledWith("/me/annotations/saved-note", { body: "Unsent edit of saved note", revision: 7 }, "PATCH", expect.any(String)));
   expect(await screen.findByLabelText("Nội dung ghi chú")).toHaveValue("Separate new-note draft");
 });
@@ -86,7 +88,8 @@ it.each(["note", "question", "reply"])("reuses the exact %s request key after an
   api.write.mockRejectedValueOnce(new Error("Synthetic response unavailable")).mockResolvedValue({});
   const view = render(<View />); await screen.findByText("Stored question");
   const label = kind === "note" ? "Nội dung ghi chú" : kind === "question" ? "Câu hỏi" : "Trả lời";
-  const button = kind === "note" ? "Lưu ghi chú riêng" : kind === "question" ? "Gửi câu hỏi" : "Gửi trả lời";
+  const button = kind === "note" ? "Lưu ghi chú" : kind === "question" ? "Gửi câu hỏi" : "Gửi trả lời";
+  if (kind !== "note") openQuestions();
   edit(label, "Body with an uncertain result"); fireEvent.click(screen.getByRole("button", { name: button }));
   await screen.findByText("Synthetic response unavailable");
   view.rerender(<View open={false} />); view.rerender(<View />); await screen.findByText("Stored question");

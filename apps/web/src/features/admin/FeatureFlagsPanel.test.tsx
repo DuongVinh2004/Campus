@@ -22,8 +22,8 @@ describe("FeatureFlagsPanel", () => {
     render(<FeatureFlagsPanel />);
     await screen.findByText("Đặt phòng");
     expect(screen.getAllByText("Đổi")).toHaveLength(2);
-    expect(screen.getByText("Luôn bật")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Lọc"), { target: { value: "off" } });
+    expect(screen.getByText("Luôn bật, không đổi được (1)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Đang tắt/ }));
     expect(screen.queryByText("Đặt phòng")).toBeNull();
     expect(screen.getByText("Gia sư")).toBeTruthy();
   });
@@ -35,15 +35,16 @@ describe("FeatureFlagsPanel", () => {
     api.confirm.mockResolvedValue({ receipt_id: "1", key: "rooms.booking", version: 2 });
     render(<FeatureFlagsPanel />);
     fireEvent.click(await screen.findByText("Đổi"));
-    const preview = screen.getByText("Xem trước") as HTMLButtonElement;
-    expect(preview.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Xem ảnh hưởng" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Ghi lý do");
+    expect(api.preview).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Bảo trì phòng tầng 3" } });
-    fireEvent.click(screen.getByText("Xem trước"));
+    fireEvent.click(screen.getByRole("button", { name: "Xem ảnh hưởng" }));
     await screen.findByText(/Cũng bị tắt theo: proactive.nudges/);
-    fireEvent.click(screen.getByText("Xác nhận"));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận đổi" }));
     await waitFor(() => expect(api.confirm).toHaveBeenCalledWith("p1", "t1", "ff-p1"));
     expect(api.preview).toHaveBeenCalledWith("rooms.booking", expect.objectContaining({ value: false, expected_version: 1 }));
-    await screen.findByText(/Đã lưu thay đổi/);
+    await screen.findByText(/Đã đổi "Đặt phòng"/);
   });
 
   it("shows an error state when the list cannot be loaded", async () => {
@@ -60,7 +61,7 @@ describe("FeatureFlagsPanel", () => {
     ] });
     render(<FeatureFlagsPanel />);
     await screen.findByText("Đồ thị v2");
-    expect(screen.getByText(/phụ thuộc "Trợ lý" đang tắt; cần khởi động lại/)).toBeTruthy();
+    expect(screen.getByText(/^Phụ thuộc "Trợ lý" đang tắt; cần khởi động lại$/)).toBeTruthy();
     expect(screen.queryByText(/DEPENDENCY_OFF|NOT_WIRED|CONFIGURED_OFF/)).toBeNull();
     expect(screen.getByText(/Chưa có cài đặt đầy đủ: Đồ thị quy chế/)).toBeTruthy();
     expect(screen.getByText("Quản trị đặt")).toBeTruthy();

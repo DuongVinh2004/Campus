@@ -5,8 +5,9 @@ import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import "@testing-library/jest-dom";
 
 const submit = vi.hoisted(() => vi.fn());
+const mine = vi.hoisted(() => vi.fn());
 vi.mock("@/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
-vi.mock("@/lib/campus-ops-api", async importOriginal => ({ ...(await importOriginal<object>()), OPS_ENABLED: true, ticketsApi: { submit } }));
+vi.mock("@/lib/campus-ops-api", async importOriginal => ({ ...(await importOriginal<object>()), OPS_ENABLED: true, ticketsApi: { submit, mine } }));
 vi.mock("../tickets/SubmittedTickets", () => ({ SubmittedTickets: () => null }));
 import { OperationalServiceWorkspace } from "./OperationalServiceWorkspace";
 
@@ -16,6 +17,7 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async url => new Response(JSON.stringify(String(url).endsWith("/users/me")
     ? { display_name: "Sinh viên thử", roles: ["STUDENT"] } : { items: [draft] }), { headers: { "content-type": "application/json" } }));
+  mine.mockResolvedValue({ items: [] });
   submit.mockResolvedValue({ id: "t1", code: "HS-2026-000999" });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
@@ -33,4 +35,19 @@ it("marks a draft as sent after submission and removes its Submit button, also a
   render(<OperationalServiceWorkspace history />);
   await waitFor(() => expect(screen.getByTestId("draft-sent-sent-draft")).toHaveTextContent("HS-2026-000999"));
   expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it("knows on another device that a draft was sent, from the case with the same words", async () => {
+  const sent = { id: "t1", code: "HS-2026-000999", service_kind: "STUDENT_CERTIFICATE", created_at: "2026-11-01T07:05:00+07:00",
+    summary: "Mục đích: Xin visa\nĐơn vị nhận: Đại sứ quán\nNội dung: Cần giấy xác nhận đang học" };
+  mine.mockResolvedValue({ items: [sent] });
+  const first = render(<OperationalServiceWorkspace history />);
+  expect(await screen.findByTestId("draft-sent-sent-draft")).toHaveTextContent("HS-2026-000999");
+  expect(screen.queryByTestId("draft-submit-sent-draft")).toBeNull();
+  first.unmount();
+
+  // The same words sent before the draft was last saved are an older case, not this draft.
+  mine.mockResolvedValue({ items: [{ ...sent, created_at: "2026-10-31T23:59:00Z" }] });
+  render(<OperationalServiceWorkspace history />);
+  expect(await screen.findByTestId("draft-submit-sent-draft")).toBeInTheDocument();
 });

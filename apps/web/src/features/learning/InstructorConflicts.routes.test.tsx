@@ -53,15 +53,15 @@ it.each(['instruction','explanation'] as const)('keeps the %s draft when its fre
   render(<Root kind={kind}/>);await edit(kind);const field=kind==='instruction'?'Mục đích':'Nội dung lời giải';
   fireEvent.change(screen.getByLabelText(field),{target:{value:'Retained private prose'}});
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({items:[]})));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));
   await screen.findByText(kind==='instruction'?'Không còn đọc được chỉ dẫn để đối chiếu. Nháp vẫn được giữ.':'Lời giải hoặc quyền đọc nguồn đã thay đổi. Nháp vẫn được giữ.');
-  expect(screen.getByLabelText(field)).toHaveValue('Retained private prose');expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();expect(writes).toHaveLength(0);
+  expect(screen.getByLabelText(field)).toHaveValue('Retained private prose');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();expect(writes).toHaveLength(0);
 });
 
 it('does not rebase an explanation that has been published since editing began',async()=>{
   render(<Root kind='explanation'/>);await edit('explanation');fireEvent.change(screen.getByLabelText('Nội dung lời giải'),{target:{value:'Unsent editing prose'}});
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({items:[{...row('explanation'),status:'PUBLISHED',revision:4}]})));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByText('Lời giải hoặc quyền đọc nguồn đã thay đổi. Nháp vẫn được giữ.');
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByText('Lời giải hoặc quyền đọc nguồn đã thay đổi. Nháp vẫn được giữ.');
   expect(screen.getByLabelText('Nội dung lời giải')).toHaveValue('Unsent editing prose');expect(writes).toHaveLength(0);
 });
 
@@ -97,14 +97,14 @@ it.each(['instruction','explanation'] as const)('requires an explicit %s conflic
   const field=kind==='instruction'?'Mục đích':'Nội dung lời giải';
   fireEvent.change(screen.getByLabelText(field),{target:{value:'Private conflicting prose'}});
   revision=4;purpose='New server purpose';body='New server explanation';questions=['New server question'];category='ADD_EXAMPLE';
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));
   await screen.findByLabelText('Chọn nội dung: '+field);
-  expect(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();expect(writes).toHaveLength(0);
+  expect(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();expect(writes).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('Chọn nội dung: '+field),{target:{value:'mine'}});
-  fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+  fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
   expect(screen.getByLabelText(field)).toHaveValue('Private conflicting prose');
-  expect(screen.getByLabelText(kind==='instruction'?'Câu hỏi tự kiểm tra mỗi dòng một câu':'Hành động')).toHaveValue(kind==='instruction'?'New server question':'ADD_EXAMPLE');
-  view.rerender(<Root kind={kind} show={false}/>);view.rerender(<Root kind={kind}/>);await screen.findByText('Nháp trước khi đối chiếu (1)');
+  expect(screen.getByLabelText(kind==='instruction'?'Câu hỏi tự kiểm tra (mỗi dòng một câu)':'Hành động')).toHaveValue(kind==='instruction'?'New server question':'ADD_EXAMPLE');
+  view.rerender(<Root kind={kind} show={false}/>);view.rerender(<Root kind={kind}/>);await screen.findByText('Nháp trước khi so (1)');
   expect(within(screen.getByRole('region',{name:'Nháp đã giữ 1',hidden:true})).getByText('Private conflicting prose')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:kind==='instruction'?'Lưu chỉ dẫn':'Lưu bản nháp lời giải'}));
   await waitFor(()=>expect(writes).toHaveLength(1));expect(writes[0].payload).toMatchObject({revision:4,...(kind==='instruction'?{purpose:'Private conflicting prose',questions:['New server question']}:{body:'Private conflicting prose',category:'ADD_EXAMPLE'})});

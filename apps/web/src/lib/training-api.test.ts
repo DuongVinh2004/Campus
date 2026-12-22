@@ -51,13 +51,13 @@ describe("training client", () => {
     expect(api.calls[0]).toMatchObject({ path: "/v1/training/curricula:import", body: { preview_id: "pv-k" }, headers: { "Idempotency-Key": "k" } });
   });
 
-  it("turns a rule refusal into a Vietnamese sentence with the rule code and keeps the findings", async () => {
+  it("turns a rule refusal into its Vietnamese sentence, without the code, and keeps the findings", async () => {
     const finding = { code: "CREDITS_ABOVE_MAX", level: "BLOCK", message: "Tổng 32 tín chỉ vượt mức tối đa 30 tín chỉ.", basis: "QĐ 1486 Điều 7.3b", ref: "SV1" };
     fakeApi({ "POST /v1/registration/previews/pv:confirm": () => ({ status: 409, body: { title: "Conflict", status: 409, code: "CREDITS_ABOVE_MAX", detail: finding.message, findings: [finding] } }) });
     const error = await registrationApi.enrol(["s1"]).confirm("pv", "k").catch(e => e);
     expect(error).toBeInstanceOf(TrainingApiError);
     expect(error.findings).toEqual([finding]);
-    expect(trainingErrorMessage(error)).toBe("Tổng 32 tín chỉ vượt mức tối đa 30 tín chỉ. (CREDITS_ABOVE_MAX)");
+    expect(trainingErrorMessage(error)).toBe("Tổng 32 tín chỉ vượt mức tối đa 30 tín chỉ.");
   });
 
   it("does not add a code to plain refusals", async () => {

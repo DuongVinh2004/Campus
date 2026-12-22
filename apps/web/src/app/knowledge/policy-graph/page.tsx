@@ -2,10 +2,12 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
-import { IconButton } from "@/components/shared/IconButton";
+import { Waypoints } from "lucide-react";
+import { AsyncState } from "@/components/AsyncState";
+import { Field } from "@/components/shared/fields";
 import { AppShell } from "../../../components/AppShell";
 import { ApiClient } from "../../../lib/api/client";
+import { KnowledgeArea } from "../../../features/knowledge/KnowledgeArea";
 import { PolicyGraphReview, type GraphView } from "../../../features/knowledge/PolicyGraphReview";
 
 const baseUrl = CAMPUS_API_BASE_URL;
@@ -13,9 +15,11 @@ const baseUrl = CAMPUS_API_BASE_URL;
 export default function PolicyGraphPage() {
   const [view, setView] = useState<GraphView | null>(null);
   const [error, setError] = useState("");
+  const [off, setOff] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [ids, setIds] = useState<string[]>([]);
   const load = useCallback(async (id?: string) => {
-    setError("");
+    setError(""); setOff(false); setLoading(true);
     try {
       const client = new ApiClient({ baseUrl });
       const list = await client.get<{ items: { id: string }[] }>("/v1/policy-graph/versions");
@@ -24,58 +28,24 @@ export default function PolicyGraphPage() {
       setView(chosen ? await client.get<GraphView>(`/v1/policy-graph/versions/${encodeURIComponent(chosen)}`) : null);
     } catch (caught) {
       setView(null);
-      setError((caught as { status?: number }).status === 404
-        ? "Đồ thị quy chế chưa được bật trong bản chạy này, nên chưa có phiên bản nào để duyệt."
-        : "Chưa đọc được graph. Cần đăng nhập bằng tài khoản quản trị tri thức có quyền nguồn; kiểm tra dịch vụ rồi thử lại.");
-    }
+      const { status } = caught as { status?: number };
+      if (status === 404) setOff(true);
+      else setError(status === 401 || status === 403 ? "Bạn cần đăng nhập bằng tài khoản quản trị tri thức để xem đồ thị quy chế."
+        : "Chưa tải được đồ thị quy chế. Hãy thử lại sau ít phút.");
+    } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   const path = view ? `/v1/policy-graph/versions/${encodeURIComponent(view.proposal.id)}` : "";
   return (
-    <AppShell activeNav="knowledge" userRole="admin">
-      <div className="campus-knowledge space-y-5">
-        <header className="campus-page-heading">
-          <div data-eyebrow="Quản trị tri thức">
-            <h1>Đồ thị quy chế học vụ</h1>
-            <p>Đối chiếu nguồn, thẩm định và xuất bản phiên bản tri thức.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a href="/knowledge/sources" className="fluent-btn-secondary text-sm">
-              ← Kho tri thức
-            </a>
-            <IconButton label="Tải lại" variant="outline" onClick={() => void load(view?.proposal.id)} icon={<RefreshCw size={18} />} />
-          </div>
-        </header>
-        {ids.length > 0 && (
-          <div className="campus-panel flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-              <span>Phiên bản</span>
-              <select
-                className="fluent-input w-auto min-w-[180px] text-sm"
-                value={view?.proposal.id || ""}
-                onChange={(e) => void load(e.target.value)}
-              >
-                {ids.map((id) => (
-                  <option key={id}>{id}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+    <AppShell activeNav="knowledge" title="Đồ thị quy chế" userRole="admin">
+      <KnowledgeArea current="policy-graph" title="Đồ thị quy chế" description="Thủ tục, điều kiện và điều khoản nối với nhau thế nào, mỗi mối nối kèm đoạn quy chế làm căn cứ.">
+        {ids.length > 1 && (
+          <div className="campus-panel"><Field label="Phiên bản đang xem"><select value={view?.proposal.id || ""} onChange={(e) => void load(e.target.value)}>
+            {ids.map((id) => <option key={id}>{id}</option>)}</select></Field></div>
         )}
-        {error && (
-          <div
-            role="alert"
-            className="campus-alert"
-            data-tone="warning"
-          >
-            <span>{error}</span>
-          </div>
-        )}
-        {!view && !error && (
-          <div className="fluent-card border border-[var(--border-color)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
-            Đang đọc các phiên bản có quyền truy cập, hoặc chưa có graph để review.
-          </div>
-        )}
+        {!view && (error || loading) && <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải đồ thị quy chế…" onRetry={() => void load()} /></div>}
+        {!view && !error && !loading && <div className="campus-panel"><div className="campus-empty-state"><Waypoints aria-hidden="true" />
+          <h2>{off ? "Đồ thị quy chế chưa được bật" : "Chưa có phiên bản nào để đối chiếu"}</h2><p>{off ? "Quản trị viên bật tính năng này trong trang Quản trị." : "Khi có đề xuất mới từ quy chế đã phát hành, nó sẽ hiện ở đây."}</p></div></div>}
         {view && (
           <PolicyGraphReview
             key={view.proposal.id}
@@ -111,7 +81,7 @@ export default function PolicyGraphPage() {
             }}
           />
         )}
-      </div>
+      </KnowledgeArea>
     </AppShell>
   );
 }

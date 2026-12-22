@@ -1,7 +1,7 @@
 // 2026-12-15: on a holiday (or a weekday the working calendar closes) every room says why it cannot be booked.
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { RoomFinder } from "./RoomFinder";
 import { roomsApi } from "@/lib/campus-ops-api";
 
@@ -15,16 +15,16 @@ const room = { id: "r1", room_code: "H1-101", display_name: "Phòng học 101", 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("RoomFinder closed day", () => {
-  it("disables booking and shows the reason", async () => {
+  it("offers no booking and shows the reason", async () => {
     const reason = "Ngày 01/01/2027 là ngày nghỉ (Tết Dương lịch), không nhận đặt phòng.";
     vi.mocked(roomsApi.list).mockResolvedValue({ items: [room], buildings: ["H1"], source: "SYNTHETIC", limits } as never);
     vi.mocked(roomsApi.availabilityMany).mockResolvedValue({ date: "2027-01-01", open: "07:00", close: "21:00", limits, closed: reason, items: [{ room, busy: [] }], missing: [] } as never);
     vi.mocked(roomsApi.mine).mockResolvedValue({ items: [] });
     render(<RoomFinder />);
     expect(await screen.findByTestId("rooms-day-closed")).toHaveTextContent(reason);
-    const book = screen.getByTestId("room-book-H1-101") as HTMLButtonElement;
-    await waitFor(() => expect(book.disabled).toBe(true));
-    expect(book.title).toBe(reason);
+    expect(screen.getByTestId("room-card-H1-101")).toBeInTheDocument();
+    expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
+    expect(screen.getByText("Ngày này không nhận đặt phòng. Hãy chọn ngày khác.")).toBeInTheDocument();
   });
 
   it("books normally on an open day", async () => {

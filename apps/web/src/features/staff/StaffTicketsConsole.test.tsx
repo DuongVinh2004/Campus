@@ -124,7 +124,8 @@ describe("StaffTicketsConsole", () => {
 
     expect(screen.getByText("Yêu cầu cấp bảng điểm tạm thời")).toBeDefined();
     expect(screen.getByText("Phúc khảo điểm thi Toán cao cấp")).toBeDefined();
-    expect(screen.getByText("Quá hạn")).toBeDefined();
+    expect(screen.getAllByText(/^Quá hạn \d+ ngày$/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Còn hạn 1" })).toBeDefined();
   });
 
   it("loads ticket detail when initialId is provided", async () => {
@@ -139,7 +140,7 @@ describe("StaffTicketsConsole", () => {
 
     expect(await screen.findByText("Cần bảng điểm học kỳ 1 để làm hồ sơ học bổng.")).toBeDefined();
     expect(screen.getByText("Kỳ 1")).toBeDefined();
-    expect(screen.getByText("Ghi chú nội bộ — sinh viên không thấy")).toBeDefined();
+    expect(screen.getAllByText("Ghi chú nội bộ").length).toBe(2);
     expect(screen.getByText("Đã kiểm tra sơ bộ hồ sơ.")).toBeDefined();
   });
 
@@ -164,7 +165,7 @@ describe("StaffTicketsConsole", () => {
     render(<StaffTicketsConsole />);
     expect((await screen.findByRole("alert")).textContent).toContain("Chỉ cán bộ hỗ trợ");
     expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
-    expect((screen.getByRole("button", { name: "Làm mới" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Làm mới" })).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(vi.mocked(staffApi.queue)).toHaveBeenCalledTimes(1);
   });
@@ -200,8 +201,7 @@ describe("StaffTicketsConsole", () => {
     const textarea = await screen.findByTestId("staff-reply-input");
     fireEvent.change(textarea, { target: { value: "Đã xử lý xong và cấp bảng điểm." } });
 
-    const statusSelect = screen.getByLabelText("Chuyển trạng thái:");
-    fireEvent.change(statusSelect, { target: { value: "RESOLVED" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Đã giải quyết" }));
 
     const submitBtn = screen.getByTestId("staff-reply-submit");
     fireEvent.click(submitBtn);
@@ -215,5 +215,24 @@ describe("StaffTicketsConsole", () => {
     await waitFor(() => {
       expect(staffApi.reply).toHaveBeenCalledWith("t-1", "Đã xử lý xong và cấp bảng điểm.", "RESOLVED");
     });
+  });
+
+  it("keeps what was typed for a case while another one is opened", async () => {
+    vi.mocked(staffApi.detail).mockImplementation(async (id) => ({ ...sampleDetail1, ...(id === "t-2" ? sampleTicket2 : {}) }));
+    render(<StaffTicketsConsole initialId="t-1" />);
+    fireEvent.change(await screen.findByTestId("staff-reply-input"), { target: { value: "Em chờ thêm một ngày nhé." } });
+    fireEvent.click(await screen.findByTestId("staff-ticket-t-2"));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: sampleTicket2.title })).toBeDefined());
+    expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.click(screen.getByTestId("staff-ticket-t-1"));
+    await waitFor(() => expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value).toBe("Em chờ thêm một ngày nhé."));
+  });
+
+  it("says what is missing instead of sending an empty reply", async () => {
+    vi.mocked(staffApi.reply).mockClear();
+    render(<StaffTicketsConsole initialId="t-1" />);
+    fireEvent.click(await screen.findByTestId("staff-reply-submit"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Viết nội dung trả lời");
+    expect(staffApi.reply).not.toHaveBeenCalled();
   });
 });

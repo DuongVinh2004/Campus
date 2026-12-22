@@ -1,13 +1,14 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, Pin } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, MoreHorizontal, Pencil, Pin, PinOff, Search, X } from "lucide-react";
+import { addDays, vnToday } from "@/lib/vn-date";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { sessionLoginHref } from "./local-session";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
-interface ConversationSummary { id: string; title: string; pinned?: boolean; archived?: boolean; version?: number }
+interface ConversationSummary { id: string; title: string; pinned?: boolean; archived?: boolean; version?: number; created_at?: string }
 const UUID7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** A time-ordered client id, so a retried confirmation is recognised by the server as the same change. */
@@ -35,6 +36,21 @@ async function saveMetadata(item: ConversationSummary, change: { title?: string;
   });
   if (typeof preview?.normalized_payload !== "string" || typeof preview?.confirmation_token !== "string") throw new Error("preview");
   await post(`${base}:confirm`, { normalized_payload: preview.normalized_payload, confirmation_token: preview.confirmation_token, confirmed: true });
+}
+
+type Group = { label: MessageKey | null; items: ConversationSummary[] };
+
+/** The list as the server ordered it (pinned, then newest), split under "Đã ghim", "Hôm nay", "7 ngày qua" and "Trước đó". */
+export function groupByDay(items: ConversationSummary[], today: string): Group[] {
+  const groups: Group[] = [];
+  for (const item of items) {
+    const day = item.created_at && Number.isFinite(Date.parse(item.created_at)) ? vnToday(Date.parse(item.created_at)) : null;
+    const label: MessageKey | null = item.pinned ? "c3ConversationHistory.32" : !day ? null
+      : day >= today ? "chatx.today" : day > addDays(today, -7) ? "chatx.week" : "chatx.older";
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(item); else groups.push({ label, items: [item] });
+  }
+  return groups;
 }
 
 export function ConversationHistory({ activeId, revision, onSelect }: { activeId: string | null; revision: number; onSelect?: (id: string) => void }) {
@@ -127,83 +143,77 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
     return () => { active = false; controller?.abort(); window.clearTimeout(timeout); };
   }, [revision, title, archived, reload]);
 
-  return <section data-conversation-history className="mb-4 min-w-0">
-    <h2 className="mb-1 px-3 text-xs font-semibold text-slate-500 dark:text-slate-400">{t("c3ConversationHistory.7")}</h2>
-    <div className="mb-2 space-y-1 px-3">
-      <label className="sr-only" htmlFor="history-search">{t("c3ConversationHistory.17")}</label>
-      <div className="relative">
-        <input id="history-search" type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => { if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); } }}
-          placeholder={t("c3ConversationHistory.18")}
-          className="campus-search-input w-full min-h-9 rounded-lg border border-[var(--border-color)] bg-transparent pl-2 pr-8 text-xs" />
-        {query && <button type="button" onClick={() => { setQuery(""); document.getElementById("history-search")?.focus(); }}
-          aria-label="Xóa ô tìm kiếm" title="Xóa ô tìm kiếm"
-          className="absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]">×</button>}
-      </div>
-      <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />
-        {t("c3ConversationHistory.19")}
-      </label>
-    </div>
-    {actionError && <p role="alert" className="px-3 text-xs text-[var(--color-danger)]">{t("c3ConversationHistory.30")}</p>}
-    <nav aria-label={t("c3ConversationHistory.8")} className="space-y-1">
-      {items.map(item => <div key={item.id} className="group relative">
-      {renaming?.id === item.id ? (
-        <form className="flex items-center gap-1 px-2" onSubmit={event => {
-          event.preventDefault();
-          if (renaming.value.trim()) void act(item, { title: renaming.value });
-        }}>
-          <label className="sr-only" htmlFor={`rename-${item.id}`}>{t("c3ConversationHistory.26")}</label>
-          <input id={`rename-${item.id}`} autoFocus value={renaming.value} maxLength={120} disabled={busy}
-            onChange={event => setRenaming({ id: item.id, value: event.target.value })}
-            className="min-h-9 min-w-0 flex-1 rounded-lg border border-[var(--border-color)] bg-transparent px-2 text-sm" />
-          <button type="submit" disabled={busy || !renaming.value.trim()} className="min-h-9 rounded px-2 text-xs underline">{t("c3ConversationHistory.27")}</button>
-          <button type="button" onClick={() => setRenaming(null)} className="min-h-9 rounded px-2 text-xs">{t("c3ConversationHistory.28")}</button>
-        </form>
-      ) : <a href={`/chat?conversation_id=${encodeURIComponent(item.id)}`}
-        onClick={event => {
-          if (!onSelect || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault(); onSelect(item.id);
-        }}
-        aria-current={item.id === activeId ? "page" : undefined}
-        className={`block min-h-11 break-words rounded-xl py-2 pl-3 ${typeof item.version === "number" ? "pr-10" : "pr-3"} text-sm ${item.id === activeId
-          ? "bg-slate-200/70 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-100"
-          : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50"}`}>
-        {item.pinned && <Pin className="mr-1 inline h-3 w-3" aria-label={t("c3ConversationHistory.32")} />}
-        {item.title.trim() || t("c3ConversationHistory.9")}
-      </a>}
-      {typeof item.version === "number" && renaming?.id !== item.id && <button type="button"
-        aria-label={t("c3ConversationHistory.20", { title: item.title.trim() || t("c3ConversationHistory.9") })}
-        aria-expanded={menuFor === item.id} onClick={() => setMenuFor(menuFor === item.id ? null : item.id)}
-        className="absolute right-1 top-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/60 dark:hover:bg-slate-800">
-        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-      </button>}
-      {menuFor === item.id && renaming?.id !== item.id && <div className="mx-2 mb-1 flex flex-wrap gap-1 rounded-lg border border-[var(--border-color)] p-1 text-xs">
-        <>
-          <button type="button" disabled={busy} onClick={() => { setRenaming({ id: item.id, value: item.title }); setMenuFor(null); }} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.21")}</button>
-          {!item.archived && <button type="button" disabled={busy} onClick={() => void act(item, { pinned: !item.pinned })} className="min-h-9 rounded px-2 underline">{t(item.pinned ? "c3ConversationHistory.23" : "c3ConversationHistory.22")}</button>}
+  // The menu closes like any other one: Escape, or a press anywhere else.
+  useEffect(() => {
+    if (!menuFor) return;
+    const away = (event: PointerEvent) => { if (!(event.target as HTMLElement).closest?.("[data-history-menu]")) setMenuFor(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setMenuFor(null); } };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", escape, true);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", escape, true); };
+  }, [menuFor]);
+
+  const nameOf = (item: ConversationSummary) => item.title.trim() || t("c3ConversationHistory.9");
+  const archive = async (item: ConversationSummary) => {
+    setMenuFor(null);
+    if (await confirm({ title: `${t("c3ConversationHistory.24")}: ${nameOf(item)}`, description: t("c3ConversationHistory.29"),
+      confirmLabel: t("c3ConversationHistory.24"), cancelLabel: t("c3ConversationHistory.28") })) void act(item, { archived: true });
+  };
+  const row = (item: ConversationSummary) => renaming?.id === item.id
+    ? <form key={item.id} className="chat-history-rename" onSubmit={event => {
+        event.preventDefault();
+        if (renaming.value.trim()) void act(item, { title: renaming.value });
+      }}>
+        <label className="sr-only" htmlFor={`rename-${item.id}`}>{t("c3ConversationHistory.26")}</label>
+        <input id={`rename-${item.id}`} autoFocus value={renaming.value} maxLength={120} disabled={busy}
+          onChange={event => setRenaming({ id: item.id, value: event.target.value })}
+          onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setRenaming(null); } }} />
+        <div>
+          <button type="submit" className="fluent-btn-primary" disabled={busy || !renaming.value.trim()}>{t("c3ConversationHistory.27")}</button>
+          <button type="button" className="fluent-btn-secondary" onClick={() => setRenaming(null)}>{t("c3ConversationHistory.28")}</button>
+        </div>
+      </form>
+    : <div key={item.id} className="chat-history-row" data-active={item.id === activeId || undefined} data-history-menu={menuFor === item.id || undefined}>
+        <a href={`/chat?conversation_id=${encodeURIComponent(item.id)}`} aria-current={item.id === activeId ? "page" : undefined} title={nameOf(item)}
+          onClick={event => {
+            if (!onSelect || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault(); onSelect(item.id);
+          }}>{nameOf(item)}</a>
+        {typeof item.version === "number" && <button type="button" className="campus-icon-btn" aria-label={t("c3ConversationHistory.20", { title: nameOf(item) })}
+          aria-expanded={menuFor === item.id} onClick={() => setMenuFor(menuFor === item.id ? null : item.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>}
+        {menuFor === item.id && <div className="chat-history-menu">
+          <button type="button" disabled={busy} onClick={() => { setRenaming({ id: item.id, value: item.title }); setMenuFor(null); }}><Pencil size={17} aria-hidden="true" />{t("c3ConversationHistory.21")}</button>
+          {!item.archived && <button type="button" disabled={busy} onClick={() => void act(item, { pinned: !item.pinned })}>
+            {item.pinned ? <PinOff size={17} aria-hidden="true" /> : <Pin size={17} aria-hidden="true" />}{t(item.pinned ? "c3ConversationHistory.23" : "c3ConversationHistory.22")}</button>}
           {item.archived
-            ? <button type="button" disabled={busy} onClick={() => void act(item, { archived: false })} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.25")}</button>
-            : <button type="button" disabled={busy} onClick={async () => {
-                if (await confirm({ title: `${t("c3ConversationHistory.24")}: ${item.title.trim() || t("c3ConversationHistory.9")}`,
-                  description: t("c3ConversationHistory.29"),
-                  confirmLabel: t("c3ConversationHistory.24"), cancelLabel: t("c3ConversationHistory.28") })) void act(item, { archived: true });
-              }} className="min-h-9 rounded px-2 underline">{t("c3ConversationHistory.24")}</button>}
-        </>
-      </div>}
+            ? <button type="button" disabled={busy} onClick={() => void act(item, { archived: false })}><ArchiveRestore size={17} aria-hidden="true" />{t("c3ConversationHistory.25")}</button>
+            : <button type="button" disabled={busy} onClick={() => void archive(item)}><Archive size={17} aria-hidden="true" />{t("c3ConversationHistory.24")}</button>}
+        </div>}
+      </div>;
+
+  return <section data-conversation-history className="chat-history">
+    {(items.length > 0 || query || archived) && <div className="chat-history-search">
+      <Search size={17} aria-hidden="true" />
+      <input id="history-search" type="search" aria-label={t("c3ConversationHistory.17")} value={query} maxLength={120} onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }}
+        placeholder={t("c3ConversationHistory.18")} className="campus-search-input" />
+      {query && <button type="button" className="campus-icon-btn" onClick={() => { setQuery(""); document.getElementById("history-search")?.focus(); }}
+        aria-label={t("chatx.clearSearch")} title={t("chatx.clearSearch")}><X size={17} aria-hidden="true" /></button>}
+    </div>}
+    {actionError && <p role="alert" className="campus-field-error">{t("c3ConversationHistory.30")}</p>}
+    <nav aria-label={t("c3ConversationHistory.8")}>
+      {groupByDay(items, vnToday()).map((group, index) => <div key={index} className="chat-history-group">
+        {group.label && <h3>{t(group.label)}</h3>}
+        {group.items.map(row)}
       </div>)}
     </nav>
-    {state === "loading" && <p role="status" className="px-3 text-xs">{t("c3ConversationHistory.10")}</p>}
-    {state === "success" && !items.length && <p className="px-3 text-xs">{t(title || archived ? "c3ConversationHistory.31" : "c3ConversationHistory.11")}</p>}
-    {state === "error" && <p role="status" className="px-3 text-xs">{t("c3ConversationHistory.12")}</p>}
-    {state === "forbidden" && <p role="status" className="px-3 text-xs">{t("c3ConversationHistory.13")}</p>}
-    {state === "expired" && <p role="status" className="px-3 text-xs">{t("sess.1")} <a className="underline" href={sessionLoginHref()}>{t("sess.2")}</a>.</p>}
-    {moreError && <p role="status" className="px-3 text-xs">{t("c3ConversationHistory.14")}</p>}
-    {nextCursor && <button type="button" disabled={loadingMore} onClick={() => loadMore.current()}
-      className="min-h-11 rounded-xl px-3 py-2 text-sm underline">{loadingMore ? t("c3ConversationHistory.15") : t("c3ConversationHistory.16")}</button>}
-    {/* Quick prompts are suggestions; selection belongs to conversation links. */}
-    <style>{`.campus-chat-history [data-conversation-history] ~ div > button {
-      background-color: transparent; font-weight: 400; color: var(--color-text-muted);
-    }`}</style>
+    {state === "loading" && <div role="status" className="chat-history-wait"><span className="sr-only">{t("c3ConversationHistory.10")}</span><i className="campus-skeleton" /><i className="campus-skeleton" /><i className="campus-skeleton" /></div>}
+    {state === "success" && !items.length && <p className="chat-history-say">{t(title ? "c3ConversationHistory.31" : archived ? "chatx.noArchived" : "c3ConversationHistory.11")}</p>}
+    {state === "error" && <div role="status" className="chat-history-say"><p>{t("c3ConversationHistory.12")}</p><button type="button" className="campus-text-button" onClick={() => setReload(value => value + 1)}>{t("chat.15")}</button></div>}
+    {state === "forbidden" && <p role="status" className="chat-history-say">{t("c3ConversationHistory.13")}</p>}
+    {state === "expired" && <p role="status" className="chat-history-say">{t("sess.1")} <a href={sessionLoginHref()}>{t("sess.2")}</a>.</p>}
+    {moreError && <p role="status" className="chat-history-say">{t("c3ConversationHistory.14")}</p>}
+    {nextCursor && <button type="button" disabled={loadingMore} onClick={() => loadMore.current()} className="campus-text-button">{loadingMore ? t("c3ConversationHistory.15") : t("c3ConversationHistory.16")}</button>}
+    {state === "success" && <button type="button" className="chat-history-archive" onClick={() => { setArchived(!archived); setQuery(""); }}>
+      {archived ? <ArrowLeft size={17} aria-hidden="true" /> : <Archive size={17} aria-hidden="true" />}{t(archived ? "chatx.backToList" : "chatx.archivedList")}</button>}
   </section>;
 }

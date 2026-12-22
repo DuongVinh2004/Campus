@@ -183,6 +183,6 @@ describe("NotificationsInbox", () => {
     render(<NotificationsInbox />);
 
     expect(await screen.findByText("Chưa có thông báo")).toBeInTheDocument();
-    expect(screen.getByTestId("notifications-read-all")).toBeDisabled();
+    expect(screen.queryByTestId("notifications-read-all")).toBeNull();
   });
 });

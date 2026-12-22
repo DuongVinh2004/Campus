@@ -6,52 +6,70 @@
 import React, { useState } from "react";
 import { WISH_STATUS_LABEL, trainingApi, viDateTime, type Withdrawal, type WishSummary } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
-import { NeedTerm } from "../TrainingOffice";
-import { Empty, Loading, LoadError, NOTE_MIN, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { NeedTerm } from "./NeedTerm";
+import { Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { Field, CheckedForm } from "@/components/shared/fields";
 
-export function QueuesTab({ term }: OfficeContext) {
-  if (!term) return <NeedTerm term={term} />;
+export function QueuesTab({ term, year, onOpenTab }: OfficeContext) {
+  if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   return (
-    <div className="space-y-4">
+    <>
       <Withdrawals termId={term.id} />
       <Wishes termId={term.id} editable={term.status !== "FINALIZED"} />
-    </div>
+    </>
   );
 }
 
 function Withdrawals({ termId }: { termId: string }) {
   const list = useLoad(`withdrawals:${termId}`, () => trainingApi.withdrawals({ status: "PENDING", term: termId }));
   const write = useTrainingWrite();
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const decide = async (w: Withdrawal, decision: "APPROVED" | "REJECTED") => {
-    const note = (notes[w.id] ?? "").trim();
-    const done = await write.run(trainingApi.decideWithdrawal(w.id, decision, note), {
+  const [acting, setActing] = useState<{ id: string; note: string } | null>(null);
+  const [touched, setTouched] = useState<string | null>(null);
+  const decide = async (w: Withdrawal, decision: "APPROVED" | "REJECTED", note: string) => {
+    setTouched(w.id);
+    const what = w.section_code ? sectionName({ course_code: w.course_code, section_code: w.section_code }) : w.course_code;
+    const done = await write.run(trainingApi.decideWithdrawal(w.id, decision, note.trim()), {
       title: decision === "APPROVED" ? "Chấp nhận yêu cầu rút bớt?" : "Từ chối yêu cầu rút bớt?",
       confirmLabel: decision === "APPROVED" ? "Chấp nhận" : "Từ chối", destructive: decision === "REJECTED",
       description: "Sinh viên nhận thông báo kết quả.",
-      details: [{ label: "Sinh viên", value: w.student_code ?? "—" }, { label: "Học phần", value: `${w.course_code} ${w.section_code ?? ""}` },
-        { label: "Lý do của sinh viên", value: w.reason || "—" }, ...(note ? [{ label: "Ghi chú", value: note }] : [])],
+      details: [{ label: "Sinh viên", value: w.student_code ?? "Chưa rõ" }, { label: "Lớp học phần", value: what },
+        { label: "Lý do của sinh viên", value: w.reason || "Không ghi" }, ...(note.trim() ? [{ label: "Lời nhắn", value: note.trim() }] : [])],
     });
-    if (done) list.reload();
+    if (done) { setActing(null); list.reload(); }
   };
+  const rows = list.data ?? [];
   return (
-    <section className="campus-card space-y-2" aria-label="Yêu cầu rút bớt học phần">
-      <h2 className="text-base font-semibold">Yêu cầu rút bớt học phần chờ xử lý</h2>
-      <WriteOutcome error={write.error} findings={write.findings} />
-      {list.loading ? <Loading label="Đang tải yêu cầu…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
-        (list.data ?? []).length === 0 ? <Empty>Không có yêu cầu nào đang chờ.</Empty> : (
-          <table className="campus-table w-full text-sm">
-            <thead><tr><th>Sinh viên</th><th>Học phần</th><th>Lý do</th><th>Gửi lúc</th><th>Ghi chú</th><th /></tr></thead>
-            <tbody>{list.data!.map(w => (
-              <tr key={w.id}><td>{w.student_code}</td><td>{w.course_code} {w.section_code}</td><td>{w.reason || "—"}</td><td>{viDateTime(w.created_at)}</td>
-                <td><input aria-label={`Ghi chú cho ${w.student_code}`} value={notes[w.id] ?? ""} placeholder={`Bắt buộc khi từ chối (≥ ${NOTE_MIN} ký tự)`}
-                  onChange={e => setNotes(n => ({ ...n, [w.id]: e.target.value }))} /></td>
-                <td className="flex gap-1">
-                  <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => decide(w, "APPROVED")}>Chấp nhận</button>
-                  <button type="button" className="fluent-btn-secondary" disabled={write.busy || (notes[w.id] ?? "").trim().length < NOTE_MIN} onClick={() => decide(w, "REJECTED")}>Từ chối</button>
-                </td></tr>
-            ))}</tbody>
-          </table>
+    <section className="campus-panel" aria-label="Yêu cầu rút bớt học phần">
+      <h2>Yêu cầu rút bớt học phần{rows.length > 0 && <span className="tr-count">{rows.length}</span>}</h2>
+      {list.loading && !list.data ? <Loading label="Đang tải yêu cầu…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 ? <Empty>Không có yêu cầu nào đang chờ.</Empty> : (
+          <ul className="campus-entries">{rows.map(w => {
+            const open = acting?.id === w.id ? acting : null;
+            return (
+              <li key={w.id} className="campus-entry">
+                <div className="campus-entry-what">
+                  <strong>{w.student_code} xin rút {w.section_code ? sectionName({ course_code: w.course_code, section_code: w.section_code }) : w.course_code}</strong>
+                  <span>{w.reason ? `Lý do: ${w.reason}` : "Sinh viên không ghi lý do."}</span>
+                  <small>Gửi lúc {viDateTime(w.created_at)}</small>
+                </div>
+                {!open && (
+                  <div className="campus-entry-actions">
+                    <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => { write.clear(); setTouched(w.id); setActing({ id: w.id, note: "" }); }}>Từ chối</button>
+                    <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => decide(w, "APPROVED", "")}>Chấp nhận</button>
+                  </div>
+                )}
+                {touched === w.id && (write.error || write.findings.length > 0) && <div className="tr-outcome"><WriteOutcome error={write.error} findings={write.findings} /></div>}
+                {open && (
+                  <div className="campus-entry-form">
+                    <CheckedForm label={`Từ chối yêu cầu của ${w.student_code}`} submit="Từ chối yêu cầu" danger busy={write.busy} onSubmit={() => void decide(w, "REJECTED", open.note)} onClose={() => setActing(null)}>
+                      <Field label={`Lý do từ chối (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên đọc được lời này." wide>
+                        <textarea required data-min={NOTE_MIN} rows={2} value={open.note} onChange={e => setActing({ id: w.id, note: e.target.value })} /></Field>
+                    </CheckedForm>
+                  </div>
+                )}
+              </li>
+            );
+          })}</ul>
         )}
     </section>
   );
@@ -66,31 +84,37 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
     const done = await write.run(trainingApi.openSectionFromWishes(termId, { course_code: wish.course_code, section_code: opening.section_code.trim(),
       capacity: opening.capacity, delivery: "ONSITE", concentrated: false, target_classes: [] }), {
       title: "Mở lớp theo nguyện vọng?", confirmLabel: "Mở lớp",
-      details: [{ label: "Học phần", value: `${wish.course_code} ${wish.course_name ?? ""}` }, { label: "Số nguyện vọng", value: String(wish.n) },
-        { label: "Lớp", value: `${opening.section_code} · ${opening.capacity} chỗ` }],
+      details: [{ label: "Học phần", value: `${wish.course_code} ${wish.course_name ?? ""}`.trim() }, { label: "Số nguyện vọng", value: String(wish.n) },
+        { label: "Lớp", value: `${opening.section_code}, ${opening.capacity} chỗ` }],
     });
     if (done) { setOpening(null); list.reload(); }
   };
+  const rows = [...(list.data ?? [])].sort((a, b) => b.n - a.n);
   return (
-    <section className="campus-card space-y-2" aria-label="Nguyện vọng mở lớp">
-      <h2 className="text-base font-semibold">Nguyện vọng mở lớp</h2>
-      <WriteOutcome error={write.error} findings={write.findings} />
-      {list.loading ? <Loading label="Đang tải nguyện vọng…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
-        (list.data ?? []).length === 0 ? <Empty>Chưa có nguyện vọng nào.</Empty> : (
-          <table className="campus-table w-full text-sm">
-            <thead><tr><th>Học phần</th><th>Số nguyện vọng</th><th>Trạng thái</th>{editable && <th />}</tr></thead>
-            <tbody>{list.data!.map(w => (
-              <tr key={`${w.course_code}-${w.status}`}><td>{w.course_code} {w.course_name}</td><td>{w.n}</td><td>{WISH_STATUS_LABEL[w.status]}</td>
-                {editable && <td>{w.status === "OPEN" && (opening?.course === w.course_code ? (
-                  <form className="flex flex-wrap gap-1" onSubmit={e => { e.preventDefault(); open(w); }} aria-label={`Mở lớp ${w.course_code}`}>
-                    <input aria-label="Mã lớp" required value={opening.section_code} placeholder="Mã lớp" className="w-28" onChange={e => setOpening({ ...opening, section_code: e.target.value })} />
-                    <input aria-label="Sĩ số" type="number" min={1} max={500} value={opening.capacity} className="w-20" onChange={e => setOpening({ ...opening, capacity: Number(e.target.value) })} />
-                    <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Mở lớp</button>
-                  </form>
-                ) : <button type="button" className="fluent-btn-secondary" onClick={() => setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) })}>Mở lớp</button>)}</td>}
-              </tr>
-            ))}</tbody>
-          </table>
+    <section className="campus-panel" aria-label="Nguyện vọng mở lớp">
+      <h2>Nguyện vọng mở lớp</h2>
+      {list.loading && !list.data ? <Loading label="Đang tải nguyện vọng…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 ? <Empty>Chưa có nguyện vọng nào.</Empty> : (
+          <ul className="campus-entries">{rows.map(w => {
+            const form = opening?.course === w.course_code && w.status === "OPEN" ? opening : null;
+            return (
+              <li key={`${w.course_code}-${w.status}`} className="campus-entry" data-muted={w.status === "OPEN" ? undefined : ""}>
+                <div className="campus-entry-what"><strong>{w.course_name || w.course_code}</strong><span>{w.course_code}, {w.n} sinh viên muốn học</span></div>
+                {w.status !== "OPEN" && <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span>}
+                {editable && w.status === "OPEN" && !form && <button type="button" className="fluent-btn-secondary"
+                  onClick={() => { write.clear(); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); }}>Mở lớp</button>}
+                {form && (
+                  <div className="campus-entry-form">
+                    <WriteOutcome error={write.error} findings={write.findings} />
+                    <CheckedForm label={`Mở lớp ${w.course_code}`} submit="Mở lớp" busy={write.busy} onSubmit={() => void open(w)} onClose={() => setOpening(null)}>
+                      <Field label="Mã lớp"><input required value={form.section_code} onChange={e => setOpening({ ...form, section_code: e.target.value })} /></Field>
+                      <Field label="Sĩ số tối đa"><input type="number" required min={1} max={500} value={form.capacity || ""} onChange={e => setOpening({ ...form, capacity: Number(e.target.value) })} /></Field>
+                    </CheckedForm>
+                  </div>
+                )}
+              </li>
+            );
+          })}</ul>
         )}
     </section>
   );

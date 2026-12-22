@@ -14,10 +14,14 @@ import { MutationToaster } from "@/components/MutationToaster";
 import { FormValidationVi } from "@/components/FormValidationVi";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
+// No title here: AppShell and the sign-in page each name their own page, and a title from this list would replace theirs.
 export const metadata = {
-  title: "Campus 24/7 — Cổng Dịch Vụ Số & Trợ Lý Học Vụ HUCE",
   description:
-    "Cổng dịch vụ một cửa số và Trợ lý học vụ AI hỗ trợ tra cứu quy chế đào tạo, thủ tục hành chính — Trường Đại học Xây dựng Hà Nội (HUCE)",
+    "Trợ lý học vụ và cổng dịch vụ số cho sinh viên HUCE: hỏi quy chế, làm thủ tục, xem lịch và học liệu. Bản thử nghiệm, không phải dịch vụ chính thức của nhà trường.",
+  icons: {
+    icon: [{ url: "/icons/favicon.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: "/icons/apple-touch-icon.png",
+  },
   keywords: ["campus", "HUCE", "AI", "trợ lý", "một cửa", "thời khóa biểu"],
 };
 

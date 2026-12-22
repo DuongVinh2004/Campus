@@ -29,7 +29,7 @@ describe("AnnouncementManager", () => {
   it("shows the reach of a sent announcement with small groups merged", async () => {
     api.authored.mockResolvedValue({ items: [item()] });
     render(<AnnouncementManager />);
-    fireEvent.click(await screen.findByRole("button", { name: "Số liệu và thao tác" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
     expect(await screen.findByText("Đã gửi 120 · đã đọc 90 (75%) · đã xác nhận 0")).toBeTruthy();
     expect(screen.getByText("Nhóm nhỏ (gộp)")).toBeTruthy();
     expect(screen.queryByText("Chờ duyệt", { exact: false })).toBeNull();          // the author cannot approve: no queue
@@ -40,7 +40,7 @@ describe("AnnouncementManager", () => {
     api.withdrawPreview.mockResolvedValue({ preview_id: "p", confirmation_token: "t", expires_at: "x", summary: { delivered: 120, knowledge_revoked: true } });
     api.withdrawConfirm.mockResolvedValue({ id: "a1", status: "WITHDRAWN" });
     render(<AnnouncementManager />);
-    fireEvent.click(await screen.findByRole("button", { name: "Số liệu và thao tác" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
     fireEvent.change(await screen.findByLabelText("Lý do thu hồi"), { target: { value: "Sai ngày thi" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem trước khi thu hồi" }));
     const dialog = await screen.findByRole("dialog", { name: "Xác nhận thu hồi thông báo" });
@@ -60,7 +60,7 @@ describe("AnnouncementManager", () => {
     const reject = () => (screen.getByRole("button", { name: "Từ chối" }) as HTMLButtonElement).disabled;
     expect(reject()).toBe(true);
     const note = screen.getByLabelText("Ghi chú của người duyệt");
-    expect(note.getAttribute("placeholder")).toBe("Bắt buộc khi từ chối (ít nhất 8 ký tự)");
+    expect(note).toHaveAccessibleDescription(/Nếu từ chối, hãy ghi lý do \(ít nhất 8 ký tự\)/);
     fireEvent.change(note, { target: { value: "1234567" } });
     expect(reject()).toBe(true);
     fireEvent.change(note, { target: { value: "12345678" } });
@@ -77,10 +77,10 @@ describe("AnnouncementManager", () => {
     api.revisionPreview.mockResolvedValue({ preview_id: "p", confirmation_token: "t", expires_at: "x", summary: { material: true, revision: 2 } });
     api.revisionConfirm.mockResolvedValue({ id: "a1", revision: 2 });
     render(<AnnouncementManager />);
-    fireEvent.click(await screen.findByRole("button", { name: "Số liệu và thao tác" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
     const previewButton = await screen.findByRole("button", { name: "Xem trước bản sửa" });
     expect((previewButton as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Ghi chú thay đổi (người nhận sẽ thấy)"), { target: { value: "Đổi phòng thi" } });
+    fireEvent.change(screen.getByLabelText("Thay đổi điều gì?"), { target: { value: "Đổi phòng thi" } });
     fireEvent.click(screen.getByLabelText(/Thay đổi quan trọng/));
     fireEvent.click(previewButton);
     expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("người đã nhận sẽ được báo lại");
@@ -99,8 +99,8 @@ describe("AnnouncementManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
     const approval = await screen.findByRole("dialog", { name: "Duyệt bản sửa?" });
     fireEvent.click(within(approval).getByRole("button", { name: "Quay lại" }));
-    fireEvent.click(screen.getByRole("button", { name: "Số liệu và thao tác" }));
-    fireEvent.change(await screen.findByLabelText("Ghi chú thay đổi (người nhận sẽ thấy)"), { target: { value: "Đổi phòng thi" } });
+    fireEvent.click(screen.getByRole("button", { name: /Số liệu/ }));
+    fireEvent.change(await screen.findByLabelText("Thay đổi điều gì?"), { target: { value: "Đổi phòng thi" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem trước bản sửa" }));
     expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("cần người thứ hai duyệt");
   });

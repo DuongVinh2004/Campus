@@ -466,7 +466,7 @@ class AnnouncementService:
         chunk = people[start:start + batch]
         now = _iso(self.clock())
         title = ("[Khẩn] " if row["priority"] == "URGENT" else "") + row["title"]
-        link = f"/announcements/{row['id']}"
+        link = f"/announcements?id={row['id']}"
         with self.store.tx() as c:
             for who in chunk:
                 inserted = c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'PUBLISH')",
@@ -545,7 +545,7 @@ class AnnouncementService:
                 for who in fresh:
                     if c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'RECONCILE')",
                                  (row["id"], who.subject_id, who.faculty_code, who.cohort, who.roles[0] if who.roles else "", now)).rowcount:
-                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], f"/announcements/{row['id']}")
+                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], f"/announcements?id={row['id']}")
                         added += 1
                 self.store.audit(c, "system", "ANNOUNCEMENT_RECONCILED", row["id"], {"added": len(fresh)})
         return added
@@ -560,7 +560,7 @@ class AnnouncementService:
                 candidates.append(Candidate(
                     item_key=f"ann-ack:{row['id']}", recipient=d["recipient_subject_id"], kind="REMINDER", deadline=deadline,
                     describe=lambda left, r=row: (f"Cần xác nhận đã đọc: {r['title']}", f"Còn {time_left_text(left)} để xác nhận."),
-                    link=f"/announcements/{row['id']}", offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
+                    link=f"/announcements?id={row['id']}", offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
         return deliver(self.store, candidates, now=now) if candidates else 0
 
     # ------------------------------------------------------------------ revise and withdraw
@@ -621,7 +621,7 @@ class AnnouncementService:
                   (m["title"], m["body"], links, expires, ack, int(self._injected(m["title"] + "\n" + m["body"])), revision, now, row["id"]))
         if m["material"]:
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements/{row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements?id={row['id']}")
         self.store.audit(c, actor, "ANNOUNCEMENT_REVISED", row["id"], {"revision": revision, "material": bool(m["material"]), **detail})
         return revision
 
@@ -678,7 +678,7 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
             self._discard_pending(c, row["id"], actor.subject_id, "withdrawn")
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, f"/announcements/{row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, f"/announcements?id={row['id']}")
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c)
         self._snapshots.pop(row["id"], None)

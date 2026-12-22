@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { KnowledgeWorkspaceSession } from "./KnowledgeWorkspaceSession";
@@ -26,7 +26,12 @@ const state = { mode: "postgres_bge", session_schedules_available: true,
 const view = () => <ChatDraftSessionProvider><KnowledgeWorkspaceSession><p>Another route</p></KnowledgeWorkspaceSession></ChatDraftSessionProvider>;
 const input = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 const edit = (name: string, value: string) => fireEvent.change(input(name), { target: { value } });
-async function open() { await screen.findByText("Upload tài liệu"); await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic knowledge owner" }); }
+async function open() { await screen.findByRole("heading", { name: "Nguồn tài liệu" }); await screen.findByRole("button", { name: /^Tài khoản: Synthetic knowledge owner/ }); }
+/** Opens one part of the page. The others stay mounted but hidden, so what was typed there must survive. */
+const part = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: "Phần của trang" })).getByRole("button", { name }));
+/** The day a chosen document takes effect; the upload form has a field with the same name. */
+const effective = () => within(screen.getByRole("region", { name: "Chi tiết tài liệu", hidden: true })).getByLabelText("Bắt đầu hiệu lực") as HTMLInputElement;
+const way = (name: string) => fireEvent.click(screen.getByRole("radio", { name, hidden: true }));
 async function navigate(instance: ReturnType<typeof render>, path: string) {
   route.path = path; await act(async () => instance.rerender(view()));
 }
@@ -61,43 +66,45 @@ it("does not load knowledge administration before the route is visited", async (
 
 it("retains upload, intake and verification fields without posting during route changes", async () => {
   const instance = render(view()); await open();
-  edit("Tên tài liệu", "Unsent source title"); edit("Đơn vị ban hành", "Unsent publisher"); edit("URI gốc / xuất xứ", "https://unsent.example");
-  edit("URL xuất xứ nếu biết", "https://huce.edu.vn/unsent-origin");
-  edit("Hoặc URL tài liệu công khai HUCE", "https://huce.edu.vn/unsent-fetch"); edit("Câu hỏi kiểm chứng", "Unsent verification");
-  await navigate(instance, "/chat"); expect(screen.queryByRole("heading", { name: "Kho tri thức RAG" })).toBeNull();
+  edit("Tên tài liệu", "Unsent source title"); edit("Đơn vị ban hành", "Unsent publisher"); edit("Địa chỉ trang gốc", "https://unsent.example");
+  edit("Địa chỉ trang gốc (nếu biết)", "https://huce.edu.vn/unsent-origin");
+  edit("Địa chỉ tài liệu trên trang của trường", "https://huce.edu.vn/unsent-fetch"); edit("Câu hỏi để thử", "Unsent verification");
+  await navigate(instance, "/chat"); expect(screen.queryByRole("heading", { name: "Nguồn tài liệu" })).toBeNull();
   await navigate(instance, "/knowledge/sources"); await open();
   expect(input("Tên tài liệu")).toHaveValue("Unsent source title"); expect(input("Đơn vị ban hành")).toHaveValue("Unsent publisher");
-  expect(input("URI gốc / xuất xứ")).toHaveValue("https://unsent.example");
-  expect(input("URL xuất xứ nếu biết")).toHaveValue("https://huce.edu.vn/unsent-origin");
-  expect(input("Hoặc URL tài liệu công khai HUCE")).toHaveValue("https://huce.edu.vn/unsent-fetch");
-  expect(input("Câu hỏi kiểm chứng")).toHaveValue("Unsent verification");
+  expect(input("Địa chỉ trang gốc")).toHaveValue("https://unsent.example");
+  expect(input("Địa chỉ trang gốc (nếu biết)")).toHaveValue("https://huce.edu.vn/unsent-origin");
+  expect(input("Địa chỉ tài liệu trên trang của trường")).toHaveValue("https://huce.edu.vn/unsent-fetch");
+  expect(input("Câu hỏi để thử")).toHaveValue("Unsent verification");
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
 });
 
 it("preserves the real file input and selected File reference in tab memory", async () => {
   const instance = render(view()); await open();
   const file = new File(["Synthetic document"], "unsent-fixture.txt", { type: "text/plain" });
-  const fileInput = input("File PDF/TXT UTF-8"); fireEvent.change(fileInput, { target: { files: [file] } });
+  const fileInput = input("Tệp PDF hoặc TXT"); fireEvent.change(fileInput, { target: { files: [file] } });
   await navigate(instance, "/privacy"); await navigate(instance, "/knowledge/sources"); await open();
-  expect(input("File PDF/TXT UTF-8")).toBe(fileInput); expect(input("File PDF/TXT UTF-8").files?.[0]).toBe(file);
+  expect(input("Tệp PDF hoặc TXT")).toBe(fileInput); expect(input("Tệp PDF hoặc TXT").files?.[0]).toBe(file);
 });
 
 it("retains document selection, review notes, applicability and schedule inputs together", async () => {
   const instance = render(view()); await open();
   fireEvent.click(screen.getByRole("button", { name: /^Source A A.pdf/ })); await screen.findByText("Original A");
-  edit("Ghi chú đối chiếu original và rendition", "Private review note A");
-  fireEvent.click(screen.getByText("Bổ sung hiệu lực bằng phiên bản mới"));
-  edit("Ngày bắt đầu đã xác minh", "2026-11-11T09:00"); edit("Căn cứ trong văn bản", "Private verified applicability basis A");
-  edit("Bắt đầu theo dõi", "2026-11-12T10:00");
+  edit("Ghi chú sau khi đối chiếu với tệp gốc", "Private review note A");
+  fireEvent.click(screen.getByText("Bổ sung ngày hiệu lực"));
+  fireEvent.change(effective(), { target: { value: "2026-11-11T09:00" } }); edit("Căn cứ trong văn bản", "Private verified applicability basis A");
+  edit("Bắt đầu", "2026-11-12T10:00");
   await navigate(instance, "/chat"); await navigate(instance, "/knowledge/sources"); await open();
-  expect(input("Ghi chú đối chiếu original và rendition")).toHaveValue("Private review note A");
-  expect(input("Ngày bắt đầu đã xác minh")).toHaveValue("2026-11-11T09:00");
+  expect(input("Ghi chú sau khi đối chiếu với tệp gốc")).toHaveValue("Private review note A");
+  expect(effective()).toHaveValue("2026-11-11T09:00");
   expect(input("Căn cứ trong văn bản")).toHaveValue("Private verified applicability basis A");
-  expect(input("Bắt đầu theo dõi")).toHaveValue("2026-11-12T10:00");
+  expect(input("Bắt đầu")).toHaveValue("2026-11-12T10:00");
 });
 
 it.each(["account", "roles", "expired"])("conceals retained forms before revalidating a resumed %s session", async change => {
-  const instance = render(view()); await open(); edit("Tên tài liệu", "Original private source draft");
+  const instance = render(view()); await open(); part("Tiếp nhận"); way("Tải tệp kèm đủ thông tin");
+  edit("Tên tài liệu", "Original private source draft");
+  expect(screen.getByRole("textbox", { name: "Tên tài liệu" })).toBeVisible();
   await navigate(instance, "/chat");
   if (change === "account") actor = { ...originalActor, user_id: "different-user" };
   if (change === "roles") actor = { ...originalActor, roles: ["STUDENT"] };
@@ -115,13 +122,13 @@ it.each(["account", "roles", "expired"])("conceals retained forms before revalid
 });
 
 it("retains an in-flight preview and never confirms or repeats it when the route resumes", async () => {
-  holdPreview = true; const instance = render(view()); await open();
-  fireEvent.change(screen.getByLabelText("Release"), { target: { value: "release" } });
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước xuất bản" }));
+  holdPreview = true; const instance = render(view()); await open(); part("Phát hành");
+  fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value: "release" } });
+  fireEvent.click(screen.getByRole("button", { name: "Xem trước khi phát hành" }));
   await waitFor(() => expect(finishPreview).toBeTypeOf("function"));
   await navigate(instance, "/chat"); await navigate(instance, "/knowledge/sources"); await open();
-  expect(screen.getByRole("button", { name: "Xem trước xuất bản" })).toBeDisabled();
-  await act(async () => finishPreview!()); await screen.findByText("Xác nhận activate");
+  expect(screen.getByRole("button", { name: "Xem trước khi phát hành" })).toBeDisabled();
+  await act(async () => finishPreview!()); await screen.findByRole("region", { name: "Phát hành bản này?" });
   expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).endsWith("/confirmations"))).toBe(false);
 });

@@ -126,22 +126,25 @@ describe("RoomFinder", () => {
 
     expect(
       await screen.findByText(
-        "Dữ liệu phòng là dữ liệu mô phỏng nội bộ, chưa kết nối hệ thống quản lý phòng của HUCE."
+        "Phòng và lịch phòng đang là dữ liệu mô phỏng, chưa lấy từ hệ thống của HUCE."
       )
     ).toBeInTheDocument();
 
-    expect(screen.getByTestId("room-card-H1-101")).toBeInTheDocument();
+    expect(await screen.findByTestId("room-card-H1-101")).toBeInTheDocument();
     expect(screen.getByText("Phòng học 101 H1")).toBeInTheDocument();
     expect(screen.getByText("Wi‑Fi")).toBeInTheDocument();
     expect(screen.getByText("Máy chiếu")).toBeInTheDocument();
-    expect(screen.getByText("Trống trong khung giờ này")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Đặt được ngay 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đặt phòng H1-101" })).toBeEnabled();
 
     expect(screen.getByTestId("room-card-H1-102")).toBeInTheDocument();
-    expect(screen.getByText("Đang bảo trì")).toBeInTheDocument();
-    expect(screen.getByTestId("room-book-H1-102")).toBeDisabled();
+    // A room that cannot be booked says why instead of showing a dead button.
+    expect(screen.getByTestId("room-card-H1-102")).toHaveTextContent("Đang bảo trì");
+    expect(screen.queryByTestId("room-book-H1-102")).toBeNull();
   });
 
   it("names every booking button after its room, so a screen reader can tell them apart", async () => {
+    vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: mockRoomList.items.map((r) => ({ ...r, status: "ACTIVE" as const })) });
     render(<RoomFinder />);
     await screen.findByTestId("room-card-H1-101");
     const names = mockRoomList.items.map((r) => screen.getByTestId(`room-book-${r.room_code}`).textContent?.trim());
@@ -226,17 +229,45 @@ describe("RoomFinder", () => {
     const previewBtn = screen.getByTestId("booking-preview-button");
     fireEvent.click(previewBtn);
 
-    expect(await screen.findByText("Lịch phòng hợp lệ!")).toBeInTheDocument();
+    expect(await screen.findByText("Phòng còn trống trong khung giờ này.")).toBeInTheDocument();
 
     const confirmBtn = screen.getByTestId("booking-confirm-button");
     expect(confirmBtn).not.toBeDisabled();
     fireEvent.click(confirmBtn);
 
-    expect(await screen.findByText("Đặt phòng thành công!")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Đã đặt phòng" })).toBeInTheDocument();
     expect(screen.getByText("BK-67890")).toBeInTheDocument();
 
     expect(roomsApi.confirm).toHaveBeenCalledWith("prev-123", "test-idempotency-key");
     expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "campus:notifications-changed" }));
+  });
+
+  it("shows the class that takes a room at the chosen time, and keeps it out of the bookable list", async () => {
+    render(<RoomFinder />);
+    await screen.findByTestId("room-book-H1-101");
+    fireEvent.change(screen.getByLabelText("Từ"), { target: { value: "14:30" } });
+    expect(screen.getByLabelText("Đến")).toHaveValue("16:30"); // the end moves with the start
+    expect(screen.getByTestId("room-card-H1-101")).toHaveTextContent("Bận 14:00 – 16:00");
+    expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
+  });
+
+  it("keeps rooms the person cannot book apart, with who can book them said once", async () => {
+    vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: [{ ...mockRoomList.items[0], booking_mode: "BOOK" }, { ...mockRoomList.items[1], status: "ACTIVE", booking_mode: null }] });
+    render(<RoomFinder />);
+    await screen.findByTestId("room-book-H1-101");
+    expect(screen.queryByTestId("room-book-H1-102")).toBeNull();
+    expect(screen.getAllByText("Giảng viên hoặc đơn vị gửi yêu cầu, cán bộ quản lý phòng duyệt.")).toHaveLength(1);
+  });
+
+  it("opens on the approval queue for someone who approves, and hides that tab from everyone else", async () => {
+    const { rerender } = render(<RoomFinder approvals={{ count: 2, view: <p>hàng chờ</p> }} />);
+    expect(screen.getByRole("button", { name: "Chờ duyệt 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("hàng chờ")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Tìm phòng" }));
+    expect(screen.getByText("hàng chờ")).not.toBeVisible();
+    rerender(<RoomFinder approvals={{ count: null, view: null }} />);
+    expect(screen.queryByRole("button", { name: /Chờ duyệt/ })).toBeNull();
+    await screen.findByTestId("room-card-H1-101");
   });
 
   it("shows only the newest search answer when an older one arrives late", async () => {
@@ -247,7 +278,7 @@ describe("RoomFinder", () => {
       return mockRoomList;
     });
     render(<RoomFinder />);
-    const search = await screen.findByLabelText("Từ khóa tìm kiếm");
+    const search = await screen.findByLabelText("Tên hoặc mã phòng");
     fireEvent.change(search, { target: { value: "H1-10" } });
     await new Promise((r) => setTimeout(r, 300));          // the slow request for "H1-10" is now in flight
     fireEvent.change(search, { target: { value: "H1-101" } });
@@ -268,7 +299,9 @@ describe("RoomFinder", () => {
 
     render(<ConfirmProvider><RoomFinder /></ConfirmProvider>);
 
+    fireEvent.click(await screen.findByRole("button", { name: "Lượt đặt của tôi" }));
     const myBookingsSection = await screen.findByTestId("my-bookings");
+    await screen.findByTestId("booking-cancel-BK-12345");
     expect(myBookingsSection).toHaveTextContent("BK-12345");
     expect(myBookingsSection).toHaveTextContent("Đã xác nhận");
 
@@ -303,6 +336,8 @@ describe("RoomFinder", () => {
     const choice = await screen.findByRole("button", { name: "Chọn H1-102 · 09:00–11:00" });
     fireEvent.click(choice);
     await waitFor(() => expect(screen.queryByTestId("booking-alternatives")).toBeNull());
-    expect(screen.getByTestId("booking-confirm-button")).toBeDisabled();
+    // The new slot has not been checked, so there is nothing to confirm yet.
+    expect(screen.queryByTestId("booking-confirm-button")).toBeNull();
+    expect(screen.getByTestId("booking-preview-button")).toBeEnabled();
   });
 });

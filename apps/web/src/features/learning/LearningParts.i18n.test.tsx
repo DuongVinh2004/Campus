@@ -25,7 +25,8 @@ describe("learning parts in English", () => {
     calls.write.mockResolvedValueOnce({ correct: true, answer: ["a"], accepted: [], explanation: "", citations: [], next_review_at: "x" });
     render(<LanguageProvider><SessionPracticeSets sessionId="ses" materials={materials} canManage={false} actorId="u" /></LanguageProvider>);
     expect(await screen.findByText("Practice questions")).toBeInTheDocument();
-    expect(screen.getByText(/Ôn chương 1 · 2 questions/)).toBeInTheDocument();
+    expect(screen.getByText("Ôn chương 1")).toBeInTheDocument();
+    expect(screen.getByText("2 questions")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Practice" }));
     expect(await screen.findByText("Question 1/1")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Nén"));
@@ -34,9 +35,10 @@ describe("learning parts in English", () => {
   });
 
   it("idea cards: heading, empty state and the private card form", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    calls.list.mockResolvedValue([]);
+    calls.request.mockResolvedValue({ items: [] });
     render(<LanguageProvider><IdeaCards actorId="00000000-0000-4000-8000-000000000008" canCreate onOpen={vi.fn()} onShare={vi.fn()} /></LanguageProvider>);
     expect(await screen.findByRole("heading", { name: "Idea cards" })).toBeInTheDocument();
-    expect(await screen.findByText("Cards received")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No idea cards yet" })).toBeInTheDocument();
   });
 });

@@ -3,18 +3,19 @@
 // Pieces every training office screen uses: the rule findings, the preview -> confirm write flow, the simulated-data
 // note and the plain loading / empty / error / forbidden states.
 import React, { useCallback, useState, type ReactNode } from "react";
-import { AlertTriangle, Ban, Info } from "lucide-react";
+import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
+import { AsyncState } from "@/components/AsyncState";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import {
-  TrainingApiError, hasBlock, isForbidden, trainingErrorMessage,
-  type OutboxResult, type TrainingFinding, type WriteAction,
+  TrainingApiError, findingLabel, hasBlock, isForbidden, trainingErrorMessage,
+  type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
 
 export function SimulatedNote() {
   return (
-    <p className="campus-notice text-sm" data-testid="simulated-note">
-      <Info size={14} aria-hidden="true" className="mr-1 inline" />
-      Dữ liệu mô phỏng: kế hoạch năm học, lớp học phần, phân công, đăng ký và tài khoản ở đây là dữ liệu tạo cho demo, không phải dữ liệu thật của HUCE. Chương trình đào tạo nhập từ KHGD gốc thì ghi rõ văn bản và trang nguồn.
+    <p className="campus-data-note" data-testid="simulated-note">
+      <Info size={16} aria-hidden="true" />
+      Dữ liệu mô phỏng để chạy thử, không phải dữ liệu thật của HUCE.
     </p>
   );
 }
@@ -59,20 +60,22 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
   if (!findings.length) return null;
   const ordered = groupFindings(findings).sort((a, b) => (a.finding.level === b.finding.level ? 0 : a.finding.level === "BLOCK" ? -1 : 1));
   return (
-    <section aria-label={title} className="space-y-1">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <ul className="space-y-1">
-        {ordered.map(({ finding: f, count, weeks, days }, index) => (
-          <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level}
-            className={`rounded-lg border px-3 py-2 text-sm ${f.level === "BLOCK"
-              ? "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
-              : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"}`}>
-            {f.level === "BLOCK" ? <Ban size={14} aria-hidden="true" className="mr-1 inline" /> : <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" />}
-            <strong>{f.level === "BLOCK" ? "Chặn" : "Cảnh báo"}</strong> · <code>{f.code}</code>: {f.message}
-            {count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}
-            {hasBasis(f.basis) && <span className="block text-xs opacity-80">Căn cứ: {f.basis}</span>}
-          </li>
-        ))}
+    <section aria-label={title} className="findings">
+      <h3>{title}</h3>
+      <ul>
+        {ordered.map(({ finding: f, count, weeks, days }, index) => {
+          const Mark = f.level === "BLOCK" ? Ban : AlertTriangle;
+          return (
+            <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level} data-code={f.code}>
+              <Mark size={18} aria-hidden="true" />
+              <div>
+                <p><strong>{findingLabel(f.code)}</strong><span>{f.level === "BLOCK" ? "Phải sửa" : "Nên xem lại"}</span></p>
+                <p>{f.message}{count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}</p>
+                {hasBasis(f.basis) && <small>Căn cứ: {f.basis}</small>}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -98,7 +101,7 @@ export function useTrainingWrite() {
       const found = preview.findings ?? [];
       setFindings(found);
       if (!preview.can_confirm || hasBlock(found)) {
-        setError("Không thực hiện được: còn phát hiện chặn theo quy chế (xem danh sách).");
+        setError("Chưa thực hiện được vì còn vướng quy định. Hãy xử lý các mục “Phải sửa” rồi thử lại.");
         return null;
       }
       const warnings = found.filter(f => f.level === "WARN");
@@ -108,11 +111,16 @@ export function useTrainingWrite() {
         description: <>
           {card.description}
           {effects.length > 0 && (
-            <span className="mt-2 block" data-testid="preview-effects">
-              {effects.map((line, index) => <span key={index} className="block">• {line}</span>)}
-            </span>
+            <ul className="confirm-effects" data-testid="preview-effects">
+              {effects.map((line, index) => <li key={index}>{line}</li>)}
+            </ul>
           )}
-          {warnings.length > 0 && <span className="mt-2 block font-medium text-amber-800 dark:text-amber-200">Có {warnings.length} cảnh báo: {warnings.map(w => `${w.code} (${w.message})`).join("; ")}</span>}
+          {warnings.length > 0 && (
+            <div className="campus-alert" data-tone="warning"><div>
+              <strong>{warnings.length === 1 ? "Lưu ý trước khi tiếp tục" : `${warnings.length} điều cần lưu ý trước khi tiếp tục`}</strong>
+              <ul>{warnings.map((w, index) => <li key={index}>{findingLabel(w.code)}: {w.message}</li>)}</ul>
+            </div></div>
+          )}
         </>,
         details: card.details,
       });
@@ -137,32 +145,25 @@ export function useTrainingWrite() {
 export function WriteOutcome({ error, findings }: { error: string | null; findings: TrainingFinding[] }) {
   return (
     <>
-      {error && <p role="alert" className="campus-alert">{error}</p>}
+      {error && <div role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
       <FindingList findings={findings} />
     </>
   );
 }
 
 export function Loading({ label = "Đang tải…" }: { label?: string }) {
-  return <p role="status" className="campus-card text-sm">{label}</p>;
+  return <AsyncState status="loading" loadingMessage={label} />;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="campus-card text-sm text-[var(--text-secondary)]" data-testid="empty">{children}</p>;
+  return <div className="campus-empty-state" data-testid="empty"><Inbox aria-hidden="true" /><p>{children}</p></div>;
 }
 
 export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <div role="alert" className="campus-alert flex flex-wrap items-center gap-3">
-      <span>{message}</span>
-      {onRetry && <button type="button" className="fluent-btn-secondary" onClick={onRetry}>Thử lại</button>}
-    </div>
-  );
+  return <AsyncState status="error" errorMessage={message} onRetry={onRetry} autoFocusRetry={false} />;
 }
 
-export function Forbidden({ who }: { who: string }) {
-  return <p role="alert" className="campus-alert">Trang này dành cho {who}. Tài khoản của bạn không có quyền xem.</p>;
-}
+export { Forbidden } from "@/components/Forbidden";
 
 /** Loads once per change of `key` (null = wait); `reload()` asks again. 401/403 set `forbidden` instead of an error. */
 export function useLoad<R>(key: string | null, load: () => Promise<R>) {
@@ -196,16 +197,43 @@ export function codes(text: string): string[] {
   return Array.from(new Set(text.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean)));
 }
 
-/** What the outbox did right after a finalization or a change: counts, or "deferred" when the background job finishes it. */
-export function OutboxNote({ outbox, what }: { outbox: OutboxResult; what: string }) {
-  if (outbox.deferred) {
-    return <p role="status" data-testid="outbox-result" className="campus-notice text-sm">{what} đã lưu. Việc phát hành lịch và gửi thông báo chưa chạy xong ngay; hệ thống làm tiếp ở nền và tự thử lại khi lỗi.</p>;
+/** "IT3090-66IT1" says the course already; a code that does not ("01") gets it in front. */
+export function sectionName(section: { course_code: string; section_code: string }): string {
+  return section.section_code.includes(section.course_code) ? section.section_code : `${section.course_code} ${section.section_code}`;
+}
+
+/** "Học kỳ 1 năm học 2026–2027" next to the year it belongs to is just "Học kỳ 1". */
+export const shortTerm = (name: string) => name.replace(/\s*năm học.*$/i, "") || name;
+
+/** Week numbers the short way: 1, 2, 3, 5 -> "1–3, 5". */
+export function weekRanges(weeks: number[]): string {
+  const out: string[] = [];
+  const sorted = [...weeks].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length; i++) {
+    let end = i;
+    while (sorted[end + 1] === sorted[end] + 1) end++;
+    out.push(end === i ? `${sorted[i]}` : `${sorted[i]}–${sorted[end]}`);
+    i = end;
   }
-  const { materialized = 0, notified = 0, retry = 0 } = outbox;
+  return out.join(", ");
+}
+
+const SYNC_LABEL: Record<string, string> = { MATERIALIZE: "lịch học, lịch dạy", LEARNING_SYNC: "lớp trong Học liệu", NOTIFY: "thông báo" };
+
+/** What the finalized timetable still has to send out, in one sentence. */
+export function syncText(sync: SyncState): string {
+  if (sync.total === 0) return "Mọi thay đổi đã đến lịch cá nhân và Học liệu.";
+  return `Còn ${sync.total} việc đang chờ gửi: ${Object.entries(sync.pending).map(([kind, n]) => `${n} ${SYNC_LABEL[kind] ?? "việc khác"}`).join(", ")}.`;
+}
+
+/** What the outbox did right after a finalization or a change (`what` = "Đã chốt danh sách lớp"): counts, or that the background job sends it. */
+export function OutboxNote({ outbox, what }: { outbox: OutboxResult; what: string }) {
+  const { materialized = 0, notified = 0, retry = 0, deferred } = outbox;
   return (
-    <p role="status" data-testid="outbox-result" className="campus-notice text-sm">
-      {what} đã lưu: phát hành lịch {materialized} việc, gửi {notified} thông báo
-      {retry > 0 ? `; ${retry} việc lỗi, hệ thống sẽ tự thử lại` : "; không có việc nào phải thử lại"}.
-    </p>
+    <div role="status" data-testid="outbox-result" className="campus-alert" data-tone={retry > 0 ? "warning" : "success"}>
+      <p>{what}. {deferred
+        ? "Lịch và thông báo đang được gửi ở nền; phần nào lỗi hệ thống tự gửi lại."
+        : `Đã cập nhật ${materialized} lịch và gửi ${notified} thông báo.${retry > 0 ? ` ${retry} việc chưa gửi được, hệ thống sẽ tự thử lại.` : ""}`}</p>
+    </div>
   );
 }

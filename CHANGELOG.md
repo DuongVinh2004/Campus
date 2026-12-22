@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+- "Hôm nay" (`/`) is the page after sign-in. It shows what is on today and what waits for the account: classes, exams and requests for a student; the queue, missing answers, withdrawals or plans for each office. Each figure opens the list behind it.
+- Visitors can read the school's public announcements and the privacy notice. Any other page shows one sign-in card in place of parts that fail one by one, and a page for another role says who it is for.
+- Every page has its own browser tab title, and the site has a favicon. The app icons and the 404 page use the graduation-cap logo of the menu.
 
 ### Changed
 
@@ -15,6 +18,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
 - The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
 - A procedure whose quoted clause no longer matches the served documents is switched off and logged. Before, the API did not start.
+- The whole web interface is redrawn on the existing look (blue, left menu, rounded white cards), for every role, on phone, tablet and desktop, light and dark: page layouts, dialogs (sheets from the bottom on a phone), forms that open next to their row, empty, error and loading states, and the wording. `apps/web/DESIGN.md` describes it.
+- Announcement notifications open the announcement itself (`/announcements?id=…`).
+- A toast says "saved" only when something was saved. Asking a question, checking a rule and previewing are silent.
+- `scripts/qa/web_acceptance.mjs` follows the new screens.
 
 ### Fixed
 
@@ -27,6 +34,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Automatic content checks read the whole document, and sending the same document again without an effective date is recognised as the same request.
 - The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+- The rooms page no longer renders a different time on the server and in the browser, and its default start time follows Vietnam time.
+- Learning: the version comparison shows its labels in place of raw text keys.
+- The audit log and the staff and admin screens show Vietnamese labels in place of internal codes.
+- A menu narrowed by a small window returns to the width the person chose.
 
 ## [0.1.0] - 2026-12-19
 

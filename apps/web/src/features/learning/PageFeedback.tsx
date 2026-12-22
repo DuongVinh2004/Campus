@@ -1,12 +1,13 @@
 "use client";
-import { RefreshCw } from "lucide-react";
+import { CircleHelp, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { LearningApiError, LearningGateway, type LearningSessionContext } from "../../lib/data/api/learning-gateway";
-import { classDateTime, classDateTimeToUtc } from "./learning-time";
+import { DateInput } from "../../components/shared/DateInput";
+import { classDateTime, classDateTimeText, classDateTimeToUtc, zoneNote } from "./learning-time";
 import styles from "./learning.module.css";
 import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 
@@ -37,10 +38,6 @@ function errorMessage(error: unknown, t: (key: MessageKey) => string) {
     }
   }
   return error instanceof Error ? error.message : t("pfx.8");
-}
-
-function displayCutoff(value: string, timeZone: string) {
-  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(value));
 }
 
 export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo, sourceSessionId, timeZone }: {
@@ -174,8 +171,8 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
     <button type="button" aria-haspopup="dialog" onClick={event => {
       event.currentTarget.focus({ preventScroll: true });
       void open();
-    }}>{t("pfx.16")}</button>
-    <AccessibleDialog open={isOpen} labelledBy={title} describedBy={pageDescription} className={styles.dialog}
+    }}><CircleHelp size={18} aria-hidden="true" /> {t("pfx.16")}</button>
+    <AccessibleDialog open={isOpen} labelledBy={title} describedBy={pageDescription} className={`campus-sheet ${styles.dialog}`}
       preventClose={busy} onClose={close}>
       <h2 id={title} tabIndex={0}>{t("pfx.16")}</h2>
       <p id={pageDescription}>Phiên bản {versionNumber} · Trang {target}</p>
@@ -188,7 +185,7 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
         </select>
       </label>}
       {contextReady && !loading && !feedback && contexts.length === 1 && <p>{contexts[0].title}</p>}
-      {contextReady && window && <p>Giờ chốt {displayCutoff(window.closes_at, timeZone)} ({timeZone}). Các thay đổi sau giờ này chỉ cập nhật phản hồi riêng.</p>}
+      {contextReady && window && <p>Giờ chốt {classDateTimeText(window.closes_at, timeZone)}{zoneNote(timeZone)}. Các thay đổi sau giờ này chỉ cập nhật phản hồi riêng.</p>}
       {linked && <fieldset disabled={busy || !!pending}>
         <legend>{t("pfx.22")}</legend>
         {(Object.keys(reasons) as Reason[]).map(value => <label key={value}>
@@ -199,17 +196,17 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
         <p ref={status} role="status" tabIndex={busy ? 0 : -1} aria-label={t("pfx.23")}>{statusMessage}</p>
         <p role="alert">{error}</p>
       </div>
-      <div className={styles.row}>
-        {target !== undefined && linked && <button type="button" disabled={busy || loading || !!pending || !window}
+      <div className="campus-sheet-foot">
+        <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={close}>{t("pfx.28")}</button>
+        {contextReady && hasActiveFeedback && <button type="button" className="fluent-btn-secondary" disabled={busy || !!pending}
+          onClick={() => void save({ path: `/me/page-feedback/${feedback.id}`, method: "PATCH", key: crypto.randomUUID(),
+            body: { revision: feedback.revision }, revision: feedback.revision }, false)}>{t("pfx.26")}</button>}
+        {contextReady && pending && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void save(pending, true)}>{t("pfx.27")}</button>}
+        {target !== undefined && linked && <button type="button" className={pending ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy || loading || !!pending || !window}
           onClick={() => void save({ path: path(target), method: "PUT", key: crypto.randomUUID(),
             body: { category: reason, session_id: selected, revision: draft?.revision ?? 0 }, revision: draft?.revision ?? 0 }, false)}>
           {hasActiveFeedback ? t("pfx.24") : t("pfx.25")}
         </button>}
-        {contextReady && hasActiveFeedback && <button type="button" disabled={busy || !!pending}
-          onClick={() => void save({ path: `/me/page-feedback/${feedback.id}`, method: "PATCH", key: crypto.randomUUID(),
-            body: { revision: feedback.revision }, revision: feedback.revision }, false)}>{t("pfx.26")}</button>}
-        {contextReady && pending && <button type="button" disabled={busy} onClick={() => void save(pending, true)}>{t("pfx.27")}</button>}
-        <button type="button" disabled={busy} onClick={close}>{t("pfx.28")}</button>
       </div>
     </AccessibleDialog>
   </>;
@@ -242,8 +239,11 @@ export function SessionPageFeedback({ actorId, sessionId, startsAt, timeZone, ca
   }, [actorId, sessionId, reload,readScope,owner.enabled,owner.scope]);
   const suggested = startsAt ? new Date(new Date(startsAt).getTime() + 48 * 60 * 60 * 1000) : null;
   if(owner.enabled&&!owner.scope)return <p role="status">{t("pfx.29")}</p>;
+  // The class report is for the lecturer; a student has something to read here only once it is out.
+  if(!canOpen&&!error&&(!summary||summary.state==="NOT_OPENED"))return null;
   return <section aria-label={t("pfx.30")}>
-    <h3>{t("pfx.30")}</h3>
+    <div className={styles.row}><h3>{t("pfx.30")}</h3>{summary?.state !== "NOT_OPENED" && <IconButton label={t("pfx.35")} onClick={() => setReload(reload + 1)} icon={<RefreshCw size={17} />} />}</div>
+    {summary?.state === "NOT_OPENED" && canOpen && <p className={styles.muted}>{t("pfx.36")}</p>}
     {summary?.state === "NOT_OPENED" && canOpen && <form className={styles.form} onSubmit={event => {
       event.preventDefault();
       const value = String(new FormData(event.currentTarget).get("closes_at") ?? "");
@@ -251,20 +251,19 @@ export function SessionPageFeedback({ actorId, sessionId, startsAt, timeZone, ca
       void Promise.resolve().then(() => onConfigure(classDateTimeToUtc(value, timeZone)))
         .then(() => setReload(current=>current+1)).catch(caught => setError(errorMessage(caught, t))).finally(() => setSaving(false));
     }}>
-      <label>Giờ chốt ({timeZone}) <input name="closes_at" type="datetime-local" required
+      <label>Giờ chốt{zoneNote(timeZone)} <DateInput name="closes_at" type="datetime-local" required
         disabled={saving} value={cutoff??(suggested && suggested.getTime() > Date.now() ? classDateTime(suggested.getTime(), timeZone) : "")}
         onChange={event=>setCutoff(event.target.value)} /></label>
       <button disabled={saving}>{t("pfx.31")}</button>
     </form>}
-    {summary?.closes_at && <p>Giờ chốt {displayCutoff(summary.closes_at, timeZone)} ({timeZone}).</p>}
+    {summary?.closes_at && <p>Giờ chốt {classDateTimeText(summary.closes_at, timeZone)}{zoneNote(timeZone)}.</p>}
     {summary?.state === "WAITING" && <p role="status">{t("pfx.32")}</p>}
     {summary?.state === "UNAVAILABLE" && <p role="status">{t("pfx.33")}</p>}
-    {summary?.state === "AVAILABLE" && (summary.pages.length ? <ul>
+    {summary?.state === "AVAILABLE" && (summary.pages.length ? <ul className={styles.members}>
       {summary.pages.map(({ version_id, page_no, band }) => <li key={`${version_id}:${page_no}`}>
-        <button type="button" onClick={() => onOpen(version_id, page_no)}>Mở trang {page_no}</button> · {band} lượt báo
+        <strong>Trang {page_no} · {band} lượt báo</strong> <button type="button" onClick={() => onOpen(version_id, page_no)}>Mở trang {page_no}</button>
       </li>)}
     </ul> : <p>{t("pfx.34")}</p>)}
     {error && <p role="alert">{error}</p>}
-    {summary?.state !== "NOT_OPENED" && <IconButton label={t("pfx.35")} onClick={() => setReload(reload + 1)} icon={<RefreshCw size={17} />} />}
   </section>;
 }

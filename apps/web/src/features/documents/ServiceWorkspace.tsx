@@ -127,7 +127,7 @@ export function ServiceWorkspace() {
       {process.env.NEXT_PUBLIC_UNIFIED_AI === "true" && staff && <StaffCaseInsights key={actor?.user_id} kind="service_request" onCommitted={async () => {
         setRows(await api.list(true)); if (selected) { try { setSelected(await api.read(selected.id, true)); } catch { setSelected(null); } }
       }} />}
-      {!staff && !creating && !selected && <ServiceCatalog authenticated={student} onChoose={kind => { setForm(empty(kind)); setCreating(true); }} onHistory={() => setCreating(true)} />}
+      {!staff && !creating && !selected && <ServiceCatalog authenticated={student} onChoose={kind => { setForm(empty(kind)); setCreating(true); }} />}
       {student && creating && !selected && <button type="button" className="fluent-btn-secondary" onClick={() => setCreating(false)}>← Danh mục dịch vụ</button>}
       {staff && <div hidden={staffDetail}><RecordInventory busy={busy} selectedId={selected?.id} records={rows.map(record => ({ id: record.id, title: kindLabel(record.document_type), description: record.profile.display_name, status: record.status, statusLabel: labels[record.status] || record.status, updatedAt: record.history.at(-1)?.occurred_at, group: record.status === "WAITING_STUDENT" ? "waiting" as const : ["READY", "REJECTED"].includes(record.status) ? "completed" as const : "active" as const }))} onOpen={id => { const record = rows.find(record => record.id === id); if (record) choose(record); }} /></div>}
       {staff && staffDetail && <button type="button" className="fluent-btn-secondary" onClick={() => { setStaffDetail(false); requestAnimationFrame(() => window.scrollTo({ top: queueScroll.current })); }}>← Quay lại hàng đợi</button>}

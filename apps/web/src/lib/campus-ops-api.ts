@@ -247,6 +247,26 @@ export const adminApi = {
 };
 
 const AUDIT_LABELS: Record<string, string> = {
+  "training.import_demo": "Nạp dữ liệu đào tạo mô phỏng", "training.link_existing": "Nối dữ liệu có sẵn với Phòng Đào tạo",
+  "training.materialize": "Đưa lịch đã phát hành vào thời khóa biểu",
+  // Every write of the training office is logged as training.<action> (ACTIONS in application/training/service.py).
+  "training.year.create": "Tạo kế hoạch năm học", "training.year.update": "Sửa kế hoạch năm học",
+  "training.year.submit": "Trình kế hoạch năm học", "training.year.amend": "Điều chỉnh kế hoạch năm học đã duyệt",
+  "training.year.approve": "Duyệt kế hoạch năm học", "training.year.return": "Trả lại kế hoạch năm học",
+  "training.decision.create": "Ra quyết định của Ban Giám hiệu", "training.term.create": "Thêm học kỳ",
+  "training.term.update": "Sửa học kỳ", "training.round.create": "Thêm đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
+  "training.round.close": "Đóng đợt đăng ký", "training.department.create": "Thêm bộ môn", "training.course.create": "Thêm học phần",
+  "training.course.update": "Sửa học phần", "training.course.delete": "Xóa học phần",
+  "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.item_update": "Sửa học phần trong chương trình",
+  "training.section.create": "Mở lớp học phần", "training.section.update": "Sửa lớp học phần",
+  "training.section.cancel": "Hủy lớp học phần", "training.section.enrol_class": "Ghi danh theo lớp hành chính",
+  "training.section.assign": "Phân công giảng viên", "training.meeting.create": "Thêm buổi học", "training.meeting.update": "Sửa buổi học",
+  "training.meeting.delete": "Xóa buổi học", "training.exam.create": "Xếp lịch thi", "training.exam.update": "Sửa lịch thi",
+  "training.exam.delete": "Xóa lịch thi", "training.term.publish": "Công bố thời khóa biểu",
+  "training.term.finalize": "Chốt danh sách lớp và phát hành lịch", "training.meeting.change": "Điều chỉnh buổi học sau khi chốt",
+  "training.wishes.open_section": "Mở lớp theo nguyện vọng", "training.withdrawal.decide": "Xử lý yêu cầu rút bớt học phần",
+  "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
+  "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
   "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
   "ticket.takeover": "Nhận chuyển hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
@@ -279,11 +299,12 @@ export function auditActionLabel(action: string): string {
   if (action.startsWith("schedule.")) return "Lịch cá nhân";
   if (action.startsWith("PROCEDURE_")) return "Thủ tục";
   if (action.startsWith("ANNOUNCEMENT_")) return "Thông báo nhà trường";
-  // A new action the list does not know yet still reads as words, with its code kept for tracing.
+  // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
-    knowledge: "Kho tri thức", learning: "Học liệu", push: "Thông báo đẩy", policy: "Quy chế" };
+    knowledge: "Kho tri thức", learning: "Học liệu", push: "Thông báo đẩy", policy: "Quy chế",
+    training: "Đào tạo" };
   const prefix = action.split(".")[0];
-  return area[prefix] ? `${area[prefix]} (${action})` : action;
+  return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }
 
 export const OPS_ENABLED = process.env.NEXT_PUBLIC_CAMPUS_OPERATIONS === "true";

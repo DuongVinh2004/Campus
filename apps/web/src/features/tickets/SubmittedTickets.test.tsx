@@ -72,24 +72,19 @@ describe("SubmittedTickets", () => {
     cleanup();
   });
 
-  it("hiển thị danh sách hồ sơ đã gửi và banner thông tin", async () => {
+  it("hiển thị danh sách hồ sơ đã gửi, xếp theo việc cần làm", async () => {
     vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [sampleTicket] });
 
     render(<SubmittedTickets />);
 
     expect(screen.getByRole("status")).toHaveTextContent("Đang tải…");
 
-    expect(
-      await screen.findByText(
-        "Hồ sơ được xử lý trong hệ thống Một cửa nội bộ của Campus 24/7; chưa kết nối hệ thống tiếp nhận của HUCE."
-      )
-    ).toBeInTheDocument();
-
     expect(await screen.findByTestId("submitted-tickets")).toBeInTheDocument();
     expect(screen.getByTestId("submitted-ticket-tk-001")).toBeInTheDocument();
     expect(screen.getByText("TK-2025-001")).toBeInTheDocument();
     expect(screen.getByText("Xin giấy xác nhận vay vốn ngân hàng")).toBeInTheDocument();
     expect(screen.getByText("Cần bổ sung thông tin")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cần bạn bổ sung 1" })).toBeInTheDocument();
   });
 
   it("hiển thị trạng thái rỗng khi chưa gửi hồ sơ nào", async () => {
@@ -99,7 +94,7 @@ describe("SubmittedTickets", () => {
 
     expect(await screen.findByText("Bạn chưa gửi hồ sơ nào")).toBeInTheDocument();
     expect(
-      screen.getByText("Soạn nháp ở 'Dịch vụ học vụ' rồi bấm 'Gửi hồ sơ'.")
+      screen.getByText(/Chọn “Tạo hồ sơ mới” để gửi yêu cầu đầu tiên/)
     ).toBeInTheDocument();
   });
 
@@ -162,7 +157,7 @@ describe("SubmittedTickets", () => {
 
     // NEED_INFO notice
     expect(
-      screen.getByText("Cán bộ đang chờ bạn bổ sung thông tin")
+      screen.getByText(/Cán bộ đang chờ bạn bổ sung thông tin/)
     ).toBeInTheDocument();
 
     // Fill and submit reply
@@ -206,9 +201,9 @@ describe("SubmittedTickets", () => {
     const cancelOpenBtn = screen.getByTestId("ticket-cancel-button");
     fireEvent.click(cancelOpenBtn);
 
-    expect(screen.getByText("Xác nhận hủy hồ sơ?")).toBeInTheDocument();
+    expect(screen.getByText("Hủy hồ sơ này?")).toBeInTheDocument();
 
-    const cancelInput = screen.getByPlaceholderText("Lý do hủy (tùy chọn)");
+    const cancelInput = screen.getByLabelText("Lý do hủy (tùy chọn)");
     fireEvent.change(cancelInput, { target: { value: "Không còn nhu cầu vay" } });
 
     const confirmBtn = screen.getByTestId("ticket-cancel-confirm");

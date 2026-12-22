@@ -104,11 +104,15 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
   },[pageNo,actorId]);
   async function start(){setBusy(true);setError("");try{const session=await api.write<Session>(`/offerings/${offeringId}/presentations`,{version_id:versionId});setCurrent(session);setSessions(previous=>[session,...previous.filter(item=>item.id!==session.id)]);}catch(e){setError(e instanceof Error?e.message:"Chưa bắt đầu được phiên.");}finally{setBusy(false);}}
   async function end(){if(!current)return;setBusy(true);try{const ended=await api.write<Session>(`/presentations/${current.id}/end`,{});currentRef.current=ended;setCurrent(ended);setSessions(previous=>previous.filter(item=>item.id!==current.id));}catch(e){setError(e instanceof Error?e.message:"Chưa kết thúc được phiên.");}finally{setBusy(false);}}
-  return <section className={`${styles.panel} ${styles.strip}`} aria-label="Theo dõi trang giảng viên"><h3>Trang giảng viên đang trình bày</h3>{error&&<p role="alert">{error}</p>}<div className={styles.row}>
-    {canManage&&<button disabled={busy} onClick={()=>void start()}>Bắt đầu trình bày tài liệu này</button>}
-    <IconButton label="Tải lại phiên trình bày" onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />
-    {sessions.map((session,index)=><button key={session.id} aria-pressed={session.id===current?.id} onClick={()=>{setError("");setCurrent(session);}}>Chọn phiên trình bày {index+1} · trang {session.page_no}</button>)}
-    {current&&<><p>{current.status==="ACTIVE"?(current.host_id===actorId?`Bạn đang trình bày trang ${current.page_no}. Trang của bạn được gửi cho người theo dõi.`:`Đang trình bày trang ${current.page_no}. Chọn Theo giảng viên trong trình đọc để theo dõi.`):"Phiên trình bày đã kết thúc."}</p>{current.host_id===actorId&&current.status==="ACTIVE"&&<button disabled={busy} onClick={()=>void end()}>Kết thúc trình bày</button>}<button onClick={()=>setCurrent(null)}>Rời phiên trình bày</button></>}
-    {!sessions.length&&!current&&<p>Chưa có phiên trình bày tài liệu này.</p>}
-  </div></section>;
+  const hosting=current?.host_id===actorId&&current?.status==="ACTIVE";
+  return <section className={styles.strip} aria-label="Theo dõi trang giảng viên">
+    {error&&<p role="alert">{error}</p>}
+    {!current&&<p>{sessions.length?"Giảng viên đang trình bày bài này.":canManage?"Trình bày bài này để sinh viên xem theo đúng trang của bạn.":"Giảng viên chưa trình bày bài này."}</p>}
+    {current&&<p role="status">{current.status!=="ACTIVE"?"Phiên trình bày đã kết thúc.":hosting?`Bạn đang trình bày trang ${current.page_no}. Người theo dõi thấy đúng trang này.`:`Giảng viên đang ở trang ${current.page_no}. Chọn Theo giảng viên trong trình đọc để xem cùng.`}</p>}
+    {sessions.filter(session=>session.id!==current?.id).map((session,index,all)=><button key={session.id} className={!current&&!canManage?styles.primary:undefined} onClick={()=>{setError("");setCurrent(session);}}>{all.length>1?`Xem phiên ${index+1} · trang ${session.page_no}`:`Xem cùng · trang ${session.page_no}`}</button>)}
+    {canManage&&!hosting&&<button disabled={busy} onClick={()=>void start()}>Bắt đầu trình bày</button>}
+    {hosting&&<button disabled={busy} onClick={()=>void end()}>Kết thúc trình bày</button>}
+    {current&&<button className="campus-text-button" onClick={()=>setCurrent(null)}>{hosting?"Ẩn phiên này":"Ngừng xem cùng"}</button>}
+    {!current&&<IconButton label="Tải lại phiên trình bày" onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />}
+  </section>;
 }

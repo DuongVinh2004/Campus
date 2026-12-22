@@ -103,8 +103,8 @@ function prepareTicket(){
   fireEvent.click(screen.getByRole("button",{name:"Tạo phiếu ra lớp"}));
   fireEvent.change(screen.getByLabelText("Phiên bản nguồn"),{target:{value:version}});
   fireEvent.change(screen.getByLabelText("Câu hỏi vận dụng"),{target:{value:"Unsent original exit question"}});
-  fireEvent.change(screen.getByLabelText("Giờ mở (Asia/Bangkok)"),{target:{value:"2026-11-12T09:00"}});
-  fireEvent.change(screen.getByLabelText("Giờ đóng (Asia/Bangkok)"),{target:{value:"2026-11-12T10:00"}});
+  fireEvent.change(screen.getByLabelText("Giờ mở"),{target:{value:"2026-11-12T09:00"}});
+  fireEvent.change(screen.getByLabelText("Giờ đóng"),{target:{value:"2026-11-12T10:00"}});
 }
 it("retains an in-flight create, unlocks after remount and starts the next ticket empty",async()=>{
   let finish!:()=>void;

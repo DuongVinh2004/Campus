@@ -1,5 +1,6 @@
 "use client";
 import { RefreshCw } from "lucide-react";
+import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -26,7 +27,7 @@ const blockLabels: Record<LearningOcrBlockType, string> = {
 const criticalReasons = new Set(["POSSIBLE_TABLE", "POSSIBLE_FORMULA", "LOW_CONFIDENCE"]);
 const reasonLabels: Record<string, string> = {
   POSSIBLE_TABLE: "Có thể là bảng", POSSIBLE_FORMULA: "Có thể là công thức",
-  LOW_CONFIDENCE: "Chữ nhận dạng có độ tin cậy thấp", READING_ORDER: "Cần kiểm tra thứ tự đọc",
+  LOW_CONFIDENCE: "Máy đọc chữ chưa chắc chắn", READING_ORDER: "Cần kiểm tra thứ tự đọc",
   READING_ORDER_REVIEW: "Cần kiểm tra thứ tự đọc", OCR_TEXT_REVIEW: "Cần đối chiếu chữ nhận dạng",
   MULTI_COLUMN_LAYOUT: "Có thể có nhiều cột",
 };
@@ -35,13 +36,13 @@ const authHeaders = (actorId: string) => ({ "X-Campus-Reader-Actor": actorId });
 function errorMessage(error: unknown) {
   if (error instanceof LearningApiError) {
     const descriptions: Record<string, string> = {
-      OCR_CLASS_BUSY: "Lớp đang có một công việc OCR. Hãy chờ công việc đó kết thúc.",
-      OCR_PAGE_QUOTA: "Lớp đã hết hạn mức OCR theo ngày.",
+      OCR_CLASS_BUSY: "Lớp đang có một yêu cầu nhận dạng chữ. Hãy chờ yêu cầu đó xong.",
+      OCR_PAGE_QUOTA: "Lớp đã dùng hết số trang nhận dạng chữ của hôm nay.",
       OCR_STORAGE_QUOTA: "Lớp đã hết dung lượng dành cho bản chữ.",
-      OCR_SCOPE_EXISTS: "Phiên bản này đã có yêu cầu OCR cho phạm vi khác. Chọn công việc trong danh sách.",
+      OCR_SCOPE_EXISTS: "Phiên bản này đã có yêu cầu nhận dạng chữ cho các trang khác. Hãy chọn yêu cầu đó trong danh sách.",
       OCR_RETRY_LIMIT: "Các trang đã hết lượt thử lại.",
-      OCR_PROCESSING_PAUSED: "Lớp đang tạm dừng tạo và thử lại OCR. Bạn vẫn có thể duyệt kết quả đã xử lý.",
-      OCR_PROFILE_CHANGED: "Cấu hình OCR đã thay đổi. Hãy gửi yêu cầu mới.",
+      OCR_PROCESSING_PAUSED: "Lớp đang tạm dừng nhận dạng chữ. Bạn vẫn duyệt được các trang đã xử lý.",
+      OCR_PROFILE_CHANGED: "Cách nhận dạng chữ đã thay đổi. Hãy gửi yêu cầu mới.",
       OCR_CURRENT_RELEASE_CHANGED: "Bản chữ hiện hành đã đổi. Hãy tải lại trước khi công bố.",
       REVISION_CONFLICT: "Dữ liệu đã đổi. Hãy tải lại trước khi tiếp tục.",
     };
@@ -150,8 +151,9 @@ function PageReview({ value, pageNo, nextPage, busy, onSource, onSave }: {
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!confirmed || !value.candidate || busy) return;
+    if (!value.candidate || busy) return;
     try {
+      if (!confirmed) throw new Error("Hãy đánh dấu ô xác nhận đã đối chiếu trang với ảnh gốc rồi lưu.");
       const reviewed = blocks.map(block => decision(block, candidates.get(block.id)!));
       const advance = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "next";
       setError("");
@@ -159,49 +161,49 @@ function PageReview({ value, pageNo, nextPage, busy, onSource, onSave }: {
         candidate_sha256: value.candidate.sha256, review_confirmed: true, blocks: reviewed }, advance ? nextPage : undefined);
     } catch (error) { setError(errorMessage(error)); }
   }
-  return <form className={styles.stack} onSubmit={submit}>
-    <p>{value.review ? "Đang sửa bản duyệt đã lưu." : "Bản nháp riêng cho giảng viên. Đối chiếu ảnh trước khi lưu."}</p>
-    {multiColumn && <p>Trang có thể có nhiều cột. Đối chiếu chữ theo từng cột và chỉnh thứ tự các khối theo ảnh gốc.</p>}
-    {blocks.length > 0 && <p>Nếu chưa đối chiếu được đầy đủ một khối, chọn “Chỉ dẫn đến ảnh gốc” cho khối đó.</p>}
-    {!blocks.length && <p>Chưa phát hiện khối chữ trên trang này.</p>}
+  return <form className="campus-form" onSubmit={submit}>
+    <p className="campus-note">{value.review ? "Đang sửa bản duyệt đã lưu." : "Đây là bản nháp chỉ giảng viên thấy. Hãy đối chiếu với ảnh gốc trước khi lưu."}
+      {multiColumn && " Trang có thể có nhiều cột. Đối chiếu chữ theo từng cột và chỉnh thứ tự các khối theo ảnh gốc."}
+      {blocks.length > 0 && " Nếu chưa đối chiếu được đầy đủ một khối, chọn loại “Chỉ dẫn đến ảnh gốc” cho khối đó."}</p>
+    {!blocks.length && <p>Máy không thấy chữ nào trên trang này.</p>}
     {blocks.map((block, index) => {
       const candidate = candidates.get(block.id)!;
       const risk = block.type !== "PLACEHOLDER" && critical(candidate, block.type);
       return <fieldset className={`${styles.stack} ${styles.ocrBlock}`} key={block.id} disabled={busy}>
         <legend>Khối {index + 1}</legend>
         <p className={styles.ocrDraftText}>{candidate.text}</p>
-        <p>Nguồn · {candidate.provenance === "NATIVE" ? "Lớp chữ PDF" : "OCR"}{candidate.confidence !== null && ` · Độ tin cậy ${Math.round(candidate.confidence)}%`}</p>
-        {candidate.review_reasons.length > 0 && <ul>{candidate.review_reasons.map(reason => <li key={reason}>{reasonLabels[reason] ?? reason}</li>)}</ul>}
+        <p className="campus-note">{candidate.provenance === "NATIVE" ? "Chữ có sẵn trong tệp PDF" : "Chữ máy nhận dạng từ ảnh"}{candidate.confidence !== null && `, độ chắc chắn ${Math.round(candidate.confidence)}%`}</p>
+        {candidate.review_reasons.length > 0 && <ul className={styles.ocrReasons}>{candidate.review_reasons.map(reason => <li key={reason} className="campus-pill" data-tone="warning">{reasonLabels[reason] ?? reason}</li>)}</ul>}
         <div className={styles.row}>
-          <button type="button" onClick={() => onSource(pageNo, candidate.anchor)}>Đối chiếu khối {index + 1} trên ảnh</button>
-          <button type="button" disabled={index === 0} aria-label={`Đưa khối ${index + 1} lên`} onClick={() => move(index, -1)}>Đưa lên</button>
-          <button type="button" disabled={index === blocks.length - 1} aria-label={`Đưa khối ${index + 1} xuống`} onClick={() => move(index, 1)}>Đưa xuống</button>
+          <button type="button" className="fluent-btn-secondary" onClick={() => onSource(pageNo, candidate.anchor)}>Xem khối {index + 1} trên ảnh</button>
+          {index > 0 && <button type="button" className="campus-text-button" aria-label={`Đưa khối ${index + 1} lên`} onClick={() => move(index, -1)}>Đưa lên</button>}
+          {index < blocks.length - 1 && <button type="button" className="campus-text-button" aria-label={`Đưa khối ${index + 1} xuống`} onClick={() => move(index, 1)}>Đưa xuống</button>}
         </div>
-        <label>Loại khối<select value={block.type} onChange={event => update(block.id, { type: event.target.value as LearningOcrBlockType })}>
+        <Field label="Loại khối"><select value={block.type} onChange={event => update(block.id, { type: event.target.value as LearningOcrBlockType })}>
           {Object.entries(blockLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        {block.type === "HEADING" && <label>Cấp tiêu đề<select value={block.level} onChange={event => update(block.id, { level: Number(event.target.value) })}>
+        </select></Field>
+        {block.type === "HEADING" && <Field label="Cấp tiêu đề"><select value={block.level} onChange={event => update(block.id, { level: Number(event.target.value) })}>
           {[2, 3, 4].map(level => <option key={level} value={level}>{level}</option>)}
-        </select></label>}
+        </select></Field>}
         {block.type === "TABLE" ? <>
-          <label>Tiêu đề cột, phân cách bằng dấu |<input value={block.headers} onChange={event => update(block.id, { headers: event.target.value })} /></label>
-          <label>Giá trị bảng, mỗi hàng một dòng và mỗi ô cách nhau bằng dấu |<textarea rows={3} value={block.rows}
-            onChange={event => update(block.id, { rows: event.target.value })} /></label>
+          <Field label="Tiêu đề cột" hint="Ngăn các cột bằng dấu |"><input value={block.headers} onChange={event => update(block.id, { headers: event.target.value })} /></Field>
+          <Field label="Giá trị bảng" hint="Mỗi hàng một dòng, ngăn các ô bằng dấu |"><textarea rows={3} value={block.rows}
+            onChange={event => update(block.id, { rows: event.target.value })} /></Field>
         </> : block.type === "LIST" ? <>
-          <label>Mỗi mục một dòng<textarea rows={3} value={block.items} onChange={event => update(block.id, { items: event.target.value })} /></label>
-          <label><span><input type="checkbox" checked={block.ordered} onChange={event => update(block.id, { ordered: event.target.checked })} /> Danh sách đánh số</span></label>
-        </> : block.type !== "PLACEHOLDER" && <label>Chữ hoặc mô tả đã kiểm tra<textarea rows={4} value={block.text}
-          maxLength={block.type === "HEADING" ? 400 : 4000} onChange={event => update(block.id, { text: event.target.value })} /></label>}
-        {risk && <label><span><input type="checkbox" checked={block.risk} onChange={event => update(block.id, { risk: event.target.checked })} />
-          {" "}Tôi đã đối chiếu số liệu, đơn vị, dấu, chỉ số và ký hiệu của khối này.</span></label>}
+          <Field label="Các mục" hint="Mỗi mục một dòng"><textarea rows={3} value={block.items} onChange={event => update(block.id, { items: event.target.value })} /></Field>
+          <label className="campus-check"><input type="checkbox" checked={block.ordered} onChange={event => update(block.id, { ordered: event.target.checked })} /><span>Danh sách đánh số</span></label>
+        </> : block.type !== "PLACEHOLDER" && <Field label="Chữ hoặc mô tả đã kiểm tra"><textarea rows={4} value={block.text}
+          maxLength={block.type === "HEADING" ? 400 : 4000} onChange={event => update(block.id, { text: event.target.value })} /></Field>}
+        {risk && <label className="campus-check"><input type="checkbox" checked={block.risk} onChange={event => update(block.id, { risk: event.target.checked })} />
+          <span>Tôi đã đối chiếu số liệu, đơn vị, dấu, chỉ số và ký hiệu của khối này.</span></label>}
       </fieldset>;
     })}
-    <label><span><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
-      {" "}Tôi đã đối chiếu nội dung và thứ tự đọc của trang với ảnh gốc.</span></label>
-    {error && <p role="alert">{error}</p>}
-    <div className={styles.row}>
-      <button type="submit" disabled={!confirmed || busy}>Lưu duyệt trang {pageNo}</button>
-      {nextPage !== undefined && <button type="submit" value="next" disabled={!confirmed || busy}>Lưu và đến trang {nextPage}</button>}
+    <label className="campus-check"><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setError(""); }} />
+      <span>Tôi đã đối chiếu nội dung và thứ tự đọc của trang với ảnh gốc.</span></label>
+    {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+    <div className="campus-form-foot">
+      <button type="submit" value={nextPage !== undefined ? "next" : undefined} className="fluent-btn-primary" disabled={busy}>{nextPage !== undefined ? `Lưu và đến trang ${nextPage}` : `Lưu duyệt trang ${pageNo}`}</button>
+      {nextPage !== undefined && <button type="submit" className="fluent-btn-secondary" disabled={busy}>Lưu duyệt trang {pageNo}</button>}
     </div>
   </form>;
 }
@@ -333,7 +335,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
       const job = await write<LearningOcrJob>(listPath, { pages }, "POST", signal);
       if (!signal.aborted) {
         setSelection({ id: job.release_id, page: pages.includes(sourcePage) ? sourcePage : pages[0] });
-        setNotice("Đã ghi nhận yêu cầu OCR."); setRefresh(value => value + 1);
+        setNotice("Đã gửi yêu cầu. Các trang xử lý xong sẽ hiện ở đây để bạn duyệt."); setRefresh(value => value + 1);
       }
     });
   }
@@ -380,69 +382,68 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
     });
   }
 
+  const releaseNo = (item: LearningOcrReviewRelease) => [...(worklist?.releases ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1)).findIndex(row => row.id === item.id) + 1;
   return <section className={`${styles.panel} ${styles.stack}`} aria-label="Quản lý bản chữ hỗ trợ" lang="vi">
-    <h3>Quản lý bản chữ hỗ trợ</h3>
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {!worklist && !error && <p role="status">Đang tải yêu cầu và hạn mức OCR…</p>}
+    <div className="campus-panel-head"><h3>Quản lý bản chữ hỗ trợ</h3>
+      <IconButton label="Tải lại quản lý bản chữ" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); setRefreshPage(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
+    <p className="campus-note">Bản chữ giúp sinh viên đọc, tìm kiếm và nghe nội dung các trang chỉ có ảnh. Máy nhận dạng chữ trước, bạn đối chiếu từng trang rồi công bố.</p>
+    {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+    {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
+    {!worklist && !error && <p role="status">Đang tải các bản chữ…</p>}
     {worklist && <>
-      <p>Còn {worklist.daily_pages_remaining} trang theo ngày · tối đa {worklist.max_pages_per_job} trang mỗi yêu cầu
-        · còn {Math.floor(worklist.storage_available_bytes / (1024 * 1024))} MiB lưu bản chữ.</p>
-      <form className={styles.stack} onSubmit={start}>
-        <label>Trang cần tạo bản chữ (1–{pageCount})<input value={range} maxLength={600} required
-          placeholder="1–3, 5" onChange={event => setRange(event.target.value)} /></label>
-        <button disabled={busy || !range.trim()}>Yêu cầu OCR</button>
-      </form>
-      {worklist.jobs.length > 0 && <ul className={styles.list}>{worklist.jobs.map(job => <li key={job.id} className={styles.ocrBlock}>
-        <strong>{jobLabels[job.state]}</strong><p>{job.completed_pages}/{job.requested_pages} trang đã xử lý.</p>
-        {Object.entries(job.errors).length > 0 && <ul>{Object.entries(job.errors).map(([page, issue]) => <li key={page}>
-          Trang {page} · {issue.permanent ? "Lỗi không thể tự thử lại" : "Lỗi xử lý có thể thử lại"} ({issue.code})
-        </li>)}</ul>}
-        <div className={styles.row}>
-          {["QUEUED", "RUNNING", "PAUSED", "FAILED"].includes(job.state) && <button type="button" disabled={busy}
-            onClick={() => changeJob(job, "CANCEL")}>Hủy xử lý OCR</button>}
-          {(["PAUSED", "FAILED", "CANCELLED"].includes(job.state)
-            || job.state === "NEEDS_REVIEW" && Object.values(job.errors).some(issue => !issue.permanent)) &&
-            <button type="button" disabled={busy} onClick={() => changeJob(job, "RESUME")}>Thử lại các trang lỗi</button>}
-        </div>
-      </li>)}</ul>}
-      <label>Bản chữ cần xem<select value={releaseId ?? ""} disabled={busy} onChange={event => {
+      {worklist.releases.length > 0 && <Field label="Bản chữ cần xem"><select value={releaseId ?? ""} disabled={busy} onChange={event => {
         const next = worklist.releases.find(item => item.id === event.target.value);
         if (next) choose(next);
         else { setSelection(undefined); setPageData(undefined); }
       }}>
         <option value="">Chọn bản chữ</option>
         {worklist.releases.map(item => <option value={item.id} key={item.id}>
-          {releaseLabels[item.state]} · Bản {[...worklist.releases].sort((a, b) => (a.id < b.id ? -1 : 1)).findIndex(row => row.id === item.id) + 1} · Lần {item.revision}{item.id === item.current_release_id ? " · Hiện hành" : ""}
+          Bản {releaseNo(item)}, {releaseLabels[item.state].toLowerCase()}, sửa lần {item.revision}{item.id === item.current_release_id ? ", sinh viên đang đọc" : ""}
         </option>)}
-      </select></label>
+      </select></Field>}
+      {worklist.jobs.length > 0 && <ul className="campus-entries">{worklist.jobs.map(job => <li key={job.id} className="campus-entry">
+        <div className="campus-entry-what"><strong>{jobLabels[job.state]}</strong><small>Đã xử lý {job.completed_pages}/{job.requested_pages} trang</small>
+          {Object.entries(job.errors).map(([page, issue]) => <small key={page}>Trang {page}: {issue.permanent ? "không nhận dạng được, hãy dùng ảnh gốc" : "gặp lỗi, có thể thử lại"} ({issue.code})</small>)}</div>
+        <div className="campus-entry-actions">
+          {(["PAUSED", "FAILED", "CANCELLED"].includes(job.state)
+            || job.state === "NEEDS_REVIEW" && Object.values(job.errors).some(issue => !issue.permanent)) &&
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => changeJob(job, "RESUME")}>Thử lại các trang lỗi</button>}
+          {["QUEUED", "RUNNING", "PAUSED", "FAILED"].includes(job.state) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy}
+            onClick={() => changeJob(job, "CANCEL")}>Hủy nhận dạng</button>}
+        </div>
+      </li>)}</ul>}
     </>}
-    {release && pageNo !== undefined && <>
-      <h4 tabIndex={-1} ref={pageHeading}>Duyệt trang {pageNo}</h4>
-      <p>{release.reviewed_pages.length}/{release.requested_pages.length} trang đã duyệt.</p>
-      <label>Trang cần đối chiếu<select value={pageNo} disabled={busy} onChange={event => choose(release, Number(event.target.value))}>
+    {release && pageNo !== undefined && <section className={styles.stack} aria-label={`Duyệt trang ${pageNo}`}>
+      <div className="campus-panel-head"><h4 tabIndex={-1} ref={pageHeading}>Duyệt trang {pageNo}</h4><span className="campus-pill" data-tone="info">{release.reviewed_pages.length}/{release.requested_pages.length} trang đã duyệt</span></div>
+      <Field label="Trang cần đối chiếu"><select value={pageNo} disabled={busy} onChange={event => choose(release, Number(event.target.value))}>
         {release.requested_pages.map(page => <option key={page} value={page}>Trang {page}{release.reviewed_pages.includes(page)
-          ? " · Đã duyệt" : job?.errors[page] ? " · Lỗi OCR" : " · Chưa duyệt"}</option>)}
-      </select></label>
-      <button type="button" onClick={() => onSource(pageNo)}>Mở ảnh gốc trang {pageNo}</button>
+          ? ", đã duyệt" : job?.errors[page] ? ", gặp lỗi" : ", chưa duyệt"}</option>)}
+      </select></Field>
+      <button type="button" className="campus-text-button" onClick={() => onSource(pageNo)}>Mở ảnh gốc trang {pageNo}</button>
       {release.state === "DRAFT" && hasCandidate && pageData && <PageReview key={`${release.id}:${pageNo}:${pageData.revision}:${pageData.candidate?.sha256}`}
         value={pageData} pageNo={pageNo} nextPage={nextPage} busy={busy} onSource={onSource} onSave={reviewPage} />}
       {release.state === "DRAFT" && !hasCandidate && <p role="status">{job?.errors[pageNo]
-        ? `OCR trang ${pageNo} gặp lỗi. Xem trạng thái yêu cầu ở trên.` : "Chưa có kết quả OCR để duyệt trang này."}</p>}
-      {release.state !== "DRAFT" && candidateReady && <p>Trang này đã có nội dung duyệt. Tạo bản nháp mới nếu cần sửa.</p>}
-      {release.state === "DRAFT" && release.reviewed_pages.length > 0 && <fieldset className={styles.stack} disabled={busy || !published}>
+        ? `Máy không nhận dạng được trang ${pageNo}. Xem yêu cầu ở trên.` : "Trang này chưa nhận dạng xong."}</p>}
+      {release.state !== "DRAFT" && candidateReady && <p className="campus-note">Trang này đã có nội dung duyệt. Muốn sửa, hãy tạo bản nháp mới.</p>}
+      {release.state === "DRAFT" && release.reviewed_pages.length > 0 && (published ? <fieldset className={styles.stack} disabled={busy}>
         <legend>Trang công bố cho sinh viên</legend>
-        <p>Có thể công bố một phần. PDF nguồn cần ở trạng thái đã công bố.</p>
-        {release.reviewed_pages.map(page => <label key={page}><span><input type="checkbox" checked={checkedPages.includes(page)}
+        <p className="campus-note">Bạn có thể công bố một phần các trang đã duyệt.</p>
+        <div className="campus-options">{release.reviewed_pages.map(page => <label key={page}><input type="checkbox" checked={checkedPages.includes(page)}
           onChange={event => setPublishSelection({ id: release.id, pages: event.target.checked ? [...checkedPages, page] : checkedPages.filter(value => value !== page) })} />
-          {" "}Trang {page}</span></label>)}
-        <button type="button" onClick={() => setPublishSelection({ id: release.id, pages: release.reviewed_pages })}>Chọn tất cả trang đã duyệt</button>
-        <button type="button" disabled={!reviewedToPublish.length} onClick={() => changeRelease(release, "PUBLISH")}>Xem trước công bố bản chữ</button>
-      </fieldset>}
-      {release.state !== "DRAFT" && <button type="button" disabled={busy} onClick={() => changeRelease(release, "CLONE")}>Tạo bản nháp mới để sửa</button>}
-      {release.state === "PUBLISHED" && release.current_release_id === release.id && <button type="button" disabled={busy}
-        onClick={() => changeRelease(release, "WITHDRAW")}>Xem trước thu hồi bản chữ</button>}
-    </>}
-    <IconButton label="Tải lại quản lý bản chữ" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); setRefreshPage(value => value + 1); }} icon={<RefreshCw size={17} />} />
+          {" "}Trang {page}</label>)}</div>
+        <div className="campus-form-foot">
+          {reviewedToPublish.length > 0 && <button type="button" className="fluent-btn-primary" onClick={() => changeRelease(release, "PUBLISH")}>Xem trước khi công bố</button>}
+          {reviewedToPublish.length < release.reviewed_pages.length && <button type="button" className="fluent-btn-secondary" onClick={() => setPublishSelection({ id: release.id, pages: release.reviewed_pages })}>Chọn tất cả trang đã duyệt</button>}
+        </div>
+      </fieldset> : <p className="campus-note">Công bố tài liệu gốc trước, sau đó mới công bố được bản chữ.</p>)}
+      {release.state !== "DRAFT" && <div className="campus-form-foot"><button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => changeRelease(release, "CLONE")}>Tạo bản nháp mới để sửa</button>
+        {release.state === "PUBLISHED" && release.current_release_id === release.id && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy}
+          onClick={() => changeRelease(release, "WITHDRAW")}>Thu hồi bản chữ</button>}</div>}
+    </section>}
+    {worklist && <form className="campus-form" onSubmit={start}>
+      <div className="campus-fields"><Field label={worklist.releases.length ? "Nhận dạng chữ thêm trang" : "Trang cần nhận dạng chữ"} hint={`Từ 1 đến ${pageCount}, ví dụ 1-3, 5. Hôm nay còn ${worklist.daily_pages_remaining} trang, mỗi lần tối đa ${worklist.max_pages_per_job} trang; còn ${Math.floor(worklist.storage_available_bytes / (1024 * 1024))} MB để lưu bản chữ.`}>
+        <input value={range} maxLength={600} required onChange={event => setRange(event.target.value)} /></Field></div>
+      <div className="campus-form-foot"><button className={worklist.releases.length ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy}>Nhận dạng chữ</button></div>
+    </form>}
   </section>;
 }

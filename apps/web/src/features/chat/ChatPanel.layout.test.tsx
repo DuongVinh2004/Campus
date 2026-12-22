@@ -31,8 +31,9 @@ describe("ChatPanel shows a laid-out grounded answer as structure, not one parag
   afterEach(() => cleanup());
 
   it("renders sections, a list, bold values, quoted notes and citation numbers", () => {
-    const { container } = render(<ChatPanel messages={messages} />);
-    const headings = screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent);
+    render(<ChatPanel messages={messages} />);
+    const container = document.querySelector(".chat-prose")!;
+    const headings = within(container as HTMLElement).getAllByRole("heading", { level: 3 }).map(h => h.textContent);
     expect(headings).toEqual(["Phải đăng nhập vào hệ thống nào", "Được dùng để xét những việc gì"]);
     const items = within(container.querySelector("ul")!).getAllByRole("listitem").map(li => li.textContent);
     expect(items).toEqual(["Học phí 580.500 đồng/tín chỉ. [1]", "Hạn nộp 20/10/2026. [2]"]);

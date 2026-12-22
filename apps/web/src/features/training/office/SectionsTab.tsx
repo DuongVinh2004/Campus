@@ -3,121 +3,168 @@
 // Tab 4 (plan item 5): sections of the term with filters (course, department, assigned or not, seats), new sections,
 // enrolling a whole administrative class into a section, and cancelling a section with a reason (before finalizing).
 import React, { useState } from "react";
-import { SECTION_STATUS_LABEL, trainingApi, type TrainingSection } from "@/lib/training-api";
+import { Copy, Plus } from "lucide-react";
+import { SECTION_STATUS_LABEL, WEEKDAY_LABEL, trainingApi, type TrainingSection } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
-import { NeedTerm } from "../TrainingOffice";
-import { codes, Empty, Loading, LoadError, NOTE_MIN, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { NeedTerm } from "./NeedTerm";
+import { codes, Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { Field, CheckedForm, SearchField } from "@/components/shared/fields";
 
 export interface SectionFilters { course: string; department: string; assigned: "" | "yes" | "no"; seats: "" | "full" | "free" }
+export const seatsLeft = (s: TrainingSection) => s.seats_left ?? s.capacity - (s.active ?? 0);
 export function filterSections(list: TrainingSection[], f: SectionFilters): TrainingSection[] {
   const course = f.course.trim().toLowerCase();
   return list.filter(s => (!course || `${s.course_code} ${s.course_name} ${s.section_code}`.toLowerCase().includes(course))
     && (!f.department || s.department_code === f.department)
     && (!f.assigned || (f.assigned === "yes") === !!s.lecturer_subject_id)
-    && (!f.seats || (f.seats === "full") === ((s.seats_left ?? s.capacity - (s.active ?? 0)) <= 0)));
+    && (!f.seats || (f.seats === "full") === (seatsLeft(s) <= 0)));
+}
+const NO_FILTER: SectionFilters = { course: "", department: "", assigned: "", seats: "" };
+
+/** "Thứ Tư tiết 1–3, H3-204" for each weekly meeting. */
+export const meetingTexts = (section: TrainingSection, unit = "tiết") => (section.meetings ?? []).map(m =>
+  `${WEEKDAY_LABEL[m.weekday]} ${unit} ${m.period_from === m.period_to ? m.period_from : `${m.period_from}–${m.period_to}`}, ${m.room_code}`);
+/** What a period of the term is called: the simulated set has four sessions a day, the real ones periods. */
+export const unitOf = (periodSet: string) => (periodSet === "DEMO_CA4" ? "ca" : "tiết");
+
+export function Seats({ section }: { section: TrainingSection }) {
+  const taken = section.active ?? 0;
+  const full = seatsLeft(section) <= 0;
+  return (
+    <span className="tr-seats" data-full={full || undefined}>
+      <span>{taken}/{section.capacity}{full && <span className="sr-only">, đã đủ</span>}</span>
+      <i aria-hidden="true"><b style={{ width: `${Math.min(100, (taken / Math.max(section.capacity, 1)) * 100)}%` }} /></i>
+    </span>
+  );
 }
 
-export function SectionsTab({ term }: OfficeContext) {
-  const [filters, setFilters] = useState<SectionFilters>({ course: "", department: "", assigned: "", seats: "" });
+export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
+  const [filters, setFilters] = useState<SectionFilters>(NO_FILTER);
   const list = useLoad(term ? `sections:${term.id}` : null, () => trainingApi.sections(term!.id));
   const departments = useLoad("departments", () => trainingApi.departments());
   const write = useTrainingWrite();
-  const [form, setForm] = useState({ course_code: "", section_code: "", capacity: 60, delivery: "ONSITE" as "ONSITE" | "ONLINE", concentrated: false, target_classes: "" });
-  const [classFor, setClassFor] = useState<Record<string, string>>({});
-  const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
+  const empty = { course_code: "", section_code: "", capacity: 60, delivery: "ONSITE" as "ONSITE" | "ONLINE", concentrated: false, target_classes: "" };
+  const [form, setForm] = useState(empty);
+  const [adding, setAdding] = useState(false);
+  const [acting, setActing] = useState<{ id: string; kind: "enrol" | "cancel"; value: string } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  if (!term) return <NeedTerm term={term} />;
+  if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   const editable = term.status !== "FINALIZED";
+  const unit = unitOf(term.period_set);
 
-  const add = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const add = async () => {
     const body = { ...form, course_code: form.course_code.trim().toUpperCase(), section_code: form.section_code.trim(), target_classes: codes(form.target_classes) };
     const done = await write.run(trainingApi.createSection(term.id, body), {
       title: "Mở lớp học phần?", confirmLabel: "Mở lớp",
-      details: [{ label: "Lớp", value: `${body.course_code} ${body.section_code}` }, { label: "Sĩ số tối đa", value: String(body.capacity) },
-        { label: "Lớp hành chính", value: body.target_classes.join(", ") || "—" }],
+      details: [{ label: "Lớp", value: sectionName(body) }, { label: "Sĩ số tối đa", value: String(body.capacity) },
+        { label: "Lớp sinh viên", value: body.target_classes.join(", ") || "Không giới hạn" }],
     });
-    if (done) { setForm(f => ({ ...f, section_code: "", target_classes: "" })); list.reload(); }
+    if (done) { setForm(f => ({ ...f, section_code: "", target_classes: "" })); setAdding(false); list.reload(); }
   };
-  const enrol = async (section: TrainingSection) => {
-    const classCode = (classFor[section.id] ?? "").trim().toUpperCase();
-    if (!classCode) return;
+  const enrol = async (section: TrainingSection, value: string) => {
+    const classCode = value.trim().toUpperCase();
     const done = await write.run(trainingApi.enrolClass(section.id, classCode), {
-      title: "Ghi danh cả lớp hành chính?", confirmLabel: "Ghi danh",
-      details: [{ label: "Lớp học phần", value: `${section.course_code} ${section.section_code}` }, { label: "Lớp hành chính", value: classCode }],
+      title: "Ghi danh cả lớp sinh viên?", confirmLabel: "Ghi danh",
+      details: [{ label: "Lớp học phần", value: sectionName(section) }, { label: "Lớp sinh viên", value: classCode }],
     });
-    if (done) { setClassFor(m => ({ ...m, [section.id]: "" })); list.reload(); }
+    if (done) { setActing(null); list.reload(); }
   };
-  const cancel = async (section: TrainingSection) => {
-    if (!cancelling || cancelling.reason.trim().length < NOTE_MIN) return;
-    const done = await write.run(trainingApi.cancelSection(section.id, cancelling.reason.trim()), {
+  const cancel = async (section: TrainingSection, reason: string) => {
+    const done = await write.run(trainingApi.cancelSection(section.id, reason.trim()), {
       title: "Hủy lớp học phần?", confirmLabel: "Hủy lớp", destructive: true,
       description: "Sinh viên đã đăng ký và giảng viên của lớp sẽ được báo kèm lý do.",
-      details: [{ label: "Lớp", value: `${section.course_code} ${section.section_code}` }, { label: "Đang đăng ký", value: String(section.active ?? 0) },
-        { label: "Lý do", value: cancelling.reason.trim() }],
+      details: [{ label: "Lớp", value: sectionName(section) }, { label: "Đang đăng ký", value: `${section.active ?? 0} sinh viên` }, { label: "Lý do", value: reason.trim() }],
     });
-    if (done) { setCancelling(null); list.reload(); }
+    if (done) { setActing(null); list.reload(); }
+  };
+  const act = (id: string, kind: "enrol" | "cancel") => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); };
+  const copy = async (section: TrainingSection) => {
+    try { await navigator.clipboard.writeText(section.id); setCopied(section.id); } catch { setCopied(null); }
   };
 
-  const rows = filterSections(list.data ?? [], filters);
+  const all = list.data ?? [];
+  const rows = filterSections(all, filters);
+  const filtered = Object.values(filters).some(Boolean);
   return (
-    <div className="space-y-3">
-      <WriteOutcome error={write.error} findings={write.findings} />
-      <div className="flex flex-wrap items-end gap-2" role="search" aria-label="Lọc lớp học phần">
-        <label className="text-sm">Học phần<input value={filters.course} onChange={e => setFilters({ ...filters, course: e.target.value })} placeholder="Mã, tên hoặc mã lớp" /></label>
-        <label className="text-sm">Bộ môn<select value={filters.department} onChange={e => setFilters({ ...filters, department: e.target.value })}>
-          <option value="">Tất cả</option>{(departments.data ?? []).map(d => <option key={d.code} value={d.code}>{d.name}</option>)}</select></label>
-        <label className="text-sm">Phân công<select value={filters.assigned} onChange={e => setFilters({ ...filters, assigned: e.target.value as SectionFilters["assigned"] })}>
-          <option value="">Tất cả</option><option value="yes">Đã có giảng viên</option><option value="no">Chưa có giảng viên</option></select></label>
-        <label className="text-sm">Sĩ số<select value={filters.seats} onChange={e => setFilters({ ...filters, seats: e.target.value as SectionFilters["seats"] })}>
-          <option value="">Tất cả</option><option value="free">Còn chỗ</option><option value="full">Đã đủ</option></select></label>
+    <section className="campus-panel" aria-label="Lớp học phần">
+      <div className="campus-panel-head">
+        <h2>{list.data ? `${all.length} lớp học phần` : "Lớp học phần"}</h2>
+        {editable && !adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setActing(null); setAdding(true); }}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
       </div>
-      {list.loading ? <Loading label="Đang tải lớp học phần…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
-        rows.length === 0 ? <Empty>{(list.data ?? []).length ? "Không có lớp học phần nào khớp bộ lọc." : "Học kỳ chưa có lớp học phần nào."}</Empty> : (
-          <table className="campus-table w-full text-sm">
-            <thead><tr><th>Lớp</th><th>Học phần</th><th>Sĩ số</th><th>Hình thức</th><th>Giảng viên</th><th>Lớp hành chính</th><th>Buổi</th><th>Trạng thái</th>{editable && <th>Thao tác</th>}</tr></thead>
-            <tbody>{rows.map(s => (
-              <tr key={s.id}>
-                <td>{s.section_code}{s.from_wishes ? <span className="block text-xs">Mở từ nguyện vọng</span> : null}</td>
-                <td>{s.course_code} {s.course_name}{s.credits !== undefined && <span className="block text-xs">{s.credits} TC · {s.department_code || "chưa có bộ môn"}</span>}</td>
-                <td>{s.active ?? 0}/{s.capacity}</td>
-                <td>{s.delivery === "ONLINE" ? "Trực tuyến" : "Trực tiếp"}{s.concentrated ? ", tập trung" : ""}</td>
-                <td>{s.lecturer_name ?? <span className="text-amber-700 dark:text-amber-300">Chưa phân công</span>}</td>
-                <td>{s.target_classes.join(", ") || "—"}</td>
-                <td>{s.meetings?.length ?? 0}</td>
-                <td>{SECTION_STATUS_LABEL[s.status]}</td>
-                {editable && <td>{s.status !== "CANCELLED" && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <input aria-label={`Lớp hành chính ghi danh vào ${s.section_code}`} className="w-24" value={classFor[s.id] ?? ""} placeholder="Lớp HC"
-                      onChange={e => setClassFor(m => ({ ...m, [s.id]: e.target.value }))} />
-                    <button type="button" className="fluent-btn-secondary" disabled={write.busy || !(classFor[s.id] ?? "").trim()} onClick={() => enrol(s)}>Ghi danh</button>
-                    {cancelling?.id === s.id ? (
-                      <>
-                        <input aria-label={`Lý do hủy lớp ${s.section_code}`} value={cancelling.reason} placeholder={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}
-                          onChange={e => setCancelling({ id: s.id, reason: e.target.value })} />
-                        <button type="button" className="fluent-btn-secondary" disabled={write.busy || cancelling.reason.trim().length < NOTE_MIN} onClick={() => cancel(s)}>Gửi hủy lớp</button>
-                      </>
-                    ) : <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => setCancelling({ id: s.id, reason: "" })}>Hủy lớp</button>}
-                  </div>
-                )}</td>}
-              </tr>
-            ))}</tbody>
+      {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, hủy hay ghi danh thêm lớp.</p>}
+      {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
+      {adding && (
+        <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
+          <Field label="Mã học phần"><input required value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
+          <Field label="Mã lớp"><input required value={form.section_code} placeholder="IT3090-01" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
+          <Field label="Sĩ số tối đa"><input type="number" required min={1} max={500} value={form.capacity || ""} onChange={e => setForm({ ...form, capacity: Number(e.target.value) })} /></Field>
+          <Field label="Hình thức"><select value={form.delivery} onChange={e => setForm({ ...form, delivery: e.target.value as "ONSITE" | "ONLINE" })}>
+            <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></Field>
+          <Field label={<>Lớp sinh viên <small>(nếu có)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={form.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => setForm({ ...form, target_classes: e.target.value })} /></Field>
+          <label className="campus-check" data-wide><input type="checkbox" checked={form.concentrated} onChange={e => setForm({ ...form, concentrated: e.target.checked })} />
+            <span>Học tập trung<small>Tối đa 15 giờ mỗi tuần, 4 giờ mỗi ngày (Điều 6.4).</small></span></label>
+        </CheckedForm>
+      )}
+      <div className="tr-filters" role="search" aria-label="Lọc lớp học phần">
+        <SearchField label="Tìm lớp" value={filters.course} placeholder="Học phần hoặc mã lớp" onChange={course => setFilters({ ...filters, course })} />
+        <Field label="Bộ môn"><select value={filters.department} onChange={e => setFilters({ ...filters, department: e.target.value })}>
+          <option value="">Tất cả</option>{(departments.data ?? []).map(d => <option key={d.code} value={d.code}>{d.name.replace(/^Bộ môn\s+|\s*\(mô phỏng\)$/gi, "")}</option>)}</select></Field>
+        <Field label="Giảng viên"><select value={filters.assigned} onChange={e => setFilters({ ...filters, assigned: e.target.value as SectionFilters["assigned"] })}>
+          <option value="">Tất cả</option><option value="yes">Đã phân công</option><option value="no">Chưa phân công</option></select></Field>
+        <Field label="Chỗ trống"><select value={filters.seats} onChange={e => setFilters({ ...filters, seats: e.target.value as SectionFilters["seats"] })}>
+          <option value="">Tất cả</option><option value="free">Còn chỗ</option><option value="full">Đã đủ</option></select></Field>
+      </div>
+      {filtered && list.data && <p className="campus-note" role="status">{rows.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
+      {list.loading && !list.data ? <Loading label="Đang tải lớp học phần…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 ? <Empty>{all.length ? "Không có lớp học phần nào khớp bộ lọc." : "Học kỳ chưa có lớp học phần nào."}</Empty> : (
+          <table className="campus-table campus-rows">
+            <thead><tr><th scope="col">Lớp</th><th scope="col">Lịch học</th><th scope="col">Giảng viên</th><th scope="col">Sĩ số</th>{editable && <th scope="col"><span className="sr-only">Thao tác</span></th>}</tr></thead>
+            <tbody>{rows.map(s => {
+              const times = meetingTexts(s, unit);
+              const open = acting?.id === s.id ? acting : null;
+              return (
+                <React.Fragment key={s.id}>
+                  <tr data-open={open ? "" : undefined} data-muted={s.status === "CANCELLED" ? "" : undefined}>
+                    <th scope="row">{s.course_name}
+                      <small>{sectionName(s)}{s.target_classes.length > 0 && ` cho ${s.target_classes.join(", ")}`}{s.from_wishes ? ", mở theo nguyện vọng" : ""}</small>
+                      {(s.status !== "OPEN" || s.delivery === "ONLINE" || !!s.concentrated) && <span className="tr-tags">
+                        {s.status !== "OPEN" && <span className="campus-pill" data-tone={s.status === "CANCELLED" ? "danger" : "neutral"}>{SECTION_STATUS_LABEL[s.status]}</span>}
+                        {s.delivery === "ONLINE" && <span className="campus-pill">Trực tuyến</span>}
+                        {!!s.concentrated && <span className="campus-pill">Học tập trung</span>}
+                      </span>}
+                    </th>
+                    <td data-label="Lịch học">{times.length ? times.map(text => <span key={text} className="tr-line">{text}</span>) : <span className="campus-warn">Chưa xếp lịch</span>}</td>
+                    <td data-label="Giảng viên">{s.lecturer_name || <span className="campus-warn">Chưa phân công</span>}</td>
+                    <td data-label="Sĩ số"><Seats section={s} /></td>
+                    {editable && <td>{s.status !== "CANCELLED" && !open && (
+                      <div className="tr-row-actions">
+                        {!!s.concentrated && <button type="button" className="campus-text-button" onClick={() => void copy(s)}><Copy size={16} aria-hidden="true" />{copied === s.id ? "Đã chép mã" : "Chép mã nội bộ"}</button>}
+                        <button type="button" className="campus-text-button" onClick={() => act(s.id, "enrol")}>Ghi danh lớp<span className="sr-only"> vào {sectionName(s)}</span></button>
+                        <button type="button" className="campus-text-button" data-tone="danger" onClick={() => act(s.id, "cancel")}>Hủy lớp<span className="sr-only"> {sectionName(s)}</span></button>
+                      </div>
+                    )}</td>}
+                  </tr>
+                  {open && (
+                    <tr className="tr-form-row"><td colSpan={5}>
+                      <WriteOutcome error={write.error} findings={write.findings} />
+                      {open.kind === "enrol" ? (
+                        <CheckedForm label={`Ghi danh vào ${sectionName(s)}`} title={`Ghi danh cả lớp vào ${sectionName(s)}`} submit="Ghi danh" busy={write.busy} onSubmit={() => void enrol(s, open.value)} onClose={() => setActing(null)}>
+                          <Field label="Mã lớp sinh viên" hint={`Còn ${Math.max(0, seatsLeft(s))} chỗ.`}><input required value={open.value} placeholder={s.target_classes[0] ?? "71KHMT1"} autoCapitalize="characters" onChange={e => setActing({ ...open, value: e.target.value })} /></Field>
+                        </CheckedForm>
+                      ) : (
+                        <CheckedForm label={`Hủy lớp ${sectionName(s)}`} title={`Hủy lớp ${sectionName(s)}`} submit="Hủy lớp" danger busy={write.busy} onSubmit={() => void cancel(s, open.value)} onClose={() => setActing(null)}
+                          note={s.active ? `${s.active} sinh viên đang đăng ký sẽ nhận lý do này.` : "Lớp chưa có sinh viên nào đăng ký."}>
+                          <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} wide><textarea required data-min={NOTE_MIN} rows={2} value={open.value} onChange={e => setActing({ ...open, value: e.target.value })} /></Field>
+                        </CheckedForm>
+                      )}
+                    </td></tr>
+                  )}
+                </React.Fragment>
+              );
+            })}</tbody>
           </table>
         )}
-      {editable && (
-        <form className="campus-card grid gap-2 sm:grid-cols-3" onSubmit={add} aria-label="Mở lớp học phần">
-          <h2 className="text-base font-semibold sm:col-span-3">Mở lớp học phần</h2>
-          <label className="text-sm">Mã học phần<input required value={form.course_code} onChange={e => setForm({ ...form, course_code: e.target.value })} /></label>
-          <label className="text-sm">Mã lớp<input required value={form.section_code} onChange={e => setForm({ ...form, section_code: e.target.value })} /></label>
-          <label className="text-sm">Sĩ số tối đa<input type="number" min={1} max={500} value={form.capacity} onChange={e => setForm({ ...form, capacity: Number(e.target.value) })} /></label>
-          <label className="text-sm">Hình thức<select value={form.delivery} onChange={e => setForm({ ...form, delivery: e.target.value as "ONSITE" | "ONLINE" })}>
-            <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></label>
-          <label className="text-sm">Lớp hành chính<input value={form.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => setForm({ ...form, target_classes: e.target.value })} /></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.concentrated} onChange={e => setForm({ ...form, concentrated: e.target.checked })} />
-            Học tập trung (≤ 15 giờ/tuần, ≤ 4 giờ/ngày, Điều 6.4)</label>
-          <button type="submit" className="fluent-btn-primary sm:w-max" disabled={write.busy}>Mở lớp</button>
-        </form>
-      )}
-    </div>
+    </section>
   );
 }

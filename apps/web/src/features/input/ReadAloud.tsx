@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { Square, Volume2 } from "lucide-react";
 
 const RATES = [0.8, 1, 1.25] as const;
 
@@ -45,11 +46,13 @@ export function ReadAloud({ text }: { text: string }) {
   // No on-device Vietnamese voice: show nothing. A note under every answer repeated what the student cannot change.
   if (!voice) return null;
   return (
-    <div role="group" aria-label="Đọc to câu trả lời">
-      {speaking ? <button onClick={stop}>Dừng đọc</button> : <button onClick={start}>Đọc to</button>}
-      <label> Tốc độ
+    <div role="group" aria-label="Đọc to câu trả lời" className="chat-aloud">
+      <button type="button" className="chat-act" data-wide onClick={speaking ? stop : start}>
+        {speaking ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}{speaking ? "Dừng đọc" : "Đọc to"}
+      </button>
+      <label>Tốc độ
         <select value={rate} onChange={e => setRate(Number(e.target.value))}>
-          {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
+          {RATES.map(r => <option key={r} value={r}>{String(r).replace(".", ",")}×</option>)}
         </select>
       </label>
     </div>
