@@ -31,6 +31,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A question about a programme's total credits is looked up whenever it names anything to look up by (a class code, a short name, a programme added later). Before, it was asked "which major?" unless the programme was one the rule knew, which stopped 46 of the 3,018 evaluation questions. An answer found without a recognised programme says whose total it is, and a look-up that finds nothing asks for the programme's full name.
 - The timetable assistant answers from the timetable only when it understands the whole question. Questions with other conditions go to the ordinary assistant.
 - Training office: the dates of an academic year stay fixed once a term is published; a change over several weeks checks the periods of each week; registrations and cancellations after a term is finalized reach the student's timetable and learning classes; cancelling a section closes its waiting withdrawal requests; two overlapping timetable publications cannot undo each other.
 - Rooms: an exam held in several rooms keeps each of them busy, in bookings and in timetabling.

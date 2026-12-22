@@ -22,7 +22,7 @@ from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, ro
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
 from campus247.rag_v2.verification.venue import venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement
-from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
+from campus247.rag_v2.understanding.analyze import PROGRAMME_ASK_BACK, PROGRAMME_NOT_FOUND, analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch
 from campus247.rag_v2.verification.nli import rescue as nli_rescue
@@ -580,6 +580,10 @@ class RagV2Service:
                 async def done(outcome, units_):
                     if table_fallback is not None and outcome.kind == "refuse":
                         return await finish(*table_fallback)
+                    if outcome.reason in {"no_source", "unverified"} and u.ask_back == PROGRAMME_ASK_BACK:
+                        # Total credits looked up without a recognised programme: naming it is what can still find the answer.
+                        # Still a refusal, so the caller's second look at older years runs as for any other question.
+                        outcome = replace(outcome, text=f"{outcome.text} {PROGRAMME_NOT_FOUND}")
                     return await finish(outcome, units_)
 
                 if u.scope_terms:
