@@ -211,6 +211,11 @@ def test_the_questions_of_a_page_that_unfolds_them_stay_above_their_answers():
     assert lines[1] == "Hạn nộp học phí là khi nào?" and lines[2].startswith("Ngày 15/01/2027.") and lines[3] == "Nộp chậm thì sao?" and "In trang" not in lines
 
 
+def test_the_name_of_the_school_in_the_heading_is_not_the_title_of_a_page():
+    page = page_of(f'<div class="page"><h1>Trường Đại học Xây dựng Hà Nội</h1><p>{PLAIN * 5}</p></div>', "Thông báo mới | Trường Đại học Xây dựng Hà Nội")
+    assert page.title == "Thông báo mới"
+
+
 def test_a_card_and_the_front_page_are_not_articles():
     card = page_of(f'{HEADING}<div class="row"><div class="big"><p>{PLAIN * 6}</p><ul>' + "".join(f'<li><a href="/m{i}">Tin liên quan số {i} của trường</a></li>' for i in range(4))
                    + '</ul></div><article class="card"><p>Xem ngay lịch nghỉ Tết.</p></article></div>', "Lịch nghỉ Tết Dương lịch 2027")

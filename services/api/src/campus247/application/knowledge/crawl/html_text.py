@@ -45,7 +45,7 @@ COUNTER_AT_END = re.compile(rf"\s*(?:{_COUNTED}|{_VISITORS})\s*:\s*{_TIMES}$", r
 BETWEEN_PARTS = re.compile(r"(\s*[|•·]\s*|\s+[–\-/]\s+|\s*[()]\s*)")
 PAGE_TOOLS = {"chia sẻ", "chia sẻ:", "in trang", "in bài viết", "bản in", "in", "facebook", "zalo", "twitter", "email", "gửi email", "print", "share", "tweet", "quay lại",
               "trang chủ", "về đầu trang", "lên đầu trang", "a-", "a+", "a", "tải về", "xem chi tiết"}
-SITE_NAME = re.compile(r"\bhuce\b|\bnuce\b|đại học xây dựng|cổng thông tin|^trang chủ$|^website\b|^home$", re.I)
+SITE_NAME = re.compile(r"\bhuce\b|\bnuce\b|(?:trường\s+)?đại học xây dựng(?:\s+hà nội)?|cổng thông tin|^trang chủ$|^website\b|^home$", re.I)
 SMALL_PICTURE = re.compile(r"(?:icon|logo|avatar|banner|spacer|loading|pixel|sprite)", re.I)
 VIETNAM = timezone(timedelta(hours=7))
 DATE_TEXT = re.compile(r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})(?!\d)")

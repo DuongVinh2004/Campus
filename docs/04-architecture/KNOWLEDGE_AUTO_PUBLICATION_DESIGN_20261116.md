@@ -199,8 +199,9 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 ### 9.1 Đọc tài liệu
 
 - **Máy chủ Linux chạy được bộ xử lý tài liệu.** `campus247-worker` là một dịch vụ riêng (`infra/cloud/render_units.py`), có mục `knowledge-worker` trong `/health/ready` và cảnh báo của watchdog. Trước đó bản cài trên máy chủ không có dịch vụ này: tài liệu thêm vào nằm mãi ở hàng chờ.
-- **PDF quét** đọc bằng Tesseract (`knowledge_ocr_tesseract.py`) khi không có bộ nhận dạng của Windows. Độ tin cậy từng trang được ghi lại; trang dưới 0,70 bị bỏ khỏi văn bản và nêu tên trang, không để trung bình cả tài liệu che đi. PDF quét đã có lớp chữ sẵn được đánh dấu để người duyệt đối chiếu.
-- **DOCX:** số thứ tự tự động (chương, điều, khoản, kể cả đánh số chạy suốt các chương), bảng gộp ô, công thức, ký hiệu, hộp chữ. Phần nhúng không đọc được thì nêu ra cho người duyệt.
+- **PDF quét** đọc bằng Tesseract (`knowledge_ocr_tesseract.py`) khi không có bộ nhận dạng của Windows. Độ tin cậy từng trang được ghi lại; trang dưới 0,70 bị bỏ khỏi văn bản và nêu tên trang, không để trung bình cả tài liệu che đi. PDF quét đã có lớp chữ sẵn giữ nguyên lớp chữ đó và được đánh dấu để người duyệt đối chiếu; độ tin cậy của lần nhận dạng lại không dùng để chấm lớp chữ này.
+- **DOCX:** số thứ tự tự động (chương, điều, khoản, kể cả đánh số chạy suốt các chương), bảng gộp ô, công thức, ký hiệu, hộp chữ. Điều đã xóa bằng "theo dõi sửa đổi" không giữ số thứ tự. Phần nhúng không đọc được thì nêu ra cho người duyệt.
+- **PDF có bảng lớn:** việc dò bảng của một trang 800 ô mất khoảng 0,03 giây thay vì khoảng 10 giây. Việc dò bảng có tối đa 5 phút cho cả tệp; các trang còn lại vẫn giữ đủ chữ và có dòng nhắc đối chiếu bảng.
 - **Phông chữ cũ** (TCVN3/.VnTime, VNI) bị từ chối kèm hướng dẫn chuyển sang Unicode, vì chữ đọc ra sai nhưng trông vẫn như có nội dung.
 - Mỗi điều đọc chưa chắc (trang quét, bảng, trang trống, dữ liệu cá nhân) hiện thành một dòng trong phần kiểm tra. Dòng có dấu "!" không chặn phát hành, người duyệt cần xem.
 
@@ -210,6 +211,9 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Bản mới của cùng một nguồn đóng bản cũ khi nó có hiệu lực. Người duyệt thấy phần khác giữa hai bản, và thấy cảnh báo khi bản đang duyệt cũ hơn bản đang phát hành.
 - Một tài liệu mà hệ thống xử lý lỗi ba lần chuyển sang CẦN XỬ LÝ, không giữ chân các tài liệu khác.
 - Duyệt hàng loạt: người duyệt tự chọn (không có gì được chọn sẵn), mỗi tài liệu kèm điều cần lưu ý. Tài liệu cần đối chiếu chữ hoặc có phần giống dữ liệu cá nhân không chọn được trong lô, phải duyệt riêng.
+- Quyết định ở trang quản trị tri thức cũ được theo: văn bản bị thu hồi, từ chối hoặc đưa vào bản phát hành ở đó thì quy trình này chuyển trạng thái tương ứng, không bị kẹt.
+- Một bản phát hành mới chờ chỉ mục của bản trước dựng xong và nạp xong (tối đa 10 phút cho việc nạp). Nhờ vậy khi duyệt liên tiếp nhiều đợt, tài liệu của đợt đầu vẫn tới được chatbot.
+- Danh sách tìm được theo tên không cần gõ dấu (`GET /documents?q=`), và luôn dành chỗ cho việc cần người xử lý dù có hàng trăm tài liệu mới.
 - Bản dựng chỉ mục bị mất hoặc bị dừng giữa chừng được dựng lại, không tính là lỗi. Bản dựng chỉ bị xóa khi đặt `CAMPUS247_RAG_V2_KEEP_BUILDS` (mặc định 0: không xóa gì), và không bao giờ xóa bản API đang dùng hoặc bản khởi động.
 
 ### 9.3 Bộ cào
@@ -217,8 +221,10 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Mã một lượt chạy nằm ở `application/knowledge/crawl/run.py` (`CrawlRun`); `service.py` giữ nguồn, lịch và báo cáo.
 - Nguồn có nhiều trang hơn giới hạn một lượt được đọc hết qua nhiều lượt: trang chưa đọc đi trước, trang đọc lâu nhất đi tiếp theo, trang danh sách đọc lại mỗi lượt.
 - Văn bản của trang không đổi theo ngày, số lượt xem hay khối tin bên cạnh, nên cào lại trang cũ cho kết quả "không đổi".
-- Thông báo đăng dưới dạng ảnh được ghép thành một PDF khi có đủ mọi trang; thiếu một trang thì báo cáo nêu tên để người xử lý.
-- robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng. Nguồn không trả lời thì lượt chạy ghi là lỗi, không ghi là xong.
+- Ngày đăng lấy ở phần tử gần tiêu đề nhất, không lấy đồng hồ của trang hay ngày của tin bên cạnh. Phần tóm tắt, bảng và các điều nằm cạnh đoạn dài nhất vẫn thuộc về bài. Bài chỉ có một câu hoặc một ảnh vẫn được nhận ra khi cột bên cạnh có nhiều chữ hơn.
+- Thông báo đăng dưới dạng ảnh được ghép thành một PDF khi có đủ mọi trang; thiếu một trang thì báo cáo nêu tên để người xử lý. Bài ngắn có ngày, giờ hoặc số tiền của riêng nó thì lấy phần chữ và nêu tên các ảnh; câu dẫn như "như sau" thì lấy ảnh.
+- Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau.
+- robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng, kể cả khi trang đích không đọc được robots.txt. Nguồn không trả lời hoặc chỉ trả lỗi máy chủ thì lượt chạy ghi là lỗi, không ghi là xong.
 - Báo cáo mỗi lượt nêu từng địa chỉ và lý do. Tệp nằm trên Google Drive, `.doc`, `.xls`, `.xlsx`, `.ppt` không được tự tải: chúng hiện là việc cần người làm.
 
 ### 9.4 Đã kiểm và chưa kiểm
@@ -226,7 +232,8 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 | Việc | Kết quả |
 |---|---|
 | Cào 250 trang trên trang mô phỏng, duyệt hàng loạt | cả 250 tài liệu dùng được trong chatbot; đọc ~2,4 giây/tài liệu; một lần dựng chỉ mục cho 200 tài liệu mất 18 phút trên 4 nhân CPU, không có GPU |
-| Cào lại chính 250 trang đó | 250 "không đổi", 0 tài liệu mới |
+| Cào lại chính 250 trang đó, cả sau khi sửa cách đọc trang | 250 "không đổi", 0 tài liệu mới |
+| Mục mới: bài ngắn kèm ảnh, bài chỉ có ảnh, bài có tóm tắt và bảng, Word có sửa đổi theo dõi, PDF bảng 800 ô mỗi trang | 5 tài liệu, đọc đúng nội dung, dùng được trong chatbot kèm trích dẫn |
 | Trang huce.edu.vn thật | **chưa chạy**: môi trường kiểm thử không có đường ra tới trang trường. Lượt đầu nên để "chạy thử" rồi đọc báo cáo |
 | Máy chủ đám mây | **chưa cài**: dịch vụ và cấu hình có kiểm thử của bộ cài, chưa chạy trên máy thật |
 | Câu trả lời của chatbot | truy xuất, trích dẫn và kiểm nguồn thật; mô hình ngôn ngữ là bản giả lập, không gọi API trả phí |
