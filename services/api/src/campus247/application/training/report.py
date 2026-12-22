@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from campus247.domain.training import rules
@@ -121,6 +121,12 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
     return out
 
 
+def _of(student: str, findings: Iterable[Finding]) -> list[Finding]:
+    """The same rule as on the student's own screen; the office reads whose registration it is about."""
+    return [replace(f, message=f"Sinh viên {student}: {f.message[:1].lower()}{f.message[1:]}", ref=student if f.ref == student else f"{student}|{f.ref}")
+            for f in findings]
+
+
 def _per_student(snapshot, sections, sessions, students, context: ReportContext) -> list[Finding]:
     out: list[Finding] = []
     by_student_term: dict[tuple[str, str], list[str]] = defaultdict(list)
@@ -140,10 +146,10 @@ def _per_student(snapshot, sections, sessions, students, context: ReportContext)
         courses = Counter(sections[s].course_code for s in section_ids)
         for course_code, n in courses.items():
             if n > 1:
-                out += rules.duplicate_course(course_code, {course_code})
+                out += _of(student, rules.duplicate_course(course_code, {course_code}))
         registered: list = []
         for sid in sorted(section_ids):
-            out += rules.student_clash(sessions.get(sid, []), registered, student)
+            out += _of(student, rules.student_clash(sessions.get(sid, []), registered, student))
             registered += sessions.get(sid, [])
         out += rules.exam_student_clashes(student, [Occupancy(student, e.starts_at, e.ends_at, e.id, f"{EXAM_LABELS[e.kind]} {sections[sid].section_code}")
                                                     for sid in section_ids for e in exams_by_section[sid]])
@@ -158,8 +164,7 @@ def _per_student(snapshot, sections, sessions, students, context: ReportContext)
         if curriculum is not None:
             limits = rules.credit_limits(curriculum.counted_credits, curriculum.semesters)
             total = rules.counted_credits(snapshot.courses[c] for c in courses)
-            out += rules.credits_above_max(total, limits, student)
-            out += rules.credits_below_min(total, limits, ref=student)
+            out += _of(student, rules.credits_above_max(total, limits, student) + rules.credits_below_min(total, limits, ref=student))
     for (exam_id, other), students_in_both in sorted(missed.items()):
         exam = exams[exam_id]
         out += rules.exam_class_clash(f"{EXAM_LABELS[exam.kind]} {sections[exam.section_id].section_code}", f"{exam_id}|{other}",

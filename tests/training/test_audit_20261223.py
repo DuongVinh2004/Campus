@@ -303,3 +303,10 @@ def test_a_refused_box_is_called_by_its_name_on_the_screen(world):
         with pytest.raises(Exception) as error:
             w.preview("qldt", "section.create", **{"term_id": w.hk1, "course_code": "608825", "section_code": "AI-09", "capacity": 40, **fields})
         assert error.value.detail == words
+
+
+def test_the_office_reads_whose_registration_a_finding_is_about(world):
+    w = published(world)
+    preview = w.preview("qldt", "term.finalize", term_id=w.hk1)
+    low = [f for f in preview["findings"] if f["code"] == "CREDITS_BELOW_MIN"]
+    assert len(low) == 60 and {f["message"].split(": tổng ")[0] for f in low} == {f"Sinh viên 2271{n:04d}" for n in range(1, 61)}
