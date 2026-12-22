@@ -3,9 +3,11 @@ import gzip
 import struct
 import time
 import zlib
+from datetime import datetime
 
 import pytest
 
+from campus247.application.knowledge.crawl import html_text
 from campus247.application.knowledge.crawl.html_text import PageTooLarge, extract_page
 from campus247.application.knowledge.crawl.picture_pdf import PictureError, pictures_to_pdf, read_picture
 from campus247.application.knowledge.crawl.pii import scan_personal_data
@@ -204,6 +206,78 @@ def test_a_notice_of_one_sentence_or_one_picture_is_not_lost_to_the_excerpts_bes
         assert found.title == "Lịch nghỉ Tết Dương lịch 2027" and not found.is_listing and "Hội thảo" not in found.text
 
 
+def test_a_time_limit_in_a_table_or_in_brackets_is_no_time_of_posting():
+    page = page_of("""<main><h1>T</h1><p>5 ngày trước</p><p>Phòng Đào tạo • 3 ngày trước</p><table><tr><td>Nộp đơn hoãn thi</td><td>3 ngày trước</td></tr></table>
+        <p>Đơn xin hoãn thi (nộp 3 ngày trước)</p><p>Gửi hồ sơ cho hội đồng (10 ngày trước)</p><p>Báo cho sinh viên - 5 ngày trước</p></main>""")
+    assert page.text.splitlines()[1:] == ["Phòng Đào tạo", "Nộp đơn hoãn thi | 3 ngày trước", "Đơn xin hoãn thi (nộp 3 ngày trước)", "Gửi hồ sơ cho hội đồng (10 ngày trước)",
+                                          "Báo cho sinh viên - 5 ngày trước"]
+
+
+VISITS = "<h3>Thống kê truy cập</h3><ul><li>Đang online: {0}</li><li>Hôm nay: 1.{0}</li><li>Tổng: 1.234.{0}</li></ul>"
+OFFICE = "<h3>Liên hệ</h3><p>Phòng Đào tạo, phòng 104 nhà A1</p><p>Điện thoại: 024 3869 1684, giờ làm việc 8h00 - 17h00</p>"
+
+
+@pytest.mark.parametrize("wrap,main,side", [("content", "col-md-8", "col-md-4"), ("content", "left-part", "right-part"), ("page", "noi-dung", "ben-canh")])
+@pytest.mark.parametrize("box", [VISITS, OFFICE])
+def test_a_box_beside_the_article_is_not_a_part_of_it(wrap, main, side, box):
+    # A box that counts visits would make a new version of every page at every run.
+    def text(number):
+        return page_of(f'<div id="{wrap}"><div class="row"><div class="{main}"><div class="news-detail"><h1>Thông báo thu học phí học kỳ 1</h1><p>{PLAIN * 9}</p></div></div>'
+                       f'<div class="{side}"><div class="box">{box.format(number)}</div></div></div></div>').text
+    assert text(345) == text(901) and "Thống kê" not in text(345) and "8h00" not in text(345)
+
+
+@pytest.mark.parametrize("line", ["Ngày 10/01/2027: hạn cuối nộp học phí 5.600.000 đồng.", "15/12/2026 - 10/01/2027: nộp học phí tại quầy.", "8h00 ngày 10/01/2027 tại Hội trường G3: gặp mặt tân sinh viên"])
+def test_a_box_that_begins_with_a_day_is_not_the_day_of_posting(line):
+    page = page_of(f'<article class="post"><h1>T</h1><div class="entry-content"><p>{PLAIN * 20}</p></div><div class="deadline-box">{line}</div></article>')
+    assert page.text.splitlines()[-1] == line
+
+
+def test_a_card_inside_the_text_is_not_the_article():
+    card = '<article class="promo-card"><h3>Bản tin sinh viên</h3><p>Đăng ký nhận bản tin hằng tuần của Trường</p></article>'
+    for before, step, after in (("<ol>", "<li>Bước {}: {}</li>", "</ol>"), ("", "<p>Bước {}: nộp đơn tại bộ phận một cửa, nhận kết quả sau 5 ngày.</p>", ""),
+                                ("<table>", "<tr><td>Bước {}</td><td>Nộp đơn tại bộ phận một cửa</td><td>5 ngày</td></tr>", "</table>")):
+        steps = before + "".join(step.format(i, PLAIN) for i in range(1, 13)) + after
+        page = page_of(f"<main><h1>Quy trình xin nghỉ học tạm thời</h1>{steps}{card}</main>", "Quy trình xin nghỉ học tạm thời")
+        assert page.title == "Quy trình xin nghỉ học tạm thời" and "Bước 12" in page.text
+
+
+def test_the_rows_of_a_list_of_documents_say_no_more_than_the_names_of_the_files():
+    rows = "".join(f'<tr><td>{i}</td><td><a href="/f/{i}.pdf">Quyết định số {i} về việc ban hành quy định công tác sinh viên</a></td><td>{i:02}/03/2025</td></tr>' for i in range(1, 21))
+    page = page_of(f"<main><h1>Văn bản, biểu mẫu</h1><table><tr><th>TT</th><th>Tên văn bản</th><th>Ngày</th></tr>{rows}</table></main>", "Văn bản, biểu mẫu")
+    assert sum(map(len, page.text.splitlines())) - page.file_text_chars < 60
+    fees = "".join(f'<tr><td>Khóa 6{i}</td><td>{i}98.000 đồng một tín chỉ, thu theo từng học kỳ</td><td><a href="/f/{i}.pdf">Tải về</a></td></tr>' for i in range(8))
+    page = page_of(f"<main><h1>T</h1><table>{fees}</table></main>")
+    assert page.file_text_chars < 80
+
+
+def test_a_notice_posted_today_has_its_date_tomorrow_as_well(monkeypatch):
+    class Clock(datetime):
+        day = 22
+
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, cls.day, 10, tzinfo=tz)
+    monkeypatch.setattr(html_text, "datetime", Clock)
+    for date in ('<div class="date">Thứ Ba, 22/12/2026 09:30</div>', '<span class="post-date">Thứ ba, 22/12/2026, 09:30 (GMT+7)</span>'):
+        found = []
+        for Clock.day in (22, 23, 24):
+            page = page_of(f'<div class="news-detail"><h1>Thông báo thu học phí học kỳ 1</h1>{date}<p>{PLAIN * 5}</p></div>')
+            found.append((page.published_at.strftime("%d/%m/%Y"), page.text))
+        assert found[0][0] == "22/12/2026" and found.count(found[0]) == 3
+    Clock.day = 22
+    bar = '<div class="top"><span class="date">Thứ Ba, 22/12/2026</span></div>'
+    assert page_of(bar + f'<div class="noi-dung"><h1>Thông báo thu học phí học kỳ 1</h1><p>{PLAIN * 5}</p></div>').published_at is None
+
+
+@pytest.mark.parametrize("beside,day", [("<p>Lịch thi</p><p>15/12/2026</p>", "15/12/2026"), ("<span>Tổ chức cán bộ</span><br><span>15/12/2026 09:30</span>", "15/12/2026"),
+                                        ('<div class="footer"><p><time itemprop="datePublished" datetime="2026-12-15"> 15.12.2026 </time></p></div>', "15/12/2026"),
+                                        ("<p>Hạn nộp hồ sơ</p><p>15/12/2026</p>", None), ("<p>Lịch thi:</p><p>15/12/2026</p>", None)])
+def test_the_day_of_posting_under_the_section_of_the_site_or_in_a_foot_is_found(beside, day):
+    found = page_of(f'<div id="content" class="item-page"><h2>Thông báo nghỉ học</h2>{beside}<p>{PLAIN}</p></div>', "Thông báo nghỉ học").published_at
+    assert (found and found.strftime("%d/%m/%Y")) == day
+
+
 def test_the_questions_of_a_page_that_unfolds_them_stay_above_their_answers():
     asked = "".join(f'<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button">{question}</button></h2><div class="collapse"><div class="accordion-body">{answer} {PLAIN}</div></div></div>'
                     for question, answer in (("Hạn nộp học phí là khi nào?", "Ngày 15/01/2027."), ("Nộp chậm thì sao?", "Sinh viên bị cấm thi.")))
@@ -319,6 +393,22 @@ def table(head, row):
     ("Số tài khoản:\n021100012345\nNgân hàng BIDV", []),
     ("Danh bạ\n" + "\n".join(f"Phòng {i} | 024.3869.{1000 + i}" for i in range(9)), []),                   # the lines of offices
     ("\n".join(f"Khóa 6{i} | 0 | 498.000 | 12.450.000 | 24.900.000" for i in range(9)), []),
+    # Headings of lists: a sentence with the names right under it, other words between "danh sách" and "sinh viên", who guides whom.
+    (table("Danh sách sinh viên được cấp học bổng khuyến khích học tập học kỳ 1 năm học 2026-2027.", "{i}. {name} - 66XD{i} - 3,{i}5"), ["PERSON_LIST"]),
+    (table("Danh sách cảnh báo học vụ sinh viên học kỳ 1", "{i}. {name} - 66XD{i}"), ["PERSON_LIST"]),
+    (table("Danh sách công nhận tốt nghiệp sinh viên đợt 3", "{i}. {name} - 66XD{i}"), ["PERSON_LIST"]),
+    (table("Chúc mừng các bạn đạt giải", "{i}. {name} - 66XD{i} - 3,{i}5"), ["PERSON_LIST"]),
+    (table("DANH SÁCH THÍ SINH DỰ THI\nSBD | Họ và tên | Phòng thi", "000{i} | {name} | P10{i}"), ["PERSON_LIST"]),
+    (table("Phân công giảng viên hướng dẫn đồ án tốt nghiệp\nSTT | Họ và tên | Lớp | GVHD", "{i} | {name} | 66XD{i} | TS. Lê A"), ["PERSON_LIST"]),
+    (table("STT | Tên đề tài | Nhóm sinh viên | Lớp", "{i} | Nghiên cứu số {i} | {name} | 66XD{i}"), ["PERSON_LIST"]),
+    (table("Thời khóa biểu học kỳ 2\nHọ tên GV | Môn học | Lớp | Phòng", "{name} | Cơ học đất | 66XD{i} | H1.10{i}"), []),
+    (table("Phân công giảng dạy học kỳ 2\nHọ và tên | Môn học | Lớp", "{name} | Cơ học đất | 66XD{i}"), []),
+    (table("Lịch giảng dạy\nMã lớp HP | Học phần | Giảng viên", "420100{i} | Cơ học kết cấu | {name}"), []),
+    # Days that are not a birthday.
+    (table("Hiệu trưởng qua các thời kỳ", "GS. {name}: từ 01/09/196{i} đến 31/08/197{i}"), []),
+    (table("Hiệu trưởng qua các thời kỳ\nSTT | Họ và tên | Từ ngày | Đến ngày", "{i} | {name} | 01/09/196{i} | 31/08/197{i}"), []),
+    (table("Sáng chế, giải pháp hữu ích\nSTT | Tên | Tác giả | Ngày công bố", "{i} | Kết cấu {i} | {name} | 20/11/201{i}"), []),
+    (table("Đề tài khoa học cấp Bộ\nSTT | Tên đề tài | Chủ nhiệm đề tài | Thời gian", "{i} | Kết cấu {i} | {name} | 20/11/201{i}"), []),
 ])
 def test_personal_data_is_told_from_accounts_courses_and_decisions(text, kinds):
     assert [finding.kind for finding in scan_personal_data(text)] == kinds

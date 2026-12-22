@@ -36,6 +36,10 @@ MAX_SITEMAPS = 20
 MAX_PICTURES = 30          # pages of a notice published as pictures
 LIST_LEAD = 7 * 86400      # seconds: a page that lists others is read again before pages seen up to a week earlier, because new ones show there
 FIRST, ATTACHED, FRESH, KNOWN = range(4)  # the order in which addresses are read
+# The date of a document that a notice refers to is not what the notice tells: "Thực hiện Quyết định số 12/QĐ-ĐHXD ngày 10/12/2026 của Hiệu trưởng".
+_DOCUMENT = r"(?:quyết định|công văn|kế hoạch|thông báo|nghị quyết|nghị định|thông tư|tờ trình|quy chế|quy định|hướng dẫn|công điện|văn bản)"
+CITED = re.compile(rf"\b(?:{_DOCUMENT}\s+(?:liên tịch\s+)?số\b|(?:căn cứ|thực hiện|theo)\s+(?:nội dung\s+)?{_DOCUMENT}\b)[^.;]{{0,120}}?(?:ngày\s+)?"
+                   r"\d{1,2}(?:[/.\-]\d{1,2}[/.\-]20\d{2}|\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})", re.I)
 LEADS_ON = re.compile(r"\b(?:như sau|sau đây|dưới đây|kèm theo|đính kèm|(?:như|trong|xem|theo) (?:hình )?ảnh|chi tiết (?:xem )?tại|xem chi tiết)\b", re.I)
 EMPTY_LINK_TEXT = re.compile(r"(?:(?:xem|tải|mở|bấm|click|nhấn)\b.{0,25}|(?:vào )?(?:tại )?đây|here|download|chi tiết|(?:file|tệp|tập tin|văn bản)?\s*(?:đính|gửi) kèm.{0,12}"
                              r"|link|pdf|docx?|toàn văn|file|tệp|https?://.*)[\s.:)]*", re.I)
@@ -150,7 +154,8 @@ class CrawlRun:
             try:
                 await self._visit(item)
                 self._broken = 0
-                if not self.dry and self._fetched > asked and (self.counts["ERROR"] == errors or identity(item.url) in self._named):
+                failed, named = self.counts["ERROR"] > errors, identity(item.url) in self._named
+                if not self.dry and (self._fetched > asked and (not failed or named) or named and not failed):
                     async with self.repo.pool.acquire() as conn:
                         await self.store.visited(conn, self.source["id"], item.url, kind=classify(item.url), listing=identity(item.url) in self._lists)
             except RunStopped:
@@ -406,7 +411,7 @@ class CrawlRun:
         article = not listing and not front and (size >= MIN_ARTICLE_CHARS or size >= MIN_NOTICE_CHARS and (single or page.published_at is not None))
         # The sentence or two above scanned pages is not the notice: the pictures are. With a day, a time or an amount of its own it is one,
         # and the pictures are named for a person, unless it only leads to them ("như sau").
-        told = article and any(FACT.search(line) for line in lines) and not any(LEADS_ON.search(line) for line in lines)
+        told = article and any(FACT.search(CITED.sub(" ", line)) for line in lines) and not any(LEADS_ON.search(line) for line in lines)
         if size < MIN_ARTICLE_CHARS and not listing and not front and page.pictures and not told and await self._pictures(
                 item, key, final, resource, page, title, known, article):
             return

@@ -42,6 +42,7 @@ CHANGING = re.compile(rf"{_COUNTED}\s*[:\-]?\s*{_TIMES}|{_VISITORS}\s*:\s*{_TIME
                       rf"|(?:(?:đăng(?!\s+ký)|cập nhật|posted)\b[^.,;:\d]{{0,40}}:?\s*)?{_LONG_AGO}", re.I)
 # At the end of a part only with a colon, which no sentence has there: "Ngày đăng 15/12/2026 Lượt xem: 123".
 COUNTER_AT_END = re.compile(rf"\s*(?:{_COUNTED}|{_VISITORS})\s*:\s*{_TIMES}$", re.I)
+LONG_AGO = re.compile(_LONG_AGO, re.I)
 BETWEEN_PARTS = re.compile(r"(\s*[|•·]\s*|\s+[–\-/]\s+|\s*[()]\s*)")
 PAGE_TOOLS = {"chia sẻ", "chia sẻ:", "in trang", "in bài viết", "bản in", "in", "facebook", "zalo", "twitter", "email", "gửi email", "print", "share", "tweet", "quay lại",
               "trang chủ", "về đầu trang", "lên đầu trang", "a-", "a+", "a", "tải về", "xem chi tiết"}
@@ -54,6 +55,7 @@ DATE_LINE = re.compile(r"(?:(?:ngày|thời gian)?\s*(?:đăng(?:\s+(?:tin|bài|
                        r"|\d{1,2}[:h]\d{2}(?::\d{2})?|\W)*+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|(?:ngày\s+)?\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})(?!\s*[-–đ])", re.I)
 DATE_WORDS = re.compile(r"(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})", re.I)
 OTHER_DAY = re.compile(r"\b(?:hạn|bắt đầu|kết thúc|hiệu lực|nộp|thi|khai giảng|diễn ra|tổ chức|thời gian)\b[^.]*$", re.I)  # the label of a date below it
+A_DAY_FOR = re.compile(r"\b(?:hạn|bắt đầu|kết thúc|hiệu lực|khai giảng|diễn ra|thời gian|ngày)\b", re.I)  # "Lịch thi" alone above a date is the section of the site
 POSTED = re.compile(r"\b(?:đăng|xuất bản|cập nhật|posted|date)\b", re.I)
 TIME_AFTER = re.compile(r"(?:[\s,|\-–()]|\d{1,2}[:h]\d{2}(?::\d{2})?|am|pm|sa|ch|gmt|\+0?7(?::?00)?|lúc)*+", re.I)
 # Elements that sites name for the day of posting; the day of an event is named otherwise and belongs to the text.
@@ -63,6 +65,10 @@ TODAY = re.compile(r"(?:hôm nay\W*)?(?:thứ\s+\w+|chủ nhật)\W.{0,30}", re.
 # What makes a short sentence one that people ask about: a day, a time, an amount, an article.
 FACT = re.compile(r"\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|\b(?:ngày|điều)\s+\d{1,2}\b|\d{1,3}(?:[.,]\d{3})+|\b\d{1,2}\s*(?:h|:|giờ)\s*\d{0,2}\b"
                   r"|\d\s*(?:đồng|%|tín chỉ|ngày|tuần|tháng)\b", re.I)
+# Boxes that sites put beside every article. Some count visits, so they would change the text at every run.
+FRAME = re.compile(r"(?:thống kê (?:lượt )?truy cập|(?:số\s+)?(?:lượt|người)\s+(?:truy cập|online)|(?:đang\s+)?(?:online|truy cập)\b|hôm nay\s*:|thời tiết|tỷ giá"
+                   r"|đăng nhập|tìm kiếm|quảng cáo|đăng ký nhận)", re.I)
+COLUMN = re.compile(r"(?:col|span|grid|large|medium|small|columns?)(?:-(?:xs|sm|md|lg|xl|xxl))?-?(\d{1,2})")
 # How a part of a regulation or a decision begins.
 RULE_PART = re.compile(r"(?:Điều|Chương|Mục|Phần|Khoản)\s+(?:\d+|[IVX]+)\b|Số\s*:\s*\d|Căn cứ\b", re.I)
 FILE_HOSTS = re.compile(r"^(?:drive\.google\.com|docs\.google\.com|1drv\.ms|onedrive\.live\.com|(?:[\w-]+\.)*sharepoint\.com|(?:www\.)?dropbox\.com)$", re.I)
@@ -232,20 +238,20 @@ def _drop_boilerplate(body):
 
 def _article(tree, body, base):
     """The element that holds the article."""
-    shown = [node for node in body.nodes() if not node.dropped]
+    shown, named = [node for node in body.nodes() if not node.dropped], _named(tree)
     articles = [node for node in shown if node.tag == "article"]
     hinted = [node for node in shown if node.tag == "main" or any(MAIN_HINT.search(name) for name in node.names) and node.tag not in {"a", "span", "img", "body"}]
-    if len(articles) == 1 and _says_or_shows(articles[0], base) and not _longer_text_elsewhere(articles[0], shown, base):
-        return _innermost(articles[0], base, hinted=True)  # however short it is beside the news around it
+    if len(articles) == 1 and _says_or_shows(articles[0], base) and not _longer_text_elsewhere(articles[0], shown, base, named):
+        return _innermost(articles[0], base, hinted=True, named=named)  # however short it is beside the news around it
     best = max(hinted, key=lambda node: node.plain, default=None)
     if best is not None and best.plain >= 80 and (best.plain >= 0.4 * body.plain or _has_heading(tree, best)):
-        return _innermost(best, base, hinted=True)
+        return _innermost(best, base, hinted=True, named=named)
     whole = _innermost(body, base, hinted=False)
-    if whole is not body and _names_pages(whole, base) and not _heading_in(whole, _named(tree)):
+    if whole is not body and _names_pages(whole, base) and not _heading_in(whole, named):
         # The other news of the site say more than a notice of one sentence, or one that is a picture. It is still the notice this page is for.
         own = [node for node in sorted(hinted, key=lambda node: -node.plain) if not _names_pages(node, base) and _says_or_shows(node, base)]
         own = own or _under_the_heading(tree, base)
-        return _innermost(own[0], base, hinted=True) if own else whole
+        return _innermost(own[0], base, hinted=True, named=named) if own else whole
     return whole
 
 
@@ -268,15 +274,19 @@ def _under_the_heading(tree, base):
     return []
 
 
-def _longer_text_elsewhere(article, shown, base):
-    """The only <article> of a page can also be a card beside the text. The excerpts in a box of other news are no longer text."""
+def _longer_text_elsewhere(article, shown, base, named):
+    """The only <article> of a page can also be a card beside the text, or in it. The excerpts in a box of other news are no longer text."""
+    if _heading_in(article, named) is None and any(up.tag not in {"body", "html"} and up.plain - article.plain > max(2 * article.plain, 300) and not _names_pages(up, base)
+                                                   and _heading_in(up, named) is not None for up in article.ancestors()):
+        return True
     around, news = {id(node) for node in article.ancestors()} | {id(node) for node in article.nodes()}, set()
     for node in shown:  # an element comes before what is in it
         if id(node) in around:
             continue
         if id(node.parent) in news or _names_pages(node, base):
             news.add(id(node))
-        if node.tag in {"div", "section", "main", "td", "p"} and node.plain > max(2 * article.plain, 300 if id(node) in news else 120) and not _names_pages(node, base):
+        most = 300 if id(node) in news or node.tag in {"ol", "ul", "table"} else 120 if node.tag in {"div", "section", "main", "td", "p"} else None
+        if most and node.plain > max(2 * article.plain, most) and not _names_pages(node, base):
             return True
     return False
 
@@ -312,54 +322,77 @@ def _heading_in(node, named):
     return next((heading for heading in node.nodes() if heading.tag in {"h1", "h2", "h3"} and not heading.dropped and _names_same(_fold(heading.words()), named)), None)
 
 
-def _innermost(node, base, *, hinted):
+def _innermost(node, base, *, hinted, named=""):
+    """The smallest element with nearly all of the text of `node`; `named`: what <title> says, to know the heading by."""
     chosen, current, inside = node, node, hinted  # inside: this is the article already, not the whole page with its frame
     while True:
         # Only a container that keeps nearly all of the text is taken: a table or one long paragraph is a part of the article.
         inner = [child for child in current.children if isinstance(child, _Node) and not child.dropped and child.tag in {"div", "section", "article", "main", "form"}]
         step = max(inner, key=lambda child: child.plain, default=None)
-        if step is None or step.plain < 0.85 * node.plain or _says_something(current, step, base, inside=inside):
+        if step is None or step.plain < 0.85 * node.plain or _says_something(current, step, base, inside=inside, named=named):
             return chosen
         current = step
-        named = step.tag in {"article", "main"} or any(MAIN_HINT.search(name) for name in step.names)
-        inside = inside or named
-        if not hinted or named:
+        telling = step.tag in {"article", "main"} or any(MAIN_HINT.search(name) for name in step.names)
+        inside = inside or telling
+        if not hinted or telling:
             chosen = step
 
 
-def _says_something(node, step, base, *, inside):
+def _says_something(node, step, base, *, inside, named):
     """Whether what stands in `node` beside `step` belongs to the article as well: a table of fees under the text, the summary above it, its
     first article. The path to the page, its date, its tools and lists of other pages do not. Outside of the article (not `inside`) it is
     the frame of the page, unless it is written like a part of a regulation."""
+    beside = [child for child in node.children if isinstance(child, _Node) and child is not step and not child.dropped]
+    if any(child.plain >= 12 and RULE_PART.match(child.words()) for child in beside):
+        return True
     if not inside:
-        return any(isinstance(child, _Node) and child is not step and not child.dropped and child.plain >= 12 and RULE_PART.match(child.words()) for child in node.children)
+        return False
     if sum(len(_clean(child)) for child in node.children if isinstance(child, str)) >= 40:
         return True
-    for child in node.children:
-        if not isinstance(child, _Node) or child is step or child.dropped or child.tag in {"h1", "h2", "h3"} or _names_pages(child, base):
+    whole = _heading_in(step, named) is not None  # the heading and the text under it: what stands beside them is a column of the page
+    for child in beside:
+        if child.tag in {"h1", "h2", "h3"} or child.plain < 8 or _names_pages(child, base) or _side_column(child, step) or FRAME.match(child.words()[:80]):
             continue
-        if (child.tables or child.tag == "table") and child.plain >= 8:
+        table = child.tables or child.tag == "table"
+        if whole:
+            if table and child.plain >= 40 and FACT.search(child.words()):
+                return True
+            continue
+        if table or child.plain > MOST_DATE_LINE:
             return True
-        if child.plain > MOST_DATE_LINE:
-            return True
-        words = child.words() if child.plain >= 12 else ""
-        if (len(words) >= 40 or FACT.search(words)) and _without_counters(words) and not DATE_LINE.match(words):
+        words = _without_counters(child.words())
+        date = DATE_LINE.match(words)
+        if (len(words) >= 40 or len(words) >= 12 and FACT.search(words)) and not (date and TIME_AFTER.fullmatch(words[date.end():])):
             return True
     return False
+
+
+def _side_column(node, step):
+    """A narrow column of the page beside a wide one, by the names that layouts give them ("col-md-4" beside "col-md-8")."""
+    def width(element):
+        return max((int(found.group(1)) for name in element.names if (found := COLUMN.fullmatch(name))), default=0)
+    return 0 < width(node) <= 4 < width(step)
 
 
 class _Lines:
     """Turns an element into lines of text. Each line keeps how much of it is link text and whether a headline link starts it."""
 
     def __init__(self, base):
-        self.base, self.lines, self._text, self._linked, self._headline, self.size, self.files = base, [], [], 0, False, 0, 0
+        self.base, self.lines, self._text, self._linked, self._headline, self.size, self.files, self._before = base, [], [], 0, False, 0, 0, 0
 
     def _flush(self):
         text = _clean("".join(self._text))
         if text:
             self._line(text, min(self._linked, len(text)), self._headline)
             self._headline = False
-        self._text, self._linked = [], 0
+            self._of_a_file(text)
+        self._text, self._linked, self._before = [], 0, self.files
+
+    def _of_a_file(self, text):
+        """Number and date beside the name of a file say no more than the name does."""
+        named = self.files - self._before
+        if 0.5 * len(text) <= named < len(text):
+            self.files += len(text) - named
 
     def _line(self, text, linked, headline):
         self.size += len(text)
@@ -381,6 +414,7 @@ class _Lines:
             elif child.tag == "table":
                 self._flush()
                 self._table(child)
+                self._before = self.files
             elif child.tag == "li" and node.tag == "ol":
                 self._flush()
                 self._text.append(markers.get(id(child), ""))
@@ -432,7 +466,7 @@ class _Lines:
             placed = single or any(cell.tables for cell in row) or not spans and any(cell.plain + cell.linked > 1500 for cell in row)
             if placed:
                 self._placed(row)
-            line, linked, headline, column, waiting = [], 0, False, 0, list(row)
+            line, linked, headline, column, waiting, self._before = [], 0, False, 0, list(row), self.files
             while waiting or any(rows_left and at >= column for at, (rows_left, _) in above.items()):
                 rows_left, text = above.get(column, (0, ""))
                 if rows_left:
@@ -459,6 +493,7 @@ class _Lines:
                 line.pop()
             if any(line) and not placed:
                 self._line(" | ".join(line), linked, headline)
+                self._of_a_file(" | ".join(line))
 
     def _placed(self, row):
         """A row that only places things on the page."""
@@ -535,12 +570,15 @@ def _published(tree, body, article, lines, title):
     for node in tree.nodes():
         if node.tag == "script" and "ld+json" in node.attrs.get("type", ""):
             named += re.findall(r'"datePublished"\s*:\s*"([^"]{8,40})"', "".join(child for child in node.children if isinstance(child, str)))
-    for node in _about_the_article(body, article, title):
+    for node, under in _about_the_article(body, article, title):
         if node.tag == "time":
             named.append(node.attrs.get("datetime") or node.words()[:MOST_DATE_LINE])
         elif node.plain + node.linked <= MOST_DATE_LINE and any(DATE_NAME.fullmatch(name) for name in node.names) \
-                and DATE_LINE.match(words := node.words()) and not _is_today(words):
+                and DATE_LINE.match(words := node.words()) and (under or not _is_today(words)):  # under the heading stands when it was posted, also today
             named.append(words)
+    if not named:  # TYPO3 keeps the date in a box called "footer", which is no part of the text
+        marked = {node.attrs.get("datetime") or node.words()[:MOST_DATE_LINE] for node in tree.nodes() if node.attrs.get("itemprop") == "datePublished" and node.tag != "meta"}
+        named += marked if len(marked) == 1 else []
     named = [found for found in map(_parse_date, named) if _in_use(found)]
     everything = _Lines("")
     everything.add(body)
@@ -551,25 +589,25 @@ def _published(tree, body, article, lines, title):
     near = [*zip(all_lines[at:at + 6], all_lines[at + 1:at + 7])] if at is not None else []
     near += zip(["", *lines[:5]], lines[:6])
     shown = [_parse_date(line) for before, line in near if len(line) <= MOST_DATE_LINE and DATE_LINE.match(line)
-             and (POSTED.search(line) or not (len(before) <= 60 and _fold(before) != wanted and OTHER_DAY.search(before)))]
+             and (POSTED.search(line) or not (len(before) <= 60 and _fold(before) != wanted and OTHER_DAY.search(before) and (before.rstrip().endswith(":") or A_DAY_FOR.search(before))))]
     return next((found for found in [*named, *shown] if _in_use(found) and found <= latest), None), {found.astimezone(VIETNAM).date() for found in named}
 
 
 def _about_the_article(body, article, title):
-    """The elements of the article and of the block its heading stands in, those nearest to the heading first. The date in the top bar of the
-    site is today's, and a column beside the article shows the dates of other news."""
+    """[(element, whether it stands under the heading)] of the article and of the block its heading stands in, those nearest to the heading first.
+    The date in the top bar of the site is today's, and a column beside the article shows the dates of other news."""
     order = [node for node in body.nodes() if not node.dropped]
     wanted, inside = _fold(title), {id(node) for node in article.nodes()}
     at = next((index for index, node in enumerate(order) if node.tag in {"h1", "h2", "h3", "h4", "p", "div", "strong", "b", "span"} and node.plain + node.linked <= 400
                and wanted and _fold(node.words()) == wanted), None)
     if at is None:
-        return [node for node in order if id(node) in inside]
+        return [(node, False) for node in order if id(node) in inside]
     for up in list(order[at].ancestors())[:3]:
         if up.tag in {"body", "html"} or up.plain + up.linked > len(title) + 400:
             break
         inside |= {id(node) for node in up.nodes()}
     places = {id(node): (index < at, abs(index - at)) for index, node in enumerate(order)}
-    return sorted((node for node in order if id(node) in inside), key=lambda node: places[id(node)])
+    return [(node, index >= at) for index, node in sorted(((index, node) for index, node in enumerate(order) if id(node) in inside), key=lambda pair: places[id(pair[1])])]
 
 
 def _is_today(words):
@@ -689,7 +727,9 @@ def _tidy(lines):
 def _without_counters(text):
     parts = BETWEEN_PARTS.split(text)  # what stands between two parts is kept in the odd places
     kept = [COUNTER_AT_END.sub("", part) for part in parts[::2]]
-    kept = ["" if CHANGING.fullmatch(part.strip()) or _dated_counter(part) else part for part in kept]
+    # "3 ngày trước" in a cell or behind other words is a time limit; alone, or behind the dot that sites put between author and time, it is not.
+    limits = {at for at, part in enumerate(kept) if len(kept) > 1 and LONG_AGO.fullmatch(part.strip()) and not (at and re.search("[•·]", parts[2 * at - 1]))}
+    kept = [part if at in limits else "" if CHANGING.fullmatch(part.strip()) or _dated_counter(part) else part for at, part in enumerate(kept)]
     if kept == parts[::2]:
         return text
     line = kept[0]

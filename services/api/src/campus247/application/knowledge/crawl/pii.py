@@ -26,9 +26,12 @@ MOBILE = re.compile(r"(?:0|84)[35789]")                       # a number that st
 PERSON_HEADER = re.compile(r"\b(?:ma sinh vien|msv|mssv|ma sv|so bao danh|sbd|ho va ten|ho ten|ho dem|ngay sinh|so cmnd|so cccd)\b")
 # Whom a list is about. "Họ và tên | Lớp" lists students unless the words around it speak of staff.
 STUDENTS = re.compile(r"\b(?:ma sinh vien|msv|mssv|ma sv|so bao danh|sbd|ngay sinh|ho (?:va )?ten (?:sv|sinh vien|hoc vien|thi sinh|nguoi hoc)"
-                      r"|danh sach (?:(?!giang|can|co|gv|cv)\w+ ){0,4}(?:sinh vien|sv|hoc vien|thi sinh|nguoi hoc))\b")
-STAFF = re.compile(r"\b(?:giang vien|giao vien|can bo|co van|chu nhiem|gvcn|cvht|gvhd|chuc vu|chuc danh|hoc ham|hoc vi|nhan vien|vien chuc)\b")
-STUDENT_COLUMN = re.compile(r"(?:ho (?:va )?ten |ten )?(?:sinh vien|sv|hoc vien|thi sinh|nguoi hoc)\b")
+                      r"|danh sach (?:(?!(?:giang vien|giao vien|can bo|co van|gv|cv)\b)\w+ ){0,6}(?:sinh vien|sv|hoc vien|thi sinh|nguoi hoc))\b")
+STAFF = re.compile(r"\b(?:giang vien|giao vien|can bo|co van|chu nhiem|gv|gvcn|cvht|gvhd|chuc vu|chuc danh|hoc ham|hoc vi|nhan vien|vien chuc|giang day|coi thi)\b")
+GUIDES = re.compile(r"\b(?:giang vien|giao vien|can bo|gv) (?:huong dan|phan bien|cham|quan ly)\b")  # a list of whom they guide is about the students
+NUMBERED = re.compile(r"\b(?:ma sinh vien|msv|mssv|ma sv|so bao danh|sbd)\b")   # under such a heading every line with a name is a student
+COURSE_CODES = re.compile(r"\bma (?:lop|hp|hoc phan|mon|lhp)\b")  # seven digits under such a heading are a class, not a student
+STUDENT_COLUMN = re.compile(r"(?:nhom |cac )?(?:ho (?:va )?ten |ten )?(?:sinh vien|sv|hoc vien|thi sinh|nguoi hoc)\b")
 NAME_COLUMN = re.compile(r"\b(?:ho (?:va )?ten|ho dem|ten)\b")
 RANK = re.compile(r"\b(?:chuc vu|chuc danh|hoc ham|hoc vi)\b")     # columns about the person named; "GVHD" is a column about somebody else
 MARKS = re.compile(r"\b(?:diem|xep loai|hoc luc|gpa|tbc\w*|hoc bong)\b")
@@ -50,6 +53,7 @@ SURNAMES = frozenset(("nguyễn trần lê phạm hoàng huỳnh phan vũ võ đ
 PLACES = frozenset({"hồ chí minh"})
 ID_WORD = re.compile(r"(?<![\w./,-])\d{7,10}(?![\w/]|[.,]\d)")
 SHORT_ID_WORD = re.compile(r"(?<![\w./,-])\d{6}(?![\w/]|[.,]\d)")
+MARK_WORD = re.compile(r"(?<![\w./,-])(?:10|\d)[.,]\d{1,2}(?![\w/]|[.,]\d)")
 CLASS_WORD = re.compile(r"(?<![\w./,-])K?\d{2}[A-ZĐ]{1,6}[-_.]?[A-Z]{0,4}\d{0,2}(?![\w/])")
 BIRTH_DATE = re.compile(r"(?<!\d)\d{1,2}[/.\-]\d{1,2}[/.\-](?:19[4-9]\d|20[01]\d)(?!\d)")
 STACKED = 60               # characters: longer lines are sentences, not the cells of a row written one under the other
@@ -64,6 +68,15 @@ class PiiFinding:
     kind: str
     count: int
     note: str
+
+
+@dataclass
+class Table:
+    """What the last heading said about the lines under it."""
+    students: bool = False
+    numbered: bool = False   # it has a column for the number of a student
+    births: bool = True      # a date beside a name can be a day of birth
+    codes: bool = False      # it has a column for the code of a course or a class
 
 
 def _fold(text: str) -> str:
@@ -106,35 +119,47 @@ def _capital_runs(line: str):
 UNMARKED_SURNAMES = frozenset(_fold(name) for name in SURNAMES)
 
 
-def _numbers_a_person(cell: str, students: bool) -> bool:
+def _numbers_a_person(cell: str, table: Table) -> bool:
     """A cell that names one person among many: a student number, or under a heading that speaks of students also a class, a mark or a
     short number."""
-    return bool(ID_CELL.fullmatch(cell)) and not PHONE_CELL.fullmatch(cell) or students and bool(
+    return bool(ID_CELL.fullmatch(cell)) and not table.codes and not PHONE_CELL.fullmatch(cell) or table.students and bool(
         SHORT_ID.fullmatch(cell) or LETTER_ID.fullmatch(cell) or CLASS_CELL.fullmatch(cell) or MARK_CELL.fullmatch(cell))
 
 
 def _birth_date(line: str) -> bool:
-    """A day of birth in running text: "Quyết định số 12 ngày 05/03/2015" names another one."""
+    """A day of birth in running text: "Quyết định số 12 ngày 05/03/2015" and "từ 01/09/1990 đến 31/08/1995" name other ones."""
     for match in BIRTH_DATE.finditer(line):
         before = _fold(line[max(0, match.start() - 16):match.start()])
-        if "sinh" in before or not before.rstrip(" :").endswith("ngay"):
+        if "sinh" in before or not re.search(r"\b(?:ngay|tu|den|toi)[ :]*$", before):
             return True
     return False
 
 
-def _person_row(line: str, students: bool, births: bool) -> bool:
+def _names(line: str) -> bool:
+    """Whether a line names a person, alone in a cell or among other words."""
+    return any(_is_name(cell.split(), 2) for cell in line.split("|")) or any(_is_name(words[:4], 3) for words in _capital_runs(line))
+
+
+def _is_table_head(line: str) -> bool:
+    cells = [cell.strip() for cell in line.split("|")]
+    return len(cells) >= 2 and not any(c.isdigit() for c in line) and all(len(cell) <= STACKED and not _is_name(cell.split(), 2) for cell in cells)
+
+
+def _person_row(line: str, table: Table) -> bool:
     """A person's name next to a student number or a date of birth, in a table or in a line that lost its columns, as text read
     from a PDF often does: "12 1551062001 Nguyễn Văn An 02/03/2004 62PM1 7.5"."""
     cells = [c.strip() for c in line.split("|")]
-    if len(cells) >= 2 and any(_is_name(c.split(), 2) for c in cells) and any(_numbers_a_person(c, students) or births and BIRTH_DATE.fullmatch(c) for c in cells):
+    if len(cells) >= 2 and any(_is_name(c.split(), 2) for c in cells) and any(
+            _numbers_a_person(c, table) or table.births and BIRTH_DATE.fullmatch(c) or table.numbered and any(map(str.isdigit, c)) for c in cells):
         return True
-    if len(line) > 250 or not (any(not PHONE_CELL.fullmatch(m.group()) for m in ID_WORD.finditer(line)) or births and _birth_date(line)
-                               or students and (SHORT_ID_WORD.search(line) or CLASS_WORD.search(line))):
+    if len(line) > 250 or not (not table.codes and any(not PHONE_CELL.fullmatch(m.group()) for m in ID_WORD.finditer(line)) or table.births and _birth_date(line)
+                               or table.students and (SHORT_ID_WORD.search(line) or CLASS_WORD.search(line))
+                               or "|" not in line and CLASS_WORD.search(line) and MARK_WORD.search(line)):
         return False
     return any(_is_name(words[:4], 3) for words in _capital_runs(line))
 
 
-def _stacked_row(lines: list[str], at: int, students: bool) -> bool:
+def _stacked_row(lines: list[str], at: int, table: Table) -> bool:
     """The same for a row whose cells the page writes as lines of their own (a list built without a table)."""
     if not _is_cell(lines[at]) or not _is_name(lines[at].split(), 2):
         return False
@@ -144,17 +169,17 @@ def _stacked_row(lines: list[str], at: int, students: bool) -> bool:
             if not 0 <= index < len(lines) or not _is_cell(lines[index]) or _is_name(lines[index].split(), 2):
                 break
             around.append(lines[index].strip())
-    return any(_numbers_a_person(cell, students) or students and BIRTH_DATE.search(cell) for cell in around)
+    return any(_numbers_a_person(cell, table) or table.students and BIRTH_DATE.search(cell) for cell in around)
 
 
 def _is_cell(line: str) -> bool:
     return len(line) <= STACKED and "|" not in line
 
 
-def _listed_row(line: str, students: bool) -> bool:
+def _listed_row(line: str, table: Table) -> bool:
     """A number and something that could be a name of any kind: only a hint, because course tables look the same."""
     cells = [c.strip() for c in line.split("|")]
-    return any(ID_CELL.fullmatch(c) and not PHONE_CELL.fullmatch(c) or students and SHORT_ID.fullmatch(c) for c in cells) and any(
+    return any(ID_CELL.fullmatch(c) and not table.codes and not PHONE_CELL.fullmatch(c) or table.students and SHORT_ID.fullmatch(c) for c in cells) and any(
         NAME_CELL.match(c) and len(c) <= 40 and c[:1].isupper() and sum(w[:1].isupper() for w in c.split()) >= 2 for c in cells)
 
 
@@ -163,11 +188,13 @@ def _is_sentence(line: str) -> bool:
     return "|" not in line and len(line) > 40 and line.rstrip().endswith((".", ";")) and not ANNOUNCES.search(line)
 
 
-def _about_students(folded: list[str], at: int) -> bool | None:
+def _about_students(lines: list[str], folded: list[str], at: int) -> bool | None:
     """Whether the list under this line is about students; None when the line is no heading of a list."""
     line = folded[at]
-    if len(line) > 250 or _is_sentence(line):
+    if len(line) > 250:
         return None
+    if _is_sentence(line):  # it is a heading all the same when the names follow it: "Danh sách sinh viên được cấp học bổng năm học 2026-2027."
+        return True if STUDENTS.search(line) and at + 2 < len(lines) and _names(lines[at + 1]) and _names(lines[at + 2]) else None
     title = " | ".join(before for before in folded[max(0, at - 2):at] if "|" not in before and not _is_sentence(before))
     if "|" not in line:
         if not (PERSON_HEADER.search(line) or STUDENTS.search(line)):
@@ -180,7 +207,7 @@ def _about_students(folded: list[str], at: int) -> bool | None:
     if PERSON_HEADER.search(line):
         # Who is named decides, not who else has a column: "Họ và tên | Lớp | GVHD | Điểm" lists students.
         return bool(MARKS.search(line) or STUDENTS.search(title)) or not (
-            RANK.search(line) or STAFF.search(title) or any(STAFF.search(cell) for cell in cells if NAME_COLUMN.search(cell)))
+            RANK.search(line) or STAFF.search(GUIDES.sub("", title)) or any(STAFF.search(cell) for cell in cells if NAME_COLUMN.search(cell)))
     # The heading of a table about something else ends the list before it.
     return False if OTHER_TABLE.search(line) and not any(c.isdigit() for c in line) and not STUDENTS.search(title) else None
 
@@ -193,17 +220,17 @@ def scan_personal_data(text: str) -> list[PiiFinding]:
     lines = text.splitlines()
     folded = [_fold(line) if len(line) <= 250 else line for line in lines]
     rows = listed = 0
-    students = header = False
-    births = True  # whether a date beside a name can be a day of birth; the heading of a register of documents says it is another one
+    table, header = Table(), False
     for index, line in enumerate(lines):
-        about = _about_students(folded, index)
+        about = _about_students(lines, folded, index)
         if about is not None:
-            students = about
+            table = Table(about, "|" in line and bool(NUMBERED.search(folded[index])))
             header = header or bool(PERSON_HEADER.search(folded[index]))
-        if about is not None or OTHER_DAY.search(folded[index]) and "|" in line:
-            births = "sinh" in folded[index] or not OTHER_DAY.search(folded[index])
-        rows += _person_row(line, students, births) or _stacked_row(lines, index, students)
-        listed += "|" in line and _listed_row(line, students)
+        if "|" in line and (_is_table_head(line) or OTHER_DAY.search(folded[index])):
+            table.births = "sinh" in folded[index]  # "Ngày sinh", "Năm sinh"; the date in a register of documents is another one
+            table.codes = bool(COURSE_CODES.search(folded[index])) and not table.numbered
+        rows += _person_row(line, table) or _stacked_row(lines, index, table)
+        listed += "|" in line and _listed_row(line, table)
     if rows >= PERSON_ROWS_BLOCK or header and (rows >= 3 or listed >= PERSON_ROWS_BLOCK):
         rows = max(rows, listed) if header else rows
         findings.append(PiiFinding("PERSON_LIST", rows, "danh sách người kèm mã định danh, ngày sinh, lớp hoặc điểm"))

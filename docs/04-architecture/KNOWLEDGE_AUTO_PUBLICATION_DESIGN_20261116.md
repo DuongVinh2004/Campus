@@ -213,6 +213,7 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Duyệt hàng loạt: người duyệt tự chọn (không có gì được chọn sẵn), mỗi tài liệu kèm điều cần lưu ý. Tài liệu cần đối chiếu chữ hoặc có phần giống dữ liệu cá nhân không chọn được trong lô, phải duyệt riêng.
 - Quyết định ở trang quản trị tri thức cũ được theo: văn bản bị thu hồi, từ chối hoặc đưa vào bản phát hành ở đó thì quy trình này chuyển trạng thái tương ứng, không bị kẹt.
 - Một bản phát hành mới chờ chỉ mục của bản trước dựng xong và nạp xong (tối đa 10 phút cho việc nạp). Nhờ vậy khi duyệt liên tiếp nhiều đợt, tài liệu của đợt đầu vẫn tới được chatbot.
+- Nhận xét tham khảo của mô hình: văn bản mà mô hình không trả lời được thử lại thưa dần (15 phút tới 6 giờ), các văn bản khác vẫn được đọc.
 - Danh sách tìm được theo tên không cần gõ dấu (`GET /documents?q=`), và luôn dành chỗ cho việc cần người xử lý dù có hàng trăm tài liệu mới.
 - Bản dựng chỉ mục bị mất hoặc bị dừng giữa chừng được dựng lại, không tính là lỗi. Bản dựng chỉ bị xóa khi đặt `CAMPUS247_RAG_V2_KEEP_BUILDS` (mặc định 0: không xóa gì), và không bao giờ xóa bản API đang dùng hoặc bản khởi động.
 
@@ -223,7 +224,9 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Văn bản của trang không đổi theo ngày, số lượt xem hay khối tin bên cạnh, nên cào lại trang cũ cho kết quả "không đổi".
 - Ngày đăng lấy ở phần tử gần tiêu đề nhất, không lấy đồng hồ của trang hay ngày của tin bên cạnh. Phần tóm tắt, bảng và các điều nằm cạnh đoạn dài nhất vẫn thuộc về bài. Bài chỉ có một câu hoặc một ảnh vẫn được nhận ra khi cột bên cạnh có nhiều chữ hơn.
 - Thông báo đăng dưới dạng ảnh được ghép thành một PDF khi có đủ mọi trang; thiếu một trang thì báo cáo nêu tên để người xử lý. Bài ngắn có ngày, giờ hoặc số tiền của riêng nó thì lấy phần chữ và nêu tên các ảnh; câu dẫn như "như sau" thì lấy ảnh.
-- Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau.
+- Cột hẹp bên cạnh bài (thống kê truy cập, liên hệ, thời tiết, đăng nhập) không vào văn bản; hạn viết như "3 ngày trước" trong bảng hoặc trong ngoặc thì giữ nguyên.
+- Trang chỉ liệt kê văn bản kèm số thứ tự và ngày thì lấy các tệp, không tạo tài liệu từ chính danh sách đó.
+- Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau. Tệp không đọc được chỉ được báo một lần.
 - robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng, kể cả khi trang đích không đọc được robots.txt. Nguồn không trả lời hoặc chỉ trả lỗi máy chủ thì lượt chạy ghi là lỗi, không ghi là xong.
 - Báo cáo mỗi lượt nêu từng địa chỉ và lý do. Tệp nằm trên Google Drive, `.doc`, `.xls`, `.xlsx`, `.ppt` không được tự tải: chúng hiện là việc cần người làm.
 

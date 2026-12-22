@@ -47,7 +47,8 @@ ACCEPTED = {"READY_TO_PUBLISH", "INDEXING", "ACTIVE"}
 REJECTABLE = {"AWAITING_REVIEW", "NEEDS_ATTENTION", "WAITING_EFFECTIVE"}
 SERVED = {"INDEXING", "ACTIVE"}
 LOADING_SECONDS = 600.0  # how long publishing waits for the API processes to load a finished index
-REVIEW_PAUSE = 900.0     # after advisory reviews of which every model call failed
+REVIEW_PAUSE = 900.0     # after advisory reviews of which every model call failed; longer each time for the same document
+REVIEW_LATEST = 6 * 3600.0
 REVIEWS_PER_DAY = 200    # advisory reviews; each takes up to four of the model calls the chat needs as well
 ROW_ATTEMPTS = 3      # unexpected errors one document may cause before a person has to look at it
 SAME_WARNING = 600.0  # seconds before the log repeats a failure of a loop that runs every two seconds
@@ -94,6 +95,7 @@ class AutoPublicationService:
         self._reviewed = set()  # versions that have their report: not read again on every tick
         self._review_task, self._review_pause = None, 0.0  # reviews run beside the pipeline: a slow model must not hold up a release
         self._reviews_today = (None, 0)
+        self._review_later = {}  # version of which every model call failed -> (how often, not before): it does not hold up the others
 
     # ------------------------------------------------------------------ identities
     async def system_actor(self, name="auto-publisher") -> IdentityContext:
@@ -459,14 +461,15 @@ class AutoPublicationService:
         if limit <= 0:
             return 0
         async with self.repo.pool.acquire() as conn:
-            rows = await self.store.in_states(conn, list(self.REVIEWED_STATES), skip=self._reviewed)
-        done = 0
+            later = {version for version, (_, after) in self._review_later.items() if after > time.monotonic()}
+            rows = await self.store.in_states(conn, list(self.REVIEWED_STATES), skip=self._reviewed | later)
+        done = missed = 0
         for row in rows:
             version_id = str(row["version_id"])
             if self.review_store.load(version_id) is not None:
                 self._reviewed.add(row["version_id"])
                 continue
-            if done >= limit:
+            if done + missed >= limit:
                 break
             async with self.repo.pool.acquire() as conn:
                 version = await self.repo.version(conn, version_id)
@@ -476,11 +479,16 @@ class AutoPublicationService:
             report = await self.agent_review.review(version.get("title") or row["title"], units)
             self._reviews_today = (self._reviews_today[0], self._reviews_today[1] + 1)
             if no_answer(report):  # the model was not there: an empty report would say that it had nothing to remark, for good
-                self._review_pause = time.monotonic() + REVIEW_PAUSE
-                break
+                times = self._review_later.get(row["version_id"], (0,))[0]
+                self._review_later[row["version_id"]] = times + 1, time.monotonic() + min(REVIEW_PAUSE * 2 ** min(times, 9), REVIEW_LATEST)
+                missed += 1
+                continue
             report["state_at_review"] = row["state"]
             self.review_store.save(version_id, report)
+            self._review_later.pop(row["version_id"], None)
             done += 1
+        if missed and not done:
+            self._review_pause = time.monotonic() + REVIEW_PAUSE
         return done
 
     async def agent_review_view(self, actor, version_id, *, retrieval_check=None, store=None):

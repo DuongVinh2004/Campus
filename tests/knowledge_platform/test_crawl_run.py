@@ -358,6 +358,22 @@ def test_a_short_notice_with_its_own_dates_is_kept_whatever_pictures_stand_besid
     assert [document.media for document in service.documents] == ["application/pdf"]
 
 
+def test_the_date_of_a_cited_decision_does_not_make_the_sentence_above_scanned_pages_the_notice():
+    for cited in ("Thực hiện Quyết định số 1482/QĐ-ĐHXDHN ngày 10/12/2026 của Hiệu trưởng", "Căn cứ kế hoạch đào tạo ngày 10 tháng 12 năm 2026"):
+        intro = f"<p>{cited}, Phòng Đào tạo thông báo lịch thi học kỳ 1 năm học 2026-2027 tới toàn thể sinh viên các khóa.</p>"
+        pictures = '<img src="/f/1.jpg" width="900"><img src="/f/2.jpg" width="900">'
+        site = Site({"/tin": links("/a"), "/a": plain("Lịch thi học kỳ 1 năm 2026", intro + pictures), "/f/1.jpg": jpeg(1240, 1754), "/f/2.jpg": jpeg(1240, 1754)})
+        _, service, _ = crawl(site)
+        assert [document.media for document in service.documents] == ["application/pdf"]
+
+
+def test_a_list_of_documents_with_numbers_and_dates_brings_its_files_and_is_no_document():
+    rows = "".join(f'<tr><td>{i}</td><td><a href="/f/{i}.pdf">Quyết định số {i} về việc ban hành quy định công tác sinh viên</a></td><td>{i:02}/03/2025</td></tr>' for i in range(1, 9))
+    page = f"<html><head><title>Văn bản</title></head><body><main><h1>Văn bản</h1><table><tr><th>TT</th><th>Tên văn bản</th><th>Ngày</th></tr>{rows}</table></main></body></html>"
+    _, service, lines = crawl(Site({"/tin": links("/van-ban"), "/van-ban": page, **{f"/f/{i}.pdf": b"%PDF-1.4 " + str(i).encode() for i in range(1, 9)}}))
+    assert lines["/van-ban"]["decision"] == "SKIPPED" and len(service.documents) == 8
+
+
 def test_a_notice_that_only_names_its_files_brings_the_files_and_is_no_document():
     names = ("Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 66", "Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 67", "Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 68")
     files = "".join(f'<p><a href="/f/{i}.pdf">{name}</a></p>' for i, name in enumerate(names))
@@ -393,6 +409,17 @@ def test_files_a_run_had_no_time_for_come_first_in_the_next_one():
     assert store.pages[HOST + "/f/0.pdf"]["status"] == "VISITED"                 # it had its turn, and does not go first for ever
     crawl(site, dry=True, service=Service(site, empty := Store()), max_pages=2)
     assert not empty.pages
+
+
+def test_a_named_file_nobody_can_read_is_reported_once_and_not_kept_in_line():
+    names = "".join(f'<a href="/f/{i}.pdf">Quyết định {i}</a> <a href="/f/{i}.xls">Danh sách lớp {i}</a> ' for i in range(4))
+    site = Site({"/tin": links("/a"), "/a": plain("Quy định số 1 về học phí", LONG + f"<p>{names}</p>"), **{f"/f/{i}.pdf": b"%PDF-1.4 " + str(i).encode() for i in range(4)}})
+    store, reported = Store(), []
+    for _ in range(4):
+        run, _, _ = crawl(site, service=Service(site, store), max_pages=4)
+        reported += [line["url"] for line in run.decisions if line["decision"] == "UNSUPPORTED"]
+    assert {url[-5:] for url in reported} == {f"{i}.xls" for i in range(4)} and not any(page["status"] == "NAMED" for page in store.pages.values())
+    assert all(store.pages[f"{HOST}/f/{i}.pdf"]["version_id"] for i in range(4))
 
 
 def test_a_file_that_a_server_moved_to_a_place_without_readable_rules_is_left_there():
