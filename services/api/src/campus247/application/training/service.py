@@ -1207,10 +1207,11 @@ class TrainingService:
             out["kind"] = kind
         return out
 
-    def _check_periods(self, r, term: Term, meeting: Meeting) -> None:
+    def _check_periods(self, r, term: Term, meeting: Meeting, week: int | None = None) -> None:
         numbers = {x["no"] for x in r.query("SELECT no FROM trn_period_sets WHERE code=? AND deleted_at IS NULL", (term.period_set,))}
         if meeting.period_from > meeting.period_to or meeting.period_from not in numbers or meeting.period_to not in numbers:
-            raise _invalid(f"Tiết {meeting.period_from}–{meeting.period_to} không có trong bộ tiết {term.period_set}.")
+            raise _invalid(("" if week is None else f"Tuần {week}: ")
+                           + f"Tiết {meeting.period_from}–{meeting.period_to} không có trong bộ tiết {term.period_set}.")
 
     def _plan_meeting_create(self, r, identity, p) -> Plan:
         _only(p, ("section_id", "code", "weekday", "period_from", "period_to", "room_code", "weeks", "kind"))
@@ -1581,9 +1582,10 @@ class TrainingService:
             else:
                 current[week] = new
         changed = replace(meeting, changes=tuple(sorted(current.values(), key=lambda c: c.week)))
-        effective = changed.change(weeks[0]) or OccurrenceChange(weeks[0])
-        self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
-                                             period_to=effective.period_to or meeting.period_to))
+        for week in weeks:  # each week may already have its own periods, so one valid week says nothing about the next
+            effective = changed.change(week) or OccurrenceChange(week)
+            self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
+                                                 period_to=effective.period_to or meeting.period_to), week)
         planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
         before = {s.week: s for s in sessions(term, meeting, periods)}
         after = {s.week: s for s in sessions(term, changed, periods)}

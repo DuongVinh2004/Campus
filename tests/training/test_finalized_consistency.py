@@ -50,3 +50,17 @@ def test_year_update_applies_the_rules_of_year_creation(world):
     refused(lambda: w.preview("qldt", "year.update", id=year, week1_monday="2027-08-09", starts_on="2027-08-09"), 422, "INVALID_INPUT")  # HK1 before week 1
     done = w.do("qldt", "year.update", id=year, week1_monday="2027-07-26", starts_on="2027-07-28")
     assert (done["year"]["week1_monday"], done["year"]["terms"][0]["first_week"]) == ("2027-07-26", 2)
+
+
+# ------------------------------------------------------------------------------------------- several weeks at once
+def test_change_of_several_weeks_checks_the_periods_of_each_week(world):
+    w = published(world)
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    mid = w.store.one("SELECT id FROM trn_meetings WHERE section_id=?", (w.ai,))["id"]
+    w.do("qldt", "meeting.change", id=mid, weeks=[6], period_from=7, period_to=9, reason="Phòng bận buổi sáng tuần 6")
+    # Week 5 still has periods 1-3, so 1-2 fits it; week 6 starts at period 7 already and would end before it starts.
+    error = refused(lambda: w.preview("qldt", "meeting.change", id=mid, weeks=[5, 6], period_to=2, reason="Rút ngắn buổi học"), 422, "INVALID_INPUT")
+    assert "Tuần 6" in error.detail and "7–2" in error.detail
+    refused(lambda: w.preview("qldt", "meeting.change", id=mid, weeks=[6, 5], period_from=8, reason="Bắt đầu muộn hơn"), 422, "INVALID_INPUT")
+    both = w.do("qldt", "meeting.change", id=mid, weeks=[5, 6], period_from=7, period_to=8, reason="Dời cả hai tuần sang chiều")
+    assert {(c["period_from"], c["period_to"]) for c in both["meeting"]["changes"].values()} == {(7, 8)}
