@@ -21,7 +21,7 @@ from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_c
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
-from campus247.rag_v2.verification.venue import venue_conflict
+from campus247.rag_v2.verification.venue import campus_note, venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
@@ -818,6 +818,7 @@ class RagV2Service:
                 unmatched = tuple(t for t in u.scope_terms if accepted and all(t in lacking_by.get(i, ()) for i in accepted))
                 if unmatched:
                     note = " ".join(filter(None, (_not_split_by_note(u, unmatched), note)))
+                note = " ".join(filter(None, (campus_note(u.search_query, units.values(), used), note))) or None
                 accepted_text = [v.statement.text for v, ok in zip(verdicts, aligned) if v.passed and ok]
                 if u.scope_terms and any(not any(t in fold(text) for t in u.scope_terms) for text in accepted_text):
                     # An answer that rests on a table not written along the name is complete only with every row that applies to the

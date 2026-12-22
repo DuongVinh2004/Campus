@@ -30,7 +30,8 @@ RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "tests/rag_v2/verification/test_polarity_shared_phrase_20261114.py::test_punctuation_between_a_negator_and_its_object_changes_nothing",
         "eval:real-style-20261114.jsonl#RS-04")),
     ("G08-RUMOUR", "Câu hỏi có thể nêu một điều nghe đồn", (
-        "eval:real-style-20261114.jsonl#RS-02",)),
+        "eval:real-style-20261114.jsonl#RS-02",
+        "eval:broad-20261222/cases.jsonl#BR-004")),
     ("G09-CONTACT-LABELS", "PUBLIC_CONTACT_*", (
         "tests/rag_v2/generation/test_generate.py::test_contacts_do_not_reach_egress_and_unknown_markers_are_dropped",
         "tests/rag_v2/generation/test_generate.py::test_contact_pipeline_generates_checks_restores_or_refuses")),
@@ -41,6 +42,9 @@ RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "tests/rag_v2/test_heading_evidence.py::test_a_semester_stated_only_in_the_heading_is_supported",)),
     ("G12-PARTIAL-ANSWER", "Đọc tất cả nguồn.", (
         "tests/rag_v2/test_service.py::test_partial_keeps_only_verified_statement_without_regenerating",)),
+    ("G36-CREDITS-IN-WORDS", "Trong kế hoạch giảng dạy", (
+        "tests/rag_v2/verification/test_credits_in_words_20261222.py::test_the_number_after_the_code_may_be_written_as_credits",
+        "eval:broad-20261222/cases.jsonl#BR-276")),
     ("G13-TITLE-CONTEXT", "Tên tài liệu nằm trước dấu", (
         "tests/rag_v2/test_heading_evidence.py::test_a_cohort_inside_the_sources_range_is_not_an_unstated_code",
         "tests/rag_v2/test_scope_ranges_20261114.py::test_verification_accepts_the_cohort_a_stated_range_contains_and_rejects_others")),
