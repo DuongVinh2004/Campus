@@ -2,7 +2,6 @@
 
 Same opt-in as test_auto_publication_postgres.py (KNOWLEDGE_PLATFORM_LIVE_TESTS=1, fresh tenant).
 """
-import asyncio
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
