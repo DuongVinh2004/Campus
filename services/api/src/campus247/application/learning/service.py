@@ -18,6 +18,7 @@ from campus247.application.learning.accessible_text import (
     OCR_WRITES,
     LearningAccessibleText,
 )
+from campus247.application.learning.own_records import OWN_COLLECTIONS, LearningOwnRecords
 from campus247.application.learning.practice_sets import PRACTICE_READS, PRACTICE_WRITES, LearningPractice
 from campus247.application.learning.tutor import TUTOR_READS, TUTOR_WRITES, LearningTutor
 from campus247.application.learning.exit_tickets import (
@@ -57,6 +58,7 @@ READ_COLLECTIONS = {
     **dict.fromkeys(TUTOR_READS, (*_CLASS, *_CONCEPTS, "tutor_settings", "practice_sets", "practice_items", "practice_attempts")),
     **dict.fromkeys(STUDY_READS, (*_SOURCES, "study_insights")),
     "version_changes": (*_SOURCES, "version_change_revisions"),
+    "own_records": OWN_COLLECTIONS,
     "page_explanations": (*_SESSION_SOURCES, "page_explanations"),
     **dict.fromkeys(("page_feedback", "feedback_window", "feedback_summary"), (*_SESSION_SOURCES, "feedback_windows", "page_feedback")),
 }
@@ -89,7 +91,7 @@ def reserved_upload_bytes(uploads, offering):
                if row["offering_id"] == offering and not row.get("reservation_released"))
 
 
-class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText, LearningStudyAssistant):
+class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText, LearningStudyAssistant, LearningOwnRecords):
     def __init__(self, repository, blob_store, *, tenant_id, signing_key, scanner=None, directory=None, ai_gateway=None, ai_verifier=None, ai_source_hashes=(), optimize_pdf=False, pptx_converter=None, page_feedback_offerings=(), page_explanations_available=True, version_change_offerings=(), exit_ticket_offerings=(), practice_offerings=(), idea_card_offerings=(), accessible_text_offerings=(), accessible_text_ocr_paused_offerings=(), accessible_text_pipeline=None, accessible_text_byte_quota=12 * 1024**3, tutor_available=True):
         require(bool(signing_key) and bool(tenant_id), 503, "LEARNING_UNAVAILABLE", "Chưa cấu hình học liệu.")
         self.repository, self.blobs, self.tenant_id = repository, blob_store, tenant_id

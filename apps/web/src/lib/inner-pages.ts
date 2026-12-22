@@ -20,8 +20,12 @@ export const ADMIN_TABS = [
   { key: "log", label: "Nhật ký" },
   { key: "accounts", label: "Tài khoản" },
   { key: "records", label: "Xóa, khôi phục" },
+  { key: "privacy", label: "Dữ liệu cá nhân" },
   { key: "system", label: "Máy chủ" },
 ] as const;
+
+/** Parts of administration only the system administrator works in (UAM admin.records, privacy.process). */
+export const SYSTEM_ADMIN_TABS: ReadonlySet<string> = new Set(["records", "privacy"]);
 
 /** The pages about what the assistant answers from; each shows while one of its features is on. */
 export const KNOWLEDGE_PAGES = [
@@ -41,7 +45,7 @@ export interface InnerPage { label: string; href: string; also?: string; feature
 export function innerPages(navKey: string, roles: readonly string[]): InnerPage[] {
   if (navKey === "training") return OFFICE_TABS.filter(tab => tab.key !== "overview").map(tab => ({ label: tab.label, href: `/training?tab=${tab.key}` }));
   if (navKey === "admin") return [
-    ...ADMIN_TABS.filter(tab => tab.key !== "figures" && (tab.key !== "records" || roles.includes("SYSTEM_ADMIN"))).map(tab => ({ label: tab.label, href: `/admin?tab=${tab.key}` })),
+    ...ADMIN_TABS.filter(tab => tab.key !== "figures" && (!SYSTEM_ADMIN_TABS.has(tab.key) || roles.includes("SYSTEM_ADMIN"))).map(tab => ({ label: tab.label, href: `/admin?tab=${tab.key}` })),
     { label: "Tính năng", href: "/admin/features", also: "bật tắt tính năng" },
   ];
   if (navKey === "knowledge") return KNOWLEDGE_PAGES.filter(page => !["sources", "documents", "crawl"].includes(page.key))

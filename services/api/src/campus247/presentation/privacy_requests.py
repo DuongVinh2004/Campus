@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -72,9 +73,7 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         except PermissionError:
             raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
         return JSONResponse(status_code=200, headers={"Cache-Control": "no-store"},
-            content={"items": [{"request_id": v.request_id, "request_type": v.request_type, "status": v.status,
-                                "received_at": v.received_at, "updated_at": v.updated_at, "next_action": v.next_action}
-                               for v in views]})
+            content={"items": [asdict(v) for v in views]})
 
     @router.get("/v1/privacy/requests/{privacy_request_id}")
     async def get_my_privacy_request_status(
@@ -91,17 +90,10 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         if not status_view:
             raise HTTPException(status_code=404, detail="Privacy request not found")
 
-        content = {
-            "request_id": status_view.request_id,
-            "request_type": status_view.request_type,
-            "status": status_view.status,
-            "received_at": status_view.received_at,
-            "updated_at": status_view.updated_at,
-            "next_action": status_view.next_action,
-        }
         return JSONResponse(
             status_code=200,
-            content=content,
+            # Status and answer only (API-PRIV-005); the words the person sent are in their own list.
+            content={key: value for key, value in asdict(status_view).items() if key not in {"correction_summary", "requester_note"}},
             headers={"Cache-Control": "no-store"},
         )
 

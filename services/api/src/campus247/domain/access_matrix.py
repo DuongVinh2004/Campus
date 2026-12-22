@@ -149,6 +149,9 @@ MATRIX: tuple[Permission, ...] = (
     # ---- Dữ liệu cá nhân
     _p("privacy.own_data", "Dữ liệu cá nhân", "Xem thông báo quyền riêng tư, đồng ý, yêu cầu tải hoặc xóa dữ liệu của mình",
        **_EVERYONE_OWN),
+    _p("privacy.process", "Dữ liệu cá nhân", "Xử lý yêu cầu nhận, sửa hoặc xóa dữ liệu cá nhân", SYSTEM_ADMIN=OTHERS,
+       note="Không xử lý yêu cầu của chính mình khi còn một quản trị hệ thống khác. Hệ thống không tự xóa gì: người xử lý làm "
+            "rồi trả lời người gửi. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này."),
     # ---- Quản trị
     _p("admin.features", "Quản trị", "Bật, tắt tính năng", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     _p("admin.overview", "Quản trị", "Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản",

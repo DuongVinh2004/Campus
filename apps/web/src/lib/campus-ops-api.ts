@@ -303,6 +303,9 @@ const AUDIT_LABELS: Record<string, string> = {
   "room.maintenance": "Báo phòng bảo trì", "room.reopen": "Mở lại phòng", "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
   "room.booking_restore": "Khôi phục lượt đặt phòng", "template.restore": "Khôi phục mẫu trả lời",
   "training.course.restore": "Khôi phục học phần", "training.meeting.restore": "Khôi phục buổi học", "training.exam.restore": "Khôi phục lịch thi",
+  "privacy.request": "Gửi yêu cầu về dữ liệu cá nhân", "privacy.request_cancel": "Hủy yêu cầu về dữ liệu cá nhân",
+  "privacy.take": "Nhận xử lý yêu cầu dữ liệu cá nhân", "privacy.complete": "Thực hiện yêu cầu dữ liệu cá nhân",
+  "privacy.reject": "Không thực hiện yêu cầu dữ liệu cá nhân", "privacy.export": "Tải bản sao dữ liệu của mình",
   // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).
   PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
@@ -325,7 +328,7 @@ export function auditActionLabel(action: string): string {
   // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
     knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
-    training: "Đào tạo" };
+    training: "Đào tạo", privacy: "Dữ liệu cá nhân" };
   const prefix = action.split(".")[0];
   return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }

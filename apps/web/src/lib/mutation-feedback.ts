@@ -122,6 +122,9 @@ const RULES: Rule[] = [
   { test: /\/admin\/features\//, message: "Đã cập nhật tính năng." },
   { test: /\/admin\/records\/.+:delete$/, message: "Đã xóa bản ghi." },
   { test: /\/admin\/records\/.+:restore$/, message: "Đã khôi phục bản ghi." },
+  { test: /\/privacy\/requests\/[^/]+:cancel$/, message: "Đã hủy yêu cầu." },
+  { test: /\/privacy\/requests$/, message: "Đã gửi yêu cầu." },
+  { test: /\/privacy\/desk\//, message: "Đã cập nhật yêu cầu." },
   { test: /\/privacy\//, message: "Đã ghi nhận lựa chọn quyền riêng tư." },
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];

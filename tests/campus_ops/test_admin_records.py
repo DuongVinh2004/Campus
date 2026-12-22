@@ -235,7 +235,7 @@ def test_a_new_query_on_a_table_that_hides_records_is_noticed():
         n = len(re.findall(r"(?:FROM|JOIN) (?:ops_tickets|ops_room_bookings|ops_rooms)\b", source.read_text(encoding="utf-8")))
         if n:
             found[f"{source.parent.name}/{source.name}"] = n
-    assert found == {"campus_ops/service.py": 12, "campus_ops/records.py": 2, "training/reads.py": 1}
+    assert found == {"campus_ops/service.py": 12, "campus_ops/records.py": 2, "training/reads.py": 1, "privacy/export.py": 1}
 
 
 def test_every_kind_names_the_audit_actions_that_hide_it():

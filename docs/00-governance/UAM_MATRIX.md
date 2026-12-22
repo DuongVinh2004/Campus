@@ -114,6 +114,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Xem thông báo quyền riêng tư, đồng ý, yêu cầu tải hoặc xóa dữ liệu của mình | `privacy.own_data` | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | Của mình | — |
+| Xử lý yêu cầu nhận, sửa hoặc xóa dữ liệu cá nhân [16] | `privacy.process` | — | — | — | — | — | Người khác | — | — | — |
 
 ## Quản trị
 
@@ -121,7 +122,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 |---|---|---|---|---|---|---|---|---|---|---|
 | Bật, tắt tính năng | `admin.features` | — | — | — | — | ✔ | ✔ | — | — | — |
 | Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản | `admin.overview` | — | — | — | — | ✔ | ✔ | — | — | — |
-| Xóa mềm và khôi phục bản ghi nghiệp vụ [16] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
+| Xóa mềm và khôi phục bản ghi nghiệp vụ [17] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
 
 ## Ghi chú
 
@@ -140,4 +141,5 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 13. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
 14. `policy.review`: Không tự duyệt luật mình soạn hoặc sửa sau cùng khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
 15. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
-16. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.
+16. `privacy.process`: Không xử lý yêu cầu của chính mình khi còn một quản trị hệ thống khác. Hệ thống không tự xóa gì: người xử lý làm rồi trả lời người gửi. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.
+17. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.

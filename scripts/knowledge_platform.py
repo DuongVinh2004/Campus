@@ -655,6 +655,42 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.admin_records import create_admin_records_router
     records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
     app.include_router(create_admin_records_router(records_service))
+    # Requests about personal data: the queue of the system administrators, and each person's copy of their own data.
+    import logging
+
+    from campus247.application.privacy.consent import ServiceUnavailableError
+    from campus247.application.privacy.desk import PERMISSION as PRIVACY_PERMISSION, PrivacyDesk
+    from campus247.application.privacy.export import PersonalDataExport
+    from campus247.presentation.privacy_desk import create_privacy_desk_router
+    privacy_desk = PrivacyDesk(ops_service.store, processors=lambda asker: ops_service.approvers(PRIVACY_PERMISSION, asker),
+                               sole_approver=lambda actor: ops_service.sole_approver(PRIVACY_PERMISSION, actor), accounts=admin_accounts)
+    privacy_requests = app.state.privacy_request_service
+    privacy_requests.desk = privacy_desk
+    try:
+        for filed in privacy_requests.every_request():  # those sent before there was a desk
+            privacy_desk.file(filed)
+    except ServiceUnavailableError:  # an unreadable record must not keep the whole API from starting; the next start tries again
+        logging.getLogger("campus247.privacy").exception("privacy requests on file could not be handed to the desk")
+
+    async def own_conversations(actor):
+        now, rows = datetime.now(UTC), []
+        for held in await conversations.list_owned_conversations(actor.subject_id):
+            if held.mode == "temporary" or held.retention_expires_at <= now:
+                continue
+            rows.append({"created_at": held.created_at.isoformat(), "messages": [
+                {"from": str(getattr(m.sender_type, "value", m.sender_type)), "text": m.content_redacted, "at": m.created_at.isoformat()}
+                for m in await conversations.list_messages(held.id) if m.redacted_at is None]})
+        return rows
+
+    def own_consents(actor):
+        return [{"purpose": c.purpose, "decision": c.decision, "notice_version": c.notice_version, "recorded_at": c.recorded_at.isoformat()}
+                for c in app.state.privacy_consent_service.list_user_consents(actor.subject_id)]
+
+    own_readers = {"conversations": ("Hội thoại với trợ lý", own_conversations), "consents": ("Lựa chọn đồng ý", own_consents)}
+    if learning_service is not None:
+        own_readers["learning"] = ("Hoạt động trong lớp học số", learning_service.own_records)
+    app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
+        ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
