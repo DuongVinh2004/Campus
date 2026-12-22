@@ -122,7 +122,9 @@ function Revise({ item, onDone }: { item: AnnouncementSummary; onDone: () => voi
       const preview = await announcementsApi.revisionPreview(item.id, changes);
       const ok = await confirm({
         title: "Xác nhận sửa thông báo",
-        description: `Lưu thành lần cập nhật ${preview.summary.revision}${preview.summary.material ? "; người đã nhận sẽ được báo lại" : ""}.`,
+        description: preview.summary.needs_approval
+          ? `Bản sửa cần người thứ hai duyệt. Người nhận vẫn thấy bản hiện tại cho tới khi được duyệt${preview.summary.material ? ", sau đó được báo lại" : ""}.`
+          : `Lưu thành lần cập nhật ${preview.summary.revision}${preview.summary.material ? "; người đã nhận sẽ được báo lại" : ""}.`,
         details: [{ label: "Mã", value: item.code }, { label: "Ghi chú thay đổi", value: note.trim() }],
         confirmLabel: "Xác nhận sửa",
       });
@@ -148,11 +150,14 @@ function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
   const confirm = useConfirm();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const revision = item.kind === "REVISION";
   const act = async (approve: boolean) => {
     setError(null);
+    const what = revision ? "bản sửa" : "thông báo";
     const ok = await confirm({
-      title: approve ? "Duyệt thông báo?" : "Từ chối thông báo?",
-      description: approve ? "Thông báo sẽ được gửi tới người nhận ngay sau khi duyệt." : "Người soạn sẽ thấy ghi chú từ chối của bạn.",
+      title: approve ? `Duyệt ${what}?` : `Từ chối ${what}?`,
+      description: !approve ? "Người soạn sẽ thấy ghi chú từ chối của bạn."
+        : revision ? "Bản sửa sẽ thay bản đang phát ngay sau khi duyệt." : "Thông báo sẽ được gửi tới người nhận ngay sau khi duyệt.",
       details: [{ label: "Tiêu đề", value: item.title }, { label: "Đơn vị", value: item.issuer_unit }, ...(note.trim() ? [{ label: "Ghi chú", value: note.trim() }] : [])],
       confirmLabel: approve ? "Duyệt" : "Từ chối", destructive: !approve,
     });
@@ -164,6 +169,7 @@ function Approval({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
     <li className="space-y-2 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-3">
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-sm">{item.title}</strong>
+        {revision && <span className="campus-pill" data-tone="info">Bản sửa</span>}
         <span className="campus-pill" data-tone={item.priority === "URGENT" ? "danger" : item.priority === "IMPORTANT" ? "warning" : "neutral"}>{PRIORITY[item.priority] ?? item.priority}</span>
         <span className="text-xs text-[var(--text-secondary)]">{item.issuer_unit}</span>
       </div>
@@ -217,6 +223,7 @@ export function AnnouncementManager() {
                   <p className="font-semibold text-[var(--text-primary)] break-words">{item.title}</p>
                   <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
                     <StatusPill status={item.status} />
+                    {item.revision_pending && <span className="campus-pill" data-tone="warning">Bản sửa chờ duyệt</span>}
                     <span>{item.code}</span>
                     <span>Gửi: {dateTime(item.published_at)}</span>
                     <span>Hết hạn: {dateTime(item.expires_at)}</span>

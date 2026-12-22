@@ -78,6 +78,21 @@ describe("AnnouncementManager", () => {
     await waitFor(() => expect(api.revisionConfirm).toHaveBeenCalledWith("p", "t"));
   });
 
+  it("says an edit waits for a second person, and marks it in both lists", async () => {
+    api.authored.mockResolvedValue({ items: [item({ revision_pending: true })] });
+    api.approvals.mockResolvedValue({ items: [item({ kind: "REVISION" })] });
+    api.revisionPreview.mockResolvedValue({ preview_id: "p", confirmation_token: "t", expires_at: "x", summary: { material: true, revision: 2, needs_approval: true } });
+    render(<AnnouncementManager />);
+    expect(await screen.findByText("Bản sửa chờ duyệt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+    const approval = await screen.findByRole("dialog", { name: "Duyệt bản sửa?" });
+    fireEvent.click(within(approval).getByRole("button", { name: "Quay lại" }));
+    fireEvent.click(screen.getByRole("button", { name: "Số liệu và thao tác" }));
+    fireEvent.change(await screen.findByLabelText("Ghi chú thay đổi (người nhận sẽ thấy)"), { target: { value: "Đổi phòng thi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem trước bản sửa" }));
+    expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("cần người thứ hai duyệt");
+  });
+
   it("does not ask for the approval queue while second approval is off", async () => {
     flags.secondApproval = false;
     api.authored.mockResolvedValue({ items: [] });

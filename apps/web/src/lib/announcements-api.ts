@@ -7,6 +7,9 @@ export interface AnnouncementSummary {
   id: string; code: string; title: string; category: string; priority: AnnouncementPriority; issuer_unit: string; status: string;
   revision: number; expires_at: string; requires_ack: boolean; ack_deadline: string | null; published_at: string | null; row_version: number;
   read?: boolean; acked?: boolean;
+  /** Approval queue: a first send, or an edit of a notice already sent. */
+  kind?: "PUBLISH" | "REVISION";
+  revision_pending?: boolean;
 }
 export interface AnnouncementDetail extends AnnouncementSummary {
   body: string; links: { label: string; url?: string }[]; source_ref: { document_no?: string };
@@ -43,10 +46,10 @@ export const announcementsApi = {
   approve: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:approve`, { note, row_version: rowVersion }),
   reject: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:reject`, { note, row_version: rowVersion }),
   revisionPreview: (id: string, changes: { title?: string; body?: string; change_note: string; material: boolean }) =>
-    client().post<{ preview_id: string; confirmation_token: string; expires_at: string; summary: { material: boolean; revision: number } }>(
+    client().post<{ preview_id: string; confirmation_token: string; expires_at: string; summary: { material: boolean; revision: number; needs_approval?: boolean }; warnings?: string[] }>(
       `/v1/announcements/${encodeURIComponent(id)}:revision-preview`, changes),
   revisionConfirm: (previewId: string, token: string) =>
-    client().post<{ id: string; revision: number }>("/v1/announcements:revision-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+    client().post<{ id: string; revision: number; pending_approval?: boolean }>("/v1/announcements:revision-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
   withdrawPreview: (id: string, reason: string) => client().post<WithdrawPreview>(`/v1/announcements/${encodeURIComponent(id)}:withdraw-preview`, { reason }),
   withdrawConfirm: (previewId: string, token: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
