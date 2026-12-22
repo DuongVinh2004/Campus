@@ -212,5 +212,12 @@ def test_an_update_that_was_interrupted_before_it_was_written_down_goes_on_in_th
         assert len([item for item in (await auto.listing(admin))["items"] if item["canonical_uri"] == page]) == 2  # and not a third one
         async with pool.acquire() as conn:  # pages that became no document are remembered for the order of the next run
             seen = {row["url"]: row["status"] for row in await store.visits(conn, source_id)}
-        assert seen[fake.url("/thong-bao")] == "LISTING" and seen[fake.url("/thong-bao/danh-sach")] == "VISITED" and seen[page] == "INGESTED"
+            assert seen[fake.url("/thong-bao")] == "LISTING" and seen[fake.url("/thong-bao/danh-sach")] == "VISITED" and seen[page] == "INGESTED"
+            # Files a run had no time for: written down for the next one, without touching what is known about a document.
+            about = '{"title": "Thông báo", "published": null}'
+            await store.named(conn, source_id, [(fake.url("/files/moi.pdf"), "document", "Phụ lục mới", about), (page, "document", "x", about)])
+            rows = {row["url"]: row for row in await store.visits(conn, source_id)}
+            assert (rows[fake.url("/files/moi.pdf")]["status"], rows[fake.url("/files/moi.pdf")]["title"], rows[fake.url("/files/moi.pdf")]["reason"]) == ("NAMED", "Phụ lục mới", about)
+            assert rows[page]["status"] == "INGESTED" and rows[page]["title"] != "x"
+            assert (await store.page(conn, source_id, [page]))["filename"].endswith(".txt")
     run(scenario, retained_directory)

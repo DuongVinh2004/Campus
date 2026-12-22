@@ -14,6 +14,7 @@ MIN_DOCUMENT_CHARS = 20
 # wrong digit still appears at 0.90 (583.000 read as 383.000). So a person compares every recognised page with the scan before
 # the chatbot quotes it, also when the document was submitted for direct publication.
 OCR_MIN_CONFIDENCE = 0.70
+TEXT_LAYER = "text-layer-of-scan"   # `read_by` of a page whose own text layer was kept: recognising it only told that the layer is this page
 SCANNED_PAGE = 0.8         # share of a page under one picture: text on such a page was most likely put there by the scanner's own recognition
 
 NOTE_LABELS = {
@@ -32,7 +33,7 @@ DOCUMENT_NOTES = {
     "DOCUMENT_PICTURES": "tệp có hình ảnh, chữ nằm trong hình không được lấy",
     "EMBEDDED_PARTS": "tệp Word có phần nhúng từ tệp khác nên phần đó chưa được lấy: mở bằng Word, lưu lại rồi thêm lại",
     "LEGACY_FONT_PARTS": "có đoạn gõ bằng phông chữ cũ (TCVN3, VNI) nên đọc sai: chuyển sang Unicode rồi thêm lại",
-    "LAYOUT_UNAVAILABLE": "không phân tích được bố cục trang",
+    "LAYOUT_UNAVAILABLE": "không phân tích được bố cục của mọi trang: đối chiếu các bảng với bản gốc",
     "NO_VIETNAMESE": "không thấy chữ tiếng Việt có dấu",
 }
 # With one of these a document can be used, but not before somebody has compared it with the original.
@@ -82,12 +83,17 @@ def same_words(recognised: str, layer: str) -> bool:
     return bool(found) and len(found & _words(layer)) >= 0.5 * len(found)
 
 
+def _recognised(page: dict) -> bool:
+    """Whether the words of a page come from the recognition engine, so that its confidence speaks about them."""
+    return bool(page.get("read_by")) and page["read_by"] != TEXT_LAYER
+
+
 def _without_unclear_pages(pages: dict) -> list[int]:
     """Takes the words of pages that are too blurred to be read out of the document, when it has other pages that can be used. Wrong
     numbers are worse than a page that is said to be missing. A document that is unclear as a whole stays as it is and is refused."""
     def readable(page):
-        return len(page["text"].strip()) >= MIN_DOCUMENT_CHARS and (not page.get("read_by") or (page.get("ocr_confidence") or 0) >= OCR_MIN_CONFIDENCE)
-    unclear = [number for number, page in pages.items() if page.get("read_by") and page["text"].strip() and (page.get("ocr_confidence") or 0) < OCR_MIN_CONFIDENCE]
+        return len(page["text"].strip()) >= MIN_DOCUMENT_CHARS and (not _recognised(page) or (page.get("ocr_confidence") or 0) >= OCR_MIN_CONFIDENCE)
+    unclear = [number for number, page in pages.items() if _recognised(page) and page["text"].strip() and (page.get("ocr_confidence") or 0) < OCR_MIN_CONFIDENCE]
     if not unclear or not any(map(readable, pages.values())):
         return []
     for number in unclear:
@@ -119,6 +125,8 @@ def settle(extracted: dict) -> dict:
         chars = len(page["text"].strip())
         if number in unclear:
             notes.append({"page": number, "code": "UNCLEAR_SCAN", "confidence": page.get("ocr_confidence")})
+        elif page.get("read_by") == TEXT_LAYER:
+            notes.append({"page": number, "code": "SCAN_WITH_TEXT"})
         elif page.get("read_by"):
             notes.append({"page": number, "code": "OCR" if chars else "EMPTY_SCAN", "confidence": page.get("ocr_confidence")})
         elif page.get("needs_ocr"):
@@ -149,7 +157,7 @@ def summary(extracted: dict) -> dict:
         if note.get("page") is not None:
             entry.append(note["page"])
     read = [(page["page"], page["ocr_confidence"], len(page["text"])) for page in extracted["pages"]
-            if page.get("read_by") and page["text"].strip()]
+            if _recognised(page) and page["text"].strip()]
     weight = sum(length for _, _, length in read)
     return {"pages": extracted["page_count"], "issues": extracted["issues"],
             "notes": [{"code": code, "pages": sorted(pages)} for code, pages in grouped.items()],

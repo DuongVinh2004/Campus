@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import time
 
 
 def image_coverage(images, width, height):
@@ -16,12 +17,19 @@ def image_coverage(images, width, height):
 MOST_SHAPES = 10_000       # lines and curves of one page: a map or a drawing exported from CAD has more, and they say nothing about the text
 
 
-def enrich(raw, result):
+def enrich(raw, result, *, seconds=float("inf")):
+    """Adds `layout` to every page reached in the given time. A page of a large table takes seconds, and a document of hundreds of them
+    is worth more with its text alone than not at all."""
+    end = time.monotonic() + seconds
     from pdfminer.high_level import extract_pages
     from pdfminer.layout import LTChar, LTImage, LTLine, LTRect, LTCurve, LTContainer
     # Use the same native PDFMiner engine as the retained pipeline, without
     # importing a rendering library into the read-only/no-socket parser.
-    for page, output in zip(extract_pages(io.BytesIO(raw)), result["pages"], strict=True):
+    drawn_pages = extract_pages(io.BytesIO(raw))
+    for output in result["pages"]:
+        if time.monotonic() > end:
+            break
+        page = next(drawn_pages)
         chars, images, lines, rectangles, curves, shapes, drawn = [], [], [], [], [], [], 0
         def visit(item):
             nonlocal drawn
@@ -76,4 +84,7 @@ def enrich(raw, result):
                 "fields": ["coverage", "units", "conditions", "relationships"]})
         if reason or any(issue["page"] == output["page"] for issue in result["issues"]):
             output["preview_status"] = "PENDING_RENDER"
+    else:
+        if next(drawn_pages, None) is not None:
+            raise ValueError("Page count differs between the two readers")
     return result

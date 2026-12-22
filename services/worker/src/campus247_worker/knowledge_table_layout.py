@@ -3,7 +3,8 @@
 Connectivity is geometric candidate evidence only. It does not assign headers,
 units, row meaning, credits, reading correctness, or admission.
 """
-from collections import deque
+from bisect import bisect_left, bisect_right
+from collections import defaultdict, deque
 import math
 
 
@@ -20,23 +21,35 @@ def closed_grid_cells(lines, characters):
     if rows < 1 or columns < 1:
         return [], []
 
-    def covered(segments, start, end):
-        # Adjacent drawn segments can form a border. The existing half-point
-        # PDF tolerance is kept; an actual gap is never silently bridged.
-        reach = start
-        for low, high in sorted(segments):
-            if low > reach+.5:
-                break
-            if high >= reach-.5:
-                reach = max(reach, high)
-            if reach >= end-.5:
-                return True
-        return False
+    def borders(strokes, positions, marks):
+        # Per grid line: which gaps between two marks a border closes. `strokes` are (position, start, end), read once for every line, not
+        # once for every cell: a page of a large table has thousands of them.
+        strokes = sorted(strokes)
+        places = [stroke[0] for stroke in strokes]
+        for position in positions:
+            near = strokes[bisect_left(places, position-1):bisect_right(places, position+1)]
+            # Adjacent drawn segments can form a border. The existing half-point
+            # PDF tolerance is kept; an actual gap is never silently bridged.
+            lows, highs = [], []
+            for low, high in sorted((low, high) for place, low, high in near if abs(place-position) < .5):
+                if lows and low <= highs[-1]+.5:
+                    highs[-1] = max(highs[-1], high)
+                else:
+                    lows.append(low)
+                    highs.append(high)
+            closed = []
+            for start, end in zip(marks, marks[1:]):
+                last = bisect_right(lows, start+.5)-1
+                closed.append(last >= 0 and (highs[last] >= end-.5 or end-start <= .5))
+            yield closed
 
-    h = {(row, column): covered([(min(a,c), max(a,c)) for a,b,c,d in horizontal if abs(b-y)<.5], left, right)
-        for row,y in enumerate(ys) for column,(left,right) in enumerate(zip(xs,xs[1:]))}
-    v = {(row, column): covered([(min(b,d), max(b,d)) for a,b,c,d in vertical if abs(a-x)<.5], top, bottom)
-        for column,x in enumerate(xs) for row,(top,bottom) in enumerate(zip(ys,ys[1:]))}
+    h = {(row, column): closed for row, line in enumerate(borders([(b, min(a,c), max(a,c)) for a,b,c,d in horizontal], ys, xs)) for column, closed in enumerate(line)}
+    v = {(row, column): closed for column, line in enumerate(borders([(a, min(b,d), max(b,d)) for a,b,c,d in vertical], xs, ys)) for row, closed in enumerate(line)}
+    inside = defaultdict(list)  # (row, column) of the grid -> the characters whose middle is there, by their place in the text
+    for index, char in enumerate(characters):
+        x, y = (char["bbox"][0]+char["bbox"][2])/2, (char["bbox"][1]+char["bbox"][3])/2
+        if xs[0] <= x < xs[-1] and ys[0] <= y < ys[-1]:
+            inside[bisect_right(ys, y)-1, bisect_right(xs, x)-1].append(index)
     visited, cells, issues = set(), [], []
     for row in range(rows):
         for column in range(columns):
@@ -70,8 +83,7 @@ def closed_grid_cells(lines, characters):
                 issues.append({"code": "TABLE_PARTIAL_INTERNAL_BORDER", "grid_cells": sorted(component)})
                 continue
             left,top,right,bottom = xs[left_column],ys[top_row],xs[right_column],ys[bottom_row]
-            content = [char for char in characters if left <= (char["bbox"][0]+char["bbox"][2])/2 < right
-                and top <= (char["bbox"][1]+char["bbox"][3])/2 < bottom]
+            content = [characters[index] for index in sorted(index for place in component for index in inside.get(place, ()))]
             cells.append({"row": top_row, "column": left_column, "row_span": bottom_row-top_row,
                 "column_span": right_column-left_column, "bbox": [left,top,right,bottom],
                 "text": "".join(char["text"] for char in content),

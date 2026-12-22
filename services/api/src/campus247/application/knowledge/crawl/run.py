@@ -19,7 +19,7 @@ from datetime import datetime
 from urllib.parse import unquote, urlsplit
 
 from campus247.application.knowledge.crawl.docx_text import DocxError, docx_to_text
-from campus247.application.knowledge.crawl.html_text import PageTooLarge, extract_page
+from campus247.application.knowledge.crawl.html_text import FACT, PageTooLarge, extract_page
 from campus247.application.knowledge.crawl.picture_pdf import pictures_to_pdf, read_picture
 from campus247.application.knowledge.crawl.pii import scan_personal_data
 from campus247.application.knowledge.crawl.rules import RobotsPolicy, classify, excluded, file_name, identity, normalize_link, normalize_url, parse_sitemap, url_variants, wanted
@@ -36,6 +36,7 @@ MAX_SITEMAPS = 20
 MAX_PICTURES = 30          # pages of a notice published as pictures
 LIST_LEAD = 7 * 86400      # seconds: a page that lists others is read again before pages seen up to a week earlier, because new ones show there
 FIRST, ATTACHED, FRESH, KNOWN = range(4)  # the order in which addresses are read
+LEADS_ON = re.compile(r"\b(?:như sau|sau đây|dưới đây|kèm theo|đính kèm|(?:như|trong|xem|theo) (?:hình )?ảnh|chi tiết (?:xem )?tại|xem chi tiết)\b", re.I)
 EMPTY_LINK_TEXT = re.compile(r"(?:(?:xem|tải|mở|bấm|click|nhấn)\b.{0,25}|(?:vào )?(?:tại )?đây|here|download|chi tiết|(?:file|tệp|tập tin|văn bản)?\s*(?:đính|gửi) kèm.{0,12}"
                              r"|link|pdf|docx?|toàn văn|file|tệp|https?://.*)[\s.:)]*", re.I)
 
@@ -87,6 +88,12 @@ def attachment_title(item: Address, final: str) -> str:
     return name[:300] if readable or len(name) >= 3 else "Tài liệu " + (name or "không tên")
 
 
+def _named_file(page) -> Address:
+    article = json.loads(page["reason"] or "{}")
+    return Address(page["url"], 1, "attachment", page["title"] or "", article.get("title") or "",
+                   datetime.fromisoformat(article["published"]) if article.get("published") else None)
+
+
 def findings_text(findings) -> str:
     return "; ".join(f"{f.note} ({f.count})" for f in findings)
 
@@ -104,6 +111,8 @@ class CrawlRun:
         self._gone: dict[str, str] = {}  # hosts without an address on the network -> what to say about them
         self._host_errors, self._broken = Counter(), 0
         self._fetched = self._answered = self._sitemaps = 0
+        self._reading_seed = False
+        self._named: set[str] = set()  # files an earlier run had no time for; they go first once, whatever becomes of them
         self._deadline = time.monotonic() + service.budget
         self._sitemap_pages: list[str] = []
         self.hosts = {_site(url) for url in source["seed_urls"]}
@@ -131,7 +140,7 @@ class CrawlRun:
         await self._start()
         while self._queue:
             if self._fetched >= self.source["max_pages"] or time.monotonic() > self._deadline:
-                self._leave_the_rest()
+                await self._leave_the_rest()
                 break
             item = heapq.heappop(self._queue)[-1]
             if identity(item.url) in self._seen:
@@ -141,7 +150,7 @@ class CrawlRun:
             try:
                 await self._visit(item)
                 self._broken = 0
-                if not self.dry and self._fetched > asked and self.counts["ERROR"] == errors:
+                if not self.dry and self._fetched > asked and (self.counts["ERROR"] == errors or identity(item.url) in self._named):
                     async with self.repo.pool.acquire() as conn:
                         await self.store.visited(conn, self.source["id"], item.url, kind=classify(item.url), listing=identity(item.url) in self._lists)
             except RunStopped:
@@ -170,6 +179,11 @@ class CrawlRun:
         # What an earlier run read is read again after everything new, the page seen longest ago first. So a source with more pages than
         # one run may read gets through all of them, and a change does not go unseen on a page no list links to any more.
         for page in before:
+            if page["status"] == "NAMED":  # a file of an article that was read, when there was no time left for the file itself
+                if self._allowed(file := _named_file(page)):
+                    self._named.add(identity(file.url))
+                    self._push(file, ATTACHED)
+                continue
             self._again[identity(page["url"])] = item = Address(page["url"], depth=self.source["max_depth"], origin="known")
             if page["version_id"]:
                 self._push(item, KNOWN, page["last_seen_at"].timestamp())
@@ -178,7 +192,12 @@ class CrawlRun:
         for url in self._sitemap_pages:
             self._line_up(Address(url, 1, "sitemap"), FRESH, 1)
 
-    def _leave_the_rest(self):
+    async def _leave_the_rest(self):
+        files = {identity(item.url): item for _, _, _, item in self._queue if item.origin == "attachment" and identity(item.url) not in self._seen}
+        if files and not self.dry:  # their articles count as read, and would not name them again before everything else had its turn
+            async with self.repo.pool.acquire() as conn:
+                await self.store.named(conn, self.source["id"], [(item.url, classify(item.url), item.text, json.dumps(
+                    {"title": item.parent_title, "published": item.published_at and item.published_at.isoformat()})) for item in files.values()])
         left = {identity(item.url) for _, _, _, item in self._queue if classify(item.url) == "page" and self._allowed(item) or item.origin == "attachment"} - self._seen
         if left:
             limit = f"đã đọc đủ {self.source['max_pages']} trang của một lượt" if self._fetched >= self.source["max_pages"] else "đã hết thời gian của một lượt"
@@ -217,8 +236,9 @@ class CrawlRun:
         """Asked before the next address of a redirect is: its host has rules and a pace as well."""
         host = urlsplit(target).hostname
         policy = await self._policy(host)
-        if policy.mode == "rules" and not policy.can_fetch(target):
-            raise PlatformError(422, "ROBOTS_REDIRECT", "chuyển hướng tới địa chỉ robots.txt không cho phép: " + unquote(target))
+        if not policy.can_fetch(target) and not (policy.mode == "seeds_only" and self._reading_seed):
+            raise PlatformError(422, "ROBOTS_REDIRECT", "chuyển hướng tới địa chỉ robots.txt không cho phép: " + unquote(target) if policy.mode == "rules"
+                                else f"chuyển hướng tới {host}, nơi không đọc được robots.txt: " + unquote(target))
         await self._pace(host, policy)
 
     async def _get(self, url, policy, **options):
@@ -258,6 +278,7 @@ class CrawlRun:
         if kind == "document" and known and known["version_id"]:  # a page is always read in full: its links are needed
             validators = {name: known[field] for name, field in (("If-None-Match", "etag"), ("If-Modified-Since", "last_modified")) if known.get(field)}
         self._fetched += 1
+        self._reading_seed = item.origin == "seed"
         try:
             resource = await self._get(url, policy, max_bytes=FILE_BYTES if kind == "document" else PAGE_BYTES, validators=validators)
         except PlatformError as error:
@@ -267,8 +288,12 @@ class CrawlRun:
             if error.status >= 500:
                 self._host_errors[host] += 1
             return self._decide(url, kind, "ERROR", error.detail or error.code)
-        self._answered += 1
-        self._host_errors[host] = 0
+        # A server that says it is out of order has not answered: when all of them do, the source is down and is tried again soon.
+        self._answered += resource.status < 500
+        if resource.status in {502, 503, 504}:
+            self._host_errors[host] += 1
+        elif resource.status < 500:  # one broken page (500) says nothing about the others
+            self._host_errors[host] = 0
         final = normalize_url(resource.final_url) or url
         if resource.status == 200 and identity(final) != identity(url):
             if _front(final) and item.origin != "seed":
@@ -277,9 +302,6 @@ class CrawlRun:
                 refused = self._after_redirect(final, item)
                 if refused:
                     return self._decide(url, kind, *refused)
-                policy = await self._policy(urlsplit(final).hostname)
-                if policy.mode == "rules" and not policy.can_fetch(final):
-                    return self._decide(url, kind, "BLOCKED_ROBOTS", "chuyển hướng tới địa chỉ robots.txt không cho phép: " + final)
                 if known is None:
                     async with self.repo.pool.acquire() as conn:
                         known = _document(await self.store.page(conn, self.source["id"], url_variants(final)))
@@ -378,18 +400,25 @@ class CrawlRun:
         if _same(lines[0], title):
             lines = lines[1:]
         front = _front(final) and not single  # what it shows changes every day, and its articles have pages of their own
-        size = sum(map(len, lines))
+        size = sum(map(len, lines)) - page.file_text_chars  # a list of files says nothing that the files do not say
+        if page.file_text_chars > size:
+            self._lists.add(identity(item.url))
         article = not listing and not front and (size >= MIN_ARTICLE_CHARS or size >= MIN_NOTICE_CHARS and (single or page.published_at is not None))
-        # The sentence or two above scanned pages is not the notice: the pictures are.
-        if size < MIN_ARTICLE_CHARS and not listing and not front and page.pictures and await self._pictures(item, key, final, resource, page, title, known, article):
+        # The sentence or two above scanned pages is not the notice: the pictures are. With a day, a time or an amount of its own it is one,
+        # and the pictures are named for a person, unless it only leads to them ("như sau").
+        told = article and any(FACT.search(line) for line in lines) and not any(LEADS_ON.search(line) for line in lines)
+        if size < MIN_ARTICLE_CHARS and not listing and not front and page.pictures and not told and await self._pictures(
+                item, key, final, resource, page, title, known, article):
             return
         if not article:
             reason = "trang chủ" if front else "trang danh sách" if listing else "trang có ít chữ" + (f"; đã xét {attached} tệp đính kèm" if attached else "")
             return self._decide(item.url, "page", "SKIPPED", reason, title=title)
         head = [title, "Nguồn: " + final] + ([f"Ngày đăng: {page.published_at:%d/%m/%Y}"] if page.published_at else [])
-        sheets = (await self._pages_in_pictures(page)).sheets if MIN_ARTICLE_CHARS <= size < 2 * MIN_ARTICLE_CHARS and page.pictures else []
-        if sheets:
-            self._decide(item.url, "page", "NEEDS_PERSON", f"bài còn có {len(sheets)} ảnh giống trang văn bản mà phần chữ không chứa: xem trang và thêm văn bản ở trang Thêm tài liệu nếu cần", title=title)
+        beside = await self._pages_in_pictures(page) if page.pictures and (told or size >= MIN_ARTICLE_CHARS) and size < 2 * MIN_ARTICLE_CHARS else Pictures()
+        if beside.sheets:
+            self._decide(item.url, "page", "NEEDS_PERSON", f"bài còn có {len(beside.sheets)} ảnh giống trang văn bản mà phần chữ không chứa: xem trang và thêm văn bản ở trang Thêm tài liệu nếu cần", title=title)
+        elif beside.failed and size < MIN_ARTICLE_CHARS:
+            self._decide(item.url, "page", "NEEDS_PERSON", f"đã lấy phần chữ; {beside.failed} ảnh trong bài không tải được: xem trang nếu ảnh là trang văn bản", title=title)
         await self._accept(item=item, key=key, final=final, resource=resource, known=known, label="page", published=page.published_at, title=title,
                            filename=safe_filename(file_name(final), ".txt"), media="text/plain", body="\n".join([*head, "", *lines]).encode("utf-8"), sha=_sha(page.text.encode("utf-8")))
 
@@ -464,7 +493,8 @@ class CrawlRun:
         compares. Never a part of it: a notice without its second page looks complete to everybody. True when this address has its
         line in the report; `article`: there is a text to take instead."""
         pages = await self._pages_in_pictures(page)
-        if pages.failed and (pages.sheets or known or not article):
+        read_before = known and (known.get("filename") or "").endswith(".pdf")  # the document in use was made from these pictures
+        if pages.failed and (pages.sheets or read_before or not article):
             self._decide(item.url, "page", "ERROR", f"{pages.failed} ảnh trong bài không tải được; lượt sau thử lại", title=title)
             return True
         if pages.sheets and not pages.unread:

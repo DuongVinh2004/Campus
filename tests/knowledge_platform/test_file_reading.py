@@ -56,6 +56,38 @@ def test_an_empty_numbered_paragraph_is_counted_as_word_counts_it():
     assert docx_to_text(word(item(0, "Một") + item(0) + item(0, "Ba"), [("Điều %1.", "")])).splitlines() == ["Điều 1. Một", "Điều 3. Ba"]
 
 
+def changed(text, *, end, what="del"):
+    """An article whose words a tracked change took away; `end`: with the end of the paragraph."""
+    letters = "delText" if what == "del" else "t"
+    mark = f'<w:rPr><w:{what} w:id="1" w:author="a"/></w:rPr>' if end else ""
+    return (f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>{mark}</w:pPr>'
+            f'<w:{what} w:id="2" w:author="a"><w:r><w:{letters}>{text}</w:{letters}></w:r></w:{what}></w:p>')
+
+
+def test_an_article_taken_out_with_tracked_changes_gives_its_number_to_the_next_one():
+    levels = [("Điều %1.", "")]
+    for what in ("del", "moveFrom"):
+        body = item(0, "Phạm vi") + changed("Đối tượng cũ", end=True, what=what) + item(0, "Học phí")
+        assert docx_to_text(word(body, levels)).splitlines() == ["Điều 1. Phạm vi", "Điều 2. Học phí"], what
+    assert docx_to_text(word(item(0, "Phạm vi") + changed("Bỏ", end=False) + item(0, "Học phí"), levels)).splitlines()[-1] == "Điều 3. Học phí"  # the empty article is still there
+    # Only the end of a paragraph was taken away: its words are the beginning of the next one.
+    joined = item(0, "Mức thu").replace("</w:numPr>", '</w:numPr><w:rPr><w:del w:id="1" w:author="a"/></w:rPr>') + item(0, " là 498.000 đồng") + item(0, "Hạn nộp")
+    assert docx_to_text(word(joined, levels)).splitlines() == ["Điều 1. Mức thu là 498.000 đồng", "Điều 2. Hạn nộp"]
+    table = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Ô</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+    assert docx_to_text(word(joined[:joined.index("</w:p>") + 6] + table, levels)).splitlines() == ["Mức thu", "Ô"]
+
+
+def test_the_cases_of_a_rule_and_the_signs_of_a_picture_font_stay_apart_and_readable():
+    cases = f'<w:p><m:oMath {M}><m:d><m:dPr><m:begChr m:val="{{"/><m:endChr m:val=""/></m:dPr><m:e><m:eqArr><m:e><m:r><m:t>4,0 nếu Đ≥8,5</m:t></m:r></m:e>' \
+            '<m:e><m:r><m:t>3,5 nếu Đ≥8,0</m:t></m:r></m:e></m:eqArr></m:e></m:d></m:oMath></w:p>'
+    assert docx_to_text(word(cases)) == "{4,0 nếu Đ≥8,5; 3,5 nếu Đ≥8,0"
+    matrix = f'<w:p><m:oMath {M}><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e><m:e><m:r><m:t>0</m:t></m:r></m:e></m:mr><m:mr><m:e><m:r><m:t>2</m:t></m:r></m:e></m:mr></m:m></m:oMath></w:p>'
+    assert docx_to_text(word(matrix)) == "1, 0; 2"
+    signs = "".join(f'<w:r><w:sym w:font="{font}" w:char="{code}"/></w:r>' for font, code in (
+        ("Symbol", "F03C"), ("Symbol", "F0B3"), ("Times New Roman", "2264"), ("Segoe UI Symbol", "2611"), ("Wingdings", "F0FC"), ("Webdings", "F061"), ("Symbol", "xyz")))
+    assert docx_to_text(word(f"<w:p>{signs}</w:p>")) == "<≥≤☑✓"
+
+
 def test_formulas_and_signs_keep_their_meaning_on_one_line():
     def run(text):
         return f"<m:r><m:t>{text}</m:t></m:r>"
@@ -155,6 +187,20 @@ def test_a_scan_that_came_with_its_own_text_layer_is_compared_by_a_person():
     assert check["ok"] and check["needs_person"] and "có sẵn lớp chữ" in check["detail"]
 
 
+def test_tables_are_looked_for_on_as_many_pages_as_there_is_time_for(monkeypatch):
+    pytest.importorskip("pdfminer")
+    from campus247_worker import knowledge_layout
+    lines = "".join(WORDS.format(y=y) for y in range(60, 800, 40))
+    data, packages = pdf(lines), {"packages": {"pdfminer.six": "x"}}
+    text = parse.extract(data, "application/pdf")
+    assert parse.with_layout(data, text, packages)["pages"][0]["layout"]["route"] and not text["notes"]
+    late = knowledge_layout.enrich(data, json.loads(json.dumps(text)), seconds=-1)
+    assert "layout" not in late["pages"][0]
+    monkeypatch.setattr(parse, "LAYOUT_SECONDS", -1)
+    result = parse.with_layout(data, text, packages)
+    assert result["pages"][0]["text"] == text["pages"][0]["text"] and [note["code"] for note in result["notes"]] == ["LAYOUT_UNAVAILABLE"]
+
+
 # ------------------------------------------------------------------ pages that a machine read
 class Repo:
     tenant = "t"
@@ -209,10 +255,13 @@ def test_the_stamp_over_an_illegible_scan_is_not_taken_for_the_page():
     assert stamped["issues"] or not notes.assess(notes.summary(stamped), direct=False)["ok"]
     nothing = read_scans([(STAMP, "TEXT_OVER_SCAN")], [("", 0.0)])
     assert nothing["issues"] == [{"page": None, "code": "NO_READABLE_TEXT"}]
-    # A text layer that is the page is kept, and still marked as read by a machine.
+    # A text layer that is the page is kept. Its words are not the ones that were recognised, so their confidence says nothing about it.
     layered = read_scans([(BODY + " " + STAMP, "TEXT_OVER_SCAN")], [(BODY.replace("498", "493"), 0.9)])
-    assert "498.000" in layered["pages"][0]["text"] and [note["code"] for note in layered["review_notes"]] == ["OCR"]
+    assert "498.000" in layered["pages"][0]["text"] and [note["code"] for note in layered["review_notes"]] == ["SCAN_WITH_TEXT"]
     assert notes.assess(notes.summary(layered), direct=True)["needs_person"]
+    unsure = read_scans([(BODY * 3, "TEXT_OVER_SCAN"), ("", "NO_TEXT_LAYER")], [(BODY * 2, 0.55), (BODY * 5, 0.94)])
+    assert unsure["pages"][0]["text"] == BODY * 3 and notes.summary(unsure)["ocr"] == {"pages": [2], "confidence": 0.94, "lowest": 0.94}
+    assert {(note["page"], note["code"]) for note in unsure["review_notes"]} == {(1, "SCAN_WITH_TEXT"), (2, "OCR")}
 
 
 def test_one_blurred_page_is_named_and_left_out_and_does_not_hide_in_the_average():

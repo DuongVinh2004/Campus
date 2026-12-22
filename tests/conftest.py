@@ -13,7 +13,7 @@ WINDOWS_EVIDENCE_FILES = {
     "test_remaining_rag_repairs.py", "test_huce_native_table_variants.py", "test_huce_raster_curriculum.py",
     "test_huce_it_related_programmes.py", "test_huce_instruction_quantities.py", "test_huce_irregular_course_line.py",
     "test_huce_service_release.py", "test_stem_publication_binding.py", "test_regulation_publication_binding.py",
-    "test_merged_table_layout.py", "test_curriculum_axis_binding.py",
+    "test_curriculum_axis_binding.py",
 }
 WINDOWS_TOOLING_FILES = {"test_restore_script.py"}
 WINDOWS_LAUNCHER_TESTS = ("test_start_passes_explicit_engine_and_index_to_api",)

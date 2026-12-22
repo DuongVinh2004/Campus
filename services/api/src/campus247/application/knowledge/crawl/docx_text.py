@@ -20,7 +20,7 @@ CONTAINERS = {W + "sdt", W + "sdtContent", W + "ins", W + "moveTo", W + "customX
 
 
 # Signs that Word inserts out of a picture font: the code says nothing without the font. Bit F000 is only a marker.
-SYMBOLS = {"symbol": {0xA3: "≤", 0xB0: "°", 0xB1: "±", 0xB3: "≥", 0xB4: "×", 0xB7: "•", 0xB8: "÷", 0xB9: "≠", 0xBB: "≈", 0xAE: "→", 0xDE: "⇒", 0xD7: "·", 0xD6: "√",
+SYMBOLS = {"symbol": {**{ord(sign): sign for sign in "0123456789+=<>()[]{}%/.,:;|!?&_"}, 0x2D: "−", 0x40: "≅", 0xA5: "∞", 0xA3: "≤", 0xB0: "°", 0xB1: "±", 0xB3: "≥", 0xB4: "×", 0xB7: "•", 0xB8: "÷", 0xB9: "≠", 0xBB: "≈", 0xAE: "→", 0xDE: "⇒", 0xD7: "·", 0xD6: "√",
                       0x44: "Δ", 0x53: "Σ", 0x57: "Ω", 0x61: "α", 0x62: "β", 0x67: "γ", 0x64: "δ", 0x65: "ε", 0x6C: "λ", 0x6D: "μ", 0x70: "π", 0x72: "ρ", 0x73: "σ", 0x6A: "φ", 0x77: "ω"},
            "wingdings": {0xFC: "✓", 0xFE: "☑", 0xFD: "☒", 0xA8: "☐", 0x6F: "☐", 0xFB: "✗", 0xE0: "→", 0xF0: "⇨", 0xA7: "▪", 0x6E: "■", 0x6C: "●", 0x76: "❖", 0xD8: "➢"},
            "wingdings 2": {0x50: "✓", 0x52: "☑", 0x54: "☒", 0xA3: "☐", 0x4F: "✗", 0x51: "☒"}}
@@ -133,12 +133,21 @@ class _Numbering:
         return re.sub(r"%([1-9])", shown, levels[level]["text"]).strip() if levels[level]["format"] != "none" else ""
 
 
+def _without_end(paragraph) -> bool:
+    """A tracked change took the end of this paragraph away: what is left of it belongs to the next one, and Word counts only that."""
+    mark = paragraph.find(f"{W}pPr/{W}rPr")
+    return mark is not None and (mark.find(W + "del") is not None or mark.find(W + "moveFrom") is not None)
+
+
 def _symbol(node) -> str:
     try:
-        code = int(node.get(W + "char", ""), 16) & 0xFFF
+        code = int(node.get(W + "char", ""), 16)
     except ValueError:
         return ""
-    return SYMBOLS.get(node.get(W + "font", "").strip().lower(), {}).get(code, "")
+    font = SYMBOLS.get(node.get(W + "font", "").strip().lower())
+    if font is not None and (code < 0x100 or 0xF000 <= code < 0xF100):
+        return font.get(code & 0xFF, "")
+    return chr(code) if 0x20 <= code < 0xD800 else ""  # an ordinary letter or sign of an ordinary font
 
 
 def _formula(node) -> str:
@@ -165,6 +174,10 @@ def _formula(node) -> str:
         begin, end = (node.find(f"{M}dPr/{M}{name}") for name in ("begChr", "endChr"))
         inside = ", ".join("".join(map(_formula, item)) for item in node.findall(M + "e"))
         return (begin.get(M + "val", "(") if begin is not None else "(") + inside + (end.get(M + "val", ")") if end is not None else ")")
+    if node.tag == M + "eqArr":  # the cases of a rule, one under the other
+        return "; ".join("".join(map(_formula, item)).strip() for item in node.findall(M + "e"))
+    if node.tag == M + "m":
+        return "; ".join(", ".join("".join(map(_formula, item)).strip() for item in row.findall(M + "e")) for row in node.findall(M + "mr"))
     if node.tag == M + "oMathPara":
         return "\n".join(map(_formula, node.findall(M + "oMath")))
     return "".join(map(_formula, node))
@@ -173,6 +186,7 @@ def _formula(node) -> str:
 class _Reader:
     def __init__(self, numbering):
         self.numbering, self.footnotes, self.size = numbering, [], 0
+        self.held = ""  # words of a paragraph that continues in the next one
 
     def _count(self, text: str) -> str:
         self.size += len(text)
@@ -206,10 +220,14 @@ class _Reader:
                 self._words(element, parts)
 
     def paragraph(self, node) -> str:
-        parts = []
+        parts, self.held = [self.held], ""
+        ends = not _without_end(node)
+        label = self.numbering.label(node) if ends else ""  # also for an empty paragraph: Word counts it, though it carries nothing to cite
         self._words(node, parts)
         text = re.sub(r"\s*\n\s*", "\n", re.sub(r"[ \t\xa0]+", " ", "".join(parts))).strip()
-        label = self.numbering.label(node)  # also for an empty paragraph: Word counts it, though it carries nothing to cite
+        if not ends:
+            self.held = text
+            return ""
         return self._count(" ".join(filter(None, (label, text)))) if text else ""
 
     def table(self, node) -> list[str]:
@@ -223,7 +241,7 @@ class _Reader:
                 if merged is not None and merged.get(W + "val") != "restart":
                     text = self._count(above.get(column, ""))
                 else:
-                    text = " ".join(line for block in _blocks(cell) for line in self.block(block)).replace("\n", " ")
+                    text = " ".join([line for block in _blocks(cell) for line in self.block(block)] + self.rest()).replace("\n", " ")
                     above[column] = text if merged is not None else ""
                 cells.append(text)
                 column += max(1, span)
@@ -241,9 +259,13 @@ class _Reader:
             elif child.tag in CONTAINERS:
                 yield from _Reader._parts(child, tag)
 
+    def rest(self) -> list[str]:
+        held, self.held = self.held, ""
+        return [self._count(held)] if held else []
+
     def block(self, node) -> list[str]:
         if node.tag == W + "tbl":
-            return self.table(node)
+            return self.rest() + self.table(node)
         text = self.paragraph(node)
         return [text] if text else []
 
@@ -278,7 +300,7 @@ def docx_to_text(data: bytes) -> str:
             raise DocxError("DOCX_WITHOUT_BODY")
         reader = _Reader(_Numbering(part("word/numbering.xml"), part("word/styles.xml")))
         try:
-            lines = [line for block in _blocks(body) for line in reader.block(block)]
+            lines = [line for block in _blocks(body) for line in reader.block(block)] + reader.rest()
             if reader.footnotes:
                 notes = part("word/footnotes.xml")
                 found = {note.get(W + "id"): note for note in notes.findall(W + "footnote")} if notes is not None else {}

@@ -15,6 +15,7 @@ MIN_PAGE_CHARS = 20
 # often the stamp of a digital signature ("Người ký: ..."), so its text layer is not the document.
 SCAN_COVERAGE, SCAN_OVERLAY_CHARS = 0.4, 600
 PAGE_PICTURE = 800         # pixels on its shorter side: a picture that can hold a page, when the layout engine could not measure it
+LAYOUT_SECONDS = 300       # half of what the worker gives the whole reading: tables are looked for on as many pages as fit
 # Characters the pre-Unicode Vietnamese fonts (TCVN3/ABC, VNI) use for accented letters: such a page looks right on paper, but its
 # text layer is unreadable. In real Vietnamese text they practically never occur; signs that do (° ² ³ « » ·) are left out.
 LEGACY_LETTERS = re.compile(r"[\u00a1-\u00aa\u00ac-\u00af\u00b1\u00b4-\u00b6\u00b8-\u00ba\u00bc-\u00bf\u00c6\u00d0\u00d1\u00d8\u00de\u00df"
@@ -171,11 +172,16 @@ def with_layout(raw, result, profile):
     if profile["packages"].get("pdfminer.six"):
         from campus247_worker.knowledge_layout import enrich
         try:
-            return enrich(raw, json.loads(json.dumps(result)))
+            result = enrich(raw, json.loads(json.dumps(result)), seconds=LAYOUT_SECONDS)
+            if all("layout" in page for page in result["pages"]):
+                return result
         except Exception:  # noqa: BLE001 -- third-party engine on a damaged or extreme file; the fallback below is coarser
-            result["notes"].append({"page": None, "code": "LAYOUT_UNAVAILABLE"})
+            pass
+        result["notes"].append({"page": None, "code": "LAYOUT_UNAVAILABLE"})
     # A native header does not establish coverage of image/form objects.
     for source, page in zip(open_pdf(raw)[0].pages, result["pages"], strict=True):
+        if "layout" in page:
+            continue
         resources = source.get("/Resources", {})
         objects = resources.get("/XObject", {}) if resources else {}
         if objects:

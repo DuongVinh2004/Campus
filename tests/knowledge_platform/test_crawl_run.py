@@ -59,7 +59,7 @@ class Store:
 
     def _row(self, url):
         self.clock += timedelta(seconds=1)
-        page = self.pages.setdefault(url, dict.fromkeys(("version_id", "knowledge_source_id", "content_sha", "etag", "last_modified", "title", "status")) | {"url": url})
+        page = self.pages.setdefault(url, dict.fromkeys(("version_id", "knowledge_source_id", "content_sha", "etag", "last_modified", "title", "status", "reason", "filename")) | {"url": url})
         page["last_seen_at"] = self.clock
         return page
 
@@ -79,6 +79,11 @@ class Store:
 
     async def save_page(self, conn, source_id, url, *, kind, status, **fields):
         self._row(url).update(status=status, **{name: value for name, value in fields.items() if value is not None})
+
+    async def named(self, conn, source_id, files):
+        for url, kind, title, reason in files:
+            if not (self.pages.get(url) or {}).get("version_id"):
+                self._row(url).update(status="NAMED", title=title, reason=reason)
 
     async def progress_run(self, conn, run_id, counts):
         self.progress.append(counts)
@@ -326,6 +331,85 @@ def test_the_sentence_above_scanned_pages_is_not_taken_for_the_notice():
     site = Site({"/tin": links("/a"), "/a": notice(1, text=intro), "/f/1.jpg": jpeg(1600, 900)})    # a photo
     _, service, _ = crawl(site)
     assert [document.media for document in service.documents] == ["text/plain"]
+
+
+def plain(title, body):
+    return f"<html><head><title>{title}</title></head><body><main><h1>{title}</h1><p>Ngày đăng: 05/09/2026</p>{body}</main></body></html>"
+
+
+HOLIDAY = "<p>Sinh viên nghỉ từ ngày 01/09/2026 đến hết ngày {}/09/2026, sau đó đi học theo thời khóa biểu.</p>"
+
+
+def test_a_short_notice_with_its_own_dates_is_kept_whatever_pictures_stand_beside_it():
+    page = plain("Lịch nghỉ lễ Quốc khánh năm 2026", HOLIDAY.format("03") + '<img src="/f/1.jpg">')
+    site = Site({"/tin": links("/a"), "/a": page, "/f/1.jpg": jpeg(900, 1300)})
+    run, service, _ = crawl(site)
+    assert b"03/09/2026" in service.documents[0].body and any(line["decision"] == "NEEDS_PERSON" and "1 ảnh giống trang văn bản" in line["reason"] for line in run.decisions)
+    # A picture nobody may have (403) does not keep a corrected date out of the knowledge base at every run.
+    store = Store()
+    crawl(Site({"/tin": links("/a"), "/a": plain("Lịch nghỉ lễ Quốc khánh năm 2026", HOLIDAY.format("03"))}), service=Service(site, store))
+    site.pages |= {HOST + "/a": page.replace("03/09", "05/09"), HOST + "/f/1.jpg": (403, b"")}
+    run, service, _ = crawl(site, service=Service(site, store))
+    assert b"05/09/2026" in service.documents[0].body and any("ảnh trong bài không tải được" in line["reason"] for line in run.decisions)
+    # A sentence that only leads to the pictures is not the notice, also with a date in it.
+    site.pages |= {HOST + "/a": plain("Lịch thi học kỳ 1 năm 2026", "<p>Căn cứ kế hoạch ngày 01/09/2026, Phòng Đào tạo thông báo lịch thi học kỳ 1 của các khóa như sau:</p><img src='/f/1.jpg'>"),
+                   HOST + "/f/1.jpg": jpeg(900, 1300)}
+    _, service, _ = crawl(site)
+    assert [document.media for document in service.documents] == ["application/pdf"]
+
+
+def test_a_notice_that_only_names_its_files_brings_the_files_and_is_no_document():
+    names = ("Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 66", "Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 67", "Lịch thi học kỳ 1 năm học 2026-2027 của các lớp khóa 68")
+    files = "".join(f'<p><a href="/f/{i}.pdf">{name}</a></p>' for i, name in enumerate(names))
+    pdfs = {f"/f/{i}.pdf": b"%PDF-1.4 " + str(i).encode() for i in range(3)}
+    _, service, lines = crawl(Site({"/tin": links("/a"), "/a": plain("Lịch thi học kỳ 1", files), **pdfs}))
+    assert lines["/a"]["decision"] == "SKIPPED" and "3 tệp đính kèm" in lines["/a"]["reason"]
+    assert [document.title for document in service.documents] == list(names) and service.documents[0].published.day == 5
+    _, service, _ = crawl(Site({"/tin": links("/a"), "/a": plain("Lịch thi học kỳ 1", "<p>Sinh viên có mặt trước giờ thi 15 phút, mang theo thẻ sinh viên. Ca 1 bắt đầu lúc 07h30, ca 2 bắt đầu lúc 09h30.</p>" + files), **pdfs}))
+    assert len(service.documents) == 4 and any(b"07h30" in document.body for document in service.documents)
+    view = "https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view"
+    _, service, lines = crawl(Site({"/tin": links("/a"), "/a": plain("Lịch thi học kỳ 1", f'<p><a href="{view}">{names[0]}</a></p>')}))
+    assert not service.documents and lines[view]["decision"] == "NEEDS_PERSON" and names[0] in lines[view]["title"]
+
+
+def test_files_a_run_had_no_time_for_come_first_in_the_next_one():
+    pages = {f"/a{i}": plain(f"Quy định số {i} về học phí", LONG + f'<p>{i}</p><p><a href="/f/{i}.pdf">Phụ lục mức thu của quy định {i}</a></p>') for i in range(6)}
+    site = Site({"/tin": links(*pages), **pages, **{f"/f/{i}.pdf": b"%PDF-1.4 " + str(i).encode() for i in range(6)}})
+    store = Store()
+    crawl(site, service=Service(site, store), max_pages=2)                       # the list and the first article
+    assert store.pages[HOST + "/f/0.pdf"]["status"] == "NAMED"
+    site.asked.clear()
+    _, service, _ = crawl(site, service=Service(site, store), max_pages=4)
+    assert "/f/0.pdf" in site.paths()[:2]
+    found = next(document for document in service.documents if document.key.endswith("/f/0.pdf"))
+    assert found.title == "Phụ lục mức thu của quy định 0" and found.published.strftime("%d/%m/%Y") == "05/09/2026"
+    store = Store()
+    crawl(site, service=Service(site, store), max_pages=2)
+    site.asked.clear()
+    crawl(site, service=Service(site, store), max_pages=4, exclude=["^/f/"])     # what the administrator no longer wants is not asked for
+    assert not any(path.startswith("/f/") for path in site.paths()) and store.pages[HOST + "/f/0.pdf"]["status"] == "NAMED"
+    site.pages[HOST + "/f/0.pdf"] = (500, b"")
+    crawl(site, service=Service(site, store), max_pages=2)
+    assert store.pages[HOST + "/f/0.pdf"]["status"] == "VISITED"                 # it had its turn, and does not go first for ever
+    crawl(site, dry=True, service=Service(site, empty := Store()), max_pages=2)
+    assert not empty.pages
+
+
+def test_a_file_that_a_server_moved_to_a_place_without_readable_rules_is_left_there():
+    library = "https://thuvien.huce.edu.vn"
+    site = Site({"/tin": links("/a.pdf"), "/a.pdf": ("->", library + "/x/a.pdf"), library + "/robots.txt": (500, b""), library + "/x/a.pdf": b"%PDF-1.4 x"})
+    _, service, lines = crawl(site)
+    assert not service.documents and lines["/a.pdf"]["decision"] == "BLOCKED_ROBOTS" and library + "/x/a.pdf" not in site.asked
+    site = Site({"/tin": ("->", library + "/tin"), library + "/robots.txt": (500, b""), library + "/tin": portal("Quy định thư viện năm 2026", LONG)})
+    _, service, _ = crawl(site)                                                   # the address an administrator typed may move
+    assert [document.title for document in service.documents] == ["Quy định thư viện năm 2026"]
+
+
+@pytest.mark.parametrize("answer", [(503, b"maintenance"), (500, b"x"), (502, b"")])
+def test_a_source_that_only_answers_with_errors_is_said_to_be_down(answer):
+    with pytest.raises(RunStopped) as stopped:
+        crawl(Site({"/tin": answer}))
+    assert stopped.value.code == "SOURCE_UNREACHABLE"
 
 
 def test_a_file_that_the_server_calls_a_web_page_is_still_a_file():

@@ -102,12 +102,13 @@ class CrawlStore:
 
     async def page(self, conn, source_id, urls):
         """What this source knows about a page, whichever of its addresses it was met under; the first address goes first."""
-        rows = await conn.fetch("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 AND url=ANY($2::text[])", source_id, urls)
+        rows = await conn.fetch("""SELECT p.*, x.filename FROM knowledge_crawl_page p LEFT JOIN knowledge_ingest_version x ON x.version_id=p.version_id
+            WHERE p.source_id=$1 AND p.url=ANY($2::text[])""", source_id, urls)
         return dict(min(rows, key=lambda row: (row["version_id"] is None, urls.index(row["url"])))) if rows else None
 
     async def visits(self, conn, source_id):
         """What earlier runs read. `version_id`: the document the page became, or None for a page that was only passed through."""
-        return [dict(r) for r in await conn.fetch("SELECT url,status,version_id,last_seen_at FROM knowledge_crawl_page WHERE source_id=$1 ORDER BY last_seen_at", source_id)]
+        return [dict(r) for r in await conn.fetch("SELECT url,status,version_id,last_seen_at,title,reason FROM knowledge_crawl_page WHERE source_id=$1 ORDER BY last_seen_at", source_id)]
 
     async def visited(self, conn, source_id, url, *, kind, listing):
         """Remembers that a run read this address. What is known about a document stays as it is."""
@@ -115,6 +116,13 @@ class CrawlStore:
             ON CONFLICT (source_id,url) DO UPDATE SET last_seen_at=clock_timestamp(),
               status=CASE WHEN knowledge_crawl_page.version_id IS NULL THEN EXCLUDED.status ELSE knowledge_crawl_page.status END""",
             source_id, self.tenant, url, kind, "LISTING" if listing else "VISITED")
+
+    async def named(self, conn, source_id, files):
+        """Files that an article names and the run had no time for: [(address, kind, words of the link, about the article)]. The next run
+        begins with them. An address that is known already keeps what is known about it."""
+        await conn.executemany("""INSERT INTO knowledge_crawl_page(source_id,tenant_id,url,kind,status,title,reason) VALUES ($1,$2,$3,$4,'NAMED',$5,$6)
+            ON CONFLICT (source_id,url) DO UPDATE SET status='NAMED', title=EXCLUDED.title, reason=EXCLUDED.reason WHERE knowledge_crawl_page.version_id IS NULL""",
+            [(source_id, self.tenant, *file) for file in files])
 
     async def same_content(self, conn, content_sha, *, besides):
         """(address or title, "page" or "document") of what already holds these bytes: a page another address gave, or a stored file."""

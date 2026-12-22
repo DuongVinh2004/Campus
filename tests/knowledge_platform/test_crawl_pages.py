@@ -1,6 +1,7 @@
 """What the crawler makes of a page: text, title, date, links, pictures; its address rules; and what it keeps out."""
 import gzip
 import struct
+import time
 import zlib
 
 import pytest
@@ -109,6 +110,10 @@ def test_a_page_that_unfolds_to_gigabytes_or_repeats_itself_ends_soon():
         extract_page("<table><tr>" + ("<td rowspan=200>" + "a" * 1000) * 500 + "<tr><td>b" * 200 + "</table>", HOST + "/x")
     for html in ("<h1>Tin</h1><p>" + "đăng " * 24, "<ol>" + "<li>a " * 5000, "<h1>Tin</h1><p>" + "07 " * 5000 + "x"):
         extract_page(html, HOST + "/x")
+    started = time.perf_counter()
+    extract_page("<title>Thông báo A của trường</title><div class='content'><h1>Thông báo A của trường</h1>" + f"<font><b>{PLAIN}" * 8000 + "</div>", HOST + "/x")  # tags nobody closed
+    extract_page(f'<article><p>{SHORT}</p></article><div>' + "".join(f'<div><a href="/n{i}">Tin số {i} của Nhà trường</a><p>mô tả {i}</p></div>' for i in range(4000)) + "</div>", HOST + "/x")
+    assert time.perf_counter() - started < 5
 
 
 def test_tables_keep_what_belongs_together_and_numbered_lists_their_numbers():
@@ -138,6 +143,97 @@ def test_a_list_of_news_with_excerpts_is_a_listing():
                     f"<p>{'Căn cứ kế hoạch đào tạo năm học, Nhà trường thông báo tới sinh viên các lớp. ' * 2}</p></div>" for i in range(10))
     page = extract_page(f"<html><head><title>Thông báo - HUCE</title></head><body><div class='content-list'><h1>Thông báo</h1>{items}</div></body></html>", HOST + "/thong-bao")
     assert page.is_listing and page.title == "Thông báo"
+
+
+def page_of(body, title="Thông báo thu học phí học kỳ 1"):
+    return extract_page(f"<html><head><title>{title}</title></head><body>{body}</body></html>", HOST + "/thong-bao/x")
+
+
+PLAIN = "Nhà trường thông báo tới sinh viên các khóa về nội dung nêu trên và đề nghị thực hiện nghiêm túc. "
+
+
+def test_the_date_of_an_article_is_its_own_and_not_the_day_in_the_top_bar_or_of_other_news():
+    # Before 2026-12-22 the first date of the page counted: a notice of 2024 looked like one of today, and replaced newer ones.
+    bar = '<div class="top"><span class="date">Thứ Ba, 22/12/2026</span></div>'
+    article = f'<div class="noi-dung"><h1>Thông báo thu học phí học kỳ 1</h1><div class="ngay-dang">Ngày đăng: 05/03/2024</div><p>{PLAIN * 5}</p></div>'
+    assert page_of(bar + article).published_at.strftime("%d/%m/%Y") == "05/03/2024"
+    column = '<div class="col-3"><h3>Thông báo</h3><ul><li><a href="/a1">Lịch nghỉ Tết Nguyên đán năm 2027</a><span class="date">20/12/2026</span></li></ul></div>'
+    assert page_of(f'<div class="row">{column}<div class="col-9">{article}</div></div>').published_at.strftime("%d/%m/%Y") == "05/03/2024"
+    assert page_of(bar + f'<div class="noi-dung"><h1>Giới thiệu phòng Đào tạo</h1><p>{PLAIN * 5}</p></div>', "Giới thiệu phòng Đào tạo").published_at is None
+
+
+@pytest.mark.parametrize("line", ["1. Lịch thi phải được đăng 7 ngày trước ngày thi đầu tiên.", "2. Danh sách phòng thi được cập nhật 3 ngày trước kỳ thi.",
+                                  "3. Thư viện phục vụ mỗi sinh viên 5 lượt đọc mỗi tuần.", "4. Bài thí nghiệm gồm: Lần đọc 1, lần đọc 2, lần đọc 3."])
+def test_a_rule_that_sounds_like_a_counter_stays_whole(line):
+    page = page_of(f'<div class="content"><h1>Quy định tổ chức thi</h1><p>{line}</p><p>{PLAIN * 5}</p></div>', "Quy định tổ chức thi")
+    assert line in page.text.splitlines()
+
+
+@pytest.mark.parametrize("body,kept", [
+    (f'<div class="news-detail"><h1>T</h1><div class="sapo">Hạn cuối là 17h00 ngày 15/09/2026.</div><div class="news-content"><p>{PLAIN * 20}</p></div><div class="sign">Nộp chậm bị cấm thi theo Điều 12.</div></div>',
+     ["Hạn cuối là 17h00 ngày 15/09/2026.", "Nộp chậm bị cấm thi theo Điều 12."]),
+    (f'<div class="article-detail"><h1>T</h1><div class="content-text"><p>{PLAIN * 12}</p></div><div class="content-table"><table><tr><td>Khóa 68</td><td>498.000</td></tr></table></div></div>',
+     ["Khóa 68 | 498.000"]),
+    (f'<main><h1>T</h1><section class="s1"><p>Điều 1. Mức học bổng là 5.000.000 đồng/tháng.</p></section><section class="post-body"><p>Điều 2. {PLAIN * 6}</p></section>'
+     '<section class="s3"><p>Điều 3. Hạn nộp hồ sơ là ngày 15/10/2026.</p></section></main>',
+     ["Điều 1. Mức học bổng là 5.000.000 đồng/tháng.", "Điều 3. Hạn nộp hồ sơ là ngày 15/10/2026."]),
+    (f'<div id="ctl00_pnl"><div>Số: 1234/QĐ-ĐHXD. Căn cứ Nghị định 81/2021/NĐ-CP;</div><div><p>Điều 1. {PLAIN * 9}</p></div><div>Điều 2. Quyết định có hiệu lực từ ngày 01/09/2026.</div></div>',
+     ["Số: 1234/QĐ-ĐHXD. Căn cứ Nghị định 81/2021/NĐ-CP;", "Điều 2. Quyết định có hiệu lực từ ngày 01/09/2026."]),   # a page whose elements have no telling names
+])
+def test_what_stands_beside_the_longest_part_of_an_article_belongs_to_it(body, kept):
+    lines = page_of(body).text.splitlines()
+    assert all(line in lines for line in kept), lines
+
+
+EXCERPTS = '<div class="col-4"><h3>Tiêu điểm</h3>' + "".join(
+    f'<div class="box-item"><a href="/n{i}">Hội thảo khoa học quốc tế lần thứ {i} tại Hà Nội</a><p>Sáng nay Trường đã tổ chức hội thảo với nhiều nhà khoa học, số {i}. {PLAIN}</p></div>' for i in range(6)) + "</div>"
+SHORT = "Sinh viên nghỉ ngày 01/01/2027, đi học lại ngày 02/01/2027."
+HEADING = "<h1>Lịch nghỉ Tết Dương lịch 2027</h1>"
+
+
+@pytest.mark.parametrize("before,article", [
+    (f'<div class="page-title">{HEADING}</div>', "<article>{}</article>"), (f'<div class="page-title">{HEADING}</div>', '<div class="news-content">{}</div>'),
+    ("", HEADING + '<div class="news-content">{}</div>'), ("", HEADING + '<div class="d2">{}</div>')])
+def test_a_notice_of_one_sentence_or_one_picture_is_not_lost_to_the_excerpts_beside_it(before, article):
+    # Before 2026-12-22 the box of other news was taken for the article, because it holds nearly all the words of the page.
+    def page(inside):
+        return page_of(f'{before}<div class="row"><div class="col-8">{article.format(inside)}</div>{EXCERPTS}</div>', "Lịch nghỉ Tết Dương lịch 2027 - HUCE")
+    said, shown, framed = page(f"<p>{SHORT}</p>"), page('<img src="/files/lich.jpg" width="900">'), page('<iframe src="https://drive.google.com/file/d/1AbCdEfGhIjK/preview"></iframe>')
+    assert said.text.splitlines()[-1] == SHORT and shown.pictures == [HOST + "/files/lich.jpg"] and len(framed.file_hosts) == 1
+    for found in (said, shown, framed):
+        assert found.title == "Lịch nghỉ Tết Dương lịch 2027" and not found.is_listing and "Hội thảo" not in found.text
+
+
+def test_the_questions_of_a_page_that_unfolds_them_stay_above_their_answers():
+    asked = "".join(f'<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button">{question}</button></h2><div class="collapse"><div class="accordion-body">{answer} {PLAIN}</div></div></div>'
+                    for question, answer in (("Hạn nộp học phí là khi nào?", "Ngày 15/01/2027."), ("Nộp chậm thì sao?", "Sinh viên bị cấm thi.")))
+    lines = page_of(f'<main><h1>Câu hỏi thường gặp</h1><button>In trang</button><div class="accordion">{asked}</div></main>', "Câu hỏi thường gặp").text.splitlines()
+    assert lines[1] == "Hạn nộp học phí là khi nào?" and lines[2].startswith("Ngày 15/01/2027.") and lines[3] == "Nộp chậm thì sao?" and "In trang" not in lines
+
+
+def test_a_card_and_the_front_page_are_not_articles():
+    card = page_of(f'{HEADING}<div class="row"><div class="big"><p>{PLAIN * 6}</p><ul>' + "".join(f'<li><a href="/m{i}">Tin liên quan số {i} của trường</a></li>' for i in range(4))
+                   + '</ul></div><article class="card"><p>Xem ngay lịch nghỉ Tết.</p></article></div>', "Lịch nghỉ Tết Dương lịch 2027")
+    assert card.text.count("Nhà trường thông báo") == 6
+    assert page_of(f'<div class="row"><h1>Trường Đại học Xây dựng Hà Nội</h1>{EXCERPTS}</div>', "Trường Đại học Xây dựng Hà Nội").is_listing
+
+
+def test_a_merged_cell_counts_also_beside_a_very_long_one():
+    page = page_of(f"""<div class="content"><h1>T</h1><table><tr><th>Nhóm</th><th>Nội dung</th><th>Mức thu</th></tr>
+        <tr><td rowspan=2>Khóa 66</td><td>Đại trà</td><td>400.000</td></tr><tr><td>{PLAIN * 17}</td><td>500.000</td></tr>
+        <tr><td rowspan=2>Khóa 67</td><td>Đại trà</td><td>600.000</td></tr><tr><td>Chất lượng cao</td><td>700.000</td></tr></table></div>""")
+    lines = page.text.splitlines()
+    assert "Khóa 67 | Đại trà | 600.000" in lines and "Khóa 67 | Chất lượng cao | 700.000" in lines
+    assert not any("Khóa 66" in line and ("600.000" in line or "700.000" in line) for line in lines)
+
+
+def test_a_notice_whose_words_are_the_names_of_its_files_is_not_a_list_of_news():
+    names = ["Mẫu đơn đăng ký xét tốt nghiệp dành cho sinh viên hệ chính quy", "Quy trình xét tốt nghiệp theo Quyết định số 1234/QĐ-ĐHXD", "Phụ lục hướng dẫn nộp hồ sơ xét tốt nghiệp trực tuyến"]
+    files = "".join(f'<p><a href="/f/{i}.pdf">{name}</a></p>' for i, name in enumerate(names))
+    page = page_of(f'<main><h1>Thông báo xét tốt nghiệp</h1><p>Nộp hồ sơ trước 17h00 ngày 30/09/2026.</p>{files}</main>', "Thông báo xét tốt nghiệp")
+    assert not page.is_listing and len(page.content_links) == 3 and page.file_text_chars >= sum(map(len, names))
+    drive = page_of('<main><h1>Lịch thi học kỳ 1</h1><p><a href="https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view">Lịch thi kết thúc học phần học kỳ 1 các lớp chính quy</a></p></main>', "Lịch thi học kỳ 1")
+    assert not drive.is_listing and drive.file_hosts == ["https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view"]
 
 
 def test_damaged_markup_never_raises():
@@ -202,6 +298,22 @@ def table(head, row):
     ("\n".join(f"{i}. PGS.TS. Nguyễn Văn An - Trưởng khoa" for i in range(9)), []),                       # staff of a faculty
     ("\n".join(f"45120{i} | Kết Cấu Thép {'ABCDEFGHI'[i]} | 3" for i in range(9)), []),                  # courses, not people
     ("\n".join(f"Quyết định số 123456{i} ngày 01/02/2015 của Hiệu trưởng Trường Đại học Xây dựng Hà Nội" for i in range(9)), []),
+    # A column about somebody else (supervisor, adviser, examiner) does not turn a list of students into a list of staff.
+    (table("Kết quả bảo vệ đồ án\nTT | Họ và tên | Lớp | GVHD | Điểm", "{i} | {name} | 62PM{i} | TS. Trần Văn Khoa | 6.5"), ["PERSON_LIST"]),
+    (table("Danh sách cảnh báo học tập\nTT | Họ và tên | Lớp | Điểm TBC | Cố vấn học tập", "{i} | {name} | 65KT{i} | 0.{i}5 | Lê Thị Mai"), ["PERSON_LIST"]),
+    (table("Bảng điểm học phần\nHọ và tên | Điểm QT | Điểm thi | Giảng viên chấm", "{name} | 7,5 | 8,0 | TS. Lê Văn Khoa"), ["PERSON_LIST"]),
+    (table("TT | Số báo danh | Họ và tên | Khoa", "{i} | XDA00{i}123 | {name} | CNTT"), ["PERSON_LIST"]),
+    (table("Họ và tên | Số giấy tờ", "{name} | 001 203 00{i} 234"), ["IDENTITY_NUMBER"]),
+    (table("Họ và tên | Số CCCD", "{name} | 00120300{i}234"), ["IDENTITY_NUMBER"]),
+    # Timetables, registers and running text that mention a list are none.
+    (table("Phòng Đào tạo gửi lịch học, danh sách sinh viên từng lớp xem tại cổng thông tin.\nTT | Môn học | Giảng viên | Lớp | Phòng", "{i} | Toán cao cấp | {name} | 65KT{i} | 30{i}.H1"), []),
+    (table("Điều 3. Khoa lập danh sách sinh viên đủ điều kiện bảo vệ.\nPhân công coi thi\nCa | Cán bộ coi thi | Lớp | Phòng", "{i} | {name} | 65KT{i} | 30{i}.H1"), []),
+    (table("TT | Số hiệu | Ngày ban hành | Người ký | Trích yếu", "{i} | {i}23/QĐ-ĐHXD | 05/03/2015 | {name} | Ban hành quy định số {i}"), []),
+    ("\n".join(f"Điều {i}. Theo Quyết định số 12/QĐ ngày 0{i}/03/2015 của Hiệu trưởng Phạm Duy Hòa" for i in range(1, 9)), []),
+    ("Tên tài khoản | Số tài khoản | Ngân hàng\nTrường Đại học Xây dựng Hà Nội | 021100012345 | BIDV", []),
+    ("Số tài khoản:\n021100012345\nNgân hàng BIDV", []),
+    ("Danh bạ\n" + "\n".join(f"Phòng {i} | 024.3869.{1000 + i}" for i in range(9)), []),                   # the lines of offices
+    ("\n".join(f"Khóa 6{i} | 0 | 498.000 | 12.450.000 | 24.900.000" for i in range(9)), []),
 ])
 def test_personal_data_is_told_from_accounts_courses_and_decisions(text, kinds):
     assert [finding.kind for finding in scan_personal_data(text)] == kinds

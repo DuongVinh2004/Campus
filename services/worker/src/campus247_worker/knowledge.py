@@ -209,7 +209,7 @@ class KnowledgeIngestionWorker:
             # The text layer over a scan is either the page as the scanner recognised it, or something printed on it such as the stamp of
             # a signature. It is the page only when it holds the words that were recognised now; a stamp over an illegible page does not.
             if reason == "TEXT_OVER_SCAN" and len(native.strip()) >= len(text.strip()) and extraction_notes.same_words(text, native):
-                page.update(ocr_reason=reason, ocr_confidence=reading["confidence"], read_by="text-layer-of-scan")
+                page.update(ocr_reason=reason, ocr_confidence=reading["confidence"], read_by=extraction_notes.TEXT_LAYER)
                 continue
             page.update(text=text, native_text=native, ocr_reason=reason, ocr_confidence=reading["confidence"], read_by=self.ocr.profile["engine"])
         return extracted
