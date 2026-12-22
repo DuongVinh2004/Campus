@@ -4,8 +4,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from campus247.application.campus_ops.service import CampusOpsService
+from campus247.application.training.reads import load_external_occupancy
 from campus247.domain.shared.values import generate_uuid7
 from campus247.infrastructure.repositories.sqlite_campus_ops import ICT, CampusOpsStore, OpsError
+from campus247.infrastructure.repositories.sqlite_training import ensure_training_schema
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 DAY = (datetime.now(ICT) + timedelta(days=3)).date()
@@ -72,3 +74,11 @@ def test_a_pending_request_cannot_be_approved_over_a_later_exam(svc):
     with pytest.raises(OpsError) as e:
         svc.decide_room_request(officer, booking["id"], "APPROVE", "")
     assert e.value.code == "SLOT_TAKEN"
+
+
+def test_the_timetable_sees_every_room_of_an_exam_it_did_not_publish(svc):
+    ensure_training_schema(svc.store)
+    add_exam(svc, "Z9-201, Z9-202")
+    held = load_external_occupancy(svc.store, utc(8), utc(12))
+    assert sorted(h["room_code"] for h in held) == ["Z9-201", "Z9-202"]
+    assert len({h["ref"] for h in held}) == 2
