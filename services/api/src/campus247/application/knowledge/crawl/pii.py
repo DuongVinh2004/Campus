@@ -37,7 +37,6 @@ def _fold(text: str) -> str:
 
 def scan_personal_data(text: str) -> list[PiiFinding]:
     findings = []
-    folded = _fold(text)
     ids = CCCD.findall(text)
     if ids:  # any 12-digit number is treated as a possible identity-card number; the report says why a page was kept out
         findings.append(PiiFinding("IDENTITY_NUMBER", len(ids), "số 12 chữ số có thể là số căn cước"))

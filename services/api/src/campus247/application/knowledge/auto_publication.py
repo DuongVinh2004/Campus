@@ -301,7 +301,7 @@ class AutoPublicationService:
     async def _auto_checks(self, conn, row):
         version = await self.repo.version(conn, str(row["version_id"]))
         chunks = await conn.fetch("""SELECT content_text, embedding_rag_v1 IS NOT NULL AS embedded FROM knowledge_chunk
-            WHERE document_version_id=$1""", row["version_id"])
+            WHERE document_version_id=$1 ORDER BY ordinal""", row["version_id"])
         expected = await conn.fetchval("SELECT chunk_count FROM embedding_index_manifest WHERE index_version=$1", version.get("index_version")) \
             if version.get("index_version") else None
         embedded = [c for c in chunks if c["embedded"]]
@@ -313,13 +313,8 @@ class AutoPublicationService:
             JOIN document_version v ON v.id=x.version_id JOIN knowledge_source s ON s.id=v.knowledge_source_id
             WHERE x.tenant_id=$1 AND a.sha256=$2 AND x.version_id<>$3 AND s.id<>$4 AND x.revoked_at IS NULL AND v.status='PUBLISHED' LIMIT 1""",
             self.repo.tenant, version["original_sha256"], row["version_id"], row["source_id"])
-        flagged = 0
-        if self.scan_text is not None:
-            for chunk in chunks[:500]:
-                if self.scan_text(chunk["content_text"] or ""):
-                    flagged += 1
-        from campus247.application.knowledge.crawl.pii import scan_personal_data
-        personal = scan_personal_data("\n".join((c["content_text"] or "") for c in chunks[:500]))
+        # Every passage is scanned, whatever the length: off the event loop, which the ingestion worker shares.
+        flagged, personal = await asyncio.to_thread(self._scan_content, [c["content_text"] or "" for c in chunks])
         # An administrator's reviewer decides for an ordinary upload; crawled and directly published documents have no second look.
         personal_blocks = bool(personal) and not (row["mode"] == "REVIEW" and row["origin"] == "UPLOAD")
         return {
@@ -335,6 +330,12 @@ class AutoPublicationService:
             "personal_data": {"ok": not personal_blocks, "detail": ("; ".join(f"{f.note} ({f.count})" for f in personal)
                               + (" — cảnh báo cho người duyệt" if personal and not personal_blocks else "")) if personal else ""},
         }
+
+    def _scan_content(self, texts):
+        """(passages with foreign instructions, personal-data findings of the whole text). Blocking."""
+        from campus247.application.knowledge.crawl.pii import scan_personal_data
+        flagged = sum(bool(self.scan_text(text)) for text in texts) if self.scan_text is not None else 0
+        return flagged, scan_personal_data("\n".join(texts))
 
     async def _release_waiting(self):
         async with self.repo.pool.acquire() as conn:
