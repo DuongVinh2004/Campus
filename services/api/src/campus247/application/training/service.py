@@ -541,6 +541,12 @@ class TrainingService:
             out["week1_monday"] = monday.isoformat()
         return out
 
+    @staticmethod
+    def _check_year_dates(fields: Mapping[str, Any]) -> None:
+        starts, monday = date.fromisoformat(fields["starts_on"]), date.fromisoformat(fields["week1_monday"])
+        if not monday <= starts < monday + timedelta(days=7):
+            raise _invalid("Ngày bắt đầu năm học phải nằm trong tuần 1.")
+
     def _plan_year_create(self, r, identity, p) -> Plan:
         _only(p, ("code", "name", "starts_on", "week1_monday"))
         code = _text(p, "code", max_len=9)
@@ -548,9 +554,7 @@ class TrainingService:
         if m is None or int(m.group(2)) != int(m.group(1)) + 1:
             raise _invalid("Mã năm học dạng 2026-2027.")
         fields = self._year_fields(p, required=True)
-        starts, monday = date.fromisoformat(fields["starts_on"]), date.fromisoformat(fields["week1_monday"])
-        if not monday <= starts < monday + timedelta(days=7):
-            raise _invalid("Ngày bắt đầu năm học phải nằm trong tuần 1.")
+        self._check_year_dates(fields)
         if r.one("SELECT 1 FROM trn_years WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có kế hoạch năm học {code}.")
         return Plan(effects=[f"Tạo kế hoạch năm học {code} ở trạng thái nháp."], extra={"code": code, **fields})
@@ -573,6 +577,18 @@ class TrainingService:
         fields = self._year_fields(p, required=False)
         if not fields:
             raise _invalid("Không có gì để sửa.")
+        if any(key in fields and fields[key] != year[key] for key in ("starts_on", "week1_monday")):
+            # Every session date is counted from week 1, so moving it would move timetables people already follow.
+            terms = r.query("SELECT name, starts_on, status FROM trn_terms WHERE year_id=? AND deleted_at IS NULL ORDER BY starts_on", (year["id"],))
+            fixed = [t["name"] for t in terms if t["status"] != "PLANNING"]
+            if fixed:
+                raise _conflict("TERM_PUBLISHED", f"{', '.join(fixed)} đã công bố hoặc đã chốt; không đổi ngày bắt đầu hay tuần 1 của năm học "
+                                                  "(tên năm học vẫn sửa được).")
+            merged = {**year, **fields}
+            self._check_year_dates(merged)
+            early = [t["name"] for t in terms if t["starts_on"] < merged["week1_monday"]]
+            if early:
+                raise _invalid(f"{', '.join(early)} bắt đầu trước tuần 1 mới của năm học; sửa học kỳ trước.")
         return Plan(effects=[f"Sửa kế hoạch năm học {year['code']}: " + ", ".join(fields)], expect=_rev("trn_years", year), extra=fields)
 
     def _apply_year_update(self, c, r, identity, p, plan) -> dict:
