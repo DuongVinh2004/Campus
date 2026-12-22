@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse, Response
 
 from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.fields import MAX_STORED_INT
 from campus247.presentation.identity import get_current_identity
 from campus247.features import runtime as feature_runtime
 
@@ -380,7 +381,7 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     @r.get("/v1/admin/audit")
     def admin_audit(request: Request, actor: str = Query("", max_length=80), action: str = Query("", max_length=60),
                     resource: str = Query("", max_length=80), from_time: str = Query("", alias="from", max_length=40),
-                    to_time: str = Query("", alias="to", max_length=40), before_id: Optional[int] = Query(None, ge=1),
+                    to_time: str = Query("", alias="to", max_length=40), before_id: Optional[int] = Query(None, ge=1, le=MAX_STORED_INT),
                     limit: int = Query(50, ge=1, le=100)):
         return _json(service.audit_log(get_current_identity(request), before_id=before_id, limit=limit,
                                        **_audit_filters(actor, action, resource, from_time, to_time)))

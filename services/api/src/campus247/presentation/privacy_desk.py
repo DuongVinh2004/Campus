@@ -10,13 +10,14 @@ from starlette.responses import JSONResponse
 from campus247.application.privacy.desk import PrivacyDesk
 from campus247.application.privacy.export import PersonalDataExport
 from campus247.presentation.campus_ops import _json
+from campus247.presentation.fields import MAX_STORED_INT
 from campus247.presentation.identity import get_current_identity
 
 
 class HandleBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["TAKE", "COMPLETE", "REJECT"]
-    row_version: int = Field(ge=1)
+    row_version: int = Field(ge=1, le=MAX_STORED_INT)
     answer: str | None = Field(None, max_length=2000)
 
 

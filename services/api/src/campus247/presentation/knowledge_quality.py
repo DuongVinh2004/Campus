@@ -22,6 +22,7 @@ from campus247.application.knowledge.gap_reports import (
     group_samples,
 )
 from campus247.ports.identity import IdentityRole
+from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -139,7 +140,7 @@ class DeleteBody(BaseModel):
 
 
 class ReportDecisionBody(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=200)
+    ids: list[StoredInt] = Field(min_length=1, max_length=200)
     action: str = Field(max_length=20)
     note: str = Field(min_length=1, max_length=500)
     release_ref: str = Field(default="", max_length=100)

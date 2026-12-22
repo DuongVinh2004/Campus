@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -25,7 +26,7 @@ class TextBody(BaseModel):
 class FieldsBody(BaseModel):
     fields: dict[str, Any] = Field(default_factory=dict)
     confirm_extracted: list[str] = Field(default_factory=list)
-    row_version: int
+    row_version: StoredInt
 
 
 class ConfirmBody(BaseModel):

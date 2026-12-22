@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from campus247.application.announcements.service import AnnouncementError, AnnouncementService
 from campus247.domain.announcements import AnnouncementInvalid
+from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -42,7 +43,7 @@ class DraftBody(BaseModel):
     source_ref: dict = Field(default_factory=dict)
     links: list = Field(default_factory=list)
     issuer_unit: str = ""
-    row_version: Optional[int] = None
+    row_version: Optional[StoredInt] = None
 
 
 class AudienceBody(BaseModel):
@@ -56,7 +57,7 @@ class ConfirmBody(BaseModel):
 
 class NoteBody(BaseModel):
     note: str = ""
-    row_version: int
+    row_version: StoredInt
 
 
 class ReasonBody(BaseModel):
