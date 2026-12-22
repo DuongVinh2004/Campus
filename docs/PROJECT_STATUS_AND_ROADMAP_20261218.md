@@ -23,7 +23,14 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
 
-**Đợt sửa 22/12 (nhánh `fix/audit-20261222`).** Danh sách thay đổi: mục Unreleased của [CHANGELOG](../CHANGELOG.md). CI thêm job "Backend API & Services Gates". Trong lúc chờ bản sửa lên VM, trợ lý thời khóa biểu đang tắt (`CAMPUS247_AGENT_TIMETABLE=off`, đặt 22/12 lúc 09:17).
+**Đợt sửa 22/12 (#122, `3361928b`), deploy lúc 10:45–10:51.** Danh sách thay đổi: mục Unreleased của [CHANGELOG](../CHANGELOG.md). CI thêm job "Backend API & Services Gates": trên Linux 2.366 test đạt; một test chỉ dành cho Windows giờ được bỏ qua ở đó.
+- 62 tệp trên VM trùng mã băm với `main`; frontend `frontend-knowledge-cloud-20261222-104512`. Không có migration.
+- API sẵn sàng sau 26 giây, `rag_v2` ở `ready` và không stale, 0 dòng lỗi, 1 leader.
+- Bản cũ: `/var/backups/campus247-code-before-20261222-104512.tar` và `/var/backups/campus247-config-before-20261222-104512`; dữ liệu: `campus247-backup-20261222T033113Z`.
+- Bản sao lưu đầu tiên bằng mã mới (`campus247-backup-20261222T034714Z`) gồm cả thư mục học liệu, không thiếu tệp.
+- Trợ lý thời khóa biểu tắt từ 09:17, bật lại sau khi deploy.
+- Chưa kiểm trên production bằng tài khoản đã đăng nhập. Nhắc phiếu cuối giờ và ôn tập đọc được kho Postgres, nhưng hôm nay kho chưa có phiếu hay bộ luyện tập nào để nhắc. Nhắc thi bắt đầu trước ca thi đầu tiên (05/01/2027) 96 giờ.
+- Lần đo truy hồi đêm đầu tiên sẽ báo cần đặt mốc mới.
 
 **Còn mở, thêm vào danh sách của mục 0:**
 - Chưa có bản vá cho `orjson` 3.12.0 và `pillow` 13.0.0 (GHSA-rr9w-vmjp-9cg9, mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
