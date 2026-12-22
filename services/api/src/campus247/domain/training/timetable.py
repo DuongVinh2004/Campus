@@ -80,6 +80,11 @@ def exam_location(exam: Exam) -> str:
     return ", ".join(code for code, _ in exam.rooms)
 
 
+def room_codes(location: str | None) -> list[str]:
+    """The rooms of a schedule row: an exam held in several rooms is stored as "A, B" (exam_location)."""
+    return [code.strip() for code in (location or "").split(",") if code.strip()]
+
+
 def timetable_rows(snapshot: Snapshot, term_ids: Iterable[str] | None = None) -> list[TimetableRow]:
     """Every published row of the chosen terms (all terms when None), in a stable order."""
     wanted = set(term_ids) if term_ids is not None else {t.id for t in snapshot.terms}

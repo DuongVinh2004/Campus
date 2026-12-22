@@ -13,6 +13,7 @@ from typing import Any
 
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
+from campus247.domain.training.timetable import room_codes
 from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -213,15 +214,19 @@ class CampusOpsService:
         # A pending teaching-room request holds its slot, so two requests for one slot cannot both be approved.
         sql_b = """SELECT id, starts_at, ends_at, purpose, status FROM ops_room_bookings
                    WHERE room_id=? AND status IN ('CONFIRMED','PENDING') AND starts_at<? AND ends_at>? AND id<>?"""
-        sql_s = """SELECT DISTINCT starts_at, ends_at, course_code, course_name, kind FROM ops_schedule
-                   WHERE location=? AND deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND starts_at<? AND ends_at>?"""
+        # One room, or one of the rooms of an exam listed as "A, B" (whole codes only). UNION keeps one entry per slot.
+        held = "SELECT starts_at, ends_at, course_code, course_name, kind FROM ops_schedule WHERE {} AND " \
+               "deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND starts_at<? AND ends_at>?"
+        sql_s = (held.format("location=?") + " UNION "
+                 + held.format("instr(location, ',') > 0 AND instr(', ' || location || ',', ', ' || ? || ',') > 0"))
+        args_s = (room["code"], _iso(end_utc), _iso(start_utc)) * 2
         args = (room["id"], _iso(end_utc), _iso(start_utc), exclude)
         if conn is None:
             bookings = self.store.query(sql_b, args)
-            classes = self.store.query(sql_s, (room["code"], _iso(end_utc), _iso(start_utc)))
+            classes = self.store.query(sql_s, args_s)
         else:
             bookings = [dict(x) for x in conn.execute(sql_b, args).fetchall()]
-            classes = [dict(x) for x in conn.execute(sql_s, (room["code"], _iso(end_utc), _iso(start_utc))).fetchall()]
+            classes = [dict(x) for x in conn.execute(sql_s, args_s).fetchall()]
         busy = [{"starts_at": b["starts_at"], "ends_at": b["ends_at"], "type": "BOOKING", "label": _BOOKING_LABEL[b["status"]]}
                 for b in bookings]
         busy += [{"starts_at": s["starts_at"], "ends_at": s["ends_at"], "type": "EXAM" if s["kind"] == "EXAM" else "CLASS",
@@ -261,17 +266,25 @@ class CampusOpsService:
                 f"""SELECT room_id, starts_at, ends_at, status FROM ops_room_bookings
                     WHERE room_id IN ({id_marks}) AND status IN ('CONFIRMED','PENDING') AND starts_at<? AND ends_at>?""",
                 [r["id"] for r in found] + [_iso(end), _iso(start)])
+            held = "SELECT location, starts_at, ends_at, course_code, course_name, kind FROM ops_schedule WHERE {} AND " \
+                   "deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND starts_at<? AND ends_at>?"
+            # Rows listing several rooms are read whole and split below, the same rule as `_busy`.
             classes = self.store.query(
-                f"""SELECT DISTINCT location, starts_at, ends_at, course_code, course_name, kind FROM ops_schedule
-                    WHERE location IN ({code_marks}) AND deleted_at IS NULL AND kind IN ('CLASS','EXAM') AND starts_at<? AND ends_at>?""",
-                list(by_code) + [_iso(end), _iso(start)])
+                held.format(f"location IN ({code_marks})") + " UNION " + held.format("instr(location, ',') > 0"),
+                list(by_code) + [_iso(end), _iso(start)] + [_iso(end), _iso(start)])
             for b in bookings:
                 busy[b["room_id"]].append({"starts_at": b["starts_at"], "ends_at": b["ends_at"], "type": "BOOKING",
                                            "label": _BOOKING_LABEL[b["status"]]})
+            seen = set()
             for s in classes:
-                busy[by_code[s["location"]]].append({"starts_at": s["starts_at"], "ends_at": s["ends_at"],
-                                                     "type": "EXAM" if s["kind"] == "EXAM" else "CLASS",
-                                                     "label": f"{s['course_code']} · {s['course_name']}"})
+                for code in room_codes(s["location"]):
+                    slot = (code, s["starts_at"], s["ends_at"], s["course_code"], s["course_name"], s["kind"])
+                    if code not in by_code or slot in seen:
+                        continue
+                    seen.add(slot)
+                    busy[by_code[code]].append({"starts_at": s["starts_at"], "ends_at": s["ends_at"],
+                                                "type": "EXAM" if s["kind"] == "EXAM" else "CLASS",
+                                                "label": f"{s['course_code']} · {s['course_name']}"})
         return {"date": day, "open": "07:00", "close": "21:00", "limits": self.booking_limits(), "closed": self._room_closure(d),
                 "items": [{"room": self._room_view(r), "busy": sorted(busy[r["id"]], key=lambda x: x["starts_at"])} for r in found],
                 "missing": [i for i in room_ids if i not in rooms]}

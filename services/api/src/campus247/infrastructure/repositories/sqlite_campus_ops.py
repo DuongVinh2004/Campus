@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS ops_schedule(
   source TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
 CREATE INDEX IF NOT EXISTS ops_schedule_owner_time ON ops_schedule(owner_key, starts_at);
 CREATE INDEX IF NOT EXISTS ops_schedule_location_time ON ops_schedule(location, starts_at);
+CREATE INDEX IF NOT EXISTS ops_schedule_multi_room ON ops_schedule(starts_at) WHERE instr(location, ',') > 0;
 CREATE TABLE IF NOT EXISTS ops_notifications(
   id TEXT PRIMARY KEY, recipient_subject_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
   link TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, read_at TEXT);
