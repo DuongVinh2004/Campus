@@ -7,10 +7,12 @@ delete. The daemon the system itself runs is not touched.
 import asyncio
 import hashlib
 import os
+import shutil
 import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -52,6 +54,13 @@ class Daemon:
             'AlertExceedsMax yes', '']), encoding='ascii')
         self.process = subprocess.Popen([str(PORTABLE / 'clamd.exe'), '-c', str(directory / 'clamd.conf')], cwd=str(PORTABLE),
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            self.wait_until_ready()
+        except BaseException:
+            self.stop()
+            raise
+
+    def wait_until_ready(self):
         deadline = time.time() + 90
         while time.time() < deadline:
             if self.process.poll() is not None:
@@ -94,15 +103,36 @@ class Daemon:
         self.process.wait()
 
 
-@pytest.fixture(scope='module')
-def daemon():
+def remove_directory(directory):
+    for attempt in range(20):  # Windows can hold a file for a moment after the process that used it has ended
+        try:
+            shutil.rmtree(directory)
+            return
+        except OSError:
+            if attempt == 19:
+                raise
+            time.sleep(0.5)
+
+
+@contextmanager
+def running_daemon():
+    """A daemon in its own directory; the directory holds a full database copy (80+ MB), so it is always removed."""
     base = ROOT / '.tooling' / f'clamd-test-{uuid4().hex[:8]}'
     base.mkdir()
-    running = Daemon(base)
     try:
-        yield running
+        running = Daemon(base)
+        try:
+            yield running
+        finally:
+            running.stop()
     finally:
-        running.stop()
+        remove_directory(base)
+
+
+@pytest.fixture(scope='module')
+def daemon():
+    with running_daemon() as running:
+        yield running
 
 
 def scanner_for(daemon, clock=None, **kwargs):
@@ -110,6 +140,27 @@ def scanner_for(daemon, clock=None, **kwargs):
     if clock is not None:
         kwargs['clock'] = clock
     return ClamdScanner(host='127.0.0.1', port=daemon.port, **kwargs)
+
+
+def test_a_daemon_that_fails_to_start_leaves_no_process_and_no_directory(tmp_path, monkeypatch):
+    started = []
+
+    class Recorded(subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            started.append(self)
+
+    def no_answer(self, data):
+        raise RuntimeError('no answer')
+
+    (tmp_path / '.tooling').mkdir()
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    monkeypatch.setattr(subprocess, 'Popen', Recorded)
+    monkeypatch.setattr(Daemon, 'command', no_answer)
+    with pytest.raises(RuntimeError, match='no answer'), running_daemon():
+        pass
+    assert len(started) == 1 and started[0].poll() is not None
+    assert list((tmp_path / '.tooling').iterdir()) == []
 
 
 def test_clean_file_and_marker_file(daemon, tmp_path):
