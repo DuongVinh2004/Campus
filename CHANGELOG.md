@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A question about a programme's total credits is looked up whenever it names anything to look up by (a class code, a short name, a programme added later). Before, it was asked "which major?" unless the programme was one the rule knew, which stopped 46 of the 3,018 evaluation questions. An answer found without a recognised programme says whose total it is, and a look-up that finds nothing asks for the programme's full name.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
 
 ## [0.1.0] - 2026-12-19
