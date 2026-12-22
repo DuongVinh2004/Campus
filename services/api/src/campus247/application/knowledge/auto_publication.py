@@ -66,11 +66,11 @@ class AutoPublicationService:
             raise PlatformError(403, "DIRECT_PUBLISH_FORBIDDEN", "Vai trò của bạn chỉ được gửi duyệt, không đăng trực tiếp.")
         if publish_directly and not attested:
             raise PlatformError(422, "ATTESTATION_REQUIRED", "Cần tick xác nhận văn bản chính thức trước khi đăng trực tiếp.")
-        flags = []
+        flags, requested = [], metadata
         if metadata.effective_from is None:
             metadata = metadata.model_copy(update={"effective_from": datetime.now(UTC) - timedelta(minutes=1)})
             flags.append("EFFECTIVE_FROM_ASSUMED")
-        result = await self.platform.upload(actor, metadata, file, key, artifact=artifact)
+        result = await self.platform.upload(actor, metadata, file, key, artifact=artifact, requested=requested)
         mode = "DIRECT" if publish_directly else "REVIEW"
         attestation = None
         async with self.repo.transaction() as conn:

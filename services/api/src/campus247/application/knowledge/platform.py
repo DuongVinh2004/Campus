@@ -53,7 +53,8 @@ class KnowledgePlatform:
             or not allows(actor.roles, "chat.ask")):  # UAM: every signed-in role asks the assistant
             raise PlatformError(403, "KNOWLEDGE_FORBIDDEN", "Cần đăng nhập để đọc tài liệu tri thức.")
 
-    async def upload(self, actor, metadata: IntakeMetadata, upload, key: str, *, artifact=None, _connection=None):
+    async def upload(self, actor, metadata: IntakeMetadata, upload, key: str, *, artifact=None, requested: IntakeMetadata | None = None, _connection=None):
+        """`requested`: the metadata as the client sent it, when the caller filled in a default; `key` identifies that request."""
         self.contributor(actor)  # administrators and contributors; every other command stays administrator-only
         if not key or len(key) > 128:
             raise PlatformError(422, "IDEMPOTENCY_REQUIRED", "Cần mã yêu cầu upload.")
@@ -70,7 +71,8 @@ class KnowledgePlatform:
             raise PlatformError(415, "UNSUPPORTED_MEDIA", "Hỗ trợ PDF và TXT UTF-8 với MIME phù hợp.")
         artifact = artifact or await self.storage.receive(upload, media)
         content = metadata.model_dump(mode="json", exclude={"source_id"})
-        fingerprint = digest({"metadata": content, "source_id": metadata.source_id,
+        sent = (requested or metadata).model_dump(mode="json", exclude={"source_id"})
+        fingerprint = digest({"metadata": sent, "source_id": metadata.source_id,
                               "sha256": artifact.sha256, "filename": filename, "processor": PROCESSOR})
         async with self.repo.transaction(_connection) as conn:
             replay = await self.repo.replay(conn, actor.subject_id, "upload:" + key, fingerprint)
