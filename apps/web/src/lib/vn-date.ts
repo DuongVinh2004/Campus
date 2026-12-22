@@ -21,6 +21,7 @@ export const clock = (iso: string): string => (valid(iso) ? hhmm(minutesOf(new D
 export const dayMonth = (iso: string): string => { const d = vn(iso); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`; };
 /** "22/12/2026" for an instant or a plain date. */
 export const fullDate = (iso: string): string => (valid(iso) ? `${dayMonth(iso)}/${vnDate(iso).slice(0, 4)}` : iso);
+export const weekdayName = (iso: string, t: Translate): string => (valid(iso) ? t(WEEKDAY_KEYS[vn(iso).getUTCDay()]) : "");
 export const shortWeekday = (iso: string, t: Translate): string => t(SHORT_KEYS[vn(iso).getUTCDay()]);
 export const vnToday = (now: number = Date.now()): string => vn(now).toISOString().slice(0, 10);
 /** The calendar date (2026-12-22) of an instant. */

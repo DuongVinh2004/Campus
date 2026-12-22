@@ -53,16 +53,35 @@ describe("saved preparation drafts", () => {
     open(1);
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(3));
   });
+  it.each([true, false])("offers to try again, not to sign in, when the server fails (my cases: %s)", async (history) => {
+    let down = true;
+    const working = mockApi().getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => down
+      ? new Response(JSON.stringify({ title: "Internal Server Error", status: 500 }), { status: 500 }) : working(url, init));
+    render(<OperationalServiceWorkspace history={history} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.");
+    expect(screen.queryByRole("link", { name: /Đăng nhập/ })).toBeNull();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText(form.reason)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("still asks for a sign-in when the session has ended", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 401 }));
+    render(<OperationalServiceWorkspace history />);
+    expect(await screen.findByRole("link", { name: "Đăng nhập" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+  });
   it("requires preview and explicit confirmation and reports only draft_saved", async () => {
     const fetcher = mockApi();
     render(<OperationalServiceWorkspace history />);
     fireEvent.click(await screen.findByRole("button", { name: /Hỗ trợ thủ tục học vụ/ }));
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
-    const save = await screen.findByRole("button", { name: "Lưu nháp" });
+    const save = await screen.findByRole("button", { name: "Lưu bản nháp" });
     expect(save).toBeDisabled();
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/save"))).toBe(false);
     fireEvent.click(screen.getByLabelText("Tôi đã đọc lại và nội dung trên là đúng")); fireEvent.click(save);
-    expect(await screen.findByText(/Đã lưu nháp · Biên nhận/)).toHaveTextContent("Chưa gửi đến trường.");
+    expect(await screen.findByText(/Đã lưu bản nháp\. .*Mã biên nhận/)).toHaveTextContent("Chưa gửi đến trường.");
     const request = fetcher.mock.calls.find(([url]) => String(url).endsWith("/save"))!;
     expect(JSON.parse(String(request[1]?.body))).toMatchObject({ confirmed: true, confirmation_token: "fixture-confirmation", preview_id: "fixture-preview" });
   });

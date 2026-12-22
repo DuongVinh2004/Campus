@@ -70,6 +70,8 @@ it("keeps own prose when a rejected quote is replaced with a whole-page referenc
   showCards({ sourceRequest: { sequence: 1, selection: { version_id: versionId, page_no: 2,
     anchor: { kind: "TEXT", text_quote: { exact: "Chữ chưa đối chiếu" } } } } });
   expect(screen.getByRole("heading", { name: "Ghi phiếu ý tưởng mới" })).toHaveFocus();
+  // The passage the card is about stays in sight while it is written.
+  expect(screen.getByText("Chữ chưa đối chiếu").closest("blockquote")).toBeVisible();
   const prose = { problem: "Vấn đề thử", idea: "Ý tưởng do tôi viết", verification: "Cách kiểm chứng thử" };
   fireEvent.change(screen.getByLabelText("Vấn đề"), { target: { value: prose.problem } });
   fireEvent.change(screen.getByLabelText("Ý tưởng"), { target: { value: prose.idea } });
@@ -79,7 +81,7 @@ it("keeps own prose when a rejected quote is replaced with a whole-page referenc
   fireEvent.click(screen.getByRole("button", { name: "Dẫn cả trang thay cho đoạn chọn" }));
   expect(screen.getByLabelText("Ý tưởng")).toHaveValue(prose.idea);
   fireEvent.click(screen.getByRole("button", { name: "Lưu phiếu" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Đã lưu phiếu riêng.");
+  expect(await screen.findByRole("status")).toHaveTextContent("Đã lưu phiếu. Chỉ mình bạn xem được.");
   expect(writes).toEqual([
     { ...prose, topic_id: null, source_description: "", source: { version_id: versionId, page_no: 2, kind: "TEXT", quote: "Chữ chưa đối chiếu" } },
     { ...prose, topic_id: null, source_description: "", source: { version_id: versionId, page_no: 2, kind: "PAGE" } },

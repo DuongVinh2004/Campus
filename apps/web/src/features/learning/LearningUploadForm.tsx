@@ -50,7 +50,7 @@ export function LearningUploadForm({actorId,draftId,existing,accept,pptxEnabled,
         <small>{draft?.file?`Đã chọn ${draft.file.name} · ${fileSize(draft.file.size)}`:'Chưa chọn tệp'}{maxBytes>0?` (tối đa ${fileSize(maxBytes)})`:''}</small></div>
     </fieldset>
     {error&&<p role="alert">{error}</p>}
-    <div className={styles.row}><button disabled={busy||disabled||restart}>{draft?.attempt.started||draft?.creating?'Kiểm tra và tiếp tục tải':existing?'Tải phiên bản':'Tải và lưu nháp'}</button>
+    <div className={styles.row}><button disabled={busy||disabled||restart}>{draft?.attempt.started||draft?.creating?'Kiểm tra và tiếp tục tải':existing?'Tải phiên bản':'Tải và lưu bản nháp'}</button>
       {busy&&<button type="button" onClick={()=>{
         draft?.controller?.abort();const id=draft?.attempt.intentId;
         if(id)void onCancelIntent(id).then(result=>{if(['ABORTED','EXPIRED'].includes(result.state))setRestart(true);}).catch(caught=>setError(caught instanceof Error?caught.message:'Chưa xác định kết quả hủy.'));

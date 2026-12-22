@@ -106,7 +106,7 @@ describe("SubmittedTickets", () => {
     render(<SubmittedTickets />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Không thực hiện được. Vui lòng thử lại.");
+    expect(alert).toHaveTextContent("Không thực hiện được. Hãy thử lại.");
 
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
 
@@ -203,7 +203,7 @@ describe("SubmittedTickets", () => {
 
     expect(screen.getByText("Hủy hồ sơ này?")).toBeInTheDocument();
 
-    const cancelInput = screen.getByLabelText("Lý do hủy (tùy chọn)");
+    const cancelInput = screen.getByLabelText("Lý do hủy (không bắt buộc)");
     fireEvent.change(cancelInput, { target: { value: "Không còn nhu cầu vay" } });
 
     const confirmBtn = screen.getByTestId("ticket-cancel-confirm");

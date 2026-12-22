@@ -6,7 +6,8 @@ import { CalendarCheck2, LogIn, MapPin } from "lucide-react";
 import type { ScheduleItem } from "../../lib/campus-ops-api";
 import { vnDaysUntil, vnMondayEpoch } from "../../lib/exam-season";
 import { useT, type MessageKey } from "../../lib/i18n";
-import { vnDayMonth, vnTimeRange, vnWeekday } from "../../lib/schedule-time";
+import { weekdayName } from "../../lib/vn-date";
+import { vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
 import type { Desk, DeskLoad } from "./desks";
 import type { Loaded } from "./loaded";
 
@@ -35,7 +36,7 @@ export function HeroNext({ schedule, now }: { schedule: Loaded<ScheduleItem[]>; 
         <p><CalendarCheck2 size={17} aria-hidden="true" />{t("today.sideNext")}{next && now > 0 && <b>{distance(next, now, t)}</b>}</p>
         {next ? <>
           <strong>{next.course_name}</strong>
-          <span>{vnWeekday(next.starts_at)} {vnDayMonth(next.starts_at)}, {vnTimeRange(next.starts_at, next.ends_at)}</span>
+          <span>{weekdayName(next.starts_at, t)} {vnDayMonth(next.starts_at)}, {vnTimeRange(next.starts_at, next.ends_at)}</span>
           {next.location_label && <span><MapPin size={15} aria-hidden="true" />{next.location_label}</span>}
         </> : <strong>{schedule.state === "loading" ? "\u00a0" : t("today.nextEmpty")}</strong>}
       </div>
@@ -46,7 +47,7 @@ export function HeroNext({ schedule, now }: { schedule: Loaded<ScheduleItem[]>; 
           const events = items.filter(item => { const at = new Date(item.starts_at).getTime(); return at >= start && at < start + DAY_MS; });
           const today = vnDaysUntil(iso, now) === 0;
           return (
-            <li key={name} data-today={today || undefined} aria-label={t("week.dayCount", { day: vnWeekday(iso), date: vnDayMonth(iso), n: events.length })}>
+            <li key={name} data-today={today || undefined} aria-label={t("week.dayCount", { day: weekdayName(iso, t), date: vnDayMonth(iso), n: events.length })}>
               <small aria-hidden="true">{t(name)}</small>
               <strong aria-hidden="true">{Number(vnDayMonth(iso).slice(0, 2))}</strong>
               <span aria-hidden="true">{events.slice(0, 3).map(item => <i key={item.id} data-kind={item.kind} />)}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-// Ban giám hiệu, /training/approvals (plan section 7): the year plans waiting for approval, each with its terms, weeks
+// Ban Giám hiệu, /training/approvals (plan section 7): the year plans waiting for approval, each with its terms, weeks
 // and rule findings; "Duyệt" or "Trả lại" with a note of at least 8 characters (both required by the API); and the
 // Rector's decisions: organising a summer term (Điều 6.2, needed before approval when the plan has one) and a special
 // schedule for a section (Điều 6.4). Nobody approves a plan they submitted unless they are the only approver. With
@@ -8,7 +8,7 @@
 import React, { useId, useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
-import { ROUND_KIND_LABEL, YEAR_STATUS_LABEL, trainingApi, viDate, viDateTime, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
+import { ROUND_KIND_LABEL, YEAR_STATUS_LABEL, termName, trainingApi, yearText, viDate, viDateTime, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 import { WeekStrip, useTermsDaysOff } from "./WeekStrip";
 import { FindingList, Forbidden, Loading, LoadError, NOTE_MIN, shortTerm, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 import { Field, CheckedForm } from "@/components/shared/fields";
@@ -21,7 +21,7 @@ export function TrainingApprovals() {
   const list = useLoad(gate === "call" ? "approvals" : null, () => trainingApi.approvals());
   const idle = list.data !== null && list.data.length === 0;
   const years = useLoad(idle ? "approved-years" : null, () => trainingApi.years());
-  if (gate === "deny" || list.forbidden) return <Forbidden who="Ban giám hiệu" />;
+  if (gate === "deny" || list.forbidden) return <Forbidden who="Ban Giám hiệu" />;
   const approved = (years.data ?? []).filter(y => y.status === "APPROVED").sort((a, b) => b.code.localeCompare(a.code));
   return (
     <div className="tr-office">
@@ -41,7 +41,7 @@ function ApprovedPlan({ year }: { year: TrainingYear }) {
   const terms = year.terms ?? [];
   const calendar = useTermsDaysOff(terms);
   return (
-    <section className="campus-panel" aria-label={`Kế hoạch đã duyệt ${year.code}`}>
+    <section className="campus-panel" aria-label={`Kế hoạch đã duyệt ${yearText(year.code)}`}>
       <div className="campus-panel-head"><h2>{year.name || year.code}</h2><span className="campus-pill" data-tone="success">{YEAR_STATUS_LABEL[year.status]}</span></div>
       {year.decided_at && <p className="campus-note">Duyệt lúc {viDateTime(year.decided_at)}.</p>}
       {year.decision_note && <p className="campus-quote"><strong>Ghi chú khi duyệt:</strong> {year.decision_note}</p>}
@@ -69,16 +69,16 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
     setProblem(short);
     if (short) { document.getElementById(noteId)?.focus(); return; }
     const done = await write.run(approve ? trainingApi.approveYear(year.id, note.trim()) : trainingApi.returnYear(year.id, note.trim()), {
-      title: approve ? `Duyệt kế hoạch năm học ${year.code}?` : `Trả lại kế hoạch năm học ${year.code}?`,
+      title: approve ? `Duyệt kế hoạch năm học ${yearText(year.code)}?` : `Trả lại kế hoạch năm học ${yearText(year.code)}?`,
       confirmLabel: approve ? "Duyệt" : "Trả lại", destructive: !approve,
       description: approve ? "Phòng Đào tạo được mở các đợt và công bố thời khóa biểu theo kế hoạch này." : "Kế hoạch về lại bản nháp để Phòng Đào tạo sửa.",
-      details: [{ label: "Năm học", value: year.name || year.code }, { label: "Ghi chú", value: note.trim() }],
+      details: [{ label: "Năm học", value: yearText(year.code) }, { label: "Ghi chú", value: note.trim() }],
     });
     if (done) { setNote(""); onDone(); }
   };
 
   return (
-    <article className="campus-panel" aria-label={`Kế hoạch năm học ${year.code}`}>
+    <article className="campus-panel" aria-label={`Kế hoạch năm học ${yearText(year.code)}`}>
       <div className="campus-panel-head"><h2>{year.name || year.code}</h2><span className="campus-pill" data-tone="warning">{YEAR_STATUS_LABEL[year.status]}</span></div>
       <p className="campus-note">Trình lúc {viDateTime(year.submitted_at)}. Tuần 1 tính từ thứ Hai {viDate(year.week1_monday)}.</p>
       <table className="campus-table campus-rows">
@@ -101,12 +101,12 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
         </section>
       )}
       <section className="tr-decision" aria-label="Duyệt hoặc trả lại">
-        <h3>Ý kiến của Ban giám hiệu</h3>
-        {!canDecide ? <p className="campus-note" role="note">Bạn là người trình kế hoạch này; người duyệt khác trong Ban giám hiệu sẽ quyết định.</p> : (
+        <h3>Ý kiến của Ban Giám hiệu</h3>
+        {!canDecide ? <p className="campus-note" role="note">Bạn là người trình kế hoạch này; người duyệt khác trong Ban Giám hiệu sẽ quyết định.</p> : (
           <>
             {year.self_submitted && <p className="campus-note">Bạn tự trình và là người duyệt duy nhất: việc tự duyệt được ghi nhật ký.</p>}
             <div className="campus-field">
-              <label htmlFor={noteId}>Ghi chú của Ban giám hiệu (ít nhất {NOTE_MIN} ký tự)</label>
+              <label htmlFor={noteId}>Ghi chú của Ban Giám hiệu (ít nhất {NOTE_MIN} ký tự)</label>
               <textarea id={noteId} rows={3} value={note} aria-invalid={problem && short ? true : undefined} aria-describedby={problem && short ? `${noteId}-error` : undefined} onChange={e => setNote(e.target.value)} />
               {problem && short && <p id={`${noteId}-error`} role="alert" className="campus-field-error">Ghi chú cần ít nhất {NOTE_MIN} ký tự để Phòng Đào tạo hiểu lý do.</p>}
             </div>
@@ -144,7 +144,7 @@ function DecisionForm({ terms, onDone }: { terms?: TrainingTerm[]; onDone: () =>
         note={terms ? "Tổ chức học kỳ phụ cần quyết định của Hiệu trưởng (Điều 6.2)." : "Lịch học đặc thù của một lớp cần quyết định của Hiệu trưởng (Điều 6.4)."}>
         {terms ? (
           <Field label="Học kỳ phụ"><select required value={form.term_id} onChange={e => setForm({ ...form, term_id: e.target.value })}>
-            <option value="">Chọn học kỳ</option>{terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+            <option value="">Chọn học kỳ</option>{terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></Field>
         ) : (
           <Field label="Mã nội bộ của lớp học phần" hint="Phòng Đào tạo chép mã này ở thẻ Lớp học phần rồi gửi kèm đề nghị."><input required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value })} /></Field>
         )}

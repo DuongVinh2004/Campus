@@ -32,7 +32,7 @@ describe("notification inbox in English", () => {
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [], unread_count: 0 });
     render(<LanguageProvider><NotificationsInbox /></LanguageProvider>);
     expect(await screen.findByText("No notifications yet")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Unread (0)"));
+    fireEvent.click(screen.getByRole("tab", { name: "Unread" }));
     expect(await screen.findByText("No unread notifications")).toBeInTheDocument();
   });
 });

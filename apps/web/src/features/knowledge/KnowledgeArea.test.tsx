@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ShellActorContext } from "@/lib/shell-actor";
 
-vi.mock("@/lib/features", () => ({ useFeature: () => true }));
+vi.mock("@/lib/features", () => ({ useFeatureCheck: () => () => true }));
 import { KnowledgeArea, type KnowledgePage } from "./KnowledgeArea";
 
 afterEach(cleanup);
@@ -19,7 +19,7 @@ it("gives a contributor the two pages the API answers them, and nothing else", (
   view.unmount();
   open("sources", ["KNOWLEDGE_CONTRIBUTOR"]);
   expect(screen.queryByText("Nội dung trang")).toBeNull();
-  expect(screen.getByRole("alert").textContent).toContain("Trang này dành cho người quản trị tri thức");
+  expect(screen.getByRole("alert").textContent).toContain("Trang này dành cho quản trị tri thức");
 });
 
 it("shows no row of pages to a role that has none of them", () => {

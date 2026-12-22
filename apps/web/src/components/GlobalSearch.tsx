@@ -7,14 +7,18 @@ import { markAsk } from "@/lib/ask-handoff";
 import { OPS_ENABLED, staffApi, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
 import { isTyping, shortcutsOn } from "@/lib/shortcuts";
 
-export interface SearchPage { label: string; href: string; external?: boolean; icon?: LucideIcon }
+export interface SearchPage { label: string; href: string; external?: boolean; icon?: LucideIcon; /** Other names people type for it, separated by commas. */ also?: string }
 type Kind = "ask" | "action" | "page" | "ticket";
 type Result = { kind: Kind; label: string; detail?: string; href: string; external?: boolean; icon?: LucideIcon };
 
+const NONE: SearchPage[] = [];
 const ICONS = { ask: Bot, action: Zap, page: LayoutGrid, ticket: FileText };
 const GROUPS: Record<Kind, MessageKey> = { ask: "gsearch.groupAsk", action: "gsearch.groupAction", page: "gsearch.groupPage", ticket: "gsearch.groupTicket" };
 
 const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+
+/** Every word that was typed starts a word of the text, in any order: "phong hoc" names "Đặt phòng học", "ong" does not. */
+const named = (text: string, words: string[]) => { const has = fold(text).split(/[^a-z0-9]+/); return words.every(word => has.some(part => part.startsWith(word))); };
 
 /** The text with the part that matches what was typed standing out, accents ignored as in the search itself. */
 function Matched({ text, query }: { text: string; query: string }) {
@@ -25,12 +29,14 @@ function Matched({ text, query }: { text: string; query: string }) {
 }
 
 /**
- * The toolbar search. Enter with nothing chosen still asks the assistant (the form posts to /chat as before). Opened empty, it
- * offers what the person does most and every page of the menu; while typing, it suggests matching pages and the person's own
- * cases. Ctrl+K or "/" focuses it. Cases come from the same APIs the case pages use, so nobody sees a case they could not open.
+ * The toolbar search. Opened empty, it offers what the person does most and every page of the menu. While typing, the line that
+ * stands out is the one Enter opens: the page, action or case that carries the typed name, otherwise the question for the
+ * assistant (the form posts to /chat as before). Ctrl+K or "/" focuses it. Cases come from the same APIs the case pages use, so nobody sees a case they could not open.
  */
-export function GlobalSearch({ pages, actions = [], scope, expanded = false, askHere = true }: {
+export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expanded = false, askHere = true }: {
   pages: SearchPage[];
+  /** The parts inside those pages (a tab of the training office, of administration): found by name, never listed unasked. */
+  inner?: SearchPage[];
   /** What this role starts most often, offered before anything is typed. */
   actions?: SearchPage[];
   scope: "student" | "staff" | "none"; expanded?: boolean;
@@ -72,18 +78,30 @@ export function GlobalSearch({ pages, actions = [], scope, expanded = false, ask
   const typed = fold(query.trim());
   const results = useMemo<Result[]>(() => {
     if (!typed) return [...actions.map(item => ({ kind: "action" as const, ...item })), ...pages.filter(item => !item.external).map(item => ({ kind: "page" as const, ...item }))];
-    const out: Result[] = [{ kind: "ask", label: t("gsearch.ask", { q: query.trim() }), href: `/chat?q=${encodeURIComponent(query.trim())}` }];
-    for (const action of actions) if (fold(action.label).includes(typed)) out.push({ kind: "action", ...action });
-    for (const page of pages) if (fold(page.label).includes(typed)) out.push({ kind: "page", ...page });
+    const ask: Result = { kind: "ask", label: t("gsearch.ask", { q: query.trim() }), href: `/chat?q=${encodeURIComponent(query.trim())}` };
+    const words = typed.split(/[^a-z0-9]+/).filter(Boolean);
+    const out: Result[] = [];
+    let exact = false; // something carries the typed name, so it comes before the question for the assistant
+    for (const [kind, items] of [["action", actions], ["page", [...pages, ...inner]]] as const) for (const { also, ...item } of items) {
+      const byName = words.length > 0 && named(item.label, words);
+      const other = byName || fold(item.label).includes(typed) || typed.length < 3 ? undefined : also?.split(",").map(name => name.trim()).find(name => named(name, words));
+      if (!byName && !other && !fold(item.label).includes(typed)) continue;
+      if (other && out.some(result => result.href.split("?")[0] === item.href)) continue; // "Đặt phòng học" already leads there
+      exact ||= byName || other !== undefined;
+      out.push({ kind, ...item, detail: other });
+    }
     for (const ticket of tickets ?? []) {
-      if (out.length >= 9) break;
+      if (out.length >= 8) break;
       if (fold(`${ticket.code} ${ticket.title} ${ticket.service_label} ${scope === "staff" ? `${ticket.owner_display} ${ticket.owner_code}` : ""}`).includes(typed)) {
+        exact ||= typed.length >= 3 && /\d/.test(typed) && fold(ticket.code).includes(typed);
         out.push({ kind: "ticket", label: `${ticket.code} · ${ticket.title}`, detail: ticket.service_label === ticket.title ? undefined : ticket.service_label,
           href: scope === "student" ? `/tickets?id=${encodeURIComponent(ticket.id)}` : `/staff?id=${encodeURIComponent(ticket.id)}` });
       }
     }
-    return out;
-  }, [query, typed, pages, actions, tickets, scope, t]);
+    return exact ? [...out, ask] : [ask, ...out];
+  }, [query, typed, pages, inner, actions, tickets, scope, t]);
+  // While something is typed one line always stands out, so Enter never does something the list does not show.
+  const chosenAt = active >= 0 ? active : typed ? 0 : -1;
 
   const go = (result: Result) => {
     setOpen(false);
@@ -93,32 +111,34 @@ export function GlobalSearch({ pages, actions = [], scope, expanded = false, ask
   };
 
   const showList = open && results.length > 0;
-  const kinds = (["ask", "action", "page", "ticket"] as const).filter(kind => results.some(result => result.kind === kind));
+  const kinds = [...new Set(results.map(result => result.kind))];
   return (
     <form action="/chat" method="GET" role="search" aria-label={t("shell.searchForm")} className="campus-toolbar-search relative"
       onSubmit={(event) => {
-        const chosen = showList && active >= 0 ? results[active] : undefined;
+        const chosen = showList && chosenAt >= 0 ? results[chosenAt] : undefined;
         if (chosen && chosen.kind !== "ask") { event.preventDefault(); go(chosen); return; }
         if (query.trim()) markAsk(query); else event.preventDefault(); // an empty question has nothing to open
       }}>
       <Search size={18} aria-hidden="true" />
       <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t(askHere ? "shell.searchPlaceholder" : "shell.searchPages")} value={query}
         role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined} autoComplete="off"
+        aria-activedescendant={showList && chosenAt >= 0 ? `${listId}-${chosenAt}` : undefined} autoComplete="off"
         onFocus={() => { setOpen(true); loadTickets(); }}
         onClick={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         onChange={(event) => { setQuery(event.target.value); setActive(-1); setOpen(true); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") { if (showList) setOpen(false); else event.currentTarget.blur(); return; }
+          if (event.key === "Tab") { setOpen(false); return; }
           if (!showList) return;
-          if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => (i + 1) % results.length); }
-          else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => (i <= 0 ? results.length - 1 : i - 1)); }
+          if (event.key === "ArrowDown") { event.preventDefault(); setActive((chosenAt + 1) % results.length); }
+          else if (event.key === "ArrowUp") { event.preventDefault(); setActive(chosenAt <= 0 ? results.length - 1 : chosenAt - 1); }
         }} />
       <kbd aria-hidden="true">Ctrl K</kbd>
       {showList && (
         <div className="campus-search-results">
-          <div id={listId} role="listbox" aria-label={t("gsearch.results")} className="campus-search-list">
+          {/* A scrolling box is a Tab stop by itself; this one closes on Tab, which would drop the keyboard focus. */}
+          <div id={listId} role="listbox" tabIndex={-1} aria-label={t("gsearch.results")} className="campus-search-list">
             {kinds.map(kind => (
               <div key={kind} role="group" aria-label={t(GROUPS[kind])} data-kind={kind}>
                 <p aria-hidden="true">{t(GROUPS[kind])}</p>
@@ -126,8 +146,8 @@ export function GlobalSearch({ pages, actions = [], scope, expanded = false, ask
                   if (result.kind !== kind) return null;
                   const Icon = result.icon ?? ICONS[kind];
                   return (
-                    <div key={`${kind}-${result.href}-${result.label}`} id={`${listId}-${index}`} role="option" aria-selected={index === active} className="campus-search-option"
-                      onMouseDown={(event) => { event.preventDefault(); go(result); }} onMouseMove={() => { if (active !== index) setActive(index); }}>
+                    <div key={`${kind}-${result.href}-${result.label}`} id={`${listId}-${index}`} role="option" aria-selected={index === chosenAt} className="campus-search-option"
+                      onMouseDown={(event) => { event.preventDefault(); go(result); }} onMouseMove={() => { if (chosenAt !== index) setActive(index); }}>
                       <Icon size={18} aria-hidden="true" />
                       <span>
                         <span>{kind === "ask" ? result.label : <Matched text={result.label} query={typed} />}</span>

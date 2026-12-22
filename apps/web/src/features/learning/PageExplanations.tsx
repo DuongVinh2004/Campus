@@ -119,7 +119,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
       <div className={styles.row}><strong>{t(explanationLabels[row.category])}</strong>{canManage && <span className="campus-pill" data-tone={row.status === "DRAFT" ? undefined : "success"}>{row.status === "DRAFT" ? t("pex.11") : t("pex.12")}</span>}</div>
       <p style={{ whiteSpace: "pre-wrap" }}>{row.body}</p>
       <div className={styles.row}>
-      <button type="button" onClick={() => onOpen(row.version_id, row.page_no)}>Mở trang {row.page_no} của bài</button>
+      <button type="button" onClick={() => onOpen(row.version_id, row.page_no)}>{t("pex.openPage", { p: row.page_no })}</button>
       {row.status === "DRAFT" && canManage && <>
         <button type="button" disabled={busy} onClick={() => {
           setEditors(current=>({active:row.id,entries:{...current.entries,[row.id]:current.entries[row.id]??{editing:row,versionId:row.version_id,page:row.page_no,category:row.category,body:row.body}}}));
@@ -131,7 +131,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
     </li>)}</ul>}
     {canManage && !!sources.length && editing && freshEditing && <section className={styles.stack} aria-label={t("pex.16")}>
       <h4>{t("pex.16")}</h4>
-      <p>Nguồn: {sources.find(row=>row.id===editing.version_id)?.title??t("pex.17")} · Trang {editing.page_no}</p>
+      <p>{t("pex.source",{title:sources.find(row=>row.id===editing.version_id)?.title??t("pex.17"),p:editing.page_no})}</p>
       <LearningMetadataForm key={`${owner.scope}:${sessionId}:${editing.id}`} actorId={actorId} draftId={`page-explanation:${sessionId}:${editing.id}`} className={styles.stack} disabled={busy}
       initialValues={{body:freshEditing.body,category:freshEditing.category}} basis={{revision:freshEditing.revision}}
       fieldLabels={{body:t("pex.22"),category:t("pex.21")}} valueLabels={{category:translatedLabels}}
@@ -167,7 +167,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
       <label>{t("pex.27")} <select required value={versionId} disabled={busy || !!editing}
         onChange={event => { setVersionId(event.target.value); setPage(1); }}>
         <option value="">{t("pex.20")}</option>
-        {sources.map(item => <option key={item.id} value={item.id}>{item.title} · Bản {item.version_no}</option>)}
+        {sources.map(item => <option key={item.id} value={item.id}>{t("pex.version", { title: item.title, v: item.version_no })}</option>)}
       </select></label>
       <label>{t("pex.28")} <input type="number" required min={1} max={source?.page_count ?? 1} value={page}
         disabled={busy || !!editing} onChange={event => setPage(Number(event.target.value))} /></label>

@@ -34,7 +34,7 @@ it.each([false, true])("keeps an explanation draft when a suspended write resolv
   }));
   const resume = retained(<PageExplanations actorId="teacher" sessionId="session" materials={materials} canManage
     onPublish={vi.fn()} onOpen={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("Phiên bản nguồn"), { target: { value: versionId } });
+  fireEvent.change(screen.getByLabelText("Bài giảng"), { target: { value: versionId } });
   fireEvent.change(screen.getByLabelText("Nội dung lời giải"), { target: { value: "Private unfinished explanation" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp lời giải" }));
   await waitFor(() => expect(writes).toBe(1));

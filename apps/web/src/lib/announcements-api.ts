@@ -12,6 +12,10 @@ export interface AnnouncementSummary {
   revision_pending?: boolean;
 }
 export type AnnouncementLink = { label: string; url?: string };
+/** What an author sees of their own: the whole text, so a draft can be taken up again. `review_note` says why it came back. */
+export interface AuthoredItem extends AnnouncementSummary {
+  body: string; links: AnnouncementLink[]; source_ref?: { document_no?: string }; audience: Audience; publish_at: string | null; review_note: string;
+}
 /** One entry of the approval queue: the whole of what is waiting. `proposed` is the new text of an edit (kind REVISION). */
 export interface ApprovalItem extends AnnouncementSummary {
   body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; audience_total: number; injection_flagged?: boolean;
@@ -26,7 +30,7 @@ export interface Audience { groups: AudienceGroup[]; include_guests?: boolean }
 export interface AudienceCount { total: number; by_role: { key: string; n: number }[]; by_faculty: { key: string; n: number }[]; by_cohort: { key: string; n: number }[]; warnings: string[] }
 export interface DraftInput {
   title: string; body: string; category: string; priority: AnnouncementPriority; audience: Audience; expires_at: string;
-  publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null;
+  publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null; links?: AnnouncementLink[]; source_ref?: { document_no?: string };
 }
 export interface StatsGroup { key: string; delivered: number; read: number; acked: number }
 export interface AnnouncementStats { delivered: number; read: number; acked: number; read_rate: number; by_faculty: StatsGroup[]; by_cohort: StatsGroup[]; timeline: { hour: string; reads: number }[] }
@@ -41,8 +45,12 @@ export const announcementsApi = {
   publicList: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/public"),
   get: (id: string) => client().get<AnnouncementDetail>(`/v1/announcements/${encodeURIComponent(id)}`),
   ack: (id: string) => client().post<{ acked: boolean }>(`/v1/announcements/${encodeURIComponent(id)}/ack`),
-  authored: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/authored"),
+  authored: () => client().get<{ items: AuthoredItem[] }>("/v1/announcements/authored"),
   createDraft: (input: DraftInput) => client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input),
+  updateDraft: (id: string, input: DraftInput, rowVersion: number) =>
+    client().put<{ id: string; row_version: number }>(`/v1/announcements/${encodeURIComponent(id)}/draft`, { ...input, row_version: rowVersion }),
+  deleteDraft: (id: string) => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`),
+  unschedule: (id: string) => client().post<{ id: string; status: string }>(`/v1/announcements/${encodeURIComponent(id)}:unschedule`),
   audienceCount: (audience: Audience) => client().post<AudienceCount>("/v1/announcements:audience-preview", { audience }),
   publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
   publishConfirm: (previewId: string, token: string) =>

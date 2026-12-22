@@ -137,6 +137,10 @@ describe("WeekSchedule", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Không thể kết nối máy chủ đào tạo");
 
+    // What could not be read is not said to be empty.
+    expect(screen.queryByText(/Chưa có lịch thi trong/)).toBeNull();
+    expect(screen.queryByText(/Không có lịch nào khác/)).toBeNull();
+
     const retryBtn = screen.getByRole("button", { name: "Thử lại" });
     mockList.mockResolvedValueOnce(mockScheduleData);
     fireEvent.click(retryBtn);
@@ -190,10 +194,10 @@ describe("WeekSchedule", () => {
     fireEvent.change(startInput, { target: { value: "14:00" } });
     fireEvent.change(endInput, { target: { value: "10:00" } });
 
-    expect(screen.getByText("Giờ kết thúc phải sau giờ bắt đầu")).toBeInTheDocument();
+    expect(screen.getByText("Giờ kết thúc phải sau giờ bắt đầu.")).toBeInTheDocument();
 
     fireEvent.change(endInput, { target: { value: "16:00" } });
-    expect(screen.queryByText("Giờ kết thúc phải sau giờ bắt đầu")).not.toBeInTheDocument();
+    expect(screen.queryByText("Giờ kết thúc phải sau giờ bắt đầu.")).not.toBeInTheDocument();
 
     const saveBtn = screen.getByTestId("event-save-button");
     fireEvent.click(saveBtn);
@@ -226,7 +230,7 @@ describe("WeekSchedule", () => {
     expect(details).toHaveTextContent("Chuẩn bị bản vẽ");
     fireEvent.click(within(details).getByRole("button", { name: "Xóa" }));
 
-    expect(await screen.findByRole("heading", { name: "Xác nhận xóa sự kiện này?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Xóa sự kiện này?" })).toBeInTheDocument();
     expect(mockRemove).not.toHaveBeenCalled();
     const confirmDeleteBtn = within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa" });
     fireEvent.click(confirmDeleteBtn);

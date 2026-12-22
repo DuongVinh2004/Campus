@@ -100,7 +100,7 @@ export function AuditLogPanel({ person: startWith = null }: { person?: { id: str
                   <details>
                     <summary>
                       <time dateTime={item.at}>{clock(item.at)}</time>
-                      <strong>{auditActionLabel(item.action)}{item.resource && item.resource !== "—" && !UUID.test(item.resource) && <span>{item.resource}</span>}</strong>
+                      <strong>{auditActionLabel(item.action)}{" "}{item.resource && item.resource !== "—" && !UUID.test(item.resource) && <span>{item.resource}</span>}</strong>
                       <span>{item.actor}</span>
                     </summary>
                     <div>

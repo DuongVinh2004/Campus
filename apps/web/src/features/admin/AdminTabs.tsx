@@ -1,15 +1,9 @@
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { RoleGate } from "../../components/Forbidden";
+import { ADMIN_TABS } from "../../lib/inner-pages";
 import { shellAllows, useShellActor } from "../../lib/shell-actor";
 
-export const ADMIN_TABS = [
-  { key: "figures", label: "Số liệu" },
-  { key: "log", label: "Nhật ký" },
-  { key: "accounts", label: "Tài khoản" },
-  { key: "records", label: "Xóa, khôi phục" },
-  { key: "system", label: "Máy chủ" },
-] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number]["key"];
 export const adminTabOf = (value: string | null): AdminTab => ADMIN_TABS.find((tab) => tab.key === value)?.key ?? "figures";
 

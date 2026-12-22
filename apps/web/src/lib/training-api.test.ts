@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  FINALIZE_READY, TrainingApiError, confirmPath, importView, items, spanPeriods, termWeeks, trainingApi, trainingErrorMessage,
+  FINALIZE_READY, TrainingApiError, confirmPath, importView, items, spanPeriods, termName, termWeeks, trainingApi, trainingErrorMessage, yearText,
 } from "./training-api";
 import { registrationApi, anyRoundOpen } from "./registration-api";
 import { HUCE_15, fakeApi, gridWeek24, preview } from "../features/training/test-api";
@@ -8,6 +8,13 @@ import { HUCE_15, fakeApi, gridWeek24, preview } from "../features/training/test
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("training client", () => {
+  it("tells two terms with the same name apart by their school year", () => {
+    expect(termName({ name: "Học kỳ I", year_code: "2027-2028" })).toBe("Học kỳ I năm học 2027–2028");
+    expect(termName({ name: "Học kỳ 1 năm học 2026–2027", year_code: "2026-2027" })).toBe("Học kỳ 1 năm học 2026–2027");
+    expect(termName({ name: "Học kỳ phụ" })).toBe("Học kỳ phụ");
+    expect(yearText("2026-2027")).toBe("2026–2027");
+  });
+
   it("confirms on the office's or the student's own confirm route", () => {
     expect(confirmPath("/v1/training/years/y1:submit", "pv 1")).toBe("/v1/training/previews/pv%201:confirm");
     expect(confirmPath("/v1/registration/enrolments/e1", "pv-2")).toBe("/v1/registration/previews/pv-2:confirm");
@@ -156,7 +163,7 @@ describe("trainingErrorMessage rate limit", () => {
     const { trainingErrorMessage } = await import("./training-api");
     const { ApiClientError } = await import("./api/client");
     const error = new ApiClientError({ type: "urn:problem-type:rate-limit-exceeded", title: "Too Many Requests", status: 429, detail: "Rate limit exceeded. Maximum 120 requests per 60s.", code: "RATE_LIMITED" });
-    expect(trainingErrorMessage(error)).toBe("Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.");
+    expect(trainingErrorMessage(error)).toBe("Bạn thao tác quá nhanh. Hãy chờ một phút rồi thử lại.");
   });
 });
 

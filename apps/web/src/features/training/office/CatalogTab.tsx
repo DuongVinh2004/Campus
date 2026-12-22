@@ -46,7 +46,7 @@ function Courses() {
 
   const add = async () => {
     const done = await write.run(trainingApi.createCourse({ ...form, code: form.code.trim().toUpperCase(), name: form.name.trim() }), {
-      title: "Thêm học phần?", confirmLabel: "Thêm", details: [{ label: "Học phần", value: `${form.code.trim().toUpperCase()} ${form.name.trim()}` }, { label: "Tín chỉ", value: String(form.credits) }],
+      title: "Thêm học phần?", confirmLabel: "Thêm",
     });
     if (done) { setForm(empty); setAdding(false); list.reload(); }
   };
@@ -54,7 +54,6 @@ function Courses() {
     const done = await write.run(trainingApi.deleteCourse(course.id), {
       title: "Xóa học phần khỏi danh mục?", confirmLabel: "Xóa", destructive: true,
       description: "Học phần đang có lớp hoặc nằm trong chương trình thì không xóa được.",
-      details: [{ label: "Học phần", value: `${course.code} ${course.name}` }],
     });
     if (done) list.reload();
   };
@@ -111,7 +110,7 @@ function Departments() {
   const [form, setForm] = useState(empty);
   const add = async () => {
     const done = await write.run(trainingApi.createDepartment({ code: form.code.trim().toUpperCase(), name: form.name.trim(), faculty_code: form.faculty_code.trim() || undefined }), {
-      title: "Thêm bộ môn?", confirmLabel: "Thêm", details: [{ label: "Bộ môn", value: `${form.code.trim().toUpperCase()} ${form.name.trim()}` }],
+      title: "Thêm bộ môn?", confirmLabel: "Thêm",
     });
     if (done) { setForm(empty); setAdding(false); list.reload(); }
   };
@@ -129,7 +128,7 @@ function Departments() {
         <CheckedForm label="Thêm bộ môn" title="Thêm bộ môn" submit="Thêm bộ môn" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
           <Field label="Mã bộ môn"><input required value={form.code} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
           <Field label="Tên bộ môn"><input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
-          <Field label={<>Mã khoa <small>(nếu có)</small></>}><input value={form.faculty_code} onChange={e => setForm({ ...form, faculty_code: e.target.value })} /></Field>
+          <Field label={<>Mã khoa <small>(không bắt buộc)</small></>}><input value={form.faculty_code} onChange={e => setForm({ ...form, faculty_code: e.target.value })} /></Field>
         </CheckedForm>
       )}
       {rows.length === 0 ? <Empty>Chưa có bộ môn nào.</Empty> : (

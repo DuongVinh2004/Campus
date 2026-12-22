@@ -120,15 +120,16 @@ function StudentSession({ set, onDone }: { set: SetRow; onDone: () => void }) {
 interface Choice { text: string; right: boolean }
 const blankChoices: Choice[] = [{ text: "", right: true }, { text: "", right: false }];
 
-function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number) => void }) {
+/** One question of a draft: a new one, or `item` to correct. A set that is out for the class is no longer changed. */
+function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffItem; onSaved: (revision: number) => void; onClose?: () => void }) {
   const t = useT();
-  const [kind, setKind] = useState<StudentItem["kind"]>("single_choice");
-  const [prompt, setPrompt] = useState("");
-  const [choices, setChoices] = useState<Choice[]>(blankChoices);
-  const [answer, setAnswer] = useState("");
-  const [explanation, setExplanation] = useState("");
-  const [page, setPage] = useState("1");
-  const [quote, setQuote] = useState("");
+  const [kind, setKind] = useState<StudentItem["kind"]>(item?.kind ?? "single_choice");
+  const [prompt, setPrompt] = useState(item?.prompt ?? "");
+  const [choices, setChoices] = useState<Choice[]>(() => item?.options.length ? item.options.map((option) => ({ text: option.text, right: item.answer.includes(option.id) })) : blankChoices);
+  const [answer, setAnswer] = useState(item?.accepted.join("\n") ?? "");
+  const [explanation, setExplanation] = useState(item?.explanation ?? "");
+  const [page, setPage] = useState(String(item?.citations[0]?.page_no ?? 1));
+  const [quote, setQuote] = useState(item?.citations[0]?.quote ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -141,11 +142,11 @@ function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number
         .map((choice, i) => ({ ...choice, id: String.fromCharCode(97 + i) }));
       if (kind !== "short_answer" && (filled.length < 2 || !filled.some((choice) => choice.right))) throw new Error(t("psx.47"));
       const body = {
-        revision: set.revision, kind, prompt, explanation,
+        revision: set.revision, ...(item && { item_id: item.id }), kind, prompt, explanation,
         options: kind === "short_answer" ? [] : filled.map(({ id, text }) => ({ id, text })),
         answer: kind === "short_answer" ? [] : filled.filter((choice) => choice.right).map((choice) => choice.id),
-        accepted: kind === "short_answer" ? answer.split("|").map((part) => part.trim()).filter(Boolean) : [],
-        citations: [{ page_no: Number(page), quote }],
+        accepted: kind === "short_answer" ? answer.split(/[|\n]/).map((part) => part.trim()).filter(Boolean) : [],
+        citations: [{ page_no: Number(page), quote }, ...(item?.citations.slice(1) ?? [])],
       };
       const saved = await gateway.write<{ set_revision: number }>(`/practice-sets/${set.id}/items`, body, "PUT");
       setPrompt(""); setChoices(blankChoices); setAnswer(""); setExplanation(""); setQuote("");
@@ -158,7 +159,7 @@ function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number
   }
 
   return (
-    <form onSubmit={(event) => void save(event)} className={styles.stack} aria-label={t("psx.22")}>
+    <form onSubmit={(event) => void save(event)} className={styles.stack} aria-label={item ? t("psx.52", { q: item.prompt }) : t("psx.22")}>
       <div className={styles.form}><label>{t("psx.23")}
         <select value={kind} onChange={(event) => {
           const next = event.target.value as StudentItem["kind"];
@@ -170,7 +171,7 @@ function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number
       </label>
       <label>{t("psx.32")}<input type="number" min={1} max={500} value={page} onChange={(event) => setPage(event.target.value)} required /></label></div>
       <label>{t("psx.27")}<input value={prompt} maxLength={500} onChange={(event) => setPrompt(event.target.value)} required /></label>
-      {kind === "short_answer" ? <label>{t("psx.29")}<input value={answer} onChange={(event) => setAnswer(event.target.value)} required /></label>
+      {kind === "short_answer" ? <label>{t("psx.29")}<textarea rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} required /></label>
         : <fieldset className={styles.answers}><legend>{kind === "single_choice" ? t("psx.28") : t("psx.30")}</legend>
           {choices.map((choice, i) => <div key={i}>
             <input type={kind === "single_choice" ? "radio" : "checkbox"} name="right" aria-label={t("psx.48", { n: i + 1 })} checked={choice.right}
@@ -179,12 +180,13 @@ function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number
               onChange={(event) => setChoices((current) => current.map((row, at) => at === i ? { ...row, text: event.target.value } : row))} />
             {choices.length > 2 && <IconButton label={t("psx.50", { n: i + 1 })} icon={<X size={17} />} onClick={() => setChoices((current) => current.filter((_, at) => at !== i))} />}
           </div>)}
-          {choices.length < 8 && <button type="button" className="campus-text-button" style={{ justifySelf: "start" }} onClick={() => setChoices((current) => [...current, { text: "", right: false }])}><Plus size={17} aria-hidden="true" /> {t("psx.51")}</button>}
+          {choices.length < 6 && <button type="button" className="campus-text-button" style={{ justifySelf: "start" }} onClick={() => setChoices((current) => [...current, { text: "", right: false }])}><Plus size={17} aria-hidden="true" /> {t("psx.51")}</button>}
         </fieldset>}
       <label>{t("psx.31")}<input value={explanation} maxLength={1000} onChange={(event) => setExplanation(event.target.value)} /></label>
       <label>{t("psx.33")}<textarea value={quote} onChange={(event) => setQuote(event.target.value)} minLength={12} required /></label>
       {error && <p role="alert">{error}</p>}
-      <div className={styles.row}><button type="submit" disabled={busy}>{busy ? t("psx.34") : t("psx.22")}</button></div>
+      <div className={styles.row}><button type="submit" disabled={busy}>{busy ? t("psx.34") : item ? t("psx.53") : t("psx.22")}</button>
+        {onClose && <button type="button" disabled={busy} onClick={onClose}>{t("psx.54")}</button>}</div>
     </form>
   );
 }
@@ -192,6 +194,7 @@ function NewItemForm({ set, onSaved }: { set: SetRow; onSaved: (revision: number
 function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => void }) {
   const t = useT();
   const [set, setSet] = useState<SetRow>(summary);
+  const [editing, setEditing] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -219,12 +222,18 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
   return (
     <li className={styles.material} data-testid={`practice-set-${set.id}`}>
       <div className={styles.row}><strong>{set.title}</strong><span className="campus-pill" data-tone={set.status === "PUBLISHED" ? "success" : undefined}>{t(STATUS[set.status])}</span><span className={styles.muted}>{t("psx.4", { n: items.length })}</span></div>
-      {items.length > 0 && <ol>{items.map((item) => <li key={item.id}>{item.prompt} <small>(trang {item.citations.map((c) => c.page_no).join(", ")})</small></li>)}</ol>}
+      {items.length > 0 && <ol className={styles.practiceItems}>{items.map((item) => <li key={item.id}>
+        {editing === item.id ? <ItemForm set={set} item={item} onClose={() => setEditing(undefined)} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); setEditing(undefined); void reload(); }} /> : <>
+          <span>{item.prompt}</span>
+          <small>{t("psx.55", { a: item.kind === "short_answer" ? item.accepted.join("; ") : item.options.filter((option) => item.answer.includes(option.id)).map((option) => option.text).join("; "), p: item.citations.map((c) => c.page_no).join(", ") })}</small>
+          {set.status === "DRAFT" && <button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>}
+        </>}
+      </li>)}</ol>}
       {error && <p role="alert">{error}</p>}
       {set.status === "DRAFT" && (
         <>
           <details open={items.length === 0 || undefined}><summary>{t("psx.22")}</summary>
-            <NewItemForm set={set} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); void reload(); }} />
+            <ItemForm set={set} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); void reload(); }} />
           </details>
           {items.length > 0 ? <button type="button" className={styles.primary} disabled={busy} onClick={() => void publish()}>{t("psx.35")}</button> : <p className={styles.muted}>{t("psx.44")}</p>}
         </>
@@ -284,6 +293,6 @@ export function SessionPracticeSets({ sessionId, materials, canManage, actorId, 
         </form></details>
       ))}
     </section>
-    {offeringId && (canManage ? <ClassMastery offeringId={offeringId} /> : <MyMastery offeringId={offeringId} />)}
+    {offeringId && (canManage ? <ClassMastery offeringId={offeringId} documents={versions} /> : <MyMastery offeringId={offeringId} />)}
   </>);
 }

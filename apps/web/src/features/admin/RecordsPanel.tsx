@@ -142,7 +142,7 @@ function DeleteDialog({ record, onClose, onDone }: { record: AdminRecord; onClos
       await adminApi.deleteRecord(record.kind, record.id, reason.trim());
       await onDone();
     } catch (err) {
-      setError(problemMessage(err, "Không xóa được."));
+      setError(problemMessage(err, "Chưa xóa được. Hãy thử lại."));
       setBusy(false);
     }
   };
@@ -152,7 +152,7 @@ function DeleteDialog({ record, onClose, onDone }: { record: AdminRecord; onClos
         <div className="campus-sheet-head"><h2 id="record-delete-title">Xóa {record.kind_label.toLowerCase()} này?</h2></div>
         <p id="record-delete-desc" className="campus-sheet-lead">
           <strong>{nameOf(record)}</strong> sẽ được ẩn khỏi mọi trang. Dữ liệu được giữ lại và khôi phục được ở mục Đã xóa.
-          {(record.kind === "ticket" || record.kind === "booking") && " Người gửi nhận được thông báo kèm lý do."}
+          {record.kind === "ticket" ? " Người gửi nhận được thông báo kèm lý do." : record.kind === "booking" ? " Người đặt nhận được thông báo kèm lý do." : ""}
         </p>
         <div className="campus-field">
           <label htmlFor="record-reason">Lý do xóa</label>
@@ -162,7 +162,7 @@ function DeleteDialog({ record, onClose, onDone }: { record: AdminRecord; onClos
         {error && <p role="alert" className="campus-field-error">{error}</p>}
         <div className="campus-sheet-foot">
           <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={onClose}>Quay lại</button>
-          <button type="submit" className="btn-danger" disabled={busy}>{busy ? "Đang xóa…" : "Xóa bản ghi"}</button>
+          <button type="submit" className="btn-danger" disabled={busy}>{busy ? "Đang xóa…" : `Xóa ${record.kind_label.toLowerCase()}`}</button>
         </div>
       </form>
     </AccessibleDialog>

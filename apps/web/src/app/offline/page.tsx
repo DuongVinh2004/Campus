@@ -12,6 +12,7 @@ export default function OfflinePage() {
         <p>Chưa kết nối được tới Campus 24/7. Hãy bật Wi-Fi hoặc dữ liệu di động rồi thử lại.</p>
         <a href="/" className="fluent-btn-primary"><RefreshCw size={18} aria-hidden="true" />Thử lại</a>
         <small>Để giữ riêng tư, nội dung cá nhân không được lưu trên thiết bị khi ngoại tuyến.</small>
+        <small lang="en">You are offline. Turn on Wi-Fi or mobile data, then try again.</small>
       </section>
     </main>
   );

@@ -156,7 +156,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
           <div className="inbox-bar">
             <div role="tablist" aria-label={t("inbox.filterLabel")} className="campus-segments">
               <button type="button" role="tab" aria-selected={filter === "all"} data-testid="notifications-filter-all" onClick={() => setFilter("all")}>{t("inbox.all")}</button>
-              <button type="button" role="tab" aria-selected={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{t("inbox.unread", { count: unreadCount })}</button>
+              <button type="button" role="tab" aria-selected={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{unreadCount ? t("inbox.unread", { count: unreadCount }) : t("annc.unread")}</button>
             </div>
             {unreadCount > 0 && (
               <button type="button" data-testid="notifications-read-all" disabled={markingAll} onClick={handleMarkAllRead} className="campus-text-button">

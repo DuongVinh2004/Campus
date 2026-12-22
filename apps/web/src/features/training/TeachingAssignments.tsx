@@ -10,7 +10,7 @@ import React, { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import {
-  TERM_STATUS_LABEL, WEEKDAY_LABEL, trainingApi,
+  TERM_STATUS_LABEL, yearText, WEEKDAY_LABEL, trainingApi,
   type Assignments, type Lecturer, type LecturerBusy, type TrainingSection,
 } from "@/lib/training-api";
 import { Seats, unitOf } from "./office/SectionsTab";
@@ -37,7 +37,7 @@ export function TeachingAssignments({ termId }: { termId?: string }) {
   const terms = useLoad(gate === "call" ? "assignment-terms" : null, async () => {
     const years = await trainingApi.years();
     const groups = await Promise.all(years.map(async y => ({ year: y, terms: y.terms ?? await trainingApi.terms(y.id) })));
-    return groups.flatMap(g => g.terms.map(t => ({ id: t.id, approved: g.year.status === "APPROVED", unit: unitOf(t.period_set), label: `${shortTerm(t.name)}, ${g.year.code} · ${TERM_STATUS_LABEL[t.status]}` })));
+    return groups.flatMap(g => g.terms.map(t => ({ id: t.id, approved: g.year.status === "APPROVED", unit: unitOf(t.period_set), label: `${shortTerm(t.name)}, ${yearText(g.year.code)} · ${TERM_STATUS_LABEL[t.status]}` })));
   });
   // The API picks a default term only from an approved year and answers 404 without one (the office also sees drafts),
   // so the list is read first. If it cannot be read, the API is still asked.
@@ -90,7 +90,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
           </div>
         )}
         {rows.length === 0 ? <Empty>{data.sections.length ? "Không còn lớp nào chờ phân công." : "Bộ môn chưa có lớp học phần nào trong học kỳ."}</Empty> : (
-          <ul className="campus-entries">{rows.map(s => (
+          <ul className="campus-entries tr-assign">{rows.map(s => (
             <li key={s.id} className="campus-entry">
               <div className="campus-entry-what">
                 <strong>{s.course_name}</strong>
@@ -137,7 +137,6 @@ function Chooser({ section, unit, lecturers, onClose, onDone }: { section: Train
     if (!lecturer) return;
     const done = await write.run(trainingApi.assign(section.id, lecturer.subject_id), {
       title: section.lecturer_name ? "Đổi giảng viên?" : "Phân công giảng viên?", confirmLabel: section.lecturer_name ? "Đổi giảng viên" : "Phân công",
-      description: section.lecturer_name ? `Lớp đang do ${section.lecturer_name} dạy; người cũ và người mới đều được báo.` : "Giảng viên được báo qua thông báo.",
       details: [{ label: "Lớp", value: `${section.course_name}, ${sectionName(section)}` }, { label: "Giảng viên", value: lecturer.display_name },
         { label: "Đang dạy trong kỳ", value: load(lecturer) }],
     });
@@ -162,7 +161,7 @@ function Chooser({ section, unit, lecturers, onClose, onDone }: { section: Train
       <WriteOutcome error={write.error} findings={write.findings} />
       <div className="campus-form-foot">
         {options.length > 0 && <button type="submit" className="fluent-btn-primary" disabled={write.busy}>{section.lecturer_name ? "Đổi giảng viên" : "Phân công"}</button>}
-        <button type="button" className="fluent-btn-secondary" onClick={onClose}>Thôi</button>
+        <button type="button" className="fluent-btn-secondary" onClick={onClose}>Đóng</button>
       </div>
     </form>
   );

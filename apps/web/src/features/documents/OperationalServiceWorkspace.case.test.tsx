@@ -91,7 +91,7 @@ describe("a case opened from the chat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     fireEvent.click(await screen.findByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
     fireEvent.click(screen.getByTestId("preview-save"));
-    expect(await screen.findByText(/Đã lưu nháp · Biên nhận r1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã lưu bản nháp\. .*Mã biên nhận: r1\./)).toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -104,7 +104,7 @@ describe("a case opened from the chat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     fireEvent.click(await screen.findByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
     fireEvent.click(screen.getByTestId("preview-send"));
-    expect(await screen.findByTestId("draft-submit-result")).toHaveTextContent("Nháp của bạn vẫn được giữ nguyên");
+    expect(await screen.findByTestId("draft-submit-result")).toHaveTextContent("Bản nháp của bạn vẫn được giữ nguyên");
     expect(screen.getByTestId("draft-submit-new-draft")).toBeInTheDocument();
   });
 });

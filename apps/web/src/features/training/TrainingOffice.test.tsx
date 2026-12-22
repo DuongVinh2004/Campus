@@ -58,7 +58,19 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
   it("says the page is not for this account when the API refuses", async () => {
     fakeApi({ "GET /v1/training/years": () => ({ status: 403, body: { status: 403, code: "FORBIDDEN", detail: "Không có quyền." } }) });
     show();
-    expect(await screen.findByText(/Trang này dành cho Phòng Quản lý đào tạo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Trang này dành cho Phòng Đào tạo/)).toBeInTheDocument();
+  });
+
+  it("does not say there is no school year when the list could not be read", async () => {
+    let down = true;
+    fakeApi(base({ "GET /v1/training/years": () => (down ? { status: 500, body: { status: 500 } } : [year()]) }));
+    show();
+    expect(await screen.findByText("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.")).toBeInTheDocument();
+    expect(screen.queryByText("Chưa có năm học")).toBeNull();
+    expect(screen.queryByLabelText("Năm học")).toBeNull();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText(/Tiến độ Học kỳ II/)).toBeInTheDocument();
   });
 
   it("shows an empty state when there is no school year yet", async () => {
@@ -71,21 +83,21 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
 
   it("submits the year plan: preview, confirm card with the effects, then the confirmation with an Idempotency-Key", async () => {
     const api = fakeApi(base({
-      "POST /v1/training/years/y1:submit": () => preview({ preview_id: "pv-sub", effects: ["Trình kế hoạch năm học 2026-2027 lên Ban giám hiệu.", "Gửi thông báo tới 1 tài khoản Ban giám hiệu."],
+      "POST /v1/training/years/y1:submit": () => preview({ preview_id: "pv-sub", effects: ["Trình kế hoạch năm học 2026-2027 lên Ban Giám hiệu.", "Gửi thông báo tới 1 tài khoản Ban Giám hiệu."],
         findings: [{ code: "YEAR_PLAN_LATE", level: "WARN", message: "Trình muộn.", basis: "QĐ 1486 Điều 6.5" }] }),
       "POST /v1/training/previews/pv-sub:confirm": () => ({ id: "y1", action: "year.submit", warnings: [], replayed: false }),
     }));
     show("year");
-    fireEvent.click(await screen.findByRole("button", { name: "Trình Ban giám hiệu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Trình Ban Giám hiệu" }));
     const card = await dialog();
-    expect(within(card).getByText("Trình Ban giám hiệu duyệt kế hoạch năm học?")).toBeInTheDocument();
-    expect(within(card).getByText(/Gửi thông báo tới 1 tài khoản Ban giám hiệu/)).toBeInTheDocument();
+    expect(within(card).getByText("Trình Ban Giám hiệu duyệt kế hoạch năm học?")).toBeInTheDocument();
+    expect(within(card).getByText(/Gửi thông báo tới 1 tài khoản Ban Giám hiệu/)).toBeInTheDocument();
     expect(within(card).getByText(/Kế hoạch năm học trễ hạn: Trình muộn\./)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years/y1:submit"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Trình Ban giám hiệu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trình Ban Giám hiệu" }));
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Trình duyệt" }));
     await waitFor(() => expect(api.writes()).toHaveLength(3));
     const [, , confirm] = api.writes();
@@ -96,8 +108,8 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
   it("keeps publishing closed until the board approved the year plan", async () => {
     fakeApi(base());
     show("publish");
-    expect(await screen.findByText(/chưa được Ban giám hiệu duyệt/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Xem trước và công bố" })).toBeNull();
+    expect(await screen.findByText(/chưa được Ban Giám hiệu duyệt/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Công bố thời khóa biểu" })).toBeNull();
   });
 
   it("stops before the confirm card when the preview has a BLOCK finding and shows it with its clause", async () => {
@@ -108,7 +120,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
         { code: "ROOM_CLASH", level: "BLOCK", message: "Phòng H3-204 có hai lớp cùng giờ.", basis: "Không có căn cứ" }] }),
     }));
     show("publish");
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước và công bố" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Công bố thời khóa biểu" }));
     expect(await screen.findByText(/còn vướng quy định/)).toBeInTheDocument();
     const items = within(screen.getByRole("region", { name: "Kết quả kiểm theo quy chế" })).getAllByRole("listitem");
     expect(items.map(li => li.getAttribute("data-level"))).toEqual(["BLOCK", "WARN"]);
@@ -127,7 +139,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
       "POST /v1/training/previews/pv-pub:confirm": () => ({ id: "t1" }),
     }));
     show("publish");
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước và công bố" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Công bố thời khóa biểu" }));
     const card = await dialog();
     expect(within(card).getByText(/42 lớp học phần mở/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Công bố" }));
@@ -190,20 +202,20 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
       "GET /v1/training/years": () => [year({ status: "APPROVED" })],
       "GET /v1/training/years/y1/terms": () => [term({ status: "PUBLISHED" })],
       "POST /v1/training/terms/t1:finalize": () => preview({ preview_id: "pv-fin", action: "term.finalize", effects: [
-        "Chốt danh sách lớp Học kỳ II: 42 lớp học phần; sau khi chốt chỉ điều chỉnh từng buổi (Điều 6.6).",
+        "Chốt danh sách lớp Học kỳ II: 42 lớp học phần. Sau đó chỉ đổi được từng buổi (Điều 6.6).",
         "Mỗi người nhận một thông báo: 1200 sinh viên, 60 giảng viên."], findings: [{ code: "SECTION_UNASSIGNED", level: "WARN", message: "Lớp chưa có giảng viên.", basis: "Điều 8.3" }] }),
       "POST /v1/training/previews/pv-fin:confirm": () => ({ id: "t1", action: "term.finalize", outbox: { materialized: 1, notified: 3, retry: 0 } }),
       "GET /v1/training/terms/t1/sync": () => ({ term_id: "t1", pending: { LEARNING_SYNC: 2 }, total: 2, errors: ["Lớp học liệu chưa tạo được"] }),
     }));
     show("publish");
-    const button = await screen.findByRole("button", { name: "Xem trước và chốt danh sách lớp" });
+    const button = await screen.findByRole("button", { name: "Chốt danh sách lớp" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     const card = await dialog();
     expect(within(card).getByText(/42 lớp học phần/)).toBeInTheDocument();
     expect(within(card).getByText(/1200 sinh viên, 60 giảng viên/)).toBeInTheDocument();
     expect(within(card).getByText(/Chưa có giảng viên: Lớp chưa có giảng viên\./)).toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "Chốt" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Chốt danh sách" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/terms/t1:finalize", "/v1/training/previews/pv-fin:confirm"]));
     expect(api.writes()[1].headers["Idempotency-Key"]).toMatch(/.{8,}/);
     expect(await screen.findByTestId("outbox-result")).toHaveTextContent("Đã chốt danh sách lớp. Đã cập nhật 1 lịch và gửi 3 thông báo.");
@@ -219,8 +231,8 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
       "POST /v1/training/previews/pv-fin:confirm": () => ({ id: "t1", action: "term.finalize", outbox: { deferred: true } }),
     }));
     show("publish");
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước và chốt danh sách lớp" }));
-    fireEvent.click(within(await dialog()).getByRole("button", { name: "Chốt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Chốt danh sách lớp" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Chốt danh sách" }));
     expect(await screen.findByTestId("outbox-result")).toHaveTextContent("đang được gửi ở nền");
   });
 
@@ -245,7 +257,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(within(form).getByRole("checkbox", { name: "24" })).toBeChecked();
     expect(within(form).getByRole("checkbox", { name: "25" })).not.toBeChecked();
     fireEvent.click(within(form).getByRole("checkbox", { name: "25" }));
-    const submit = within(form).getByRole("button", { name: "Xem trước và điều chỉnh" });
+    const submit = within(form).getByRole("button", { name: "Điều chỉnh buổi" });
     // nothing is sent while the reason is missing or too short; the form says so
     fireEvent.click(submit);
     expect(within(form).getByRole("alert")).toHaveTextContent("Cần điền: Lý do (ít nhất 8 ký tự).");
@@ -287,7 +299,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const form = screen.getByRole("form", { name: "Điều chỉnh buổi" });
     fireEvent.click(within(form).getByRole("radio", { name: "Hủy buổi" }));
     fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Giảng viên đi công tác" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Xem trước và điều chỉnh" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Hủy buổi" }));
     expect(await screen.findByText("Buổi tuần 24 đã diễn ra.")).toBeInTheDocument();
     expect(api.writes()[0].body).toEqual({ weeks: [24], cancel: true, reason: "Giảng viên đi công tác" });
   });
@@ -302,18 +314,20 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     }));
     show("overview");
     const select = await screen.findByRole("combobox", { name: "Năm học" });
-    await screen.findByRole("option", { name: /2026-2027/ });
+    await screen.findByRole("option", { name: /2026–2027/ });
     fireEvent.change(select, { target: { value: "__new__" } });
     // the year tab opens with the empty create form, not the edit form of 2026-2027
     const form = await screen.findByRole("form", { name: "Năm học" });
     expect(screen.getByRole("heading", { name: "Tạo năm học" })).toBeInTheDocument();
     expect(within(form).getByLabelText("Mã năm học")).toHaveValue("");
     fireEvent.change(within(form).getByLabelText("Mã năm học"), { target: { value: "2027-2028" } });
+    // The usual name and the first day follow from what was typed, and both can still be changed.
+    expect(within(form).getByLabelText("Tên")).toHaveValue("Kế hoạch năm học 2027–2028");
     fireEvent.change(within(form).getByLabelText("Tên"), { target: { value: "Kế hoạch 2027–2028" } });
     fireEvent.change(within(form).getByLabelText("Thứ Hai của tuần 1"), { target: { value: "2027-08-02" } });
-    fireEvent.change(within(form).getByLabelText(/Ngày bắt đầu năm học/), { target: { value: "2027-08-02" } });
+    expect(within(form).getByLabelText(/Ngày bắt đầu năm học/)).toHaveValue("2027-08-02");
     fireEvent.click(within(form).getByRole("button", { name: "Tạo năm học" }));
-    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Tạo năm học" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years", "/v1/training/previews/pv-y2:confirm"]));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Năm học" })).toHaveValue("y2"));
     expect(await screen.findByRole("heading", { name: "Kế hoạch 2027–2028" })).toBeInTheDocument();
@@ -330,7 +344,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fakeApi(base());
     show("year");
     const strip = await screen.findByTestId("week-strip");
-    await waitFor(() => expect(within(strip).getAllByText("1 ngày nghỉ").length).toBeGreaterThan(0));
+    await waitFor(() => expect(within(strip).getAllByText(", 1 ngày nghỉ").length).toBeGreaterThan(0));
     expect(await screen.findByText(/Ngày nghỉ thử/)).toBeInTheDocument();
   });
 

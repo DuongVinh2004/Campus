@@ -50,7 +50,7 @@ describe("RecordsPanel", () => {
     await waitFor(() => expect(adminApi.records).toHaveBeenLastCalledWith("live", "ticket", ""));
     expect(screen.queryByRole("option", { name: "Buổi học" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /Xóa HS-0001/ }));
-    const confirm = screen.getByRole("button", { name: "Xóa bản ghi" });
+    const confirm = screen.getByRole("button", { name: "Xóa hồ sơ" });
     fireEvent.click(confirm);
     expect(screen.getByRole("alert").textContent).toBe("Ghi lý do xóa (ít nhất 5 ký tự).");
     expect(adminApi.deleteRecord).not.toHaveBeenCalled();

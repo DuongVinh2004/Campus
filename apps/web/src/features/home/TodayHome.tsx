@@ -10,10 +10,11 @@ import { AppShell } from "../../components/AppShell";
 import { FeatureGate, useNavEnabled } from "../../lib/features";
 import { NAV_FEATURE } from "../../lib/feature-registry.generated";
 import { useLanguage, useT, type MessageKey } from "../../lib/i18n";
-import { scheduleApi, ticketsApi, TICKET_STATUS_LABEL, type ScheduleItem, type Ticket } from "../../lib/campus-ops-api";
+import { weekdayName } from "../../lib/vn-date";
+import { scheduleApi, ticketsApi, type ScheduleItem, type Ticket } from "../../lib/campus-ops-api";
 import { markAsk } from "../../lib/ask-handoff";
 import { vnDaysUntil, vnMondayEpoch } from "../../lib/exam-season";
-import { SCHEDULE_TIME_ZONE, vnDayMonth, vnTimeRange, vnWeekday } from "../../lib/schedule-time";
+import { SCHEDULE_TIME_ZONE, vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
 import { useShellActor, useShellRole } from "../../lib/shell-actor";
 import { STARTER_GROUPS } from "../chat/starters";
 import { DESKS, loadDesk, type Desk, type DeskLoad } from "./desks";
@@ -21,7 +22,7 @@ import { HeroFigures, HeroNext, HeroSignIn } from "./HeroSide";
 import { LoadProblem, Rows, useFlagsSettled, useLoaded, type Loaded } from "./loaded";
 import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
 import { TodayTasks } from "../proactive/TodayTasks";
-import { TICKET_TONE } from "../../lib/ticket-labels";
+import { CaseStatus } from "../tickets/CaseStatus";
 
 const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
 const NEXT_SHOWN = 4;
@@ -109,7 +110,7 @@ export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleIt
             const running = new Date(item.starts_at).getTime() <= now && new Date(item.ends_at).getTime() > now;
             return (
               <li key={item.id} data-kind={item.kind} data-testid={`today-next-${item.id}`}>
-                <span className="campus-date-chip"><small>{vnWeekday(item.starts_at)}</small><strong>{vnDayMonth(item.starts_at)}</strong></span>
+                <span className="campus-date-chip"><small>{weekdayName(item.starts_at, t)}</small><strong>{vnDayMonth(item.starts_at)}</strong></span>
                 <span className="today-what">
                   <strong>{item.course_name}</strong>
                   <span>
@@ -150,7 +151,7 @@ function OpenCases() {
               <Link href={`/tickets?id=${encodeURIComponent(item.id)}`}>
                 <FolderOpen size={19} aria-hidden="true" />
                 <span><strong>{item.title}</strong><small>{item.code} · {t("today.updated", { date: vnDayMonth(item.updated_at) })}</small></span>
-                <span className="campus-pill" data-tone={TICKET_TONE[item.status]}>{TICKET_STATUS_LABEL[item.status]}</span>
+                <CaseStatus status={item.status} />
               </Link>
             </li>
           ))}
@@ -237,7 +238,7 @@ function TodayContent() {
 
   const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature));
   const name = actor?.displayName;
-  const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)) : "";
+  const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)).replace("Chủ Nhật", "Chủ nhật") : "";
 
   return (
     <div className="today">

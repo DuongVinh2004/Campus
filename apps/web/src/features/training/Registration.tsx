@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CalendarCheck, Info, Search } from "lucide-react";
 import {
-  ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, viDate,
+  ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, termName, viDate,
   type Meeting, type TrainingSection,
 } from "@/lib/training-api";
 import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm } from "@/lib/registration-api";
@@ -32,9 +32,10 @@ export function CreditBar({ current, adding = 0, limits }: { current: number; ad
   return (
     <section className="campus-panel reg-credits" aria-label="Tín chỉ đăng ký" data-testid="credit-bar" data-state={state ?? undefined}>
       <div className="reg-credits-head">
-        <p><strong>{credits(total)}</strong> tín chỉ{adding > 0 && <small>đã lưu {credits(current)}, đang chọn thêm {credits(adding)}</small>}</p>
+        <p><strong>{credits(total)}</strong> tín chỉ</p>
         {state && <span className="campus-pill" data-tone={CREDIT_STATE[state].tone}>{CREDIT_STATE[state].label}</span>}
       </div>
+      {adding > 0 && <p className="reg-credits-adding">Đã lưu {credits(current)}, đang chọn thêm {credits(adding)}</p>}
       {limits ? (
         <>
           <div role="meter" aria-label="Số tín chỉ so với giới hạn" aria-valuemin={0} aria-valuemax={limits.maximum} aria-valuenow={total}
@@ -74,7 +75,7 @@ export function Registration() {
         {terms.length > 1 && (
           <label className="campus-field"><span className="sr-only">Học kỳ</span>
             <select value={termId} onChange={e => setTermId(e.target.value)}>
-              {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+              {terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></label>
         )}
       </div>
       {terms.length === 0 ? <Empty>Chưa có học kỳ nào công bố thời khóa biểu.</Empty>
@@ -140,17 +141,14 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     : [...b.filter(x => sectionsById[x]?.course_code !== s.course_code), s.id].slice(0, 10));
 
   const save = async () => {
-    const done = await write.run(registrationApi.enrol(basket), {
-      title: "Lưu đăng ký?", confirmLabel: "Lưu đăng ký",
-      details: [{ label: "Lớp", value: chosen.map(s => s.section_code).join(", ") },
-        { label: "Tín chỉ sau khi lưu", value: `${credits(term.credits + adding)}${limits ? ` (giới hạn ${credits(limits.minimum)}–${credits(limits.maximum)})` : ""}` }],
-    });
+    // The server's own preview names every class and the credits after saving, so the card adds nothing to it.
+    const done = await write.run(registrationApi.enrol(basket), { title: "Lưu đăng ký?", confirmLabel: "Lưu đăng ký" });
     if (done) { setBasket([]); onChanged(); }
   };
   const cancel = async (e: RegistrationEnrolment) => {
     const done = await write.run(registrationApi.cancel(e.id), {
-      title: "Hủy đăng ký lớp này?", confirmLabel: "Hủy đăng ký", destructive: true,
-      details: [{ label: "Học phần", value: `${e.course_name} (${e.course_code})` }, { label: "Lớp", value: e.section_code }, { label: "Tín chỉ", value: String(e.credits) }],
+      title: `Hủy đăng ký ${e.course_name}?`, confirmLabel: "Hủy đăng ký", destructive: true,
+      details: [{ label: "Lớp", value: e.section_code }, { label: "Tín chỉ", value: credits(e.credits) }],
     });
     if (done) onChanged();
   };
@@ -159,9 +157,8 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     const reason = withdrawing?.reason.trim() ?? "";
     if (reason.length < NOTE_MIN) { setWithdrawing({ id: e.id, reason, error: `Hãy viết lý do, ít nhất ${NOTE_MIN} ký tự.` }); return; }
     const done = await write.run(registrationApi.requestWithdrawal(e.id, reason), {
-      title: "Gửi yêu cầu rút bớt học phần?", confirmLabel: "Gửi yêu cầu",
-      description: "Phòng Đào tạo xử lý và báo kết quả cho bạn.",
-      details: [{ label: "Lớp", value: `${e.course_name}, ${e.section_code}` }, { label: "Lý do", value: reason }],
+      title: `Xin rút bớt ${e.course_name}?`, confirmLabel: "Gửi yêu cầu",
+      details: [{ label: "Lớp", value: e.section_code }, { label: "Lý do", value: reason }],
     });
     if (done) { setWithdrawing(null); onChanged(); }
   };
@@ -170,7 +167,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     const code = wishCourse.trim().toUpperCase();
     if (!code) return;
     const done = await write.run(registrationApi.wish(term.id, code), {
-      title: "Gửi nguyện vọng mở lớp?", confirmLabel: "Gửi nguyện vọng", details: [{ label: "Học phần", value: code }, { label: "Học kỳ", value: term.name }],
+      title: "Gửi nguyện vọng mở lớp?", confirmLabel: "Gửi nguyện vọng", details: [{ label: "Học phần", value: code }, { label: "Học kỳ", value: termName(term) }],
     });
     if (done) { setWishCourse(""); wishes.reload(); }
   };
@@ -186,15 +183,15 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           {open.map(r => <p key={r.id}><strong>{ROUND_KIND_LABEL[r.kind]}</strong> đang mở đến hết ngày {viDate(r.planned_to)}.</p>)}
           {notice && <p>{notice}</p>}
         </div></div>
-      ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {term.name}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
+      ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {termName(term)}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
       <div className="reg-columns">
         <aside className="reg-side" aria-label="Đăng ký của bạn">
           <CreditBar current={term.credits} adding={adding} limits={limits} />
           <WriteOutcome error={write.error} findings={write.findings} />
 
           <section className="campus-panel" aria-label="Lớp đã đăng ký">
-            <h2>Lớp đã đăng ký{active.length > 0 && <small>{active.length} lớp</small>}</h2>
-            {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {term.name}.</p> : (
+            <h2>Lớp đã đăng ký{active.length > 0 && <small> {active.length} lớp</small>}</h2>
+            {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {termName(term)}.</p> : (
               <ul className="campus-entries">
                 {active.map(e => (
                   <li key={e.id} className="campus-entry" aria-label={e.section_code}>
@@ -219,7 +216,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                             : <small id={`why-${e.id}-note`}>Phòng Đào tạo đọc lý do này để xét yêu cầu.</small>}
                         </div>
                         <div className="campus-entry-actions">
-                          <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing(null)}>Thôi</button>
+                          <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing(null)}>Đóng</button>
                           <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi yêu cầu</button>
                         </div>
                       </form>
@@ -242,20 +239,20 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
         <div className="reg-main">
           {enrolOpen && (
             <section className="campus-panel" aria-label="Lớp mở cho bạn">
-              <h2>Lớp mở cho ngành và khóa của bạn<small>{new Set(mine.map(s => s.course_code)).size} học phần</small></h2>
-              <div className="reg-filter" role="search" aria-label="Lọc lớp">
+              <h2>Lớp mở cho ngành và khóa của bạn{mine.length > 0 && <small> {new Set(mine.map(s => s.course_code)).size} học phần</small>}</h2>
+              {mine.length > 0 && <div className="reg-filter" role="search" aria-label="Lọc lớp">
                 <label className="reg-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm lớp</span>
                   <input type="search" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Tên học phần, mã hoặc giảng viên" /></label>
                 <div className="campus-filter-chips">
                   <button type="button" aria-pressed={filter.seats} onClick={() => setFilter({ ...filter, seats: !filter.seats })}>Còn chỗ</button>
                   <button type="button" aria-pressed={filter.noClash} onClick={() => setFilter({ ...filter, noClash: !filter.noClash })}>Không trùng lịch</button>
                 </div>
-              </div>
+              </div>}
               {courses.length === 0 ? (
                 <p className="reg-none" data-testid="empty">{mine.length === 0 ? "Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình." : "Không có lớp nào khớp. Hãy bỏ bớt điều kiện lọc."}</p>
               ) : courses.map(([first, ...rest]) => (
                 <section key={first.course_code} className="reg-course" aria-label={first.course_name}>
-                  <h3>{first.course_name}<small>{first.course_code}{first.credits != null && `, ${first.credits} tín chỉ`}</small></h3>
+                  <h3>{first.course_name}<small> {first.course_code}{first.credits != null && `, ${first.credits} tín chỉ`}</small></h3>
                   <ul>
                     {[first, ...rest].map(s => {
                       const picked = basket.includes(s.id), full = (s.seats_left ?? 1) <= 0, clash = clashes(s);
@@ -323,7 +320,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
 
       {enrolOpen && basket.length > 0 && (
         <div className="reg-bar" role="region" aria-label="Lớp đang chọn">
-          <p><strong>{basket.length} lớp đang chọn</strong><span>thêm {credits(adding)} tín chỉ</span></p>
+          <p><strong>{basket.length} lớp đang chọn</strong> <span>thêm {credits(adding)} tín chỉ</span></p>
           <button type="button" className="fluent-btn-secondary" onClick={() => setBasket([])}>Bỏ hết</button>
           <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={save}>Lưu đăng ký</button>
         </div>

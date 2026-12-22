@@ -69,7 +69,7 @@ export function KnowledgeCrawl() {
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true); setError(""); setNotice("");
-    try { await work(); await load(); setNotice(done); } catch (failure) { setError((failure as Error).message); } finally {
+    try { await work(); setNotice(done); await load(); } catch (failure) { setError((failure as Error).message); } finally {
       setBusy(false);
       window.requestAnimationFrame(() => messages.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
     }
@@ -120,8 +120,8 @@ export function KnowledgeCrawl() {
         {source.active && !source.ingest_enabled && <p className="campus-note">Hệ thống chưa tạo tài liệu nào từ nguồn này. {source.last_run ? "Hãy xem báo cáo chạy thử rồi mới bật lấy tài liệu." : "Hãy chạy thử và xem báo cáo trước."}</p>}
         <div className="campus-entry-actions">
           {source.active && !source.ingest_enabled && source.last_run && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void switchIngest(source)}>Bật lấy tài liệu</button>}
-          {source.active && source.ingest_enabled && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void runNow(source)}>Lấy ngay</button>}
-          {source.active && <button type="button" className={source.last_run || source.ingest_enabled ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void run(() => call(`${base}/${source.id}/run`, json({ dry_run: true })), "Đã xếp lượt chạy thử. Báo cáo có sau ít phút.")}>Chạy thử</button>}
+          {source.active && source.ingest_enabled && <button type="button" className="fluent-btn-secondary" disabled={busy || !!source.pending_run} onClick={() => void runNow(source)}>Lấy ngay</button>}
+          {source.active && <button type="button" className={source.last_run || source.ingest_enabled ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy || !!source.pending_run} onClick={() => void run(() => call(`${base}/${source.id}/run`, json({ dry_run: true })), "Đã xếp lượt chạy thử. Báo cáo có sau ít phút.")}>Chạy thử</button>}
           {source.last_run && <button type="button" className="fluent-btn-secondary" aria-expanded={open} onClick={() => void openReport(source)}>{open ? "Đóng báo cáo" : "Xem báo cáo"}</button>}
           {source.active && source.ingest_enabled && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void switchIngest(source)}>Tắt lấy tài liệu</button>}
           <button type="button" className={source.active ? "campus-text-button" : "fluent-btn-primary"} data-tone={source.active ? "danger" : undefined} disabled={busy} onClick={() => void switchActive(source)}>{source.active ? "Tạm dừng" : "Bật lại"}</button>
@@ -142,7 +142,7 @@ export function KnowledgeCrawl() {
           <h2>Thêm nguồn tự động</h2>
           <CheckedForm className="kb-wide" label="Thêm nguồn tự động" submit="Thêm nguồn" busy={busy} onClose={() => setAdding(false)} onSubmit={create}
             note="Chỉ dùng cho trang công khai của trường. Hệ thống tôn trọng trang không cho phép lấy tự động, tải chậm và bỏ qua trang có dữ liệu cá nhân. Tài liệu lấy về luôn chờ người duyệt.">
-            <Field label="Tên nguồn"><input name="name" required data-min={3} data-need="Tên nguồn (ít nhất 3 ký tự)" maxLength={160} placeholder="Thông báo phòng Đào tạo" /></Field>
+            <Field label="Tên nguồn"><input name="name" required data-min={3} data-need="Tên nguồn (ít nhất 3 ký tự)" maxLength={160} placeholder="Ví dụ: Thông báo của Phòng Đào tạo" /></Field>
             <Field label="Đơn vị ban hành"><input name="owner_unit" required data-min={2} maxLength={160} /></Field>
             <Field label="Địa chỉ bắt đầu" hint="Mỗi dòng một địa chỉ của trường, bắt đầu bằng https://" wide><textarea name="seed_urls" rows={2} required placeholder="https://…huce.edu.vn/thong-bao" /></Field>
             <Field label="Đây là"><select name="kind" defaultValue="LIST"><option value="LIST">Trang danh sách bài viết</option><option value="SITEMAP">Sơ đồ trang (sitemap)</option><option value="PAGE">Một trang duy nhất</option></select></Field>
@@ -160,7 +160,7 @@ export function KnowledgeCrawl() {
       )}
       <section className="campus-panel" aria-label="Danh sách nguồn tự động">
         <div className="campus-panel-head"><h2>Các nguồn đang khai báo</h2>
-          <IconButton label="Làm mới" onClick={() => void load()} icon={<RefreshCw size={18} />} />
+          <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} />
           {!adding && sources && sources.length > 0 && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}>Thêm nguồn</button>}</div>
         {!sources ? <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải…" onRetry={() => void load()} />
           : !sources.length ? <div className="campus-empty-state"><Globe aria-hidden="true" /><h2>Chưa có nguồn tự động nào</h2><p>Khai báo một trang thông báo công khai, hệ thống sẽ tự tìm văn bản mới và đưa vào hàng chờ duyệt.</p>

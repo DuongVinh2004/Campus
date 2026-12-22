@@ -69,7 +69,7 @@ export function UnavailableStudentSurface({ kind }: { kind: "rooms" | "schedule"
                   Tra cứu và chuẩn bị tại cùng một nơi
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  Hỏi trợ lý về quy chế, hoặc mở dịch vụ học vụ để lưu nháp yêu cầu bằng tài khoản hiện tại.
+                  Hỏi trợ lý về quy chế, hoặc mở dịch vụ học vụ để lưu bản nháp yêu cầu bằng tài khoản hiện tại.
                 </p>
               </div>
             </div>

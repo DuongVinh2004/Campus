@@ -26,21 +26,22 @@ export function ChangeCard({ preview, state, busy, onConfirm, onClose }: {
     return state.sources.find(s => s.id === found?.source_id)?.title ?? found?.filename;
   };
   const release = state.releases.find(r => r.id === target);
+  const revoke = operation === "revoke"; // its members are the one document taken away, not what is left
   const names = members.map(member => titleOf(String((member as { version_id?: string } | null)?.version_id ?? "")));
   const known = names.filter((name): name is string => !!name);
   return (
-    <section ref={card} tabIndex={-1} className="kb-change" data-tone={operation === "revoke" ? "danger" : undefined} aria-label={words.title}>
+    <section ref={card} tabIndex={-1} className="kb-change" data-tone={revoke ? "danger" : undefined} aria-label={words.title}>
       <h3>{words.title}</h3>
       <dl className="campus-facts">
         <div><dt>{words.target}</dt><dd>{release ? releaseName(release) : titleOf(target) ?? target}</dd></div>
-        <div><dt>Sau thay đổi</dt><dd>Trợ lý dùng {members.length} tài liệu</dd></div>
+        <div><dt>Sau thay đổi</dt><dd>{revoke ? "Trợ lý không trả lời từ tài liệu này nữa" : `Trợ lý dùng ${members.length} tài liệu`}</dd></div>
         <div><dt>Cần trả lời trước</dt><dd>{clock(preview.expires_at)}, {fullDate(preview.expires_at)}</dd></div>
       </dl>
-      {known.length > 0 && <details className="campus-more"><summary>Xem tên các tài liệu</summary>
+      {!revoke && known.length > 0 && <details className="campus-more"><summary>Xem tên các tài liệu</summary>
         <ul className="kb-names">{known.map((name, i) => <li key={i}>{name}</li>)}</ul></details>}
-      <p className="campus-note">Trợ lý chỉ chuyển sang bộ tài liệu này sau khi hệ thống xác nhận đã nạp xong.</p>
+      <p className="campus-note">{revoke ? "Tài liệu đã thu hồi không dùng lại được; muốn dùng lại, hãy gửi và duyệt một bản mới." : "Trợ lý chỉ chuyển sang bộ tài liệu này sau khi hệ thống xác nhận đã nạp xong."}</p>
       <div className="campus-form-foot">
-        <button type="button" disabled={busy} className={operation === "revoke" ? "btn-danger" : "fluent-btn-primary"} onClick={onConfirm}>{words.button}</button>
+        <button type="button" disabled={busy} className={revoke ? "btn-danger" : "fluent-btn-primary"} onClick={onConfirm}>{words.button}</button>
         <button type="button" disabled={busy} className="fluent-btn-secondary" onClick={onClose}>Quay lại</button>
       </div>
     </section>

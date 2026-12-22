@@ -88,7 +88,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
 
   async function run(action: () => Promise<unknown>, done: string) {
     setError(null); setStatus(null); setBusy(true);
-    try { await action(); await load(); setStatus(done); onChanged(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+    try { await action(); setStatus(done); await load(); onChanged(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
 
   if (!draft) return <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải bản nháp…" onRetry={() => void load()} />;
@@ -107,7 +107,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
         <Field label="Bạn đã đối chiếu những gì" wide><textarea rows={2} required data-min={8} data-need="Bạn đã đối chiếu những gì (ít nhất 8 ký tự)" value={note} onChange={e => setNote(e.target.value)} /></Field>
       </CheckedForm>
       <div className="campus-form-foot">
-        <button className={ready && approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy} onClick={async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>Xem trước khi công bố</button>
+        <button className={ready && approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy} onClick={async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>Công bố luật</button>
         <button className="campus-text-button" type="button" disabled={busy} onClick={() => void run(() => policyRulesApi.validate(draft.id), "Đã kiểm tra lại.")}>Kiểm tra lại</button>
       </div>
       {preview && <ConfirmChange preview={preview} name={name} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); setStatus("Đã công bố."); onChanged(); }} />}
@@ -140,7 +140,7 @@ function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => voi
       <Quotes sources={body.sources} />
       <ul className="campus-lines" aria-label="Các phiên bản">{rule.versions.map(v => <li key={v.version}><strong>Phiên bản {v.version}</strong>{v.published_at && <span>Công bố {fullDate(v.published_at)}</span>}<span className="campus-pill" data-tone={STATUS[v.status].tone}>{STATUS[v.status].text}</span></li>)}</ul>
       {rule.current.status !== "RETIRED" && (
-        <div className="campus-form-foot"><button className="fluent-btn-secondary" type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>Xem trước khi ngừng áp dụng</button></div>
+        <div className="campus-form-foot"><button className="fluent-btn-secondary" type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>Ngừng áp dụng</button></div>
       )}
       {preview && <ConfirmChange preview={preview} name={name} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); void load(); onChanged(); }} />}
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
@@ -161,7 +161,7 @@ export function PolicyRulesAdmin() {
   const load = useCallback(async () => { try { setList(await policyRulesApi.list()); setError(null); } catch (e) { setError(message(e)); } }, []);
   const gate = roleGate(useShellActor(), AUTHOR_ROLES);
   useEffect(() => { if (gate === "call") void load(); }, [gate, load]);
-  if (gate === "deny") return <Forbidden who="cán bộ tri thức" />;
+  if (gate === "deny") return <Forbidden who="quản trị tri thức" />;
   if (!list) return <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải danh sách luật…" onRetry={() => void load()} /></div>;
   const toggle = (kind: "draft" | "rule", id: string) => setOpen(old => old?.kind === kind && old.id === id ? null : { kind, id });
   const nameOf = (ruleId: string) => list.rules.find(r => r.rule_id === ruleId)?.label ?? ruleId;

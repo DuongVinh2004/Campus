@@ -61,15 +61,15 @@ describe("one main student service workspace", () => {
     calls.post.mockResolvedValueOnce({ preview_id: "preview-test", confirmation_token: "test-only", payload: { id: "draft-test", form } });
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
-    expect((screen.getByRole("button", { name: "Lưu nháp" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Lưu bản nháp" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã đọc lại và nội dung trên là đúng" }));
     calls.post.mockRejectedValueOnce(new Error("Mất kết nối"));
-    fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
     await screen.findByRole("button", { name: "Kiểm tra lại kết quả lưu" });
     expect(screen.getByLabelText("Nội dung / lý do").matches(":disabled")).toBe(true);
     calls.post.mockResolvedValueOnce({ effect: "draft_saved", receipt_id: "receipt-test", document: { id: "draft-test", version: 1, form, status: "DRAFT", sent_to_university: false, updated_at: new Date().toISOString() } });
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại kết quả lưu" }));
-    await screen.findByText(/Đã lưu nháp · Biên nhận receipt-test/);
+    await screen.findByText(/Đã lưu bản nháp\. .*Mã biên nhận: receipt-test\./);
     expect(calls.post.mock.calls[1][1]).toEqual(calls.post.mock.calls[2][1]);
     fireEvent.click(screen.getByRole("button", { name: "Dịch vụ học vụ" }));
     expect(await screen.findByRole("button", { name: /^Hỗ trợ thủ tục học vụ Cần hỏi thủ tục Sửa lần cuối/ })).toBeDefined();

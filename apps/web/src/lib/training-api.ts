@@ -1,5 +1,5 @@
 // Typed client for the simulated training office (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 6): Phòng QLĐT,
-// Ban giám hiệu, trưởng bộ môn and the published timetable. Student registration lives in registration-api.ts and uses the
+// Ban Giám hiệu, trưởng bộ môn and the published timetable. Student registration lives in registration-api.ts and uses the
 // same request helper and write flow.
 //
 // Shapes follow services/api/src/campus247/application/training/service.py (TrainingService): the request bodies carry
@@ -11,7 +11,6 @@
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
-import { RATE_LIMITED } from "./mutation-feedback";
 
 export { ApiClientError };
 
@@ -46,7 +45,7 @@ export async function trainingRequest<T>(method: Method, path: string, body?: un
   try {
     response = await fetch(`${CAMPUS_API_BASE_URL}${path}`, init);
   } catch {
-    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Không thể kết nối đến máy chủ.", code: "NETWORK_ERROR", retryable: true });
+    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.", code: "NETWORK_ERROR", retryable: true });
   }
   if (!response.ok) {
     let json: Record<string, unknown> = {};
@@ -67,9 +66,8 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
 }
 
 /** The Vietnamese sentence of a problem. The rule code stays out of it: `FindingList` names the rule in words. */
-export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
+export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
-  if (error.status === 429) return RATE_LIMITED;
   return error.message || fallback;
 }
 
@@ -147,6 +145,7 @@ export interface TrainingRound {
 }
 export interface TrainingTerm {
   id: string; year_id: string; code: TermCode | string; name: string; kind: TermKind; starts_on: string; ends_on?: string;
+  year_code?: string;
   teaching_weeks: number; exam_weeks: number; period_set: string; status: TermStatus; published_at?: string | null;
   /** Year week number of the term's first week (week 1 = the week of the year's first Monday). */
   first_week?: number;
@@ -338,7 +337,7 @@ export const trainingApi = {
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
-  // Ban giám hiệu
+  // Ban Giám hiệu
   approvals: () => list<TrainingYear>(`${T}/approvals`),
   approveYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:approve`, { note }),
   returnYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:return`, { note }),
@@ -374,13 +373,18 @@ export function spanPeriods(periods: Period[], starts: string, ends: string): [n
 }
 
 // ------------------------------------------------------------------------------------------------------ labels
+/** "2027-2028" as people write it; the code itself keeps the hyphen. */
+export const yearText = (code: string) => code.replace(/^(\d{4})-(\d{4})$/, "$1–$2");
+/** A term's name with its year. Names typed by hand can leave the year out, and two years then read alike. */
+export const termName = (term: Pick<TrainingTerm, "name" | "year_code">) =>
+  /\d{4}/.test(term.name) || !term.year_code ? term.name : `${term.name} năm học ${yearText(term.year_code)}`;
 export const YEAR_STATUS_LABEL: Record<YearStatus, string> = { DRAFT: "Bản nháp", SUBMITTED: "Đã trình, chờ duyệt", APPROVED: "Đã duyệt" };
 export const TERM_STATUS_LABEL: Record<TermStatus, string> = { PLANNING: "Đang lập", PUBLISHED: "Đã công bố", FINALIZED: "Đã chốt" };
-export const TERM_CODE_LABEL: Record<TermCode, string> = { HK1: "Học kỳ I", HK2: "Học kỳ II", HK3: "Học kỳ III (phụ)" };
+export const TERM_CODE_LABEL: Record<TermCode, string> = { HK1: "Học kỳ 1", HK2: "Học kỳ 2", HK3: "Học kỳ phụ" };
 export const ROUND_KIND_LABEL: Record<RoundKind, string> = {
   ENROL: "Đăng ký học phần", WISH_COLLECT: "Lấy nguyện vọng mở lớp", WISH_ENROL: "Đăng ký lớp nguyện vọng", WITHDRAW: "Rút bớt học phần",
 };
-export const SECTION_STATUS_LABEL: Record<SectionStatus, string> = { DRAFT: "Nháp", OPEN: "Mở", CANCELLED: "Đã hủy" };
+export const SECTION_STATUS_LABEL: Record<SectionStatus, string> = { DRAFT: "Bản nháp", OPEN: "Mở", CANCELLED: "Đã hủy" };
 export const MEETING_KIND_LABEL: Record<MeetingKind, string> = { LT: "Lý thuyết", TH: "Thực hành", TN: "Thí nghiệm" };
 export const EXAM_KIND_LABEL: Record<ExamKind, string> = { MIDTERM: "Giữa kỳ", FINAL: "Cuối kỳ" };
 export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatus, string> = { PENDING: "Chờ xử lý", APPROVED: "Đã chấp nhận", REJECTED: "Không chấp nhận" };
@@ -404,6 +408,8 @@ export const FINDING_LABEL: Record<string, string> = {
   RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };
 /** A rule without a name here (a newer server) is still said by its message; the heading stays general. */
+/** A finding without a clause behind it carries a dash; the screens then leave the "Căn cứ" line out. */
+export const hasBasis = (basis?: string) => !!basis && !/^[\s—–-]*$/.test(basis);
 export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng quy định";
 
 export function roundState(round: Pick<TrainingRound, "opened_at" | "closed_at">): "PLANNED" | "OPEN" | "CLOSED" {

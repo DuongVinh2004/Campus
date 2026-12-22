@@ -4,9 +4,10 @@ import { clearLegacyLocalToken, sessionLoginHref } from "../features/chat/local-
 import { LearningSessionNotice, PreservedActivity, useLearningSession } from "../features/learning/learning-session";
 import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-drafts";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
-import { useNavEnabled } from "../lib/features";
+import { useFeatureCheck, useNavEnabled } from "../lib/features";
 import { useRegistrationOpen } from "../lib/registration-api";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
+import { ALSO_CALLED, innerPages } from "../lib/inner-pages";
 import { BellMenu } from "./BellMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -57,7 +58,7 @@ import { AccessibleDialog } from "./shared/AccessibleDialog";
 import { useOptionalUnifiedAssistant } from "../lib/unified-assistant-runtime";
 import { PanelResizeHandle } from "./shared/PanelResizeHandle";
 
-// "training" = Phòng Quản lý đào tạo (TRAINING_OFFICER), "board" = Ban giám hiệu (ACADEMIC_BOARD). A department head is a
+// "training" = Phòng Đào tạo (TRAINING_OFFICER), "board" = Ban Giám hiệu (ACADEMIC_BOARD). A department head is a
 // "lecturer" whose account also holds DEPARTMENT_HEAD: the grantedTo check adds their item to the lecturer menu.
 export type Role = "student" | "lecturer" | "staff" | "admin" | "guest" | "contributor" | "training" | "board";
 const ChatMenuContext = createContext<{ target: HTMLElement | null; close: () => void }>({ target: null, close: () => {} });
@@ -307,6 +308,8 @@ export function AppShell({
         );
   // A feature switched off by an administrator (F0) disappears from the menu; external links stay.
   const navEnabled = useNavEnabled(NAV_FEATURE);
+  const featureOn = useFeatureCheck();
+  const alsoCalled = (key: string) => ALSO_CALLED[key] && t(ALSO_CALLED[key]);
   // "Đăng ký học phần" shows only while a round (registration, wishes, wish classes, withdrawal) is open for the student,
   // and on the page itself (plan section 2.3).
   const registrationOpen = useRegistrationOpen(operational && actorRoles.includes("STUDENT") && navEnabled("registration"));
@@ -450,7 +453,9 @@ export function AppShell({
           <div className="campus-toolbar-actions">
             <GlobalSearch
               askHere={activeNav !== "home"}
-              pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon })), ...(operational ? [{ label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck }] : [])]}
+              pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon, also: alsoCalled(item.key) })),
+                ...(operational ? [{ label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
+              inner={navItems.flatMap(item => innerPages(item.key, actorRoles).filter(page => page.features?.some(featureOn) ?? true).map(page => ({ ...page, icon: item.icon })))}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
                 : localActor.roles.some(role => role === "SUPPORT_OFFICER" || role === "SYSTEM_ADMIN") ? "staff" : "none") : "none"}

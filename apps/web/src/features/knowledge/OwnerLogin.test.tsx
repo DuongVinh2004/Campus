@@ -11,8 +11,8 @@ describe("cookie session login", () => {
     render(<OwnerLogin />);
     fireEvent.submit(screen.getByRole("button", { name: "Đăng nhập" }).closest("form")!);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(status === 401 || status === 403 ? "mật khẩu không hợp lệ"
-      : status === 429 ? "tạm thời bị giới hạn" : "Dịch vụ đăng nhập chưa sẵn sàng");
+    expect(alert.textContent).toContain(status === 401 || status === 403 ? "mật khẩu không đúng"
+      : status === 429 ? "quá nhiều lần" : "hệ thống đang bận");
   });
   it.each([
     ["STUDENT", "", "/"],

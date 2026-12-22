@@ -109,9 +109,9 @@ it("shows approve only where the API allows it and sends the note", async () => 
   const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
   expect(calls.some(c => c.url.endsWith("/approve"))).toBe(false);
   fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Duyệt và phát hành" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt và phát hành" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/approve"))!.init!.body))).toEqual({ note: "Đã đối chiếu." });
 });

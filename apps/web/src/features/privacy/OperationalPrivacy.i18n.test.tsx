@@ -32,6 +32,6 @@ describe("privacy page in English", () => {
     // The period is shown; the internal rule id (R1) is not, it tells a student nothing.
     expect(screen.getByText("Audit log").closest("div")).toHaveTextContent("Audit log1y");
     expect(screen.queryByText(/R1/)).toBeNull();
-    expect(screen.getByText("My requests")).toBeInTheDocument();
+    expect(screen.getByText("My cases")).toBeInTheDocument();
   });
 });

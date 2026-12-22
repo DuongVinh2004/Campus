@@ -60,7 +60,7 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
   usePolling(async () => { try { await refresh(); setLoadError(""); } catch (e) { setLoadError((e as Error).message); } }, 15_000, [refresh]);
   async function run(action: () => Promise<void>, done = "") {
     setBusy(true); setError(""); setNotice("");
-    try { await action(); await refresh(); setNotice(done); } catch (e) { setError((e as Error).message); }
+    try { await action(); setNotice(done); await refresh(); } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   const create = () => void run(async () => {
@@ -95,7 +95,7 @@ export function KnowledgeSchedules({ releases, generation, onPreview }: {
           {item.state === "SESSION_REQUIRED" && <small>{item.can_resume ? "Lịch dừng vì phiên đăng nhập đã đổi." : "Lịch gắn với lần đăng nhập trước nên không chạy tiếp được. Hãy đặt lịch mới."}</small>}</div>
         <span className="campus-pill" data-tone={status.tone}>{status.text}</span>
         <div className="campus-entry-actions">
-          {outcome?.state === "AWAITING_CONFIRMATION" && item.state === "ACTIVE" && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(() => onPreview(item.target_id))}>Xem trước khi phát hành</button>}
+          {outcome?.state === "AWAITING_CONFIRMATION" && item.state === "ACTIVE" && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(() => onPreview(item.target_id))}>Phát hành bản này</button>}
           {item.state === "SESSION_REQUIRED" && item.can_resume && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void run(async () => { await new ApiClient().post(base + "/resume"); }, "Lịch chạy tiếp.")}>Chạy tiếp</button>}
           {!ENDED.includes(item.state) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void stop(item)}>Dừng<span className="sr-only"> lịch {nameOf(item)}</span></button>}
         </div>

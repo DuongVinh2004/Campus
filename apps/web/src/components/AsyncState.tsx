@@ -2,6 +2,7 @@
 
 import React, { type ReactNode, useEffect, useRef } from "react";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { useT } from "@/lib/i18n";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertTriangle, Inbox, LockKeyhole, SearchX, WifiOff } from "lucide-react";
 
@@ -20,13 +21,14 @@ export interface AsyncStateProps {
 /** What a page shows instead of its content (loading, nothing there, failed) or above it (old data, slow service). */
 export function AsyncState({
   status,
-  loadingMessage = "Đang tải dữ liệu…",
-  emptyMessage = "Không có dữ liệu",
-  errorMessage = "Đã xảy ra lỗi khi tải dữ liệu",
+  loadingMessage,
+  emptyMessage,
+  errorMessage,
   onRetry,
   autoFocusRetry = true,
   children,
 }: AsyncStateProps) {
+  const t = useT();
   const retryRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -48,19 +50,19 @@ export function AsyncState({
           <div aria-hidden="true">
             {[0, 1, 2].map(row => <span key={row} className="campus-skeleton animate-pulse" />)}
           </div>
-          <p>{loadingMessage}</p>
+          <p>{loadingMessage ?? t("asx.loading")}</p>
         </div>
       );
     case "empty":
-      return <div role="status" aria-live="polite" className="campus-empty-state"><Inbox aria-hidden="true" /><p>{emptyMessage}</p></div>;
+      return <div role="status" aria-live="polite" className="campus-empty-state"><Inbox aria-hidden="true" /><p>{emptyMessage ?? t("asx.empty")}</p></div>;
     case "zero-result":
-      return <div role="status" aria-live="polite" className="campus-empty-state"><SearchX aria-hidden="true" /><p>Không tìm thấy kết quả</p></div>;
+      return <div role="status" aria-live="polite" className="campus-empty-state"><SearchX aria-hidden="true" /><p>{t("asx.noMatch")}</p></div>;
     case "stale":
       return (
         <>
           <div role="status" aria-live="polite" className="campus-alert campus-async-note" data-tone="warning">
-            <p>Dữ liệu có thể chưa được cập nhật.</p>
-            {onRetry && <button type="button" onClick={onRetry} className="campus-text-button">Làm mới</button>}
+            <p>{t("asx.stale")}</p>
+            {onRetry && <button type="button" onClick={onRetry} className="campus-text-button">{t("asx.reload")}</button>}
           </div>
           {children}
         </>
@@ -69,7 +71,7 @@ export function AsyncState({
       return (
         <>
           <div role="status" aria-live="polite" className="campus-alert campus-async-note" data-tone="warning">
-            <p>Hệ thống đang phản hồi chậm. Một số tính năng có thể bị gián đoạn.</p>
+            <p>{t("asx.slow")}</p>
           </div>
           {children}
         </>
@@ -78,35 +80,35 @@ export function AsyncState({
       return (
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="warning">
           <LockKeyhole aria-hidden="true" />
-          <h2>Bạn không có quyền truy cập chức năng này</h2>
-          <p>Hãy đăng nhập bằng tài khoản được cấp quyền, hoặc nhờ quản trị hệ thống cấp quyền.</p>
+          <h2>{t("asx.deniedTitle")}</h2>
+          <p>{t("asx.denied")}</p>
         </div>
       );
     case "result-unknown":
       return (
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="warning">
           <AlertTriangle aria-hidden="true" />
-          <h2>Trạng thái xử lý không rõ ràng</h2>
-          <p>Yêu cầu có thể đã được ghi nhận. Hãy kiểm tra lại trước khi gửi lần nữa.</p>
-          {retry("Kiểm tra lại")}
+          <h2>{t("asx.unknownTitle")}</h2>
+          <p>{t("asx.unknown")}</p>
+          {retry(t("asx.check"))}
         </div>
       );
     case "offline":
       return (
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="warning">
           <WifiOff aria-hidden="true" />
-          <h2>Mất kết nối mạng</h2>
-          <p>Hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.</p>
-          {retry("Thử lại")}
+          <h2>{t("asx.offlineTitle")}</h2>
+          <p>{t("asx.offline")}</p>
+          {retry(t("asx.retry"))}
         </div>
       );
     case "error":
       return (
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="danger">
           <AlertTriangle aria-hidden="true" />
-          <p>{errorMessage}</p>
+          <p>{errorMessage ?? t("asx.error")}</p>
           {/* Asking again without an account gets the same answer. */}
-          {errorMessage === SESSION_EXPIRED_MESSAGE ? <a className="fluent-btn-primary" href={sessionLoginHref()}>Đăng nhập</a> : retry("Thử lại")}
+          {errorMessage === SESSION_EXPIRED_MESSAGE ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a> : retry(t("asx.retry"))}
         </div>
       );
   }

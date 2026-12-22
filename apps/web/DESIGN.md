@@ -42,12 +42,41 @@ Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus
 - Lists/tables: readable row spacing, aligned columns, selected row state; on a phone a table becomes rows or scrolls inside itself, never the page.
 - Dialogs are centred on a desktop and sheets from the bottom on a phone. They trap/restore focus and close with Escape.
 - Chat: quiet canvas, prominent composer, useful prompt cards, accessible history drawer, source references near answers.
-- Loading: stable skeleton or concise status, no jump when the data comes. Connection errors remain honest and recoverable.
+- Loading: stable skeleton or concise status, no jump when the data comes.
+- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty, and a sign-in is offered only when the server says the session has ended.
+- One outcome is told once: on the page, or as a toast, not both.
 - A toast says "saved" only when something was saved. Asking, checking and previewing are silent.
 - Internal codes and history are folded away; people see names, dates and states in Vietnamese.
 - All buttons and navigation targets are at least 44px in their primary dimension.
 - Focus: visible 2px brand outline with offset.
 - Motion: 160–220ms opacity/color. Respect reduced motion; never animate essential content indefinitely.
+
+## Words
+One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,en}.ts` hold the shared sentences and `src/lib/role-labels.ts` the names of the roles.
+
+| Say | For | Not |
+| --- | --- | --- |
+| Hủy | ending something that exists (a booking, a registration) | leaving a form or a question |
+| Đóng | leaving a form | Hủy |
+| Quay lại, Giữ lại | leaving a confirmation | Hủy |
+| Bỏ sửa | dropping the edits of a row | Hủy |
+| Thử lại / Tải lại | after an error / to refresh | Làm mới |
+| Bản nháp | what is saved and not sent | Nháp |
+| Nhận xử lý, Nhận thay | taking a case, taking it over | |
+| Chờ tiếp nhận | a case nobody has taken | |
+| Phòng Đào tạo, Ban Giám hiệu | the training office, the board | QLĐT, BGH |
+| Học phần, đăng ký học phần | a course, registering for it | môn học |
+| Học kỳ 1, Học kỳ 2, Học kỳ phụ, with the year 2026–2027 (en dash) | terms | HK1, 2026-2027 |
+| Phiếu ra lớp, phiếu ý tưởng | exit ticket, idea card | |
+| Thông báo trên máy | push notifications | |
+
+- The button that opens a confirmation is named by the action, and so is the button that confirms it. The confirmation lists what will change, once.
+- Errors: "Chưa … được. Hãy thử lại.", or the server's own sentence. No codes, no English, no blame. A refusal names the rule in words.
+- Examples in a field start with "Ví dụ:"; a field that may stay empty says "(không bắt buộc)". Quotes are curly.
+- In a student's own mouth the person is "tôi" ("Tôi đang vướng ở trang này"); the page calls them "bạn".
+- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log.
+- English: case, Academic assistant, Training Office, One-stop office, university.
+- The student pages, the assistant, sign-in, privacy and the shared parts exist in Vietnamese and English. The staff, training, knowledge and administration pages, the lecturer's tools, course registration and the eligibility check are in Vietnamese only: their rules and their data come from the server in Vietnamese.
 
 ## Validation
 Check main routes at 1920, 1440, 1180, 768 and 390px; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.

@@ -57,6 +57,7 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
   }
   if(owner.enabled&&!owner.scope)return <p role="status">{t("rix.6")}</p>;
   const visibleItems=itemsScope===readScope?items:[];
+  const publishedIds=materials.flatMap(material=>material.versions.filter(version=>version.publication_state==="PUBLISHED").map(version=>version.id));
   const currentRow=visibleItems.find(item=>item.id===editing?.id)??editing;
   // A student sees this card only when there is something to read.
   if(!canManage&&!error&&!visibleItems.length)return null;
@@ -68,7 +69,7 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
       {item.questions?.length > 0 && <ul>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>}
       <div className={styles.row}>
         {item.page_ranges.map((range, index) => (
-          <button key={index} onClick={() => onOpen(item.version_id, range.start)}>Mở trang {pageLabel(range)}</button>
+          <button key={index} onClick={() => onOpen(item.version_id, range.start)}>{t("rix.openPages", { p: pageLabel(range) })}</button>
         ))}
         {canManage ? <button className="campus-text-button" disabled={busy} onClick={() => setEditing(item)}>{t("rix.11")}</button>
           : item.seen_at ? <span className="campus-pill" data-tone="success">{t("rix.12")}</span>
@@ -76,12 +77,12 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
       </div>
       {onExitTicket && exitTickets?.map(ticket => ticket.state !== "SOURCE_UNAVAILABLE" && ticket.state !== "DRAFT" &&
         ticket.instruction?.id === item.id && <button key={ticket.id} type="button" onClick={() => onExitTicket(ticket.id)}>
-          Mở phiếu ra lớp · Chỉ dẫn lần {ticket.instruction.revision}
+          {t("rix.openTicket", { n: ticket.instruction.revision })}
         </button>)}
       {canManage && !!item.history?.length && <details>
         <summary>{t("rix.14")}</summary>
         <ul>{item.history.map(revision => <li key={revision.revision}>
-          <strong>Lần {revision.revision} · {when[revision.timing]} · Trang {revision.page_ranges.map(pageLabel).join(", ")}</strong>
+          <strong>{t("rix.past", { n: revision.revision, when: when[revision.timing], p: revision.page_ranges.map(pageLabel).join(", ") })}</strong>
           <p>{revision.purpose}</p>
           {revision.questions?.length > 0 && <ul>{revision.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>}
         </li>)}</ul>
@@ -90,9 +91,9 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
     {canManage && <details open={!!editing || undefined}>
       <summary>{editing ? t("rix.15") : t("rix.16")}</summary>
       <LearningMetadataForm key={`${owner.scope??key}:${formKey}`} actorId={actorId??''} draftId={`reading-instruction:${sessionId}:${formKey}`} className={styles.stack} disabled={busy}
-        initialValues={currentRow?instructionValues(currentRow):{version_id:'',ranges:'',purpose:'',timing:'BEFORE',questions:''}} basis={{revision:currentRow?.revision}}
+        initialValues={currentRow?instructionValues(currentRow):{version_id:publishedIds.length===1?publishedIds[0]:'',ranges:'',purpose:'',timing:'BEFORE',questions:''}} basis={{revision:currentRow?.revision}}
         fieldLabels={{version_id:t("rix.17"),ranges:t("rix.18"),purpose:t("rix.19"),timing:t("rix.20"),questions:t("rix.21")}}
-        valueLabels={{timing:when,version_id:Object.fromEntries(materials.flatMap(material=>material.versions.map(version=>[version.id,`${material.title} · Phiên bản ${version.version_no}`])))}}
+        valueLabels={{timing:when,version_id:Object.fromEntries(materials.flatMap(material=>material.versions.map(version=>[version.id,t("rix.version",{title:material.title,v:version.version_no})])))}}
         toPayload={({values,basis})=>({version_id:values.version_id,page_ranges:parseReadingRanges(values.ranges),purpose:values.purpose.trim(),timing:values.timing,questions:values.questions.split('\n').map(value=>value.trim()).filter(Boolean),...(editing?{revision:basis.revision}:{})})}
         onSave={async(payload,requestKey)=>{
           const requestScope=scope.current;setBusy(true);setError('');
@@ -110,9 +111,9 @@ export function ReadingInstructions({sessionId,materials,canManage,onOpen,actorI
         <label>{t("rix.17")}<select aria-label={t("rix.17")} name="version_id" value={values.version_id} onChange={event=>change('version_id',event.target.value)} required>
           <option value="">{t("rix.23")}</option>
           {materials.flatMap(material => material.versions.filter(version => version.publication_state === "PUBLISHED")
-            .map(version => <option key={version.id} value={version.id}>{material.title} · Phiên bản {version.version_no}</option>))}
+            .map(version => <option key={version.id} value={version.id}>{t("rix.version", { title: material.title, v: version.version_no })}</option>))}
         </select></label>
-        <label>{t("rix.18")}<input name="ranges" required placeholder="1-3, 5" value={values.ranges} onChange={event=>change('ranges',event.target.value)} /></label>
+        <label>{t("rix.18")}<input name="ranges" required placeholder={t("rix.rangesHint")} value={values.ranges} onChange={event=>change('ranges',event.target.value)} /></label>
         <label>{t("rix.20")}<select aria-label={t("rix.20")} name="timing" value={values.timing} onChange={event=>change('timing',event.target.value)}>
           {Object.entries(when).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>

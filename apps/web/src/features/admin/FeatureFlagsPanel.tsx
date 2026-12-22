@@ -6,6 +6,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useT } from "@/lib/i18n";
 import { whenText } from "@/lib/vn-date";
 import { featuresApi, type FeatureAdminList, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
+import { searchKey } from "../knowledge/platform-model";
 import { UUID } from "./AdminOverviewPanel";
 
 type Filter = "all" | "off" | "override" | "restart";
@@ -27,7 +28,7 @@ const SOURCE_LABEL: Record<string, string> = {
 // The registry's areas (campus247/features/registry.py AREAS) as section titles.
 const AREA_LABEL: Record<string, string> = {
   core: "Lõi hệ thống", chat: "Trò chuyện", assistant: "Trợ lý cá nhân", services: "Dịch vụ học vụ", campus: "Khuôn viên", learning: "Học liệu",
-  knowledge: "Kho tri thức", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
+  knowledge: "Nguồn tài liệu", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
   agent: "Trợ lý làm thủ tục", proactive: "Nhắc việc", input: "Nhập liệu", output: "Đầu ra", identity: "Danh tính", notifications: "Hộp thư",
   tickets: "Yêu cầu hỗ trợ", rooms: "Phòng học", schedule: "Lịch học", reminders: "Nhắc lịch", ops: "Vận hành",
 };
@@ -41,7 +42,7 @@ export function reasonText(code: string, titles: Record<string, string> = {}): s
     case "EMERGENCY_OFF": return "tắt khẩn cấp";
     case "AUDIENCE_EXCLUDED": return "chỉ bật cho một nhóm";
     case "NOT_WIRED_RESTART_REQUIRED": return "cần khởi động lại";
-    case "DEPENDENCY_OFF": return `phụ thuộc "${titles[detail] ?? detail}" đang tắt`;
+    case "DEPENDENCY_OFF": return `cần “${titles[detail] ?? detail}”, đang tắt`;
     case "SYSTEM_STATE": return "hệ thống chưa sẵn sàng";
     default: return "tắt vì lý do khác";
   }
@@ -84,8 +85,8 @@ export function FeatureFlagsPanel() {
   }
 
   const titles = Object.fromEntries(data.items.map((item) => [item.key, item.title]));
-  const needle = search.trim().toLowerCase();
-  const found = data.items.filter((item) => !needle || item.title.toLowerCase().includes(needle) || item.key.includes(needle));
+  const needle = searchKey(search.trim());
+  const found = data.items.filter((item) => !needle || searchKey(item.title).includes(needle) || item.key.includes(needle));
   const shown = found.filter((item) => !item.locked && FILTERS.find((option) => option.key === filter)!.has(item));
   const locked = filter === "all" ? found.filter((item) => item.locked) : [];
   /** "Tắt" already says that a feature is set to off; only another cause is worth a line. */
@@ -128,7 +129,7 @@ export function FeatureFlagsPanel() {
         </div>
       ) : (
         <>
-          {shown.length === 0 && locked.length === 0 && <p className="campus-panel case-none">{needle ? `Không có tính năng nào khớp "${search.trim()}".` : "Không có tính năng nào ở mục này."}</p>}
+          {shown.length === 0 && locked.length === 0 && <p className="campus-panel case-none">{needle ? `Không có tính năng nào khớp “${search.trim()}”.` : "Không có tính năng nào ở mục này."}</p>}
           <div className="adm-areas">{areas.map((area) => (
             <section key={area} className="campus-panel adm-flags" aria-labelledby={`area-${area}`}>
               <h2 id={`area-${area}`}>{AREA_LABEL[area] ?? "Khác"}</h2>
@@ -159,7 +160,7 @@ export function FeatureFlagsPanel() {
         </>
       )}
       {editing && <ChangeDialog key={editing.key} item={editing} version={data.version} titles={titles} onClose={() => setEditing(null)}
-        onDone={async () => { setEditing(null); setNotice(`Đã đổi "${editing.title}". Dữ liệu của tính năng được giữ nguyên.`); await load(); }} />}
+        onDone={async () => { setEditing(null); setNotice(`Đã đổi “${editing.title}”. Dữ liệu của tính năng được giữ nguyên.`); await load(); }} />}
     </section>
   );
 }

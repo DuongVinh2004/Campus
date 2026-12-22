@@ -93,7 +93,7 @@ export function AnswerQualityPanel() {
         )}
       </section>
       <section aria-labelledby="rated-heading" className="campus-panel">
-        <h2 id="rated-heading">Nguồn bị đánh giá &quot;chưa hữu ích&quot;</h2>
+        <h2 id="rated-heading">Nguồn bị đánh giá “chưa hữu ích”</h2>
         <p className="campus-note">Chỉ tính nguồn có ít nhất {report.minimum_votes} lượt đánh giá. Đây là gợi ý để đọc lại, không phải kết luận nguồn sai.</p>
         {report.sources.length === 0 ? (
           <div data-testid="rated-empty" className="campus-empty-state"><ThumbsUp aria-hidden="true" /><h2>Chưa có nguồn nào đủ lượt đánh giá</h2></div>

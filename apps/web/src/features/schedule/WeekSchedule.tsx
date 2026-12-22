@@ -405,7 +405,7 @@ export function WeekSchedule() {
   useEffect(() => {
     if (!answered || forbidden || new URLSearchParams(window.location.search).get("add") !== "1") return;
     window.history.replaceState(null, "", window.location.pathname);
-    openCreateDialog();
+    openCreateDialog(todayKey); // asked from elsewhere: today, whichever week the calendar opened on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the week that was just answered
   }, [answered, forbidden]);
 
@@ -437,13 +437,13 @@ export function WeekSchedule() {
     return (
       <li key={item.id}>
         <button type="button" className="week-next" data-kind={item.kind} onClick={() => openWeekOf(item)}
-          aria-label={t("week.openWeek", { name: item.course_name, date: formatVnDate(item.starts_at), time: formatVnTime(item.starts_at) })}>
+          aria-label={t("week.openWeek", { name: item.course_name, date: formatVnDate(item.starts_at), time: formatVnTime(item.starts_at) })} aria-describedby={`exam-what-${item.id} exam-when-${item.id}`}>
           <span className="campus-date-chip"><small>{t(DAY_KEYS[(parts.day + 6) % 7])}</small><strong>{formatVnDate(item.starts_at)}</strong></span>
           <span className="week-next-what">
             <strong>{item.course_name}</strong>
-            <span>{formatVnTime(item.starts_at)} – {formatVnTime(item.ends_at)}{item.location_label && <> · {item.location_label}</>}</span>
+            <span id={`exam-what-${item.id}`}>{formatVnTime(item.starts_at)} – {formatVnTime(item.ends_at)}{item.location_label && <> · {item.location_label}</>}</span>
           </span>
-          <span className="week-next-when">{daysLeft <= 0 ? t("weekx.4") : t("weekx.5", { n: daysLeft })}</span>
+          <span className="week-next-when" id={`exam-when-${item.id}`}>{daysLeft <= 0 ? t("weekx.4") : t("weekx.5", { n: daysLeft })}</span>
         </button>
       </li>
     );
@@ -596,13 +596,13 @@ export function WeekSchedule() {
           <div data-testid="upcoming-panel" className="week-upcoming">
             <MiniMonth monday={mondayEpoch} today={todayKey} version={saved} onPick={handleJumpToDate} />
             {/* A lecturer's teaching view has no exams of their own. */}
-            {!teaching && (
+            {!teaching && !(errorMessage && examItems.length === 0) && (
               <section className="campus-panel">
                 <h2>{t("week.8")}</h2>
                 {examItems.length === 0 ? <p className="week-none">{t("week.25")}</p> : <ul>{examItems.map(upcomingRow)}</ul>}
               </section>
             )}
-            {(teaching || nextItems.length > 0 || examItems.length === 0) && (
+            {(teaching || nextItems.length > 0 || examItems.length === 0) && !(errorMessage && nextItems.length === 0) && (
               <section className="campus-panel">
                 <h2>{t("week.6")}</h2>
                 {nextItems.length === 0 ? <p className="week-none">{t("week.24")}</p> : <ul>{nextItems.map(upcomingRow)}</ul>}

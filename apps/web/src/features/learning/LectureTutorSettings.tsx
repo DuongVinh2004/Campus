@@ -23,6 +23,8 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
   const [insights, setInsights] = useState<StudyInsights | null>(null), [insightsError, setInsightsError] = useState("");
   useEffect(() => { setEnabled(settings.enabled); setModes(settings.modes.filter(m => LECTURER_MODES.includes(m))); }, [settings.revision, settings.enabled, settings.modes.join(",")]);
 
+  // Not allowed for this document and not on: the switch would only be refused, so the sentence stands alone.
+  const blocked = !settings.enabled && (capability.can_enable ?? capability.real_materials_allowed) === false;
   const changed = enabled !== settings.enabled || modes.join(",") !== settings.modes.filter(m => LECTURER_MODES.includes(m)).join(",");
   async function save() {
     setBusy(true); setError(""); setMessage("");
@@ -41,7 +43,7 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
 
   return <section className={`${styles.panel} ${styles.stack}`} aria-label={t("sta.manage.title")}>
     <h3>{t("sta.manage.title")}</h3>
-    {!capability.real_materials_allowed && !settings.enabled && <p className={styles.muted}>{t("sta.manage.notAllowed")}</p>}
+    {blocked ? <p className={styles.muted}>{t("sta.manage.notAllowed")}</p> : <>
     <label className={styles.tutorToggle}><input type="checkbox" checked={enabled} disabled={busy || !capability.manage} onChange={e => setEnabled(e.target.checked)} /> {t("sta.manage.enabled")}</label>
     <fieldset className={styles.tutorFieldset} disabled={busy || !enabled || !capability.manage}><legend>{t("sta.manage.modes")}</legend>
       {LECTURER_MODES.map(m => <label key={m}><input type="checkbox" checked={modes.includes(m)}
@@ -49,6 +51,7 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
     </fieldset>
     {enabled && !modes.length && <p className="campus-note">{t("sta.manage.needMode")}</p>}
     {changed && modes.length > 0 && capability.manage && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void save()}>{t("sta.manage.save")}</button>}
+    </>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
     <details onToggle={e => { if ((e.target as HTMLDetailsElement).open && !insights) void loadInsights(); }}>
       <summary>{t("sta.insights.title")}</summary>

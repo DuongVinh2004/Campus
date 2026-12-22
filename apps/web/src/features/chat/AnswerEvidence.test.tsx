@@ -43,8 +43,8 @@ describe("AnswerEvidence", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Câu trả lời này được kiểm thế nào");
     expect(dialog.textContent).toContain("Nguyên văn");
-    expect(dialog.textContent).toContain("Quy chế, Điều 10 > Khoản 2, trang\u00a04Nguồn không đổi");
-    expect(dialog.textContent).toContain("Sổ tayNguồn đã được sửa");
+    expect(dialog.textContent).toContain("Quy chế, Điều 10 > Khoản 2, trang\u00a04 Nguồn không đổi");
+    expect(dialog.textContent).toContain("Sổ tay Nguồn đã được sửa");
     expect(screen.getByText(/Số liệu, ngày tháng và ý nghĩa của ý này đã được đối chiếu/)).toBeTruthy();
   });
 

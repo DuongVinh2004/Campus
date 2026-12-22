@@ -219,7 +219,7 @@ describe("instructor OCR review", () => {
     });
     const publish = within(await screen.findByRole("group", { name: "Trang công bố cho sinh viên" }));
     fireEvent.click(publish.getByRole("checkbox", { name: "Trang 2" }));
-    fireEvent.click(publish.getByRole("button", { name: "Xem trước khi công bố" }));
+    fireEvent.click(publish.getByRole("button", { name: "Công bố bản chữ" }));
     expect(confirmWrite).toHaveBeenCalledWith(`/ocr-releases/${draftId}`, {
       operation: "PUBLISH", revision: 2, pages: [2], expected_current_release_id: releaseId,
     }, "ocr-release-update", "Công bố bản chữ hỗ trợ", "PATCH");

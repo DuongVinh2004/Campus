@@ -94,7 +94,7 @@ describe("PushNotificationToggle", () => {
     installBrowser();
     flags.on = false;
     render(<PushNotificationToggle />);
-    expect(await screen.findByTestId("push-feature-off")).toHaveTextContent("chưa bật thông báo đẩy");
+    expect(await screen.findByTestId("push-feature-off")).toHaveTextContent("chưa bật thông báo trên máy");
     expect(notificationsApi.pushConfig).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
 import { CircleHelp, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
-import { useT, type MessageKey } from "@/lib/i18n";
+import { useLanguage, type MessageKey } from "@/lib/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { LearningApiError, LearningGateway, type LearningSessionContext } from "../../lib/data/api/learning-gateway";
@@ -43,7 +43,7 @@ function errorMessage(error: unknown, t: (key: MessageKey) => string) {
 export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo, sourceSessionId, timeZone }: {
   actorId: string; versionId: string; versionNumber: number; pageNo: number; sourceSessionId?: string; timeZone: string;
 }) {
-  const t = useT();
+  const { language, t } = useLanguage();
   const title = useId();
   const pageDescription = useId();
   const status = useRef<HTMLParagraphElement>(null);
@@ -159,6 +159,8 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
 
   const linked = contextReady ? contexts.find(context => context.id === selected) : undefined;
   const hasActiveFeedback = feedback?.status === "ACTIVE";
+  // Nothing can be sent before the lecturer opens reports, so the reasons and the button stay away.
+  const shut = !!linked && window === null && !feedback && !pending;
   let statusMessage = message;
   if (busy) statusMessage = t("pfx.12");
   else if (loading || (!contextReady && !error) || (!error && linked && window === undefined)) statusMessage = t("pfx.13");
@@ -175,8 +177,8 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
     <AccessibleDialog closeOnBackdrop={false} open={isOpen} labelledBy={title} describedBy={pageDescription} className={`campus-sheet ${styles.dialog}`}
       preventClose={busy} onClose={close}>
       <h2 id={title} tabIndex={0}>{t("pfx.16")}</h2>
-      <p id={pageDescription}>Phiên bản {versionNumber} · Trang {target}</p>
-      <p>{t("pfx.17")}</p>
+      <p id={pageDescription}>{t("pfx.where", { v: versionNumber, p: target ?? "" })}</p>
+      {!shut && <p>{t("pfx.17")}</p>}
       {contextReady && !loading && feedback && <p>{linked?.title ?? t("pfx.18")} · {hasActiveFeedback ? t(reasons[feedback.category]) : t("pfx.19")}</p>}
       {contextReady && !loading && !feedback && contexts.length > 1 && <label>{t("pfx.20")}
         <select value={selected} onChange={event => target!==undefined&&updateDraft(target,{selected:event.target.value})} disabled={busy || !!pending}>
@@ -185,8 +187,8 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
         </select>
       </label>}
       {contextReady && !loading && !feedback && contexts.length === 1 && <p>{contexts[0].title}</p>}
-      {contextReady && window && <p>Giờ chốt {classDateTimeText(window.closes_at, timeZone)}{zoneNote(timeZone)}. Các thay đổi sau giờ này chỉ cập nhật phản hồi riêng.</p>}
-      {linked && <fieldset disabled={busy || !!pending}>
+      {contextReady && window && <p>{t("pfx.closesStudent", { when: classDateTimeText(window.closes_at, timeZone, language) + zoneNote(timeZone, language) })}</p>}
+      {linked && !shut && <fieldset disabled={busy || !!pending}>
         <legend>{t("pfx.22")}</legend>
         {(Object.keys(reasons) as Reason[]).map(value => <label key={value}>
           <input type="radio" name={title} value={value} checked={reason === value} onChange={() => target!==undefined&&updateDraft(target,{reason:value})} /> {t(reasons[value])}
@@ -202,7 +204,7 @@ export function StudentPageFeedback({ actorId, versionId, versionNumber, pageNo,
           onClick={() => void save({ path: `/me/page-feedback/${feedback.id}`, method: "PATCH", key: crypto.randomUUID(),
             body: { revision: feedback.revision }, revision: feedback.revision }, false)}>{t("pfx.26")}</button>}
         {contextReady && pending && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void save(pending, true)}>{t("pfx.27")}</button>}
-        {target !== undefined && linked && <button type="button" className={pending ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy || loading || !!pending || !window}
+        {target !== undefined && linked && !shut && <button type="button" className={pending ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy || loading || !!pending || !window}
           onClick={() => void save({ path: path(target), method: "PUT", key: crypto.randomUUID(),
             body: { category: reason, session_id: selected, revision: draft?.revision ?? 0 }, revision: draft?.revision ?? 0 }, false)}>
           {hasActiveFeedback ? t("pfx.24") : t("pfx.25")}
@@ -216,7 +218,7 @@ export function SessionPageFeedback({ actorId, sessionId, startsAt, timeZone, ca
   actorId: string; sessionId: string; startsAt: string | null; timeZone: string; canOpen: boolean;
   onConfigure: (closesAt: string) => Promise<unknown>; onOpen: (versionId: string, page: number) => void;
 }) {
-  const t = useT();
+  const { language, t } = useLanguage();
   const owner=useTabDraftOwner();
   const scope=JSON.stringify(["session-page-feedback",actorId,sessionId]);
   const readScope=JSON.stringify([owner.scope,scope]);
@@ -251,17 +253,17 @@ export function SessionPageFeedback({ actorId, sessionId, startsAt, timeZone, ca
       void Promise.resolve().then(() => onConfigure(classDateTimeToUtc(value, timeZone)))
         .then(() => setReload(current=>current+1)).catch(caught => setError(errorMessage(caught, t))).finally(() => setSaving(false));
     }}>
-      <label>Giờ chốt{zoneNote(timeZone)} <DateInput name="closes_at" type="datetime-local" required
+      <label>{t("pfx.closesAt", { zone: zoneNote(timeZone) })} <DateInput name="closes_at" type="datetime-local" required
         disabled={saving} value={cutoff??(suggested && suggested.getTime() > Date.now() ? classDateTime(suggested.getTime(), timeZone) : "")}
         onChange={event=>setCutoff(event.target.value)} /></label>
       <button disabled={saving}>{t("pfx.31")}</button>
     </form>}
-    {summary?.closes_at && <p>Giờ chốt {classDateTimeText(summary.closes_at, timeZone)}{zoneNote(timeZone)}.</p>}
+    {summary?.closes_at && <p>{t("pfx.closes", { when: classDateTimeText(summary.closes_at, timeZone, language) + zoneNote(timeZone, language) })}</p>}
     {summary?.state === "WAITING" && <p role="status">{t("pfx.32")}</p>}
     {summary?.state === "UNAVAILABLE" && <p role="status">{t("pfx.33")}</p>}
     {summary?.state === "AVAILABLE" && (summary.pages.length ? <ul className={styles.members}>
       {summary.pages.map(({ version_id, page_no, band }) => <li key={`${version_id}:${page_no}`}>
-        <strong>Trang {page_no} · {band} lượt báo</strong> <button type="button" onClick={() => onOpen(version_id, page_no)}>Mở trang {page_no}</button>
+        <strong>{t("pfx.count", { p: page_no, n: band })}</strong> <button type="button" onClick={() => onOpen(version_id, page_no)}>{t("pfx.openPage", { p: page_no })}</button>
       </li>)}
     </ul> : <p>{t("pfx.34")}</p>)}
     {error && <p role="alert">{error}</p>}

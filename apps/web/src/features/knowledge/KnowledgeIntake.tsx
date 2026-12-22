@@ -186,7 +186,7 @@ export function KnowledgeIntake({ onResolved, fullForm }: { onResolved: (version
           <CheckedForm label="Tải tệp, bổ sung thông tin sau" submit="Gửi tài liệu" busy={busy || !available} onEdit={() => { requestKey.current = null; }} onSubmit={accept}
             note="Hệ thống xử lý nền và giữ tiến độ khi bạn rời trang. Ngày tải lên không được dùng làm ngày hiệu lực.">
             <FilePick label="Tệp PDF hoặc TXT để tiếp nhận" name="draft_file" accept=".pdf,.txt" hint="Tệp chữ dùng bảng mã UTF-8." required file={draftFile} onFile={setDraftFile} />
-            <Field label="Địa chỉ trang gốc (nếu biết)" wide><input type="url" name="draft_uri" pattern="https://.*" placeholder="https://…" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" value={draftUri} onChange={event => setDraftUri(event.target.value)} /></Field>
+            <Field label="Địa chỉ trang gốc (không bắt buộc)" wide><input type="url" name="draft_uri" pattern="https://.*" placeholder="https://…" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" value={draftUri} onChange={event => setDraftUri(event.target.value)} /></Field>
           </CheckedForm>
         </div>
         <div hidden={way !== "url"}>

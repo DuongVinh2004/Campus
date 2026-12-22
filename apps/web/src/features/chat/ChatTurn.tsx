@@ -130,7 +130,7 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
       {done && citations.length > 0 && <Sources citations={citations} onOpen={onCitationClick} />}
 
       {refused && <div role="note" className="chat-help">
-        <h3>{t("chat.17")}</h3>
+        <h2>{t("chat.17")}</h2>
         <ul><li>{t("chat.18")}</li><li>{t("chat.19")}</li><li>{t("chat.20")}</li></ul>
         <div className="chat-help-actions">
           {onHandover && <button type="button" className="fluent-btn-primary" onClick={onHandover}><Headset size={18} aria-hidden="true" />{t("chat.16")}</button>}

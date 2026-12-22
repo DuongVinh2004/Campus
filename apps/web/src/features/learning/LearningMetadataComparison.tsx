@@ -9,9 +9,9 @@ export type MetadataDraft=MetadataSnapshot&{originalValues?:Record<string,string
 export type MetadataValueRenderer=(name:string,value:string)=>ReactNode;
 
 export function MetadataDraftHistory({history,labels={},valueLabels={},renderValue}:{history:MetadataDraft[];labels?:Record<string,string>;valueLabels?:Record<string,Record<string,string>>;renderValue?:MetadataValueRenderer}){
-  return history.length>0?<details><summary>Nháp trước khi so ({history.length})</summary>
-    {history.map((entry,index)=><section key={index} aria-label={`Nháp đã giữ ${index+1}`}>
-      <p>Nháp {index+1}, soạn từ lần lưu {String(entry.basis.revision)}</p>
+  return history.length>0?<details><summary>Bản nháp trước khi so ({history.length})</summary>
+    {history.map((entry,index)=><section key={index} aria-label={`Bản nháp đã giữ ${index+1}`}>
+      <p>Bản nháp {index+1}, soạn từ lần lưu {String(entry.basis.revision)}</p>
       <dl style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{Object.entries(entry.values).map(([name,value])=><div key={name}><dt>{labels[name]??name}</dt><dd>{renderValue?.(name,value)??valueLabels[name]?.[value]??(value||'(Trống)')}</dd></div>)}</dl>
     </section>)}
   </details>:null;
@@ -49,18 +49,18 @@ export function LearningMetadataComparison({scope,draft,disabled,labels,valueLab
     {error&&<p role="alert">{error}</p>}
     {current&&<>
       <p>Chưa có gì được lưu. Ở chỗ hai bản khác nhau, hãy chọn nội dung bạn muốn giữ rồi soạn tiếp.</p>
-      <p className={styles.muted}>Nháp của bạn soạn từ lần lưu {String(draft.basis.revision)}, bản mới nhất là lần {String(current.latest.basis.revision)}.</p>
+      <p className={styles.muted}>Bản nháp của bạn soạn từ lần lưu {String(draft.basis.revision)}, bản mới nhất là lần {String(current.latest.basis.revision)}.</p>
       {fields.map(name=><section key={name} className={styles.panel} aria-label={`Đối chiếu: ${labels[name]??name}`}>
         <strong>{labels[name]??name}</strong>
         <dl style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
           <dt>Lúc bắt đầu sửa</dt><dd>{draft.originalValues?display(name,original[name]):'(Chưa có bản gốc)'}</dd>
-          <dt>Nháp của bạn</dt><dd>{display(name,draft.values[name])}</dd>
+          <dt>Bản nháp của bạn</dt><dd>{display(name,draft.values[name])}</dd>
           <dt>Bản đã lưu</dt><dd>{display(name,current.latest.values[name])}</dd>
         </dl>
         {conflicting(name)&&<label>Chọn nội dung: {labels[name]??name}<select value={current.choices[name]??''} disabled={disabled||loading} onChange={event=>{
           const choice=event.target.value as 'mine'|'server'|'';
           setComparison(value=>value===current?{...value,choices:{...value.choices,[name]:choice as 'mine'|'server'}}:value);
-        }}><option value="">Chưa chọn</option><option value="mine">Giữ nháp của tôi</option><option value="server">Dùng bản đã lưu</option></select></label>}
+        }}><option value="">Chưa chọn</option><option value="mine">Giữ bản nháp của tôi</option><option value="server">Dùng bản đã lưu</option></select></label>}
       </section>)}
       <button type="button" disabled={disabled||loading||fields.some(name=>conflicting(name)&&!current.choices[name])} onClick={()=>{
         const values=Object.fromEntries(fields.map(name=>[name,conflicting(name)

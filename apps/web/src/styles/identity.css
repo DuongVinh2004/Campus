@@ -186,6 +186,8 @@ html [data-campus-ui] .campus-section-eyebrow { display: none; }
 html [data-campus-ui] :is(.campus-panel, .fluent-card, .campus-card, .campus-settings-surface, .campus-empty-state, .campus-knowledge-list, .campus-knowledge-intro, .campus-settings-page > section, .campus-record-table-wrap, .campus-inventory-table-wrap, .campus-inventory-toolbar, .campus-catalog-card, .campus-notification-card) { border-radius: var(--radius-card); border-color: var(--border-color); box-shadow: var(--shadow-sm); }
 html [data-campus-ui] .campus-card:not([class*=" p-"]) { padding: 20px; }
 html [data-campus-ui] .campus-card:hover { border-color: var(--border-color); box-shadow: var(--shadow-sm); }
+/* An answer that is scrolled to must clear the top bar and, on a phone, the bottom menu. */
+.campus-alert[role=alert] { scroll-margin: 84px 0 96px; }
 html [data-campus-ui] .campus-alert { border-radius: 14px; font-size: 15px; line-height: 1.55; padding: 13px 16px; }
 html [data-campus-ui] .campus-pill { padding: 3px 10px; font-size: 13px; font-weight: 600; border-color: transparent; }
 html [data-campus-ui] .campus-empty-state { padding: 40px 24px; gap: 10px; box-shadow: none; }
@@ -306,7 +308,7 @@ html .campus-dialog.campus-sheet[data-wide] { max-width: 720px; }
 .campus-done { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; text-align: center; font-size: 15.5px; line-height: 1.55; color: var(--text-secondary); }
 .campus-done > svg { color: var(--color-success); }
 .campus-done p { margin: 0; }
-.campus-done strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.campus-done strong { color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* A form field: label, control, hint, error. */
 .campus-form { display: flex; flex-direction: column; gap: 16px; }
@@ -321,6 +323,7 @@ label.campus-field > span:first-child { font-size: 15px; font-weight: 600; color
 .campus-field > small { font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 :is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { display: block; width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-input); background: var(--surface-card); color: var(--text-primary); }
 :is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input, select, textarea)[aria-invalid=true] { border-color: var(--color-danger); }
+:is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--color-primary); }
 .campus-field > textarea { resize: vertical; line-height: 1.55; }
 /* A native date or time field, written the Vietnamese way while it is not being edited (see DateInput). */
 .campus-date { position: relative; display: block; }

@@ -127,7 +127,7 @@ describe("NotificationsInbox", () => {
       expect(notificationsApi.markRead).toHaveBeenCalledWith("notif-1");
     });
     await waitFor(() => expect(screen.queryByText("Mới")).not.toBeInTheDocument());
-    expect(screen.getByTestId("notifications-filter-unread")).toHaveTextContent("Chưa đọc (0)");
+    expect(screen.getByTestId("notifications-filter-unread")).toHaveTextContent(/^Chưa đọc$/);
   });
 
   it("marks all notifications as read when mark all button is clicked", async () => {

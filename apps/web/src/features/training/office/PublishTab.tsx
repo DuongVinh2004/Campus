@@ -23,16 +23,12 @@ export function PublishTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const publish = async () => {
     const done = await write.run(trainingApi.publishTerm(term.id), {
       title: `Công bố thời khóa biểu ${shortTerm(term.name)}?`, confirmLabel: "Công bố",
-      description: "Sinh viên xem được thời khóa biểu; lớp nháp chuyển sang mở.",
-      details: [{ label: "Học kỳ", value: term.name }, { label: "Hạn theo Điều 6.6", value: viDate(due) }],
     });
     if (done) reload();
   };
   const finalize = async () => {
     const done = await write.run(trainingApi.finalizeTerm(term.id), {
-      title: `Chốt danh sách lớp ${shortTerm(term.name)}?`, confirmLabel: "Chốt", destructive: true,
-      description: "Sau khi chốt, lịch học, lịch dạy và lịch phòng được phát hành, mỗi người nhận một thông báo. Muốn đổi về sau thì dùng “Điều chỉnh buổi”.",
-      details: [{ label: "Học kỳ", value: term.name }],
+      title: `Chốt danh sách lớp ${shortTerm(term.name)}?`, confirmLabel: "Chốt danh sách", destructive: true,
     });
     if (done) { setOutbox(done.outbox ?? { deferred: true }); sync.reload(); reload(); }
   };
@@ -49,8 +45,8 @@ export function PublishTab({ term, year, reload, onOpenTab }: OfficeContext) {
             <>
               <p>Sinh viên xem được thời khóa biểu và lớp nháp chuyển sang mở. Hạn chậm nhất {viDate(due)}, 4 tuần trước khi học kỳ bắt đầu ngày {viDate(term.starts_on)} (Điều 6.6).</p>
               {outcome}
-              {approved ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={publish}>Xem trước và công bố</button>
-                : <p className="campus-warn">Kế hoạch năm học chưa được Ban giám hiệu duyệt nên chưa công bố được. <button type="button" className="campus-text-button" onClick={() => onOpenTab("year")}>Xem kế hoạch</button></p>}
+              {approved ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={publish}>Công bố thời khóa biểu</button>
+                : <p className="campus-warn">Kế hoạch năm học chưa được Ban Giám hiệu duyệt nên chưa công bố được. <button type="button" className="campus-text-button" onClick={() => onOpenTab("year")}>Xem kế hoạch</button></p>}
             </>
           ) : <p>{term.published_at ? `Đã công bố lúc ${viDateTime(term.published_at)}.` : "Đã công bố."}</p>}
         </Stage>
@@ -60,7 +56,7 @@ export function PublishTab({ term, year, reload, onOpenTab }: OfficeContext) {
           {term.status === "PUBLISHED" && (
             <>
               {outcome}
-              {FINALIZE_READY ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={finalize}>Xem trước và chốt danh sách lớp</button>
+              {FINALIZE_READY ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={finalize}>Chốt danh sách lớp</button>
                 : <p className="campus-warn">Máy chủ chưa có thao tác chốt danh sách lớp.</p>}
             </>
           )}

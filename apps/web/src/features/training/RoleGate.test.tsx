@@ -18,7 +18,7 @@ describe("/training is the training office's own workspace", () => {
   it.each(["DEPARTMENT_HEAD", "STUDENT", "ACADEMIC_BOARD"])("tells a %s so instead of nine tabs the API refuses", (role) => {
     const api = fakeApi({});
     render(as(<TrainingOffice />, [role]));
-    expect(screen.getByRole("alert").textContent).toContain("Phòng Quản lý đào tạo");
+    expect(screen.getByRole("alert").textContent).toContain("Phòng Đào tạo");
     expect(screen.queryByRole("tab")).toBeNull();
     expect(api.calls).toEqual([]);
   });
@@ -30,7 +30,7 @@ describe("a training office officer opens pages that are not theirs", () => {
     const view = render(as(<TrainingApprovals />, [], false));
     expect(api.calls).toEqual([]);
     view.rerender(as(<TrainingApprovals />, ["TRAINING_OFFICER"]));
-    expect(screen.getByRole("alert").textContent).toContain("Ban giám hiệu");
+    expect(screen.getByRole("alert").textContent).toContain("Ban Giám hiệu");
     expect(api.calls).toEqual([]);
   });
 

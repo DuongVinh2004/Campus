@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { notificationsApi, problemMessage, type PushConfig } from "@/lib/campus-ops-api";
 import { useFeature, useFeaturesLoaded } from "@/lib/features";
+import { useT } from "@/lib/i18n";
 
 /** The VAPID public key is URL-safe base64; PushManager wants the raw bytes. */
 export function keyBytes(base64url: string): Uint8Array {
@@ -19,6 +20,7 @@ const supported = () =>
  * says so instead of offering a switch that cannot work (its technical reason is for the administrator, not for this page).
  */
 export function PushNotificationToggle() {
+  const t = useT();
   const [config, setConfig] = useState<PushConfig | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,14 +49,14 @@ export function PushNotificationToggle() {
   useEffect(() => { setAvailable(supported()); }, []);
   useEffect(() => { if (available && featuresLoaded && featureOn) void load(); }, [available, featuresLoaded, featureOn, load]);
 
-  const heading = <h3 id="push-heading">Thông báo trên máy</h3>;
-  const loading = <section className="switches" aria-labelledby="push-heading">{heading}<p role="status">Đang tải cài đặt…</p></section>;
+  const heading = <h3 id="push-heading">{t("push.title")}</h3>;
+  const loading = <section className="switches" aria-labelledby="push-heading">{heading}<p role="status">{t("push.loading")}</p></section>;
   if (available === null || (available && !featuresLoaded)) return loading;
   if (!featureOn) {
-    return <section className="switches" aria-labelledby="push-heading" data-testid="push-feature-off">{heading}<p>Nhà trường chưa bật thông báo đẩy. Mọi thông báo vẫn có trong trang này.</p></section>;
+    return <section className="switches" aria-labelledby="push-heading" data-testid="push-feature-off">{heading}<p>{t("push.off")}</p></section>;
   }
   if (!available) {
-    return <section className="switches" aria-labelledby="push-heading">{heading}<p>Trình duyệt này không hiện được thông báo trên máy. Mọi thông báo vẫn có trong trang này.</p></section>;
+    return <section className="switches" aria-labelledby="push-heading">{heading}<p>{t("push.unsupported")}</p></section>;
   }
   if (!config) return loading;
 
@@ -63,7 +65,7 @@ export function PushNotificationToggle() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setMessage({ ok: false, text: "Trình duyệt chưa cho phép hiện thông báo. Hãy cho phép trong cài đặt trang rồi thử lại." });
+        setMessage({ ok: false, text: t("push.denied") });
         return;
       }
       const registration = await navigator.serviceWorker.ready;
@@ -80,9 +82,9 @@ export function PushNotificationToggle() {
         throw error;
       }
       setSubscribed(true);
-      setMessage({ ok: true, text: "Đã bật thông báo đẩy trên trình duyệt này." });
+      setMessage({ ok: true, text: t("push.on") });
     } catch (error) {
-      setMessage({ ok: false, text: problemMessage(error, "Không bật được thông báo đẩy.") });
+      setMessage({ ok: false, text: problemMessage(error, t("push.onFailed")) });
     } finally {
       setBusy(false);
     }
@@ -98,9 +100,9 @@ export function PushNotificationToggle() {
         await subscription.unsubscribe();
       }
       setSubscribed(false);
-      setMessage({ ok: true, text: "Đã tắt thông báo đẩy trên trình duyệt này." });
+      setMessage({ ok: true, text: t("push.turnedOff") });
     } catch (error) {
-      setMessage({ ok: false, text: problemMessage(error, "Không tắt được thông báo đẩy.") });
+      setMessage({ ok: false, text: problemMessage(error, t("push.offFailed")) });
     } finally {
       setBusy(false);
     }
@@ -109,10 +111,10 @@ export function PushNotificationToggle() {
   return (
     <section className="switches" aria-labelledby="push-heading" data-testid="push-toggle">
       {heading}
-      {!config.enabled ? <p>{loadFailed ? "Không tải được cài đặt này. Hãy mở lại trang." : "Nhà trường chưa bật thông báo trên máy. Mọi thông báo vẫn có trong trang này."}</p> : (
+      {!config.enabled ? <p>{t(loadFailed ? "push.loadFailed" : "push.off")}</p> : (
         <ul>
           <li>
-            <label htmlFor="push-switch"><strong>Bật trên trình duyệt này</strong><small>Nhận thông báo cả khi không mở Campus 24/7. {config.privacy}</small></label>
+            <label htmlFor="push-switch"><strong>{t("push.switch")}</strong><small>{t("push.help")} {config.privacy}</small></label>
             <input id="push-switch" type="checkbox" role="switch" className="campus-switch" checked={subscribed} disabled={busy} onChange={() => void (subscribed ? turnOff() : turnOn())} />
           </li>
         </ul>

@@ -3,7 +3,7 @@
 import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, FileText, Info, Plus } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Info, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { assistantClientId } from "@/lib/assistant-state-service";
@@ -22,6 +22,8 @@ type Draft = { id: string; version: number; form: Form; status: "DRAFT"; sent_to
 type Preview = { preview_id: string; confirmation_token: string; expires_at: string; payload: { id: string; form: Form } };
 type Pending = { preview_id: string; confirmation_token: string; client_id: string; confirmed: true };
 const titles: Record<Kind, string> = { STUDENT_CERTIFICATE: "Giấy xác nhận sinh viên đang học", GRADE_APPEAL: "Phúc khảo kết quả học tập", GENERAL_SUPPORT: "Hỗ trợ thủ tục học vụ" };
+const NEEDS: Record<Kind, MessageKey> = { STUDENT_CERTIFICATE: "svc.certNeeds", GRADE_APPEAL: "svc.appealNeeds", GENERAL_SUPPORT: "svc.supportNeeds" };
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".");
 const titleKeys: Record<Kind, MessageKey> = { STUDENT_CERTIFICATE: "svc.certTitle", GRADE_APPEAL: "svc.appealTitle", GENERAL_SUPPORT: "svc.supportTitle" };
 const blank = (kind: Kind): Form => ({ kind, purpose: "", recipient: "", course: "", reason: "" });
 const endpoint = "/v1/student-preparations";
@@ -68,7 +70,7 @@ function ScopedServiceContent({ history }: { history: boolean }) {
       {!history && <ServiceCatalog authenticated={false} onChoose={() => undefined} />}
       {history && <section className="campus-panel campus-empty-state">
         <FileText aria-hidden="true" />
-        <h2 role="status">{t("osw.1")}</h2>
+        <div role="status"><h2>{t("osw.1")}</h2></div>
         <Link href="/login?redirect=%2Ftickets" className="fluent-btn-primary">{t("osw.3")}</Link>
       </section>}
     </div>
@@ -94,6 +96,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const t = useT();
   type Actor = { user_id?: string; subject_id?: string; display_name: string; roles: string[] };
   const [actor, setActor] = useState<Actor | null>(null);
+  // The server failed rather than refused: signing in again would not help, asking once more may.
+  const [unread, setUnread] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [rows, setRows] = useState<Draft[]>([]);
   const prefix = history ? "student-preparation:tickets:" : "student-preparation:services:";
   const [selected, setSelected] = useActorRouteState<Draft | null>(ownerScope, prefix + "selected", null);
@@ -144,7 +149,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       try {
         const user = await api().get<Actor>("/v1/users/me");
         if (!active) return;
-        if (ownerScope && chatDraftActorScope(user) !== ownerScope) throw new Error("Tài khoản đã thay đổi; bản nháp riêng được giữ để đối chiếu.");
+        if (ownerScope && chatDraftActorScope(user) !== ownerScope) throw new Error(t("oswe.account"));
         if (!user.roles.includes("STUDENT")) { setActor(user); return; }
         const result = await api().get<{ items: Draft[] }>(endpoint);
         const mine = OPS_ENABLED && (history || result.items.length > 0) ? await ticketsApi.mine().catch(() => null) : null;
@@ -164,12 +169,12 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         if (ownerScope) {
           const verified = await api().get<Actor>("/v1/users/me");
           if (!active) return;
-          if (chatDraftActorScope(verified) !== ownerScope) throw new Error("Tài khoản đã thay đổi; bản nháp riêng được giữ để đối chiếu.");
+          if (chatDraftActorScope(verified) !== ownerScope) throw new Error(t("oswe.account"));
         }
         setActor(user);
         setRows(result.items);
         setCases(mine?.items ?? null);
-        if (blocked) { setError("Cần đọc lại kết quả lưu của bản nháp đang chờ trước khi chuyển sang hồ sơ khác."); return; }
+        if (blocked) { setError(t("oswe.pending")); return; }
         if (hasDraft && !requested && !switchKind) return;
         const retained = { ...entries, [selected?.id || "new:" + form.kind]: { selected, form } };
         if (requested) {
@@ -184,11 +189,15 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }
-      } catch (e) { if (active) setError(e instanceof Error ? e.message : "Chưa đọc được hồ sơ"); }
+      } catch (e) {
+        if (!active) return;
+        setError(e instanceof Error ? e.message : t("oswe.read"));
+        setUnread(e instanceof ApiClientError && e.status !== 401 && e.status !== 403);
+      }
       finally { if (active) setInitializing(false); }
     })();
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   function activate(kind: Kind, row: Draft | null = null) {
     if (busy || uncertain) return;
@@ -203,14 +212,15 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   function choose(kind: Kind) { activate(kind); }
   // Sends a saved draft to the internal one-stop workflow. The key is derived from the draft id and version, so a
   // retry (or a second click) of the same version replays the same ticket instead of creating a duplicate.
-  async function submitDraft(row: Draft): Promise<boolean> {
+  // `reviewed`: the student has just read the whole case back and ticked it, so it is not asked a second time.
+  async function submitDraft(row: Draft, reviewed = false): Promise<boolean> {
     const lines = summaryLines(row.form);
     const summary = lines.join("\n");
     if (summary.length < 10) {
-      setSubmitResult({ ok: false, message: "Nháp còn quá ngắn. Hãy mở nháp, bổ sung nội dung rồi lưu lại trước khi gửi." });
+      setSubmitResult({ ok: false, message: t("oswe.short") });
       return false;
     }
-    if (!(await confirm({ title: t("osw.14") + "?", description: t("osw.12"),
+    if (!reviewed && !(await confirm({ title: t("osw.14") + "?", description: t("osw.12"),
       details: [{ label: t("oswx.21"), value: t(titleKeys[row.form.kind]) }, ...lines.map(line => { const [label, ...rest] = line.split(": "); return { label, value: rest.join(": ") }; })],
       confirmLabel: t("osw.29"), cancelLabel: t("osw.13") }))) return false;
     setSubmittingId(row.id); setSubmitResult(null);
@@ -218,14 +228,14 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       const fields = Object.fromEntries(Object.entries({ purpose: row.form.purpose, recipient: row.form.recipient, course: row.form.course, reason: row.form.reason })
         .filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
       const ticket = await ticketsApi.submit({ service_kind: row.form.kind as ServiceKind, title: titles[row.form.kind], summary, fields }, `draft-${row.id}-v${row.version}`);
-      setSubmitResult({ ok: true, message: `Đã gửi hồ sơ ${ticket.code} đến bộ phận Một cửa.`, ticketId: ticket.id, code: ticket.code,
+      setSubmitResult({ ok: true, message: t("oswe.sent", { code: ticket.code }), ticketId: ticket.id, code: ticket.code,
         dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
       setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: ticket.code }; writeSentDrafts(next); return next; });
       setTicketsRefresh(value => value + 1);
       window.dispatchEvent(new Event("campus:notifications-changed"));
       return true;
     } catch (e) {
-      setSubmitResult({ ok: false, message: problemMessage(e, "Chưa gửi được hồ sơ. Nháp của bạn vẫn được giữ nguyên.") });
+      setSubmitResult({ ok: false, message: problemMessage(e, t("oswe.send")) });
       return false;
     } finally { setSubmittingId(null); }
   }
@@ -237,7 +247,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       const result = await api().post<Preview>(`${endpoint}/preview`, { form, document_id: selected?.id ?? null, expected_version: selected?.version ?? 0 });
       setPreview(result); setReviewed(false); setFocusRequest(value => value + 1);
       setPending({ preview_id: result.preview_id, confirmation_token: result.confirmation_token, client_id: assistantClientId(), confirmed: true });
-    } catch (e) { setError(e instanceof Error ? e.message : "Chưa xem trước được; nội dung được giữ"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("oswe.preview")); }
     finally { setWorking(false); }
   }
   // send: after the reviewed draft is saved, it goes straight to the one-stop queue (one confirmation, same idempotent key
@@ -247,23 +257,24 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     setWorking(true); setUncertain(true); setError("");
     try {
       const result = await api().post<{ effect: string; document: Draft; receipt_id: string }>(`${endpoint}/save`, pending);
-      if (result.effect !== "draft_saved" || result.document.id !== preview?.payload.id || result.document.sent_to_university !== false) throw new Error("Chưa xác nhận được kết quả lưu");
+      if (result.effect !== "draft_saved" || result.document.id !== preview?.payload.id || result.document.sent_to_university !== false) throw new Error(t("oswe.unsure"));
       setSelected(result.document); setForm(result.document.form);
       setEntries(current => ({ ...current, [result.document.id]: { selected: result.document, form: result.document.form },
         ...(!selected ? { ["new:" + result.document.form.kind]: { selected: null, form: blank(result.document.form.kind) } } : {}) }));
       setRows(current => [result.document, ...current.filter(r => r.id !== result.document.id)]);
       setPreview(null); setPending(null); setUncertain(false); setShowHistory(true);
-      setNotice(send ? "" : `Đã lưu nháp · Biên nhận ${result.receipt_id}. Chưa gửi đến trường.`);
+      setNotice(send ? "" : t("oswe.saved", { id: result.receipt_id }));
       if (mounted.current) window.history.replaceState(window.history.state, "", `${window.location.pathname}?request=${result.document.id}`);
-      if (send && await submitDraft(result.document) && mounted.current) setEditing(false);
+      if (send && await submitDraft(result.document, true) && mounted.current) setEditing(false);
     } catch (e) {
       setUncertain(!(e instanceof ApiClientError && e.problem.status >= 400 && e.problem.status < 500));
-      setError(e instanceof Error ? e.message : "Chưa rõ kết quả lưu; đọc lại bằng cùng mã lưu");
+      setError(e instanceof Error ? e.message : t("oswe.unsure"));
     } finally { setWorking(false); }
   }
 
+  // The case carries whole seconds, the draft fractions of one: sent right after saving, it would look older than its draft.
   const sentCode = (row: Draft) => sent[`${row.id}-v${row.version}`]
-    ?? cases?.find(ticket => ticket.service_kind === row.form.kind && Date.parse(ticket.created_at) >= Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"))?.code;
+    ?? cases?.find(ticket => ticket.service_kind === row.form.kind && Date.parse(ticket.created_at) + 1000 > Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"))?.code;
   const isSent = (row: Draft) => Boolean(sentCode(row));
   const visibleRows = selected && !rows.some(row => row.id === selected.id) ? [selected, ...rows] : rows;
   const waiting = visibleRows.filter(row => !isSent(row));
@@ -281,6 +292,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
             onClick={() => { setSubmitResult(null); void submitDraft(row); }}>{submittingId === row.id ? t("osw.28") : t("osw.14")}</button></div>)}
     </li>
   );
+  const draftLists = <>
+    {waiting.length > 0 ? <ul className="campus-entries">{waiting.slice(0, 3).map(draftRow)}</ul> : <p className="case-none">{t("osw.11")}</p>}
+    {waiting.length > 3 && <details className="campus-more"><summary>{t("oswx.19", { n: waiting.length - 3 })}</summary><ul className="campus-entries">{waiting.slice(3).map(draftRow)}</ul></details>}
+    {visibleRows.length > waiting.length && <details className="campus-more"><summary>{t("oswx.20", { n: visibleRows.length - waiting.length })}</summary><ul className="campus-entries">{visibleRows.filter(isSent).map(draftRow)}</ul></details>}
+  </>;
   const goBack = () => { setEditing(false); setPreview(null); setPending(null); };
   const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey) => (
     <div className="campus-field">
@@ -318,6 +334,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           </ol>
         </header>
         {messages}
+        <div className="draft-body">
         <div className="campus-panel">
           {!preview && !selected && <OpenRequestNotice kind={form.kind} />}
           {/* Kept in the page while the preview is open, so what was typed is there again when going back. */}
@@ -357,6 +374,13 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
               </>}</div>
           </section>}
         </div>
+        <aside className="draft-aside" aria-label={t("draft.aside")}>
+          <h2>{t("svc.needs").replace(/:$/, "")}</h2>
+          <p>{sentence(t(NEEDS[form.kind]))}</p>
+          <h2>{t("draft.after")}</h2>
+          <ol>{(["draft.after1", "draft.after2", "draft.after3"] as const).map(key => <li key={key}>{t(key)}</li>)}</ol>
+        </aside>
+        </div>
       </section>
     </div>
   );
@@ -364,18 +388,24 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   return (
     <div className="campus-page services-page" aria-busy={busy}>
       <PageHead history={history} action={history && student ? <Link href="/services" className="fluent-btn-primary"><Plus size={18} aria-hidden="true" />{t("osw.9")}</Link> : null} />
-      {messages}
-      {!actor && !busy && <Link href="/login" className="fluent-btn-primary w-fit">{t("osw.3")}</Link>}
-      {actor && !student && <NonStudentNotice roles={actor.roles} />}
-      {!history && <ServiceCatalog authenticated={!!student} signedIn={!!actor} loading={initializing} onChoose={choose} onCertificate={() => choose("STUDENT_CERTIFICATE")} />}
-      {student && visibleRows.length > 0 && (history || showHistory || waiting.length > 0) && (
-        <section className="campus-panel drafts" aria-labelledby="drafts-title">
-          <h2 id="drafts-title">{t("osw.10")} {waiting.length > 0 && <small>{waiting.length}</small>}</h2>
-          {waiting.length > 0 ? <ul className="campus-entries">{waiting.slice(0, 3).map(draftRow)}</ul> : <p className="case-none">{t("osw.11")}</p>}
-          {waiting.length > 3 && <details className="campus-more"><summary>{t("oswx.19", { n: waiting.length - 3 })}</summary><ul className="campus-entries">{waiting.slice(3).map(draftRow)}</ul></details>}
-          {visibleRows.length > waiting.length && <details className="campus-more"><summary>{t("oswx.20", { n: visibleRows.length - waiting.length })}</summary><ul className="campus-entries">{visibleRows.filter(isSent).map(draftRow)}</ul></details>}
+      {unread ? (
+        <section role="alert" className="campus-panel campus-empty-state">
+          <AlertCircle aria-hidden="true" />
+          <p>{error}</p>
+          <button type="button" className="fluent-btn-secondary" onClick={() => { setError(""); setUnread(false); setInitializing(true); setAttempt(value => value + 1); }}>{t("asx.retry")}</button>
         </section>
-      )}
+      ) : messages}
+      {history && initializing && !actor && <div className="case-board" aria-hidden="true">
+        <div className="campus-panel case-list">{[0, 1, 2, 3].map(row => <span key={row} className="campus-skeleton case-skeleton" />)}</div>
+        <div className="campus-panel case-placeholder"><span className="campus-skeleton case-skeleton" /><span className="campus-skeleton case-skeleton" data-tall /></div>
+      </div>}
+      {!actor && !busy && !unread && <Link href="/login" className="fluent-btn-primary w-fit">{t("osw.3")}</Link>}
+      {actor && !student && <NonStudentNotice roles={actor.roles} />}
+      {!history && <ServiceCatalog authenticated={!!student} signedIn={!!actor} loading={initializing || unread} onChoose={choose} onCertificate={() => choose("STUDENT_CERTIFICATE")} />}
+      {/* Beside sent cases the drafts wait folded: a case that needs an answer comes first. */}
+      {student && visibleRows.length > 0 && (history || showHistory || waiting.length > 0) && (history && cases?.length
+        ? <details key="folded" className="campus-panel drafts" open={Boolean(notice) || undefined}><summary><h2 id="drafts-title">{t("osw.10")} {waiting.length > 0 && <small>{waiting.length}</small>}</h2></summary>{draftLists}</details>
+        : <section className="campus-panel drafts" aria-labelledby="drafts-title"><h2 id="drafts-title">{t("osw.10")} {waiting.length > 0 && <small>{waiting.length}</small>}</h2>{draftLists}</section>)}
       {student && history && OPS_ENABLED && <SubmittedTickets loaded={cases} initialId={submitResult?.ticketId ?? linkedTicketId} refreshToken={ticketsRefresh} />}
     </div>
   );

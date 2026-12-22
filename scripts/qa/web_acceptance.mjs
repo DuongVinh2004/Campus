@@ -163,7 +163,7 @@ async function loginErrors() {
   await page.locator("input[name=username]").fill(c.username);
   await page.locator("input[name=password]").fill("sai-mat-khau-" + Date.now());
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await page.getByRole("alert").filter({ hasText: "không hợp lệ" }).waitFor({ timeout: 8000 });
+  await page.getByRole("alert").filter({ hasText: "không đúng" }).waitFor({ timeout: 8000 });
   check(true, "wrong password shows an error");
   await page.locator("input[name=password]").fill("x");
   const reveal = page.getByRole("button", { name: /Hiện/ });
@@ -272,7 +272,7 @@ async function scheduleFlow() {
   await visit(page, "/schedule");
   await page.getByRole("button", { name: /Thêm sự kiện/ }).click();
   await page.locator("[role=dialog] button:has-text('Lưu sự kiện')").click();
-  check((await page.locator("[role=dialog]").innerText()).includes("Vui lòng nhập tên sự kiện"), "schedule: saving an empty event says what is missing");
+  check((await page.locator("[role=dialog]").innerText()).includes("Hãy nhập tên sự kiện"), "schedule: saving an empty event says what is missing");
   await page.locator("[role=dialog] input[type=text],[role=dialog] input:not([type])").first().fill(`${TAG} ôn thi`);
   await page.locator("[role=dialog] button:has-text('Lưu sự kiện')").click();
   await page.getByText(`${TAG} ôn thi`).first().waitFor({ timeout: 8000 });
@@ -280,7 +280,7 @@ async function scheduleFlow() {
   // The event opens from the week it was added to ("Sắp tới" beside it only goes to a week).
   await page.locator("[data-testid^=schedule-event-]").getByRole("button", { name: `${TAG} ôn thi` }).first().click();
   await page.locator("[role=dialog]").getByRole("button", { name: "Xóa", exact: true }).click();
-  await page.getByRole("dialog", { name: "Xác nhận xóa sự kiện này?" }).getByRole("button", { name: "Xóa", exact: true }).click();
+  await page.getByRole("dialog", { name: "Xóa sự kiện này?" }).getByRole("button", { name: "Xóa", exact: true }).click();
   await page.getByText(`${TAG} ôn thi`).first().waitFor({ state: "detached", timeout: 8000 });
   check(true, "schedule: the event can be deleted");
   await context.close();
@@ -318,6 +318,9 @@ async function ticketFlow() {
   await sp.getByTestId("preview-save").click();
   await sp.waitForTimeout(2000);
   await visit(sp, "/tickets");
+  // Beside sent cases the drafts are folded under their heading.
+  const folded = sp.locator("details.drafts:not([open]) > summary");
+  if (await folded.count()) await folded.click();
   await sp.locator("[data-testid^=draft-submit-]").first().click();
   await sp.getByRole("button", { name: "Xác nhận gửi" }).click();
   await sp.waitForTimeout(2500);

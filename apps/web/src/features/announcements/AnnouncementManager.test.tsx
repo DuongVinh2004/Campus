@@ -2,16 +2,17 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn() }));
+const api = vi.hoisted(() => ({ authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn(), deleteDraft: vi.fn(), unschedule: vi.fn() }));
 vi.mock("../../lib/announcements-api", () => ({ announcementsApi: api }));
 const flags = vi.hoisted(() => ({ secondApproval: true }));
 vi.mock("../../lib/features", () => ({ useFeature: () => flags.secondApproval }));
 import { AnnouncementManager as Manager } from "./AnnouncementManager";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
-const AnnouncementManager = () => <ConfirmProvider><Manager /></ConfirmProvider>;
+const AnnouncementManager = (props: React.ComponentProps<typeof Manager>) => <ConfirmProvider><Manager {...props} /></ConfirmProvider>;
 
 const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch thi cuối kỳ", category: "EXAM", priority: "NORMAL", issuer_unit: "Phòng Đào tạo",
-  status: "PUBLISHED", revision: 1, expires_at: "2026-12-31T00:00:00Z", requires_ack: false, ack_deadline: null, published_at: "2026-11-26T00:00:00Z", row_version: 3, ...over });
+  status: "PUBLISHED", revision: 1, expires_at: "2026-12-31T00:00:00Z", requires_ack: false, ack_deadline: null, published_at: "2026-11-26T00:00:00Z", row_version: 3,
+  body: "Thi tại nhà A1.", links: [], audience: { groups: [{ roles: ["STUDENT"] }] }, publish_at: null, review_note: "", ...over });
 
 const waiting = (over = {}) => ({ ...item({ status: "PENDING_APPROVAL" }), body: "Thi tại nhà A1.", links: [{ label: "Lịch chi tiết", url: "https://huce.edu.vn/lich" }],
   audience: { groups: [{ class_codes: ["66IT1"] }] }, audience_total: 5, kind: "PUBLISH", ...over });
@@ -42,12 +43,12 @@ describe("AnnouncementManager", () => {
     render(<AnnouncementManager />);
     fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
     fireEvent.change(await screen.findByLabelText("Lý do thu hồi"), { target: { value: "Sai ngày thi" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước khi thu hồi" }));
-    const dialog = await screen.findByRole("dialog", { name: "Xác nhận thu hồi thông báo" });
+    fireEvent.click(screen.getByRole("button", { name: "Thu hồi thông báo" }));
+    const dialog = await screen.findByRole("dialog", { name: "Thu hồi thông báo này?" });
     expect(dialog.textContent).toContain("120 người đã nhận");
-    expect(dialog.textContent).toContain("kho tri thức cũng được gỡ");
+    expect(dialog.textContent).toContain("nguồn của trợ lý cũng được gỡ");
     expect(api.withdrawConfirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận thu hồi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
     await waitFor(() => expect(api.withdrawConfirm).toHaveBeenCalledWith("p", "t"));
   });
 
@@ -78,14 +79,18 @@ describe("AnnouncementManager", () => {
     api.revisionConfirm.mockResolvedValue({ id: "a1", revision: 2 });
     render(<AnnouncementManager />);
     fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
-    const previewButton = await screen.findByRole("button", { name: "Xem trước bản sửa" });
+    const previewButton = await screen.findByRole("button", { name: "Lưu bản sửa" });
     expect((previewButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Thay đổi điều gì?"), { target: { value: "Đổi phòng thi" } });
+    expect(previewButton).toHaveAccessibleDescription("Bạn chưa đổi tiêu đề hay nội dung.");
+    const body = screen.getByLabelText("Nội dung") as HTMLTextAreaElement;
+    expect(body.value).toBe("Thi tại nhà A1.");          // the text people are reading now, not an empty box
+    fireEvent.change(body, { target: { value: "Thi tại nhà A2." } });
     fireEvent.click(screen.getByLabelText(/Thay đổi quan trọng/));
     fireEvent.click(previewButton);
-    expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("người đã nhận sẽ được báo lại");
-    expect(api.revisionPreview).toHaveBeenCalledWith("a1", { change_note: "Đổi phòng thi", material: true });
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận sửa" }));
+    expect((await screen.findByRole("dialog", { name: "Lưu bản sửa này?" })).textContent).toContain("người đã nhận sẽ được báo lại");
+    expect(api.revisionPreview).toHaveBeenCalledWith("a1", { change_note: "Đổi phòng thi", material: true, body: "Thi tại nhà A2." });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Lưu bản sửa này?" })).getByRole("button", { name: "Lưu bản sửa" }));
     await waitFor(() => expect(api.revisionConfirm).toHaveBeenCalledWith("p", "t"));
   });
 
@@ -101,8 +106,9 @@ describe("AnnouncementManager", () => {
     fireEvent.click(within(approval).getByRole("button", { name: "Quay lại" }));
     fireEvent.click(screen.getByRole("button", { name: /Số liệu/ }));
     fireEvent.change(await screen.findByLabelText("Thay đổi điều gì?"), { target: { value: "Đổi phòng thi" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước bản sửa" }));
-    expect((await screen.findByRole("dialog", { name: "Xác nhận sửa thông báo" })).textContent).toContain("cần người thứ hai duyệt");
+    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Lịch thi cuối kỳ (sửa)" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu bản sửa" }));
+    expect((await screen.findByRole("dialog", { name: "Lưu bản sửa này?" })).textContent).toContain("cần người thứ hai duyệt");
   });
 
   it("shows the approver the text, links and audience, old and new for an edit", async () => {
@@ -115,6 +121,32 @@ describe("AnnouncementManager", () => {
     expect(screen.getByRole("region", { name: "Bản sửa đề nghị" }).textContent).toContain("Thi tại nhà A2.");
     expect(screen.getAllByRole("link", { name: "https://huce.edu.vn/lich" }).length).toBe(2);
     expect(screen.getAllByText(/Đối tượng nhận: lớp 66IT1 \(5 người\)/).length).toBe(2);
+  });
+
+  it("takes a returned draft up again with the approver's reason, and deletes one only after asking", async () => {
+    const draft = item({ status: "DRAFT", published_at: null, review_note: "Thiếu phòng thi." });
+    api.authored.mockResolvedValue({ items: [draft] });
+    api.deleteDraft.mockResolvedValue({ id: "a1" });
+    const onEdit = vi.fn();
+    render(<AnnouncementManager onEdit={onEdit} />);
+    expect(await screen.findByText("Bị trả lại: Thiếu phòng thi.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Soạn tiếp" }));
+    expect(onEdit).toHaveBeenCalledWith(draft);
+    fireEvent.click(screen.getByRole("button", { name: "Xóa bản nháp" }));
+    const dialog = await screen.findByRole("dialog", { name: "Xóa bản nháp này?" });
+    expect(api.deleteDraft).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Xóa bản nháp" }));
+    await waitFor(() => expect(api.deleteDraft).toHaveBeenCalledWith("a1"));
+  });
+
+  it("calls a scheduled announcement back to a draft, and says why when that fails", async () => {
+    api.authored.mockResolvedValue({ items: [item({ status: "SCHEDULED", published_at: null, publish_at: "2026-12-30T01:00:00Z" })] });
+    api.unschedule.mockRejectedValue(new Error("Chỉ hủy hẹn được thông báo đã hẹn giờ."));
+    render(<AnnouncementManager />);
+    expect(await screen.findByText(/Hẹn gửi/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hủy lịch gửi" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Hủy lịch gửi?" })).getByRole("button", { name: "Hủy lịch gửi" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ hủy hẹn được");
   });
 
   it("does not ask for the approval queue while second approval is off", async () => {

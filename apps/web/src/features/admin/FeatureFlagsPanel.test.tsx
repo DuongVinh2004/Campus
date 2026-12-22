@@ -44,7 +44,7 @@ describe("FeatureFlagsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận đổi" }));
     await waitFor(() => expect(api.confirm).toHaveBeenCalledWith("p1", "t1", "ff-p1"));
     expect(api.preview).toHaveBeenCalledWith("rooms.booking", expect.objectContaining({ value: false, expected_version: 1 }));
-    await screen.findByText(/Đã đổi "Đặt phòng"/);
+    await screen.findByText(/Đã đổi “Đặt phòng”/);
   });
 
   it("shows an error state when the list cannot be loaded", async () => {
@@ -61,7 +61,7 @@ describe("FeatureFlagsPanel", () => {
     ] });
     render(<FeatureFlagsPanel />);
     await screen.findByText("Đồ thị v2");
-    expect(screen.getByText(/^Phụ thuộc "Trợ lý" đang tắt; cần khởi động lại$/)).toBeTruthy();
+    expect(screen.getByText(/^Cần “Trợ lý”, đang tắt; cần khởi động lại$/)).toBeTruthy();
     expect(screen.queryByText(/DEPENDENCY_OFF|NOT_WIRED|CONFIGURED_OFF/)).toBeNull();
     expect(screen.getByText(/Chưa có cài đặt đầy đủ: Đồ thị quy chế/)).toBeTruthy();
     expect(screen.getByText("Quản trị đặt")).toBeTruthy();

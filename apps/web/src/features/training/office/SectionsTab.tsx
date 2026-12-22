@@ -47,6 +47,8 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
   const [form, setForm] = useState(empty);
   const [adding, setAdding] = useState(false);
   const [acting, setActing] = useState<{ id: string; kind: "enrol" | "cancel"; value: string } | null>(null);
+  const courses = useLoad(adding ? "courses" : null, () => trainingApi.courses());
+  const courseName = courses.data?.find(c => c.code === form.course_code.trim().toUpperCase())?.name ?? "Gõ mã hoặc tên để chọn trong danh mục.";
   const [copied, setCopied] = useState<string | null>(null);
 
   if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
@@ -96,17 +98,18 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
       {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
       {adding && (
         <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
-          <Field label="Mã học phần"><input required value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
+          <Field label="Mã học phần" hint={courseName}><input required list="section-courses" value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
+          <datalist id="section-courses">{(courses.data ?? []).map(c => <option key={c.id} value={c.code}>{c.name}</option>)}</datalist>
           <Field label="Mã lớp"><input required value={form.section_code} placeholder="IT3090-01" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
           <Field label="Sĩ số tối đa"><input type="number" required min={1} max={500} value={form.capacity || ""} onChange={e => setForm({ ...form, capacity: Number(e.target.value) })} /></Field>
           <Field label="Hình thức"><select value={form.delivery} onChange={e => setForm({ ...form, delivery: e.target.value as "ONSITE" | "ONLINE" })}>
             <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></Field>
-          <Field label={<>Lớp sinh viên <small>(nếu có)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={form.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => setForm({ ...form, target_classes: e.target.value })} /></Field>
+          <Field label={<>Lớp sinh viên <small>(không bắt buộc)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={form.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => setForm({ ...form, target_classes: e.target.value })} /></Field>
           <label className="campus-check" data-wide><input type="checkbox" checked={form.concentrated} onChange={e => setForm({ ...form, concentrated: e.target.checked })} />
             <span>Học tập trung<small>Tối đa 15 giờ mỗi tuần, 4 giờ mỗi ngày (Điều 6.4).</small></span></label>
         </CheckedForm>
       )}
-      <div className="tr-filters" role="search" aria-label="Lọc lớp học phần">
+      {!(list.data && all.length === 0) && <div className="tr-filters" role="search" aria-label="Lọc lớp học phần">
         <SearchField label="Tìm lớp" value={filters.course} placeholder="Học phần hoặc mã lớp" onChange={course => setFilters({ ...filters, course })} />
         <Field label="Bộ môn"><select value={filters.department} onChange={e => setFilters({ ...filters, department: e.target.value })}>
           <option value="">Tất cả</option>{(departments.data ?? []).map(d => <option key={d.code} value={d.code}>{d.name.replace(/^Bộ môn\s+|\s*\(mô phỏng\)$/gi, "")}</option>)}</select></Field>
@@ -114,7 +117,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
           <option value="">Tất cả</option><option value="yes">Đã phân công</option><option value="no">Chưa phân công</option></select></Field>
         <Field label="Chỗ trống"><select value={filters.seats} onChange={e => setFilters({ ...filters, seats: e.target.value as SectionFilters["seats"] })}>
           <option value="">Tất cả</option><option value="free">Còn chỗ</option><option value="full">Đã đủ</option></select></Field>
-      </div>
+      </div>}
       {filtered && list.data && <p className="campus-note" role="status">{rows.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
       {list.loading && !list.data ? <Loading label="Đang tải lớp học phần…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         rows.length === 0 ? <Empty>{all.length ? "Không có lớp học phần nào khớp bộ lọc." : "Học kỳ chưa có lớp học phần nào."}</Empty> : (

@@ -113,10 +113,11 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  const nothing = error !== null || items?.length === 0; // no list to pick from
   if (openId && !wide) return <AnnouncementDetailView id={openId} onBack={() => { open(null); load(); }} />;
   return (
     <>{heading}
-    <div className="news-columns" data-beside={wide || undefined}>
+    <div className="news-columns" data-beside={(wide && (openId !== null || !nothing)) || undefined}>
     <section className="news" aria-label={t("annc.title")}>
       {!publicOnly && (
         <div role="tablist" aria-label={t("annc.filter")} className="campus-segments">
@@ -136,17 +137,18 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
           <ul className="inbox-list">
             {items.map(item => (
               <li key={item.id}>
-                <button type="button" data-unread={(!item.read && !publicOnly) || undefined} aria-current={(wide && item.id === openId) || undefined} onClick={() => open(item.id)} aria-label={item.title}>
+                <button type="button" data-unread={(!item.read && !publicOnly) || undefined} aria-current={(wide && item.id === openId) || undefined} onClick={() => open(item.id)} aria-label={item.title} aria-describedby={`news-${item.id}`}>
                   <span className="inbox-text">
                     <strong>{item.title}</strong>
-                    <span className="news-row">
+                    <span className="news-row" id={`news-${item.id}`}>
                       <PriorityPill priority={item.priority} />
+                      {!item.read && !publicOnly && <span className="sr-only">{t("inbox.new")}</span>}
                       {item.requires_ack && <span className="campus-pill" data-tone={item.acked ? "success" : "info"}>{t(item.acked ? "annc.rowAcked" : "annc.rowAck")}</span>}
                       <span>{item.issuer_unit}</span>
                       <time dateTime={item.published_at ?? item.expires_at}>{item.published_at ? whenText(item.published_at, t) : t("annc.expiresShort", { when: whenIn(item.expires_at, t) })}</time>
                     </span>
                   </span>
-                  {!item.read && !publicOnly ? <span className="inbox-new"><span className="sr-only">{t("inbox.new")}</span></span> : <ChevronRight size={18} aria-hidden="true" />}
+                  {!item.read && !publicOnly ? <span className="inbox-new" aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
                 </button>
               </li>
             ))}
@@ -154,7 +156,7 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
         )}
       </div>
     </section>
-    {wide && (openId ? <AnnouncementDetailView key={openId} id={openId} beside onSeen={seen} onBack={() => open(null)} /> : (
+    {wide && (openId ? <AnnouncementDetailView key={openId} id={openId} beside onSeen={seen} onBack={() => open(null)} /> : !nothing && (
       <div className="campus-panel campus-empty-state news-pick"><Megaphone aria-hidden="true" /><p>{t("annc.pick")}</p></div>
     ))}
     </div>

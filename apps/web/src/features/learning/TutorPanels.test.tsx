@@ -88,7 +88,7 @@ describe("mastery views", () => {
       return Promise.resolve({ concepts: [{ id: "c1", label: "Nén", description: "", status: "PROPOSED", revision: 1 }] });
     });
     render(<ClassMastery offeringId="o1" />);
-    const table = await screen.findByRole("table", { name: "Bản đồ nắm vững của lớp" });
+    const table = await screen.findByRole("table", { name: "Mức nắm vững của lớp" });
     expect(table.textContent).toContain("< 5");
     expect(table.textContent).toContain("29%");
     expect(await screen.findByRole("button", { name: "Duyệt" })).toBeTruthy();
@@ -103,7 +103,7 @@ describe("mastery views", () => {
     calls.request.mockImplementation((path: string) => path.endsWith("/map")
       ? Promise.resolve({ suppressed: true, students: "<5", concepts: [], items: [] }) : Promise.reject(new Error("404")));
     render(<ClassMastery offeringId="o1" />);
-    expect(await screen.findByText("Lớp có dưới 5 sinh viên nên bản đồ không hiển thị số liệu.")).toBeTruthy();
+    expect(await screen.findByText("Lớp có dưới 5 sinh viên nên không hiện số liệu.")).toBeTruthy();
   });
 });
 

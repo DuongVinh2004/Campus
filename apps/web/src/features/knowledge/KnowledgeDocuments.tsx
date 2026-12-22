@@ -114,9 +114,9 @@ export function KnowledgeDocuments() {
   // rejecting and revoking ask the same way.
   const confirm = useConfirm();
   const ASK = {
-    approve: { title: "Duyệt và phát hành tài liệu?", description: "Duyệt xong, hệ thống tự phát hành và trợ lý dùng tài liệu này.", confirmLabel: "Xác nhận duyệt và phát hành", destructive: false },
+    approve: { title: "Duyệt và phát hành tài liệu?", description: "Duyệt xong, hệ thống tự phát hành và trợ lý dùng tài liệu này.", confirmLabel: "Duyệt và phát hành", destructive: false },
     reject: { title: "Từ chối tài liệu?", description: "Tài liệu không được phát hành. Người gửi thấy lý do bạn ghi.", confirmLabel: "Từ chối", destructive: true },
-    revoke: { title: "Thu hồi tài liệu?", description: "Trợ lý thôi dùng tài liệu này ngay khi thu hồi xong.", confirmLabel: "Thu hồi", destructive: true },
+    revoke: { title: "Thu hồi tài liệu?", description: "Trợ lý thôi dùng tài liệu này ngay khi thu hồi xong. Muốn dùng lại, bạn phải gửi và duyệt một bản mới.", confirmLabel: "Thu hồi", destructive: true },
   } as const;
 
   async function act(item: PipelineItem, action: Action) {
@@ -130,9 +130,9 @@ export function KnowledgeDocuments() {
       await call(`${base}/${item.version_id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: action === "retry" ? undefined : JSON.stringify({ note: note || null }) });
       setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" }));
-      await load();
       say("notice", action === "approve" ? "Đã duyệt. Hệ thống tự phát hành và cập nhật trợ lý." : action === "reject" ? "Đã từ chối tài liệu."
         : action === "revoke" ? "Đã thu hồi. Trợ lý không dùng tài liệu này nữa." : "Đang thử lại.");
+      await load();
     } catch (failure) { say("error", (failure as Error).message); } finally { setBusy(false); }
   }
 
@@ -225,7 +225,7 @@ export function KnowledgeDocuments() {
       </div>
       <section className="campus-panel" aria-label="Tiến độ tài liệu">
         <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
-          <IconButton label="Làm mới" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
+          <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         {!listing ? <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải…" onRetry={() => void load()} />
           : !items.length ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa có tài liệu nào</h2><p>Tài liệu bạn gửi sẽ hiện ở đây cùng từng bước xử lý.</p></div>
           : <>

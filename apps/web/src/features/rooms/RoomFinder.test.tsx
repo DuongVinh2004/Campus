@@ -143,6 +143,17 @@ describe("RoomFinder", () => {
     expect(screen.queryByTestId("room-book-H1-102")).toBeNull();
   });
 
+  it("opens on the person's bookings from the link in a notification, also when the page is already open", async () => {
+    window.history.replaceState(null, "", "/rooms#my-bookings");
+    render(<RoomFinder />);
+    expect(await screen.findByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Tìm phòng" }));
+    expect(screen.getByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(screen.getByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    window.history.replaceState(null, "", "/rooms");
+  });
+
   it("names every booking button after its room, so a screen reader can tell them apart", async () => {
     vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: mockRoomList.items.map((r) => ({ ...r, status: "ACTIVE" as const })) });
     render(<RoomFinder />);

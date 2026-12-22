@@ -432,7 +432,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
           onChange={event => setPublishSelection({ id: release.id, pages: event.target.checked ? [...checkedPages, page] : checkedPages.filter(value => value !== page) })} />
           {" "}Trang {page}</label>)}</div>
         <div className="campus-form-foot">
-          {reviewedToPublish.length > 0 && <button type="button" className="fluent-btn-primary" onClick={() => changeRelease(release, "PUBLISH")}>Xem trước khi công bố</button>}
+          {reviewedToPublish.length > 0 && <button type="button" className="fluent-btn-primary" onClick={() => changeRelease(release, "PUBLISH")}>Công bố bản chữ</button>}
           {reviewedToPublish.length < release.reviewed_pages.length && <button type="button" className="fluent-btn-secondary" onClick={() => setPublishSelection({ id: release.id, pages: release.reviewed_pages })}>Chọn tất cả trang đã duyệt</button>}
         </div>
       </fieldset> : <p className="campus-note">Công bố tài liệu gốc trước, sau đó mới công bố được bản chữ.</p>)}

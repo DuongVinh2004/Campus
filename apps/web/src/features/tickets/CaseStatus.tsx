@@ -13,17 +13,20 @@ const STATUS: Record<TicketStatus, { label: MessageKey; icon: typeof Clock }> = 
   CANCELLED: { label: "ticket.status.CANCELLED", icon: Ban },
 };
 
+/** The words of the office for the same state, on the queue, the case and the choice under a reply. */
+export const DESK_WAITING = "Chờ sinh viên bổ sung";
+
 export const isOpenStatus = (status: TicketStatus): boolean => status === "SUBMITTED" || status === "IN_REVIEW" || status === "NEED_INFO";
 
-/** Where a case stands, in the same words and colour on every page. */
-export function CaseStatus({ status }: { status: TicketStatus }) {
+/** Where a case stands, in the same words and colour on every page. `desk`: the office waits for the student, not the other way round. */
+export function CaseStatus({ status, desk = false }: { status: TicketStatus; desk?: boolean }) {
   const t = useT();
   const known = STATUS[status];
   const Icon = known?.icon ?? Clock;
   return (
     <span className="campus-pill" data-tone={TICKET_TONE[status] ?? "neutral"}>
       <Icon size={14} aria-hidden="true" />
-      <span>{known ? t(known.label) : status}</span>
+      <span>{desk && status === "NEED_INFO" ? DESK_WAITING : known ? t(known.label) : status}</span>
     </span>
   );
 }

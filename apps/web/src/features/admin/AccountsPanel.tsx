@@ -4,13 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Search, Users } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
+import { ROLE_LABEL } from "@/lib/role-labels";
 
-// Names of the UAM roles (services/api/src/campus247/domain/access_matrix.py ROLE_LABELS).
-const ROLE_LABEL: Record<string, string> = {
-  STUDENT: "Sinh viên", LECTURER: "Giảng viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_CONTRIBUTOR: "Cộng tác viên tri thức",
-  KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
-  TRAINING_OFFICER: "Chuyên viên Phòng Quản lý đào tạo", ACADEMIC_BOARD: "Ban giám hiệu", DEPARTMENT_HEAD: "Trưởng bộ môn",
-};
 
 export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, name: string) => void }) {
   const [q, setQ] = useState("");

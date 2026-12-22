@@ -284,7 +284,7 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
         <Field label="Phòng" wide><input required value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
         <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
         {rooms && <div data-wide><RoomList rooms={rooms} room={room} name="room" empty="Không có phòng đúng loại và đủ chỗ." onPick={setRoom} /></div>}
-        <Field label={<>Mã buổi <small>(để trống thì hệ thống đặt {nextCode(section)})</small></>} wide><input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+        <Field label={<>Mã buổi <small>(không bắt buộc)</small></>} hint={`Để trống thì mã là ${nextCode(section)}.`} wide><input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
         {problem && <p role="alert" className="campus-field-error" data-wide>{problem}</p>}
       </CheckedForm>
       <WriteOutcome error={write.error} findings={write.findings} />
@@ -352,7 +352,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
   const periodOptions = periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>);
   return (
     <div className="tr-add">
-      <CheckedForm label="Điều chỉnh buổi" title="Điều chỉnh buổi" submit="Xem trước và điều chỉnh" busy={write.busy} onSubmit={submit} onClose={() => setOpen(false)}>
+      <CheckedForm label="Điều chỉnh buổi" title="Điều chỉnh buổi" submit={mode === "CANCEL" ? "Hủy buổi" : mode === "RESTORE" ? "Khôi phục buổi" : "Điều chỉnh buổi"} danger={mode === "CANCEL"} busy={write.busy} onSubmit={submit} onClose={() => setOpen(false)}>
         <fieldset className="campus-field" data-wide><legend>Việc cần làm</legend>
           <div className="campus-options">{MODES.map(([value, text]) => (
             <label key={value}><input type="radio" name={`mode-${item.meetingId}`} checked={mode === value} onChange={() => { setMode(value); setProblem(null); }} />{text}</label>

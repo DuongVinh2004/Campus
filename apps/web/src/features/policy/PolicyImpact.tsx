@@ -104,7 +104,7 @@ function ImpactReport() {
       {drafted && <p role="status" className="campus-alert" data-tone="success"><span>Đã tạo bản nháp thông báo, chưa gửi cho ai. Hãy chọn lại người nhận và đọc lại nội dung trước khi gửi. <Link href="/announcements/manage">Mở trang quản lý thông báo</Link></span></p>}
       {(report || error) && <div className="campus-form-foot"><button className="fluent-btn-secondary" type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Phân tích lại bản đang phát hành"}</button></div>}
       {report && <details className="campus-more"><summary>Mã để tra cứu</summary><dl className="campus-facts">
-        {report.old_release && <div><dt>Bản trước</dt><dd>{report.old_release}</dd></div>}<div><dt>Bản hiện tại</dt><dd>{report.new_release}</dd></div>
+        {report.old_release && report.old_release !== "unknown" && <div><dt>Bản trước</dt><dd>{report.old_release}</dd></div>}<div><dt>Bản hiện tại</dt><dd>{report.new_release === "unknown" ? "Chưa có" : report.new_release}</dd></div>
         {rules > 0 && <div><dt>Luật cần rà</dt><dd>{report.dependencies.rules!.map(r => r.rule_id).join(", ")}</dd></div>}</dl></details>}
     </section>
   );

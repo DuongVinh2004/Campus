@@ -189,6 +189,15 @@ describe("StaffTicketsConsole", () => {
     });
   });
 
+  it("opens the reply box once a case is taken over, not the internal note", async () => {
+    vi.mocked(staffApi.detail).mockResolvedValueOnce({ ...sampleDetail1, allowed_actions: ["claim", "note"] });
+    vi.mocked(staffApi.claim).mockResolvedValueOnce({ ...sampleDetail1, allowed_actions: ["reply", "note"] });
+    render(<StaffTicketsConsole initialId="t-1" />);
+    fireEvent.click(await screen.findByTestId("staff-claim-button"));
+    expect(await screen.findByRole("button", { name: "Trả lời sinh viên" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.getElementById("staff-reply-input")).toBeVisible();
+  });
+
   it("requires confirmation when reply status is RESOLVED and submits on confirm", async () => {
     vi.mocked(staffApi.reply).mockResolvedValueOnce({
       ...sampleDetail1,
@@ -248,8 +257,10 @@ describe("StaffTicketsConsole", () => {
     fireEvent.keyDown(document.body, { key: "k" });
     await waitFor(() => expect(screen.getByTestId(order[0]!).getAttribute("aria-pressed")).toBe("true"));
     const reply = await screen.findByTestId("staff-reply-input");
+    fireEvent.click(screen.getByRole("button", { name: "Ghi chú nội bộ" })); // even when the internal note is the one on screen
     fireEvent.keyDown(document.body, { key: "r" });
-    expect(document.activeElement).toBe(reply);
+    await waitFor(() => expect(document.activeElement).toBe(reply));
+    expect(screen.getByRole("button", { name: "Trả lời sinh viên" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.keyDown(reply, { key: "j" }); // typing a j is only a letter
     expect(screen.getByTestId(order[0]!).getAttribute("aria-pressed")).toBe("true");
   });

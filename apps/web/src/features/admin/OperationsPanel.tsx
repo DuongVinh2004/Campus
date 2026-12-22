@@ -131,9 +131,9 @@ export function OperationsPanel({ refreshMs = REFRESH_MS }: { refreshMs?: number
     <section data-testid="ops-panel" aria-label="Trạng thái máy chủ" className="adm">
       <div className="adm-bar">
         <p data-testid="ops-overall" data-level={overall} className="campus-pill adm-overall" data-tone={LEVEL_TONE[overall]}>{LEVEL_TEXT[overall]}</p>
-        <p className="adm-fresh"><span>Cập nhật lúc {clock(status.generated_at)}, tự làm mới mỗi 30 giây</span><IconButton label="Làm mới trạng thái máy chủ" onClick={() => void load()} icon={<RefreshCw size={18} />} /></p>
+        <p className="adm-fresh"><span>Cập nhật lúc {clock(status.generated_at)}, tự tải lại mỗi 30 giây</span><IconButton label="Tải lại trạng thái máy chủ" onClick={() => void load()} icon={<RefreshCw size={18} />} /></p>
       </div>
-      {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>Chưa làm mới được: {error} Đang hiện số liệu lần trước.</span></p>}
+      {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>Chưa tải lại được: {error} Đang hiện số liệu lần trước.</span></p>}
       {GROUPS.map(({ title, levels }) => {
         const items = findings.filter((finding) => levels.includes(finding.level)).sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
         return items.length > 0 && (

@@ -9,7 +9,7 @@ export { ApiClientError };
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
-export function problemMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
+export function problemMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   // The error's message is the API detail, except for a 401, where it is the sign-in text instead of the raw English.
   if (error instanceof ApiClientError) return error.message || fallback;
   return fallback;
@@ -145,7 +145,7 @@ export async function uploadTicketAttachment(ticketId: string, file: File): Prom
   });
   const value = await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = response.status === 401 ? SESSION_EXPIRED_MESSAGE : value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Vui lòng thử lại.";
+    const detail = response.status === 401 ? SESSION_EXPIRED_MESSAGE : value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Hãy thử lại.";
     throw new Error(detail);
   }
   return value as TicketAttachment;
@@ -280,13 +280,13 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
   "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
   "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
-  "ticket.takeover": "Nhận chuyển hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
+  "ticket.takeover": "Nhận thay hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo đẩy", "push.unsubscribe": "Tắt thông báo đẩy",
-  "push.release": "Gỡ thông báo đẩy của tài khoản trước",
+  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
+  "push.release": "Gỡ thông báo trên máy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
   "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
@@ -301,11 +301,11 @@ const AUDIT_LABELS: Record<string, string> = {
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
   PROCEDURE_SUBMITTED: "Gửi hồ sơ từ thủ tục", PROCEDURE_CANCELLED: "Hủy thủ tục", PROCEDURE_EXPIRED: "Thủ tục hết hạn",
   // Official announcements (application/announcements/service.py).
-  ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Ẩn bản nháp thông báo",
-  ANNOUNCEMENT_SUBMITTED: "Gửi thông báo đi duyệt", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
-  ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch đăng thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu đăng thông báo",
-  ANNOUNCEMENT_PUBLISHED: "Đăng thông báo", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
-  ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
+  ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Xóa bản nháp thông báo",
+  ANNOUNCEMENT_SUBMITTED: "Xác nhận gửi thông báo", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
+  ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch gửi thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu gửi thông báo",
+  ANNOUNCEMENT_PUBLISHED: "Gửi thông báo đến người nhận", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
+  ANNOUNCEMENT_REVISED: "Sửa thông báo đã gửi", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
   ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
   ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
   ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
@@ -317,7 +317,7 @@ export function auditActionLabel(action: string): string {
   if (action.startsWith("ANNOUNCEMENT_")) return "Thông báo nhà trường";
   // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
-    knowledge: "Kho tri thức", learning: "Học liệu", push: "Thông báo đẩy", policy: "Quy chế",
+    knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
     training: "Đào tạo" };
   const prefix = action.split(".")[0];
   return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;

@@ -44,7 +44,7 @@ function AdminLayoutComponent({
           <ShieldAlert aria-hidden="true" />
           <h1>Không tìm thấy trang hoặc bạn không có thẩm quyền truy cập</h1>
           <p>Trang này chỉ dành cho quản trị viên hệ thống. Nếu bạn cần quyền này, hãy liên hệ quản trị viên của trường.</p>
-          <Link href="/" className="fluent-btn-primary">Quay về trang chủ</Link>
+          <Link href="/" className="fluent-btn-primary">Về trang Hôm nay</Link>
         </div>
       </AppShell>
     );

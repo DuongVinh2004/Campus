@@ -111,7 +111,7 @@ function Decision({ version, mine, busy, draft, onDraft, actions }: {
   if (!undecided && !approved && !revocable) return null;
   return (
     <section className="kb-decide" aria-label="Duyệt và phát hành">
-      <h3>{approved ? "Đã duyệt" : "Đối chiếu và duyệt"}</h3>
+      <h3>{version.is_in_desired_release ? "Trợ lý đang dùng tài liệu này" : approved ? "Đã duyệt" : "Đối chiếu và duyệt"}</h3>
       {approved && !version.is_in_desired_release && <p className="campus-note">Tài liệu chưa đến với trợ lý. Đưa vào một bản phát hành mới rồi phát hành bản đó.</p>}
       {undecided && !approved && mine && <p className="campus-note">Bạn là người gửi tài liệu này nên cần một người khác duyệt.</p>}
       {undecided && !approved && !mine && !version.index_version && <p className="campus-note">Tài liệu chưa xử lý xong nên chưa duyệt được.</p>}
@@ -124,10 +124,10 @@ function Decision({ version, mine, busy, draft, onDraft, actions }: {
         </div>
       )}
       <div className="campus-form-foot">
-        {approved && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={actions.build}>Đưa vào bản phát hành mới</button>}
+        {approved && !version.is_in_desired_release && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={actions.build}>Đưa vào bản phát hành mới</button>}
         {reviewable && <button type="button" className={approved ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => decide("APPROVED")}>Duyệt nội dung</button>}
         {reviewable && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => decide("REJECTED")}>Từ chối</button>}
-        {revocable && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={actions.revoke}>Xem trước khi thu hồi</button>}
+        {revocable && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={actions.revoke}>Thu hồi tài liệu</button>}
       </div>
     </section>
   );
@@ -140,7 +140,7 @@ function Applicability({ draft, busy, onDraft, onSend }: { draft: VersionDraft; 
       <CheckedForm label="Bổ sung ngày hiệu lực" submit="Tạo phiên bản để duyệt" busy={busy} onSubmit={onSend}
         note="Nhập ngày và căn cứ ghi trong văn bản. Hệ thống tạo một phiên bản mới với cùng nội dung; cần người khác duyệt trước khi phát hành.">
         <Field label="Bắt đầu hiệu lực"><DateInput type="datetime-local" required value={draft.applicableFrom} onChange={event => onDraft({ applicableFrom: event.target.value })} /></Field>
-        <Field label="Kết thúc hiệu lực (nếu có)"><DateInput type="datetime-local" value={draft.applicableUntil} onChange={event => onDraft({ applicableUntil: event.target.value })} /></Field>
+        <Field label="Kết thúc hiệu lực (không bắt buộc)"><DateInput type="datetime-local" value={draft.applicableUntil} onChange={event => onDraft({ applicableUntil: event.target.value })} /></Field>
         <Field label="Căn cứ trong văn bản" wide><textarea rows={3} required data-min={10} data-need="Căn cứ trong văn bản (ít nhất 10 ký tự)" maxLength={2000} value={draft.basis} onChange={event => onDraft({ basis: event.target.value })} /></Field>
       </CheckedForm>
     </details>

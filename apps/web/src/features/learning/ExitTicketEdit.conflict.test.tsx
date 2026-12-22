@@ -44,7 +44,7 @@ it.each(['mine','server'])('keeps question, page, version and pinned instruction
   expect(screen.getByLabelText('Câu hỏi vận dụng')).toHaveValue(choice==='mine'?'My source-bound question':'New source-bound question');
   expect(screen.getByLabelText('Giờ đóng')).toHaveValue('2030-11-01T11:00');
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await screen.findByLabelText('Câu hỏi vận dụng');
-  expect(within(screen.getByRole('region',{name:'Nháp đã giữ 1',hidden:true})).getByText('My source-bound question')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'Bản nháp đã giữ 1',hidden:true})).getByText('My source-bound question')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Lưu bản nháp'}));await waitFor(()=>expect(writes).toHaveLength(1));
   expect(writes[0].payload).toMatchObject({operation:'EDIT_DRAFT',revision:4,draft:{question:choice==='mine'?'My source-bound question':'New source-bound question',version_id:choice==='mine'?v1:v2,page_no:choice==='mine'?1:2,instruction:{id:choice==='mine'?instruction1:instruction2,revision:choice==='mine'?1:2},closes:{local:'2030-11-01T11:00'}}});
 });
@@ -57,7 +57,7 @@ it('requires one choice for the complete opening and closing schedule',async()=>
 });
 it('retains a coherent source and both times when several changes share one event batch',async()=>{
   render(<Root/>);await open();act(()=>{
-    fireEvent.change(screen.getByLabelText('Phiên bản nguồn'),{target:{value:v2}});fireEvent.change(screen.getByLabelText('Trang nguồn'),{target:{value:'3'}});
+    fireEvent.change(screen.getByLabelText('Bài giảng'),{target:{value:v2}});fireEvent.change(screen.getByLabelText('Trang'),{target:{value:'3'}});
     fireEvent.change(screen.getByLabelText('Câu hỏi vận dụng'),{target:{value:'Batched complete edit'}});fireEvent.change(screen.getByLabelText('Giờ mở'),{target:{value:'2030-11-01T10:00'}});fireEvent.change(screen.getByLabelText('Giờ đóng'),{target:{value:'2030-11-01T12:00'}});
   });fireEvent.click(screen.getByRole('button',{name:'Lưu bản nháp'}));await waitFor(()=>expect(writes).toHaveLength(1));
   expect(writes[0].payload.draft).toMatchObject({version_id:v2,page_no:3,question:'Batched complete edit',instruction:null,opens:{local:'2030-11-01T10:00'},closes:{local:'2030-11-01T12:00'}});
@@ -69,7 +69,7 @@ it('refuses to adopt a ticket that has left DRAFT while retaining the local pros
 });
 it('retries an uncertain edit with the original payload and key after closing and reopening',async()=>{
   uncertain=true;const view=render(<Root/>);await open();fireEvent.change(screen.getByLabelText('Câu hỏi vận dụng'),{target:{value:'Uncertain source-bound edit'}});fireEvent.click(screen.getByRole('button',{name:'Lưu bản nháp'}));await screen.findByRole('alert');
-  fireEvent.click(screen.getByRole('button',{name:'Quay lại'}));model={...model,revision:4};fireEvent.click(screen.getByRole('button',{name:'Sửa bản nháp'}));view.rerender(<Root show={false}/>);view.rerender(<Root/>);await screen.findByLabelText('Câu hỏi vận dụng');
+  fireEvent.click(screen.getByRole('button',{name:'Đóng'}));model={...model,revision:4};fireEvent.click(screen.getByRole('button',{name:'Sửa bản nháp'}));view.rerender(<Root show={false}/>);view.rerender(<Root/>);await screen.findByLabelText('Câu hỏi vận dụng');
   fireEvent.click(screen.getByRole('button',{name:'Lưu bản nháp'}));await waitFor(()=>expect(writes).toHaveLength(2));expect(writes[1]).toEqual(writes[0]);expect(writes[1].payload.revision).toBe(3);
 });
 
@@ -98,7 +98,7 @@ it('updates source choices from a fresh authorized read before adopting a newly 
   model={...model,revision:4,version_id:newer,page_no:3,question:'Question on newly linked source',instruction:null};
   vi.mocked(fetch).mockImplementation(async(input,init)=>String(input).includes('/materials')?new Response(JSON.stringify({items:[{...materials[0],versions:[...materials[0].versions,{...materials[0].versions[0],id:newer,version_no:3}]}]})):original(input,init));
   fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByRole('button',{name:'Soạn tiếp với bản vừa chọn'});fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
-  expect(screen.getByLabelText('Phiên bản nguồn')).toHaveValue(newer);expect(screen.getByLabelText('Trang nguồn')).toHaveValue(3);expect(screen.getByLabelText('Giờ đóng')).toHaveValue('2030-11-01T12:00');
+  expect(screen.getByLabelText('Bài giảng')).toHaveValue(newer);expect(screen.getByLabelText('Trang')).toHaveValue(3);expect(screen.getByLabelText('Giờ đóng')).toHaveValue('2030-11-01T12:00');
 });
 
 it('does not silently remove a selected reading reference after its option is no longer available',()=>{

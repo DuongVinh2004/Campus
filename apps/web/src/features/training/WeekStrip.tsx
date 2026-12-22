@@ -51,7 +51,7 @@ export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: Train
   });
 }
 
-const KIND = { TEACHING: "tuần học", EXAM: "tuần thi", GAP: "nghỉ giữa kỳ" } as const;
+const KIND = { TEACHING: "tuần học", EXAM: "tuần thi" } as const;
 
 /** The days off of every term from the API (one read per term); a failed read leaves that term to its own day notes. */
 export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayOff[]; byTerm: Record<string, TermDaysOff> } {
@@ -92,6 +92,10 @@ export function WeekStrip({ year, terms, label = "Các tuần của năm học",
     const last = groups[groups.length - 1];
     if (last && last.term === week.term) last.weeks.push(week); else groups.push({ term: week.term, weeks: [week] });
   }
+  // Weeks before the first term are not a break between two terms.
+  const firstTeaching = weeks.find(w => w.term)?.no ?? 1;
+  const gapName = (no: number) => (no < firstTeaching ? "Trước học kỳ" : "Nghỉ giữa kỳ");
+  const kindOf = (week: StripWeek) => (week.kind === "GAP" ? gapName(week.no).toLowerCase() : KIND[week.kind]);
   const off = daysOffRanges(weeks.flatMap(w => w.daysOff));
   return (
     <div className="tr-weeks">
@@ -101,13 +105,13 @@ export function WeekStrip({ year, terms, label = "Các tuần của năm học",
           const span = `${dayMonth(list[0].monday)} – ${dayMonth(isoOf(utc(list[list.length - 1].monday) + 6 * DAY))}`;
           return (
             <div key={list[0].no} className="tr-weeks-term" data-gap={term ? undefined : ""}>
-              <p><strong>{name ? shortTerm(name) : term ?? "Nghỉ giữa kỳ"}</strong><span>{span}</span></p>
+              <p><strong>{name ? shortTerm(name) : term ?? gapName(list[0].no)}</strong><span>{span}</span></p>
               <ol>
                 {list.map(week => (
                   <li key={week.no} data-kind={week.kind} data-off={week.daysOff.length ? "" : undefined}
-                    title={`Tuần ${week.no}, từ ${dayMonth(week.monday)}: ${KIND[week.kind]}`}>
-                    <span className="sr-only">Tuần </span>{week.no}<span className="sr-only">, {KIND[week.kind]}</span>
-                    {week.daysOff.length > 0 && <span className="sr-only">{week.daysOff.length} ngày nghỉ</span>}
+                    title={`Tuần ${week.no}, từ ${dayMonth(week.monday)}: ${kindOf(week)}`}>
+                    <span className="sr-only">Tuần </span>{week.no}<span className="sr-only">, {kindOf(week)}</span>
+                    {week.daysOff.length > 0 && <span className="sr-only">, {week.daysOff.length} ngày nghỉ</span>}
                   </li>
                 ))}
               </ol>

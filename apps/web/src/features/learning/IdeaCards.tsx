@@ -193,7 +193,9 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
 
   const editorForm = (anchor || editing) && <form className="campus-form" aria-labelledby="idea-form-title" onSubmit={event => { event.preventDefault(); saveCard(); }}>
     <h3 id="idea-form-title" tabIndex={-1} ref={formTitle}>{editing ? t("icx.23") : t("icx.24")}</h3>
-    {anchor && <div className={styles.ideaSource}><p className="campus-note">{t("icx.6", { p: anchor.page_no })}, {anchor.anchor.kind === "PAGE" ? t("icx.25") : anchor.anchor.kind === "TEXT" ? t("icx.26") : t("icx.27")}</p>
+    {anchor && <div className={styles.ideaSource}>
+      {anchor.anchor.text_quote && <blockquote className="campus-quote" aria-label={t("icx.12")}>{anchor.anchor.text_quote.exact}</blockquote>}
+      <p className="campus-note">{t("icx.6", { p: anchor.page_no })}, {anchor.anchor.kind === "PAGE" ? t("icx.25") : anchor.anchor.kind === "TEXT" ? t("icx.26") : t("icx.27")}</p>
       {anchor.anchor.kind !== "PAGE" && <button type="button" className="campus-text-button" onClick={() => {
         editorGeneration.current++;
         setAnchor({ ...anchor, anchor: { kind: "PAGE" } }); setError(""); setBadQuote(false);
@@ -201,7 +203,7 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
     </div>}
     {editing && <IdeaSourceSummary source={editing.source} />}
     <div className="campus-fields">
-      {(Object.keys(fields) as (keyof Prose)[]).map(key => <Field key={key} label={t(fields[key])}>
+      {(Object.keys(fields) as (keyof Prose)[]).map(key => <Field key={key} label={t(key === "source_description" ? "icx.4form" : fields[key])}>
         <textarea rows={3} value={draft[key]} required={key !== "source_description"} maxLength={key === "source_description" ? 1000 : 2000}
           onChange={event => setDraft({ ...draft, [key]: event.target.value })} disabled={busy} />
       </Field>)}
@@ -221,7 +223,7 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
   const cardRow = (card: Card) => {
     const topic = topics.find(item => item.id === card.topic_id)?.title;
     return <li key={card.id} className="campus-entry" data-muted={card.status === "ARCHIVED" || undefined}>
-      <div className="campus-entry-what"><h3>{card.problem}</h3><small>{topic ?? t("icx.31")}, {t("icx.8", { r: card.revision })}</small></div>
+      <div className="campus-entry-what"><h3>{card.problem}</h3><small>{topic ?? t("icx.31")}{card.revision > 1 && `, ${t("icx.8", { r: card.revision })}`}</small></div>
       <div className="campus-entry-actions">
         <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => {
           editorGeneration.current++;
@@ -266,7 +268,7 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
     {error && <p role="alert" className="campus-alert" data-tone="danger">{badQuote ? t("icx.22") : error}</p>}
     {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
     {!cards?.some(card => card.id === editing?.id) && editorForm}
-    {cards?.length === 0 && !editorForm && <div className="campus-empty-state"><Lightbulb aria-hidden="true" /><h2>{t("icx.44")}</h2><p>{t("icx.65")}</p></div>}
+    {cards?.length === 0 && !editorForm && <div className="campus-empty-state"><Lightbulb aria-hidden="true" /><h2>{t("icx.44")}</h2><p>{t(canCreate ? "icx.65" : "icx.68")}</p></div>}
     {current.length > 0 && <ul className="campus-entries">{current.map(cardRow)}</ul>}
     {archived.length > 0 && <details className="campus-more" open={archived.some(card => card.id === editing?.id) || undefined}><summary>{t("icx.66", { n: archived.length })}</summary><ul className="campus-entries">{archived.map(cardRow)}</ul></details>}
     {received.length > 0 && <><h3>{t("icx.60")}</h3>

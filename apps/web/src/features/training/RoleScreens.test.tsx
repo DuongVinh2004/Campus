@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const wrap = (node: React.ReactNode) => render(<ConfirmProvider>{node}</ConfirmProvider>);
 const dialog = () => screen.findByRole("dialog");
 
-describe("TrainingApprovals (Ban giám hiệu)", () => {
+describe("TrainingApprovals (Ban Giám hiệu)", () => {
   const submitted = (over = {}) => year({ status: "SUBMITTED", submitted_at: "2026-06-01T02:00:00+00:00", can_decide: true, self_submitted: false,
     findings: [{ code: "SUMMER_TERM_NEEDS_DECISION", level: "BLOCK", message: "Học kỳ phụ chưa có quyết định.", basis: "QĐ 1486 Điều 6.2" }],
     terms: [term(), term({ id: "t3", code: "HK3", name: "Học kỳ III", kind: "SUMMER", starts_on: "2027-06-28", teaching_weeks: 5, exam_weeks: 1 })], ...over });
@@ -23,18 +23,18 @@ describe("TrainingApprovals (Ban giám hiệu)", () => {
       "POST /v1/training/previews/pv-a:confirm": () => ({ id: "y1" }),
     });
     wrap(<TrainingApprovals />);
-    const plan = await screen.findByRole("article", { name: "Kế hoạch năm học 2026-2027" });
+    const plan = await screen.findByRole("article", { name: "Kế hoạch năm học 2026–2027" });
     expect(within(plan).getByTestId("week-strip")).toBeInTheDocument();
     expect(within(plan).getByText(/chờ quyết định học kỳ phụ/)).toBeInTheDocument();
     const approve = within(plan).getByRole("button", { name: "Duyệt" });
     fireEvent.click(approve);
     expect(within(plan).getByRole("alert")).toHaveTextContent("Ghi chú cần ít nhất 8 ký tự");
-    expect(within(plan).getByRole("textbox", { name: /Ghi chú của Ban giám hiệu/ })).toHaveFocus();
-    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban giám hiệu/ }), { target: { value: "ngắn" } });
+    expect(within(plan).getByRole("textbox", { name: /Ghi chú của Ban Giám hiệu/ })).toHaveFocus();
+    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban Giám hiệu/ }), { target: { value: "ngắn" } });
     fireEvent.click(approve);
     expect(within(plan).getByRole("alert")).toHaveTextContent("Ghi chú cần ít nhất 8 ký tự");
     expect(api.writes()).toHaveLength(0);
-    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban giám hiệu/ }), { target: { value: "Đồng ý kế hoạch" } });
+    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban Giám hiệu/ }), { target: { value: "Đồng ý kế hoạch" } });
     fireEvent.click(approve);
     const card = await dialog();
     expect(within(card).getByText("Đồng ý kế hoạch")).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe("TrainingApprovals (Ban giám hiệu)", () => {
     });
     wrap(<TrainingApprovals />);
     const plan = await screen.findByRole("article");
-    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban giám hiệu/ }), { target: { value: "Đồng ý kế hoạch" } });
+    fireEvent.change(within(plan).getByRole("textbox", { name: /Ghi chú của Ban Giám hiệu/ }), { target: { value: "Đồng ý kế hoạch" } });
     fireEvent.click(within(plan).getByRole("button", { name: "Duyệt" }));
     expect(await within(plan).findByText(/còn vướng quy định/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -77,7 +77,7 @@ describe("TrainingApprovals (Ban giám hiệu)", () => {
     const [first, second] = await screen.findAllByRole("article");
     expect(within(second).queryByRole("button", { name: "Duyệt" })).toBeNull();
     expect(within(second).getByRole("note")).toHaveTextContent("Bạn là người trình kế hoạch này");
-    fireEvent.change(within(first).getByRole("textbox", { name: /Ghi chú của Ban giám hiệu/ }), { target: { value: "Thiếu tuần thi học kỳ II" } });
+    fireEvent.change(within(first).getByRole("textbox", { name: /Ghi chú của Ban Giám hiệu/ }), { target: { value: "Thiếu tuần thi học kỳ II" } });
     fireEvent.click(within(first).getByRole("button", { name: "Trả lại" }));
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Trả lại" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years/y1:return", "/v1/training/previews/pv-r:confirm"]));
@@ -88,12 +88,12 @@ describe("TrainingApprovals (Ban giám hiệu)", () => {
     wrap(<TrainingApprovals />);
     expect(await screen.findByRole("heading", { name: "Không có kế hoạch nào đang chờ duyệt" })).toBeInTheDocument();
     // the plans in force stay readable; a draft is not one of them
-    expect(within(await screen.findByRole("region", { name: "Kế hoạch đã duyệt 2026-2027" })).getByText(/Đồng ý kế hoạch/)).toBeInTheDocument();
+    expect(within(await screen.findByRole("region", { name: "Kế hoạch đã duyệt 2026–2027" })).getByText(/Đồng ý kế hoạch/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Kế hoạch đã duyệt 2025-2026" })).toBeNull();
     cleanup(); vi.restoreAllMocks();
     fakeApi({ "GET /v1/training/approvals": () => ({ status: 403, body: { status: 403, code: "FORBIDDEN", detail: "x" } }) });
     wrap(<TrainingApprovals />);
-    expect(await screen.findByText(/Trang này dành cho Ban giám hiệu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Trang này dành cho Ban Giám hiệu/)).toBeInTheDocument();
   });
 });
 
@@ -285,7 +285,7 @@ describe("Registration (sinh viên)", () => {
     const api = fakeApi({
       "GET /v1/registration/current": () => current(),
       "GET /v1/registration/wishes": () => [],
-      "POST /v1/registration/enrolments": () => preview({ preview_id: "pv-en", effects: ["Đăng ký IT3080-01 (IT3080).", "Tổng tín chỉ tính tích lũy sau đăng ký: 29 (giới hạn 13.3–30.0)."] }),
+      "POST /v1/registration/enrolments": () => preview({ preview_id: "pv-en", effects: ["Đăng ký Mạng máy tính, lớp IT3080-01.", "Sau khi lưu bạn có 29 tín chỉ (giới hạn 13,3–30)."] }),
       "POST /v1/registration/previews/pv-en:confirm": () => ({ id: "e2", enrolment_ids: ["e2"] }),
     });
     wrap(<Registration />);
@@ -293,7 +293,7 @@ describe("Registration (sinh viên)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Chọn lớp IT3080-01" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu đăng ký" }));
     const card = await dialog();
-    expect(within(card).getByText(/Tổng tín chỉ tính tích lũy sau đăng ký: 29/)).toBeInTheDocument();
+    expect(within(card).getByText(/Sau khi lưu bạn có 29 tín chỉ/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Lưu đăng ký" }));
     await waitFor(() => expect(api.writes()).toHaveLength(2));
     expect(api.writes()[1]).toMatchObject({ path: "/v1/registration/previews/pv-en:confirm", body: undefined });

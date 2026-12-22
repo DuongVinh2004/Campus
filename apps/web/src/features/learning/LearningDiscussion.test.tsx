@@ -47,7 +47,7 @@ describe("learning discussion source and visibility",()=>{
     fireEvent.click(await screen.findByRole("button",{name:/^Hỏi đáp/}));
     fireEvent.click(await screen.findByRole("button",{name:"Mở trang 2 của câu hỏi"}));
     expect(source).toHaveBeenCalledWith(2);
-    fireEvent.click(screen.getByRole("button",{name:"Xem trước khi chia sẻ với lớp"}));
+    fireEvent.click(screen.getByRole("button",{name:"Chia sẻ với cả lớp"}));
     const dialog=await screen.findByRole("dialog",{name:"Xác nhận phạm vi câu hỏi"});
     expect(within(dialog).getByText(thread.body)).toBeTruthy();
     const confirm=within(dialog).getByRole("button",{name:"Xác nhận đổi phạm vi"}) as HTMLButtonElement;

@@ -46,6 +46,12 @@ it("knows on another device that a draft was sent, from the case with the same w
   expect(screen.queryByTestId("draft-submit-sent-draft")).toBeNull();
   first.unmount();
 
+  // Sent straight after saving: the case has whole seconds, so it looks half a second older than its draft.
+  mine.mockResolvedValue({ items: [{ ...sent, created_at: "2026-10-31T23:59:59.500Z" }] });
+  const second = render(<OperationalServiceWorkspace history />);
+  expect(await screen.findByTestId("draft-sent-sent-draft")).toHaveTextContent("HS-2026-000999");
+  second.unmount();
+
   // The same words sent before the draft was last saved are an older case, not this draft.
   mine.mockResolvedValue({ items: [{ ...sent, created_at: "2026-10-31T23:59:00Z" }] });
   render(<OperationalServiceWorkspace history />);

@@ -23,7 +23,7 @@ describe("ReminderPreferences", () => {
     render(<ReminderPreferences kinds={["exam", "sources"]} />);
     const exam = await screen.findByRole("switch", { name: "Nhắc lịch thi" });
     expect(exam.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("switch", { name: "Nhắc rà soát nguồn tri thức" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Nhắc rà soát nguồn tài liệu" }).getAttribute("aria-checked")).toBe("false");
     expect(exam.getAttribute("aria-describedby")).toBe("pref-exam-help");
   });
 
@@ -58,7 +58,7 @@ describe("ReminderPreferences", () => {
   it("explains when the settings cannot be loaded", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     render(<ReminderPreferences />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Không tải được");
+    expect((await screen.findByRole("alert")).textContent).toContain("Chưa tải được");
   });
 
   it("ignores a second click while the first is being saved", async () => {
@@ -78,12 +78,27 @@ describe("ReminderPreferences", () => {
 describe("reminders by role", () => {
   it("offers the source reminder only to people who manage knowledge", () => {
     expect(reminderKindsFor(["STUDENT"])).toEqual(["exam", "exit_tickets"]);
-    expect(reminderKindsFor(["SUPPORT_OFFICER"])).toEqual(["exam"]);
-    expect(reminderKindsFor(["LECTURER", "KNOWLEDGE_CONTRIBUTOR"])).toEqual(["exam"]);
-    expect(reminderKindsFor(["KNOWLEDGE_ADMIN"])).toEqual(["exam", "sources"]);
-    expect(reminderKindsFor(["SYSTEM_ADMIN"])).toEqual(["exam", "sources"]);
+    // The exam and exit-ticket jobs only ever reach students (application/campus_ops/reminders.py).
+    expect(reminderKindsFor(["SUPPORT_OFFICER"])).toEqual([]);
+    expect(reminderKindsFor(["LECTURER", "KNOWLEDGE_CONTRIBUTOR"])).toEqual([]);
+    expect(reminderKindsFor(["KNOWLEDGE_ADMIN"])).toEqual(["sources"]);
+    expect(reminderKindsFor(["SYSTEM_ADMIN"])).toEqual(["sources"]);
     expect(reminderKindsFor(["STUDENT", "KNOWLEDGE_ADMIN"])).toEqual(["exam", "exit_tickets", "sources"]);
     expect(reminderKindsFor(undefined)).toEqual(["exam"]);
+  });
+
+  it("leaves out the switches the proactive reminders have taken over", () => {
+    expect(reminderKindsFor(["STUDENT"], true)).toEqual([]);
+    expect(reminderKindsFor(["STUDENT", "KNOWLEDGE_ADMIN"], true)).toEqual(["sources"]);
+    expect(reminderKindsFor(undefined, true)).toEqual([]);
+  });
+
+  it("says so when a role has nothing to switch", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes("/v1/users/me") ? json(200, { roles: ["SUPPORT_OFFICER"] }) : json(200, { exam: true, sources: true }));
+    render(<ReminderPreferencesForMe />);
+    expect(await screen.findByText("Tài khoản của bạn chưa có loại nhắc nào để bật hoặc tắt.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 
   it.each([
@@ -93,8 +108,9 @@ describe("reminders by role", () => {
     fetchMock.mockImplementation(async (url: string) =>
       String(url).includes("/v1/users/me") ? json(200, { roles: [role] }) : json(200, { exam: true, sources: true }));
     render(<ReminderPreferencesForMe />);
-    await screen.findByRole("switch", { name: "Nhắc lịch thi" });
-    expect(screen.queryByRole("switch", { name: "Nhắc rà soát nguồn tri thức" }) !== null).toBe(shown);
+    await screen.findAllByRole("switch");
+    expect(screen.queryByRole("switch", { name: "Nhắc rà soát nguồn tài liệu" }) !== null).toBe(shown);
+    expect(screen.queryByRole("switch", { name: "Nhắc lịch thi" }) !== null).toBe(!shown);
   });
 
   it("falls back to the exam switch when the person cannot be identified", async () => {

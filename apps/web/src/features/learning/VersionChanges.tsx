@@ -138,7 +138,7 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
       setAttempts(current=>({...current,[fingerprint]:key}));
       void onSave(payload, key)
         .then(row => {
-          if(!Number.isSafeInteger(row.revision)||row.revision<=Number(submitted.basis.revision))throw new Error('Chưa xác nhận được phiên bản đã lưu. Nháp và khóa thử lại vẫn được giữ.');
+          if(!Number.isSafeInteger(row.revision)||row.revision<=Number(submitted.basis.revision))throw new Error('Chưa xác nhận được phiên bản đã lưu. Bản nháp vẫn được giữ.');
           setAttempts(current=>{const {[fingerprint]:saved,...remaining}=current;return saved===key?remaining:current;});
           setDraft(current=>current===submitted?{...current,basis:{revision:row.revision},originalValues:valuesFor(row)}:current);
           setNotice("Đã lưu mô tả thay đổi.");
@@ -186,9 +186,9 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
       <LearningMetadataComparison scope={scope} draft={draft} disabled={saving} labels={changeLabels} valueLabels={{}} renderValue={renderChangeValue}
         onRead={async signal=>{
           const {change_set:row}=await api.request<{change_set:LearningVersionChangeSet|null}>(`/versions/${version.id}/change-set`,{signal,headers:{'X-Campus-Reader-Actor':actorId}});
-          if(!row)throw new Error('Chưa có mô tả trên máy chủ để đối chiếu. Nháp vẫn được giữ.');
+          if(!row)throw new Error('Chưa có mô tả trên máy chủ để đối chiếu. Bản nháp vẫn được giữ.');
           if(row.target_version_id!==version.id)throw new Error('Phản hồi không thuộc phiên bản đang sửa.');
-          if(!row.base_available||!candidates.some(candidate=>candidate.id===row.base_version_id))throw new Error('Bản trước không còn đủ điều kiện để đối chiếu. Nháp vẫn được giữ.');
+          if(!row.base_available||!candidates.some(candidate=>candidate.id===row.base_version_id))throw new Error('Bản trước không còn đủ điều kiện để đối chiếu. Bản nháp vẫn được giữ.');
           return {values:valuesFor(row),basis:{revision:row.revision}};
         }} onCapture={setDraft} onApply={(source,next)=>{if(source!==draft)return;setHistory(current=>[...current,source]);setDraft(next);setError('');setNotice('Chỉ cập nhật bản đang soạn; chưa lưu lên máy chủ.');}}/>
       <MetadataDraftHistory history={history} labels={changeLabels} renderValue={renderChangeValue}/>

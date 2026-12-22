@@ -27,6 +27,6 @@ describe("sign-in page in two languages", () => {
     expect(screen.getByRole("button", { name: /Show/ })).toBeTruthy();
     expect(screen.getByText("Open the academic assistant")).toBeTruthy();
     fireEvent.submit(screen.getByRole("button", { name: "Sign in" }).closest("form")!);
-    expect((await screen.findByRole("alert")).textContent).toContain("Wrong account or password.");
+    expect((await screen.findByRole("alert")).textContent).toContain("The account or password is not correct.");
   });
 });

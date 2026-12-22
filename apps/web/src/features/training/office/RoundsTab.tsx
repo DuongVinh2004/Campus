@@ -38,7 +38,6 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
     const done = await write.run(trainingApi.createRound(term.id, { kind, planned_from: form.planned_from, planned_to: form.planned_to,
       ...(form.text.trim() ? { notice: { text: form.text.trim() } } : {}) }), {
       title: "Thêm đợt vào kế hoạch?", confirmLabel: "Thêm đợt",
-      details: [{ label: "Đợt", value: ROUND_KIND_LABEL[kind] }, { label: "Thời gian", value: `${viDate(form.planned_from)} – ${viDate(form.planned_to)}` }],
     });
     if (done) { setForm({ kind: "", planned_from: "", planned_to: "", text: "" }); setAdding(false); refresh(); }
   };
@@ -69,7 +68,10 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
           <h2>Các đợt của {shortTerm(term.name)}</h2>
           {editable && !adding && list.length > 0 && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setAdding(true); }}><Plus size={18} aria-hidden="true" />Thêm đợt</button>}
         </div>
-        {!approved && <p className="campus-note">Mở được đợt sau khi Ban giám hiệu duyệt kế hoạch năm học. Trừ đợt lấy nguyện vọng, còn phải công bố thời khóa biểu trước (Điều 6.6).</p>}
+        {!approved && <p className="campus-note">Mở được đợt sau khi Ban Giám hiệu duyệt kế hoạch năm học. Trừ đợt lấy nguyện vọng, còn phải công bố thời khóa biểu trước (Điều 6.6).</p>}
+        {approved && term.status === "PLANNING" && list.some(r => r.kind !== "WISH_COLLECT" && roundState(r) !== "OPEN") && (
+          <p className="campus-note">Đợt đăng ký mở được sau khi công bố thời khóa biểu (Điều 6.6). <button type="button" className="campus-text-button" onClick={() => onOpenTab("publish")}>Đến phần Công bố</button></p>
+        )}
         <WriteOutcome error={write.error} findings={write.findings} />
         {adding && (
           <CheckedForm label="Thêm đợt" title="Thêm đợt" submit="Thêm đợt" busy={write.busy} onSubmit={create} onClose={() => setAdding(false)}
@@ -78,13 +80,13 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
               {kinds.map(k => <option key={k} value={k}>{ROUND_KIND_LABEL[k]}</option>)}</select></Field>
             <Field label="Từ ngày"><DateInput required value={form.planned_from} onChange={e => setForm({ ...form, planned_from: e.target.value })} /></Field>
             <Field label="Đến ngày"><DateInput required min={form.planned_from || undefined} value={form.planned_to} onChange={e => setForm({ ...form, planned_to: e.target.value })} /></Field>
-            <Field label={<>Lời nhắn cho sinh viên <small>(nếu có)</small></>} wide><input value={form.text} onChange={e => setForm({ ...form, text: e.target.value })} /></Field>
+            <Field label={<>Lời nhắn cho sinh viên <small>(không bắt buộc)</small></>} wide><input value={form.text} onChange={e => setForm({ ...form, text: e.target.value })} /></Field>
           </CheckedForm>
         )}
         {rounds.loading && !rounds.data ? <Loading label="Đang tải các đợt…" /> : rounds.error ? <LoadError message={rounds.error} onRetry={rounds.reload} /> :
           list.length === 0 ? !adding && (
             <div className="campus-empty-state" data-testid="empty">
-              <p>{editable ? "Học kỳ chưa có đợt nào. Thêm các đợt trước khi trình Ban giám hiệu." : "Học kỳ không có đợt đăng ký nào trong kế hoạch."}</p>
+              <p>{editable ? "Học kỳ chưa có đợt nào. Thêm các đợt trước khi trình Ban Giám hiệu." : "Học kỳ không có đợt đăng ký nào trong kế hoạch."}</p>
               {editable && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}>Thêm đợt</button>}
             </div>
           ) : (

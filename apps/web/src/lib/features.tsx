@@ -68,6 +68,18 @@ export function useFeature(key: FeatureKey): boolean {
   return typeof value === "string" ? value !== "off" : Boolean(value);
 }
 
+/** The same answer for a list of keys known only at run time. */
+export function useFeatureCheck(): (key: FeatureKey) => boolean {
+  const { values } = useSnapshot();
+  return key => typeof values[key] === "string" ? values[key] !== "off" : Boolean(values[key]);
+}
+
+/** Drawing a part of a page by its switch: false only once the server said the feature is off, so nothing flickers away and back. */
+export function useFeatureSwitch(): (key: FeatureKey) => boolean {
+  const { values, loaded } = useSnapshot();
+  return key => !loaded || (typeof values[key] === "string" ? values[key] !== "off" : Boolean(values[key]));
+}
+
 export function useFeatureValue(key: FeatureKey): boolean | string {
   return useSnapshot().values[key];
 }

@@ -20,7 +20,7 @@ export function TransferUnitForm({ detail, onDone }: { detail: TicketDetail; onD
     if (reason.trim().length < 5) { setError({ field: "reason", text: "Ghi lý do chuyển (ít nhất 5 ký tự) để đơn vị nhận hiểu ngay." }); return; }
     setError(null);
     if (!(await confirm({
-      title: "Chuyển hồ sơ sang đơn vị khác?", description: "Hồ sơ rời khỏi hàng đợi của bạn; sinh viên được báo tên đơn vị mới.",
+      title: "Chuyển hồ sơ sang đơn vị khác?", description: "Hồ sơ sang hàng đợi của đơn vị nhận và chờ người ở đó tiếp nhận. Sinh viên được báo tên đơn vị mới.",
       details: [{ label: "Hồ sơ", value: detail.code }, { label: "Đơn vị nhận", value: detail.units?.[unit] ?? unit }, { label: "Lý do (nội bộ)", value: reason.trim() }],
       confirmLabel: "Chuyển hồ sơ",
     }))) return;

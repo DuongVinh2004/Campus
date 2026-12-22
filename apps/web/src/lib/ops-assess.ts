@@ -28,6 +28,8 @@ export const THRESHOLDS = {
   backupMaxAgeHours: 26,
 } as const;
 
+// What the two local models do for a question, in words.
+const MODEL_NAME: Record<string, string> = { embedding: "Tìm theo nghĩa", reranker: "Xếp hạng lại" };
 const pct = (value: number) => `${(value * 100).toFixed(1).replace(".", ",")}%`;
 
 function rate(value: number, samples: number, minimum: number, warn: number): Level {
@@ -75,7 +77,7 @@ export function assessStatus(status: OpsStatus): Finding[] {
 
   const models = Object.entries(status.models);
   findings.push({ id: "models", label: "Mô hình tra cứu", level: models.length === 0 ? "unknown" : models.some(([, s]) => s !== "up") ? "crit" : "ok",
-    value: models.length ? models.map(([name, state]) => `${name}: ${state === "up" ? "chạy" : "ngừng"}`).join(", ") : "Chưa cấu hình" });
+    value: models.length ? models.map(([name, state]) => `${MODEL_NAME[name] ?? name}: ${state === "up" ? "chạy" : "ngừng"}`).join(", ") : "Chưa cấu hình" });
 
   const gateway = status.gateway;
   const today = gateway.today ?? null;

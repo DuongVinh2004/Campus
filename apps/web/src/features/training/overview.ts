@@ -30,7 +30,7 @@ export function buildSteps(input: { year: TrainingYear | null; term: TrainingTer
 
   return [
     { no: 1, title: "Lập kế hoạch năm học", who: "Phòng Đào tạo", basis: "Điều 6.2, 6.5", tab: "year", state: state(!!year && !!term) },
-    { no: 2, title: "Trình và duyệt kế hoạch năm học", who: "Phòng Đào tạo, Ban giám hiệu", basis: "Điều 6.5", due: yearDue, tab: "year",
+    { no: 2, title: "Trình và duyệt kế hoạch năm học", who: "Phòng Đào tạo, Ban Giám hiệu", basis: "Điều 6.5", due: yearDue, tab: "year",
       state: state(year?.status === "APPROVED", yearDue), note: "Ít nhất 6 tuần trước năm học." },
     { no: 3, title: "Quyết định học kỳ phụ, lịch học đặc thù", who: "Hiệu trưởng", basis: "Điều 6.2, 6.4",
       state: state(year?.status === "APPROVED", undefined, term?.kind === "SUMMER" || live.some(s => s.concentrated)),

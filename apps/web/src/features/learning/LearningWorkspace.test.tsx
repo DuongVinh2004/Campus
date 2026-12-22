@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
-import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
-import { LearningWorkspace } from "./LearningWorkspace";
+import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
+import { LearningWorkspace, currentSession } from "./LearningWorkspace";
 import { ChangeDetails } from "./VersionChanges";
 import { LearningApiError } from "../../lib/data/api/learning-gateway";
 import type { ReaderState } from "./reader/LearningPdfReader";
@@ -42,6 +42,43 @@ describe("learning workspace authorization and publication",()=>{
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(api.capabilities).toHaveBeenCalledTimes(1);
   });
+  it("offers to try again when the server fails and to sign in only when the session has ended", async () => {
+    api.capabilities.mockRejectedValueOnce(new Error("Dịch vụ học liệu chưa sẵn sàng. Hãy thử lại."));
+    render(<LearningWorkspace />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dịch vụ học liệu chưa sẵn sàng.");
+    expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await screen.findByText("Bài giảng SQL");
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    render(<LearningWorkspace />);
+    expect(await screen.findByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login?redirect=%2Flearning");
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+  });
+  it("opens a class at the session it has reached, by its documents when some sessions have them", () => {
+    const row = (id: string, starts_at: string | null, material_count?: number) => ({ id, offering_id: offeringId, sequence_no: 1, title: id, description: "", starts_at, revision: 1, material_count });
+    const now = Date.parse("2026-10-01T03:00:00Z");
+    const [w1, w2, w9] = [row("w1", "2026-09-08T00:00:00Z", 1), row("w2", "2026-09-29T00:00:00Z", 0), row("w9", "2026-11-03T00:00:00Z", 1)];
+    expect(currentSession([w1, w2, w9], now)?.id).toBe("w1");
+    expect(currentSession([w1, w2, w9].map(x => ({ ...x, material_count: undefined })), now)?.id).toBe("w2");
+    expect(currentSession([w9], now)?.id).toBe("w9");
+    expect(currentSession([row("a", null), row("b", null)], now)?.id).toBe("a");
+    expect(currentSession([], now)).toBeUndefined();
+  });
+  it("opens the session a reminder points to, and says so when the class is no longer yours", async () => {
+    const later = "019a0000-0000-7000-8000-000000000009";
+    api.sessions.mockResolvedValue([{ id: sessionId, title: "Buổi một", sequence_no: 1, description: "", starts_at: null, revision: 1 },
+      { id: later, title: "Tuần 2: Khóa chính", sequence_no: 2, description: "", starts_at: "2026-09-15T00:00:00Z", revision: 1, material_count: 1 }]);
+    window.history.replaceState(null, "", `/learning?offering_id=${offeringId}&session_id=${sessionId}`);
+    const view = render(<LearningWorkspace />);
+    expect(await screen.findByRole("button", { name: /Buổi một/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tuần 2 · T3 15/09 Khóa chính 1 tài liệu" })).toBeInTheDocument();
+    view.unmount();
+    window.history.replaceState(null, "", `/learning?offering_id=${later}&session_id=${sessionId}`);
+    render(<LearningWorkspace />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không mở được buổi học trong liên kết.");
+  });
   it("lets a student browse published material without teacher controls",async()=>{
     render(<LearningWorkspace/>);await screen.findByText("Bài giảng SQL");
     expect(screen.queryByRole("button",{name:"Thêm buổi"})).toBeNull();
@@ -52,12 +89,12 @@ describe("learning workspace authorization and publication",()=>{
   it("requires preview and a checked confirmation before an admin creates a course",async()=>{
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({roles:["SYSTEM_ADMIN"]}))));
     api.write.mockImplementation(async(path:string)=>path==="/action-previews"?{preview_id:versionId,confirmation_token:"test",expires_at:"2099-01-01T00:00:00Z",payload:{code:"C1",name:"Môn mới"}}:{id:versionId});
-    render(<LearningWorkspace/>);const summary=await screen.findByText("Quản trị học kỳ, môn học và thành viên");fireEvent.click(summary);
+    render(<LearningWorkspace/>);const summary=await screen.findByText("Quản trị học kỳ, học phần và thành viên");fireEvent.click(summary);
     await waitFor(()=>expect(api.list).toHaveBeenCalledWith("/terms",expect.any(AbortSignal)));
-    await waitFor(()=>expect((screen.getByRole("button",{name:"Tạo môn học"}) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.change(screen.getByLabelText("Mã môn"),{target:{value:"C1"}});fireEvent.change(screen.getByLabelText("Tên môn"),{target:{value:"Môn mới"}});
-    fireEvent.click(screen.getByRole("button",{name:"Tạo môn học"}));
-    const confirm=await screen.findByRole("button",{name:"Xác nhận thay đổi"});expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(()=>expect((screen.getByRole("button",{name:"Tạo học phần"}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText("Mã học phần"),{target:{value:"C1"}});fireEvent.change(screen.getByLabelText("Tên học phần"),{target:{value:"Môn mới"}});
+    fireEvent.click(screen.getByRole("button",{name:"Tạo học phần"}));
+    const confirm=within(await screen.findByRole("dialog",{name:"Tạo học phần"})).getByRole("button",{name:"Tạo học phần"});expect((confirm as HTMLButtonElement).disabled).toBe(true);
     expect(api.write.mock.calls.filter(([path])=>path==="/courses")).toHaveLength(0);
     fireEvent.click(screen.getByLabelText("Tôi đã kiểm tra thông tin và tác động."));fireEvent.click(confirm);
     await waitFor(()=>expect(api.write).toHaveBeenCalledWith("/courses",expect.objectContaining({code:"C1",name:"Môn mới",preview_id:versionId,confirmation_token:"test"}),"POST",`learning-action:${versionId}`));
@@ -76,13 +113,13 @@ describe("learning workspace authorization and publication",()=>{
       ? { preview_id: versionId, confirmation_token: "synthetic", page_explanation: draft }
       : { ...draft, status: "PUBLISHED" });
     render(<LearningWorkspace />);
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước công bố" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Công bố cho lớp" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Ví dụ chung đã lưu");
     expect(dialog.textContent).toContain("Trang 3");
     expect(api.write).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByLabelText("Tôi đã kiểm tra thông tin và tác động."));
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận thay đổi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Công bố lời giải chung" }));
     await waitFor(() => expect(api.write).toHaveBeenCalledWith(
       `/page-explanations/${versionId}`,
       { revision: 2, publish: true, preview_id: versionId, confirmation_token: "synthetic" },
@@ -169,7 +206,7 @@ describe("learning workspace authorization and publication",()=>{
     });
     api.write.mockResolvedValue({ id: versionId, session_id: secondId, category: "NEED_EXAMPLE", status: "ACTIVE", revision: 1 });
     render(<LearningWorkspace />);
-    fireEvent.click(await screen.findByRole("button", { name: "Em đang vướng ở trang này" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tôi đang vướng ở trang này" }));
     const session = await screen.findByLabelText("Buổi học", { selector: "select" });
     expect((session as HTMLSelectElement).value).toBe("");
     fireEvent.change(session, { target: { value: secondId } });

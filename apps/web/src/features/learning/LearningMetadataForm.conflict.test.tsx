@@ -30,7 +30,7 @@ it('retains unresolved comparison choices through route navigation without updat
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0].revision).toBe(3);
   await screen.findByText('Synthetic preview failure');apply();
   expect(screen.getByLabelText('Title')).toHaveValue('Server title');expect(screen.getByLabelText('Description')).toHaveValue('Server description');
-  expect(within(screen.getByRole('region',{name:'Nháp đã giữ 1'})).getByText('My title')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'Bản nháp đã giữ 1'})).getByText('My title')).toBeInTheDocument();
   expect(save).toHaveBeenCalledTimes(1);
 });
 
@@ -70,8 +70,8 @@ it('starts a new three-way baseline after adoption and retains every previous dr
   fireEvent.change(screen.getByLabelText('Description'),{target:{value:'My second description'}});compare();await screen.findByLabelText('Chọn nội dung: Description');
   fireEvent.change(screen.getByLabelText('Chọn nội dung: Description'),{target:{value:'server'}});apply();
   expect(screen.getByLabelText('Title')).toHaveValue('My title');expect(screen.getByLabelText('Description')).toHaveValue('Third server description');
-  expect(screen.getByText('Nháp trước khi so (2)')).toBeInTheDocument();
-  expect(within(screen.getByRole('region',{name:'Nháp đã giữ 2'})).getByText('My second description')).toBeInTheDocument();
+  expect(screen.getByText('Bản nháp trước khi so (2)')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'Bản nháp đã giữ 2'})).getByText('My second description')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0].revision).toBe(5);
 });
 

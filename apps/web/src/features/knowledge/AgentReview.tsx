@@ -52,7 +52,7 @@ export function AgentReview({ versionId }: { versionId: string }) {
         <p className="campus-note">Chỉ để tham khảo, không tự thay đổi tài liệu. Trợ lý giữ lại {review.metadata_counts.kept} trong {review.metadata_counts.proposed} thông tin vì khớp nguyên văn.</p>
         {review.conflicts.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><div>
           <strong>Cần người duyệt xem</strong>
-          <ul>{review.conflicts.map((c, i) => <li key={i}>{CONFLICT_LABELS[c.kind] ?? "Có thể liên quan tới"} &quot;{c.title}&quot;</li>)}</ul></div></div>}
+          <ul>{review.conflicts.map((c, i) => <li key={i}>{CONFLICT_LABELS[c.kind] ?? "Có thể liên quan tới"} “{c.title}”</li>)}</ul></div></div>}
         <dl className="campus-facts">{Object.entries(review.metadata).flatMap(([key, value]) =>
           (Array.isArray(value) ? value : [value]).map((item, index) =>
             <div key={`${key}-${index}`}><dt>{FIELD_LABELS[key] ?? key}</dt><dd>{item.value}<q>{item.quote}</q></dd></div>))}

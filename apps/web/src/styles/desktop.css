@@ -206,6 +206,7 @@ html [data-campus-ui] .month th { background: none; padding: 4px 0; font-size: 1
   .news-columns > :is(.news-detail, .news-pick) { max-width: none; }
   .news-columns:has(> .news > [role=tablist]) > :is(.news-detail, .news-pick) { margin-top: 58px; }
   .news-columns > .news-pick { min-height: 340px; }
+  .news-columns:not([data-beside]) { grid-template-columns: minmax(0, 860px); }
   .news-columns .news-body { max-width: 74ch; }
   html [data-campus-ui] .news-columns .news-detail header h2 { margin: 0; font-size: 24px; line-height: 1.35; }
   .inbox-list li > button[aria-current=true] { background: var(--color-primary-light); box-shadow: inset 0 0 0 1.5px var(--color-primary-border); }
@@ -241,6 +242,10 @@ html [data-campus-ui] .month th { background: none; padding: 4px 0; font-size: 1
 }
 
 /* ================================================================ Dịch vụ, thủ tục */
+@container (min-width: 960px) {
+  .draft:has(> .draft-body) { max-width: none; }
+  .draft-body { display: grid; grid-template-columns: minmax(0, 720px) minmax(280px, 380px); gap: 28px; align-items: start; }
+}
 @container (min-width: 1040px) {
   .drafts > .campus-entries:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
   .drafts > .campus-entries > .campus-entry { align-content: flex-start; }
@@ -256,10 +261,11 @@ html [data-campus-ui] .month th { background: none; padding: 4px 0; font-size: 1
   .campus-training { position: relative; }
   .campus-training .tr-context { position: absolute; top: 0; right: 0; flex-wrap: nowrap; justify-content: flex-end; }
   .campus-training .tr-context > .campus-field { flex: 0 0 236px; }
+  .campus-training .tr-context > .campus-field:first-child { flex-basis: 284px; }
   .campus-training .reg-who { margin-top: -14px; }
   .campus-training .reg-who > .campus-field { position: absolute; top: 14px; right: 0; width: 300px; }
   .campus-training .tr-context > .campus-field:only-child { flex-basis: 320px; }
-  .campus-training:has(.tr-context) > .campus-page-heading > div { flex: 0 1 auto; max-width: calc(100% - 520px); }
+  .campus-training:has(.tr-context) > .campus-page-heading > div { flex: 0 1 auto; max-width: calc(100% - 556px); }
   .adm-pair { align-items: stretch; }
   .adm-pair > .campus-panel { display: flex; flex-direction: column; }
   .adm-pair .adm-bars { flex: 1; align-content: space-between; }

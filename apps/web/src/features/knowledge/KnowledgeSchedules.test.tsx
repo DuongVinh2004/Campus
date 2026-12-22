@@ -64,7 +64,7 @@ describe("Session-scoped knowledge schedules", () => {
       last_outcome: { state: "AWAITING_CONFIRMATION" } }]);
     const preview = vi.fn(async () => {});
     render(<KnowledgeSchedules releases={[]} generation={2} onPreview={preview} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước khi phát hành" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Phát hành bản này" }));
     await waitFor(() => expect(preview).toHaveBeenCalledWith("release"));
     expect(calls.some(call => call.url.endsWith("/confirmations"))).toBe(false);
     expect(screen.queryByText(/Trợ lý đang trả lời/)).toBeNull();

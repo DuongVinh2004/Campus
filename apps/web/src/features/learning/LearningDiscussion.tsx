@@ -9,6 +9,7 @@ import styles from "./learning.module.css";
 import { IconButton } from "../../components/shared/IconButton";
 import { Pencil, Archive, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send } from "lucide-react";
 import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useFeatureSwitch } from "@/lib/features";
 
 type Note = ReaderAnnotation & { body: string; revision: number; status: string };
 type Scope = "CLASS" | "PRIVATE_TO_INSTRUCTORS";
@@ -50,7 +51,10 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
   const [replyDrafts,setReplyDrafts]=useActorRouteState<Record<string,TextDraft>>(owner.scope,draftKey+":replies",()=>({}));
   const [sharing,setSharing]=useActorRouteState<{id:string; revision:number; preview:SharingPreview; kind:"note"|"question"}|null>(owner.scope,draftKey+":sharing",null);
   const [confirmed,setConfirmed]=useActorRouteState(owner.scope,draftKey+":confirmed",false);
-  const [tab,setTab]=useActorRouteState<"notes"|"questions">(owner.scope,draftKey+":tab","notes");
+  // Notes stay when the class questions are switched off.
+  const asking = useFeatureSwitch()("learning.discussion");
+  const [chosenTab,setTab]=useActorRouteState<"notes"|"questions">(owner.scope,draftKey+":tab","notes");
+  const tab = asking ? chosenTab : "notes";
   const [readRevision,setReadRevision]=useActorRouteState(owner.scope,draftKey+":revision",0);
   const [writeKeys,setWriteKeys]=useActorRouteState<Record<string,PendingWrite>>(owner.scope,draftKey+":write-keys",()=>({}));
   const scopeKey=`${actorId || ""}:${versionId}`;
@@ -58,7 +62,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function load(signal?: AbortSignal) {
-    const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),api.list<Question>(`/versions/${versionId}/questions`,signal)]);
+    const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),asking?api.list<Question>(`/versions/${versionId}/questions`,signal):[]]);
     if(!signal?.aborted&&currentVersion.current===scopeKey) {setNotes(items);setQuestions(threads);onAnnotationsChange(items.filter(item=>item.status!=="ARCHIVED"));}
   }
   const lastScope = useRef(`${actorId || ""}:${versionId}`);
@@ -125,7 +129,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
       <h2 className="sr-only">{t("ldx.10")}</h2>
       <div className="campus-segments" role="group" aria-label={t("ldx.10")}>
         <button type="button" aria-pressed={tab==="notes"} onClick={()=>setTab("notes")}>{t("ldx.56")}{liveNotes.length>0&&<small>{liveNotes.length}</small>}</button>
-        <button type="button" aria-pressed={tab==="questions"} onClick={()=>setTab("questions")}>{t("ldx.57")}{questions.length>0&&<small>{questions.length}</small>}</button>
+        {asking&&<button type="button" aria-pressed={tab==="questions"} onClick={()=>setTab("questions")}>{t("ldx.57")}{questions.length>0&&<small>{questions.length}</small>}</button>}
       </div>
       <IconButton label={t("ldx.11")} icon={<RefreshCw size={17} />} disabled={busy} onClick={()=>void run(async()=>{})} />
     </div>

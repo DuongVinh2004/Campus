@@ -63,7 +63,7 @@ it("retains the exact uncertain save key across navigation and never retries aut
   await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã đọc lại và nội dung trên là đúng" }));
   calls.post.mockRejectedValueOnce(new Error("Connection interrupted"));
-  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
   await screen.findByRole("button", { name: "Kiểm tra lại kết quả lưu" });
   const originalKey = calls.post.mock.calls[1][1];
   view.rerender(<View active={false} />);
@@ -76,7 +76,7 @@ it("retains the exact uncertain save key across navigation and never retries aut
   calls.post.mockResolvedValueOnce({ effect: "draft_saved", receipt_id: "receipt-a", document: {
     id: "draft-a", version: 1, form, status: "DRAFT", sent_to_university: false, updated_at: "2026-11-10T00:00:00Z" } });
   fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại kết quả lưu" }));
-  await screen.findByText(/Biên nhận receipt-a/);
+  await screen.findByText(/biên nhận: receipt-a/);
   expect(calls.post.mock.calls[2][1]).toEqual(originalKey);
 });
 
@@ -200,7 +200,7 @@ it.each([true, false])("retains an in-flight save without changing a different r
   fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã đọc lại và nội dung trên là đúng" }));
   let complete!: (result: unknown) => void;
   calls.post.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
   await waitFor(() => expect(calls.post).toHaveBeenCalledTimes(2));
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/privacy");
@@ -219,7 +219,7 @@ it.each([true, false])("retains an in-flight save without changing a different r
     view.rerender(<View />);
     await settled();
   }
-  await screen.findByText(/Biên nhận receipt-flight/);
+  await screen.findByText(/biên nhận: receipt-flight/);
   expect(reason().matches(":disabled")).toBe(false);
   expect(calls.post).toHaveBeenCalledTimes(2);
 });

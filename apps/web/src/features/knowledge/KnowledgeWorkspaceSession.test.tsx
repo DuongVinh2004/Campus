@@ -22,7 +22,7 @@ const state = { mode: "postgres_bge", session_schedules_available: true,
   versions: [{ version_id: "A", source_id: "A", filename: "A.pdf", created_by: "other-author", revision: 1,
     review_state: "DRAFT", publication_state: "DRAFT", original_sha256: "a", rendition_sha256: "b", revoked_at: null, index_version: "fixture" }],
   jobs: [], desired: { release_id: "release", generation: 27, policy_generation: 3 }, is_serving: true,
-  serving: [], runtime: [], releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }] };
+  serving: [], runtime: [], releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }, { id: "next", document_count: 2, membership_sha256: "hash-2", predecessor_id: "release" }] };
 const view = () => <ChatDraftSessionProvider><KnowledgeWorkspaceSession><p>Another route</p></KnowledgeWorkspaceSession></ChatDraftSessionProvider>;
 const input = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 const edit = (name: string, value: string) => fireEvent.change(input(name), { target: { value } });
@@ -67,13 +67,13 @@ it("does not load knowledge administration before the route is visited", async (
 it("retains upload, intake and verification fields without posting during route changes", async () => {
   const instance = render(view()); await open();
   edit("Tên tài liệu", "Unsent source title"); edit("Đơn vị ban hành", "Unsent publisher"); edit("Địa chỉ trang gốc", "https://unsent.example");
-  edit("Địa chỉ trang gốc (nếu biết)", "https://huce.edu.vn/unsent-origin");
+  edit("Địa chỉ trang gốc (không bắt buộc)", "https://huce.edu.vn/unsent-origin");
   edit("Địa chỉ tài liệu trên trang của trường", "https://huce.edu.vn/unsent-fetch"); edit("Câu hỏi để thử", "Unsent verification");
   await navigate(instance, "/chat"); expect(screen.queryByRole("heading", { name: "Nguồn tài liệu" })).toBeNull();
   await navigate(instance, "/knowledge/sources"); await open();
   expect(input("Tên tài liệu")).toHaveValue("Unsent source title"); expect(input("Đơn vị ban hành")).toHaveValue("Unsent publisher");
   expect(input("Địa chỉ trang gốc")).toHaveValue("https://unsent.example");
-  expect(input("Địa chỉ trang gốc (nếu biết)")).toHaveValue("https://huce.edu.vn/unsent-origin");
+  expect(input("Địa chỉ trang gốc (không bắt buộc)")).toHaveValue("https://huce.edu.vn/unsent-origin");
   expect(input("Địa chỉ tài liệu trên trang của trường")).toHaveValue("https://huce.edu.vn/unsent-fetch");
   expect(input("Câu hỏi để thử")).toHaveValue("Unsent verification");
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
@@ -123,11 +123,11 @@ it.each(["account", "roles", "expired"])("conceals retained forms before revalid
 
 it("retains an in-flight preview and never confirms or repeats it when the route resumes", async () => {
   holdPreview = true; const instance = render(view()); await open(); part("Phát hành");
-  fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value: "release" } });
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước khi phát hành" }));
+  fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value: "next" } });
+  fireEvent.click(screen.getByRole("button", { name: "Phát hành bản này" }));
   await waitFor(() => expect(finishPreview).toBeTypeOf("function"));
   await navigate(instance, "/chat"); await navigate(instance, "/knowledge/sources"); await open();
-  expect(screen.getByRole("button", { name: "Xem trước khi phát hành" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Phát hành bản này" })).toBeDisabled();
   await act(async () => finishPreview!()); await screen.findByRole("region", { name: "Phát hành bản này?" });
   expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path).endsWith("/confirmations"))).toBe(false);

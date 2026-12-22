@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, Reply } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { CaseAttachments, type FileMessage } from "@/features/tickets/CaseAttachments";
-import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
+import { CaseStatus, DESK_WAITING, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { CaseThread } from "@/features/tickets/CaseThread";
 import { caseFacts } from "@/features/tickets/TicketDetailView";
 import { ApiClientError, ATTACHMENT_MAX_BYTES, problemMessage, staffApi, TICKET_STATUS_LABEL, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
@@ -19,7 +19,7 @@ const MAX_TEXT = 2000;
 type Outcome = "" | "NEED_INFO" | "RESOLVED" | "REJECTED";
 const OUTCOMES: { value: Outcome; label: string; send: string }[] = [
   { value: "", label: "Giữ nguyên trạng thái", send: "Gửi trả lời" },
-  { value: "NEED_INFO", label: "Chờ sinh viên bổ sung", send: "Gửi và chờ bổ sung" },
+  { value: "NEED_INFO", label: DESK_WAITING, send: "Gửi và chờ bổ sung" },
   { value: "RESOLVED", label: "Đã giải quyết", send: "Gửi và đóng hồ sơ" },
   { value: "REJECTED", label: "Từ chối", send: "Gửi và từ chối" },
 ];
@@ -60,16 +60,19 @@ export function StaffCase({ detail, draft, onDraft, onReload, onReplaced, onBack
     }
   };
 
+  const hasFiles = Boolean(detail.attachments?.length);
+  const files = <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="staff-attach-input" onFile={(file) => void addFile(file)} />;
   return (
     <article className="campus-panel case-detail" aria-labelledby="desk-case-title">
       <button type="button" className="case-back" onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />Hàng đợi</button>
       <header>
         <div className="case-row-state">
-          <CaseStatus status={detail.status} />
+          <CaseStatus status={detail.status} desk />
           {detail.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
           {due?.late && <span className="campus-pill" data-tone="danger">{due.text}</span>}
         </div>
         <h2 id="desk-case-title">{detail.title}</h2>
+        {can("reply") && <button type="button" className="fluent-btn-secondary desk-reply" aria-keyshortcuts="r" onClick={focusReply}><Reply size={17} aria-hidden="true" />Trả lời</button>}
         <p className="case-meta"><span>{detail.code}</span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
       </header>
 
@@ -83,15 +86,15 @@ export function StaffCase({ detail, draft, onDraft, onReload, onReplaced, onBack
             {facts.rows.length > 0 && <dl className="campus-facts">{facts.rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
           </section>
 
-          {(Boolean(detail.attachments?.length) || can("attach")) && (
-            <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="staff-attach-input" onFile={(file) => void addFile(file)} />
-          )}
+          {hasFiles && files}
 
           <section>
             <h3>Trao đổi</h3>
             <CaseThread events={detail.events} mine={(event) => event.is_mine ?? event.actor_role === "STAFF"} />
             {(can("reply") || can("note")) && <Composer detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} canReply={can("reply")} canNote={can("note")} />}
           </section>
+          {/* Nothing to read yet: the button to add a file waits below, so the conversation starts higher. */}
+          {!hasFiles && can("attach") && files}
         </div>
         <aside className="case-side" aria-label="Thông tin hồ sơ">
           <dl className="desk-facts">
@@ -184,15 +187,26 @@ function TakeOverCase({ detail, onReload }: FormProps) {
   );
 }
 
+/** Straight to the box where the answer is written, from the button at the top of the case or the R key. */
+export function focusReply() {
+  document.getElementById("desk-write-reply")?.click(); // the internal note may be the one on screen
+  window.requestAnimationFrame(() => {
+    const box = document.getElementById("staff-reply-input");
+    box?.closest(".desk-composer")?.scrollIntoView?.({ block: "nearest" });
+    box?.focus({ preventScroll: true });
+  });
+}
+
 /** One place to write, for the student or for colleagues only. The two look different so that neither is sent as the other. */
 function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormProps & { draft: string; onDraft: (text: string) => void; canReply: boolean; canNote: boolean }) {
-  const [mode, setMode] = useState<"reply" | "note">(canReply ? "reply" : "note");
-  const showing = mode === "reply" && canReply ? "reply" : canNote ? "note" : "reply";
+  // Nothing chosen yet: the reply as soon as it is allowed, so taking a case over opens the box the officer took it for.
+  const [mode, setMode] = useState<"reply" | "note" | null>(null);
+  const showing = canReply && mode !== "note" ? "reply" : canNote ? "note" : "reply";
   return (
     <div className="desk-composer" data-mode={showing}>
       {canReply && canNote && (
         <div className="campus-segments" role="group" aria-label="Viết cho ai">
-          <button type="button" aria-pressed={showing === "reply"} onClick={() => setMode("reply")}>Trả lời sinh viên</button>
+          <button type="button" id="desk-write-reply" aria-pressed={showing === "reply"} onClick={() => setMode("reply")}>Trả lời sinh viên</button>
           <button type="button" aria-pressed={showing === "note"} onClick={() => setMode("note")}><Lock size={15} aria-hidden="true" />Ghi chú nội bộ</button>
         </div>
       )}
@@ -224,7 +238,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
       details: [
         { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
         { label: "Sinh viên", value: detail.owner_display },
-        ...(outcome ? [{ label: "Trạng thái mới", value: TICKET_STATUS_LABEL[outcome] }] : []),
+        ...(outcome ? [{ label: "Trạng thái mới", value: outcome === "NEED_INFO" ? DESK_WAITING : TICKET_STATUS_LABEL[outcome] }] : []),
       ],
       confirmLabel: closing ? (outcome === "REJECTED" ? "Từ chối và đóng" : "Đóng hồ sơ") : "Gửi trả lời",
       destructive: outcome === "REJECTED",

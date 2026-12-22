@@ -6,7 +6,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { ApiClientError, problemMessage, staffApi, type StaffQueue, type Ticket, type TicketDetail, type TicketStatus } from "@/lib/campus-ops-api";
 import { rowKeys, useShortcuts } from "@/lib/shortcuts";
-import { StaffCase } from "./StaffCase";
+import { StaffCase, focusReply } from "./StaffCase";
 import { dueText } from "./due-text";
 
 export interface StaffTicketsConsoleProps {
@@ -17,7 +17,7 @@ type FilterKey = "open" | "SUBMITTED" | "IN_REVIEW" | "NEED_INFO" | "closed";
 
 const FILTERS: { key: FilterKey; label: string; has: (status: TicketStatus) => boolean }[] = [
   { key: "open", label: "Đang mở", has: isOpenStatus },
-  { key: "SUBMITTED", label: "Chờ nhận", has: (status) => status === "SUBMITTED" },
+  { key: "SUBMITTED", label: "Chờ tiếp nhận", has: (status) => status === "SUBMITTED" },
   { key: "IN_REVIEW", label: "Đang xử lý", has: (status) => status === "IN_REVIEW" },
   { key: "NEED_INFO", label: "Chờ sinh viên", has: (status) => status === "NEED_INFO" },
   { key: "closed", label: "Đã đóng", has: (status) => !isOpenStatus(status) },
@@ -122,7 +122,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   };
   useShortcuts({
     ...rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "staff-ticket-"),
-    r: () => document.getElementById("staff-reply-input")?.focus(),
+    r: focusReply,
   });
   const refresh = async () => {
     setRefreshing(true);
@@ -141,7 +141,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
           <h1>Hàng đợi hồ sơ</h1>
           <p>{open === null || narrowed || unit ? "Nhận hồ sơ, trả lời sinh viên và báo kết quả." : open === 0 ? "Không còn hồ sơ nào đang mở." : `${open} hồ sơ đang mở${queue!.overdue > 0 ? `, ${queue!.overdue} hồ sơ đã quá hạn` : ", không hồ sơ nào quá hạn"}.`}</p>
         </div>
-        {!queueForbidden && <IconButton label="Làm mới" disabled={refreshing} onClick={() => void refresh()} icon={<RefreshCw size={19} />} />}
+        {!queueForbidden && <IconButton label="Tải lại" disabled={refreshing} onClick={() => void refresh()} icon={<RefreshCw size={19} />} />}
       </header>
 
       {queueForbidden ? (
@@ -237,7 +237,7 @@ function QueueRow({ row, pressed, onOpen }: { row: Ticket; pressed: boolean; onO
       <strong>{row.title}</strong>
       <span className="case-row-meta"><span>{row.owner_display}</span><span>{row.code}</span></span>
       <span className="case-row-state">
-        <CaseStatus status={row.status} />
+        <CaseStatus status={row.status} desk />
         {row.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
         {due && <span className={due.late ? "campus-pill" : "desk-due"} data-tone={due.late ? "danger" : undefined}>{due.text}</span>}
       </span>

@@ -96,7 +96,7 @@ describe("WeekStrip", () => {
     expect(within(screen.getByTestId("week-strip")).getAllByRole("listitem")).toHaveLength(6);
     // the weeks stand under their term, the gap between the terms on its own
     expect(within(screen.getByTestId("week-strip")).getAllByText(/^(Học kỳ I|Nghỉ giữa kỳ|Học kỳ II)$/).map(e => e.textContent)).toEqual(["Học kỳ I", "Nghỉ giữa kỳ", "Học kỳ II"]);
-    expect(screen.getByText("1 ngày nghỉ")).toBeInTheDocument();
+    expect(screen.getByText(", 1 ngày nghỉ")).toBeInTheDocument();
   });
 
   it("marks the days off the calendar API lists, once per date, next to the term's own notes", () => {

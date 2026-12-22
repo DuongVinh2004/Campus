@@ -77,12 +77,12 @@ describe("AsyncState Component (TASK-WEB-STATE-001)", () => {
 
   it("renders result-unknown state", () => {
     render(<AsyncState status="result-unknown" />);
-    expect(screen.getByText(/Trạng thái xử lý không rõ ràng/i)).toBeDefined();
+    expect(screen.getByText(/Chưa rõ kết quả/i)).toBeDefined();
   });
 
   it("negative path: renders fallback error when error status has no message", () => {
     render(<AsyncState status="error" />);
-    expect(screen.getByText(/Đã xảy ra lỗi/i)).toBeDefined();
+    expect(screen.getByText(/Chưa tải được dữ liệu/i)).toBeDefined();
   });
 
   it("auto-focuses retry button in error state for focus recovery", () => {

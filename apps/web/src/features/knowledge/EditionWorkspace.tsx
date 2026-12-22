@@ -101,7 +101,7 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
   return (
     <section aria-label="Số hiệu, phạm vi và quan hệ văn bản" className="kb-workspace">
       <div className="campus-panel-head"><h3>Số hiệu, phạm vi và quan hệ văn bản</h3><button type="button" className="campus-text-button" onClick={() => setOpen(false)}>Đóng</button></div>
-      <p className="campus-note">Để &quot;Chưa rõ&quot; khi văn bản không ghi. Phần này tách riêng với việc duyệt nội dung và phát hành.</p>
+      <p className="campus-note">Để “Chưa rõ” khi văn bản không ghi. Phần này tách riêng với việc duyệt nội dung và phát hành.</p>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       {workspace?.state === "UNMAPPED" && <p className="campus-alert" data-tone="warning">Tài liệu cũ này chưa có thông tin phiên bản. Đừng suy ra bản mới nhất từ ngày tải lên.</p>}
@@ -120,7 +120,7 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
         {workspace.expected_revision > 0 && <p className="campus-quote"><strong>Lần lưu gần nhất{workspace.recorded_at ? `, ${fullDate(workspace.recorded_at)}` : ""}:</strong> {workspace.basis_note}</p>}
         <CheckedForm label="Thông tin văn bản" title="Thông tin văn bản" submit="Lưu thông tin văn bản" busy={busy} onEdit={forget} onSubmit={save}>
           <Field label="Nơi ban hành"><input required data-min={2} value={draft.issuer} onChange={event => setDraft({ ...draft, issuer: event.target.value })} /></Field>
-          <Field label="Số hiệu (nếu có)"><input value={draft.document_number ?? ""} onChange={event => setDraft({ ...draft, document_number: event.target.value || null })} /></Field>
+          <Field label="Số hiệu (không bắt buộc)"><input value={draft.document_number ?? ""} onChange={event => setDraft({ ...draft, document_number: event.target.value || null })} /></Field>
           <Field label="Ngày ban hành (nếu văn bản ghi)"><DateInput value={draft.issued_on ?? ""} onChange={event => setDraft({ ...draft, issued_on: event.target.value || null })} /></Field>
           {(Object.keys(axes) as (keyof typeof axes)[]).map(axis => { const value = draft.scope[axis]; return (
             <React.Fragment key={axis}>

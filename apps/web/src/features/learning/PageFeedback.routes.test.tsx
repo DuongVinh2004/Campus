@@ -6,7 +6,7 @@ import {StudentPageFeedback,SessionPageFeedback} from './PageFeedback';
 import {ChatDraftActor,ChatDraftSessionProvider,chatDraftActorScope} from '../chat/route-drafts';
 const version='00000000-0000-4000-8000-000000000002';
 const session='00000000-0000-4000-8000-000000000003';
-const title='Em đang vướng ở trang này';
+const title='Tôi đang vướng ở trang này';
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status});
 let denied=false;
 beforeEach(()=>{
@@ -101,7 +101,7 @@ it('waits for the original cutoff preview operation after remount',async()=>{
   const configure=vi.fn((_closesAt:string)=>new Promise(resolve=>{finish=resolve;}));
   const view=render(<Root teacher actor='teacher' configure={configure}/>);
   fireEvent.change(await screen.findByLabelText('Giờ chốt'),{target:{value:'2030-11-01T15:00'}});
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước và mở báo vướng'}));await waitFor(()=>expect(configure).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button',{name:'Mở báo vướng'}));await waitFor(()=>expect(configure).toHaveBeenCalledTimes(1));
   view.rerender(<Root teacher actor='teacher' configure={configure} show={false}/>);view.rerender(<Root teacher actor='teacher' configure={configure}/>);
   expect(await screen.findByLabelText('Giờ chốt')).toBeDisabled();
   await act(async()=>finish({}));

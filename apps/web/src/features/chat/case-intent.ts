@@ -63,6 +63,6 @@ export function takeHandover(): Handover | null {
 /** The reason the case form opens with: what was asked, whether the assistant answered, and where the student goes on. */
 export function handoverReason({ question, answered }: Handover): string {
   return answered
-    ? `Em đã hỏi trợ lý: "${question}"\nEm cần nhà trường hỗ trợ thêm: `
-    : `Em đã hỏi trợ lý nhưng chưa có câu trả lời: "${question}"\nEm cần cán bộ hỗ trợ: `;
+    ? `Em đã hỏi trợ lý: “${question}”\nEm cần nhà trường hỗ trợ thêm: `
+    : `Em đã hỏi trợ lý nhưng chưa có câu trả lời: “${question}”\nEm cần cán bộ hỗ trợ: `;
 }

@@ -60,7 +60,7 @@ export const DESKS: Desk[] = [
         }),
       };
     },
-    sentence: ([fresh, active, , late], t) => (fresh.n + active.n ? t("today.staff", { n: fresh.n + active.n, late: late.n }) : t("today.staffClear")),
+    sentence: ([fresh, active, , late], t) => (fresh.n + active.n ? t(late.n ? "today.staff" : "today.staffOnTime", { n: fresh.n + active.n, late: late.n }) : t("today.staffClear")),
   },
   {
     roles: ["KNOWLEDGE_ADMIN"], feature: "knowledge", href: "/knowledge/quality", icon: MessageCircleQuestion,

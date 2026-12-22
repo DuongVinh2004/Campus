@@ -10,7 +10,7 @@ export type Job = { id: string; version_id: string; state: string; stage: string
   error_code: string | null; cancel_requested: boolean };
 export type Source = { id: string; title: string; canonical_uri: string; owner_unit?: string;
   disposition?: { category: string; note: string; related_source_id: string | null } };
-export type Release = { id: string; document_count: number; membership_sha256: string; created_at?: string };
+export type Release = { id: string; document_count: number; membership_sha256: string; created_at?: string; predecessor_id?: string | null };
 export type PlatformState = { mode: string; environment?: string; correction_history_available?: boolean; edition_decisions_available?: boolean;
   session_schedules_available?: boolean; sources: Source[]; versions: Version[]; jobs: Job[];
   desired: { release_id: string | null; generation: number; policy_generation: number }; is_serving: boolean;

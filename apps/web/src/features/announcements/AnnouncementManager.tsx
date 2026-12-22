@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { ROLE_LABEL } from "../../lib/role-labels";
 import { Megaphone, X } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { useT } from "@/lib/i18n";
 import { whenIn, whenText } from "@/lib/vn-date";
-import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type AnnouncementSummary, type ApprovalItem, type Audience } from "../../lib/announcements-api";
+import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
@@ -52,14 +53,21 @@ function Stats({ id }: { id: string }) {
         <div className="reach-bar"><span style={{ width: `${rate}%` }} /></div>
         <p className="reach-parts"><span>Đã gửi <b>{stats.delivered}</b></span><span>Đã đọc <b>{stats.read}</b></span><span>Đã xác nhận <b>{stats.acked}</b></span></p>
       </div>
-      {rows("Theo khoa", stats.by_faculty ?? [])}
-      {rows("Theo khóa", stats.by_cohort ?? [])}
-      <small>Nhóm dưới 5 người được gộp thành “Nhóm nhỏ” để không lộ từng người.</small>
+      {(stats.by_faculty?.length > 0 || stats.by_cohort?.length > 0) && (
+        <details className="campus-more">
+          <summary>Xem theo khoa và khóa</summary>
+          <div className="reach">
+            {rows("Theo khoa", stats.by_faculty ?? [])}
+            {rows("Theo khóa", stats.by_cohort ?? [])}
+            <small>Nhóm dưới 5 người được gộp thành “Nhóm nhỏ” để không lộ từng người.</small>
+          </div>
+        </details>
+      )}
     </section>
   );
 }
 
-function Withdraw({ item, onDone }: { item: AnnouncementSummary; onDone: () => void }) {
+function Withdraw({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
   const confirm = useConfirm();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,11 +77,11 @@ function Withdraw({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
     try {
       const preview = await announcementsApi.withdrawPreview(item.id, reason.trim());
       const ok = await confirm({
-        title: "Xác nhận thu hồi thông báo",
-        description: <>Thu hồi <strong>{item.title}</strong>: {preview.summary.delivered} người đã nhận sẽ thấy thông báo là đã thu hồi
-          {preview.summary.knowledge_revoked ? "; bản trong kho tri thức cũng được gỡ" : ""}.</>,
+        title: "Thu hồi thông báo này?",
+        description: <p>Thu hồi <strong>{item.title}</strong>: {preview.summary.delivered} người đã nhận sẽ thấy thông báo là đã thu hồi
+          {preview.summary.knowledge_revoked ? "; bản trong nguồn của trợ lý cũng được gỡ" : ""}.</p>,
         details: [{ label: "Mã", value: item.code }, { label: "Lý do", value: reason.trim() }],
-        confirmLabel: "Xác nhận thu hồi", destructive: true,
+        confirmLabel: "Thu hồi", destructive: true,
       });
       if (!ok) return;
       await announcementsApi.withdrawConfirm(preview.preview_id, preview.confirmation_token);
@@ -90,32 +98,35 @@ function Withdraw({ item, onDone }: { item: AnnouncementSummary; onDone: () => v
           <small id="withdraw-hint">Người nhận sẽ thấy lý do này. Viết ít nhất 10 ký tự.</small>
         </div>
         {error && <p role="alert" className="campus-field-error">{error}</p>}
-        <button type="button" className="btn-danger" disabled={busy || reason.trim().length < 10} onClick={() => void run()}>Xem trước khi thu hồi</button>
+        <button type="button" className="btn-danger" disabled={busy || reason.trim().length < 10} onClick={() => void run()}>Thu hồi thông báo</button>
       </div>
     </details>
   );
 }
 
-function Revise({ item, onDone }: { item: AnnouncementSummary; onDone: () => void }) {
+function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
   const confirm = useConfirm();
   const [title, setTitle] = useState(item.title);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(item.body);
   const [note, setNote] = useState("");
   const [material, setMaterial] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const edits = { ...(title.trim() !== item.title ? { title: title.trim() } : {}), ...(body.trim() !== item.body.trim() ? { body: body.trim() } : {}) };
+  const need = !title.trim() ? "Tiêu đề không được để trống." : !body.trim() ? "Nội dung không được để trống."
+    : !Object.keys(edits).length ? "Bạn chưa đổi tiêu đề hay nội dung." : note.trim().length < 5 ? "Hãy ghi thay đổi điều gì (ít nhất 5 ký tự)." : "";
   const run = async () => {
     setError(null); setBusy(true);
-    const changes = { change_note: note.trim(), material, ...(title.trim() !== item.title ? { title: title.trim() } : {}), ...(body.trim() ? { body: body.trim() } : {}) };
+    const changes = { change_note: note.trim(), material, ...edits };
     try {
       const preview = await announcementsApi.revisionPreview(item.id, changes);
       const ok = await confirm({
-        title: "Xác nhận sửa thông báo",
+        title: "Lưu bản sửa này?",
         description: preview.summary.needs_approval
           ? `Bản sửa cần người thứ hai duyệt. Người nhận vẫn thấy bản hiện tại cho tới khi được duyệt${preview.summary.material ? ", sau đó được báo lại" : ""}.`
           : `Lưu thành lần cập nhật ${preview.summary.revision}${preview.summary.material ? "; người đã nhận sẽ được báo lại" : ""}.`,
         details: [{ label: "Mã", value: item.code }, { label: "Ghi chú thay đổi", value: note.trim() }],
-        confirmLabel: "Xác nhận sửa",
+        confirmLabel: "Lưu bản sửa",
       });
       if (!ok) return;
       await announcementsApi.revisionConfirm(preview.preview_id, preview.confirmation_token);
@@ -127,7 +138,7 @@ function Revise({ item, onDone }: { item: AnnouncementSummary; onDone: () => voi
       <summary>Sửa thông báo đã gửi</summary>
       <div className="campus-form">
         <div className="campus-field"><label htmlFor="revise-title">Tiêu đề</label><input id="revise-title" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} /></div>
-        <div className="campus-field"><label htmlFor="revise-body">Nội dung mới</label><textarea id="revise-body" value={body} rows={4} onChange={e => setBody(e.target.value)} placeholder="Để trống nếu giữ nguyên nội dung cũ" /></div>
+        <div className="campus-field"><label htmlFor="revise-body">Nội dung</label><textarea id="revise-body" value={body} rows={7} onChange={e => setBody(e.target.value)} /></div>
         <div className="campus-field">
           <label htmlFor="revise-note">Thay đổi điều gì?</label>
           <input id="revise-note" value={note} maxLength={300} onChange={e => setNote(e.target.value)} aria-describedby="revise-hint" />
@@ -135,16 +146,15 @@ function Revise({ item, onDone }: { item: AnnouncementSummary; onDone: () => voi
         </div>
         <label className="campus-check"><input type="checkbox" checked={material} onChange={e => setMaterial(e.target.checked)} /><span>Thay đổi quan trọng, báo lại cho người đã nhận</span></label>
         {error && <p role="alert" className="campus-field-error">{error}</p>}
-        <button type="button" className="fluent-btn-primary" disabled={busy || note.trim().length < 5} onClick={() => void run()}>Xem trước bản sửa</button>
+        <button type="button" className="fluent-btn-primary" disabled={busy || !!need} aria-describedby={need ? "revise-need" : undefined} onClick={() => void run()}>Lưu bản sửa</button>
+        {need && <small id="revise-need">{need}</small>}
       </div>
     </details>
   );
 }
 
-const ROLE_LABEL: Record<string, string> = { STUDENT: "Sinh viên", LECTURER: "Giảng viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_ADMIN: "Quản trị tri thức",
-  KNOWLEDGE_CONTRIBUTOR: "Cộng tác viên tri thức", SYSTEM_ADMIN: "Quản trị hệ thống", TRAINING_OFFICER: "Phòng Đào tạo", ACADEMIC_BOARD: "Hội đồng đào tạo", DEPARTMENT_HEAD: "Trưởng bộ môn" };
 
-function audienceText(audience: Audience): string {
+export function audienceText(audience: Audience): string {
   const groups = audience.groups.map(g => [
     g.roles?.length ? g.roles.map(r => ROLE_LABEL[r] ?? r).join(", ") : "",
     g.faculty_codes?.length ? `khoa ${g.faculty_codes.join(", ")}` : "",
@@ -158,12 +168,12 @@ function audienceText(audience: Audience): string {
 
 interface Version { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null }
 
-function Content({ label, version }: { label: string; version: Version }) {
+function Content({ label, version, heading }: { label: string; version: Version; heading?: string }) {
   const t = useT();
   return (
     <section aria-label={label} className="ann-version">
       <h4>{label}</h4>
-      <strong>{version.title}</strong>
+      {version.title !== heading && <strong>{version.title}</strong>}
       <p>{version.body}</p>
       {version.links.length > 0 && (
         <ul>{version.links.map((link, i) => <li key={i}>{link.url ? <>{link.label}: <a href={link.url} target="_blank" rel="noopener noreferrer">{link.url}</a></> : link.label}</li>)}</ul>
@@ -211,7 +221,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
           <p className="case-none">Ghi chú thay đổi: {item.proposed.change_note}{item.proposed.material ? " (báo lại cho người đã nhận)" : ""}</p>
           <div className="ann-versions"><Content label="Bản đang phát" version={item} /><Content label="Bản sửa đề nghị" version={item.proposed} /></div>
         </>
-      ) : <Content label="Nội dung chờ duyệt" version={item} />}
+      ) : <Content label="Nội dung chờ duyệt" version={item} heading={item.title} />}
       <div className="campus-field">
         <label htmlFor={`approve-note-${item.id}`}>Ghi chú của người duyệt</label>
         <input id={`approve-note-${item.id}`} value={note} maxLength={300} onChange={e => setNote(e.target.value)} aria-describedby={`approve-hint-${item.id}`} />
@@ -227,7 +237,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
 }
 
 /** Reach numbers of one announcement, with editing and withdrawal folded below while it is still out. */
-function Sent({ item, onClose, onDone }: { item: AnnouncementSummary; onClose: () => void; onDone: () => void }) {
+function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => void; onDone: () => void }) {
   return (
     <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} labelledBy="ann-sent-title" className="campus-sheet">
       <div className="campus-sheet-head">
@@ -241,16 +251,41 @@ function Sent({ item, onClose, onDone }: { item: AnnouncementSummary; onClose: (
   );
 }
 
+/** What can still be done with one that has not gone out: take a draft up again or delete it, call a scheduled one back. */
+function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?: (item: AuthoredItem) => void; onDone: () => void; onError: (message: string) => void }) {
+  const t = useT();
+  const confirm = useConfirm();
+  const run = async (call: () => Promise<unknown>) => { try { await call(); onDone(); } catch (e) { onError(message(e)); } };
+  const remove = async () => {
+    if (await confirm({ title: "Xóa bản nháp này?", description: <p>Bản nháp <strong>{item.title}</strong> sẽ không còn trong danh sách của bạn. Chưa ai nhận thông báo này.</p>,
+      details: [{ label: "Mã", value: item.code }], confirmLabel: "Xóa bản nháp", destructive: true })) await run(() => announcementsApi.deleteDraft(item.id));
+  };
+  const hold = async () => {
+    if (await confirm({ title: "Hủy lịch gửi?", description: <p>Thông báo <strong>{item.title}</strong> sẽ không tự gửi nữa và trở lại thành bản nháp để bạn sửa.</p>,
+      details: [{ label: "Đang hẹn gửi", value: whenText(item.publish_at, t) }], confirmLabel: "Hủy lịch gửi" })) await run(() => announcementsApi.unschedule(item.id));
+  };
+  if (item.status === "SCHEDULED") return <button type="button" className="fluent-btn-secondary" onClick={() => void hold()}>Hủy lịch gửi</button>;
+  if (item.status !== "DRAFT") return null;
+  return (
+    <div className="campus-entry-actions">
+      <button type="button" className="campus-text-button" data-tone="danger" onClick={() => void remove()}>Xóa bản nháp</button>
+      {onEdit && <button type="button" className="fluent-btn-secondary" onClick={() => onEdit(item)}>Soạn tiếp</button>}
+    </div>
+  );
+}
+
 /** For announcement authors and approvers: what they sent with reach numbers, withdraw with a confirm step, and the approval queue.
- *  `show` narrows it to one of the two (the page puts them behind tabs); `onApprovals` tells the page how many wait. */
-export function AnnouncementManager({ show, onApprovals }: { show?: "sent" | "approvals"; onApprovals?: (count: number) => void }) {
+ *  `show` narrows it to one of the two (the page puts them behind tabs); `onApprovals` tells the page how many wait, `onEdit` takes a draft up again. */
+export function AnnouncementManager({ show, onApprovals, onEdit }: { show?: "sent" | "approvals"; onApprovals?: (count: number) => void; onEdit?: (item: AuthoredItem) => void }) {
   const t = useT();
   const secondApproval = useFeature("announcements.second_approval");
-  const [authored, setAuthored] = useState<AnnouncementSummary[] | null>(null);
+  const [authored, setAuthored] = useState<AuthoredItem[] | null>(null);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const load = useCallback(() => {
+    setFailed(null);
     announcementsApi.authored().then(r => { setAuthored(r.items); setError(null); }).catch(e => setError(message(e)));
     // The queue exists only while second approval is on (otherwise the route is closed, 404); 403 for authors who do not approve.
     if (secondApproval) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
@@ -280,6 +315,8 @@ export function AnnouncementManager({ show, onApprovals }: { show?: "sent" | "ap
         ) : authored.length === 0 ? (
           <div className="campus-empty-state"><Megaphone aria-hidden="true" /><h2>Bạn chưa soạn thông báo nào</h2><p>Thông báo bạn gửi sẽ hiện ở đây, kèm số người đã đọc.</p></div>
         ) : (
+          <>
+          {failed && <p role="alert" className="campus-alert" data-tone="danger">{failed}</p>}
           <ul className="campus-entries">{authored.map(item => (
             <li key={item.id} className="campus-entry">
               <div className="campus-entry-what">
@@ -289,13 +326,16 @@ export function AnnouncementManager({ show, onApprovals }: { show?: "sent" | "ap
                   {item.revision_pending && <span className="campus-pill" data-tone="warning">Bản sửa chờ duyệt</span>}
                   <span>{item.code}</span>
                 </span>
-                <small>{item.published_at ? `Gửi ${whenIn(item.published_at, t)} · ` : ""}Hết hạn {whenIn(item.expires_at, t)}</small>
+                <small>{item.published_at ? `Gửi ${whenIn(item.published_at, t)} · ` : item.publish_at ? `Hẹn gửi ${whenText(item.publish_at, t)} · ` : ""}Hết hạn {whenIn(item.expires_at, t)}</small>
+                {item.review_note && <small className="ann-returned">Bị trả lại: {item.review_note}</small>}
               </div>
               {["PUBLISHED", "WITHDRAWN", "EXPIRED"].includes(item.status) && (
                 <button type="button" className="fluent-btn-secondary" aria-haspopup="dialog" onClick={() => setOpen(item.id)}>{item.status === "PUBLISHED" ? "Số liệu, sửa, thu hồi" : "Xem số liệu"}</button>
               )}
+              <Unsent item={item} onEdit={onEdit} onDone={changed} onError={setFailed} />
             </li>
           ))}</ul>
+          </>
         )}
       </section>
       {opened && <Sent item={opened} onClose={() => setOpen(null)} onDone={changed} />}

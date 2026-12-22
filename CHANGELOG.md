@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Announcement notifications open the announcement itself (`/announcements?id=…`).
 - A toast says "saved" only when something was saved. Asking a question, checking a rule and previewing are silent.
 - `scripts/qa/web_acceptance.mjs` follows the new screens.
+- One name for each thing on every page and in every notification; `apps/web/DESIGN.md` lists the words. The student pages in English no longer show Vietnamese sentences of the interface, and the 404 and waiting pages follow the chosen language.
+- Announcements: a draft can be saved, taken up again and deleted, sent at a chosen time, or called back before it goes out; the author sees why one was returned.
+- Training office: a confirmation says what changes in words ("bộ môn", "sĩ số tối đa"), notifications name the course and not its code, and two terms with the same name show their school year.
+- Knowledge releases show only the actions possible in their state. A lecturer can correct a question of an unpublished practice set, and is told which question has a quote that is not on its page.
+- Exit-ticket reminders stop when the reminders on "Hôm nay" are on, as exam reminders already did, so nobody is reminded twice. Reminders open the class session they are about.
 
 ### Fixed
 
@@ -51,6 +56,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - The audit log and the staff and admin screens show Vietnamese labels in place of internal codes.
 - A menu narrowed by a small window returns to the width the person chose.
 - Pages no longer jump while they load on a phone: the numbers, the sentence of the day and the privacy notice keep their place from the start.
+- The switches of the reminder settings no longer fail with a server error.
+- When the server fails, a page says so and offers to try again. Before, some pages asked to check the fields of a form, to sign in, or said that there were no exams.
+- Previewing an announcement again updates its draft and no longer leaves another one behind. A room that needs approval is reported as asked for, not as booked.
+- The audit log and the list of deleted records name the person, also one the account directory does not know.
+- Keyboard: Tab goes from the search box into the page. Before, the focus was lost in the closing list.
+- Phone: an open case or announcement starts below the top bar, with its back button in sight.
+- The first set-up of the local knowledge database passes the password through a pipe; no file with it is left behind.
 - A dialog with typed text stays open when the person taps outside it. A request sent from one device is shown as sent on another.
 
 ## [0.1.0] - 2026-12-19

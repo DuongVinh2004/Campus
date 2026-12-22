@@ -34,7 +34,8 @@
 .outline > :is(h2,p) { padding-inline:10px; }
 .sessions { display:grid; gap:2px; }
 .workspace .sessions button { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; justify-items:start; gap:1px; width:100%; min-height:44px; padding:9px 12px; border:0; border-radius:12px; background:transparent; text-align:left; font-size:15px; font-weight:500; line-height:1.4; color:var(--text-primary); }
-.sessions small { font-size:13px; font-weight:500; color:var(--text-muted); }
+.sessions small { font-size:13px; font-weight:500; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+.sessions em { font-size:13px; font-style:normal; font-weight:600; color:var(--color-primary); }
 .workspace .sessions button:hover:not(:disabled) { background:var(--surface-subtle); }
 .workspace .sessions button[aria-pressed=true] { background:var(--color-primary-light); color:var(--brand-ink); font-weight:600; }
 .sessions button[aria-pressed=true] small { color:var(--brand-ink); }
@@ -81,7 +82,7 @@
 .workspace summary:hover { text-decoration:underline; text-underline-offset:3px; }
 .adminTools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:14px; }
 .adminTools > section { display:grid; gap:14px; align-content:start; padding:18px; border-radius:14px; background:var(--surface-subtle); }
-.adminTools h3 { font-size:16px; }
+.adminTools :is(h2,h3) { font-size:16px; }
 .adminTools > .wide { grid-column:1/-1; }
 .adminTools .archive { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; }
 .members { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); column-gap:28px; margin:0; padding:0; list-style:none; }
@@ -203,11 +204,11 @@
 .workspace .ocrMobileOnly { display:none; }
 
 /* ---- Reading: the document on the left, notes and questions on the right. */
-.reader { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
+.reader { scroll-margin-top:84px; display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
 .reader:focus { outline:0; }
 .readerHeader { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 12px; }
 .readerHeader > button.back { grid-column:1/-1; justify-self:start; }
-.readerHeader h2 { margin:0; font-size:clamp(21px,2.2vw,26px); font-weight:700; line-height:1.25; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.readerHeader h1 { margin:0; font-size:clamp(21px,2.2vw,26px); font-weight:700; line-height:1.25; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .readerHeader p { margin-top:3px; color:var(--text-secondary); }
 .readerLayout { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start; }
 .readerMain,.readerSide { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-content:start; min-width:0; }
@@ -289,7 +290,7 @@
 .tutorModes { display:flex; flex-wrap:wrap; gap:6px; }
 .tutorModes label { position:relative; display:inline-flex; align-items:center; min-height:36px; margin:0; padding:6px 13px; border:1px solid var(--border-color); border-radius:12px; font-size:14px; font-weight:500; color:var(--text-secondary); cursor:pointer; }
 .tutorModes label:hover { background:var(--surface-subtle); }
-.workspace .tutorModes input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.workspace .tutorModes label > input:is([type=radio],[type=checkbox]) { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .tutorModes label:has(:checked) { border-color:var(--color-primary); background:var(--color-primary-light); color:var(--brand-ink); font-weight:600; }
 .tutorModes label:has(:focus-visible) { outline:2px solid var(--color-focus); outline-offset:2px; }
 .tutorScope { display:grid; gap:6px; font-size:14px; }
@@ -321,5 +322,15 @@
   .readerLayout:has([data-ocr-pane]) > .readerSide { position:static; max-height:none; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 }
 /* Wide: the list of sessions stays while a session is read, and scrolls by itself. */
-@media (min-width: 960px) { .panel.outline { position:sticky; top:84px; max-height:calc(100dvh - 108px); overflow-y:auto; scrollbar-width:thin; } }
+@media (min-width: 960px) {
+  .panel.outline { position:sticky; top:84px; max-height:calc(100dvh - 108px); padding-top:0; overflow-y:auto; scrollbar-width:thin; }
+  .outline > h2 { position:sticky; top:0; z-index:1; margin-inline:-14px; padding:18px 24px 10px; background:var(--surface-card); }
+}
 @media (min-width: 1600px) { .columns { grid-template-columns:340px minmax(0,1fr); } }
+.exitReceipt small { color:var(--text-secondary); font-size:13px; overflow-wrap:anywhere; }
+.exitReview { display:grid; gap:10px; margin:0; }
+.exitReview dt { color:var(--text-secondary); font-size:14px; }
+.exitReview dd { margin:2px 0 0; }
+.practiceItems { display:grid; gap:12px; margin:0; padding-left:22px; list-style:decimal; }
+.practiceItems li > span { display:block; font-weight:500; }
+.practiceItems li > small { display:block; color:var(--text-secondary); font-size:14px; }

@@ -107,7 +107,7 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
         {view.issues.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><div><strong>{view.issues.length} lỗi phải xử lý trước khi công bố</strong>
           <ul>{view.issues.slice(0, 8).map((i, n) => <li key={n}><button type="button" className="campus-text-button" onClick={() => choose(i.target)}>{titleOf(i.target)}</button>: {(ISSUES[i.code] ?? "Cần kiểm tra lại").toLowerCase()}</li>)}</ul></div></div>}
         {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
-        {!view.publication && complete && !preview && <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => action(async () => setPreview(await onPreview(view.revision)))}>Xem trước khi công bố</button></div>}
+        {!view.publication && complete && !preview && <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => action(async () => setPreview(await onPreview(view.revision)))}>Công bố phiên bản này</button></div>}
         {!view.publication && preview && (
           <section className="kb-change" aria-label="Công bố phiên bản này?"><h3>Công bố phiên bản này?</h3>
             <p className="campus-note">{edges.length} quan hệ và {nodes.length} mục đã duyệt sẽ được dùng. Các phiên bản trước vẫn được giữ lại.</p>
@@ -148,7 +148,7 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
               <CheckedForm label="Kết luận sau khi đối chiếu" title="Kết luận của bạn" submit="Lưu kết luận" busy={busy} onSubmit={() => void action(async () => { setPreview(null); await onReview(selected, verdict, note, view.revision); setNote(""); })}>
                 <div className="campus-options" data-wide role="group" aria-label="Kết luận">{CHOICES.filter(([value]) => value !== "approved" || view.issues.length === 0).map(([value, label]) => (
                   <label key={value}><input type="radio" name="graph-verdict" checked={verdict === value} required onChange={() => setVerdict(value)} data-need="Kết luận" />{label}</label>))}</div>
-                {view.issues.length > 0 && <p className="campus-note" data-wide>Còn lỗi phải xử lý nên chưa chọn được &quot;Đúng với nguồn&quot;.</p>}
+                {view.issues.length > 0 && <p className="campus-note" data-wide>Còn lỗi phải xử lý nên chưa chọn được “Đúng với nguồn”.</p>}
                 <Field label="Bạn đã đối chiếu những gì" wide hint="Nguồn, điều kiện và ngày hiệu lực."><textarea rows={3} required data-min={8} data-need="Bạn đã đối chiếu những gì (ít nhất 8 ký tự)" value={note} onChange={e => setNote(e.target.value)} /></Field>
               </CheckedForm>
             )}

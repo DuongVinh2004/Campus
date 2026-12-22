@@ -81,7 +81,7 @@ it("offers to load the timetable again when it failed", async () => {
   render(<TodayHome />);
   const next = await screen.findByRole("region", { name: "Sắp tới" });
   await within(next).findByText("Chưa tải được lịch.");
-  fireEvent.click(within(next).getByRole("button", { name: "Tải lại" }));
+  fireEvent.click(within(next).getByRole("button", { name: "Thử lại" }));
   expect(await within(next).findByText("Mạng máy tính")).toBeVisible();
 });
 
@@ -121,7 +121,7 @@ it("tells the board how many year plans wait for them, and the training office w
   board.unmount(); vi.mocked(trainingApi.approvals).mockClear();
   shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
   render(<TodayHome />);
-  expect(await screen.findByText("Không có đơn nào của sinh viên đang chờ xử lý.")).toBeVisible();
+  expect(await screen.findByText("Không có yêu cầu nào của sinh viên đang chờ xử lý.")).toBeVisible();
   expect(trainingApi.approvals).not.toHaveBeenCalled();
 });
 
@@ -152,7 +152,7 @@ it("offers another try when the numbers of a desk cannot be read", async () => {
   vi.mocked(staffApi.queue).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ items: [], counts: {}, overdue: 0 } as never);
   shell.role = "staff"; shell.actor = { loaded: true, roles: ["SUPPORT_OFFICER"], displayName: "Phòng Công tác sinh viên" };
   render(<TodayHome />);
-  fireEvent.click(await screen.findByRole("button", { name: "Tải lại" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Không có hồ sơ nào đang chờ xử lý.")).toBeVisible();
 });
 

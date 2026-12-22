@@ -15,12 +15,14 @@ export interface Slot { date: string; start: string; end: string }
  * Two steps, one main button at a time: say what the room is for, then read the checked summary and confirm. Nothing is
  * booked before the second step, and the server checks the slot again when it confirms.
  */
-export function RoomBookingDialog({ room, slot, onClose, onPick, onBooked, onCheckMine }: {
+export function RoomBookingDialog({ room, slot, people, onClose, onPick, onBooked, onCheckMine }: {
+  /** How many people the person was looking a room for. */
+  people?: number;
   room: Room; slot: Slot; onClose: () => void; onPick: (roomId: string, slot: Slot) => void; onBooked: () => void; onCheckMine: () => void;
 }) {
   const t = useT();
   const [purpose, setPurpose] = useState("");
-  const [attendees, setAttendees] = useState(1);
+  const [attendees, setAttendees] = useState(() => Math.min(room.capacity, Math.max(1, people ?? 1)));
   const [preview, setPreview] = useState<BookingPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function RoomBookingDialog({ room, slot, onClose, onPick, onBooked, onChe
           <p className="room-picked"><strong>{room.display_name}</strong><span>{dayName(slot.date, t)}, {slot.start} – {slot.end}</span></p>
           <div className="campus-field">
             <label htmlFor="purpose-input">{t("rooms2.20")}</label>
-            <textarea id="purpose-input" data-autofocus rows={3} maxLength={200} value={purpose} onChange={(e) => { setPurpose(e.target.value); changed(); }} placeholder={t("rooms.36")} />
+            <textarea id="purpose-input" data-autofocus rows={3} maxLength={200} value={purpose} onChange={(e) => { setPurpose(e.target.value); changed(); }} placeholder={t(asRequest ? "rooms5.requestHint" : "rooms.36")} />
           </div>
           <div className="campus-field">
             <label htmlFor="attendees-input">{t("rooms5.people")} <small>{t("rooms3.8", { max: room.capacity })}</small></label>

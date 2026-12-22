@@ -20,7 +20,7 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();});
 it.each(["instruction","explanation"] as const)("retains the unsent %s draft across a route unmount",async kind=>{
   const fetcher=vi.spyOn(globalThis,"fetch").mockImplementation(async()=>new Response(JSON.stringify({items:[]})));
   const instance=render(<Root kind={kind}/>);
-  const source=kind==="instruction"?"Tài liệu":"Phiên bản nguồn";
+  const source=kind==="instruction"?"Tài liệu":"Bài giảng";
   const field=kind==="instruction"?"Mục đích":"Nội dung lời giải";
   fireEvent.change(screen.getByLabelText(source),{target:{value:version}});
   fireEvent.change(screen.getByLabelText(field),{target:{value:"Private unsent instructor prose"}});
@@ -55,7 +55,7 @@ it.each(["instruction","explanation"] as const)("keeps the %s request key for an
     return new Response(JSON.stringify({items:[]}));
   });
   const instance=render(<Root kind={kind}/>);
-  fireEvent.change(screen.getByLabelText(kind==="instruction"?"Tài liệu":"Phiên bản nguồn"),{target:{value:version}});
+  fireEvent.change(screen.getByLabelText(kind==="instruction"?"Tài liệu":"Bài giảng"),{target:{value:version}});
   fireEvent.change(screen.getByLabelText(kind==="instruction"?"Mục đích":"Nội dung lời giải"),{target:{value:"Uncertain instructor save"}});
   if(kind==="instruction")fireEvent.change(screen.getByLabelText("Trang cần đọc"),{target:{value:"1-2"}});
   const button=kind==="instruction"?"Lưu chỉ dẫn":"Lưu bản nháp lời giải";
@@ -70,7 +70,7 @@ it.each(["instruction","explanation"] as const)("preserves a newer %s edit when 
   vi.spyOn(globalThis,"fetch").mockImplementation(async(_input,init)=>init?.method==="POST"?new Promise(resolve=>{finish=()=>resolve(new Response(JSON.stringify({})));}):new Response(JSON.stringify({items:[]})));
   const instance=render(<Root kind={kind}/>);
   const field=kind==="instruction"?"Mục đích":"Nội dung lời giải";
-  fireEvent.change(screen.getByLabelText(kind==="instruction"?"Tài liệu":"Phiên bản nguồn"),{target:{value:version}});
+  fireEvent.change(screen.getByLabelText(kind==="instruction"?"Tài liệu":"Bài giảng"),{target:{value:version}});
   fireEvent.change(screen.getByLabelText(field),{target:{value:"Earlier submitted draft"}});
   if(kind==="instruction")fireEvent.change(screen.getByLabelText("Trang cần đọc"),{target:{value:"1-2"}});
   fireEvent.click(screen.getByRole("button",{name:kind==="instruction"?"Lưu chỉ dẫn":"Lưu bản nháp lời giải"}));
@@ -87,11 +87,11 @@ it("restores the open exit-ticket composer and its unsent source/question after 
   </ChatDraftActor></ChatDraftSessionProvider>;}
   const instance=render(<Tickets/>);
   fireEvent.click(screen.getByRole("button",{name:"Tạo phiếu ra lớp"}));
-  fireEvent.change(screen.getByLabelText("Phiên bản nguồn"),{target:{value:version}});
+  fireEvent.change(screen.getByLabelText("Bài giảng"),{target:{value:version}});
   fireEvent.change(screen.getByLabelText("Câu hỏi vận dụng"),{target:{value:"Unsent source-bound exit question"}});
   instance.rerender(<Tickets open={false}/>);instance.rerender(<Tickets/>);
   expect(screen.getByLabelText("Câu hỏi vận dụng")).toHaveValue("Unsent source-bound exit question");
-  expect(screen.getByLabelText("Phiên bản nguồn")).toHaveValue(version);
+  expect(screen.getByLabelText("Bài giảng")).toHaveValue(version);
 });
 
 function TicketRoot({open=true,onSelect=()=>{}}:{open?:boolean;onSelect?:(id:string)=>void}){
@@ -101,7 +101,7 @@ function TicketRoot({open=true,onSelect=()=>{}}:{open?:boolean;onSelect?:(id:str
 }
 function prepareTicket(){
   fireEvent.click(screen.getByRole("button",{name:"Tạo phiếu ra lớp"}));
-  fireEvent.change(screen.getByLabelText("Phiên bản nguồn"),{target:{value:version}});
+  fireEvent.change(screen.getByLabelText("Bài giảng"),{target:{value:version}});
   fireEvent.change(screen.getByLabelText("Câu hỏi vận dụng"),{target:{value:"Unsent original exit question"}});
   fireEvent.change(screen.getByLabelText("Giờ mở"),{target:{value:"2026-11-12T09:00"}});
   fireEvent.change(screen.getByLabelText("Giờ đóng"),{target:{value:"2026-11-12T10:00"}});

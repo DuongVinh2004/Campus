@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { AnnouncementInbox } from "./AnnouncementInbox";
 import { AnnouncementCompose } from "./AnnouncementCompose";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
-import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary } from "../../lib/announcements-api";
+import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary, type AuthoredItem } from "../../lib/announcements-api";
 
 vi.mock("../../lib/announcements-api", () => ({
-  announcementsApi: { mine: vi.fn(), publicList: vi.fn(), get: vi.fn(), ack: vi.fn(), authored: vi.fn(), createDraft: vi.fn(), audienceCount: vi.fn(), publishPreview: vi.fn(), publishConfirm: vi.fn() },
+  announcementsApi: { mine: vi.fn(), publicList: vi.fn(), get: vi.fn(), ack: vi.fn(), authored: vi.fn(), createDraft: vi.fn(), updateDraft: vi.fn(), audienceCount: vi.fn(), publishPreview: vi.fn(), publishConfirm: vi.fn() },
 }));
 const api = vi.mocked(announcementsApi);
 
@@ -65,12 +65,51 @@ describe("announcements", () => {
     fireEvent.change(screen.getByLabelText("Hết hạn vào ngày"), { target: { value: "2026-12-30" } });
     fireEvent.change(screen.getByLabelText(/Chỉ các lớp/), { target: { value: "66IT1" } });
     expect(await screen.findByText(/Sẽ gửi cho 5 người/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Xem trước khi gửi"));
+    fireEvent.click(screen.getByRole("button", { name: "Gửi thông báo" }));
     await screen.findByText(/Gửi cho 5 người/);
     expect(api.publishConfirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Xác nhận gửi"));
+    fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
     expect(await screen.findByText("Đã gửi thông báo.")).toBeTruthy();
     expect(api.publishConfirm).toHaveBeenCalledWith("p1", "t1");
+  });
+
+  it("says a server warning in words before sending, and never shows a code it does not know", async () => {
+    api.authored.mockResolvedValue({ items: [] });
+    api.audienceCount.mockResolvedValue({ total: 900, by_role: [], by_faculty: [], by_cohort: [], warnings: [] });
+    api.createDraft.mockResolvedValue({ id: "d1", row_version: 1 });
+    api.publishPreview.mockResolvedValue({ preview_id: "p1", confirmation_token: "t1", warnings: ["LARGE_AUDIENCE", "SOMETHING_NEW"],
+      summary: { total: 900, needs_approval: false, knowledge_sync: false, publish_at: null } });
+    render(<ConfirmProvider><AnnouncementCompose /></ConfirmProvider>);
+    fireEvent.change(screen.getByLabelText(/^Tiêu đề/), { target: { value: "Thông báo mới của khoa" } });
+    fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: "Nội dung đầy đủ" } });
+    fireEvent.change(screen.getByLabelText("Hết hạn vào ngày"), { target: { value: "2026-12-30" } });
+    fireEvent.change(screen.getByLabelText(/Chỉ các lớp/), { target: { value: "66IT1" } });
+    await screen.findByText(/Sẽ gửi cho 900 người/);
+    fireEvent.click(screen.getByRole("button", { name: "Gửi thông báo" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Thông báo gửi đến hơn 500 người. Hãy kiểm tra kỹ người nhận.");
+    expect(dialog.textContent).not.toMatch(/LARGE_AUDIENCE|SOMETHING_NEW/);
+  });
+
+  it("saves one draft and updates it, and sends it at the chosen time with the asked confirmation", async () => {
+    api.audienceCount.mockResolvedValue({ total: 5, by_role: [], by_faculty: [], by_cohort: [], warnings: [] });
+    const draft: AuthoredItem = { ...summary({ status: "DRAFT", published_at: null, row_version: 4 }), body: "Nội dung cũ", links: [], audience: { groups: [{ class_codes: ["66IT1"] }] },
+      publish_at: null, expires_at: "2099-12-30T10:00:00Z", review_note: "Thiếu phòng thi." };
+    api.updateDraft.mockResolvedValueOnce({ id: "a1", row_version: 5 }).mockResolvedValueOnce({ id: "a1", row_version: 6 });
+    api.publishPreview.mockResolvedValue({ preview_id: "p1", confirmation_token: "t1", summary: { total: 5, needs_approval: false, knowledge_sync: false, publish_at: null }, warnings: [] });
+    render(<ConfirmProvider><AnnouncementCompose draft={draft} /></ConfirmProvider>);
+    expect(screen.getByText("Người duyệt ghi: Thiếu phòng thi.")).toBeTruthy();
+    expect((screen.getByLabelText(/^Nội dung/) as HTMLTextAreaElement).value).toBe("Nội dung cũ");
+    fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: "Nội dung mới" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+    expect(await screen.findByText("Đã lưu bản nháp.")).toBeTruthy();
+    expect(api.updateDraft).toHaveBeenCalledWith("a1", expect.objectContaining({ body: "Nội dung mới", audience: { groups: [{ roles: [], faculty_codes: [], class_codes: ["66IT1"] }] }, publish_at: null }), 4);
+    fireEvent.change(screen.getByLabelText("Gửi vào ngày"), { target: { value: "2099-12-20" } });
+    fireEvent.click(screen.getByLabelText(/bấm xác nhận đã đọc/));
+    fireEvent.click(screen.getByRole("button", { name: "Hẹn giờ gửi" }));
+    expect((await screen.findByRole("dialog", { name: "Hẹn giờ gửi thông báo?" })).textContent).toContain("Gửi lúc");
+    expect(api.updateDraft).toHaveBeenLastCalledWith("a1", expect.objectContaining({ publish_at: "2099-12-20T01:00:00.000Z", requires_ack: true, ack_deadline: "2099-12-30T10:00:00.000Z" }), 5);
+    expect(api.createDraft).not.toHaveBeenCalled();
   });
 
   it("reads beside the list on a wide screen: nothing is opened, so nothing counts as read, before a click", async () => {

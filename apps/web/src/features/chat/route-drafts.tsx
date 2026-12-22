@@ -78,16 +78,16 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
   // chat a moment later, which moved the whole panel (audit N7: CLS 0.18 on /chat). Each state has its own key so the next
   // one is drawn fresh instead of reusing, and moving, the element before it.
   if (!key && shell && !shell.loaded) return (
-    <div key="checking" className="h-full" role="status"><span className="sr-only">Đang mở trợ lý học vụ…</span></div>
+    <div key="checking" className="h-full" role="status"><span className="sr-only">{t("chx.opening")}</span></div>
   );
   if (!key) return (
     <div key="signed-out" className="chat-signed-out">
       <section className="campus-panel">
-        <h1>Trợ lý học vụ</h1>
+        <h1>{t("chx.title")}</h1>
         {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
             button read as two answers at once to a signed-out visitor, so one sentence now fits both. */}
-        <p role="status">Cần đăng nhập để hỏi trợ lý. Nếu bạn vừa đăng nhập, trang sẽ tự mở trong giây lát.</p>
-        <a href="/login?redirect=%2Fchat" className="fluent-btn-primary">Đăng nhập để tiếp tục</a>
+        <p role="status">{t("chx.needSignIn")}</p>
+        <a href="/login?redirect=%2Fchat" className="fluent-btn-primary">{t("chx.signIn")}</a>
       </section>
     </div>
   );

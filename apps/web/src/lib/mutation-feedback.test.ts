@@ -5,10 +5,10 @@ describe("successMessage", () => {
   it.each([
     ["POST", "/v1/staff/tickets/t1/claim", "Đã nhận xử lý hồ sơ."],
     ["POST", "/v1/staff/tickets/t1/status", "Đã cập nhật trạng thái hồ sơ."],
-    ["POST", "/v1/rooms/requests/b1/decision", "Đã ghi quyết định cho yêu cầu phòng."],
+    ["POST", "/v1/rooms/requests/b1/decision", "Đã báo kết quả cho người gửi yêu cầu phòng."],
     ["POST", "/v1/rooms/bookings/b1/cancel", "Đã hủy lượt đặt phòng."],
-    ["POST", "/v1/rooms/book", "Đã đặt phòng."],
     ["POST", "/v1/announcements:withdraw-confirm", "Đã thu hồi thông báo."],
+    ["DELETE", "/v1/announcements/a1/draft", "Đã xóa bản nháp thông báo."],
     ["POST", "/v1/learning/questions/q1/replies", "Đã gửi trả lời."],
     ["POST", "/v1/learning/versions/v1/questions", "Đã gửi câu hỏi."],
     ["POST", "/v1/learning/replies/r1/endorse", "Đã xác nhận câu trả lời."],
@@ -26,7 +26,11 @@ describe("successMessage", () => {
 
   it.each([
     ["POST", "/v1/rooms/book/preview"],
+    ["POST", "/v1/rooms/book"],
     ["POST", "/v1/announcements:audience-preview"],
+    ["POST", "/v1/announcements/drafts"],
+    ["PUT", "/v1/announcements/a1/draft"],
+    ["POST", "/v1/announcements:publish-confirm"],
     ["POST", "/v1/announcements/a1:publish-preview"],
     ["POST", "/v1/policy-simulator/evaluate"],
     ["POST", "/v1/staff/tickets/t1/agent-brief"],
@@ -129,7 +133,7 @@ describe("training office and registration toasts", () => {
       const action = trainingApi.submitYear("y1");
       await action.confirm((await action.preview()).preview_id, "k");
       await waitForOutcome(outcomes);
-      expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban giám hiệu." }]);
+      expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban Giám hiệu." }]);
     } finally { stop(); window.fetch = original; }
   });
 });

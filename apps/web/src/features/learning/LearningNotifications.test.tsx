@@ -18,7 +18,7 @@ it("clears a failed refresh message when a later refresh succeeds", async () => 
   render(<LearningNotifications onOpen={() => {}} />);
   fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
   await screen.findByRole("alert");
-  fireEvent.click(screen.getByRole("button", { name: "Tải lại thông báo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại cập nhật" }));
   await screen.findByText("Bài giảng mới");
   expect(screen.queryByRole("alert")).toBeNull();
 });

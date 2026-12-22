@@ -1,3 +1,5 @@
+import type { Language } from "@/lib/i18n";
+
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
@@ -12,14 +14,24 @@ const VIETNAM_ZONES = ["Asia/Bangkok", "Asia/Ho_Chi_Minh", "Asia/Saigon"];
 /** The class's zone in words. Every class at the university runs on Vietnam time, so its code is never shown. */
 export const zoneName = (timeZone: string): string => VIETNAM_ZONES.includes(timeZone) ? "giờ Việt Nam" : `múi giờ ${timeZone}`;
 /** " (múi giờ Europe/Paris)" after a field label, or nothing for Vietnam time. */
-export const zoneNote = (timeZone: string): string => VIETNAM_ZONES.includes(timeZone) ? "" : ` (${zoneName(timeZone)})`;
+export const zoneNote = (timeZone: string, language: Language = "vi"): string => VIETNAM_ZONES.includes(timeZone) ? ""
+  : language === "en" ? ` (time zone ${timeZone})` : ` (${zoneName(timeZone)})`;
 
-/** "09:00, Thứ Ba 22/12/2026" of an instant, on the class's clock. */
-export function classDateTimeText(instant: string | number, timeZone: string): string {
+/** "09:00, Thứ Ba 22/12/2026" of an instant, on the class's clock; "09:00, Tuesday 22/12/2026" for an English reader. */
+export function classDateTimeText(instant: string | number, timeZone: string, language: Language = "vi"): string {
   const local = classDateTime(instant, timeZone);
-  const weekday = new Intl.DateTimeFormat("vi-VN", { timeZone, weekday: "long" }).format(new Date(instant));
+  const weekday = new Intl.DateTimeFormat(language === "en" ? "en-GB" : "vi-VN", { timeZone, weekday: "long" }).format(new Date(instant)).replace("Chủ Nhật", "Chủ nhật");
   const [year, month, day] = local.slice(0, 10).split("-");
   return `${local.slice(11)}, ${weekday} ${day}/${month}/${year}`;
+}
+
+/** The same words for a time still being typed: its offset is told only outside Vietnam, where the clock can repeat an hour. */
+export function wallTimeText(wall: { local: string; offset_minutes?: number }, timeZone: string): string {
+  if (!wall.local) return "chưa chọn";
+  const instant = classDateTimeCandidates(wall.local, timeZone);
+  const chosen = instant.length > 1 ? instant.find(item => item.offsetMinutes === wall.offset_minutes) : instant[0];
+  const text = chosen ? classDateTimeText(chosen.utc, timeZone) : wall.local.replace("T", " ");
+  return zoneNote(timeZone) && wall.offset_minutes !== undefined ? `${text} (${utcOffsetLabel(wall.offset_minutes)})` : text;
 }
 
 export function classDateTime(instant: string | number, timeZone: string): string {

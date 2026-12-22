@@ -79,7 +79,7 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
         {data.data_sources?.note && <p className="campus-data-note">{data.data_sources.note}</p>}
         <p className="adm-fresh">
           {readAt && <span>Cập nhật lúc {clock(readAt)}</span>}
-          <IconButton data-testid="admin-refresh" label="Làm mới" disabled={loading} onClick={() => void load()} icon={<RefreshCw size={18} />} />
+          <IconButton data-testid="admin-refresh" label="Tải lại" disabled={loading} onClick={() => void load()} icon={<RefreshCw size={18} />} />
         </p>
       </div>
       {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{error} Số liệu dưới đây là của lần tải trước.</span></p>}
@@ -132,7 +132,7 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
               <ul className="adm-recent">
                 {data.recent_audit.slice(0, RECENT).map((item, index) => (
                   <li key={`${item.at}-${index}`}>
-                    <strong>{auditActionLabel(item.action)}{item.resource && item.resource !== "—" && !UUID.test(item.resource) && <span>{item.resource}</span>}</strong>
+                    <strong>{auditActionLabel(item.action)}{" "}{item.resource && item.resource !== "—" && !UUID.test(item.resource) && <span>{item.resource}</span>}</strong>
                     <small><span>{item.actor}</span><time dateTime={item.at}>{whenText(item.at, t)}</time></small>
                   </li>
                 ))}

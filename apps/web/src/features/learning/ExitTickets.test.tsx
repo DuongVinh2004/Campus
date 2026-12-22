@@ -64,8 +64,8 @@ describe("exit ticket time and source", () => {
 
   it("shows the canonical preview window and impact returned by the server", () => {
     render(<ExitTicketPreviewDetails preview={{ ...ticket, students: 12, submissions: 3 }} />);
-    expect(screen.getByText("01:30, Chủ Nhật 01/11/2026 (UTC−05:00)")).toHaveAttribute("datetime", ticket.opens.utc);
-    expect(screen.getByText("Tại lúc xem trước, thao tác ảnh hưởng 12 sinh viên và 3 bài đã nộp.")).toBeVisible();
+    expect(screen.getByText("01:30, Chủ nhật 01/11/2026 (UTC−05:00)")).toHaveAttribute("datetime", ticket.opens.utc);
+    expect(screen.getByText("Lớp có 12 sinh viên, 3 bài đã nộp.")).toBeVisible();
   });
 
   it("opens the exact version and page and uses the pinned instruction revision", async () => {
@@ -101,7 +101,7 @@ describe("private exit ticket submission", () => {
     act(() => window.dispatchEvent(new Event("online")));
     fireEvent.click(check);
     expect(await screen.findByText("Đã tìm thấy biên nhận lần 1.")).toBeVisible();
-    expect(screen.getByText("Mã bien-nhan-1 · Lần 1")).toBeVisible();
+    expect(screen.getByText("Mã biên nhận bien-nhan-1")).toBeVisible();
     expect(fetch.mock.calls.filter(([url, init]) => url === receiptPath && init.method === "PUT")).toHaveLength(1);
   });
 
@@ -179,7 +179,7 @@ describe("private exit ticket submission", () => {
     expect(await screen.findByText("Lời giải")).toBeVisible();
     current = { id: ticketId, session_id: sessionId, revision: 3, state: "SOURCE_UNAVAILABLE" };
     fireEvent.click(screen.getByRole("button", { name: "Tải lại phiếu" }));
-    await waitFor(() => expect(screen.getByText("Nguồn học liệu không còn khả dụng")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Bài giảng gốc không còn mở được")).toBeVisible());
     expect(screen.getByText("Bài riêng.")).toBeVisible();
     expect(screen.queryByText(ticket.question)).toBeNull();
     expect(screen.queryByText("Lời giải")).toBeNull();
@@ -197,7 +197,7 @@ describe("exit ticket review workflow", () => {
     detail({ staff: true, canManage: true, confirmWrite: confirm });
     fireEvent.click(await screen.findByRole("button", { name: "Gia hạn nhận bài" }));
     fireEvent.change(screen.getByLabelText("Giờ đóng mới (múi giờ America/New_York)"), { target: { value: "2026-11-01T03:30" } });
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước gia hạn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gia hạn" }));
     await waitFor(()=>expect(confirm).toHaveBeenCalledWith(`/exit-tickets/${ticketId}`,
       { operation: "EXTEND", revision: 3, closes: { local: "2026-11-01T03:30" } }, "exit-ticket-update", "Gia hạn phiếu ra lớp", "PATCH"));
     expect(await screen.findByText("Đã cập nhật phiếu ra lớp.")).toBeVisible();
@@ -221,13 +221,13 @@ describe("exit ticket review workflow", () => {
     detail({ staff: true, canManage: true, confirmWrite: confirm });
     fireEvent.click(await screen.findByRole("button", { name: "Xem bài nộp" }));
     expect(await screen.findByText("Bài riêng để rà.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Soạn bản rà bài" }));
+    fireEvent.click(screen.getByRole("button", { name: "Soạn nhận xét" }));
     fireEvent.change(screen.getByLabelText("Chủ đề lỗi thường gặp"), { target: { value: "Ghi chú nội bộ." } });
     fireEvent.change(screen.getByLabelText("Kế hoạch buổi sau"), { target: { value: "Kế hoạch riêng." } });
     fireEvent.change(screen.getByLabelText("Lời giải chung"), { target: { value: "Lời giải được chia sẻ." } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu bản rà bài" }));
-    expect(await screen.findByText("Đã lưu bản rà bài riêng.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước công bố lời giải" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu nhận xét" }));
+    expect(await screen.findByText("Đã lưu nhận xét riêng.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Công bố lời giải" }));
     expect(confirm).toHaveBeenCalledWith(`/exit-tickets/${ticketId}/review`, { operation: "PUBLISH", revision: 1 },
       "exit-review-save", "Công bố lời giải chung của phiếu", "PUT");
     expect(await screen.findByText("Đã công bố lời giải chung.")).toBeVisible();

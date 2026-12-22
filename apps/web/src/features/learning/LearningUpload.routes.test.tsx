@@ -33,7 +33,7 @@ it('retains the scheduled class-local publication time across route unmount',asy
 it('does not clear a scheduled time when its preview is returned without publication',async()=>{
   api.preview.mockResolvedValue({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z'});
   render(<Root/>);await ready();screen.getByText('Các phiên bản').closest('details')!.open=true;
-  fireEvent.change(screen.getByLabelText('Hẹn giờ công bố'),{target:{value:'2030-11-01T15:00'}});fireEvent.click(screen.getByRole('button',{name:'Xem trước lịch'}));
+  fireEvent.change(screen.getByLabelText('Hẹn giờ công bố'),{target:{value:'2030-11-01T15:00'}});fireEvent.click(screen.getByRole('button',{name:'Đặt lịch công bố'}));
   await screen.findByRole('dialog',{name:'Xác nhận công bố học liệu'});expect(screen.getByRole('button',{name:'Xác nhận'})).toBeDisabled();
   fireEvent.click(screen.getByRole('button',{name:'Quay lại'}));expect(screen.getByLabelText('Hẹn giờ công bố')).toHaveValue('2030-11-01T15:00');
   expect(api.preview.mock.calls[0].slice(0,3)).toEqual([version,'publish','2030-11-01T08:00:00.000Z']);expect(api.write).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ it('retains an acknowledged new material target across an uncertain upload and r
   const view=render(<Root/>);await ready();screen.getByText('Thêm bài giảng PDF').closest('details')!.open=true;
   fireEvent.change(screen.getByLabelText('Tiêu đề bài giảng'),{target:{value:'Unsent new material'}});
   const file=new File(['synthetic'],'new-material.pdf');fireEvent.change(screen.getAllByLabelText('Chọn tệp PDF')[1],{target:{files:[file]}});
-  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu nháp'}));await screen.findByText('Synthetic uncertain upload');
+  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu bản nháp'}));await screen.findByText('Synthetic uncertain upload');
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await ready();screen.getByText('Thêm bài giảng PDF').closest('details')!.open=true;
   expect(screen.getByLabelText('Tiêu đề bài giảng')).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Kiểm tra và tiếp tục tải'}));
   await waitFor(()=>expect(api.upload).toHaveBeenCalledTimes(2));expect(api.write).toHaveBeenCalledTimes(1);expect(api.upload.mock.calls[1][0]).toBe(material);expect(api.upload.mock.calls[1][1]).toBe(file);expect(api.upload.mock.calls[1][4]).toBe(api.upload.mock.calls[0][4]);
@@ -70,17 +70,17 @@ it('restarts only a verified stopped transfer while preserving its created mater
   render(<Root/>);await ready();screen.getByText('Thêm bài giảng PDF').closest('details')!.open=true;
   fireEvent.change(screen.getByLabelText('Tiêu đề bài giảng'),{target:{value:'Original created title'}});
   fireEvent.change(screen.getAllByLabelText('Chọn tệp PDF')[1],{target:{files:[new File(['one'],'first.pdf')]}});
-  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu nháp'}));fireEvent.click(await screen.findByRole('button',{name:'Bắt đầu lượt tải mới'}));
+  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu bản nháp'}));fireEvent.click(await screen.findByRole('button',{name:'Bắt đầu lượt tải mới'}));
   expect(screen.getByLabelText('Tiêu đề bài giảng')).toBeDisabled();expect(screen.getByLabelText('Tiêu đề bài giảng')).toHaveValue('Original created title');expect(screen.getAllByLabelText('Chọn tệp PDF')[1]).toBeEnabled();
   const replacement=new File(['two'],'second.pdf');fireEvent.change(screen.getAllByLabelText('Chọn tệp PDF')[1],{target:{files:[replacement]}});
-  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu nháp'}));await waitFor(()=>expect(api.upload).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('button',{name:'Tải và lưu bản nháp'}));await waitFor(()=>expect(api.upload).toHaveBeenCalledTimes(2));
   expect(api.write).toHaveBeenCalledTimes(1);expect(api.upload.mock.calls[1][0]).toBe(material);expect(api.upload.mock.calls[1][1]).toBe(replacement);expect(api.upload.mock.calls[1][4]).not.toBe(api.upload.mock.calls[0][4]);
 });
 it('labels a delayed schedule preview with its initiating session after navigation',async()=>{
   let finish!:(value:unknown)=>void;api.preview.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
   api.sessions.mockResolvedValue([{id:'session',title:'Synthetic session',sequence_no:1,revision:1},{id:'session-b',title:'Other session',sequence_no:2,revision:1}]);
   render(<Root/>);await ready();screen.getByText('Các phiên bản').closest('details')!.open=true;
-  fireEvent.change(screen.getByLabelText('Hẹn giờ công bố'),{target:{value:'2030-11-01T15:00'}});fireEvent.click(screen.getByRole('button',{name:'Xem trước lịch'}));await waitFor(()=>expect(finish).toBeTypeOf('function'));
+  fireEvent.change(screen.getByLabelText('Hẹn giờ công bố'),{target:{value:'2030-11-01T15:00'}});fireEvent.click(screen.getByRole('button',{name:'Đặt lịch công bố'}));await waitFor(()=>expect(finish).toBeTypeOf('function'));
   fireEvent.click(screen.getByRole('button',{name:'Buổi 2 Other session'}));await screen.findByRole('heading',{name:'Other session'});
   await act(async()=>finish({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z'}));
   expect(await screen.findByRole('dialog',{name:'Xác nhận công bố học liệu'})).toHaveTextContent('BuổiSynthetic session');expect(api.write).not.toHaveBeenCalled();

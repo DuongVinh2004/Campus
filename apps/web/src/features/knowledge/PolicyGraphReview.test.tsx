@@ -18,7 +18,7 @@ describe("Policy graph source review", () => {
     expect(screen.getByText("Chưa xác minh ngày hiệu lực")).toBeTruthy();
     expect(screen.getByText(view().proposal.edges[0].source.quote)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Còn 3 trong 3 mục chưa duyệt" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Xem trước khi công bố" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Công bố phiên bản này" })).toBeNull();
   });
   it("only submits review after a note and surfaces server failures", async () => {
     const onReview = vi.fn().mockRejectedValue(new Error("conflict"));
@@ -35,7 +35,7 @@ describe("Policy graph source review", () => {
     v.reviews = ["p", "g", "e"].map((target, i) => ({ target, verdict: "approved", reviewer: "admin", note: "checked", revision: i+1 }));
     const onPreview = vi.fn().mockResolvedValue({ confirmation: "h", preview: {} }), onPublish = vi.fn();
     render(<PolicyGraphReview view={v} onReview={vi.fn()} onPreview={onPreview} onPublish={onPublish} />);
-    fireEvent.click(screen.getByRole("button", { name: "Xem trước khi công bố" }));
+    fireEvent.click(screen.getByRole("button", { name: "Công bố phiên bản này" }));
     const confirm = await screen.findByRole("button", { name: "Công bố" });
     expect(onPublish).not.toHaveBeenCalled();
     fireEvent.click(confirm);

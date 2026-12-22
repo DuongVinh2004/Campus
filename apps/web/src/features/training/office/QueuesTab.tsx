@@ -31,7 +31,6 @@ function Withdrawals({ termId }: { termId: string }) {
     const done = await write.run(trainingApi.decideWithdrawal(w.id, decision, note.trim()), {
       title: decision === "APPROVED" ? "Chấp nhận yêu cầu rút bớt?" : "Từ chối yêu cầu rút bớt?",
       confirmLabel: decision === "APPROVED" ? "Chấp nhận" : "Từ chối", destructive: decision === "REJECTED",
-      description: "Sinh viên nhận thông báo kết quả.",
       details: [{ label: "Sinh viên", value: w.student_code ?? "Chưa rõ" }, { label: "Lớp học phần", value: what },
         { label: "Lý do của sinh viên", value: w.reason || "Không ghi" }, ...(note.trim() ? [{ label: "Lời nhắn", value: note.trim() }] : [])],
     });

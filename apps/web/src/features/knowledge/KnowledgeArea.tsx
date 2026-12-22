@@ -2,31 +2,22 @@
 
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
-import { useFeature } from "@/lib/features";
+import { useFeatureCheck } from "@/lib/features";
+import { KNOWLEDGE_PAGES } from "@/lib/inner-pages";
 import { RoleGate } from "@/components/Forbidden";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 
 const MANAGERS = ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"];
 
-export type KnowledgePage = "sources" | "documents" | "crawl" | "freshness" | "quality" | "policy-impact" | "policy-rules" | "policy-graph";
+export type KnowledgePage = (typeof KNOWLEDGE_PAGES)[number]["key"];
 
 /** What a contributor may open too: sending a document, and drafting a rule (AUTHOR_ROLES in application/policy_rules/service.py). */
 const CONTRIBUTOR_PAGES: KnowledgePage[] = ["documents", "policy-rules"];
 
 /** The pages about what the assistant answers from. Each shows only while its feature is on and to the people it is for. */
 function useKnowledgePages(): { key: KnowledgePage; label: string }[] {
-  const on = {
-    sources: useFeature("knowledge.sources"), documents: useFeature("knowledge.documents"), crawl: useFeature("knowledge.crawl"),
-    freshness: useFeature("knowledge.freshness"), quality: useFeature("knowledge.answer_quality"),
-    impact: [useFeature("policy.impact"), useFeature("policy.conflicts")].some(Boolean),
-    rules: useFeature("policy.rules"), graph: useFeature("knowledge.policy_graph"),
-  };
-  const pages: [KnowledgePage, string, boolean][] = [
-    ["sources", "Nguồn tài liệu", on.sources], ["documents", "Thêm tài liệu", on.documents], ["crawl", "Nguồn tự động", on.crawl],
-    ["freshness", "Hiệu lực", on.freshness], ["quality", "Chất lượng trả lời", on.quality], ["policy-impact", "Quy chế thay đổi", on.impact],
-    ["policy-rules", "Luật từ quy chế", on.rules], ["policy-graph", "Đồ thị quy chế", on.graph],
-  ];
-  return pages.filter(([, , shown]) => shown).map(([key, label]) => ({ key, label }));
+  const on = useFeatureCheck();
+  return KNOWLEDGE_PAGES.filter(page => page.features.some(on)).map(({ key, label }) => ({ key, label }));
 }
 
 /** Heading, the row of knowledge pages and the content, the same on all of them. */
@@ -49,7 +40,7 @@ export function KnowledgeArea({ current, title, description, children }: { curre
           {pages.map(({ key, label }) => <Link key={key} href={`/knowledge/${key}`} aria-current={key === current ? "page" : undefined}>{label}</Link>)}
         </nav>
       )}
-      <RoleGate roles={CONTRIBUTOR_PAGES.includes(current) ? [...MANAGERS, "KNOWLEDGE_CONTRIBUTOR"] : MANAGERS} who="người quản trị tri thức">{children}</RoleGate>
+      <RoleGate roles={CONTRIBUTOR_PAGES.includes(current) ? [...MANAGERS, "KNOWLEDGE_CONTRIBUTOR"] : MANAGERS} who="quản trị tri thức">{children}</RoleGate>
     </div>
   );
 }

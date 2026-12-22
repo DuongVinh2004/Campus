@@ -116,7 +116,7 @@ it('compares the base, mode and page map as one group and preserves independent 
 it('refuses to rebase against a description whose previous source has become unavailable',async()=>{
   render(<Root/>);await openEditor();fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Keep my reason'}});
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({change_set:{...row,revision:4,base_available:false,mode:'UNSPECIFIED',items:[]}})));
-  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByText('Bản trước không còn đủ điều kiện để đối chiếu. Nháp vẫn được giữ.');
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByText('Bản trước không còn đủ điều kiện để đối chiếu. Bản nháp vẫn được giữ.');
   expect(screen.getByLabelText('Lý do cập nhật')).toHaveValue('Keep my reason');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();
 });
 
@@ -134,7 +134,7 @@ it('keeps a newer local edit on its own baseline when the previous save acknowle
 it('keeps its exact retry key when an acknowledgement does not advance the submitted revision',async()=>{
   const save=vi.fn(async(_payload:Record<string,unknown>,_key:string)=>row);render(<Root save={save}/>);await openEditor();
   fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Retain invalid-ack draft'}});fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));
-  await screen.findByText('Chưa xác nhận được phiên bản đã lưu. Nháp và khóa thử lại vẫn được giữ.');
+  await screen.findByText('Chưa xác nhận được phiên bản đã lưu. Bản nháp vẫn được giữ.');
   fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
 });
 

@@ -37,6 +37,11 @@ export function ExamsTab({ term, year, onOpenTab }: OfficeContext) {
   const weeks = termWeeks(term, year?.week1_monday);
   const base = year?.week1_monday;
   const range = (list: number[]) => base && list.length ? `${viDate(weekMonday(base, list[0]))} – ${viDate(weekSunday(base, list[list.length - 1]))}` : `tuần ${list[0]}–${list[list.length - 1]}`;
+  /** The calendar offers the days the rule allows; the API still checks them. */
+  const days = (kind: ExamKind) => {
+    const list = kind === "FINAL" ? weeks.exam : weeks.teaching;
+    return base && list.length ? { min: weekMonday(base, list[0]), max: weekSunday(base, list[list.length - 1]) } : {};
+  };
   const editable = term.status !== "FINALIZED";
   const rooms = parseExamRooms(form.rooms);
 
@@ -97,14 +102,14 @@ export function ExamsTab({ term, year, onOpenTab }: OfficeContext) {
                     <CheckedForm label={`Lịch thi lớp ${s.section_code}`} title={`Lịch thi của ${s.course_name}, ${sectionName(s)}`} submit="Xếp lịch" busy={write.busy} onSubmit={() => void save(s)} onClose={() => setEditing(null)}>
                       <Field label="Kỳ thi"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as ExamKind })}>
                         <option value="MIDTERM">Giữa kỳ</option><option value="FINAL">Cuối kỳ</option></select></Field>
-                      <Field label="Ngày thi"><DateInput required value={form.day} onChange={e => setForm({ ...form, day: e.target.value })} /></Field>
+                      <Field label="Ngày thi"><DateInput required {...days(form.kind)} value={form.day} onChange={e => setForm({ ...form, day: e.target.value })} /></Field>
                       <Field label="Bắt đầu"><DateInput type="time" required value={form.starts} onChange={e => setForm({ ...form, starts: e.target.value })} /></Field>
                       <Field label="Kết thúc"><DateInput type="time" required value={form.ends} onChange={e => setForm({ ...form, ends: e.target.value })} /></Field>
                       <Field label="Phòng và số chỗ" wide hint={rooms.length
                         ? `${rooms.map(r => `${r.room_code} ${r.seats} chỗ`).join(", ")}. Tổng ${seatsOf(rooms)} chỗ cho ${s.active ?? 0} sinh viên.`
                         : "Ghi mã phòng, dấu hai chấm, số chỗ. Nhiều phòng thì cách nhau bằng dấu phẩy."}>
                         <input required pattern=".*[0-9A-Za-z._\-]+\s*[: ]\s*\d+.*" value={form.rooms} placeholder="H3-204:60, H3-301:45" onChange={e => setForm({ ...form, rooms: e.target.value })} /></Field>
-                      <Field label={<>Ghi chú <small>(nếu có)</small></>} wide><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+                      <Field label={<>Ghi chú <small>(không bắt buộc)</small></>} wide><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
                     </CheckedForm>
                   </td></tr>
                 )}

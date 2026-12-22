@@ -4,7 +4,7 @@
 // is in the address (`?tab=`), so a reload or a shared link comes back to it.
 import React, { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
-import { trainingApi, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
+import { trainingApi, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, yearText, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 import { Forbidden, Loading, LoadError, shortTerm, SimulatedNote, useLoad } from "./shared";
 import { OverviewTab } from "./office/OverviewTab";
 import { YearTab } from "./office/YearTab";
@@ -16,18 +16,8 @@ import { RoundsTab } from "./office/RoundsTab";
 import { QueuesTab } from "./office/QueuesTab";
 import { PublishTab } from "./office/PublishTab";
 import { Field } from "@/components/shared/fields";
+import { OFFICE_TABS } from "@/lib/inner-pages";
 
-export const OFFICE_TABS = [
-  { key: "overview", label: "Tổng quan" },
-  { key: "year", label: "Năm học" },
-  { key: "catalog", label: "Chương trình" },
-  { key: "sections", label: "Lớp học phần" },
-  { key: "timetable", label: "Thời khóa biểu" },
-  { key: "exams", label: "Lịch thi" },
-  { key: "rounds", label: "Các đợt" },
-  { key: "queues", label: "Yêu cầu" },
-  { key: "publish", label: "Công bố" },
-] as const;
 export type OfficeTab = (typeof OFFICE_TABS)[number]["key"];
 
 export interface OfficeContext {
@@ -74,7 +64,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
     if (open && bar.current) bar.current.scrollLeft = open.offsetLeft - bar.current.clientWidth / 2 + open.offsetWidth / 2;
   }, [tab]);
 
-  if (gate === "deny" || years.forbidden) return <Forbidden who="Phòng Quản lý đào tạo" />;
+  if (gate === "deny" || years.forbidden) return <Forbidden who="Phòng Đào tạo" />;
   const openTab = (next: OfficeTab) => {
     setTab(next);
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname : `?tab=${next}`);
@@ -95,14 +85,14 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
   return (
     <div className="tr-office">
       <SimulatedNote />
-      <div className="tr-context">
+      {(years.data || !years.error) && <div className="tr-context">
         <Field label="Năm học">
           <select value={yearId} onChange={event => {
             setYearId(event.target.value); setTermId("");
             if (event.target.value === NEW_YEAR) openTab("year");
           }}>
-            {!yearList.length && !creating && <option value="">Chưa có năm học</option>}
-            {yearList.map(y => <option key={y.id} value={y.id}>{y.code} · {YEAR_STATUS_LABEL[y.status]}</option>)}
+            {!yearList.length && !creating && <option value="">{years.data ? "Chưa có năm học" : "Đang tải…"}</option>}
+            {yearList.map(y => <option key={y.id} value={y.id}>{yearText(y.code)} · {YEAR_STATUS_LABEL[y.status]}</option>)}
             <option value={NEW_YEAR}>{creating ? "Năm học mới, chưa lưu" : "Tạo năm học mới…"}</option>
           </select>
         </Field>
@@ -113,8 +103,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
             </select>
           </Field>
         )}
-      </div>
-      {years.error && <LoadError message={years.error} onRetry={years.reload} />}
+      </div>}
       <div ref={bar} role="tablist" aria-label="Việc của Phòng Đào tạo" className="campus-segments tr-tabs" onKeyDown={onTabKey}>
         {OFFICE_TABS.map(item => (
           <button key={item.key} type="button" role="tab" id={`office-tab-${item.key}`} aria-controls="office-panel"
@@ -122,7 +111,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         ))}
       </div>
       <div role="tabpanel" id="office-panel" aria-labelledby={`office-tab-${tab}`} className="tr-panel">
-        {!years.data && !years.error ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? null : (
+        {!years.data && !years.error ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? <LoadError message={years.error} onRetry={years.reload} /> : (
           <>
             {tab === "overview" && <OverviewTab {...context} />}
             {tab === "year" && <YearTab key={creating ? NEW_YEAR : "year"} {...context} />}

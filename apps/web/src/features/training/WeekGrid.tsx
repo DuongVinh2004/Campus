@@ -7,7 +7,7 @@
 // WARN) and the rule is named in the block, so colour is never the only signal.
 import React, { useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AlertTriangle, Ban } from "lucide-react";
-import { WEEKDAY_LABEL, findingLabel, type Period, type TrainingFinding } from "@/lib/training-api";
+import { WEEKDAY_LABEL, findingLabel, hasBasis, type Period, type TrainingFinding } from "@/lib/training-api";
 
 export interface GridEntry {
   id: string;
@@ -109,7 +109,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, dates, days = 
             <th role="columnheader" scope="col">{unit}</th>
             {Array.from({ length: days }, (_, col) => (
               <th role="columnheader" scope="col" key={col} data-off={daysOff[col] ? "" : undefined}>
-                {WEEKDAY_LABEL[col]}{dates?.[col] && <small>{dates[col].slice(8, 10)}/{dates[col].slice(5, 7)}</small>}
+                {WEEKDAY_LABEL[col]}{dates?.[col] && " "}{dates?.[col] && <small>{dates[col].slice(8, 10)}/{dates[col].slice(5, 7)}</small>}
                 {daysOff[col] && <span>Nghỉ: {daysOff[col]}</span>}
               </th>
             ))}
@@ -119,7 +119,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, dates, days = 
           {periods.map((period, row) => (
             <tr role="row" key={period.no}>
               <th role="rowheader" scope="row">
-                <strong>{unit} {period.no}</strong>{period.starts && <span>{hm(period.starts)}–{hm(period.ends)}</span>}
+                <strong>{unit} {period.no}</strong>{period.starts && " "}{period.starts && <span>{hm(period.starts)}–{hm(period.ends)}</span>}
               </th>
               {Array.from({ length: days }, (_, col) => {
                 const here = at(col, period.no);
@@ -144,7 +144,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, dates, days = 
                           {[entry.subtitle ?? []].flat().map(line => <span key={line}>{line}</span>)}
                           {(entry.findings ?? []).map((f, index) => {
                             const Mark = f.level === "BLOCK" ? Ban : AlertTriangle;
-                            return <em key={`${f.code}-${index}`} data-level={f.level} title={`${f.message}${f.basis ? ` Căn cứ: ${f.basis}` : ""}`}><Mark size={14} aria-hidden="true" />{findingLabel(f.code)}</em>;
+                            return <em key={`${f.code}-${index}`} data-level={f.level} title={`${f.message}${hasBasis(f.basis) ? ` Căn cứ: ${f.basis}` : ""}`}><Mark size={14} aria-hidden="true" />{findingLabel(f.code)}</em>;
                           })}
                         </span>
                       );

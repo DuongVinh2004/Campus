@@ -43,9 +43,17 @@ export function RoomFinder(props: { approvals?: Approvals }) {
   return inBrowser ? <Finder {...props} /> : <AsyncState status="loading" loadingMessage={t("rooms.12")} />;
 }
 
+const askedTab = (): Tab | null => (window.location.hash === "#my-bookings" ? "mine" : null);
+
 function Finder({ approvals }: { approvals?: Approvals }) {
   const t = useT();
-  const [picked, setPicked] = useState<Tab | null>(null);
+  // Notifications about a booking link to /rooms#my-bookings: the page opens on that list, also when it is already open.
+  const [picked, setPicked] = useState<Tab | null>(askedTab);
+  useEffect(() => {
+    const follow = () => { const asked = askedTab(); if (asked) setPicked(asked); };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
   const [roomList, setRoomList] = useState<RoomList | null>(null);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -286,7 +294,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
               <section className="campus-panel rooms-group">
                 <header>
                   <div>
-                    <h2>{t("rooms5.freeTitle")} <small>{free.length}</small></h2>
+                    <h2>{t(free.some((room) => room.booking_mode === "REQUEST") ? "rooms5.freeAny" : "rooms5.freeTitle")} <small>{free.length}</small></h2>
                     <p>{when}</p>
                   </div>
                   <ul className="room-legend" aria-hidden="true">
@@ -321,7 +329,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
       </div>}
 
       {booking && (
-        <RoomBookingDialog room={booking} slot={slot} onClose={() => setBooking(null)}
+        <RoomBookingDialog room={booking} slot={slot} people={minCapacity ? Number(minCapacity) : undefined} onClose={() => setBooking(null)}
           onPick={(roomId, next) => { const other = rooms.find((r) => r.id === roomId); if (other) setBooking(other); setSlot(next); }}
           onBooked={() => { void fetchRooms(); void fetchMine(); }}
           onCheckMine={() => { void fetchMine(); setBooking(null); setPicked("mine"); }} />

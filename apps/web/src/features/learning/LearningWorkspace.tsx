@@ -1,6 +1,6 @@
 "use client";
 
-import { useT } from "../../lib/i18n";
+import { useLanguage } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "../../components/shared/IconButton";
 import Link from "next/link";
@@ -22,6 +22,8 @@ import { PageExplanations, explanationLabels } from "./PageExplanations";
 import { IdeaCards, IdeaShareSummary } from "./IdeaCards";
 import type { LearningIdeaSource as IdeaSource } from "../../lib/data/api/learning-gateway";
 import { ChangeDetails, VersionChangeBanner, VersionChangeEditor, olderPublishedVersions } from "./VersionChanges";
+import { useFeatureSwitch } from "@/lib/features";
+import { dayMonth, shortWeekday } from "@/lib/vn-date";
 import { ExitTicketDetail } from "./ExitTicketDetail";
 import { ExitTicketPreviewDetails, SessionExitTickets } from "./ExitTickets";
 import { SessionPracticeSets } from "./PracticeSets";
@@ -53,9 +55,9 @@ type PreviewAction = {
 };
 type ManagementAction = { action:string;title: string; path: string; payload: Record<string, unknown>; method: string; preview: LearningPreview; actorId?: string; context: {offering?:string;session?:string}; resolve: (value: unknown) => void; reject: (reason: Error) => void };
 const formValue = (form: HTMLFormElement, key: string) => String(new FormData(form).get(key) ?? "").trim();
-const errorText = (error: unknown) => error instanceof Error ? error.message : "Chưa hoàn thành thao tác học liệu.";
+const errorText = (error: unknown) => error instanceof Error ? error.message : "Chưa thực hiện được. Hãy thử lại.";
 const label = (value: Catalog) => value.name || value.title || value.display_name || value.code || value.id;
-const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã môn",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Môn học",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học"};
+const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã học phần",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Học phần",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học"};
 // Codes the API keeps in a preview's payload, in the words people use (the preview must never show STUDENT or INACTIVE).
 const valueLabels: Record<string,string> = {STUDENT:"Sinh viên",INSTRUCTOR:"Giảng viên",TEACHING_ASSISTANT:"Trợ giảng",ACTIVE:"Đang tham gia",INACTIVE:"Ngưng phân công",
   ARCHIVED:"Đã lưu trữ",VISIBLE:"Hiển thị",HIDDEN:"Ẩn",PUBLIC:"Công khai",PRIVATE:"Riêng tư",CLASS:"Cả lớp",true:"Có",false:"Không"};
@@ -72,6 +74,17 @@ function readLink(search:string):ReaderLink|null {
   const session = params.get("session_id");
   return {version_id:version,page_no:page?Number(page):undefined,anchor_id:anchor||undefined,session_id:session && uuid.test(session) ? session : undefined};
 }
+/** Where a reminder points: a session of a class, and the exit ticket in it when one is named. */
+function readSessionLink(search: string) {
+  const params = new URLSearchParams(search), id = (key: string) => { const value = params.get(key); return value && uuid.test(value) ? value : undefined; };
+  const offeringId = id("offering_id"), sessionId = id("session_id");
+  return offeringId && sessionId ? { offeringId, sessionId, ticketId: id("exit_ticket_id") } : null;
+}
+/** The session a class is at: the last one that has begun, else the first. Where some sessions have documents, only those count. */
+export function currentSession(rows: LearningSession[], now = Date.now()): LearningSession | undefined {
+  const pool = rows.some(row => row.material_count) ? rows.filter(row => row.material_count) : rows;
+  return pool.filter(row => row.starts_at && Date.parse(row.starts_at) <= now).at(-1) ?? pool[0];
+}
 function linkPath(destination:ReaderLink) {
   const query=new URLSearchParams({version_id:destination.version_id});
   if(destination.page_no)query.set("page_no",String(destination.page_no));
@@ -81,9 +94,10 @@ function linkPath(destination:ReaderLink) {
 }
 
 export function LearningWorkspace() {
-  const t = useT();
+  const { language, t } = useLanguage();
   const [capabilities, setCapabilities] = useState<LearningCapabilities | null>(null);
   const [initializationAttempt, setInitializationAttempt] = useState(0);
+  const [signedOut, setSignedOut] = useState(false); // only when the server says so: a failure is not a sign-out
   const pptxEnabled = capabilities?.pptx_available === true;
   const uploadAccept = pptxEnabled ? 'application/pdf,.pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx' : 'application/pdf,.pdf';
   const [role, setRole] = useState<Role>("guest");
@@ -164,9 +178,22 @@ export function LearningWorkspace() {
   const offering = offerings.find(item => item.id === offeringId);
   const activeMembers=catalogScope===JSON.stringify([actorId,offeringId])?catalogs.members:[];
   const timeZone = classTimeZone(offering?.timezone);
+  // The list of a term is long: it opens at the session in use, by scrolling the list alone and never the page.
+  const sessionList = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = sessionList.current?.querySelector<HTMLElement>("[aria-pressed=true]"), nav = sessionList.current;
+    if (!row || !nav) return;
+    const side = nav.closest("aside");
+    const at = row.getBoundingClientRect();
+    if (side && side.scrollHeight > side.clientHeight) { const box = side.getBoundingClientRect(); side.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2); }
+    if (nav.scrollWidth > nav.clientWidth) { const box = nav.getBoundingClientRect(); nav.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2); }
+  }, [sessions, sessionId]);
   const activeSession = sessions.find(item => item.id === sessionId);
   const manageable = !!offering?.capabilities.manage && offering.status === "ACTIVE";
-  const exitEnabled = !!offering?.capabilities.exit_tickets;
+  // A class can have a part that an administrator has switched off for everyone: then the card is not drawn at all,
+  // instead of a card that only says it cannot load. Before the switches are known every part stays.
+  const has = useFeatureSwitch();
+  const exitEnabled = !!offering?.capabilities.exit_tickets && has("learning.exit_tickets");
   const exitStaff = offering?.member_role === "INSTRUCTOR" || !!offering?.capabilities.manage;
   const instructions = instructionRows?.actorId === actorId && instructionRows.sessionId === sessionId ? instructionRows.rows : [];
   const exitTickets = exitRows?.actorId === actorId && exitRows.sessionId === sessionId ? exitRows.rows : [];
@@ -187,7 +214,10 @@ export function LearningWorkspace() {
         if(destination)setLoginTarget(linkPath(destination));
         const ideaShare = new URLSearchParams(window.location.search).get("idea_share");
         if (!destination && ideaShare && uuid.test(ideaShare)) setLoginTarget(`/learning?idea_share=${ideaShare}`);
+        const sessionLink = destination ? null : readSessionLink(window.location.search);
+        if (sessionLink) setLoginTarget(`/learning${window.location.search}`);
         const response = await fetch("/v1/users/me", { credentials: "include", cache: "no-store", signal: controller.signal });
+        setSignedOut(response.status === 401);
         if (!response.ok) throw new Error(response.status === 401 ? t("lwx.2") : t("lwx.3"));
         const actor = await response.json(); const systemAdmin = actor.roles?.includes("SYSTEM_ADMIN") === true;
         const gateway = new LearningGateway(undefined, actor.user_id || actor.subject_id || undefined);
@@ -218,13 +248,24 @@ export function LearningWorkspace() {
           }
         } else if(new URLSearchParams(window.location.search).has("version_id")) {
           setError(t("lwx.7"));
+        } else if (sessionLink) {
+          if (rows.some(item => item.id === sessionLink.offeringId && item.capabilities.read)) {
+            first = sessionLink.offeringId;
+            pendingExitSession.current = { offeringId: first, sessionId: sessionLink.sessionId };
+            if (sessionLink.ticketId) setExitSelection({ actorId: actor.user_id || actor.subject_id || "", sessionId: sessionLink.sessionId, id: sessionLink.ticketId });
+          } else setError(t("lwx.noSession"));
         }
         if (!controller.signal.aborted) { setOfferings(rows); setOfferingId(first); }
-      } catch (caught) { if (!controller.signal.aborted) setError(errorText(caught)); }
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        if (caught instanceof LearningApiError && caught.status === 401) setSignedOut(true);
+        setError(errorText(caught));
+      }
       finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
   }, [initializationAttempt]);
+  const restart = () => { setError(""); setLoading(true); setInitializationAttempt(value => value + 1); };
 
   useEffect(() => {
     const controller = new AbortController(); setSessions([]); setSessionId(""); setMaterials([]); setReader(null);
@@ -236,7 +277,7 @@ export function LearningWorkspace() {
         const exitLinked = exit?.offeringId === offeringId ? rows.find(row => row.id === exit.sessionId) : undefined;
         if (exit?.offeringId === offeringId) pendingExitSession.current = null;
         const linked=destination?.offering_id===offeringId&&rows.find(row=>row.id===destination?.session_id);
-        const next=exitLinked?.id ?? (linked ? linked.id : rows[0]?.id||"");
+        const next=exitLinked?.id ?? (linked ? linked.id : currentSession(rows)?.id||"");
         setSessionId(next);
         if(destination?.offering_id===offeringId) {
           if(next) pendingNavigation.current={...destination,session_id:next};
@@ -605,7 +646,7 @@ export function LearningWorkspace() {
     initialState={readerState} onStateChange={saveReaderState} onPageChange={setReaderPage} presentation={presentation}
     bookmarks={bookmarks} annotations={annotations} citation={ideaCitation}
     navigation={ocrNavigation?.generation === readerGeneration ? ocrNavigation : undefined} focusedAnnotationId={anchorId}
-    onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards ? beginIdea : undefined}
+    onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards && has("learning.idea_cards") ? beginIdea : undefined}
     onAsk={reader.capabilities.study_assistant?.available ? value => setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })) : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
     onBookmark={saveBookmark}/>;
@@ -623,7 +664,7 @@ export function LearningWorkspace() {
           <span>{t("lwx.27")}</span>
           <select aria-label={t("lwx.27")} value={offeringId} onChange={event => {
             const id = event.target.value;
-            void run(async () => { await flushReaderState(); setOfferingId(id); });
+            void run(async () => { await flushReaderState(); setSessions([]); setSessionId(""); setOfferingId(id); });
           }}>
             <option value="">{t("lwx.28")}</option>
             {offerings.map(item => <option key={item.id} value={item.id}>
@@ -633,46 +674,50 @@ export function LearningWorkspace() {
         </label>}
         <IconButton label={t("lwx.21")} variant="outline" icon={<RefreshCw size={17} />} disabled={busy || loading} onClick={() => {
           if (!capabilities || capabilities.enabled === false || capabilities.available === false) {
-            setError(""); setLoading(true); setInitializationAttempt(value => value + 1); return;
+            restart(); return;
           }
           void run(async () => { setOfferings(await gateway.offerings(admin)); if (sessionId) await reloadMaterials(); setNotice(t("lwx.20")); });
         }} />
       </div>
     </header>
-    {error && <div role="alert" className={`${styles.alert} ${styles.error}`}><p>{error}</p>{role==="guest"&&<Link className="fluent-btn-primary" href={`/login?redirect=${encodeURIComponent(loginTarget)}`}>{t("lwx.22")}</Link>}</div>}
+    {error && (role === "guest" ? <div role="alert" className="campus-panel campus-empty-state">
+      <BookOpen aria-hidden="true" /><p>{error}</p>
+      {signedOut ? <Link className="fluent-btn-primary" href={`/login?redirect=${encodeURIComponent(loginTarget)}`}>{t("lwx.22")}</Link>
+        : <button type="button" className="fluent-btn-secondary" onClick={restart}>{t("asx.retry")}</button>}
+    </div> : <div role="alert" className={`${styles.alert} ${styles.error}`}><p>{error}</p></div>)}
     {notice && <p role="status" className={`${styles.alert} ${styles.done}`}>{notice}</p>}
     {busy&&<p role="status" className={styles.busy}>{t("lwx.23")}</p>}
     {loading ? <div className={styles.columns}><p role="status" className="sr-only">{t("lwx.24")}</p><i className="campus-skeleton" aria-hidden="true" /><i className="campus-skeleton" aria-hidden="true" /></div>
       : capabilities && (capabilities.enabled === false || capabilities.available === false) ? <div className="campus-panel campus-empty-state"><BookOpen aria-hidden="true" /><p>{t("lwx.25")}</p></div> : <>
-      <div className={styles.library} hidden={reading && !manageable}>
+      <div className={styles.library} hidden={reading && (!manageable || (!!exitTicketId && !reader))}>
       {!offerings.length && role !== "guest" && <div className="campus-panel campus-empty-state">
         <BookOpen aria-hidden="true" /><h2>{t("lwx.31")}</h2><p>{t("lwx.32")}</p>
       </div>}
-      <LearningNotifications actorId={actorId} onOpen={update=>void run(()=>openUpdate(update))}/>
-      {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, môn học và thành viên</summary><div className={styles.adminTools}>
-        <section><h3>Học kỳ mới</h3>
+      {actorId && <LearningNotifications actorId={actorId} classNames={Object.fromEntries(offerings.map(item=>[item.id,item.title||item.section_code]))} onOpen={update=>void run(()=>openUpdate(update))}/>}
+      {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, học phần và thành viên</summary><div className={styles.adminTools}>
+        <section><h2>Học kỳ mới</h2>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-term" className={styles.form} disabled={busy}
           initialValues={{name:"",start_date:"",end_date:""}} basis={{timezone:CAMPUS_TIMEZONE}}
           toPayload={({values,basis})=>{if(values.start_date&&values.end_date&&values.end_date<values.start_date)throw new Error("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.");return {name:values.name.trim(),start_date:values.start_date,end_date:values.end_date,timezone:basis.timezone};}}
           onSave={async payload=>{await reviewedWrite("/terms",payload,"create_term","Tạo học kỳ");await refreshCatalogs();if(currentWorkspace.current.actorId===actorId)setNotice("Đã tạo học kỳ.");}}>
           {(values,change)=><><label>Tên học kỳ<input name="name" required value={values.name} onChange={event=>change("name",event.target.value)}/></label><label>Ngày bắt đầu<DateInput name="start_date" required value={values.start_date} onChange={event=>change("start_date",event.target.value)}/></label><label>Ngày kết thúc<DateInput name="end_date" required value={values.end_date} onChange={event=>change("end_date",event.target.value)}/></label><button>Tạo học kỳ</button></>}
         </LearningMetadataForm></section>
-        <section><h3>Môn học mới</h3>
+        <section><h2>Học phần mới</h2>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-course" className={styles.form} disabled={busy} initialValues={{code:"",name:""}}
           toPayload={({values})=>({code:values.code.trim(),name:values.name.trim()})}
-          onSave={async payload=>{await reviewedWrite("/courses",payload,"create_course","Tạo môn học");await refreshCatalogs();if(currentWorkspace.current.actorId===actorId)setNotice("Đã tạo môn học.");}}>
-          {(values,change)=><><label>Mã môn<input name="code" required value={values.code} onChange={event=>change("code",event.target.value)}/></label><label>Tên môn<input name="name" required value={values.name} onChange={event=>change("name",event.target.value)}/></label><button>Tạo môn học</button></>}
+          onSave={async payload=>{await reviewedWrite("/courses",payload,"create_course","Tạo học phần");await refreshCatalogs();if(currentWorkspace.current.actorId===actorId)setNotice("Đã tạo học phần.");}}>
+          {(values,change)=><><label>Mã học phần<input name="code" required value={values.code} onChange={event=>change("code",event.target.value)}/></label><label>Tên học phần<input name="name" required value={values.name} onChange={event=>change("name",event.target.value)}/></label><button>Tạo học phần</button></>}
         </LearningMetadataForm></section>
-        <section><h3>Lớp học phần mới</h3>
+        <section><h2>Lớp học phần mới</h2>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-offering" className={styles.form} disabled={busy} initialValues={{term_id:"",course_id:"",section_code:"",title:""}}
           toPayload={({values})=>({term_id:values.term_id,course_id:values.course_id,section_code:values.section_code.trim(),title:values.title.trim()})}
           onSave={async payload=>{
             const created=await reviewedWrite<LearningOffering>("/offerings",payload,"create_offering","Tạo lớp học phần");
             if(currentWorkspace.current.actorId===actorId&&currentWorkspace.current.offeringId===offeringId){const rows=await gateway.offerings(true);if(currentWorkspace.current.actorId===actorId&&currentWorkspace.current.offeringId===offeringId){setOfferings(rows);setOfferingId(created.id);setNotice("Đã tạo lớp học phần.");}}
           }}>
-          {(values,change)=><><label>Học kỳ<select aria-label="Học kỳ" name="term_id" required value={values.term_id} onChange={event=>change("term_id",event.target.value)}><option value="">Chọn học kỳ</option>{catalogs.terms.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}</select></label><label>Môn học<select aria-label="Môn học" name="course_id" required value={values.course_id} onChange={event=>change("course_id",event.target.value)}><option value="">Chọn môn</option>{catalogs.courses.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}</select></label><label>Mã lớp<input name="section_code" required value={values.section_code} onChange={event=>change("section_code",event.target.value)}/></label><label>Tên lớp<input name="title" required value={values.title} onChange={event=>change("title",event.target.value)}/></label><button>Tạo lớp</button></>}
+          {(values,change)=><><label>Học kỳ<select aria-label="Học kỳ" name="term_id" required value={values.term_id} onChange={event=>change("term_id",event.target.value)}><option value="">Chọn học kỳ</option>{catalogs.terms.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}</select></label><label>Học phần<select aria-label="Học phần" name="course_id" required value={values.course_id} onChange={event=>change("course_id",event.target.value)}><option value="">Chọn học phần</option>{catalogs.courses.map(item=><option key={item.id} value={item.id}>{label(item)}</option>)}</select></label><label>Mã lớp<input name="section_code" required value={values.section_code} onChange={event=>change("section_code",event.target.value)}/></label><label>Tên lớp<input name="title" required value={values.title} onChange={event=>change("title",event.target.value)}/></label><button>Tạo lớp</button></>}
         </LearningMetadataForm></section>
-        {offeringId && <section className={styles.wide}><h3>Thành viên của {offering?.title || offering?.section_code || "lớp đang chọn"}</h3>
+        {offeringId && <section className={styles.wide}><h2>Thành viên của {offering?.title || offering?.section_code || "lớp đang chọn"}</h2>
         <LearningMetadataForm actorId={actorId} draftId={`admin:member:${offeringId}`} className={styles.form} disabled={busy} initialValues={{actor_subject_id:"",role:"STUDENT"}}
           toPayload={({values})=>({actor_subject_id:values.actor_subject_id,role:values.role})}
           onSave={async payload=>{
@@ -683,7 +728,7 @@ export function LearningWorkspace() {
         </LearningMetadataForm>
         {activeMembers.length > 0 && <ul className={styles.members}>{activeMembers.map(item=><li key={item.id}>
           <span><strong>{label(item)}</strong><small>{item.role === "INSTRUCTOR" ? "Giảng viên" : "Sinh viên"} · {item.status === "INACTIVE" ? "Ngưng phân công" : "Đang tham gia"}</small></span>
-          <button aria-label={`${item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}: ${label(item)}`} disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/members/${item.id}`,{status:item.status === "INACTIVE" ? "ACTIVE" : "INACTIVE",revision:item.revision},"update_member",`${item.status === "INACTIVE" ? "Khôi phục phân công" : "Ngưng quyền truy cập lớp"}: ${label(item)}`,"PATCH");await refreshCatalogs();})}>{item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}</button>
+          <button aria-label={`${item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}: ${label(item)}`} disabled={busy} onClick={()=>void run(async()=>{await reviewedWrite(`/offerings/${offeringId}/members/${item.id}`,{status:item.status === "INACTIVE" ? "ACTIVE" : "INACTIVE",revision:item.revision},"update_member",`${item.status === "INACTIVE" ? "Khôi phục phân công" : "Ngưng phân công"}: ${label(item)}`,"PATCH");await refreshCatalogs();})}>{item.status === "INACTIVE" ? "Khôi phục" : "Ngưng phân công"}</button>
         </li>)}</ul>}
         </section>}
         {offeringId && offering?.status === "ACTIVE" && <section className={`${styles.wide} ${styles.archive}`}><p>Khi lớp đã kết thúc, bạn có thể lưu trữ. Nội dung và lịch sử vẫn được giữ.</p>
@@ -692,7 +737,9 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t("lwx.36")}</p> : <nav aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>void run(async()=>{await flushReaderState();setSessionId(item.id);})}><small>{name.when}</small> <span>{name.what}</span></button>;})}</nav>}
+        {!sessions.length ? <p className={styles.muted}>{t("lwx.36")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>void run(async()=>{await flushReaderState();setSessionId(item.id);})}>
+          <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
+          {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
           initialValues={{title:""}} basis={{sequence_no:Math.max(0,...sessions.map(item=>item.sequence_no))+1}}
           toPayload={({values,basis})=>({title:values.title.trim(),description:"",sequence_no:basis.sequence_no,starts_at:null})}
@@ -707,7 +754,7 @@ export function LearningWorkspace() {
       </aside><section className={styles.session} aria-label={t("lwx.38")}><div className={styles.panel}>
         <header className={styles.sessionHead}><div>
           <h2>{activeSession ? sessionLabel(activeSession).what : t("lwx.39")}</h2>
-          {activeSession && <p>{[sessionLabel(activeSession).when, activeSession.starts_at ? classDateTimeText(activeSession.starts_at, timeZone) : "", materials.length ? `${materials.length} tài liệu` : ""].filter(Boolean).join(" · ")}</p>}
+          {activeSession && <p>{[sessionLabel(activeSession).when, activeSession.starts_at ? classDateTimeText(activeSession.starts_at, timeZone, language) : "", materials.length ? t("lwx.docs", { n: materials.length }) : ""].filter(Boolean).join(" · ")}</p>}
           {activeSession?.description && <p className={styles.sessionAbout}>{activeSession.description}</p>}
         </div>
         {manageable && activeSession && sessions.length > 1 && <div className={styles.order}><IconButton label="Đưa buổi lên" icon={<ArrowUp size={17} />} disabled={busy||sessions[0]?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,-1))} /><IconButton label="Đưa buổi xuống" icon={<ArrowDown size={17} />} disabled={busy||sessions.at(-1)?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,1))} /></div>}
@@ -733,7 +780,7 @@ export function LearningWorkspace() {
               {version.publication_state !== "PUBLISHED" && <LearningMetadataForm actorId={actorId} draftId={`publication-schedule:${version.id}`} className={styles.form} disabled={busy} clearOnSuccess={false}
                 initialValues={{scheduled_at:""}} basis={{timeZone}} toPayload={({values,basis})=>({scheduled_at:classDateTimeToUtc(values.scheduled_at,String(basis.timeZone))})}
                 onSave={payload=>publishPreview(version.id,"publish",String(payload.scheduled_at))}>
-                {(values,change)=><><label>Hẹn giờ công bố<DateInput name="scheduled_at" type="datetime-local" aria-describedby="learning-class-timezone" required value={values.scheduled_at} onChange={event=>change("scheduled_at",event.target.value)}/></label><button>Xem trước lịch</button></>}
+                {(values,change)=><><label>Hẹn giờ công bố<DateInput name="scheduled_at" type="datetime-local" aria-describedby="learning-class-timezone" required value={values.scheduled_at} onChange={event=>change("scheduled_at",event.target.value)}/></label><button>Đặt lịch công bố</button></>}
               </LearningMetadataForm>}
               {version.publication_state === "SCHEDULED" && <button disabled={busy} onClick={()=>void run(()=>publishPreview(version.id,"cancel-publication"))}>Hủy lịch công bố</button>}
               {version.schedule_error === "CHANGE_SET_STALE" && <p role="status">Lịch đã dừng do mô tả hoặc bản trước thay đổi. Hãy xem trước lại.</p>}
@@ -753,9 +800,9 @@ export function LearningWorkspace() {
             valueLabels={{visibility:{VISIBLE:'Hiển thị trong lớp',HIDDEN:'Ẩn với sinh viên'}}}
             onRead={async signal=>{
               const rows=await gateway.materials(sessionId,signal);
-              if(signal.aborted||!session.canAccess.current||currentWorkspace.current.actorId!==actorId||currentWorkspace.current.sessionId!==sessionId)throw new Error('Phạm vi học liệu đã thay đổi. Nháp vẫn được giữ.');
+              if(signal.aborted||!session.canAccess.current||currentWorkspace.current.actorId!==actorId||currentWorkspace.current.sessionId!==sessionId)throw new Error('Phạm vi học liệu đã thay đổi. Bản nháp vẫn được giữ.');
               const latest=rows.find(row=>row.id===item.id);
-              if(!latest)throw new Error('Không còn quyền đọc học liệu để đối chiếu. Nháp vẫn được giữ.');
+              if(!latest)throw new Error('Không còn quyền đọc học liệu để đối chiếu. Bản nháp vẫn được giữ.');
               return {values:{title:latest.title,description:latest.description??'',visibility:latest.visibility},basis:{revision:latest.revision}};
             }}
             toPayload={({values,basis})=>({...values,title:values.title.trim(),description:values.description.trim(),revision:basis.revision})}
@@ -765,7 +812,7 @@ export function LearningWorkspace() {
                 const rows=await gateway.materials(sessionId);
                 if(currentWorkspace.current.actorId===actorId&&currentWorkspace.current.sessionId===sessionId)setMaterials(rows);
               }
-            }}>{(values,change)=><><label>Tiêu đề<input name="title" value={values.title} onChange={event=>change("title",event.target.value)} required/></label><label>Mô tả<textarea name="description" value={values.description} onChange={event=>change("description",event.target.value)}/></label><label>Hiển thị<select aria-label="Hiển thị" name="visibility" value={values.visibility} onChange={event=>change("visibility",event.target.value)}><option value="VISIBLE">Hiển thị trong lớp</option><option value="HIDDEN">Ẩn với sinh viên</option></select></label><div className={styles.row}><button>Xem trước thay đổi</button></div></>}</LearningMetadataForm></details>}
+            }}>{(values,change)=><><label>Tiêu đề<input name="title" value={values.title} onChange={event=>change("title",event.target.value)} required/></label><label>Mô tả<textarea name="description" value={values.description} onChange={event=>change("description",event.target.value)}/></label><label>Hiển thị<select aria-label="Hiển thị" name="visibility" value={values.visibility} onChange={event=>change("visibility",event.target.value)}><option value="VISIBLE">Hiển thị trong lớp</option><option value="HIDDEN">Ẩn với sinh viên</option></select></label><div className={styles.row}><button>Lưu thông tin</button></div></>}</LearningMetadataForm></details>}
           {manageable && <details><summary>{t("lwx.55")}</summary><LearningUploadForm actorId={actorId} draftId={`version-upload:${item.id}`} existing accept={uploadAccept} pptxEnabled={pptxEnabled} disabled={busy}
             maxBytes={capabilities?.max_file_bytes||capabilities?.limits?.max_file_bytes||50*1024*1024} onUpload={(draft,file,signal,onIntent)=>upload(draft,file,signal,onIntent,item.id)} onAccepted={acceptedUpload}
             onCancelIntent={id=>gateway.write(`/upload-intents/${id}/abort`,{})}/></details>}
@@ -782,9 +829,9 @@ export function LearningWorkspace() {
             fieldLabels={{title:'Tiêu đề buổi',description:'Mô tả buổi',starts_at:'Thời gian dự kiến'}}
             onRead={async signal=>{
               const rows=await gateway.sessions(offeringId,signal);
-              if(signal.aborted||!session.canAccess.current||currentWorkspace.current.actorId!==actorId||currentWorkspace.current.offeringId!==offeringId||currentWorkspace.current.sessionId!==activeSession.id)throw new Error('Phạm vi buổi học đã thay đổi. Nháp vẫn được giữ.');
+              if(signal.aborted||!session.canAccess.current||currentWorkspace.current.actorId!==actorId||currentWorkspace.current.offeringId!==offeringId||currentWorkspace.current.sessionId!==activeSession.id)throw new Error('Phạm vi buổi học đã thay đổi. Bản nháp vẫn được giữ.');
               const latest=rows.find(row=>row.id===activeSession.id);
-              if(!latest)throw new Error('Không còn quyền đọc buổi học để đối chiếu. Nháp vẫn được giữ.');
+              if(!latest)throw new Error('Không còn quyền đọc buổi học để đối chiếu. Bản nháp vẫn được giữ.');
               return {values:{title:latest.title,description:latest.description??'',starts_at:latest.starts_at?classDateTime(latest.starts_at,timeZone):''},basis:{revision:latest.revision,timeZone}};
             }}
             toPayload={({values,basis})=>({title:values.title.trim(),description:values.description.trim(),starts_at:values.starts_at?classDateTimeToUtc(values.starts_at,String(basis.timeZone)):null,revision:basis.revision})}
@@ -795,22 +842,22 @@ export function LearningWorkspace() {
                 if(currentWorkspace.current.actorId===actorId&&currentWorkspace.current.offeringId===offeringId)setSessions(rows);
               }
             }}>{(values,change)=><>
-            <label>Tiêu đề buổi<input name="title" value={values.title} onChange={event=>change("title",event.target.value)} required/></label><label>Mô tả buổi<textarea name="description" value={values.description} onChange={event=>change("description",event.target.value)}/></label><label>Thời gian dự kiến<DateInput type="datetime-local" name="starts_at" aria-describedby="learning-class-timezone" value={values.starts_at} onChange={event=>change("starts_at",event.target.value)}/></label><div className={styles.row}><button>Xem trước cập nhật</button></div>
+            <label>Tiêu đề buổi<input name="title" value={values.title} onChange={event=>change("title",event.target.value)} required/></label><label>Mô tả buổi<textarea name="description" value={values.description} onChange={event=>change("description",event.target.value)}/></label><label>Thời gian dự kiến<DateInput type="datetime-local" name="starts_at" aria-describedby="learning-class-timezone" value={values.starts_at} onChange={event=>change("starts_at",event.target.value)}/></label><div className={styles.row}><button>Lưu buổi học</button></div>
           </>}</LearningMetadataForm>
         </details>}
-        <details onToggle={event=>{if(event.currentTarget.open)void run(async()=>{const lists=await Promise.all(sessions.map(item=>gateway.materials(item.id)));const unique=new Map(lists.flat().map(item=>[item.id,item]));setLinkCandidates([...unique.values()].filter(item=>!materials.some(current=>current.id===item.id)));});}}><summary>Dùng lại bài giảng của buổi khác</summary><form className={styles.form} onSubmit={event=>{event.preventDefault();const id=formValue(event.currentTarget,"material_id");void run(async()=>{await reviewedWrite(`/sessions/${sessionId}/material-links`,{material_ids:[...materials.map(item=>item.id),id]},"material_links","Liên kết bài giảng vào buổi này","PUT");await reloadMaterials();});}}><label>Tài liệu trong cùng lớp<select aria-label="Tài liệu trong cùng lớp" name="material_id" required><option value="">Chọn tài liệu</option>{linkCandidates.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button disabled={busy||!linkCandidates.length}>Thêm liên kết</button></form></details>
+        <details onToggle={event=>{if(event.currentTarget.open)void run(async()=>{const lists=await Promise.all(sessions.map(item=>gateway.materials(item.id)));const unique=new Map(lists.flat().map(item=>[item.id,item]));setLinkCandidates([...unique.values()].filter(item=>!materials.some(current=>current.id===item.id)));});}}><summary>Dùng lại bài giảng của buổi khác</summary><form className={styles.form} onSubmit={event=>{event.preventDefault();const id=formValue(event.currentTarget,"material_id");void run(async()=>{await reviewedWrite(`/sessions/${sessionId}/material-links`,{material_ids:[...materials.map(item=>item.id),id]},"material_links","Liên kết bài giảng vào buổi này","PUT");await reloadMaterials();});}}><label>Tài liệu trong cùng lớp<select aria-label="Tài liệu trong cùng lớp" name="material_id" required><option value="">Chọn tài liệu</option>{linkCandidates.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button disabled={busy||!linkCandidates.length}>Thêm vào buổi</button></form></details>
         </div>}
         </div>
-        {sessionId&&<ReadingInstructions key={`instruction:${actorId}:${sessionId}`} sessionId={sessionId} materials={materials} canManage={manageable}
+        {sessionId&&has("learning.accessible_text")&&<ReadingInstructions key={`instruction:${actorId}:${sessionId}`} sessionId={sessionId} materials={materials} canManage={manageable}
           actorId={actorId || undefined} onRows={exitEnabled ? acceptInstructionRows : undefined}
           exitTickets={exitEnabled ? exitTickets : undefined} onExitTicket={exitEnabled ? selectExitTicket : undefined}
           onOpen={(id,page)=>void run(()=>openVersion(id,page,undefined,sessionId))}/>}
         {activeSession && actorId && exitEnabled && <SessionExitTickets key={`exit:${actorId}:${sessionId}`} actorId={actorId}
           sessionId={sessionId} materials={materials} instructions={instructions} zoneId={offering?.timezone || CAMPUS_TIMEZONE}
           canManage={manageable} source={exitReaderSource} refresh={exitRevision} onRows={acceptExitRows} onSelect={selectExitTicket} />}
-        {activeSession && actorId && offering?.capabilities.practice && <SessionPracticeSets key={`practice:${actorId}:${sessionId}`} actorId={actorId}
+        {activeSession && actorId && offering?.capabilities.practice && has("learning.practice") && <SessionPracticeSets key={`practice:${actorId}:${sessionId}`} actorId={actorId}
           sessionId={sessionId} materials={materials} canManage={manageable} offeringId={offering?.id} />}
-        {activeSession && offering?.capabilities.page_feedback && <SessionPageFeedback
+        {activeSession && offering?.capabilities.page_feedback && has("learning.page_feedback") && <SessionPageFeedback
           key={`feedback:${actorId}:${activeSession.id}`} actorId={actorId} sessionId={activeSession.id}
           startsAt={activeSession.starts_at} timeZone={timeZone} canOpen={manageable}
           onConfigure={closesAt => reviewedWrite(`/sessions/${activeSession.id}/page-feedback-window`,
@@ -818,11 +865,11 @@ export function LearningWorkspace() {
             `Mở báo vướng cho ${activeSession.title} đến ${classDateTimeText(closesAt, timeZone)}${zoneNote(timeZone)}`, "PUT")}
           onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
         />}
-        {activeSession && offering?.capabilities.page_explanations && actorId && <PageExplanations
+        {activeSession && offering?.capabilities.page_explanations && has("learning.ai_explanations") && actorId && <PageExplanations
           key={`explanations:${actorId}:${activeSession.id}`} actorId={actorId} sessionId={activeSession.id} materials={materials} canManage={manageable}
           readerSource={readerId && readerSessionId === activeSession.id ? { versionId: readerId, page: readerPage } : undefined}
           onPublish={draft => reviewedWrite(`/page-explanations/${draft.id}`, { revision: draft.revision, publish: true },
-            "page-explanation-update", `Công bố lời giải chung cho ${activeSession.title}`, "PATCH")}
+            "page-explanation-update", "Công bố lời giải chung", "PATCH")}
           onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
         />}
       </section></div>}
@@ -831,7 +878,7 @@ export function LearningWorkspace() {
       {reader && <section id="learning-reader" tabIndex={-1} className={styles.reader} aria-label={t("lwx.46")}>
         <header className={styles.readerHeader}>
           <button type="button" className={styles.back} onClick={()=>void run(async()=>{await flushReaderState();setReader(null);})}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
-          <div><h2>{reader.title}</h2><p>Phiên bản {reader.version_no}</p></div>
+          <div><h1>{reader.title}</h1><p>{t("lwx.version", { v: reader.version_no })}</p></div>
           <IconButton label={t("lwx.49")} variant="outline" icon={<Link2 size={18} />} disabled={busy} onClick={()=>void run(async()=>{
             const note=annotations.find(item=>item.id===anchorId&&item.version_id===readerId&&item.page_no===readerPage);
             const url=new URL(linkPath({version_id:readerId!,page_no:readerPage,anchor_id:note?.id,session_id:readerSessionId}),window.location.origin);
@@ -846,12 +893,12 @@ export function LearningWorkspace() {
         />}
         {exitEnabled && exitReaderSource && exitTickets.map(ticket => ticket.state !== "SOURCE_UNAVAILABLE"
           && ticket.state !== "DRAFT" && ticket.version_id === readerId && ticket.page_no === readerPage
-          && <button type="button" key={ticket.id} onClick={() => selectExitTicket(ticket.id)}>Mở phiếu ra lớp · {ticket.question}</button>)}
+          && <button type="button" key={ticket.id} onClick={() => selectExitTicket(ticket.id)}>{t("lwx.ticket", { q: ticket.question })}</button>)}
         {reader.publication_state==="PUBLISHED"&&reader.current_published_version_id&&reader.current_published_version_id!==readerId&&
-          <div className={styles.alert}><p role="status">{t("lwx.50")}</p><button disabled={busy} onClick={()=>void run(()=>openVersion(reader.current_published_version_id!,undefined,undefined,readerSessionId))}>Mở bản đang dùng</button></div>}
-        {syncIssue === "conflict" && <div role="alert" className={styles.alert}><p>{t("lwx.51")}</p><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(false))}>Đọc tiếp chỗ trên thiết bị kia</button><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(true))}>Giữ chỗ trên thiết bị này</button></div>}
+          <div className={styles.alert}><p role="status">{t("lwx.50")}</p><button disabled={busy} onClick={()=>void run(()=>openVersion(reader.current_published_version_id!,undefined,undefined,readerSessionId))}>{t("lwx.useCurrent")}</button></div>}
+        {syncIssue === "conflict" && <div role="alert" className={styles.alert}><p>{t("lwx.51")}</p><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(false))}>{t("lwx.takeOther")}</button><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(true))}>{t("lwx.keepHere")}</button></div>}
         {syncIssue === "retry" && <div role="status" className={styles.alert}>{t("lwx.52")}<button disabled={busy} onClick={() => void flushReaderState()}>{t("lwx.53")}</button></div>}
-        <LearningPresentation key={`${reader.offering_id||offeringId}:${reader.version_id||reader.id}`} offeringId={reader.offering_id||offeringId} versionId={reader.version_id||reader.id} actorId={actorId} canManage={reader.capabilities.manage} pageNo={readerPage} onPresentation={setPresentation}/>
+        {has("learning.presentations") && <LearningPresentation key={`${reader.offering_id||offeringId}:${reader.version_id||reader.id}`} offeringId={reader.offering_id||offeringId} versionId={reader.version_id||reader.id} actorId={actorId} canManage={reader.capabilities.manage} pageNo={readerPage} onPresentation={setPresentation}/>}
         {actorId && readerId && (reader.capabilities.accessible_text || reader.capabilities.manage_accessible_text)
           ? <AccessibleText key={`ocr:${actorId}:${readerId}`} actorId={actorId} versionId={readerId} pageCount={reader.page_count} sourcePage={readerPage}
             canRead={!!reader.capabilities.accessible_text} canManage={!!reader.capabilities.manage_accessible_text}
@@ -860,17 +907,17 @@ export function LearningWorkspace() {
             </AccessibleText>
           : pdfReader}
         </div>
-        <aside className={styles.readerSide} aria-label="Ghi chú và hỏi đáp">
-        {readerId && reader.capabilities.study_assistant?.available && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
+        <aside className={styles.readerSide} aria-label={t("lwx.side")}>
+        {readerId && reader.capabilities.study_assistant?.available && has("learning.study_assistant") && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
           versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource} />}
-        {readerId && reader.capabilities.study_assistant?.settings && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}
+        {readerId && reader.capabilities.study_assistant?.settings && has("learning.study_assistant") && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}
           materialId={reader.material_id} versionId={readerId} capability={reader.capabilities.study_assistant} confirmWrite={reviewedWrite}
           onSaved={() => openVersion(readerId, readerPage, undefined, readerSessionId)} onOpenPage={page => openStudySource(page)} />}
-        {readerId && reader.capabilities.page_feedback && actorId && <StudentPageFeedback
+        {readerId && reader.capabilities.page_feedback && has("learning.page_feedback") && actorId && <StudentPageFeedback
           key={`${actorId}:${readerId}:${readerGeneration}`} actorId={actorId} versionId={readerId}
           versionNumber={reader.version_no} pageNo={readerPage} sourceSessionId={readerSessionId} timeZone={timeZone}
         />}
-        {readerId && reader.capabilities.idea_cards && <button type="button"
+        {readerId && reader.capabilities.idea_cards && has("learning.idea_cards") && <button type="button"
           onClick={() => beginIdea({ version_id: readerId, page_no: readerPage, anchor: { kind: "PAGE" } })}>{t("lwx.54")}</button>}
         <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} pageNo={readerPage} onClearSelection={()=>setSelection(null)} canManage={reader.capabilities.manage} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
         {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>void run(()=>openVersion(id,page))}/>}
@@ -883,12 +930,12 @@ export function LearningWorkspace() {
         onClose={closeExitTicket} onOpen={openExitSource} onChange={() => setExitRevision(current => current + 1)}
         confirmWrite={reviewedWrite} />}
       </div>}
-      {actorId && capabilities?.idea_cards === true && <IdeaCards
+      {actorId && capabilities?.idea_cards === true && has("learning.idea_cards") && <div hidden={!!exitTicketId && !reader}><IdeaCards
         key={`ideas:${actorId}`} actorId={actorId} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
         onOpen={source => void run(() => openIdeaSource(source))}
         onShare={(cardId, revision, recipientIds) => reviewedWrite(`/me/idea-cards/${cardId}/shares`,
-          { revision, recipient_ids: recipientIds }, "idea-share-create", "Chia sẻ phiếu ý tưởng")}
-      />}
+          { revision, recipient_ids: recipientIds }, "idea-share-create", t("lwx.shareIdea"))}
+      /></div>}
     </>}
     <AccessibleDialog open={!!preview} onClose={()=>setPreview(null)} preventClose={busy} labelledBy="learning-publication-title" className={`campus-sheet ${styles.dialog}`}>
       <h2 id="learning-publication-title">{t("lwx.57")} {preview?.action === "retract" ? "thu hồi" : preview?.action === "cancel-publication" ? "hủy lịch công bố" : "công bố"} học liệu</h2>
@@ -943,7 +990,7 @@ export function LearningWorkspace() {
         } as Record<string,string>)[management?.action??'']??'Kiểm tra nội dung, phạm vi và tác động của thao tác trước khi xác nhận.'}</p>
       </>}
       <label className="campus-check"><input type="checkbox" checked={managementConfirmed} onChange={event=>setManagementConfirmed(event.target.checked)}/><span>Tôi đã kiểm tra thông tin và tác động.</span></label>
-      <div className="campus-sheet-foot"><button className="fluent-btn-secondary" disabled={managementSubmitting} onClick={cancelManagement}>{t("lwx.56")}</button><button className="fluent-btn-primary" disabled={managementSubmitting||!managementConfirmed} onClick={()=>void confirmManagement()}>Xác nhận thay đổi</button></div>
+      <div className="campus-sheet-foot"><button className="fluent-btn-secondary" disabled={managementSubmitting} onClick={cancelManagement}>{t("lwx.56")}</button><button className="fluent-btn-primary" disabled={managementSubmitting||!managementConfirmed} onClick={()=>void confirmManagement()}>{management?.title.split(": ")[0]}</button></div>
     </AccessibleDialog>
   </div></AppShell></PreservedActivity></>;
 }

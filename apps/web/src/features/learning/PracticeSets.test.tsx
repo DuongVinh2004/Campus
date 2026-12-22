@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ request: vi.fn(), list: vi.fn(), write: vi.fn() }));
@@ -93,5 +93,28 @@ describe("lecturer", () => {
     calls.write.mockRejectedValueOnce(new Error("Kiểm tra thông tin và định dạng tệp học liệu."));
     fireEvent.click(await screen.findByRole("button", { name: "Công bố bộ câu hỏi" }));
     expect((await screen.findAllByRole("alert"))[0].textContent).toContain("Kiểm tra thông tin");
+  });
+
+  it("corrects a question of a draft in place and keeps its other citations, and offers no change once the set is out", async () => {
+    const item = { id: "i1", kind: "short_answer", prompt: "Cổng mặc định của HTTPS?", options: [], answer: [], accepted: ["443", "cổng 443"], explanation: "Xem trang 2.",
+      citations: [{ page_no: 2, quote: "HTTPS dùng cổng 443" }, { page_no: 5, quote: "Bảng các cổng" }], revision: 1 };
+    const draft = { id: "s9", title: "Bộ mới", status: "DRAFT", revision: 4, item_count: 1 };
+    calls.list.mockResolvedValue([draft]);
+    calls.request.mockResolvedValue({ ...draft, items: [item] });
+    calls.write.mockResolvedValueOnce({ set_revision: 5 });
+    render(<SessionPracticeSets sessionId="ses" materials={materials} canManage actorId="u" />);
+    fireEvent.click(await screen.findByRole("button", { name: `Sửa câu: ${item.prompt}` }));
+    const form = within(screen.getByRole("form", { name: `Sửa câu: ${item.prompt}` }));
+    expect(form.getByLabelText("Câu hỏi")).toHaveValue(item.prompt);
+    fireEvent.change(form.getByLabelText("Câu hỏi"), { target: { value: "HTTPS dùng cổng nào?" } });
+    fireEvent.submit(screen.getByRole("form", { name: `Sửa câu: ${item.prompt}` }));
+    await waitFor(() => expect(calls.write).toHaveBeenCalledTimes(1));
+    expect(calls.write.mock.calls[0][1]).toMatchObject({ revision: 4, item_id: "i1", prompt: "HTTPS dùng cổng nào?", accepted: ["443", "cổng 443"], citations: item.citations });
+    cleanup();
+    calls.list.mockResolvedValue([{ ...draft, status: "PUBLISHED" }]);
+    calls.request.mockResolvedValue({ ...draft, status: "PUBLISHED", items: [item] });
+    render(<SessionPracticeSets sessionId="ses" materials={materials} canManage actorId="u" />);
+    expect(await screen.findByText(item.prompt)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Sửa câu/ })).toBeNull();
   });
 });

@@ -17,6 +17,9 @@ export function ReleaseDesk({ state, releaseId, busy, run, onChoose, onPreview, 
   const [asked, setAsked] = useState("");
   const [missing, setMissing] = useState(false);
   const current = releaseId !== "" && releaseId === state.desired.release_id;
+  // A release is built on the one in use; once another has taken its place, the server only lets people go back to it.
+  const predecessor = state.releases.find(r => r.id === releaseId)?.predecessor_id;
+  const passed = !current && predecessor !== undefined && predecessor !== state.desired.release_id;
 
   const ask = (operation: Operation) => { setMissing(!releaseId); if (releaseId) onPreview(operation, releaseId); };
   const search = () => {
@@ -29,7 +32,7 @@ export function ReleaseDesk({ state, releaseId, busy, run, onChoose, onPreview, 
 
   if (state.releases.length === 0) return (
     <section className="campus-panel" aria-label="Phát hành"><h2>Chưa có bản phát hành nào</h2>
-      <p className="campus-note">Duyệt một tài liệu rồi chọn &quot;Đưa vào bản phát hành mới&quot;: bản đó hiện ở đây để bạn thử và phát hành.</p></section>
+      <p className="campus-note">Duyệt một tài liệu rồi chọn “Đưa vào bản phát hành mới”: bản đó hiện ở đây để bạn thử và phát hành.</p></section>
   );
   return (
     <section className="campus-panel" aria-label="Phát hành">
@@ -48,17 +51,18 @@ export function ReleaseDesk({ state, releaseId, busy, run, onChoose, onPreview, 
         <Field label="Câu hỏi để thử" wide><input value={query} maxLength={2000} required data-min={3} placeholder="Ví dụ: Điều kiện xét học bổng" onChange={event => setQuery(event.target.value)} /></Field>
       </CheckedForm>
       {hits && <div className="kb-hits">
-        <p role="status" className="campus-note">{hits.length ? `Tìm được ${hits.length} đoạn cho "${asked}". Hãy đối chiếu nội dung và vị trí trích với tài liệu gốc.` : `Không tìm được đoạn nào cho "${asked}" trong bản này.`}</p>
+        <p role="status" className="campus-note">{hits.length ? `Tìm được ${hits.length} đoạn cho “${asked}”. Hãy đối chiếu nội dung và vị trí trích với tài liệu gốc.` : `Không tìm được đoạn nào cho “${asked}” trong bản này.`}</p>
         {hits.map(hit => <article key={hit.chunk_id}><h4>{hit.title}</h4>
           <p>{[hit.section_path, hit.page_start ? `Trang ${hit.page_start}` : ""].filter(Boolean).join(", ")}</p><blockquote>{hit.content_text}</blockquote></article>)}
       </div>}
       {change ?? (
         <div className="kb-publish">
-          {current && <p className="campus-note">Đây là bản đang được chọn cho trợ lý.</p>}
-          <div className="campus-form-foot">
-            <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => ask("activate")}>Xem trước khi phát hành</button>
-            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => ask("rollback")}>Quay về bản này</button>
-          </div>
+          {current ? <p className="campus-note">Đây là bản đang được chọn cho trợ lý.</p> : passed ? (
+            <>
+              <p className="campus-note">Bản này không dựng trên bản đang dùng nên chỉ quay về được. Muốn thêm tài liệu mới, hãy đưa tài liệu vào một bản phát hành mới.</p>
+              <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => ask("rollback")}>Quay về bản này</button></div>
+            </>
+          ) : <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => ask("activate")}>Phát hành bản này</button></div>}
         </div>
       )}
     </section>

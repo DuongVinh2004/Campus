@@ -29,7 +29,7 @@ describe("PolicyRulesAdmin", () => {
     const view = render(as([], false));
     expect(api.list).not.toHaveBeenCalled();
     view.rerender(as(["STAFF"]));
-    expect(screen.getByRole("alert").textContent).toContain("Trang này dành cho cán bộ tri thức");
+    expect(screen.getByRole("alert").textContent).toContain("Trang này dành cho quản trị tri thức");
     expect(api.list).not.toHaveBeenCalled();
   });
 
@@ -67,7 +67,7 @@ describe("PolicyRulesAdmin", () => {
     api.confirm.mockResolvedValue({ rule_id: "attendance-requirement", version: 2, status: "PUBLISHED" });
     render(<PolicyRulesAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước khi công bố" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Công bố luật" }));
     const dialog = await screen.findByRole("dialog", { name: "Công bố luật này?" });
     expect(dialog.textContent).toContain("2, thay phiên bản 1");
     expect(api.confirm).not.toHaveBeenCalled();

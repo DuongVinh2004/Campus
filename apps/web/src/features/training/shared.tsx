@@ -7,7 +7,7 @@ import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import {
-  TrainingApiError, findingLabel, hasBlock, isForbidden, trainingErrorMessage,
+  TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
 
@@ -54,14 +54,18 @@ function occurrences({ count, weeks, days }: FindingGroup): string {
   return `${count} lần`;
 }
 
-const hasBasis = (basis?: string) => !!basis && !/^[\s—–-]*$/.test(basis);
-
-export function FindingList({ findings, title = "Kết quả kiểm theo quy chế" }: { findings: TrainingFinding[]; title?: string }) {
+export function FindingList({ findings, title = "Kết quả kiểm theo quy chế", refused = false }: {
+  findings: TrainingFinding[]; title?: string;
+  /** The list stands right under a sentence saying that the write was refused. */
+  refused?: boolean;
+}) {
   if (!findings.length) return null;
+  // Under that sentence, when every line is a reason, a heading and "Phải sửa" on each line say nothing more.
+  const reasonsOnly = refused && findings.every(f => f.level === "BLOCK");
   const ordered = groupFindings(findings).sort((a, b) => (a.finding.level === b.finding.level ? 0 : a.finding.level === "BLOCK" ? -1 : 1));
   return (
     <section aria-label={title} className="findings">
-      <h3>{title}</h3>
+      {!reasonsOnly && <h3>{title}</h3>}
       <ul>
         {ordered.map(({ finding: f, count, weeks, days }, index) => {
           const Mark = f.level === "BLOCK" ? Ban : AlertTriangle;
@@ -69,7 +73,7 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
             <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level} data-code={f.code}>
               <Mark size={18} aria-hidden="true" />
               <div>
-                <p><strong>{findingLabel(f.code)}</strong><span>{f.level === "BLOCK" ? "Phải sửa" : "Nên xem lại"}</span></p>
+                <p><strong>{findingLabel(f.code)}</strong>{!reasonsOnly && <span>{f.level === "BLOCK" ? "Phải sửa" : "Nên xem lại"}</span>}</p>
                 <p>{f.message}{count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}</p>
                 {hasBasis(f.basis) && <small>Căn cứ: {f.basis}</small>}
               </div>
@@ -101,7 +105,8 @@ export function useTrainingWrite() {
       const found = preview.findings ?? [];
       setFindings(found);
       if (!preview.can_confirm || hasBlock(found)) {
-        setError("Chưa thực hiện được vì còn vướng quy định. Hãy xử lý các mục “Phải sửa” rồi thử lại.");
+        setError(found.length === 0 ? "Chưa thực hiện được. Hãy tải lại trang rồi thử lại." : found.every(f => f.level === "BLOCK")
+          ? "Chưa thực hiện được vì còn vướng quy định dưới đây." : "Chưa thực hiện được vì còn vướng quy định. Hãy xử lý các mục “Phải sửa” rồi thử lại.");
         return null;
       }
       const warnings = found.filter(f => f.level === "WARN");
@@ -141,12 +146,14 @@ export function useTrainingWrite() {
   return { run, busy, findings, error, clear };
 }
 
-/** The outcome area of a write: the error sentence and the findings. */
+/** The outcome area of a write: the error sentence and the findings. The button can be far down the page, so a new error comes into view. */
 export function WriteOutcome({ error, findings }: { error: string | null; findings: TrainingFinding[] }) {
+  const alert = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (error) alert.current?.scrollIntoView?.({ block: "nearest" }); }, [error, findings]);
   return (
     <>
-      {error && <div role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
-      <FindingList findings={findings} />
+      {error && <div ref={alert} role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
+      <FindingList findings={findings} refused={!!error} />
     </>
   );
 }

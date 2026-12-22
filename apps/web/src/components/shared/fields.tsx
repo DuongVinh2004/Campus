@@ -74,7 +74,7 @@ function unanswered(form: HTMLFormElement): { control: Control; text: string }[]
  * the first such field gets the focus, instead of a dead button or the browser's own bubble in another language.
  * `data-min` on a control asks for that many characters, `data-need` names it when its label is not enough.
  */
-export function CheckedForm({ label, title, note, submit, busy, danger, className = "", onSubmit, onEdit, onClose, closeLabel = "Thôi", children }: {
+export function CheckedForm({ label, title, note, submit, busy, danger, className = "", onSubmit, onEdit, onClose, closeLabel = "Đóng", children }: {
   label: string; title?: ReactNode; note?: ReactNode; submit: string; busy?: boolean; danger?: boolean; className?: string;
   onSubmit: (data: FormData, form: HTMLFormElement) => void; onEdit?: () => void; onClose?: () => void; closeLabel?: string; children: ReactNode;
 }) {
