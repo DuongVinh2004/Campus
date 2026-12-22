@@ -34,6 +34,18 @@ describe("ProcedureRunner", () => {
     expect(await screen.findByRole("heading", { name: "Đã gửi hồ sơ TK-1" })).toBeTruthy();
   });
 
+  it("says that an optional value was cleared, and sends the day that was picked", async () => {
+    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [...info.fields, { key: "note", label: "Ghi chú", type: "text", required: false, values: [], min: null, max: null },
+      { key: "day", label: "Ngày cần", type: "date", required: false, values: [], min: null, max: null }] }] });
+    api.get.mockResolvedValue(run({ fields: { purpose: "vay vốn", note: "gửi email" }, row_version: 3 }));
+    api.putFields.mockResolvedValue(run({ row_version: 4 }));
+    render(<ProcedureRunner runId="r1" />);
+    fireEvent.change(await screen.findByLabelText(/Ghi chú/), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/Ngày cần/), { target: { value: "2027-01-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn", note: null, day: "2027-01-05" }, 3, []));
+  });
+
   it("shows why a blocked run cannot continue and surfaces API failures", async () => {
     // the shape the server sends (application/procedures/service.py, domain run_checks): check, message, source.quote
     api.get.mockResolvedValue(run({ state: "BLOCKED", next_step: "fix_or_ask", missing: ["purpose"], blocked: [{ check: "personal-needs-one-semester",
