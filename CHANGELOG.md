@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Learning: the version comparison shows its labels in place of raw text keys.
 - The audit log and the staff and admin screens show Vietnamese labels in place of internal codes.
 - A menu narrowed by a small window returns to the width the person chose.
+- Pages no longer jump while they load on a phone: the numbers, the sentence of the day and the privacy notice keep their place from the start.
+- A dialog with typed text stays open when the person taps outside it. A request sent from one device is shown as sent on another.
 
 ## [0.1.0] - 2026-12-19
 

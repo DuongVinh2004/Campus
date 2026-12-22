@@ -16,9 +16,17 @@ export interface Desk {
   open: MessageKey;
   href: string;
   error: MessageKey;
-  load: () => Promise<Figure[]>;
+  /** What each number counts, known before the numbers are. */
+  labels: MessageKey[];
+  load: () => Promise<number[]>;
   sentence: (figures: Figure[], t: Translate) => string;
 }
+
+/** The numbers of a desk under their names. */
+export const loadFigures = async (desk: Desk): Promise<Figure[]> => {
+  const numbers = await desk.load();
+  return desk.labels.map((label, i) => ({ label, n: numbers[i], late: label === "today.queueLate" }));
+};
 
 const one = (some: MessageKey, none: MessageKey) => ([first]: Figure[], t: Translate) => (first.n ? t(some, { n: first.n }) : t(none));
 
@@ -27,47 +35,42 @@ export const DESKS: Desk[] = [
   {
     roles: ["SUPPORT_OFFICER", "SYSTEM_ADMIN"], feature: "staff", href: "/staff",
     title: "today.queue", open: "today.queueOpen", error: "today.queueError",
+    labels: ["today.queueNew", "today.queueActive", "today.queueInfo", "today.queueLate"],
     load: async () => {
       const { counts, overdue } = await staffApi.queue({});
-      return [
-        { label: "today.queueNew", n: counts.SUBMITTED ?? 0 },
-        { label: "today.queueActive", n: counts.IN_REVIEW ?? 0 },
-        { label: "today.queueInfo", n: counts.NEED_INFO ?? 0 },
-        { label: "today.queueLate", n: overdue, late: true },
-      ];
+      return [counts.SUBMITTED ?? 0, counts.IN_REVIEW ?? 0, counts.NEED_INFO ?? 0, overdue];
     },
     sentence: ([fresh, active, , late], t) => (fresh.n + active.n ? t("today.staff", { n: fresh.n + active.n, late: late.n }) : t("today.staffClear")),
   },
   {
     roles: ["KNOWLEDGE_ADMIN"], feature: "knowledge", href: "/knowledge/quality",
     title: "today.gaps", open: "today.gapsOpen", error: "today.gapsError",
+    labels: ["today.gapsMissing", "today.gapsReported", "today.gapsClosed"],
     load: async () => {
       const [quality, reports] = await Promise.all([answerQualityApi.report(30).catch(() => null), answerQualityApi.studentReports().catch(() => null)]);
       if (!quality && !reports) throw new Error("answer quality is not available");
       const numbers = loopNumbers(quality, reports);
-      return [{ label: "today.gapsMissing", n: numbers.open }, { label: "today.gapsReported", n: numbers.reportsWeek }, { label: "today.gapsClosed", n: numbers.closedWeek }];
+      return [numbers.open, numbers.reportsWeek, numbers.closedWeek];
     },
     sentence: one("today.gapsSome", "today.gapsNone"),
   },
   {
     roles: ["TRAINING_OFFICER"], feature: "training", href: "/training",
     title: "today.office", open: "today.officeOpen", error: "today.officeError",
+    labels: ["today.officeWithdrawals", "today.officeDraft", "today.officeSubmitted"],
     load: async () => {
       const [withdrawals, years] = await Promise.all([trainingApi.withdrawals({ status: "PENDING" }), trainingApi.years()]);
-      return [
-        { label: "today.officeWithdrawals", n: withdrawals.length },
-        { label: "today.officeDraft", n: years.filter(year => year.status === "DRAFT").length },
-        { label: "today.officeSubmitted", n: years.filter(year => year.status === "SUBMITTED").length },
-      ];
+      return [withdrawals.length, years.filter(year => year.status === "DRAFT").length, years.filter(year => year.status === "SUBMITTED").length];
     },
     sentence: one("today.officeSome", "today.officeNone"),
   },
   {
     roles: ["ACADEMIC_BOARD"], feature: "trainingApprovals", href: "/training/approvals",
     title: "today.plans", open: "today.plansOpen", error: "today.plansError",
+    labels: ["today.plansWaiting", "today.plansApproved"],
     load: async () => {
       const [waiting, years] = await Promise.all([trainingApi.approvals(), trainingApi.years()]);
-      return [{ label: "today.plansWaiting", n: waiting.length }, { label: "today.plansApproved", n: years.filter(year => year.status === "APPROVED").length }];
+      return [waiting.length, years.filter(year => year.status === "APPROVED").length];
     },
     sentence: one("today.plansSome", "today.plansNone"),
   },

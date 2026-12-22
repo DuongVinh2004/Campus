@@ -96,9 +96,9 @@ def foreign_origin_write(method: str, path: str, origin: str | None, own_origin:
     return origin.rstrip("/") != own_origin.rstrip("/")
 
 
-NOT_FOUND_HTML = (
-    '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    "<title>Không tìm thấy trang · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
+_PAGE_HTML = (
+    '<!doctype html><html lang="vi"><head><meta charset="utf-8">%(head)s<meta name="viewport" content="width=device-width,initial-scale=1">'
+    "<title>%(title)s · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
     # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
     "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand:#2250D3;--brand-text:#2250D3}"
     "@media (prefers-color-scheme:dark){:root{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}}"
@@ -119,18 +119,22 @@ NOT_FOUND_HTML = (
     "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style></head>"
     '<body><main><span class="mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/>'
-    '<path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><p class="code">Lỗi 404</p><h1>Không tìm thấy trang</h1>'
-    "<p>Địa chỉ này không có, hoặc trang đang tạm đóng.</p>"
-    '<a href="/">Về trang Hôm nay</a></main></body></html>'
+    '<path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><p class="code">%(mark)s</p><h1>%(title)s</h1>'
+    '<p>%(text)s</p><a href="%(href)s">%(action)s</a></main></body></html>'
 )
 
 
-UNAVAILABLE_HTML = (
-    NOT_FOUND_HTML.replace("Không tìm thấy trang", "Trang đang được cập nhật").replace("LỖI 404", "XIN CHỜ MỘT CHÚT")
-    .replace("Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.", "Trang sẽ tự mở lại sau vài giây.")
-    .replace('<a href="/chat">Về trợ lý học vụ</a>', '<a href="">Tải lại</a>')
-    .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="refresh" content="5">')
-)
+def _page(**words: str) -> str:
+    page = _PAGE_HTML
+    for name, value in words.items():
+        page = page.replace(f"%({name})s", value)
+    return page
+
+
+NOT_FOUND_HTML = _page(head="", mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
+                       href="/", action="Về trang Hôm nay")
+UNAVAILABLE_HTML = _page(head='<meta http-equiv="refresh" content="5">', mark="Xin chờ một chút", title="Trang đang được cập nhật",
+                         text="Trang sẽ tự mở lại sau vài giây.", href="", action="Tải lại")
 
 
 def unavailable_response(request):

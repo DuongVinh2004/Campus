@@ -15,7 +15,7 @@ import { markAsk } from "../../lib/ask-handoff";
 import { vnDaysUntil } from "../../lib/exam-season";
 import { SCHEDULE_TIME_ZONE, vnDayMonth, vnTimeRange, vnWeekday } from "../../lib/schedule-time";
 import { useShellActor, useShellRole } from "../../lib/shell-actor";
-import { DESKS, type Desk, type Figure } from "./desks";
+import { DESKS, loadFigures, type Desk, type Figure } from "./desks";
 import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
 import { TodayTasks } from "../proactive/TodayTasks";
 import { TICKET_TONE } from "../../lib/ticket-labels";
@@ -184,7 +184,11 @@ function DeskToday({ desk, figures, onRetry }: { desk: Desk; figures: Loaded<Fig
   return (
     <section className="today-queue" aria-labelledby="today-queue-title">
       <header><h2 id="today-queue-title">{t(desk.title)}</h2><Link href={desk.href} className="today-link">{t(desk.open)}<ArrowRight size={16} aria-hidden="true" /></Link></header>
-      {figures.state === "loading" && <Rows n={1} />}
+      {figures.state === "loading" && (
+        <div className="campus-figures" aria-busy="true">
+          {desk.labels.map(label => <div key={label} className="campus-figure"><span>{t(label)}</span><strong aria-hidden="true">…</strong></div>)}
+        </div>
+      )}
       {figures.state === "error" && <LoadProblem text={t(desk.error)} onRetry={onRetry} />}
       {figures.state === "ready" && (
         <div className="campus-figures">
@@ -215,7 +219,7 @@ function TodayContent() {
     return scheduleApi.list(new Date(at).toISOString(), new Date(at + WINDOW_DAYS * 86_400_000).toISOString())
       .then(r => (r.items ?? []).filter(item => new Date(item.ends_at).getTime() > at).sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
   }, []);
-  const loadDesk = useCallback(() => desk!.load(), [desk]); // called only when there is a desk
+  const loadDesk = useCallback(() => loadFigures(desk!), [desk]); // called only when there is a desk
   const [schedule, retrySchedule] = useLoaded(loadSchedule, timetable);
   const [figures, retryDesk] = useLoaded(loadDesk, !!desk);
 

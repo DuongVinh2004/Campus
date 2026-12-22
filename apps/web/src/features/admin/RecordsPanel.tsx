@@ -75,7 +75,7 @@ export function RecordsPanel() {
   return (
     <section aria-label="Xóa và khôi phục" className="adm" data-testid="records-panel">
       <p className="campus-data-note">Bản ghi đã xóa được ẩn khỏi mọi trang và khôi phục được. Học phần, buổi học và lịch thi thì xóa ở trang Đào tạo, khôi phục tại đây.</p>
-      <div className="campus-segments" role="group" aria-label="Loại danh sách">
+      <div className="campus-quick" role="group" aria-label="Loại danh sách">
         <button type="button" aria-pressed={view === "deleted"} onClick={() => show("deleted")}>Đã xóa</button>
         <button type="button" aria-pressed={view === "live"} onClick={() => show("live")}>Đang dùng</button>
       </div>
@@ -109,7 +109,7 @@ export function RecordsPanel() {
               <li key={`${r.kind}:${r.id}`} className="campus-entry">
                 <div className="campus-entry-what">
                   <strong>{nameOf(r)}</strong>
-                  <span>{r.kind_label}, {r.note}</span>
+                  <span>{kind ? r.note : `${r.kind_label} · ${r.note}`}</span>
                   {r.deleted_at && <small>Xóa lúc {clock(r.deleted_at)}, {fullDate(r.deleted_at)}{r.deleted_by ? ` bởi ${r.deleted_by}` : ""}{r.reason ? ` · Lý do: ${r.reason}` : ""}</small>}
                 </div>
                 <div className="campus-entry-actions">

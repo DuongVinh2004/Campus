@@ -100,7 +100,9 @@ a.today-task-title:hover { color: var(--color-primary); text-decoration: underli
 @media (max-width: 640px) {
   .today { gap: 16px; }
   .today-hero { margin: 0 -6px; padding: 24px 20px 20px; border-radius: 24px; }
-  .today-summary { font-size: 16px; }
+  /* Two lines are kept while the sentence loads, so nothing below it moves. */
+  .today-summary { min-height: 3em; font-size: 16px; }
+  .today-skeleton > span { height: 88px; }
   .today-ask { margin-top: 18px; padding-left: 14px; gap: 10px; }
   .today-questions { flex-wrap: nowrap; margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scrollbar-width: none; }
   .today-questions a { flex-shrink: 0; }
@@ -1012,6 +1014,7 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 .privacy .campus-panel > p { margin: 6px 0 0; font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
 .privacy .campus-panel > .campus-entries { margin-top: 14px; }
 .privacy .campus-panel > .campus-text-button { margin-top: 10px; }
+.privacy-wait { min-height: 100vh; }
 .privacy-data { display: grid; margin: 14px 0 0; }
 .privacy-data > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px 24px; padding: 13px 0; border-top: 1px solid var(--border-color); }
 .privacy-data > div:last-child { padding-bottom: 0; }
@@ -1035,8 +1038,8 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 /* ================================================================ Bàn xử lý hồ sơ của cán bộ */
 .desk-tools { margin-bottom: 16px; }
 .desk-find { display: grid; gap: 10px; padding: 0 6px 12px; }
-.desk-tools > .campus-quick > button { background: var(--surface-card); border: 1px solid var(--border-color); }
-.desk-tools > .campus-quick > button[aria-pressed=true] { background: var(--color-primary-light); border-color: var(--color-primary); }
+:is(.desk-tools, .adm) > .campus-quick > button { background: var(--surface-card); border: 1px solid var(--border-color); }
+:is(.desk-tools, .adm) > .campus-quick > button[aria-pressed=true] { background: var(--color-primary-light); border-color: var(--color-primary); }
 .desk-search { position: relative; }
 .desk-search > svg { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 html [data-campus-ui] .desk-search input { width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--surface-card); font-size: 15px; }

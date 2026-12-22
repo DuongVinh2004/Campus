@@ -73,7 +73,8 @@ function PrivacyNotice() {
         : <button type="button" className="fluent-btn-secondary" onClick={() => setTick(n => n + 1)}>{t("privx.retry")}</button>}
     </div>
   );
-  if (!notice) return <AsyncState status="loading" loadingMessage={t("privx.4")} />;
+  // As tall as the notice will be at least, so the cards below it do not jump when it arrives.
+  if (!notice) return <div className="privacy-wait"><AsyncState status="loading" loadingMessage={t("privx.4")} /></div>;
   return (
     <>
       {notice.disclaimer?.statement && <div className="campus-alert" data-tone="info"><ShieldCheck size={18} aria-hidden="true" /><p>{notice.disclaimer.statement}</p></div>}
