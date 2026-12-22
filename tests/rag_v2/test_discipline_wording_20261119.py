@@ -24,6 +24,12 @@ def test_naming_the_cited_decision_does_not_count_as_an_addition():
     assert discipline_failure(outcome, rows) is None
 
 
+def test_naming_the_title_of_the_cited_document_does_not_count_as_an_addition():
+    said = "hạng tốt nghiệp loại xuất sắc và giỏi bị giảm một mức nếu sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học."
+    assert discipline_failure(*evidence(f"Theo {TITLE}, {said}")) is None
+    assert discipline_failure(*evidence(f"Theo Sổ tay sinh viên khóa 71, {said}")) == "word_not_in_source"     # not the document cited
+
+
 def test_a_bare_adverb_does_not_count_as_an_addition():
     outcome, rows = evidence("Hạng tốt nghiệp cũng bị giảm một mức nếu sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học.")
     assert discipline_failure(outcome, rows) is None

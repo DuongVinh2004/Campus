@@ -19,7 +19,7 @@ from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPI
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
 from campus247.rag_v2.retrieval.frames import fitting_rows
 from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, keep_first, pin_agreed, retrieve, scope_allows
-from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, unit_covers
+from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, says_not_for, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
@@ -208,6 +208,21 @@ def _asked_thing_missing(question: str, verdicts, units) -> list[str]:
     asked, said = " ".join(fold(question).split()), " ".join(fold(v.statement.text) for v in verdicts if v.passed)
     return [question] if any(ask.search(asked) and not gives.search(said) and any(gives.search(fold(unit.text)) for unit in units)
                              for ask, gives in _ASKED_THINGS) else []
+
+
+_WEB_ADDRESS = re.compile(r"(?<![@\w.])(?:https?://)?(?:[\w-]+\.)+(?:vn|com|org|net)\b(?:/[\w./?=&%-]*\w)?")
+
+
+def _printed_link(question: str, verdicts, units) -> Statement | None:
+    """The web address a cited source prints, for a question that asks for the link and got none ("link một cửa là gì").
+
+    Only when the sources of the accepted statements print one address: which of several is meant is not for code to say."""
+    ask, gives = _ASKED_THINGS[0]
+    passed = [v.statement for v in verdicts if v.passed]
+    if not ask.search(" ".join(fold(question).split())) or any(gives.search(fold(s.text)) for s in passed):
+        return None
+    links = {link: ref for s in passed for ref in s.unit_ids if ref in units for link in _WEB_ADDRESS.findall(units[ref].text)}
+    return Statement(f"Địa chỉ trang web ghi trong nguồn: {next(iter(links))}", tuple(links.values())) if len(links) == 1 else None
 
 
 def _uncovered(facets, facet_of, verdicts, supported=None):
@@ -829,6 +844,8 @@ class RagV2Service:
                             or not reasons or not set(reasons) <= REPAIRABLE):
                         break
                 trace.latency_ms["generation"] = (monotonic() - phase) * 1000
+                if (link := _printed_link(u.asked, verdicts, units)) and (check := check_statement(link, units, question=u.asked)).passed:
+                    verdicts, facet_of = [*verdicts, check], [*facet_of, ""]
                 passed = [v.statement for v in verdicts if v.passed]
                 if not passed:
                     if malformed:
@@ -874,6 +891,9 @@ class RagV2Service:
                             u.search_query, [units[ref] for ref in verdict.statement.unit_ids]):
                         aligned[i] = supported = False
                         trace.statement_rejections[i] = ("SCOPE_MISMATCH",)
+                    elif verdict.passed and not supported and says_not_for(
+                            verdict.statement.text, [units[ref].text for ref in verdict.statement.unit_ids], u.cohort):
+                        aligned[i] = True
                     elif verdict.passed and not supported:
                         trace.statement_rejections[i] = ("SEMANTIC_UNSUPPORTED",)
                 missing = _uncovered(facets, facet_of, verdicts, aligned)

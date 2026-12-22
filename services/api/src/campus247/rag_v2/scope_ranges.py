@@ -115,6 +115,16 @@ def excludes(applicability: str, cohort: str) -> bool:
     return bool(applicability and any(p.search(folded) for p, _ in _PATTERNS) and not covers(applicability, cohort, own_rules=True))
 
 
+def says_not_for(statement: str, sources, cohort: str | None) -> bool:
+    """A sentence copied from its source that says from which cohort the rules apply, for a person of a cohort outside.
+
+    To "K67, IELTS 5.0 được mấy điểm?" it is the answer: the table is not for K67. The check of the meaning refused it for not naming
+    the marks. Both facts are read by code, the words and the range."""
+    copied = re.sub(r"\W+", "", _fold(statement))
+    return bool(cohort and "ap dung" in _fold(statement) and excludes(statement, cohort)
+                and any(copied in re.sub(r"\W+", "", _fold(source)) for source in sources))
+
+
 def unit_covers(unit, cohort: str) -> bool:
     """A unit applies to a cohort by the group its plan is listed under, or by a range its own text states."""
     number = _number(cohort)

@@ -6,11 +6,13 @@ from campus247.domain.policy_rules.match import extract_values
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
 from campus247.rag_v2.discipline import _named_subject
 from campus247.rag_v2.generation import rewrite
+from campus247.rag_v2.generation.packing import pack_context, payload_bytes
 from campus247.rag_v2.retrieval.hybrid import scope_allows
-from campus247.rag_v2.scope_ranges import document_applicability, excludes
+from campus247.rag_v2.scope_ranges import document_applicability, excludes, says_not_for
 from campus247.rag_v2.scope_terms import missing_terms
 from campus247.rag_v2.types import Unit
 from campus247.rag_v2.understanding.analyze import analyze
+from campus247.rag_v2.understanding.normalize import normalize_query
 from campus247.rag_v2.verification.venue import outside_note
 from campus247.rag_v2.vocabulary import EMPTY
 
@@ -47,6 +49,18 @@ def test_an_annex_is_not_for_an_older_cohort_and_the_article_that_says_so_stays(
         return [scope_allows(asked, index.get(uid)) for uid in (first.unit_id, annex.unit_id, other.unit_id)]
     assert allowed(old) == [True, False, True] and allowed(new) == [True, True, True]
     assert index.chunk_unit("chunk-b").applies_to and not index.chunk_unit("chunk-c").applies_to
+
+
+@pytest.mark.asyncio
+async def test_the_article_that_says_the_rules_are_not_for_this_cohort_is_an_answer():
+    sentence = FIRST_ARTICLE.split("2. ")[1]
+    assert says_not_for(sentence, [FIRST_ARTICLE], "K67") and not says_not_for(sentence, [FIRST_ARTICLE], "K71")
+    assert not says_not_for(sentence, [ANNEX], "K67") and not says_not_for(sentence, [FIRST_ARTICLE], None)
+    assert not says_not_for(sentence.replace("70", "71"), [FIRST_ARTICLE], "K67")       # not the words of the source
+    for cohort, kind in (("K67", "answer"), ("K71", "refuse")):       # the meaning check refuses both
+        out = await answer(gateway=FakeGateway(drafts=[[sentence]], supported=False), index=UnitIndex([page("a", FIRST_ARTICLE)]),
+                           question=f"Em {cohort} thì quy định ngoại ngữ này áp dụng thế nào?")
+        assert out.kind == kind
 
 
 # --- a study mode no source names
@@ -100,7 +114,43 @@ async def test_a_missing_link_is_asked_for_once_more():
     assert plain.generated == 1
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text", "given"), [
+    ("Hệ thống một cửa là nền tảng trực tuyến.\nWebsite: https://motcua.huce.edu.vn/login", True),
+    ("Hệ thống một cửa là nền tảng trực tuyến.\nmotcua.huce.edu.vn hoặc ctsv.huce.edu.vn", False),     # which one is not for code to say
+    ("Hệ thống một cửa là nền tảng trực tuyến.\nEmail: motcua@huce.edu.vn", False)])
+async def test_the_only_link_of_the_cited_source_is_given_when_the_writer_leaves_it_out(text, given):
+    asked = await answer(gateway=FakeGateway(drafts=[["Hệ thống một cửa là nền tảng trực tuyến."]]), index=UnitIndex([page("a", text)]),
+                         question="link một cửa là gì")
+    assert asked.kind == "answer" and ("motcua.huce.edu.vn/login" in asked.text) == given and ("huce.edu.vn" in asked.text) == given
+
+
+# --- every good source is heard
+
+def test_whole_pages_leave_room_for_the_next_best_sources():
+    pages = {f"chunk-{uid}": page(uid, f"trang {uid} " + "môn học " * 300, document=uid) for uid in "abc"}
+    ranked = [replace(pages[f"chunk-{uid}"], text=f"dòng {uid}") for uid in "abc"]
+    office = page("d", "Văn phòng khoa: phòng 316 nhà A1. " * 8, document="d")
+    room = 2 * payload_bytes(pages["chunk-a"]) + 60
+    sent, _ = pack_context([*ranked, office], pages.get, budget=room)
+    assert office.unit_id in sent and sent["a" * 16].text.startswith("trang a") and sent["b" * 16].text == "dòng b"
+    alone, _ = pack_context(ranked[:2], pages.get, budget=room)     # nothing else waits: both pages whole
+    assert [u.text[:7] for u in alone.values()] == ["trang a", "trang b"]
+
+
 # --- small readings
+
+def test_capital_da_is_a_project():
+    assert "đồ án" in normalize_query("Môn ĐA Kết cấu thép mấy tín chỉ?")
+    assert not any("đồ án" in normalize_query(q) for q in ("ngành đa phương tiện", "nhà ĐA năng ở đâu", "NHÀ ĐA NĂNG Ở ĐÂU"))
+
+
+def test_a_product_no_source_names_is_said():
+    unit = page("a", "Sinh viên gian lận trong thi sẽ bị xử lý.")
+    note = outside_note("dùng ChatGPT viết đồ án có bị coi là gian lận không", [unit], [unit], lambda phrase: phrase != "ChatGPT")
+    assert "ChatGPT" in note
+    assert outside_note("máy có AutoCAD không", [unit], [unit], lambda phrase: True) is None
+
 
 def test_the_mark_of_one_course_is_not_an_average():
     fields = [{"var": "gpa", "label": "Điểm trung bình tích lũy (thang 4)", "type": "number", "unit": "point4", "min": 0, "max": 4}]

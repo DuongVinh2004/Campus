@@ -77,6 +77,10 @@ def names_in(question: str) -> list[str]:
     return found
 
 
+# "ChatGPT", "AutoCAD": capitals inside a word of plain letters are the name of a product.
+_PRODUCT = re.compile(r"\b[A-Za-z]*[a-z][A-Z][A-Za-z]*\b", re.ASCII)
+
+
 def _unknown_part(name: str, mentions: Callable[[str], bool]) -> str | None:
     """The words of a name that no source has side by side ("Đại Học Xây Dựng Miền Trung" → "Miền Trung"), or None.
 
@@ -113,6 +117,7 @@ def outside_note(question: str, evidence: Iterable[Unit], cited: Iterable[Unit],
     if note := campus_note(question, evidence, cited):
         return note
     unknown = list(dict.fromkeys(part for name in names_in(question) if (part := _unknown_part(name, mentions))))
+    unknown += [name for name in dict.fromkeys(_PRODUCT.findall(question)) if not mentions(name)]
     if unknown:
         names = ", ".join(f"“{name}”" for name in unknown[:3])
         return (f"Các nguồn mình tra được không nhắc tới {names}: thông tin dưới đây là quy định chung của trường, "

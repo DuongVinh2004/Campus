@@ -41,7 +41,10 @@ _REFERENCE = re.compile(r"\b(?:theo|căn cứ|tại)\s+(?:quyết định|quy ch
                         re.IGNORECASE)
 
 
-def _without_references(sentence: str) -> str:
+def _without_references(sentence: str, titles: str = "") -> str:
+    """Neither does the title of the document cited ("Theo Sổ tay sinh viên HUCE năm học 2026–2027, ..."), printed on its cover only."""
+    for title in filter(None, titles.split("\n")):
+        sentence = re.sub(rf"\b(?:theo|căn cứ|tại)\s+{re.escape(title)}", " ", sentence, flags=re.IGNORECASE)
     return _REFERENCE.sub(" ", sentence)
 
 
@@ -173,7 +176,7 @@ def discipline_failure(outcome: Outcome, rows) -> str | None:
         source = _squash(" ".join(sources))
         numbers = set(re.findall(r"\d+", " ".join(sources)))
         if not all((word in numbers) if word.isdigit() else (word in source)
-                   for sentence in discipline_sentences for word in _meaningful_words(_without_references(sentence))):
+                   for sentence in discipline_sentences for word in _meaningful_words(_without_references(sentence, titles))):
             return "word_not_in_source"
     return None
 
