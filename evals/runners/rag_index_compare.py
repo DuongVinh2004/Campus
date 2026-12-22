@@ -4,8 +4,8 @@
   python evals/runners/rag_index_compare.py diff <old.json> <new.json>
 
 No model is called and nothing is paid. For every question that has a checked source passage (``gold``), the real service is run up to
-its first request to the model. Counted: whether one of the pages the writer would read is the page of the passage, and whether those
-pages hold the facts the answer needs. ``diff`` lists the questions that lost or gained their page. A question answered or asked back
+its first request to the model. Counted: whether one of the sources in that request is the page of the passage, and whether the sources
+hold the facts the answer needs. ``diff`` lists the questions that lost or gained their page. A question answered or asked back
 without the writer (a contact fact, a course relation, a missing detail) is compared by that text.
 
 Needs the local embedding server (port 18081). Follow-up questions (with history) are left out: they are rewritten by the model first,
@@ -97,28 +97,28 @@ class System:
         self.index = AuthorizedIndex(index, {u.unit_id: u for u in snapshot.units}, rows=rows, **extra)
         self.service = service.RagV2Service(snapshot.facts, Vocabulary.from_units(snapshot.units),
                                             graph=CurriculumGraph.from_units(snapshot.units))
-        self.module = service
 
     async def read(self, question: str) -> tuple[str, list]:
-        """("writer", the sources the writer would read) or (the kind of the answer given without it, [its text])."""
-        packed, real = [], self.module.pack_context
+        """("writer", the sources in the request to the writer) or (the kind of the answer given without it, [its text])."""
+        from campus247.rag_v2.generation import generate
+        sent, real = [], generate.contact_map
 
-        def recording(*args, **kwargs):
-            packed[:] = [real(*args, **kwargs)]
-            return packed[0]
+        def recording(units):       # called for every selection that is tried until the request fits the provider's bound
+            sent[:] = units
+            return real(units)
 
         class Gateway:
             def __getattr__(self, name):
                 async def ask(*_args, **_kwargs):
                     raise Reached()
                 return ask
-        self.module.pack_context = recording
+        generate.contact_map = recording
         try:
             outcome = await self.service.answer(question, (), gateway=Gateway(), index=self.index, reranker=None, embed=None)
         except Reached:
-            return "writer", list(packed[0][0].values())
+            return "writer", list(sent)
         finally:
-            self.module.pack_context = real
+            generate.contact_map = real
         return outcome.kind, [outcome.text]
 
 

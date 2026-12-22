@@ -351,10 +351,12 @@ def _matches(fact, u, unit, parent=None):
 # Generator slot names -> the slot groups that guidance knows how to offer values for.
 SLOT_GROUP = {"cohort": "cohort|academic_year", "academic_year": "cohort|academic_year", "program": "program",
               "training_system": "program", "semester": "semester|academic_year"}
-# Whole pages the writer may read, as many as the verifier takes. 22/12/2026, over 1,629 questions with a checked source: eight instead of
-# six gave four of them the facts they need and took none away, for 8 % more evidence.
+# Whole pages the writer may read, as many as the verifier takes, and their bytes: what fits in one request beside the instructions. A
+# page that no longer fits is replaced by its fine unit here; packing more only had the last sources left out before sending. 22/12/2026,
+# facts that reached the writer over 1,661 questions with a checked source: 1,503 at 19,000 bytes, 1,509 at 15,000, 1,510 at 14,000,
+# 1,507 at 13,000.
 CONTEXT_CHUNKS = 8
-CONTEXT_BYTES = 19_000
+CONTEXT_BYTES = 14_000
 
 
 class RagV2Service:

@@ -90,8 +90,23 @@ def _facets(raw, question):
 
 
 _LABELS = re.compile(r"\s*\[U\d{1,2}\]")
-PROVIDER_INPUT_BUDGET_BYTES = 27_000   # the gateway's bound is 28,000 including a 512-byte allowance
-_FIXED_REQUEST_BYTES = len(GENERATION_PROMPT.encode()) + len(json.dumps(STATEMENTS_SCHEMA).encode()) + 1_200
+PROVIDER_INPUT_BUDGET_BYTES = 27_800   # the gateway's bound is 28,000
+# What it counts beside the content: the instructions, the model settings and its own allowance of 512 bytes. The output schema is not
+# sent (the instructions describe the reply); counting it, and a guess for the escapes, left 2,000 bytes of every request unused.
+_FIXED_REQUEST_BYTES = len(json.dumps(GENERATION_PROMPT, ensure_ascii=False).encode()) + 512 + 300
+_CONTENT_CHUNK = 10_000
+
+
+def _sent_bytes(content: str) -> int:
+    """The size of the content inside the request: it is a JSON text written into JSON, so quotes and line breaks are escaped twice."""
+    return len(json.dumps(content, ensure_ascii=False).encode()) + 40 * (len(content) // _CONTENT_CHUNK + 1)
+
+
+def _scope(unit: Unit) -> dict:
+    """The scope a source states; nothing for one that states none."""
+    stated = {"cohorts": unit.scope.cohorts, "programs": unit.scope.programs, "academic_years": unit.scope.academic_years}
+    stated = {name: values for name, values in stated.items() if values}
+    return {"scope": stated} if stated else {}
 
 
 def _drop_index(selected: Sequence[Unit], scope_names: Sequence[str]) -> int:
@@ -120,9 +135,7 @@ async def generate_draft(
         markers = contact_map(selected)
         labels = {f"U{i}": unit for i, unit in enumerate(selected, 1)}
         evidence = [{"label": f"[{label}]", "text": redact(unit.text, markers),
-                     **({"heading": redact(heading, markers)} if (heading := heading_text(unit)) else {}),
-                     "scope": {"cohorts": unit.scope.cohorts, "programs": unit.scope.programs,
-                               "academic_years": unit.scope.academic_years}}
+                     **({"heading": redact(heading, markers)} if (heading := heading_text(unit)) else {}), **_scope(unit)}
                     for label, unit in labels.items()]
         body = {"question": question, "question_type": understanding.question_type, "sources": evidence}
         if relaxed:
@@ -154,7 +167,7 @@ async def generate_draft(
         content = redact(content, markers)
         # The provider gateway refuses a request above 28,000 input bytes, which failed the whole turn for questions
         # whose twelve sources are large tables. Leave out the lowest-ranked sources until the request fits.
-        if len(content.encode()) + _FIXED_REQUEST_BYTES <= PROVIDER_INPUT_BUDGET_BYTES or len(selected) <= 1:
+        if _sent_bytes(content) + _FIXED_REQUEST_BYTES <= PROVIDER_INPUT_BUDGET_BYTES or len(selected) <= 1:
             break
         del selected[_drop_index(selected, scope_names)]
     if len(content) > 90_000:
@@ -162,8 +175,8 @@ async def generate_draft(
     request = LlmRequest(
         request_id="rag_v2_generation", route_id="grounded_faq", model_profile="grounded_faq",
         system_instructions=GENERATION_PROMPT,
-        input_items=tuple({"role": "user", "content": content[i:i + 10_000]}
-                          for i in range(0, len(content), 10_000)),
+        input_items=tuple({"role": "user", "content": content[i:i + _CONTENT_CHUNK]}
+                          for i in range(0, len(content), _CONTENT_CHUNK)),
         output_schema=STATEMENTS_SCHEMA, deadline_ms=deadline_ms,
         max_output_tokens=max_output_tokens,
     )
