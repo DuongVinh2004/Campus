@@ -111,3 +111,10 @@ def test_a_page_runs_only_its_own_files_and_the_inline_scripts_it_was_built_with
 def test_only_pages_carry_the_page_policy(monkeypatch):
     upstream(monkeypatch, lambda incoming: httpx.Response(200, content=b"<script>1</script>", headers={"Content-Type": "text/x-component"}))
     assert "content-security-policy" not in asyncio.run(proxy.proxy_frontend("chat", request(), 3015)).headers
+
+
+@pytest.mark.parametrize("closing", [b"</script>", b"</script >", b"</SCRIPT\n>", b"</script/>", b"</script x>"])
+def test_an_inline_script_ends_where_the_browser_ends_it(closing):
+    policy = proxy.page_policy(b"<script>1</scripts>2" + closing + b"<p></p><script>3</script>")
+    hashes = {"'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'" for body in (b"1</scripts>2", b"3")}
+    assert set(policy.split("; ")[1].split()[2:]) == hashes

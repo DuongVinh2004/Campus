@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -253,6 +254,7 @@ def models():
 # 1 s per call on the cloud copy (load test 2026-12-16). In accounting-only mode the answer never limits a turn
 # (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
 BUDGET_SNAPSHOT_SECONDS = 60
+ANNOUNCEMENT_PATH = re.compile(r"announcements/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
 _budget_snapshots: dict[str, tuple[float, dict]] = {}
 _budget_refreshing: set[str] = set()
 
@@ -623,7 +625,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     vapid = VapidKey(checked_path(STATE / "webpush-vapid.pem", ROOT)) if push_subject else None
     push_service = WebPushService(ops_service.store, public_key=vapid.public_key if vapid else None, endpoint_allowed=allowed_endpoint,
                                   enabled=lambda: feature_service.enabled("notifications.web_push"),
-                                  reason="" if vapid else "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT nên chưa gửi được thông báo đẩy.")
+                                  reason="" if vapid else "Máy chủ chưa bật gửi thông báo đẩy. Thông báo vẫn hiện trong ứng dụng.")
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
     def admin_accounts():
@@ -1259,11 +1261,16 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     if frontend_port is not None:
         from knowledge_frontend_proxy import proxy_frontend
-        @app.get("/{page_path:path}", include_in_schema=False)
+        @app.api_route("/{page_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         async def frontend(page_path: str, request: Request):
+            if request.method == "HEAD" and page_path.startswith(("v1/", "health/")):
+                raise HTTPException(405, headers={"Allow": "GET"})  # pages answer HEAD (link previews, monitors); the API does not
             if page_path in {"", "knowledge"}:
                 from starlette.responses import RedirectResponse
                 return RedirectResponse("/chat" if not page_path else "/knowledge/sources")
+            if old_link := ANNOUNCEMENT_PATH.fullmatch(page_path):
+                from starlette.responses import RedirectResponse
+                return RedirectResponse(f"/announcements?id={old_link[1]}")  # links stored in notices sent before 2026-12-22
             if not is_served_path(page_path):
                 return not_found_response(request)
             page_owner = feature_for_page(page_path)
