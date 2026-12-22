@@ -23,47 +23,82 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 
 **VM sau deploy.** Lúc 06:54 bản cập nhật tự động của Ubuntu khởi động lại Postgres. API ghi lỗi kết nối, rồi một worker nhận lại vai trò leader sau khoảng 2 giây; API không phải khởi động lại. Sao lưu hằng đêm lúc 03:11 đã chạy. VM đang báo cần khởi động lại máy để áp dụng bản cập nhật hệ điều hành.
 
-**Việc còn lại, rà lúc 08:31–08:57 ngày 22/12.** Danh sách này thay cho hai danh sách "Còn mở" trước đó ở mục 0a và mục 0. Nguồn: lệnh chỉ đọc trên VM, `gh`, journal, kết quả đo hằng đêm và mã trên `main` `defaca73`. #119 và #121 (vá `parse5`) đã merge; `uv.lock` và `pnpm-lock.yaml` trên VM trùng `main`, nên hai việc này không còn trong danh sách.
+**Việc còn lại, rà ngày 22/12, 08:31–09:15.** Đây là danh sách duy nhất, gộp mọi mục còn mở của mục 0, 4 và 5 cùng các phát hiện mới. Nguồn: lệnh chỉ đọc trên VM và GCP, log truy cập Caddy, journal, `gh`, mã trên `main` `defaca73`, và các phép chạy thử trên máy local ghi ở từng mục. #119 và #121 (vá `parse5`) đã merge; `uv.lock` và `pnpm-lock.yaml` trên VM trùng `main`.
 
-*Lỗi tìm được, nên sửa trước:*
+### A. Lỗi đang ảnh hưởng bản chạy thật
 
-1. **Trợ lý hỏi lại ngành dù câu hỏi đã có mã lớp.** Đây là nguyên nhân phép đo truy xuất hằng đêm giảm từ 15/12 (`any` 99,2% → 94,2%; `fused_top8` 94,2% → 90,0%; `survive` 90,8% → 85,8%). Commit `1cbbb2ba` (14/12) thêm luật hỏi lại khi câu hỏi về tổng tín chỉ chưa nêu ngành (`rag_v2/understanding/analyze.py`, biến `total_credits`). Số câu bị hỏi lại tăng từ 1 lên 7 trên 120. Chạy lại `analyze` trên máy local tái hiện được 5 trong 6 câu mới; câu còn lại (`R2-A1-0053`, tiếng Anh) chưa rõ vì sao.
-   - Luật không nhận mã lớp là đã nêu ngành: "K71QD tổng TC loại trừ", "K69KDCQC tổng tín chỉ loại trừ", "K71KTDT tổng tín chỉ loại trừ".
-   - Luật khớp nhầm khi bỏ dấu: "tính **toán khoa** học" thành "toan khoa", trùng với "toàn khóa". Vì vậy câu hỏi mã học phần "Tính toán khoa học với Python" cũng bị hỏi lại.
-   - Sửa luật này là đổi cách trợ lý hiểu câu hỏi, nên cần chủ dự án duyệt.
-2. **Cảnh báo của API không tới Telegram.** Unit `campus247-api` chỉ nạp `campus247.env`; kênh Telegram nằm trong `alerts.env`, chỉ watchdog và unit báo hỏng nạp. Từ 15/12, cảnh báo truy xuất giảm đã phát 347 lần, chỉ vào journal. Khi nối kênh phải giảm nhịp nhắc lại (đang là 30 phút một lần).
-3. **Phép đo hằng đêm không đo đúng bản chạy thật.** Production tắt rerank có chủ ý (`rerank_deadline_s=0` trong `rag_v2/service.py`), còn phép đo vẫn gọi rerank và rơi về phương án dự phòng ở 101 trên 120 câu. `final_rank` và `survive` vì vậy phụ thuộc máy có kịp giờ hay không.
-4. **API đứng 2,5–5 giây ở vài lần khởi động lại.** Lần 08:40 đứng 5.022 ms vì `application/policy_impact/service.py:62` giải nén và đọc cả bản phát hành ngay trên vòng lặp sự kiện. Các lần đứng 1,3–1,9 giây lúc đang chạy chưa rõ nguyên nhân.
+**A1. Trợ lý hỏi lại ngành khi không cần.** Cần chủ dự án duyệt, vì đây là cách trợ lý hiểu câu hỏi.
 
-*Hạ tầng và quy trình:*
+- Commit `1cbbb2ba` (14/12) thêm luật `total_credits` trong `rag_v2/understanding/analyze.py`. Chạy `analyze` với từ vựng lấy từ chỉ mục trên 1.861 câu eval có đáp án: 38 câu bị hỏi lại thay vì được tra cứu.
+- Ba kiểu sai:
+  - Không nhận mã lớp hoặc tên ngành viết tắt: "K71QD tổng TC loại trừ", "K69 BĐS tổng mấy tc".
+  - Chữ "tổng" không nói về cả chương trình: "tổng tín chỉ tiếng Anh" theo Quyết định 94/2026, "danh mục tự chọn K70KAE ghi tổng mấy tín chỉ".
+  - Khớp nhầm khi bỏ dấu: "tính **toán khoa** học" trùng với "toàn khóa".
+- Đây là nguyên nhân phép đo truy xuất hằng đêm giảm từ 15/12: `any` 99,2% → 94,2%, `fused_top8` 94,2% → 90,0%, `survive` 90,8% → 85,8%. Cả 6 câu mới bị hỏi lại đều tái hiện được.
 
-- **Khởi động lại VM** để nhận kernel và `libc6` mới; chủ dự án chọn giờ.
-- Test cần Postgres thật bị bỏ qua trên CI: workflow không dựng Postgres, nên chỉ chạy khi có người chạy tay ở local.
-- GitHub chưa có quét mã tĩnh (code scanning báo "no analysis found"). CSP của trang web mới có `frame-ancestors 'none'`, chưa giới hạn nguồn script.
-- Bốn test chạy hai tiến trình (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local, với cả bộ gói cũ và mới; chưa tìm nguyên nhân. Môi trường Python của máy local vẫn là bộ gói cũ.
-- `CHANGELOG.md` mục *Unreleased* chưa ghi #116 (Phòng Đào tạo) và các thay đổi ngày 22/12; chưa có tag sau `v0.1.0`.
-- Bản lưu tay trước mỗi lần deploy (`campus247-code-before-*`, `campus247-data-before-*`, khoảng 1,6 GB) không có hạn giữ. Đĩa mới dùng 36% nên chưa gấp; xóa phải hỏi chủ dự án.
-- Chưa có bản vá cho `orjson` 3.12.0 (cao nhất là critical) và `pillow` 13.0.0 (mức vừa; mã dự án không dùng `ImageMath`). Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
-- Nhỏ: khởi động lại frontend làm yêu cầu đang chờ nhận lỗi 500 kèm traceback (`httpx.ConnectError`, thấy 1 lần lúc 08:13); trang chưa có `robots.txt`.
+**A2. Cảnh báo quan trọng không tới Telegram.**
 
-*Việc sản phẩm còn dở:*
+- `campus247-api` chỉ nạp `campus247.env`, còn kênh Telegram nằm trong `alerts.env`. Các luật chạy trong API vì vậy chỉ ghi journal: sao lưu cũ hoặc lỗi, diễn tập khôi phục lỗi, chạm trần chi phí mô hình, tỉ lệ lượt chat lỗi cao, trả lời chậm, tiến trình học liệu ngừng, truy xuất giảm.
+- Riêng cảnh báo truy xuất giảm đã phát 347 lần từ 15/12 mà không ai nhận được. Các unit sao lưu, nén, đo đêm và diễn tập khôi phục cũng không có `OnFailure`.
+- Watchdog có Telegram nhưng chỉ kiểm dịch vụ còn sống, kho tri thức và đĩa.
+- Khi nối kênh phải giảm nhịp nhắc lại (đang là 30 phút một lần).
 
-- Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
-- Học liệu trên VM: 48 lớp HK1 đã nối nhưng chưa có buổi học nào; 48 lớp HK2 chưa có lớp học liệu.
-- Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
-- Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13).
-- Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
+**A3. API bị chặn vòng lặp sự kiện.** Lần 08:40 đứng 5.022 ms. Ba chỗ đọc đồng bộ trong journal từ 15/12:
 
-*Chưa đo:* tải sau khi thêm module Phòng Đào tạo (số 300–400 người là của ngày 16/12); quét DAST hoặc kiểm thử xâm nhập trên cloud; người dùng thật.
+- `policy_explainer.py` (`important`) gọi `policy_impact/service.py:62`, giải nén và đọc cả bản phát hành: 79 dòng ghi nhận.
+- `infrastructure/learning/repository.py` đọc và phân tích toàn bộ trạng thái Học liệu ở mỗi lần `peek` hoặc giao dịch: 77 dòng.
+- `model_usage_accounting.py` quét thư mục bằng `glob`: 8 dòng.
 
-*Việc của chủ dự án:*
+**A4. Bốn trang ý tưởng của Học liệu chậm.** `idea-cards`, `idea-shares`, `idea-topics`, `shared-idea-cards` có p95 1,2–1,5 giây (11 lượt mỗi đường dẫn, log Caddy từ 18/12). Có thể cùng nguyên nhân với A3; chưa kiểm.
 
-- Đăng nhập production để kiểm từng vai, gồm cả Phòng Đào tạo và Ban Giám hiệu. Nên xong trước kỳ thi demo bắt đầu 05/01/2027.
-- Đổi token bot Telegram (cách thay ở mục 0); chưa có ghi nhận đã đổi.
-- Quyết định: Q4, Q5, Q6, Q9; N2 và N3 (eval trả phí); N8; N10 và N11 (dọn dữ liệu local); W12 (nâng máy); duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md). Nội dung từng mã ở mục 4.1.
-- Đồ án: các mục chờ tác giả ở mục 0 và mục 4.3 giữ nguyên.
+**A5. Phép đo hằng đêm không giống bản chạy thật.** Production tắt rerank có chủ ý (`rerank_deadline_s=0`) và dùng từ vựng ngành; phép đo vẫn gọi rerank (101/120 câu rơi về dự phòng) và không nạp từ vựng. `final_rank` và `survive` phụ thuộc máy có kịp giờ hay không.
 
-*Máy local:* thư mục làm việc chính ở nhánh `main`; runtime 8015 chạy lại bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`.
+**A6. Nhỏ.** Khởi động lại frontend làm yêu cầu đang chờ nhận lỗi 500 kèm traceback (`httpx.ConnectError`, 1 lần lúc 08:13). Trang chưa có `robots.txt`.
+
+### B. Hạ tầng và bảo mật
+
+- **B1. Khởi động lại VM** để nhận kernel và `libc6` mới. Chủ dự án chọn giờ.
+- **B2. CI bỏ qua 158 mục test**, gồm định danh, thu hồi phiên, che đối tượng và quyền riêng tư. Chạy thử 9 tệp bảo mật trong worktree sạch: 36/36 đạt sau 4 giây, nên đưa vào CI được ngay. `tests/architecture`, `tests/announcements`, `tests/features`: 133 đạt, 1 hỏng do thư mục tạm của lần chạy thử nằm ngoài repo. Test cần Postgres thật phải dựng thêm dịch vụ trong workflow.
+- **B3. Chưa có quét mã tĩnh** (code scanning báo "no analysis found"). CSP của trang web mới có `frame-ancestors 'none'`, chưa giới hạn nguồn script.
+- **B4. Dọn GCP mặc định.** Mạng `default` mở SSH và RDP cho mọi nơi; VM không nằm trong mạng này (VM ở `campus247-vpc`, SSH chỉ qua IAP) nên chưa lộ gì. Tài khoản dịch vụ Compute mặc định có quyền Editor. VM chưa bật chống xóa nhầm.
+- **B5. `orjson` 3.12.0** (cao nhất là critical) và **`pillow` 13.0.0** (mức vừa; mã dự án không dùng `ImageMath`): chưa có bản vá, chỉ theo dõi. Chi tiết: `tests/unit/dependency_resolution/SECURITY_UPDATE_20261222_PYTHON.md`.
+- **B6. Dọn đĩa VM, chưa gấp** (đĩa dùng 36%). Bản lưu tay trước deploy khoảng 1,6 GB không có hạn giữ. `infra/local/rag-fixture` 11 GB, trong đó `runtime-acquisition-20261004` 4,9 GB không có tiến trình nào đang mở và không có trong tệp môi trường hay unit. Cụm Postgres `17-main` chạy song song với cụm của ứng dụng nhưng chỉ có cơ sở dữ liệu mặc định. Xóa hay tắt đều phải hỏi chủ dự án.
+- **B7. Bốn test chạy hai tiến trình** (`test_unified_staff12.py`, `test_unified_storage_completion.py`) quá hạn 10 giây trên máy local; chưa tìm nguyên nhân. Môi trường Python của máy local vẫn là bộ gói cũ.
+
+### C. Sản phẩm còn dở
+
+- **C1.** Xóa mềm và khôi phục ở trang quản trị cho mọi loại dữ liệu; test cho luồng tự duyệt.
+- **C2.** Học liệu trên VM: 48 lớp HK1 đã nối nhưng chưa có buổi học nào; 48 lớp HK2 chưa có lớp học liệu.
+- **C3.** Dữ liệu mô phỏng còn 6 vụ trùng phòng và 2 giảng viên dạy ngoài bộ môn.
+- **C4.** Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13).
+- **C5.** Riêng tư: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình (đo eval trước khi đổi). Báo cáo thiếu thông tin không che họ tên người khác.
+- **C6.** Giới hạn 200 báo cáo thiếu thông tin mỗi ngày tính chung cả trường, nên một sinh viên có thể dùng hết.
+- **C7.** OCR và PowerPoint của Học liệu chưa chạy trên cloud; chờ duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md).
+
+### D. Tài liệu và phát hành
+
+- **D1.** `CHANGELOG.md` chưa ghi #116 và các thay đổi ngày 22/12; chưa có tag sau `v0.1.0`.
+- **D2.** `README.md` còn ghi chưa có phiên bản nào được gắn tag và bản cloud chưa vận hành, trái với hiện trạng.
+- **D3.** 523 liên kết hỏng trong tài liệu `.md`; phần đã xem trỏ tới tệp chỉ có ở máy local hoặc đã chuyển đi.
+
+### E. Chưa đo
+
+- Tải sau khi thêm module Phòng Đào tạo (con số 300–400 người đồng thời là của ngày 16/12).
+- Quét DAST hoặc kiểm thử xâm nhập trên cloud.
+- Người dùng thật, điện thoại thật (PWA, ghi âm, thông báo đẩy).
+
+### F. Việc của chủ dự án
+
+- **F1.** Đăng nhập production để kiểm từng vai, gồm cả Phòng Đào tạo và Ban Giám hiệu; nên xong trước kỳ thi demo 05/01/2027.
+- **F2.** Đổi token bot Telegram bằng `@BotFather` (token từng lộ trong chat ngày 21/11, chưa có ghi nhận đã đổi), rồi thay cả `data/secrets/alert-telegram-token.key` ở local và `/etc/campus247/secrets/telegram-token` trên VM.
+- **F3.** Quyết định nghiệp vụ: Q4 duyệt lịch làm việc; Q5 có mở phòng Chủ nhật không; Q6 tên đơn vị thật của HUCE.
+- **F4.** Quyết định về trợ lý: duyệt sửa A1; Q9 nạp lại Sổ tay trang 111–112 và các đoạn bị tách dấu, bác tiền đề sai, số khẩn cấp chính thức, dọn mục "[Kiểm định]" trên VM; N2 và N3 (eval trả phí).
+- **F5.** Quyết định khác: W12 nâng máy nếu cần 1.000 người; N8 giao diện tiếng Anh cho cán bộ và quản trị; N10 dọn ổ C; N11 seed lại dữ liệu demo local.
+- **F6.** Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1.
+
+**Thứ tự đề xuất:** A1 → A2 → B2 → A3 → B1 (gộp với lần deploy các bản sửa) → A5 → còn lại.
+
+*Máy local:* thư mục làm việc chính ở nhánh `main`; runtime 8015 chạy bằng mã `main`, giao diện `frontend-knowledge-main-20261222-01`.
 
 ## 0. Cập nhật 19/12/2026
 
@@ -127,13 +162,7 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 - Q3: dùng trang của hệ thống làm subject cho Web Push.
 - HK2: seed lên VM bằng `align` (sau khi đã sao lưu, có biên nhận).
 
-**Còn mở:**
-- Quyết định của chủ dự án: Q4, Q5, Q6, Q9; N2 và N3 (cần đo bằng eval trả phí); N8; N10 và N11 (dọn dữ liệu); W12 (nâng máy).
-- Duyệt thiết kế worker OCR cho Học liệu trên cloud: [CLOUD_OCR_WORKER_DESIGN_20261219.md](CLOUD_OCR_WORKER_DESIGN_20261219.md).
-- Đổi token bot Telegram: ghi chú ngày 21/11 trong `EXECUTION_DESIGN_20261119.md` nói token đã lộ trong chat và cần đổi; chưa có ghi nhận đã đổi. Sau khi đổi bằng `@BotFather`, thay cả `data/secrets/alert-telegram-token.key` ở local lẫn `/etc/campus247/secrets/telegram-token` trên VM.
-- Lọc riêng tư khi gọi mô hình: số điện thoại viết tách nhóm trong câu hỏi mới vẫn được gửi tới nhà cung cấp mô hình. Cần đo lại bằng eval trước khi đổi.
-- Đồ án: phần hành chính (lớp 0); hình `act-gap-loop` chữ 8,7 pt; câu trích trong lời cảm ơn; giá GCP lấy từ trang bên thứ ba; nguồn cho mục 3.1.1. Hình `erd-core` đã sửa (chữ khoảng 11,8 pt; PDF 145 trang).
-- Kiểm trên production sau deploy bằng tài khoản thật của các vai: chủ dự án tự làm, vì Claude không nhập mật khẩu production.
+**Còn mở:** đã gom vào danh sách ở mục 0a.
 
 
 Đây là điểm vào hiện hành để nắm toàn bộ dự án. Bản 15/12 (`PROJECT_STATUS_AND_ROADMAP_20261215.md`) chỉ nằm trên nhánh `docs/status-roadmap-20261215`, chưa từng merge; tài liệu này thay nó. Báo cáo kiểm định [17/12](08-quality/AUDIT_REPORT_20261217.md) và [bàn giao 14/12](08-quality/HANDOFF_20261214.md) giữ nguyên làm bằng chứng.
