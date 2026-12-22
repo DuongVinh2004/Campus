@@ -187,134 +187,139 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           {notice && <p>{notice}</p>}
         </div></div>
       ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {term.name}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
-      <CreditBar current={term.credits} adding={adding} limits={limits} />
-      <WriteOutcome error={write.error} findings={write.findings} />
+      <div className="reg-columns">
+        <aside className="reg-side" aria-label="Đăng ký của bạn">
+          <CreditBar current={term.credits} adding={adding} limits={limits} />
+          <WriteOutcome error={write.error} findings={write.findings} />
 
-      <section className="campus-panel" aria-label="Lớp đã đăng ký">
-        <h2>Lớp đã đăng ký{active.length > 0 && <small>{active.length} lớp</small>}</h2>
-        {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {term.name}.</p> : (
-          <ul className="campus-entries">
-            {active.map(e => (
-              <li key={e.id} className="campus-entry" aria-label={e.section_code}>
-                <div className="campus-entry-what">
-                  <strong>{e.course_name}</strong>
-                  <span>{slots(sectionsById[e.section_id])}</span>
-                  <small>{e.section_code}, {e.credits} tín chỉ{counted(e) ? "" : " (không tính vào tổng)"}</small>
-                </div>
-                {e.withdrawal_status && <span className="campus-pill" data-tone={e.withdrawal_status === "PENDING" ? "warning" : "neutral"}>Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status].toLowerCase()}</span>}
-                <div className="campus-entry-actions">
-                  {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
-                  {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
-                    && <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
-                </div>
-                {withdrawing?.id === e.id && (
-                  <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>
-                    <div className="campus-field">
-                      <label htmlFor={`why-${e.id}`}>Lý do rút {e.course_name}</label>
-                      <textarea id={`why-${e.id}`} rows={2} autoFocus value={withdrawing.reason} aria-invalid={withdrawing.error ? true : undefined} aria-describedby={`why-${e.id}-note`}
-                        onChange={ev => setWithdrawing({ id: e.id, reason: ev.target.value })} />
-                      {withdrawing.error ? <p id={`why-${e.id}-note`} role="alert" className="campus-field-error">{withdrawing.error}</p>
-                        : <small id={`why-${e.id}-note`}>Phòng Đào tạo đọc lý do này để xét yêu cầu.</small>}
+          <section className="campus-panel" aria-label="Lớp đã đăng ký">
+            <h2>Lớp đã đăng ký{active.length > 0 && <small>{active.length} lớp</small>}</h2>
+            {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {term.name}.</p> : (
+              <ul className="campus-entries">
+                {active.map(e => (
+                  <li key={e.id} className="campus-entry" aria-label={e.section_code}>
+                    <div className="campus-entry-what">
+                      <strong>{e.course_name}</strong>
+                      <span>{slots(sectionsById[e.section_id])}</span>
+                      <small>{e.section_code}, {e.credits} tín chỉ{counted(e) ? "" : " (không tính vào tổng)"}</small>
                     </div>
+                    {e.withdrawal_status && <span className="campus-pill" data-tone={e.withdrawal_status === "PENDING" ? "warning" : "neutral"}>Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status].toLowerCase()}</span>}
                     <div className="campus-entry-actions">
-                      <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing(null)}>Thôi</button>
-                      <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi yêu cầu</button>
+                      {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
+                      {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
+                        && <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
                     </div>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {ended.length > 0 && (
-          <details className="campus-more">
-            <summary>Đã hủy hoặc đã rút ({ended.length})</summary>
-            <ul className="campus-entries">{ended.map(e => (
-              <li key={e.id} className="campus-entry" data-muted><div className="campus-entry-what"><strong>{e.course_name}</strong><small>{e.section_code}, {e.credits} tín chỉ</small></div>
-                <span className="campus-pill" data-tone="neutral">{e.status === "WITHDRAWN" ? "Đã rút" : "Đã hủy"}</span></li>
-            ))}</ul>
-          </details>
-        )}
-      </section>
+                    {withdrawing?.id === e.id && (
+                      <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>
+                        <div className="campus-field">
+                          <label htmlFor={`why-${e.id}`}>Lý do rút {e.course_name}</label>
+                          <textarea id={`why-${e.id}`} rows={2} autoFocus value={withdrawing.reason} aria-invalid={withdrawing.error ? true : undefined} aria-describedby={`why-${e.id}-note`}
+                            onChange={ev => setWithdrawing({ id: e.id, reason: ev.target.value })} />
+                          {withdrawing.error ? <p id={`why-${e.id}-note`} role="alert" className="campus-field-error">{withdrawing.error}</p>
+                            : <small id={`why-${e.id}-note`}>Phòng Đào tạo đọc lý do này để xét yêu cầu.</small>}
+                        </div>
+                        <div className="campus-entry-actions">
+                          <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing(null)}>Thôi</button>
+                          <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi yêu cầu</button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {ended.length > 0 && (
+              <details className="campus-more">
+                <summary>Đã hủy hoặc đã rút ({ended.length})</summary>
+                <ul className="campus-entries">{ended.map(e => (
+                  <li key={e.id} className="campus-entry" data-muted><div className="campus-entry-what"><strong>{e.course_name}</strong><small>{e.section_code}, {e.credits} tín chỉ</small></div>
+                    <span className="campus-pill" data-tone="neutral">{e.status === "WITHDRAWN" ? "Đã rút" : "Đã hủy"}</span></li>
+                ))}</ul>
+              </details>
+            )}
+          </section>
+        </aside>
+        <div className="reg-main">
+          {enrolOpen && (
+            <section className="campus-panel" aria-label="Lớp mở cho bạn">
+              <h2>Lớp mở cho ngành và khóa của bạn<small>{new Set(mine.map(s => s.course_code)).size} học phần</small></h2>
+              <div className="reg-filter" role="search" aria-label="Lọc lớp">
+                <label className="reg-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm lớp</span>
+                  <input type="search" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Tên học phần, mã hoặc giảng viên" /></label>
+                <div className="campus-filter-chips">
+                  <button type="button" aria-pressed={filter.seats} onClick={() => setFilter({ ...filter, seats: !filter.seats })}>Còn chỗ</button>
+                  <button type="button" aria-pressed={filter.noClash} onClick={() => setFilter({ ...filter, noClash: !filter.noClash })}>Không trùng lịch</button>
+                </div>
+              </div>
+              {courses.length === 0 ? (
+                <p className="reg-none" data-testid="empty">{mine.length === 0 ? "Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình." : "Không có lớp nào khớp. Hãy bỏ bớt điều kiện lọc."}</p>
+              ) : courses.map(([first, ...rest]) => (
+                <section key={first.course_code} className="reg-course" aria-label={first.course_name}>
+                  <h3>{first.course_name}<small>{first.course_code}{first.credits != null && `, ${first.credits} tín chỉ`}</small></h3>
+                  <ul>
+                    {[first, ...rest].map(s => {
+                      const picked = basket.includes(s.id), full = (s.seats_left ?? 1) <= 0, clash = clashes(s);
+                      return (
+                        <li key={s.id} aria-label={s.section_code} data-picked={picked || undefined} data-clash={clash || undefined}>
+                          <div>
+                            <strong>{slots(s)}</strong>
+                            <span>{[s.section_code, s.lecturer_name || "Chưa có giảng viên", seats(s)].join(" · ")}</span>
+                            {clash && <span data-tone="danger">Trùng giờ với lớp khác của bạn</span>}
+                          </div>
+                          {full && !picked ? <span className="campus-pill" data-tone="neutral">Hết chỗ</span> : (
+                            <button type="button" className={picked ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={picked} onClick={() => toggle(s)}>
+                              {picked ? "Bỏ chọn" : "Chọn"}<span className="sr-only"> lớp {s.section_code}</span></button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </section>
+          )}
 
-      {enrolOpen && (
-        <section className="campus-panel" aria-label="Lớp mở cho bạn">
-          <h2>Lớp mở cho ngành và khóa của bạn<small>{new Set(mine.map(s => s.course_code)).size} học phần</small></h2>
-          <div className="reg-filter" role="search" aria-label="Lọc lớp">
-            <label className="reg-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm lớp</span>
-              <input type="search" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Tên học phần, mã hoặc giảng viên" /></label>
-            <div className="campus-filter-chips">
-              <button type="button" aria-pressed={filter.seats} onClick={() => setFilter({ ...filter, seats: !filter.seats })}>Còn chỗ</button>
-              <button type="button" aria-pressed={filter.noClash} onClick={() => setFilter({ ...filter, noClash: !filter.noClash })}>Không trùng lịch</button>
-            </div>
-          </div>
-          {courses.length === 0 ? (
-            <p className="reg-none" data-testid="empty">{mine.length === 0 ? "Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình." : "Không có lớp nào khớp. Hãy bỏ bớt điều kiện lọc."}</p>
-          ) : courses.map(([first, ...rest]) => (
-            <section key={first.course_code} className="reg-course" aria-label={first.course_name}>
-              <h3>{first.course_name}<small>{first.course_code}{first.credits != null && `, ${first.credits} tín chỉ`}</small></h3>
-              <ul>
-                {[first, ...rest].map(s => {
-                  const picked = basket.includes(s.id), full = (s.seats_left ?? 1) <= 0, clash = clashes(s);
-                  return (
-                    <li key={s.id} aria-label={s.section_code} data-picked={picked || undefined} data-clash={clash || undefined}>
-                      <div>
-                        <strong>{slots(s)}</strong>
-                        <span>{[s.section_code, s.lecturer_name || "Chưa có giảng viên", seats(s)].join(" · ")}</span>
-                        {clash && <span data-tone="danger">Trùng giờ với lớp khác của bạn</span>}
-                      </div>
-                      {full && !picked ? <span className="campus-pill" data-tone="neutral">Hết chỗ</span> : (
-                        <button type="button" className={picked ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={picked} onClick={() => toggle(s)}>
-                          {picked ? "Bỏ chọn" : "Chọn"}<span className="sr-only"> lớp {s.section_code}</span></button>
-                      )}
-                    </li>
+          {enrolOpen && periods.length > 0 && chosen.length > 0 && (
+            <section className="campus-panel" aria-label="Lịch xem thử">
+              <h2>Lịch tuần nếu lưu các lớp đang chọn</h2>
+              <div className="reg-grid"><WeekGrid label="Lịch tuần xem thử" periods={periods} entries={entries} days={entries.some(e => e.weekday === 6) ? 7 : 6} /></div>
+              <ul className="reg-days">
+                {WEEKDAY_LABEL.map((day, weekday) => {
+                  const here = entries.filter(e => e.weekday === weekday).sort((x, y) => x.period_from - y.period_from);
+                  return here.length > 0 && (
+                    <li key={day}><strong>{day}</strong><ul>{here.map(e => (
+                      <li key={e.id} data-candidate={e.candidate || undefined} data-clash={!!e.findings?.length || undefined}>
+                        <span>{time(e)}</span><div>{e.title}<small>{e.findings?.length ? "Trùng giờ" : e.subtitle}</small></div></li>
+                    ))}</ul></li>
                   );
                 })}
               </ul>
             </section>
-          ))}
-        </section>
-      )}
-
-      {enrolOpen && periods.length > 0 && chosen.length > 0 && (
-        <section className="campus-panel" aria-label="Lịch xem thử">
-          <h2>Lịch tuần nếu lưu các lớp đang chọn</h2>
-          <div className="reg-grid"><WeekGrid label="Lịch tuần xem thử" periods={periods} entries={entries} days={entries.some(e => e.weekday === 6) ? 7 : 6} /></div>
-          <ul className="reg-days">
-            {WEEKDAY_LABEL.map((day, weekday) => {
-              const here = entries.filter(e => e.weekday === weekday).sort((x, y) => x.period_from - y.period_from);
-              return here.length > 0 && (
-                <li key={day}><strong>{day}</strong><ul>{here.map(e => (
-                  <li key={e.id} data-candidate={e.candidate || undefined} data-clash={!!e.findings?.length || undefined}>
-                    <span>{time(e)}</span><div>{e.title}<small>{e.findings?.length ? "Trùng giờ" : e.subtitle}</small></div></li>
-                ))}</ul></li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {(wishOpen || myWishes.length > 0) && (
-        <section className="campus-panel" aria-label="Nguyện vọng mở lớp">
-          <h2>Nguyện vọng mở lớp</h2>
-          {wishOpen && (
-            <form className="reg-wish" onSubmit={wish} aria-label="Gửi nguyện vọng">
-              <div className="campus-field">
-                <label htmlFor="reg-wish">Mã học phần muốn học</label>
-                <input id="reg-wish" required autoCapitalize="characters" autoComplete="off" value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Ví dụ: IT3090" />
-              </div>
-              <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi nguyện vọng</button>
-            </form>
           )}
-          {wishes.error && <div role="alert" className="campus-alert" data-tone="danger"><p>{wishes.error}</p></div>}
-          {myWishes.length > 0 && (
-            <ul className="campus-entries">{myWishes.map(w => (
-              <li key={w.id} className="campus-entry"><div className="campus-entry-what"><strong>{w.course_code}</strong></div>
-                <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : w.status === "OPEN" ? "warning" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span></li>
-            ))}</ul>
+
+          {(wishOpen || myWishes.length > 0) && (
+            <section className="campus-panel" aria-label="Nguyện vọng mở lớp">
+              <h2>Nguyện vọng mở lớp</h2>
+              {wishOpen && (
+                <form className="reg-wish" onSubmit={wish} aria-label="Gửi nguyện vọng">
+                  <div className="campus-field">
+                    <label htmlFor="reg-wish">Mã học phần muốn học</label>
+                    <input id="reg-wish" required autoCapitalize="characters" autoComplete="off" value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Ví dụ: IT3090" />
+                  </div>
+                  <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi nguyện vọng</button>
+                </form>
+              )}
+              {wishes.error && <div role="alert" className="campus-alert" data-tone="danger"><p>{wishes.error}</p></div>}
+              {myWishes.length > 0 && (
+                <ul className="campus-entries">{myWishes.map(w => (
+                  <li key={w.id} className="campus-entry"><div className="campus-entry-what"><strong>{w.course_code}</strong></div>
+                    <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : w.status === "OPEN" ? "warning" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span></li>
+                ))}</ul>
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </div>
+      </div>
 
       {enrolOpen && basket.length > 0 && (
         <div className="reg-bar" role="region" aria-label="Lớp đang chọn">

@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, Megaphone } from "
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { useT } from "@/lib/i18n";
+import { useWide } from "@/lib/use-wide";
 import { whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary } from "../../lib/announcements-api";
 
@@ -25,17 +26,19 @@ function domain(url: string): string {
   try { return new URL(url).hostname; } catch { return ""; }
 }
 
-export function AnnouncementDetailView({ id, onBack }: { id: string; onBack: () => void }) {
+/** `beside` the list there is no way back to offer, and the page keeps its own title. `onSeen` hears what is known of it once read. */
+export function AnnouncementDetailView({ id, onBack, beside = false, onSeen }: { id: string; onBack: () => void; beside?: boolean; onSeen?: (item: AnnouncementDetail) => void }) {
   const t = useT();
   const [item, setItem] = useState<AnnouncementDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [acking, setAcking] = useState(false);
 
   useEffect(() => {
-    announcementsApi.get(id).then(setItem).catch(e => setError(message(e, t("annc.loadError"))));
+    announcementsApi.get(id).then(value => { setItem(value); onSeen?.(value); }).catch(e => setError(message(e, t("annc.loadError"))));
   }, [id]);  // eslint-disable-line react-hooks/exhaustive-deps -- t only words the error
 
-  const back = <button type="button" className="case-back" data-always onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />{t("annc.back")}</button>;
+  const Title = beside ? "h2" : "h1";
+  const back = !beside && <button type="button" className="case-back" data-always onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />{t("annc.back")}</button>;
   if (error && !item) return <div className="news-detail">{back}<div role="alert" className="campus-panel campus-empty-state"><Megaphone aria-hidden="true" /><p>{error}</p>{error === SESSION_EXPIRED_MESSAGE && <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("account.signIn")}</a>}</div></div>;
   if (!item) return <div className="news-detail">{back}<div role="status" className="campus-panel case-placeholder"><span className="sr-only">{t("stx.5")}</span><span className="campus-skeleton case-skeleton" aria-hidden="true" /><span className="campus-skeleton case-skeleton" data-tall aria-hidden="true" /></div></div>;
   const confirm = async () => {
@@ -43,7 +46,9 @@ export function AnnouncementDetailView({ id, onBack }: { id: string; onBack: () 
     setError(null);
     try {
       await announcementsApi.ack(id);
-      setItem({ ...item, needs_ack: false, acked: true });
+      const done = { ...item, needs_ack: false, acked: true };
+      setItem(done);
+      onSeen?.(done);
     } catch (e) { setError(message(e, t("annc.loadError"))); } finally { setAcking(false); }
   };
   return (
@@ -52,7 +57,7 @@ export function AnnouncementDetailView({ id, onBack }: { id: string; onBack: () 
       <article className="campus-panel" aria-labelledby="ann-title">
         <header>
           <PriorityPill priority={item.priority} />
-          <h1 id="ann-title">{item.title}</h1>
+          <Title id="ann-title">{item.title}</Title>
           <p className="case-meta">
             <span>{item.issuer_unit}</span>
             {item.published_at && <span>{whenText(item.published_at, t)}</span>}
@@ -86,6 +91,7 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
   const [items, setItems] = useState<AnnouncementSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(initialId);
+  const wide = useWide(1200); // the list and what is being read, side by side
 
   const load = useCallback(() => {
     setItems(null);
@@ -98,17 +104,19 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
   const open = (id: string | null) => {
     setOpenId(id);
     try { window.history.pushState(null, "", id ? `/announcements?id=${encodeURIComponent(id)}` : "/announcements"); } catch { /* optional */ }
-    document.getElementById("main-content")?.scrollIntoView?.({ block: "start" });
+    if (!wide) document.getElementById("main-content")?.scrollIntoView?.({ block: "start" });
   };
+  const seen = (value: AnnouncementDetail) => setItems(list => list?.map(item => (item.id === value.id ? { ...item, read: true, acked: value.acked ?? item.acked } : item)) ?? null);
   useEffect(() => {
     const onPop = () => setOpenId(new URLSearchParams(window.location.search).get("id"));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  if (openId) return <AnnouncementDetailView id={openId} onBack={() => { open(null); load(); }} />;
+  if (openId && !wide) return <AnnouncementDetailView id={openId} onBack={() => { open(null); load(); }} />;
   return (
     <>{heading}
+    <div className="news-columns" data-beside={wide || undefined}>
     <section className="news" aria-label={t("annc.title")}>
       {!publicOnly && (
         <div role="tablist" aria-label={t("annc.filter")} className="campus-segments">
@@ -128,7 +136,7 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
           <ul className="inbox-list">
             {items.map(item => (
               <li key={item.id}>
-                <button type="button" data-unread={(!item.read && !publicOnly) || undefined} onClick={() => open(item.id)} aria-label={item.title}>
+                <button type="button" data-unread={(!item.read && !publicOnly) || undefined} aria-current={(wide && item.id === openId) || undefined} onClick={() => open(item.id)} aria-label={item.title}>
                   <span className="inbox-text">
                     <strong>{item.title}</strong>
                     <span className="news-row">
@@ -146,6 +154,10 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
         )}
       </div>
     </section>
+    {wide && (openId ? <AnnouncementDetailView key={openId} id={openId} beside onSeen={seen} onBack={() => open(null)} /> : (
+      <div className="campus-panel campus-empty-state news-pick"><Megaphone aria-hidden="true" /><p>{t("annc.pick")}</p></div>
+    ))}
+    </div>
     </>
   );
 }

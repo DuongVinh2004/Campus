@@ -16,6 +16,9 @@ import { DateInput } from "@/components/shared/DateInput";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { roleGate, useShellActor, useShellRole } from "@/lib/shell-actor";
+import { useShortcuts } from "@/lib/shortcuts";
+import { MiniMonth } from "./MiniMonth";
+import { SlotPicker, clockOf } from "./SlotPicker";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -144,6 +147,7 @@ export function WeekSchedule() {
   const [timeError, setTimeError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [saved, setSaved] = useState(0); // counts changes, so the month beside the week reads itself again
 
   // The entry whose full details are open
   const [openItem, setOpenItem] = useState<ScheduleItem | null>(null);
@@ -278,13 +282,13 @@ export function WeekSchedule() {
   };
 
   // Quản lý Dialog
-  const openCreateDialog = () => {
+  const openCreateDialog = (day?: string, minutes = 8 * 60) => {
     setEditingItem(null);
     setFormTitle("");
     // The week on screen is the one being planned: today when it is this week, otherwise its Monday.
-    setFormDate(weekDays.some((day) => day.isToday) ? todayKey : weekDays[0].key);
-    setFormStartTime("08:00");
-    setFormEndTime("09:30");
+    setFormDate(day ?? (weekDays.some((item) => item.isToday) ? todayKey : weekDays[0].key));
+    setFormStartTime(clockOf(minutes));
+    setFormEndTime(clockOf(Math.min(minutes + 90, 23 * 60 + 59)));
     setFormLocation("");
     setFormNote("");
     setTimeError(null);
@@ -371,6 +375,7 @@ export function WeekSchedule() {
 
       window.dispatchEvent(new Event("campus:notifications-changed"));
       closeDialog();
+      setSaved((n) => n + 1);
       await loadData();
     } catch (err) {
       setFormError(problemMessage(err, t("week.39")));
@@ -386,6 +391,7 @@ export function WeekSchedule() {
     try {
       await scheduleApi.remove(id);
       window.dispatchEvent(new Event("campus:notifications-changed"));
+      setSaved((n) => n + 1);
       await loadData();
     } catch (err) {
       setErrorMessage(problemMessage(err, t("week.40")));
@@ -393,6 +399,15 @@ export function WeekSchedule() {
       setIsDeleting(false);
     }
   };
+
+  useShortcuts({ ArrowLeft: handlePrevWeek, ArrowRight: handleNextWeek, t: handleToday }, !forbidden);
+  // "/schedule?add=1" (the search panel's "Thêm sự kiện vào lịch") opens the form once the week is known.
+  useEffect(() => {
+    if (!answered || forbidden || new URLSearchParams(window.location.search).get("add") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openCreateDialog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the week that was just answered
+  }, [answered, forbidden]);
 
   const examItems = upcomingItems.filter((i) => i.kind === "EXAM");
   // Exams have their own list, so the other one never repeats them.
@@ -446,152 +461,156 @@ export function WeekSchedule() {
           )}
         </div>
         {!forbidden && (
-          <button type="button" data-testid="add-event-button" onClick={openCreateDialog} className="fluent-btn-primary">
+          <button type="button" data-testid="add-event-button" onClick={() => openCreateDialog()} className="fluent-btn-primary">
             <Plus size={18} aria-hidden="true" />{t("week.10")}
           </button>
         )}
       </header>
 
-      <section data-testid="week-schedule" className="week-section" aria-label={t(teaching ? "rooms4.23" : "week.1")}>
-        <div className="campus-panel week-panel">
-          <div className="week-bar">
-            <div className="week-steps">
-              <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={20} />} data-testid="week-prev" disabled={forbidden} onClick={handlePrevWeek} />
-              <button type="button" data-testid="week-today" className="fluent-btn-secondary" disabled={forbidden || isCurrentWeek} onClick={handleToday}>{t("week.4")}</button>
-              <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={20} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
-            </div>
-            {/* The dates are the control: the whole label opens the date picker. */}
-            <label className="week-label">
-              <span aria-live="polite">{weekLabel}</span>
-              <CalendarDays size={18} aria-hidden="true" />
-              <input type="date" aria-label={t("week.58")} data-testid="week-jump" disabled={forbidden} onClick={showPicker} onChange={(event) => handleJumpToDate(event.target.value)} />
-            </label>
-            <ul className="week-legend" aria-hidden="true">
-              <li data-kind="CLASS">{kindLabel("CLASS")}</li>
-              {!teaching && <li data-kind="EXAM">{t("week.17")}</li>}
-              <li data-kind="PERSONAL">{t("week.18")}</li>
-            </ul>
-          </div>
-
-          {examJumpFrom !== null && (
-            <p data-testid="exam-season-note" role="status" className="week-note" data-kind="EXAM">
-              <GraduationCap size={18} aria-hidden="true" />
-              <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
-            </p>
-          )}
-
-          {isLoading && (
-            // About the height of the week grid, so the page does not jump when the data arrives (layout shift).
-            <div role="status" className="week-loading">
-              <span className="sr-only">{t("week.3")}</span>
-              <div aria-hidden="true">{DAY_KEYS.map((key) => <span key={key} className="campus-skeleton" />)}</div>
-            </div>
-          )}
-
-          {!isLoading && errorMessage && (
-            <div role="alert" className="week-message">
-              <AlertCircle size={28} aria-hidden="true" />
-              <p>{errorMessage}</p>
-              {!forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
-            </div>
-          )}
-
-          {!isLoading && !errorMessage && (
-            <>
-              <nav className="week-strip" aria-label={t("week.days")}>
-                {weekDays.map((day) => (
-                  <button key={day.key} type="button" aria-current={day.isToday ? "date" : undefined}
-                    aria-label={t("week.dayCount", { day: day.dayName, date: day.dateFormatted, n: day.events.length })}
-                    onClick={() => document.getElementById(`week-day-${day.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}>
-                    <small>{day.dayShort}</small>
-                    <strong>{Number(day.key.slice(8))}</strong>
-                    <span className="week-dots">{day.events.slice(0, 3).map((item) => <i key={item.id} data-kind={item.kind} />)}</span>
-                  </button>
-                ))}
-              </nav>
-
-              {scheduleItems.length === 0 && (
-                <div className="week-empty" role="status">
-                  <CalendarRange size={26} aria-hidden="true" />
-                  <p>{t("week.15")}</p>
-                  {nearest && <button type="button" className="fluent-btn-secondary" onClick={() => openWeekOf(nearest)}>{t("week.nearest", { name: nearest.course_name, date: formatVnDate(nearest.starts_at) })}</button>}
-                </div>
-              )}
-
-              <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
-                <div className="week-hours" aria-hidden="true">{hours.map((hour) => <span key={hour}>{pad(hour)}:00</span>)}</div>
-                {weekDays.map((day) => {
-                  const lanes = lanesOf(day.events);
-                  return (
-                    <div key={day.key} id={`week-day-${day.key}`} className="week-day" data-today={day.isToday || undefined} data-off={day.holiday ? true : undefined} data-free={day.events.length === 0 || undefined}>
-                      {/* h2, so each event title (h3) sits under its day instead of jumping h1 -> h4 (audit 2026-12-17) */}
-                      <h2>
-                        <span>{day.dayName}</span>
-                        <strong>{day.dateFormatted}</strong>
-                        {day.isToday && <em>{t("week.4")}</em>}
-                        {day.holiday && (
-                          <span data-testid={`schedule-holiday-${day.key}`} className="week-holiday" title={day.holiday.approved ? undefined : t("week.53")}>
-                            {t("week.52", { name: day.holiday.name })}{day.holiday.approved ? "" : " *"}
-                          </span>
-                        )}
-                      </h2>
-                      <div className="week-slots">
-                        {day.isToday && nowHour >= firstHour && nowHour <= lastHour && <i className="week-now" aria-hidden="true" style={{ "--at": nowHour - firstHour } as React.CSSProperties} />}
-                        {day.events.length === 0 && <p className="week-free">{t("week.5")}</p>}
-                        {day.events.map((item) => {
-                          // Another entry the same day that shares any minute with this one (an exam during a class, a personal plan over a lesson).
-                          const clashes = clashesOf(item, day.events);
-                          const from = minutesOfDay(item.starts_at) / 60 - firstHour;
-                          const length = Math.max(0.5, (new Date(item.ends_at).getTime() - new Date(item.starts_at).getTime()) / 3600000);
-                          const { lane, lanes: count } = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
-                          return (
-                            <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} className="week-event"
-                              style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count } as React.CSSProperties}>
-                              <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
-                              <div className="week-event-body">
-                                <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
-                                <h3><button type="button" onClick={() => setOpenItem(item)}>{item.course_name}</button></h3>
-                                {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" />{item.location_label}</p>}
-                                {clashes.length > 0 && (
-                                  <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
-                                    {t("week.54")}: {clashes.map((c) => c.course_name).join(", ")}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+      <div className="week-layout">
+        <section data-testid="week-schedule" className="week-section" aria-label={t(teaching ? "rooms4.23" : "week.1")}>
+          <div className="campus-panel week-panel">
+            <div className="week-bar">
+              <div className="week-steps">
+                <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={20} />} data-testid="week-prev" disabled={forbidden} onClick={handlePrevWeek} />
+                <button type="button" data-testid="week-today" className="fluent-btn-secondary" disabled={forbidden || isCurrentWeek} onClick={handleToday}>{t("week.4")}</button>
+                <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={20} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
               </div>
+              {/* The dates are the control: the whole label opens the date picker. */}
+              <label className="week-label">
+                <span aria-live="polite">{weekLabel}</span>
+                <CalendarDays size={18} aria-hidden="true" />
+                <input type="date" aria-label={t("week.58")} data-testid="week-jump" disabled={forbidden} onClick={showPicker} onChange={(event) => handleJumpToDate(event.target.value)} />
+              </label>
+              <ul className="week-legend" aria-hidden="true">
+                <li data-kind="CLASS">{kindLabel("CLASS")}</li>
+                {!teaching && <li data-kind="EXAM">{t("week.17")}</li>}
+                <li data-kind="PERSONAL">{t("week.18")}</li>
+              </ul>
+            </div>
 
-              {weekDays.some((day) => day.holiday && !day.holiday.approved) && (
-                <p data-testid="schedule-holiday-note" className="campus-data-note week-foot">* {t("week.53")}</p>
-              )}
-            </>
-          )}
-        </div>
-      </section>
+            {examJumpFrom !== null && (
+              <p data-testid="exam-season-note" role="status" className="week-note" data-kind="EXAM">
+                <GraduationCap size={18} aria-hidden="true" />
+                <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
+              </p>
+            )}
 
-      {!forbidden && answered && (
-        <div data-testid="upcoming-panel" className="week-upcoming">
-          {/* A lecturer's teaching view has no exams of their own. */}
-          {!teaching && (
-            <section className="campus-panel">
-              <h2>{t("week.8")}</h2>
-              {examItems.length === 0 ? <p className="week-none">{t("week.25")}</p> : <ul>{examItems.map(upcomingRow)}</ul>}
-            </section>
-          )}
-          {(teaching || nextItems.length > 0 || examItems.length === 0) && (
-            <section className="campus-panel">
-              <h2>{t("week.6")}</h2>
-              {nextItems.length === 0 ? <p className="week-none">{t("week.24")}</p> : <ul>{nextItems.map(upcomingRow)}</ul>}
-            </section>
-          )}
-        </div>
-      )}
+            {isLoading && (
+              // About the height of the week grid, so the page does not jump when the data arrives (layout shift).
+              <div role="status" className="week-loading">
+                <span className="sr-only">{t("week.3")}</span>
+                <div aria-hidden="true">{DAY_KEYS.map((key) => <span key={key} className="campus-skeleton" />)}</div>
+              </div>
+            )}
+
+            {!isLoading && errorMessage && (
+              <div role="alert" className="week-message">
+                <AlertCircle size={28} aria-hidden="true" />
+                <p>{errorMessage}</p>
+                {!forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
+              </div>
+            )}
+
+            {!isLoading && !errorMessage && (
+              <>
+                <nav className="week-strip" aria-label={t("week.days")}>
+                  {weekDays.map((day) => (
+                    <button key={day.key} type="button" aria-current={day.isToday ? "date" : undefined}
+                      aria-label={t("week.dayCount", { day: day.dayName, date: day.dateFormatted, n: day.events.length })}
+                      onClick={() => document.getElementById(`week-day-${day.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+                      <small>{day.dayShort}</small>
+                      <strong>{Number(day.key.slice(8))}</strong>
+                      <span className="week-dots">{day.events.slice(0, 3).map((item) => <i key={item.id} data-kind={item.kind} />)}</span>
+                    </button>
+                  ))}
+                </nav>
+
+                {scheduleItems.length === 0 && (
+                  <div className="week-empty" role="status">
+                    <CalendarRange size={26} aria-hidden="true" />
+                    <p>{t("week.15")}</p>
+                    {nearest && <button type="button" className="fluent-btn-secondary" onClick={() => openWeekOf(nearest)}>{t("week.nearest", { name: nearest.course_name, date: formatVnDate(nearest.starts_at) })}</button>}
+                  </div>
+                )}
+
+                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
+                  <div className="week-hours" aria-hidden="true">{hours.map((hour) => <span key={hour}>{pad(hour)}:00</span>)}</div>
+                  {weekDays.map((day) => {
+                    const lanes = lanesOf(day.events);
+                    return (
+                      <div key={day.key} id={`week-day-${day.key}`} className="week-day" data-today={day.isToday || undefined} data-off={day.holiday ? true : undefined} data-free={day.events.length === 0 || undefined}>
+                        {/* h2, so each event title (h3) sits under its day instead of jumping h1 -> h4 (audit 2026-12-17) */}
+                        <h2>
+                          <span>{day.dayName}</span>
+                          <strong>{day.dateFormatted}</strong>
+                          {day.isToday && <em>{t("week.4")}</em>}
+                          {day.holiday && (
+                            <span data-testid={`schedule-holiday-${day.key}`} className="week-holiday" title={day.holiday.approved ? undefined : t("week.53")}>
+                              {t("week.52", { name: day.holiday.name })}{day.holiday.approved ? "" : " *"}
+                            </span>
+                          )}
+                        </h2>
+                        <div className="week-slots">
+                          <SlotPicker firstHour={firstHour} hours={hours.length} onPick={(minutes) => openCreateDialog(day.key, minutes)} />
+                          {day.isToday && nowHour >= firstHour && nowHour <= lastHour && <i className="week-now" aria-hidden="true" style={{ "--at": nowHour - firstHour } as React.CSSProperties} />}
+                          {day.events.length === 0 && <p className="week-free">{t("week.5")}</p>}
+                          {day.events.map((item) => {
+                            // Another entry the same day that shares any minute with this one (an exam during a class, a personal plan over a lesson).
+                            const clashes = clashesOf(item, day.events);
+                            const from = minutesOfDay(item.starts_at) / 60 - firstHour;
+                            const length = Math.max(0.5, (new Date(item.ends_at).getTime() - new Date(item.starts_at).getTime()) / 3600000);
+                            const { lane, lanes: count } = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
+                            return (
+                              <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} className="week-event"
+                                style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count } as React.CSSProperties}>
+                                <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
+                                <div className="week-event-body">
+                                  <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
+                                  <h3><button type="button" onClick={() => setOpenItem(item)}>{item.course_name}</button></h3>
+                                  {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" />{item.location_label}</p>}
+                                  {clashes.length > 0 && (
+                                    <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
+                                      {t("week.54")}: {clashes.map((c) => c.course_name).join(", ")}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {weekDays.some((day) => day.holiday && !day.holiday.approved) && (
+                  <p data-testid="schedule-holiday-note" className="campus-data-note week-foot">* {t("week.53")}</p>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
+        {!forbidden && answered && (
+          <div data-testid="upcoming-panel" className="week-upcoming">
+            <MiniMonth monday={mondayEpoch} today={todayKey} version={saved} onPick={handleJumpToDate} />
+            {/* A lecturer's teaching view has no exams of their own. */}
+            {!teaching && (
+              <section className="campus-panel">
+                <h2>{t("week.8")}</h2>
+                {examItems.length === 0 ? <p className="week-none">{t("week.25")}</p> : <ul>{examItems.map(upcomingRow)}</ul>}
+              </section>
+            )}
+            {(teaching || nextItems.length > 0 || examItems.length === 0) && (
+              <section className="campus-panel">
+                <h2>{t("week.6")}</h2>
+                {nextItems.length === 0 ? <p className="week-none">{t("week.24")}</p> : <ul>{nextItems.map(upcomingRow)}</ul>}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Everything about one entry, with edit and delete when it is the person's own */}
       <AccessibleDialog open={openItem !== null} onClose={() => setOpenItem(null)} labelledBy="week-detail-title" className="campus-sheet" testId="event-detail">

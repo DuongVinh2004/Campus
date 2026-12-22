@@ -15,13 +15,19 @@ export function RoomDayScale() {
   );
 }
 
-/** One room's day: what already takes it, with the wanted time drawn over it. */
-export function RoomDay({ busy, slot }: { busy: BusyInterval[] | undefined; slot: { start: string; end: string } }) {
+/**
+ * One room's day: what already takes it, with the wanted time drawn over it. Pressing a free hour asks for that hour instead:
+ * a quicker way for the mouse, the "Từ" and "Đến" fields do the same for everyone.
+ */
+export function RoomDay({ busy, slot, onPick }: { busy: BusyInterval[] | undefined; slot: { start: string; end: string }; onPick?: (start: string) => void }) {
   const t = useT();
   const words = busy === undefined ? t("rooms5.dayUnknown") : busy.length === 0 ? t("rooms5.dayFree")
     : `${t("rooms.14")}: ${busy.map((b) => `${hhmm(minutesOf(b.starts_at))} – ${hhmm(minutesOf(b.ends_at))} ${t(TYPE_KEYS[b.type])}`).join(", ")}`;
   return (
-    <div className="room-day" role="img" aria-label={words}>
+    <div className="room-day" role="img" aria-label={words} title={onPick && t("rooms5.pickHour")} onClick={onPick && ((event) => {
+      const box = event.currentTarget.getBoundingClientRect();
+      onPick(hhmm(OPEN_MIN + Math.floor(((event.clientX - box.left) / box.width) * SPAN / 30) * 30));
+    })}>
       {busy?.map((b, index) => {
         const left = at(b.starts_at), width = at(b.ends_at) - left;
         return width > 0 && <i key={index} data-type={b.type} title={`${hhmm(minutesOf(b.starts_at))} – ${hhmm(minutesOf(b.ends_at))} · ${b.label}`} style={{ left: `${left}%`, width: `${width}%` }} />;

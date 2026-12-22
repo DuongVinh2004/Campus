@@ -193,7 +193,7 @@ export function KnowledgeDocuments() {
   const current = items.filter(item => !ENDED.includes(item.state)), ended = items.filter(item => ENDED.includes(item.state));
   const waiting = current.filter(item => item.can_approve).length;
   return (
-    <div className="kb-documents" data-testid="knowledge-documents">
+    <div className="kb-documents kb-add" data-testid="knowledge-documents">
       <section className="campus-panel" aria-label="Thêm một tài liệu">
         <h2>Thêm một tài liệu</h2>
         <CheckedForm className="kb-wide" label="Thêm một tài liệu" submit={busy ? "Đang gửi…" : !modeKnown ? "Đang tải…" : publishDirectly ? "Đăng tài liệu" : "Gửi duyệt"} busy={busy || !modeKnown}
@@ -227,7 +227,7 @@ export function KnowledgeDocuments() {
         <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
           <IconButton label="Làm mới" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         {!listing ? <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải…" onRetry={() => void load()} />
-          : !items.length ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa có tài liệu nào</h2><p>Tài liệu bạn gửi ở trên sẽ hiện ở đây cùng từng bước xử lý.</p></div>
+          : !items.length ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa có tài liệu nào</h2><p>Tài liệu bạn gửi sẽ hiện ở đây cùng từng bước xử lý.</p></div>
           : <>
             {current.length > 0 && <ul className="campus-entries">{current.map(row)}</ul>}
             {ended.length > 0 && <details className="campus-more"><summary>Đã từ chối hoặc thu hồi ({ended.length})</summary><ul className="campus-entries">{ended.map(row)}</ul></details>}

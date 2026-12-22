@@ -83,43 +83,48 @@ export function TicketDetailView({ detail, onChange, onReload, onBack }: { detai
         </p>
       </header>
 
-      <CaseProgress status={detail.status} />
+      <div className="case-columns">
+        <div className="case-main">
+          <CaseProgress status={detail.status} />
 
-      {open && detail.due_at && (
-        <div className="case-due" data-late={detail.overdue || undefined}>
-          <p>{t("stx.14")} <strong>{whenIn(detail.due_at, t)}</strong>{detail.overdue && <span className="campus-pill" data-tone="danger">{t("stx.15")}</span>}</p>
-          {detail.sla_basis && detail.sla_basis !== "WORKING_DAYS_APPROVED" && <small data-testid="ticket-due-provisional">{t("stx.45")}</small>}
-          {detail.sla_paused && <small data-testid="ticket-sla-paused">{t("stx.38")}</small>}
-          {can("nudge") && <><small>{t("stx.52")}</small><button type="button" data-testid="ticket-nudge" className="fluent-btn-secondary" disabled={nudgeBusy} onClick={() => void nudge()}>{t("stx.53")}</button></>}
+          {open && detail.due_at && (
+            <div className="case-due" data-late={detail.overdue || undefined}>
+              <p>{t("stx.14")} <strong>{whenIn(detail.due_at, t)}</strong>{detail.overdue && <span className="campus-pill" data-tone="danger">{t("stx.15")}</span>}</p>
+              {detail.sla_basis && detail.sla_basis !== "WORKING_DAYS_APPROVED" && <small data-testid="ticket-due-provisional">{t("stx.45")}</small>}
+              {detail.sla_paused && <small data-testid="ticket-sla-paused">{t("stx.38")}</small>}
+              {can("nudge") && <><small>{t("stx.52")}</small><button type="button" data-testid="ticket-nudge" className="fluent-btn-secondary" disabled={nudgeBusy} onClick={() => void nudge()}>{t("stx.53")}</button></>}
+            </div>
+          )}
+          {nudgeMessage && <p role={nudgeMessage.ok ? "status" : "alert"} className={nudgeMessage.ok ? "case-ok" : "campus-field-error"}>{nudgeMessage.text}</p>}
+
+          {waiting && <p className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{t("stx.25")}</span></p>}
+
+          <section>
+            <h3>{t("stx.18")}</h3>
+            <CaseThread events={events} />
+            {reply}
+          </section>
+
+          {can("rate") && <RatingForm detail={detail} onChange={onChange} />}
+          {detail.rating && <p data-testid="ticket-rating" className="case-rated"><Star size={18} aria-hidden="true" />{t("stx.59", { score: detail.rating.score })}</p>}
         </div>
-      )}
-      {nudgeMessage && <p role={nudgeMessage.ok ? "status" : "alert"} className={nudgeMessage.ok ? "case-ok" : "campus-field-error"}>{nudgeMessage.text}</p>}
+        <aside className="case-side" aria-label={t("case.about")}>
+          {(facts.rows.length > 0 || facts.text) && (
+            <section>
+              <h3>{t("stx.16")}</h3>
+              {facts.text && <p className="case-summary">{facts.text}</p>}
+              {facts.rows.length > 0 && <dl className="campus-facts">{facts.rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+            </section>
+          )}
 
-      {waiting && <p className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{t("stx.25")}</span></p>}
+          {(Boolean(detail.attachments?.length) || can("attach")) && (
+            <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="ticket-attach-input" onFile={(file) => void addFile(file)} />
+          )}
 
-      <section>
-        <h3>{t("stx.18")}</h3>
-        <CaseThread events={events} />
-        {reply}
-      </section>
-
-      {can("rate") && <RatingForm detail={detail} onChange={onChange} />}
-      {detail.rating && <p data-testid="ticket-rating" className="case-rated"><Star size={18} aria-hidden="true" />{t("stx.59", { score: detail.rating.score })}</p>}
-
-      {(facts.rows.length > 0 || facts.text) && (
-        <section>
-          <h3>{t("stx.16")}</h3>
-          {facts.text && <p className="case-summary">{facts.text}</p>}
-          {facts.rows.length > 0 && <dl className="campus-facts">{facts.rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-        </section>
-      )}
-
-      {(Boolean(detail.attachments?.length) || can("attach")) && (
-        <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="ticket-attach-input" onFile={(file) => void addFile(file)} />
-      )}
-
-      {can("reopen") && <ReopenForm detail={detail} onChange={onChange} />}
-      {can("cancel") && <CancelCase detail={detail} onChange={onChange} />}
+          {can("reopen") && <ReopenForm detail={detail} onChange={onChange} />}
+          {can("cancel") && <CancelCase detail={detail} onChange={onChange} />}
+        </aside>
+      </div>
     </article>
   );
 }

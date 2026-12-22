@@ -73,41 +73,46 @@ export function StaffCase({ detail, draft, onDraft, onReload, onReplaced, onBack
         <p className="case-meta"><span>{detail.code}</span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
       </header>
 
-      <dl className="desk-facts">
-        <div><dt>Sinh viên</dt><dd>{detail.owner_display}<small>{detail.owner_code}</small></dd></div>
-        <div><dt>Người xử lý</dt><dd>{detail.assignee_display ?? "Chưa có ai nhận"}</dd></div>
-        {detail.unit_label && <div><dt>Đơn vị</dt><dd>{detail.unit_label}</dd></div>}
-        {open && detail.due_at && (
-          <div>
-            <dt>Hạn xử lý</dt>
-            <dd>
-              {whenIn(detail.due_at, t).replace(/^./, (letter) => letter.toUpperCase())}
-              {detail.sla_paused ? <small data-testid="staff-sla-paused">Tạm dừng tính hạn trong lúc chờ sinh viên bổ sung</small> : due && !due.late && <small>{due.text}</small>}
-            </dd>
-          </div>
-        )}
-      </dl>
+      <div className="case-columns">
+        <div className="case-main">
+          {can("claim") && <ClaimCase detail={detail} onReload={onReload} />}
 
-      {can("claim") && <ClaimCase detail={detail} onReload={onReload} />}
-      {can("takeover") && <TakeOverCase detail={detail} onReload={onReload} />}
+          <section>
+            <h3>Nội dung sinh viên gửi</h3>
+            {facts.text && <p className="case-summary">{facts.text}</p>}
+            {facts.rows.length > 0 && <dl className="campus-facts">{facts.rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+          </section>
 
-      <section>
-        <h3>Nội dung sinh viên gửi</h3>
-        {facts.text && <p className="case-summary">{facts.text}</p>}
-        {facts.rows.length > 0 && <dl className="campus-facts">{facts.rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-      </section>
+          {(Boolean(detail.attachments?.length) || can("attach")) && (
+            <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="staff-attach-input" onFile={(file) => void addFile(file)} />
+          )}
 
-      {(Boolean(detail.attachments?.length) || can("attach")) && (
-        <CaseAttachments files={detail.attachments ?? []} canAdd={can("attach")} uploading={uploading} message={fileMessage} inputId="staff-attach-input" onFile={(file) => void addFile(file)} />
-      )}
+          <section>
+            <h3>Trao đổi</h3>
+            <CaseThread events={detail.events} mine={(event) => event.is_mine ?? event.actor_role === "STAFF"} />
+            {(can("reply") || can("note")) && <Composer detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} canReply={can("reply")} canNote={can("note")} />}
+          </section>
+        </div>
+        <aside className="case-side" aria-label="Thông tin hồ sơ">
+          <dl className="desk-facts">
+            <div><dt>Sinh viên</dt><dd>{detail.owner_display}<small>{detail.owner_code}</small></dd></div>
+            <div><dt>Người xử lý</dt><dd>{detail.assignee_display ?? "Chưa có ai nhận"}</dd></div>
+            {detail.unit_label && <div><dt>Đơn vị</dt><dd>{detail.unit_label}</dd></div>}
+            {open && detail.due_at && (
+              <div>
+                <dt>Hạn xử lý</dt>
+                <dd>
+                  {whenIn(detail.due_at, t).replace(/^./, (letter) => letter.toUpperCase())}
+                  {detail.sla_paused ? <small data-testid="staff-sla-paused">Tạm dừng tính hạn trong lúc chờ sinh viên bổ sung</small> : due && !due.late && <small>{due.text}</small>}
+                </dd>
+              </div>
+            )}
+          </dl>
 
-      <section>
-        <h3>Trao đổi</h3>
-        <CaseThread events={detail.events} mine={(event) => event.is_mine ?? event.actor_role === "STAFF"} />
-        {(can("reply") || can("note")) && <Composer detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} canReply={can("reply")} canNote={can("note")} />}
-      </section>
-
-      {can("transfer") && <TransferUnitForm key={detail.unit} detail={detail} onDone={onReplaced} />}
+          {can("takeover") && <TakeOverCase detail={detail} onReload={onReload} />}
+          {can("transfer") && <TransferUnitForm key={detail.unit} detail={detail} onDone={onReplaced} />}
+        </aside>
+      </div>
     </article>
   );
 }

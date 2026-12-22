@@ -235,4 +235,22 @@ describe("StaffTicketsConsole", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Viết nội dung trả lời");
     expect(staffApi.reply).not.toHaveBeenCalled();
   });
+
+  it("goes through the queue with J and K and starts a reply with R", async () => {
+    vi.mocked(staffApi.detail).mockImplementation(async (id) => ({ ...sampleDetail1, ...(id === "t-2" ? sampleTicket2 : {}) }));
+    render(<StaffTicketsConsole />);
+    const rows = await waitFor(() => { const found = screen.getAllByTestId(/^staff-ticket-t-/); expect(found).toHaveLength(2); return found; });
+    const order = rows.map(row => row.getAttribute("data-testid"));
+    fireEvent.keyDown(document.body, { key: "j" });
+    await waitFor(() => expect(screen.getByTestId(order[0]!).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.keyDown(document.body, { key: "j" });
+    await waitFor(() => expect(screen.getByTestId(order[1]!).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.keyDown(document.body, { key: "k" });
+    await waitFor(() => expect(screen.getByTestId(order[0]!).getAttribute("aria-pressed")).toBe("true"));
+    const reply = await screen.findByTestId("staff-reply-input");
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(document.activeElement).toBe(reply);
+    fireEvent.keyDown(reply, { key: "j" }); // typing a j is only a letter
+    expect(screen.getByTestId(order[0]!).getAttribute("aria-pressed")).toBe("true");
+  });
 });

@@ -1,6 +1,6 @@
 /* Học liệu. Plain elements inside .workspace and the dialogs (.dialog) carry the shared look, so the many small forms of this
    area (sessions, materials, exit tickets, practice, notes) read as one product without a class on every field. */
-.workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; max-width:1240px; margin-inline:auto; color:var(--text-primary); font-size:15px; line-height:1.55; }
+.workspace { width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:18px; max-width:var(--campus-content-max); margin-inline:auto; color:var(--text-primary); font-size:15px; line-height:1.55; }
 .workspace [hidden] { display:none; }
 /* While something is open it comes first; a lecturer's class tools follow it. */
 .workspace[data-reading] > .library { order:1; }
@@ -320,3 +320,6 @@
   .readerLayout:has([data-ocr-pane]) { grid-template-columns:minmax(0,1fr); }
   .readerLayout:has([data-ocr-pane]) > .readerSide { position:static; max-height:none; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 }
+/* Wide: the list of sessions stays while a session is read, and scrolls by itself. */
+@media (min-width: 960px) { .panel.outline { position:sticky; top:84px; max-height:calc(100dvh - 108px); overflow-y:auto; scrollbar-width:thin; } }
+@media (min-width: 1600px) { .columns { grid-template-columns:340px minmax(0,1fr); } }

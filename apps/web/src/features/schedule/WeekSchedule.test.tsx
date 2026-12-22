@@ -252,4 +252,23 @@ describe("WeekSchedule", () => {
     const panel = await screen.findByTestId("upcoming-panel");
     expect(within(panel).getAllByRole("button", { name: /Bê tông cốt thép/ })).toHaveLength(1);
   });
+
+  it("opens the form at once for /schedule?add=1, and drops it from the address", async () => {
+    window.history.replaceState(null, "", "/schedule?add=1");
+    render(<WeekSchedule />);
+    expect(await screen.findByRole("dialog", { name: "Thêm sự kiện cá nhân" })).toBeInTheDocument();
+    expect(window.location.search).not.toContain("add");
+    window.history.replaceState(null, "", "/schedule");
+  });
+
+  it("moves by week with the arrow keys and T", async () => {
+    render(<WeekSchedule />);
+    await screen.findByRole("button", { name: "Bê tông cốt thép" });
+    const week = () => screen.getByTestId("week-schedule").querySelector("[aria-live=polite]")!.textContent;
+    expect(week()).toBe("12/05 – 18/05/2025");
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => expect(week()).toBe("19/05 – 25/05/2025"));
+    fireEvent.keyDown(document.body, { key: "t" });
+    await waitFor(() => expect(week()).toBe("12/05 – 18/05/2025"));
+  });
 });

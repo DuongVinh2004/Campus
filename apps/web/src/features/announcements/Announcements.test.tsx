@@ -72,4 +72,21 @@ describe("announcements", () => {
     expect(await screen.findByText("Đã gửi thông báo.")).toBeTruthy();
     expect(api.publishConfirm).toHaveBeenCalledWith("p1", "t1");
   });
+
+  it("reads beside the list on a wide screen: nothing is opened, so nothing counts as read, before a click", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+    api.mine.mockResolvedValue({ items: [summary(), summary({ id: "a2", title: "Hội thảo" })], next_offset: null });
+    api.get.mockResolvedValue(detail());
+    render(<AnnouncementInbox />);
+    const row = await screen.findByRole("button", { name: "Lịch thi cuối kỳ" });
+    expect(screen.getByText("Chọn một thông báo để đọc ở đây.")).toBeTruthy();
+    expect(api.get).not.toHaveBeenCalled();
+    fireEvent.click(row);
+    expect(await screen.findByText("Nội dung thông báo")).toBeTruthy();
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(row.hasAttribute("data-unread")).toBe(false);
+    expect(screen.getByRole("button", { name: "Hội thảo" }).hasAttribute("data-unread")).toBe(true);
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  });
 });

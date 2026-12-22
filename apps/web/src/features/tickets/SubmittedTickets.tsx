@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, FileText, MessageSquareText } from "lucide-react";
 import { problemMessage, ticketsApi, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { whenIn } from "@/lib/vn-date";
 import { CaseStatus, isOpenStatus } from "./CaseStatus";
 import { TicketDetailView } from "./TicketDetailView";
@@ -81,6 +82,7 @@ export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = 
     // The pane replaces the list on a phone: bring its start into view and move the reader there.
     window.requestAnimationFrame(() => { if (!window.matchMedia?.("(min-width: 960px)")?.matches) pane.current?.scrollIntoView?.({ block: "start" }); });
   };
+  useShortcuts(rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "submitted-ticket-"));
   const update = (next: TicketDetail) => { setDetail(next); void fetchTickets(); };
 
   if (loadingList) {

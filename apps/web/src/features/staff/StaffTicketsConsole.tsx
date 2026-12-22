@@ -5,6 +5,7 @@ import { AlertCircle, Inbox, Lock, MessageSquareText, RefreshCw, Search } from "
 import { IconButton } from "@/components/shared/IconButton";
 import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { ApiClientError, problemMessage, staffApi, type StaffQueue, type Ticket, type TicketDetail, type TicketStatus } from "@/lib/campus-ops-api";
+import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { StaffCase } from "./StaffCase";
 import { dueText } from "./due-text";
 
@@ -119,6 +120,10 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     setChosen(true);
     window.requestAnimationFrame(() => { if (!wide()) pane.current?.scrollIntoView?.({ block: "start" }); });
   };
+  useShortcuts({
+    ...rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "staff-ticket-"),
+    r: () => document.getElementById("staff-reply-input")?.focus(),
+  });
   const refresh = async () => {
     setRefreshing(true);
     await Promise.all([loadQueue(), selectedId ? loadDetail(selectedId) : undefined]);
@@ -163,7 +168,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
               ))}
             </div>
           </div>
-          <div className="case-board" data-open={(chosen && selectedId) || undefined}>
+          <div className="case-board desk-board" data-open={(chosen && selectedId) || undefined}>
             <section className="campus-panel case-list desk-list" aria-label="Danh sách hồ sơ">
               <div className="desk-find">
                 <div className="desk-search">

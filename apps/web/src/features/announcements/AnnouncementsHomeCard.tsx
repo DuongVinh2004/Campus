@@ -24,7 +24,10 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
   if (quiet && (error || !items || items.length === 0)) return null;
   return (
     <section aria-labelledby="home-announcements-title" className="campus-panel today-panel">
-      <header><h2 id="home-announcements-title">{t("newsCard.title")}</h2></header>
+      <header>
+        <h2 id="home-announcements-title">{t("newsCard.title")}</h2>
+        <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
+      </header>
       {error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
         <p className="today-empty">{t("newsCard.empty")}</p>
       ) : (
@@ -41,10 +44,7 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
           ))}
         </ul>
       )}
-      <footer>
-        {items && items.length > SHOWN && <small>{t("newsCard.more", { n: items.length - SHOWN })}</small>}
-        <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
-      </footer>
+      {items && items.length > SHOWN && <footer><small>{t("newsCard.more", { n: items.length - SHOWN })}</small></footer>}
     </section>
   );
 }

@@ -171,7 +171,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           </p>
           {room.features.length > 0 && <p className="room-meta">{room.features.map((f) => <span key={f}>{featureText(f, t)}</span>)}</p>}
         </div>
-        <RoomDay busy={availability?.[room.id]?.busy} slot={slot} />
+        <RoomDay busy={availability?.[room.id]?.busy} slot={slot} onPick={(start) => { if (startTimes.includes(start)) changeStart(start); }} />
         <div className="room-action">
           {canBook ? (
             <button type="button" data-testid={`room-book-${room.room_code}`} className="fluent-btn-secondary room-book" onClick={() => setBooking(room)}>
