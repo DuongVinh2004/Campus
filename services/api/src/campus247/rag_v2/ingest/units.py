@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from hashlib import sha256
 
 from campus247.rag_v2.types import Scope, Unit
+from campus247.rag_v2.ingest.layout import layout_of, pieces
 from campus247.rag_v2.ingest.tables import encode_inheritance, table_contexts
 
 CONTEXT_START = "⟦RAG_V2_CONTEXT⟧\n"
@@ -145,11 +146,22 @@ def _segments(chunk: dict):
         yield start, text[start:offset], current
 
 
-def build_units(chunks: Iterable[dict]) -> list[Unit]:
+def _laid_out(chunk: dict, parts):
+    """The segments of a page whose layout is known: the headings come from the page, not from the order its text is stored in."""
+    text = chunk.get("content_text", chunk.get("text", ""))
+    kind = "handbook_section" if chunk.get("doc_family") == "so_tay" else "notice"
+    for piece in pieces(text, parts):
+        structure = (kind, " > ".join(piece.headings), "\n".join(piece.headings)) if piece.headings else None
+        yield piece.start, text[piece.start:piece.end], structure, piece.search
+
+
+def build_units(chunks: Iterable[dict], layouts: Mapping | None = None) -> list[Unit]:
     """Deterministic, input-order-independent units; identical source rows share IDs.
 
     Scope records literal cohort mentions (closed ranges are expanded). Open
     cohort constraints remain in source text, never silently expanded to all cohorts.
+
+    ``layouts``: the page layouts by text hash (see ingest.layout); a chunk without one is cut by the structure of its text.
     """
     result: dict[str, Unit] = {}
     for chunk in chunks:
@@ -160,7 +172,8 @@ def build_units(chunks: Iterable[dict]) -> list[Unit]:
             raise ValueError("RESERVED_SOURCE_MARKER")
         section = chunk.get("section_label") or ""
         title = chunk.get("doc_title", "")
-        for start, body, structure in _segments(chunk):
+        parts = layout_of(text, layouts)
+        for start, body, structure, search in _laid_out(chunk, parts) if parts else ((*s, "") for s in _segments(chunk)):
             kind, path, context = structure or ("page", section or title, "")
             page = chunk.get("page")
             path = f"{path} > tr.{page}" if page is not None else path
@@ -181,7 +194,8 @@ def build_units(chunks: Iterable[dict]) -> list[Unit]:
                             str(chunk["version_id"]), title, chunk.get("doc_family", "khac"),
                             kind, path, page, prefix + piece,
                             chunk.get("effective_from"), chunk.get("effective_until"),
-                            extract_scope(title + "\n" + context + "\n" + piece))
+                            extract_scope(title + "\n" + context + "\n" + piece),
+                            search_context=search if not relative else "")
                 if unit_id in result:
                     prior = result[unit_id]
                     if replace(prior, chunk_ids=unit.chunk_ids) != unit:

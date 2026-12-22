@@ -307,7 +307,7 @@ class RagV2Node:
             if not self._scan(uid, unit.text, detector):
                 units[uid] = unit
         # Parent-row injection checks also scan the corpus, so keep them off the loop.
-        return AuthorizedIndex(self.index, units, rows=rows,
+        return AuthorizedIndex(self.index, units, rows=rows, layouts=(getattr(self.index, "manifest", None) or {}).get("layouts"),
             injection_check=self._chunk_injection(detector)), len(units), drops
 
     async def __call__(self, state, *, context=None):

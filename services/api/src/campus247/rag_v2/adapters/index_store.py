@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from campus247.rag_v2.adapters.npy import load_matrix
+from campus247.rag_v2.ingest.layout import text_key, unpack
 from campus247.rag_v2.ingest.units import SPAN, SPLITTER_VERSION, context_text, source_text
 from campus247.rag_v2.types import Fact, Scope, Unit
 
@@ -82,7 +83,8 @@ def inventory_gaps(chunks, units):
     return result
 
 
-def _unit_inventory(units, gaps=None):
+def _source_texts(units, gaps=None) -> dict[str, str]:
+    """The text of every source chunk, put together again from the units and the gaps between them."""
     spans = _source_spans(units)
     for key, fragments in (gaps or {}).items():
         if key not in spans:
@@ -91,7 +93,7 @@ def _unit_inventory(units, gaps=None):
             if type(start) is not int or start < 0 or not isinstance(text, str) or any(c.isalnum() for c in text) or start in spans[key]:
                 raise ValueError("INDEX_INVENTORY_GAP_INVALID")
             spans[key][start] = text
-    inventory = {}
+    texts = {}
     for key, parts in spans.items():
         cursor, text = 0, []
         for start, body in sorted(parts.items()):
@@ -99,8 +101,12 @@ def _unit_inventory(units, gaps=None):
                 raise ValueError("INDEX_INVENTORY_SPAN_GAP")
             text.append(body)
             cursor += len(body)
-        inventory[key] = sha256("".join(text).encode()).hexdigest()
-    return inventory
+        texts[key] = "".join(text)
+    return texts
+
+
+def _unit_inventory(units, gaps=None):
+    return {key: text_key(text) for key, text in _source_texts(units, gaps).items()}
 
 
 def _manifest_hash(metadata):
@@ -115,8 +121,15 @@ def _validate_inventory(units, metadata):
             or any(not isinstance(v, str) or not re.fullmatch(r"[a-f0-9]{64}", v) for v in expected.values())
             or metadata.get("chunk_count", len(expected)) != len(expected)):
         raise ValueError("INDEX_INVENTORY_MISMATCH")
-    if expected != _unit_inventory(units, metadata.get("chunk_gaps")):
+    texts = _source_texts(units, metadata.get("chunk_gaps"))
+    if expected != {key: text_key(text) for key, text in texts.items()}:
         raise ValueError("INDEX_INVENTORY_MISMATCH")
+    layouts = metadata.get("layouts") or {}
+    lengths = {expected[key]: len(text) for key, text in texts.items()}
+    if not isinstance(layouts, dict) or not set(layouts) <= set(lengths):
+        raise ValueError("INDEX_LAYOUT_MISMATCH")
+    for key, stored in layouts.items():
+        unpack(stored, lengths[key])      # its spans hold every character of that text once
 
 
 def _scope(data: dict) -> Scope:

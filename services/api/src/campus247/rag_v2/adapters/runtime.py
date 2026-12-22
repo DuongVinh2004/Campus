@@ -3,14 +3,20 @@ from __future__ import annotations
 
 from hashlib import sha256
 
-from campus247.rag_v2.ingest.units import CONTEXT_START, SOURCE_SEPARATOR, extract_scope
+from campus247.rag_v2.ingest.layout import layout_of, read_in_order
+from campus247.rag_v2.ingest.units import (
+    CONTEXT_START,
+    SOURCE_SEPARATOR,
+    extract_scope,
+    source_text,
+)
 from campus247.rag_v2.types import Unit
 
 
 class AuthorizedIndex:
-    def __init__(self, index, units, *, rows=None, injection_check=None):
+    def __init__(self, index, units, *, rows=None, injection_check=None, layouts=None):
         self.index, self.units = index, dict(units)
-        self._rows, self._injection_check = rows or {}, injection_check
+        self._rows, self._injection_check, self._layouts = rows or {}, injection_check, layouts
         self._chunk_units: dict[str, Unit | None] = {}
         # A blocked/unreadable parent invalidates every dependent slice, including facts.
         if rows is not None:
@@ -51,7 +57,8 @@ class AuthorizedIndex:
         """The whole authorized source row as one unit (text comes from the database row, not the index file).
 
         Fine-grained units rank well but strip the sibling rows, footnotes and headers that complete
-        an answer; the generator therefore reads the parent rows of the best units.
+        an answer; the generator therefore reads the parent rows of the best units. A page with a known
+        layout is given in the order it is read on paper: the same characters, other line breaks.
         """
         if chunk_id in self._chunk_units:
             return self._chunk_units[chunk_id]
@@ -60,16 +67,25 @@ class AuthorizedIndex:
         if row is not None and isinstance(row.get("content_text"), str) and row["content_text"]:
             title = row.get("title") or ""
             path = row.get("section_path") or title
-            if not (self._injection_check and self._injection_check(chunk_id, title + "\n" + str(path) + "\n" + row["content_text"])):
+            stored = row["content_text"]
+            parts = layout_of(stored, self._layouts)
+            body = read_in_order(stored, parts) if parts else stored
+            scanned = title + "\n" + str(path) + "\n" + stored + ("\n" + body if body is not stored else "")
+            if not (self._injection_check and self._injection_check(chunk_id, scanned)):
                 unit = Unit(
                     unit_id=sha256(("chunk:" + chunk_id).encode()).hexdigest()[:16], chunk_ids=(chunk_id,), document_id=row["source_id"],
                     version_id=row["document_version_id"], doc_title=title, doc_family="chunk", kind="page",
                     path=str(path), page=row.get("page_start"),
-                    text=CONTEXT_START + title + SOURCE_SEPARATOR + row["content_text"],
+                    text=CONTEXT_START + title + SOURCE_SEPARATOR + body,
                     effective_from=row.get("effective_from"), effective_until=row.get("effective_until"),
                     scope=extract_scope(title + " " + str(path)))
         self._chunk_units[chunk_id] = unit
         return unit
+
+    def quotable(self, unit) -> str:
+        """The words a citation of this unit may quote: a page is quoted from its source row, in whatever order the writer read it."""
+        row = self._rows.get(unit.chunk_ids[0]) if unit.doc_family == "chunk" and unit.chunk_ids else None
+        return row["content_text"] if row else source_text(unit)
 
     def _allowed(self, allowed):
         return set(self.units) if allowed is None else set(self.units).intersection(allowed)

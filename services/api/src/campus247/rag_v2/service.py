@@ -557,8 +557,9 @@ class RagV2Service:
             # Context headers are useful for generation, but only the original
             # source body is quotable. Never expose the synthetic context marker.
             if units and original_quotes:
+                quotable = getattr(index, "quotable", source_text)
                 outcome = replace(outcome, citations=tuple(replace(c,
-                    quote=source_text(units[c.unit_id])) for c in outcome.citations))
+                    quote=quotable(units[c.unit_id])) for c in outcome.citations))
             if outcome.kind in {"answer", "partial"} and units and not u.academic_year:
                 cited = [units[c.unit_id] for c in outcome.citations if c.unit_id in units]
                 year_note = other_year_note(cited, index)
