@@ -87,7 +87,8 @@ def test_head_is_answered_for_pages_and_refused_for_the_api(operational, monkeyp
     monkeypatch.setattr(proxy, "_client", None)
     with TestClient(operational[0], follow_redirects=False) as client:
         assert client.head("/login").status_code == client.get("/login").status_code == 200
-        assert client.head("/").status_code == client.get("/").status_code == 307
+        assert client.head("/").status_code == client.get("/").status_code == 200  # "Hôm nay", the page after sign-in
+        assert client.head("/knowledge").status_code == client.get("/knowledge").status_code == 307
         assert client.head("/no-such-page").status_code == 404
         for path in ("/v1/features", "/health/ready"):
             refused = client.head(path)
