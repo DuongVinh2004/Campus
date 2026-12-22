@@ -36,6 +36,8 @@ _QUESTION = re.compile(r"\?|\b(?:la gi|gi khong|gi a|nhung gi|can gi|lam gi|mang
                        r"|\bduoc\b[^,;.?]*\bkhong\b")
 _REQUEST = re.compile(r"\b(?:giup|ho|luon|dum|gium|nhe|nha|voi|cho em|cho minh|cho toi)\b"
                       r"|\bnho\s+(?:tro ly|ban|anh|chi|thay|co|ad)\b")   # "nhờ trợ lý điền đơn ..." (not "nhỏ")
+# "gửi đơn giấy hay làm trên mạng ạ": starts with a verb, but asks which of two ways it is done.
+_CHOICE = re.compile(r"\bhay\s+(?:la\s+)?(?:lam|nop|viet|dien|tao|gui|xin|dang ky|dat|den|len|qua|truc tuyen|online|tren mang)\b")
 # "Em đã nhờ bạn nộp đơn", "đã làm đơn": a report of something done, never a request.
 _REPORT = re.compile(r"\bda\s+(?:nho|lam|nop|gui|viet|dien|xin|dang ky|tao)\b")
 _VERB_FIRST = re.compile(r"(?:lam|nop|viet|dien|tao|gui|xin cap|xin|dang ky|dat)\b")
@@ -81,8 +83,8 @@ def parts(text: str) -> tuple[list[str], list[str]]:
             continue
         if _QUESTION.search(fold_clause):
             asks.append(clause)
-        elif (_ACTION.search(fold_clause) and (_REQUEST.search(fold_clause) or _VERB_FIRST.match(fold_clause))
-              and not _REPORT.search(fold_clause)):
+        elif (_ACTION.search(fold_clause) and not _REPORT.search(fold_clause) and (_REQUEST.search(fold_clause)
+              or _VERB_FIRST.match(fold_clause) and not _CHOICE.search(fold_clause))):
             # A request, not a report: "làm đơn giúp em" / "Nộp đơn phúc khảo" yes, "Em đã làm đơn phúc khảo" no.
             does.append(clause)
     return asks, does

@@ -175,8 +175,8 @@ class AgentLayer:
         if suggestions:
             items = "\n".join(f"- [{s['title']}](/services/procedures?procedure={s['procedure_id']})" for s in suggestions[:3])
             return ["**Việc bạn nhờ làm:** có thể là một trong các thủ tục sau, bạn chọn đúng thủ tục để làm tiếp:\n" + items]
-        return ["**Việc bạn nhờ làm:** chưa có thủ tục trực tuyến cho việc này; bạn có thể gửi yêu cầu hỗ trợ ở "
-                "[Dịch vụ](/services)."]
+        return [("**Việc bạn nhờ làm:** Campus 24/7 chưa có biểu mẫu cho việc này nên mình chưa làm giúp được; bạn làm theo hướng "
+                 "dẫn của trường, hoặc gửi yêu cầu hỗ trợ ở [Dịch vụ](/services).")]
 
     # ------------------------------------------------------------------ AG2
     def topic_by_phrase(self, question: str) -> str | None:
