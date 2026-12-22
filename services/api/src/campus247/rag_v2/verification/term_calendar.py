@@ -10,6 +10,7 @@ from campus247.rag_v2.types import Statement
 from campus247.rag_v2.understanding.normalize import fold
 
 _WEEK = re.compile(r"^(\d{1,2}) \| (\d\d/\d\d/\d{4}) \|[^|\n]*\|[ \t]*Thi hết HP\b", re.MULTILINE)
+_SHEET = re.compile(r"^(K\d{2,3})[ \t]*\n([^\n|]{3,60})$", re.MULTILINE)
 _TERM_START = re.compile(r"Ngày bắt đầu học kỳ (I{1,2})\s*:[^\n(]*\(tuần (\d{1,2})\)")
 _END_OF_TERM = re.compile(r"\bcuoi (?:hoc )?k[yi]\b(?: (?:thu )?(1|2|ii?|nhat|hai|dau)\b)?")
 _TERM = {"1": "I", "i": "I", "nhat": "I", "dau": "I", "2": "II", "ii": "II", "hai": "II"}
@@ -41,25 +42,33 @@ def _asked_terms(text: str) -> set[str]:
     return {"I", "II"} if "" in named else named
 
 
-def end_of_term_exams(question: str, statements, units) -> tuple[set[str], list[Statement]]:
-    """For a question about the exams that end a semester, answered from a calendar: the statements that give another round as the
-    last one, and the last round (with the one before it) of the calendar they cite."""
+def end_of_term_exams(question: str, cohort: str | None, verdicts, units, page_of=None) -> tuple[set[str], list[Statement], dict]:
+    """For a question about the exams that end a semester, answered from a calendar: the accepted statements that give another round
+    as the last one, the last round (with those before it) when no accepted statement gives it, and the calendar pages read.
+
+    A drafted statement that failed its checks still shows which calendar the model found. A page of another cohort is not read."""
     asked = _asked_terms(question)
     if not asked or not re.search(r"\bthi\b", fold(question)):
-        return set(), []
-    wrong, read = set(), {}
-    for statement in statements:
-        for ref in statement.unit_ids:
-            rounds = _rounds(units[ref].text) if ref in units else {}
-            for term in sorted(asked & rounds.keys()):
-                *before, last = rounds[term]
-                if not before:
-                    continue        # one round only: nothing to confuse
-                said = _asked_terms(statement.text)
-                earlier = [day for group in before for _, day in group]
-                if term in said and any(day in statement.text for day in earlier) and not any(day in statement.text for _, day in last):
-                    wrong.add(statement.text)
-                read[ref, term] = Statement(
-                    f"Theo {units[ref].doc_title}, đợt thi hết học phần cuối học kỳ {term} là {_weeks(last)}. "
-                    f"Đợt thi hết học phần trước đó trong học kỳ {term}: {'; '.join(map(_weeks, before))}.", (ref,))
-    return wrong, list(read.values()) if wrong else []
+        return set(), [], {}
+    accepted = [v.statement for v in verdicts if v.passed]
+    wrong, read, pages = set(), {}, {}
+    for unit in {ref: units[ref] for v in verdicts for ref in v.statement.unit_ids if ref in units}.values():
+        page = (page_of(unit.chunk_ids[0]) if page_of and unit.chunk_ids else None) or unit
+        sheet = _SHEET.search(page.text)
+        if cohort and sheet and sheet[1] != cohort.upper():
+            continue
+        rounds = _rounds(page.text)
+        for term in sorted(asked & rounds.keys()):
+            *before, last = rounds[term]
+            earlier = [day for group in before for _, day in group]
+            named = [s for s in accepted if any(day in s.text for _, day in last)]
+            misread = {s.text for s in accepted if s not in named and term in _asked_terms(s.text) and any(day in s.text for day in earlier)}
+            wrong |= misread
+            if named and not misread:
+                continue
+            whose = f"lịch năm học của {sheet[1]} {sheet[2].strip()}" if sheet else page.doc_title
+            text = f"Theo {whose}, đợt thi hết học phần cuối học kỳ {term} là {_weeks(last)}."
+            if before:
+                text += f" Đợt thi hết học phần trước đó trong học kỳ {term}: {'; '.join(map(_weeks, before))}."
+            read[page.unit_id, term], pages[page.unit_id] = Statement(text, (page.unit_id,)), page
+    return wrong, list(read.values()), pages

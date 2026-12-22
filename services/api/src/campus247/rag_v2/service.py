@@ -29,6 +29,7 @@ from campus247.rag_v2.types import Fact, Outcome, Statement, Understanding
 from campus247.rag_v2.understanding.analyze import analyze, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 from campus247.rag_v2.verification.deterministic import REASON_CODES, check_statement, polarity_key, program_mismatch, without_place
+from campus247.rag_v2.verification.elapsed import settle
 from campus247.rag_v2.verification.nli import rescue as nli_rescue
 from campus247.rag_v2.verification.semantic import CHECKED_SOURCES, verify_semantic
 from campus247.rag_v2.verification.term_calendar import end_of_term_exams
@@ -865,7 +866,8 @@ class RagV2Service:
                             or not reasons or not set(reasons) <= REPAIRABLE):
                         break
                 trace.latency_ms["generation"] = (monotonic() - phase) * 1000
-                misread, exams = end_of_term_exams(u.asked, [v.statement for v in verdicts if v.passed], units)
+                misread, exams, pages = end_of_term_exams(u.asked, u.cohort, verdicts, units, chunk_unit)
+                units = {**units, **pages}
                 read = [check_statement(exam, units, question=u.asked) for exam in exams]
                 if read and all(v.passed for v in read):
                     # The lines of the calendar decide which round ends the semester; a statement naming the earlier one goes.
@@ -970,6 +972,7 @@ class RagV2Service:
                             logging.getLogger("campus247.rag_v2").warning("rag_v2_conclusion kind=cohort_range accepted=1")
                     if proposed and not derived:
                         derived = await self._derived_conclusions(gateway, proposed, verdicts, aligned, units, u, budget)
+                    derived = settle(u.asked, shown, derived)
                     if derived and u.cohort:
                         # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
                         derived = [*derived, *other_regime(u.cohort, units, derived)]

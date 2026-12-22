@@ -10,9 +10,10 @@ from campus247.rag_v2.generation.packing import pack_context, payload_bytes
 from campus247.rag_v2.retrieval.hybrid import scope_allows
 from campus247.rag_v2.scope_ranges import document_applicability, excludes, says_not_for
 from campus247.rag_v2.scope_terms import missing_terms
-from campus247.rag_v2.types import Statement, Unit
+from campus247.rag_v2.types import Statement, StatementVerdict, Unit
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.understanding.normalize import normalize_query
+from campus247.rag_v2.verification.elapsed import settle
 from campus247.rag_v2.verification.term_calendar import end_of_term_exams
 from campus247.rag_v2.verification.venue import outside_note
 from campus247.rag_v2.vocabulary import EMPTY
@@ -225,4 +226,49 @@ async def test_the_last_exam_round_before_the_next_semester_ends_it(question, sa
 ])
 def test_a_calendar_read_rightly_is_left_alone(question, said):
     unit = page("lich", CALENDAR)
-    assert end_of_term_exams(question, [Statement(said, (unit.unit_id,))], {unit.unit_id: unit}) == (set(), [])
+    verdict = StatementVerdict(Statement(said, (unit.unit_id,)), True, ())
+    assert end_of_term_exams(question, None, [verdict], {unit.unit_id: unit}) == (set(), [], {})
+
+
+@pytest.mark.parametrize(("cohort", "read"), [("K69", True), (None, True), ("K70", False)])
+def test_the_calendar_page_is_read_behind_a_piece_of_it_and_only_for_its_own_cohort(cohort, read):
+    piece, whole = page("mau", "Ngày bắt đầu học kỳ II : 11/01/2027 (tuần 24)"), page("trang", "K69\nCông nghệ thông tin\n" + CALENDAR)
+    verdict = StatementVerdict(Statement("Học kỳ II bắt đầu ngày 11/01/2027.", (piece.unit_id,)), False, ("SCOPE_MISMATCH",))
+    wrong, said, pages = end_of_term_exams("Thi cuối kỳ 2 ngày nào?", cohort, [verdict], {piece.unit_id: piece}, lambda chunk: whole)
+    assert not wrong and bool(said) == read == bool(pages)
+    if read:
+        assert said[0].unit_ids == (whole.unit_id,) and "K69 Công nghệ thông tin" in said[0].text and "14/06/2027" in said[0].text
+
+
+# --- a stretch of time against the term of a rule
+
+TERM = "Chứng chỉ ngoại ngữ phải còn thời hạn 02 năm tính từ ngày thi, trừ bằng tiếng Pháp DELF không quy định thời hạn."
+VALID, EXPIRED = "Suy ra từ quy định: Chứng chỉ vẫn trong thời hạn 02 năm.", "Suy ra từ quy định: Chứng chỉ đã quá thời hạn 02 năm."
+
+
+@pytest.mark.parametrize(("question", "proposed", "over"), [
+    ("IELTS em thi cách đây 23 tháng còn dùng được không?", EXPIRED, False),
+    ("IELTS em thi cách đây 26 tháng còn dùng được không?", VALID, True),
+    ("TOEIC thi 1 năm rưỡi rồi còn nộp được ko", EXPIRED, False),
+    ("TOEIC thi 1 năm 11 tháng trước còn nộp được ko", EXPIRED, False),
+    ("em thi hơn 2 năm rồi có dùng được không", VALID, True),
+    ("em thi cách đây gần hai năm có dùng được không", EXPIRED, False),
+    ("IELTS em thi cách đây 23 tháng còn dùng được không?", None, False),
+    ("ielts em thi cach day 23 thang con dung dc k\nIELTS thi cách đây 23 tháng còn dùng được không?", EXPIRED, False),
+])
+def test_a_stretch_of_time_is_compared_by_code(question, proposed, over):
+    derived = [Statement(proposed, ("a",))] if proposed else []
+    [settled] = settle(question, [Statement(TERM, ("a",))], derived)
+    assert ("đã vượt quá" if over else "chưa vượt quá") in settled.text and settled.unit_ids == ("a",)
+
+
+@pytest.mark.parametrize(("question", "proposed"), [
+    ("IELTS em thi cách đây 23 tháng còn dùng được không?", VALID),         # agrees with the numbers: the model's words stay
+    ("IELTS em thi cách đây 24 tháng còn dùng được không?", EXPIRED),       # on the limit: not for these numbers to say
+    ("DELF em thi cách đây 30 tháng còn dùng được không?", VALID),          # the rule excepts it
+    ("Chứng chỉ có thời hạn 2 năm phải không?", VALID),                     # states no time that has passed
+    ("Em học được 3 tuần rồi, chứng chỉ có hạn bao lâu?", VALID),           # weeks against years
+])
+def test_what_the_numbers_do_not_decide_is_left_alone(question, proposed):
+    derived = [Statement(proposed, ("a",))]
+    assert settle(question, [Statement(TERM, ("a",))], derived) == derived
