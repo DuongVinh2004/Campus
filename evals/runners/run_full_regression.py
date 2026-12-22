@@ -92,14 +92,19 @@ CI_IGNORE = [
     "tests/knowledge_platform/test_reviewed_calendar_snapshot.py", "tests/knowledge_platform/test_stem_publication_binding.py",
     "tests/knowledge_platform/test_text_baseline_repairs.py",
     # The served index (data/rag_v2_index).
-    "tests/policy_impact", "tests/policy_rules/test_service_api.py", "tests/procedures/test_procedures.py",
+    "tests/policy_rules/test_service_api.py", "tests/procedures/test_procedures.py",
     # The ClamAV bundle and the local learning configuration.
     "tests/operations/test_clamd_service.py",
     # The connection file of the local PostgreSQL cluster.
     "tests/learning_entry/test_learning_worker_postgres.py", "tests/learning_entry/test_reader_state_postgres.py",
 ]
-# One test of a file that otherwise runs: it needs a retained web build.
-CI_DESELECT = ["tests/operations/test_knowledge_platform_runtime.py::test_selected_frontend_reuse_requires_exact_path_and_port"]
+# Single tests of files that otherwise run: a retained web build, and the served index (data/rag_v2_index).
+CI_DESELECT = [
+    "tests/operations/test_knowledge_platform_runtime.py::test_selected_frontend_reuse_requires_exact_path_and_port",
+    "tests/policy_impact/test_conflicts.py::test_real_facts_are_scanned_quickly_and_each_hit_cites_both_quotes",
+    "tests/policy_impact/test_diff.py::test_sixty_labelled_pairs",
+    "tests/policy_impact/test_diff.py::test_whole_index_diff_is_fast_and_reports_only_the_injected_changes",
+]
 
 # (name, test paths, base temp directory relative to infra/local, extra pytest args)
 GROUPS = [
