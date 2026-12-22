@@ -53,4 +53,30 @@ describe("GlobalSearch", () => {
     expect(document.activeElement).toBe(input);
     expect(ticketsApi.mine).not.toHaveBeenCalled();
   });
+
+  it("offers what the person starts most and the pages before anything is typed, each group named", () => {
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+    render(<GlobalSearch pages={[...pages, { label: "Trang ngoài", href: "https://huce.edu.vn", external: true }]} actions={[{ label: "Tạo hồ sơ mới", href: "/services" }]} scope="none" />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    expect(screen.getAllByRole("group").map(group => group.getAttribute("aria-label"))).toEqual(["Làm nhanh", "Đi tới"]);
+    expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Tạo hồ sơ mới", "Đặt phòng", "Lịch học"]);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0].id);
+    fireEvent.submit(input.closest("form")!);
+    expect(assign).toHaveBeenCalledWith("/services");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "lich" } }); // no accents typed: the matching letters still stand out
+    expect(screen.getByText("Lịch", { selector: "mark" })).toBeTruthy();
+  });
+
+  it("does not repeat the service under a case that has the same name", async () => {
+    vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [{ ...ticket, title: "Giấy xác nhận", service_label: "Giấy xác nhận" }] } as never);
+    render(<GlobalSearch pages={pages} scope="student" />);
+    const input = screen.getByRole("combobox");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "giay" } });
+    await waitFor(() => expect(screen.getAllByRole("option").at(-1)!.textContent).toBe("HS-2026-000001 · Giấy xác nhận"));
+  });
 });

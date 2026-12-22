@@ -7,6 +7,9 @@ import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useNavEnabled } from "../lib/features";
 import { useRegistrationOpen } from "../lib/registration-api";
 import { NAV_FEATURE } from "../lib/feature-registry.generated";
+import { BellMenu } from "./BellMenu";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
 import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
 
@@ -150,6 +153,17 @@ const TAB_LABELS: Record<string, MessageKey> = {
 };
 // Pages with something for a visitor: the assistant asks for the sign-in itself, the rest shows its public part.
 const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy"]);
+// What each role starts most often, offered by the search box before anything is typed: [page it belongs to, words, address].
+const QUICK_ACTIONS: Record<Role, [string, MessageKey, string][]> = {
+  student: [["services", "quick.newTicket", "/services"], ["rooms", "quick.bookRoom", "/rooms"], ["schedule", "quick.addEvent", "/schedule?add=1"]],
+  guest: [["chat", "quick.chat", "/chat"]],
+  lecturer: [["rooms", "quick.bookRoom", "/rooms"], ["schedule", "quick.addEvent", "/schedule?add=1"]],
+  staff: [["announcementsManage", "quick.compose", "/announcements/manage"], ["rooms", "quick.bookRoom", "/rooms"]],
+  admin: [["admin", "quick.audit", "/admin?tab=log"], ["documents", "quick.upload", "/knowledge/documents"], ["announcementsManage", "quick.compose", "/announcements/manage"]],
+  contributor: [["documents", "quick.upload", "/knowledge/documents"]],
+  training: [["rooms", "quick.bookRoom", "/rooms"]],
+  board: [["rooms", "quick.bookRoom", "/rooms"]],
+};
 const TAB_WAIT = ["home", "wait-1", "chat", "wait-2"];
 const NAV_STATE_KEY = "campus247_nav_collapsed";
 
@@ -316,6 +330,9 @@ export function AppShell({
     return !value;
   });
 
+  const [keysOpen, setKeysOpen] = useState(false);
+  useShortcuts({ "?": () => setKeysOpen(true), "[": toggleNavigation }, operational);
+
   const locked = !!signedOut && !localActor && needsAccount;
   const pageTitle = title ?? t(userRole === "lecturer" && activeNav === "schedule" ? "rooms4.23" : PAGE_TITLES[activeNav] ?? "shellx.37");
 
@@ -327,7 +344,7 @@ export function AppShell({
   const accountDetail = shownActor ? t(spaceLabel) : t("account.guestHint");
   const renderAccount = (layout: "menu" | "list") => (
     <AccountMenu layout={layout} name={accountName} detail={accountDetail} code={shownActor?.student_code} waiting={pending} signedIn={!!shownActor} canSignOut={operational && !!localActor}
-      signingOut={signingOut} onSignOut={() => void signOut()} onNavigate={closeMenu} />
+      signingOut={signingOut} onSignOut={() => void signOut()} onNavigate={closeMenu} onShortcuts={operational ? () => setKeysOpen(true) : undefined} />
   );
 
   const renderNavItem = (item: NavigationItem) => {
@@ -433,20 +450,18 @@ export function AppShell({
           <div className="campus-toolbar-actions">
             <GlobalSearch
               askHere={activeNav !== "home"}
-              pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external })), ...(operational ? [{ label: t("nav.privacy"), href: "/privacy" }] : [])]}
+              pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon })), ...(operational ? [{ label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck }] : [])]}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
                 : localActor.roles.some(role => role === "SUPPORT_OFFICER" || role === "SYSTEM_ADMIN") ? "staff" : "none") : "none"}
+              actions={QUICK_ACTIONS[userRole].filter(([key]) => navItems.some(item => item.key === key)).map(([, label, href]) => ({ label: t(label), href }))}
               expanded={searchOpen}
             />
             <button type="button" className="campus-icon-button campus-search-trigger" aria-label={searchOpen ? t("shell.closeSearch") : t("shell.openSearch")}
               aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)}>
               {searchOpen ? <X size={21} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}
             </button>
-            <Link href="/notifications" className="campus-icon-button campus-bell" aria-label={unreadCount > 0 ? t("shell.openUnread", { n: unreadCount }) : t("shellx.38")}>
-              <Bell size={20} aria-hidden="true" />
-              {unreadCount > 0 && <span className="campus-bell-count" aria-hidden="true">{unreadCount > 9 ? "9+" : unreadCount}</span>}
-            </Link>
+            <BellMenu unread={unreadCount} signedIn={operational && !!localActor} />
           </div>
         </header>}
 
@@ -498,6 +513,7 @@ export function AppShell({
         </button>
       </nav>}
 
+      {operational && <ShortcutsDialog open={keysOpen} onClose={() => setKeysOpen(false)} pages={navItems.map(item => item.key)} />}
       <AccessibleDialog
         open={mobileOpen}
         onClose={closeMenu}

@@ -1,23 +1,39 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Bot, FileText, LayoutGrid, Search } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { Bot, CornerDownLeft, FileText, LayoutGrid, Search, Zap, type LucideIcon } from "lucide-react";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { markAsk } from "@/lib/ask-handoff";
 import { OPS_ENABLED, staffApi, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
+import { isTyping, shortcutsOn } from "@/lib/shortcuts";
 
-export interface SearchPage { label: string; href: string; external?: boolean }
-type Result = { kind: "ask" | "page" | "ticket"; label: string; detail?: string; href: string; external?: boolean };
+export interface SearchPage { label: string; href: string; external?: boolean; icon?: LucideIcon }
+type Kind = "ask" | "action" | "page" | "ticket";
+type Result = { kind: Kind; label: string; detail?: string; href: string; external?: boolean; icon?: LucideIcon };
+
+const ICONS = { ask: Bot, action: Zap, page: LayoutGrid, ticket: FileText };
+const GROUPS: Record<Kind, MessageKey> = { ask: "gsearch.groupAsk", action: "gsearch.groupAction", page: "gsearch.groupPage", ticket: "gsearch.groupTicket" };
 
 const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
+/** The text with the part that matches what was typed standing out, accents ignored as in the search itself. */
+function Matched({ text, query }: { text: string; query: string }) {
+  const letters = Array.from(text.normalize("NFC"));
+  const at = query ? letters.map(fold).join("").indexOf(query) : -1;
+  if (at < 0 || letters.some(letter => fold(letter).length !== 1)) return <>{text}</>;
+  return <>{letters.slice(0, at).join("")}<mark>{letters.slice(at, at + query.length).join("")}</mark>{letters.slice(at + query.length).join("")}</>;
+}
+
 /**
- * The toolbar search. Enter with nothing chosen still asks the assistant (the form posts to /chat as before); while typing,
- * it also suggests matching pages and the person's own cases. Ctrl+K or "/" focuses it. Cases come from the same APIs the
- * case pages use, so nobody sees a case they could not open.
+ * The toolbar search. Enter with nothing chosen still asks the assistant (the form posts to /chat as before). Opened empty, it
+ * offers what the person does most and every page of the menu; while typing, it suggests matching pages and the person's own
+ * cases. Ctrl+K or "/" focuses it. Cases come from the same APIs the case pages use, so nobody sees a case they could not open.
  */
-export function GlobalSearch({ pages, scope, expanded = false, askHere = true }: {
-  pages: SearchPage[]; scope: "student" | "staff" | "none"; expanded?: boolean;
+export function GlobalSearch({ pages, actions = [], scope, expanded = false, askHere = true }: {
+  pages: SearchPage[];
+  /** What this role starts most often, offered before anything is typed. */
+  actions?: SearchPage[];
+  scope: "student" | "staff" | "none"; expanded?: boolean;
   /** False on the page that has its own question box, so the two boxes do not ask for the same thing. */
   askHere?: boolean;
 }) {
@@ -32,11 +48,10 @@ export function GlobalSearch({ pages, scope, expanded = false, askHere = true }:
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-      if ((event.key === "k" && (event.ctrlKey || event.metaKey)) || (event.key === "/" && !typing)) {
+      if ((event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) || (event.key === "/" && !isTyping(event.target) && shortcutsOn())) {
         event.preventDefault();
         inputRef.current?.focus();
+        inputRef.current?.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -45,6 +60,7 @@ export function GlobalSearch({ pages, scope, expanded = false, askHere = true }:
 
   // On a phone the field is folded behind the search button; opening it puts the caret in.
   useEffect(() => { if (expanded) inputRef.current?.focus(); }, [expanded]);
+  useEffect(() => { if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: "nearest" }); }, [active, listId]);
 
   const loadTickets = () => {
     if (!OPS_ENABLED || scope === "none" || tickets !== null || loading.current) return;
@@ -53,20 +69,21 @@ export function GlobalSearch({ pages, scope, expanded = false, askHere = true }:
     request.then((value) => setTickets(value.items ?? [])).catch(() => setTickets([])).finally(() => { loading.current = false; });
   };
 
+  const typed = fold(query.trim());
   const results = useMemo<Result[]>(() => {
-    const q = fold(query.trim());
-    if (!q) return [];
+    if (!typed) return [...actions.map(item => ({ kind: "action" as const, ...item })), ...pages.filter(item => !item.external).map(item => ({ kind: "page" as const, ...item }))];
     const out: Result[] = [{ kind: "ask", label: t("gsearch.ask", { q: query.trim() }), href: `/chat?q=${encodeURIComponent(query.trim())}` }];
-    for (const page of pages) if (fold(page.label).includes(q)) out.push({ kind: "page", label: page.label, href: page.href, external: page.external });
+    for (const action of actions) if (fold(action.label).includes(typed)) out.push({ kind: "action", ...action });
+    for (const page of pages) if (fold(page.label).includes(typed)) out.push({ kind: "page", ...page });
     for (const ticket of tickets ?? []) {
       if (out.length >= 9) break;
-      if (fold(`${ticket.code} ${ticket.title} ${ticket.service_label} ${scope === "staff" ? `${ticket.owner_display} ${ticket.owner_code}` : ""}`).includes(q)) {
-        out.push({ kind: "ticket", label: `${ticket.code} · ${ticket.title}`, detail: ticket.service_label,
+      if (fold(`${ticket.code} ${ticket.title} ${ticket.service_label} ${scope === "staff" ? `${ticket.owner_display} ${ticket.owner_code}` : ""}`).includes(typed)) {
+        out.push({ kind: "ticket", label: `${ticket.code} · ${ticket.title}`, detail: ticket.service_label === ticket.title ? undefined : ticket.service_label,
           href: scope === "student" ? `/tickets?id=${encodeURIComponent(ticket.id)}` : `/staff?id=${encodeURIComponent(ticket.id)}` });
       }
     }
     return out;
-  }, [query, pages, tickets, scope, t]);
+  }, [query, typed, pages, actions, tickets, scope, t]);
 
   const go = (result: Result) => {
     setOpen(false);
@@ -76,44 +93,55 @@ export function GlobalSearch({ pages, scope, expanded = false, askHere = true }:
   };
 
   const showList = open && results.length > 0;
+  const kinds = (["ask", "action", "page", "ticket"] as const).filter(kind => results.some(result => result.kind === kind));
   return (
     <form action="/chat" method="GET" role="search" aria-label={t("shell.searchForm")} className="campus-toolbar-search relative"
       onSubmit={(event) => {
-        if (showList && active > 0) { event.preventDefault(); go(results[active]); return; }
-        if (query.trim()) markAsk(query);
+        const chosen = showList && active >= 0 ? results[active] : undefined;
+        if (chosen && chosen.kind !== "ask") { event.preventDefault(); go(chosen); return; }
+        if (query.trim()) markAsk(query); else event.preventDefault(); // an empty question has nothing to open
       }}>
       <Search size={18} aria-hidden="true" />
       <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t(askHere ? "shell.searchPlaceholder" : "shell.searchPages")} value={query}
         role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined} autoComplete="off"
         onFocus={() => { setOpen(true); loadTickets(); }}
+        onClick={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         onChange={(event) => { setQuery(event.target.value); setActive(-1); setOpen(true); }}
         onKeyDown={(event) => {
+          if (event.key === "Escape") { if (showList) setOpen(false); else event.currentTarget.blur(); return; }
           if (!showList) return;
           if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => (i + 1) % results.length); }
           else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => (i <= 0 ? results.length - 1 : i - 1)); }
-          else if (event.key === "Escape") { setOpen(false); }
         }} />
       <kbd aria-hidden="true">Ctrl K</kbd>
       {showList && (
-        <ul id={listId} role="listbox" aria-label={t("gsearch.results")}
-          className="campus-search-results">
-          {results.map((result, index) => {
-            const Icon = result.kind === "ask" ? Bot : result.kind === "page" ? LayoutGrid : FileText;
-            return (
-              <li key={`${result.kind}-${result.href}`} id={`${listId}-${index}`} role="option" aria-selected={index === active}
-                onMouseDown={(event) => { event.preventDefault(); go(result); }}
-                className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm ${index === active ? "bg-[var(--color-primary-light)]" : "hover:bg-[var(--surface-subtle)]"}`}>
-                <Icon size={18} className="shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block break-words text-[var(--text-primary)]">{result.label}</span>
-                  {result.detail && <span className="block text-xs text-[var(--text-secondary)]">{result.detail}</span>}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="campus-search-results">
+          <div id={listId} role="listbox" aria-label={t("gsearch.results")} className="campus-search-list">
+            {kinds.map(kind => (
+              <div key={kind} role="group" aria-label={t(GROUPS[kind])} data-kind={kind}>
+                <p aria-hidden="true">{t(GROUPS[kind])}</p>
+                {results.map((result, index) => {
+                  if (result.kind !== kind) return null;
+                  const Icon = result.icon ?? ICONS[kind];
+                  return (
+                    <div key={`${kind}-${result.href}-${result.label}`} id={`${listId}-${index}`} role="option" aria-selected={index === active} className="campus-search-option"
+                      onMouseDown={(event) => { event.preventDefault(); go(result); }} onMouseMove={() => { if (active !== index) setActive(index); }}>
+                      <Icon size={18} aria-hidden="true" />
+                      <span>
+                        <span>{kind === "ask" ? result.label : <Matched text={result.label} query={typed} />}</span>
+                        {result.detail && <small>{result.detail}</small>}
+                      </span>
+                      <CornerDownLeft size={16} aria-hidden="true" />
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <p className="campus-search-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> {t("gsearch.keyMove")} <kbd>Enter</kbd> {t("gsearch.keyOpen")} <kbd>Esc</kbd> {t("gsearch.keyClose")}</p>
+        </div>
       )}
     </form>
   );

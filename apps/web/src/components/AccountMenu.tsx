@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronsUpDown, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog } from "lucide-react";
+import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog } from "lucide-react";
 import { useLanguage, type MessageKey } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -25,12 +25,14 @@ export interface AccountMenuProps {
   signingOut: boolean;
   onSignOut: () => void;
   onNavigate?: () => void;
+  /** Opens the list of keyboard shortcuts. Only the menu of a wide screen offers it. */
+  onShortcuts?: () => void;
   /** "menu": a button that opens the choices above it (sidebar). "list": the same choices laid out in the phone menu. */
   layout: "menu" | "list";
 }
 
 /** Who is signed in, with everything that belongs to the account rather than to a page: privacy, language, theme, sign-out. */
-export function AccountMenu({ name, detail, code, waiting = false, signedIn, canSignOut, signingOut, onSignOut, onNavigate, layout }: AccountMenuProps) {
+export function AccountMenu({ name, detail, code, waiting = false, signedIn, canSignOut, signingOut, onSignOut, onNavigate, onShortcuts, layout }: AccountMenuProps) {
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -79,6 +81,9 @@ export function AccountMenu({ name, detail, code, waiting = false, signedIn, can
         {theme === "dark" ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}{label("account.theme")}
         <span className="campus-account-value" aria-hidden="true">{theme === "dark" ? t("account.dark") : t("account.light")}</span>
       </button>
+      {layout === "menu" && onShortcuts && (
+        <button type="button" className="campus-account-action" onClick={() => { setOpen(false); onShortcuts(); }}><Keyboard size={18} aria-hidden="true" />{label("keys.title")}<span className="campus-account-value" aria-hidden="true">?</span></button>
+      )}
       <Link href="/login" className="campus-account-action" onClick={leave}>
         {signedIn ? <UserRoundCog size={18} aria-hidden="true" /> : <LogIn size={18} aria-hidden="true" />}{label(signedIn ? "account.switch" : "account.signIn")}
       </Link>
