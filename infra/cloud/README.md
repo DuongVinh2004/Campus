@@ -72,7 +72,10 @@ database dump, every SQLite store through the SQLite backup API (consistent whil
 paid ledger that decides the restart snapshot, with a SHA-256 manifest. It also holds the whole learning-materials folder named by
 `CAMPUS_LEARNING_CONFIG`, so keep disk space for 14 copies of it. A backup that lacks a learning file is recorded as failed
 (`LAST_BACKUP.json`, exit status 3) although it is kept and copied off-site; the monthly drill checks every learning file against
-the learning database. **Copy backups off the server** (another host or object storage):
+the learning database.
+
+Alerts: the channels of `/etc/campus247/alerts.env` are used by the watchdog, by the API (backup, spend, error rate, quality) and by
+the `OnFailure=` alert of the backup, compaction, restore-drill and retrieval-check jobs. **Copy backups off the server** (another host or object storage):
 a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys): protect them like the server.
 
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into

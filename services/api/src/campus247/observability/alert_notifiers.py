@@ -10,6 +10,7 @@ Configuration comes from the environment (a file with mode 0600 on the server), 
 """
 from __future__ import annotations
 
+import logging
 import smtplib
 import ssl
 from collections.abc import Mapping
@@ -26,6 +27,14 @@ TIMEOUT_S = 5.0
 
 class ChannelRefused(Exception):
     pass
+
+
+def _without_bot_url(record: logging.LogRecord) -> bool:
+    """httpx logs every request URL at INFO, and the Telegram URL holds the token."""
+    return TELEGRAM_HOST not in record.getMessage()
+
+
+logging.getLogger("httpx").addFilter(_without_bot_url)
 
 
 def _secret(path: str) -> str:
@@ -88,7 +97,6 @@ class SmtpNotifier:
 
 def build_notifier(environ: Mapping[str, str]) -> Notifier:
     """The log channel always, plus every channel that is fully configured. A half-configured channel is skipped with a log line."""
-    import logging
     log = logging.getLogger("campus247.alerts")
     extra = {host.strip() for host in environ.get("CAMPUS247_ALERT_ALLOWED_HOSTS", "").split(",") if host.strip()}
     channels: list[Notifier] = [LogNotifier()]
