@@ -50,7 +50,7 @@
 | 11 | Tin cậy, vận hành | Đạt | 5 timer chạy, không dịch vụ hỏng, 0 dòng lỗi từ lúc deploy, backup 22/12 kèm bản đẩy ra ngoài đều tốt, đĩa 36% | |
 | 12 | Chất lượng mã | Đạt | ruff không tăng cảnh báo; diff được rà độc lập, 2 góp ý đã sửa | |
 | 13 | Tài liệu | Đạt | Báo cáo này | |
-| 14 | CI/CD | Chờ đẩy | PR 124: 10 mục đạt, CodeQL hỏng; đã sửa ở nhánh này | Cần đẩy nhánh |
+| 14 | CI/CD | Đạt | PR 124: mọi mục đạt, gồm CodeQL | |
 | 15 | Riêng tư | Đạt | Nhật ký, xuất và xóa dữ liệu cá nhân nằm trong các nhóm ở mục 1 | |
 | 16 | Chi phí | Đạt | Không gọi AI trả phí trong đợt kiểm này | |
 
@@ -65,7 +65,7 @@
 | 5 | Trang đào tạo, đăng ký hiện mã máy như `CREDITS_BELOW_MIN` | Hiện câu tiếng Việt |
 | 6 | Trang trả 405 khi được hỏi bằng HEAD | Trang nhận HEAD; API vẫn từ chối |
 | 7 | Câu báo web push tắt có tên biến môi trường | Viết lại câu |
-| 8 | Cách nhận thẻ đóng script lỏng hơn trình duyệt (CodeQL) | Nhận đúng như trình duyệt, có test |
+| 8 | Cách nhận thẻ đóng script lỏng hơn trình duyệt (CodeQL) | Dùng bản sửa đã có trong PR 124 (`33473e6b`) |
 | 9 | Trang bị xô khi tải trên điện thoại | Giữ chỗ khi tải |
 | 10 | Vùng bấm nhỏ ở vài link và mục mở rộng | Tối thiểu 24 px, link chính 44 px |
 

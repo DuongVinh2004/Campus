@@ -17,8 +17,7 @@ RESPONSE_HEADERS = frozenset({
 })
 
 
-# A browser also ends a script at "</script >" or "</script foo>", so the closing tag is matched the same way.
-INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script(?=[\s/>])[^>]*>", re.DOTALL | re.IGNORECASE)
+INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script(?:[\s/][^>]*)?>", re.DOTALL | re.IGNORECASE)
 
 
 def page_policy(html: bytes) -> str:
