@@ -126,6 +126,7 @@ html [data-campus-ui] .today-common h3 { margin: 0 0 4px; font-size: 15px; font-
   /* Two lines are kept while the sentence loads, so nothing below it moves. */
   .today-summary { min-height: 3em; font-size: 16px; }
   .today-skeleton > span { height: 88px; }
+  .today-skeleton > span:nth-child(3) { display: none; } /* an empty list is shorter still: less jumps up when that is the answer */
   .today-ask { margin-top: 18px; padding-left: 14px; gap: 10px; }
   .today-questions { flex-wrap: nowrap; margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scrollbar-width: none; }
   .today-questions a { flex-shrink: 0; }

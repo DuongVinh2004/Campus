@@ -199,6 +199,9 @@ function TodayContent() {
   const desk = signedIn ? DESKS.find(item => item.roles.some(name => actor.roles.includes(name)) && enabled(item.feature)) : undefined;
   const timetable = signedIn && person && enabled("schedule");
   const settled = useFlagsSettled();
+  // Both the account and the switches decide what stands here; nothing is drawn that the second answer would move.
+  const unknown = (shellRole === null && asking) || !settled;
+  const deskUnknown = signedIn && !person && !settled;
   const held = <span className="campus-skeleton today-held" aria-hidden="true" />; // the place of a card that may be switched on
   const [now, setNow] = useState(0);
   useEffect(() => setNow(Date.now()), []);
@@ -217,7 +220,7 @@ function TodayContent() {
   const summary = (() => {
     if (guest) return t("today.guest");
     // One sentence, once: nothing stands here for a moment and then says something else.
-    if (asking || (timetable && schedule.state === "loading") || (desk && work.state === "loading")) return "\u00a0";
+    if (asking || (timetable && schedule.state === "loading") || deskUnknown || (desk && work.state === "loading")) return "\u00a0";
     if (timetable && schedule.state === "ready" && now) {
       const today = schedule.value.filter(item => vnDaysUntil(item.starts_at, now) <= 0);
       if (today.length) {
@@ -232,7 +235,7 @@ function TodayContent() {
     return t("today.other");
   })();
 
-  const shortcuts = (shellRole === null && asking ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature));
+  const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature));
   const name = actor?.displayName;
   const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)) : "";
 
@@ -253,13 +256,13 @@ function TodayContent() {
             {QUESTIONS.map(item => <Link key={item.label} href={`/chat?q=${encodeURIComponent(item.prompt)}`} onClick={() => markAsk(item.prompt)}>{t(item.label)}</Link>)}
           </div>
         </div>
-        {asking && <div className="today-side" data-kind="wait" aria-hidden="true" />}
+        {(asking || deskUnknown) && <div className="today-side" data-kind="wait" aria-hidden="true" />}
         {timetable && <HeroNext schedule={entries} now={now} />}
-        {desk && <HeroFigures desk={desk} load={work} />}
+        {desk && !deskUnknown && <HeroFigures desk={desk} load={work} />}
         {guest && <HeroSignIn />}
       </section>
 
-      {shellRole === null && asking && (
+      {unknown && (
         <div className="today-shortcuts today-wait" aria-hidden="true">{[0, 1, 2, 3].map(n => <span key={n} className="campus-skeleton" />)}</div>
       )}
       {shortcuts.length > 0 && (
@@ -282,10 +285,10 @@ function TodayContent() {
         </section>
       )}
 
-      {asking && (
+      {(asking || deskUnknown) && (
         <div className="today-grid today-wait" aria-hidden="true">{[0, 1].map(n => <span key={n} className="campus-skeleton" />)}</div>
       )}
-      {signedIn && (
+      {signedIn && !deskUnknown && (
         // In the order of a phone; wide screens place the four by name (desktop.css).
         <div className="today-grid">
           <div data-tile="first">
