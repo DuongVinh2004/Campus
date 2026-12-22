@@ -105,10 +105,16 @@ class CrawlStore:
         rows = await conn.fetch("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 AND url=ANY($2::text[])", source_id, urls)
         return dict(min(rows, key=lambda row: (row["version_id"] is None, urls.index(row["url"])))) if rows else None
 
-    async def ingested(self, conn, source_id):
-        """Pages whose text is in the knowledge base, the one checked longest ago first."""
-        return [dict(r) for r in await conn.fetch("""SELECT url,last_seen_at FROM knowledge_crawl_page WHERE source_id=$1 AND version_id IS NOT NULL
-            ORDER BY last_seen_at""", source_id)]
+    async def visits(self, conn, source_id):
+        """What earlier runs read. `version_id`: the document the page became, or None for a page that was only passed through."""
+        return [dict(r) for r in await conn.fetch("SELECT url,status,version_id,last_seen_at FROM knowledge_crawl_page WHERE source_id=$1 ORDER BY last_seen_at", source_id)]
+
+    async def visited(self, conn, source_id, url, *, kind, listing):
+        """Remembers that a run read this address. What is known about a document stays as it is."""
+        await conn.execute("""INSERT INTO knowledge_crawl_page(source_id,tenant_id,url,kind,status) VALUES ($1,$2,$3,$4,$5)
+            ON CONFLICT (source_id,url) DO UPDATE SET last_seen_at=clock_timestamp(),
+              status=CASE WHEN knowledge_crawl_page.version_id IS NULL THEN EXCLUDED.status ELSE knowledge_crawl_page.status END""",
+            source_id, self.tenant, url, kind, "LISTING" if listing else "VISITED")
 
     async def same_content(self, conn, content_sha, *, besides):
         """(address or title, "page" or "document") of what already holds these bytes: a page another address gave, or a stored file."""

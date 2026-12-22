@@ -5,7 +5,7 @@ import zlib
 
 import pytest
 
-from campus247.application.knowledge.crawl.html_text import extract_page
+from campus247.application.knowledge.crawl.html_text import PageTooLarge, extract_page
 from campus247.application.knowledge.crawl.picture_pdf import PictureError, pictures_to_pdf, read_picture
 from campus247.application.knowledge.crawl.pii import scan_personal_data
 from campus247.application.knowledge.crawl.rules import (
@@ -63,7 +63,52 @@ def test_letterhead_lines_above_the_title_stay():
 def test_dates_inside_the_text_stay_and_a_deadline_is_not_the_day_of_publication():
     page = extract_page("""<html><head><title>Lịch nghỉ</title></head><body><main><h1>Lịch nghỉ lễ năm 2027</h1><p>01/01/2027</p><p>Nghỉ Tết Dương lịch</p>
         <p>Hạn đăng ký ở lại ký túc xá: 25/12/2099</p></main></body></html>""", HOST + "/x")
-    assert page.published_at is None and "01/01/2027\nNghỉ Tết Dương lịch" in page.text and "25/12/2099" in page.text
+    # On 01/01/2027 the page is as old as its date, but its text is the same as the day before.
+    assert "01/01/2027\nNghỉ Tết Dương lịch" in page.text and "25/12/2099" in page.text
+    assert page.published_at is None or page.published_at.year == 2027
+
+
+@pytest.mark.parametrize("line", ["Đăng ngày 31/12/2026", "Ngày đăng: 31/12/2099 08:30", "Cập nhật: 5/3/2026", "Hits: 1234", "Số lần xem: 512", "Đã đọc: 12", "Người xem: 5",
+                                  "Đăng 3 ngày trước", "2 giờ trước", "Đang online: 12"])
+def test_when_a_page_was_posted_and_how_often_it_was_read_is_not_its_text(line):
+    page = extract_page(f"<html><body><main><h1>Lịch nghỉ lễ năm 2027</h1><p>{line}</p><p>Nghỉ Tết Dương lịch một ngày.</p></main></body></html>", HOST + "/x")
+    assert page.text == "Lịch nghỉ lễ năm 2027\nNghỉ Tết Dương lịch một ngày."
+
+
+@pytest.mark.parametrize("line", ["Nộp đơn 3 ngày trước khi thi", "Nộp trước 3 ngày", "Mỗi sinh viên đọc 5 cuốn", "Ban hành ngày 05/03/2026", "31/12/2026 - 02/01/2027"])
+def test_rules_with_numbers_and_days_stay_in_the_text(line):
+    assert line in extract_page(f"<html><body><main><h1>Quy định thư viện</h1><p>{line}</p><p>Áp dụng cho mọi khóa.</p></main></body></html>", HOST + "/x").text
+
+
+@pytest.mark.parametrize("value", ["0001-01-01T00:00:00+07:00", "9999-12-31T23:59:59-07:00", "1/1/1900"])
+def test_a_date_that_was_never_set_is_no_date(value):
+    page = extract_page(f"<html><head><meta property='article:published_time' content='{value}'></head><body><h1>Tin</h1><p>x</p></body></html>", HOST + "/x")
+    assert page.published_at is None
+
+
+def test_the_article_is_found_whatever_the_box_beside_it_is_called():
+    article = "<h1>Quy định mượn sách</h1><p>" + "Sinh viên mượn tối đa năm cuốn sách mỗi lần tại thư viện. " * 12 + "</p>"
+    side = "Giờ mở cửa của thư viện là 8 giờ sáng các ngày trong tuần, trừ ngày nghỉ lễ. " * 2
+    page = extract_page(f"<html><head><title>Quy định mượn sách</title></head><body><div class='khung'><div class='o1'>{article}</div><div class='content-box'>{side}</div></div></body></html>", HOST + "/x")
+    assert "năm cuốn sách" in page.text
+    short = "<h1>Quy định mượn sách</h1><p>" + "Sinh viên mượn tối đa năm cuốn sách mỗi lần tại thư viện. " * 2 + "</p>"
+    page = extract_page(f"<html><head><title>Quy định mượn sách</title></head><body><div><div class='post-content'>{short}</div><div class='khung'>{side * 6}</div></div></body></html>", HOST + "/x")
+    assert "năm cuốn sách" in page.text and "Giờ mở cửa" not in page.text
+
+
+def test_one_broken_byte_costs_one_letter_and_the_bytes_go_before_the_label():
+    text = "Thông báo nộp học phí học kỳ một của Nhà trường. " * 5
+    page = lambda label, body: extract_page(b"<html><head><meta charset='" + label + b"'></head><body><h1>Tin</h1><p>" + body + b"</p></body></html>", HOST + "/x").text  # noqa: E731
+    assert "học phí học kỳ một" in page(b"utf-8", text.encode() + b"\xff" + text.encode())
+    assert "học phí học kỳ một" in page(b"iso-8859-1", text.encode())
+    assert "Đại hội" in page(b"windows-1258", "Đa\u0323i hô\u0323i".encode("cp1258"))
+
+
+def test_a_page_that_unfolds_to_gigabytes_or_repeats_itself_ends_soon():
+    with pytest.raises(PageTooLarge):
+        extract_page("<table><tr>" + ("<td rowspan=200>" + "a" * 1000) * 500 + "<tr><td>b" * 200 + "</table>", HOST + "/x")
+    for html in ("<h1>Tin</h1><p>" + "đăng " * 24, "<ol>" + "<li>a " * 5000, "<h1>Tin</h1><p>" + "07 " * 5000 + "x"):
+        extract_page(html, HOST + "/x")
 
 
 def test_tables_keep_what_belongs_together_and_numbered_lists_their_numbers():
@@ -73,6 +118,12 @@ def test_tables_keep_what_belongs_together_and_numbered_lists_their_numbers():
         <p>Áp dụng từ học kỳ 1 năm học 2026-2027 cho toàn bộ sinh viên.</p></article></body></html>""", HOST + "/x")
     assert page.text.splitlines()[1:7] == ["1. Đăng ký tối thiểu 14 tín chỉ", "2. Năm cuối được miễn", "Loại | Điểm | Học bổng",
                                            "Xuất sắc | 3.6 - 4.0 | 12.000.000 đồng", "Xuất sắc | 3.4 - 3.6 | 10.000.000 đồng", "Khá |  | 5.000.000"]
+
+
+def test_a_pager_inside_a_table_does_not_take_its_rows_apart():
+    rows = "".join(f"<tr><td>{i}</td><td>155106200{i}</td><td>Nguyễn Văn An</td></tr>" for i in range(6))
+    page = extract_page(f"<html><body><article><h1>Danh sách</h1><table>{rows}<tr><td colspan=3><table><tr><td>1</td><td>2</td></tr></table></td></tr></table></article></body></html>", HOST + "/x")
+    assert "3 | 1551062003 | Nguyễn Văn An" in page.text and [finding.kind for finding in scan_personal_data(page.text)] == ["PERSON_LIST"]
 
 
 def test_an_old_page_laid_out_with_a_table_gives_the_article_without_its_menu():
@@ -122,7 +173,26 @@ def test_a_packed_sitemap_gives_the_newest_pages_first():
 
 
 # ------------------------------------------------------------------ personal data
+PEOPLE = ["Nguyễn Văn An", "Trần Thị Bích", "Lê Hoàng Nam", "Phạm Thu Hà", "Vũ Đức Minh", "Đỗ Thị Lan"]
+
+
+def table(head, row):
+    return "\n".join([head, *(row.format(i=i, name=name) for i, name in enumerate(PEOPLE))])
+
+
 @pytest.mark.parametrize("text,kinds", [
+    (table("STT | Họ và tên | Lớp | Điểm", "{i} | {name} | 62PM{i} | 7,5"), ["PERSON_LIST"]),
+    (table("STT | Họ và tên SV | Lớp | Đề tài | GVHD", "{i} | {name} | 62PM1 | Tính khung thép | TS. Lê A"), ["PERSON_LIST"]),
+    (table("STT | MSSV | Họ và tên", "{i} | 17346{i} | {name}"), ["PERSON_LIST"]),
+    (table("Danh sách", "{i}\n155106200{i}\n{name}\n62PM1"), ["PERSON_LIST"]),                              # a list built without a table
+    (table("DANH SÁCH SINH VIÊN NHẬN HỌC BỔNG", "{i}\n{name}\n62PM1"), ["PERSON_LIST"]),
+    (table("Danh sách cố vấn học tập\nSTT | Họ và tên | Lớp | Điện thoại", "{i} | {name} | 65XD{i} | 091234567{i}"), []),
+    (table("Họ và tên\nChức vụ\nĐiện thoại", "{name}\nTrưởng phòng\n0243869{i}134"), []),
+    (table("Ngày thi | Ca | Mã học phần | Tên học phần | Cán bộ coi thi", "05.01.2027 | 07:30 | 45120{i} | Nền móng | {name}"), []),
+    (table("Tin tức", "{name}\n0{i}/03/2015\nHội thảo số {i} của Trường"), []),                             # who wrote the news, and when
+    ("\n".join(f"{day:02d}.01.2027 07:30 phòng 205" for day in range(1, 15)), []),                          # no telephone numbers
+    ("Chứng minh tài chính tối thiểu 200.000.000 đồng", []),
+    ("Chứng minh nhân dân số 012 345 678", ["IDENTITY_NUMBER"]),
     ("Nộp học phí vào tài khoản 111000012345 Vietinbank", []),
     ("STK: 001204012345 BIDV", []),
     ("Số CCCD: 001204012345", ["IDENTITY_NUMBER"]),

@@ -31,6 +31,7 @@ DECISION_ORDER = {name: rank for rank, names in enumerate((
 RUN_ERRORS = {
     "INTERRUPTED": "Lượt chạy bị ngắt giữa chừng vì bộ xử lý nền dừng; lượt sau làm tiếp.",
     "RUN_BUDGET_EXCEEDED": "Lượt chạy quá thời gian cho phép.",
+    "SWITCHED_OFF": "Nguồn được tắt nạp hoặc tạm dừng trong lúc chạy nên lượt này dừng lại; tài liệu đã nạp trước đó vẫn ở trang Thêm tài liệu.",
     "SOURCE_UNREACHABLE": "Không kết nối được trang nguồn; kiểm tra địa chỉ hoặc thử lại sau.",
     "INTERNAL_ERROR": "Nhiều trang liền nhau gặp lỗi hệ thống; xem nhật ký bộ xử lý nền.",
     "SCANNER_UNAVAILABLE": "Bộ quét mã độc không chạy nên chưa nhận được tệp; khởi động lại bộ quét rồi chạy lại.",
@@ -215,8 +216,7 @@ class CrawlService:
                 result = {"source_id": unfinished["id"], "version_id": stored["version_id"]}
         flags, mode = [] if published else ["EFFECTIVE_FROM_ASSUMED"], source["mode"]
         if result is None:
-            result = await self._upload(actor, source, key, title, filename, content_type, body, content_sha, known,
-                                        published if published and published <= now else now - timedelta(minutes=1))
+            result = await self._upload(actor, source, key, title, filename, content_type, body, content_sha, known, published if published and published <= now else None)
         async with self.repo.pool.acquire() as conn:
             before = [state for state in await self.auto.store.source_states(conn, result["source_id"]) if state != "SUPERSEDED"]
         if before:
@@ -232,19 +232,22 @@ class CrawlService:
                 author_role="KNOWLEDGE_CONTRIBUTOR", mode=mode, origin="CRAWL", flags=flags, attestation=attestation)
         return {**result, "mode": mode}
 
-    async def _upload(self, actor, source, key, title, filename, content_type, body, content_sha, known, effective):
+    async def _upload(self, actor, source, key, title, filename, content_type, body, content_sha, known, published):
         if known and known.get("knowledge_source_id"):
             async with self.repo.pool.acquire() as conn:
                 row = await conn.fetchrow("""SELECT title,owner_unit,canonical_uri,authority_level,campus_scope,faculty_scope,program_scope,audiences
                     FROM knowledge_source WHERE id=$1""", known["knowledge_source_id"])
             metadata = IntakeMetadata(title=row["title"], owner_unit=row["owner_unit"], canonical_uri=row["canonical_uri"], campus=row["campus_scope"],
                 faculties=row["faculty_scope"], programs=row["program_scope"], audiences=row["audiences"], authority_level=row["authority_level"],
-                source_id=str(known["knowledge_source_id"]), effective_from=effective)
+                source_id=str(known["knowledge_source_id"]), effective_from=published)
         else:
             metadata = IntakeMetadata(title=(title if len(title or "") >= 3 else "Tài liệu " + (title or "không tên"))[:300], owner_unit=source["owner_unit"],
-                                      canonical_uri=key, programs=source["programs"], audiences=source["audiences"], effective_from=effective)
+                                      canonical_uri=key, programs=source["programs"], audiences=source["audiences"], effective_from=published)
         upload = UploadFile(io.BytesIO(body), filename=filename, headers=Headers({"content-type": content_type}))
-        return await self.platform.upload(actor, metadata, upload, request_key(source["id"], key, content_sha, known))
+        # A page without a date counts from now. The request is told apart without that moment, or a run that was interrupted between
+        # storing a document and writing that down could never send it again.
+        dated = metadata if published else metadata.model_copy(update={"effective_from": datetime.now(UTC) - timedelta(minutes=1)})
+        return await self.platform.upload(actor, dated, upload, request_key(source["id"], key, content_sha, known), requested=metadata)
 
 
 def _status_label(status):

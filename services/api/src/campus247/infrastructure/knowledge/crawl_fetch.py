@@ -58,9 +58,10 @@ class _Unpacker:
 
 
 class PublicPageFetcher:
-    async def get(self, url: str, *, max_bytes: int = MAX_PAGE_BYTES, validators: dict | None = None, accept: str = "*/*") -> FetchedResource:
+    async def get(self, url: str, *, max_bytes: int = MAX_PAGE_BYTES, validators: dict | None = None, accept: str = "*/*", before_redirect=None) -> FetchedResource:
+        """`before_redirect` is awaited with each address a redirect leads to, before it is asked; it raises to refuse it."""
         try:
-            return await self._get(url, max_bytes, validators or {}, accept)
+            return await self._get(url, max_bytes, validators or {}, accept, before_redirect)
         except httpcore.ConnectError as error:
             if "CERTIFICATE_VERIFY_FAILED" in str(error):
                 raise PlatformError(422, "SOURCE_TLS_UNVERIFIED", "Không xác minh được chứng chỉ TLS của nguồn.") from None
@@ -72,7 +73,7 @@ class PublicPageFetcher:
         except (ValueError, TypeError, zlib.error):  # an address or an answer that cannot be written or read as HTTP
             raise PlatformError(422, "URL_RESPONSE_INVALID", "Địa chỉ hoặc phản hồi của nguồn không hợp lệ.") from None
 
-    async def _get(self, url, max_bytes, validators, accept):
+    async def _get(self, url, max_bytes, validators, accept, before_redirect):
         current = _ascii(public_document_url(url))
         timeout = {k: 18.0 for k in ("connect", "read", "write", "pool")}
         async with asyncio.timeout(90 if max_bytes <= MAX_PAGE_BYTES else 300):
@@ -91,6 +92,8 @@ class PublicPageFetcher:
                                 current = public_document_url(re.sub(r"^http://", "https://", urldefrag(target)[0]))
                             except PlatformError:
                                 raise PlatformError(422, "REDIRECTED_OUTSIDE", "Địa chỉ này chuyển sang một trang ngoài huce.edu.vn.") from None
+                            if before_redirect is not None:
+                                await before_redirect(current)
                             continue
                         if response.status != 200:
                             return FetchedResource(response.status, current, headers=received)

@@ -26,9 +26,13 @@ class Picture:
     data: bytes
 
     @property
+    def is_large(self) -> bool:
+        return min(self.width, self.height) >= LEAST_SIDE and self.width * self.height <= MOST_PIXELS
+
+    @property
     def is_page(self) -> bool:
         """Upright like a sheet of paper and large enough to read. A photo of an event is wide."""
-        return min(self.width, self.height) >= LEAST_SIDE and self.width * self.height <= MOST_PIXELS and self.height >= 1.15 * self.width
+        return self.is_large and self.height >= 1.15 * self.width
 
 
 def read_picture(data: bytes) -> Picture | None:

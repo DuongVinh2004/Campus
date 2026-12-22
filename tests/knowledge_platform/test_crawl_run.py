@@ -1,6 +1,7 @@
 """One crawl run against a simulated site and an in-memory store: what becomes of each address, in which order, and what ends a run."""
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -23,11 +24,14 @@ class Site:
     def __init__(self, pages):
         self.pages, self.asked = {HOST + path if path.startswith("/") else path: value for path, value in pages.items()}, []
 
-    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*"):
+    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*", before_redirect=None):
         self.asked.append(url)
         value, final = self.pages.get(url, (404, b"")), url
         if isinstance(value, tuple) and value[0] == "->":
             final = value[1]
+            if before_redirect is not None:
+                await before_redirect(final)
+            self.asked.append(final)
             value = self.pages.get(final, (404, b""))
         if isinstance(value, list):
             value = value.pop(0) if len(value) > 1 else value[0]
@@ -44,10 +48,25 @@ class Site:
 
 class Store:
     def __init__(self):
-        self.pages, self.elsewhere, self.progress = {}, {}, []
+        self.pages, self.elsewhere, self.progress, self.now = {}, {}, [], None  # now: the source as an administrator left it during a run
+        self.clock = datetime(2026, 12, 1, tzinfo=UTC)
 
-    async def ingested(self, conn, source_id):
-        return [page for page in self.pages.values() if page["version_id"]]
+    async def source(self, conn, identifier):
+        return self.now or {"ingest_enabled": True, "active": True, "mode": "REVIEW"}
+
+    async def visits(self, conn, source_id):
+        return sorted(self.pages.values(), key=lambda page: page["last_seen_at"])
+
+    def _row(self, url):
+        self.clock += timedelta(seconds=1)
+        page = self.pages.setdefault(url, dict.fromkeys(("version_id", "knowledge_source_id", "content_sha", "etag", "last_modified", "title", "status")) | {"url": url})
+        page["last_seen_at"] = self.clock
+        return page
+
+    async def visited(self, conn, source_id, url, *, kind, listing):
+        page = self._row(url)
+        if not page["version_id"]:
+            page["status"] = "LISTING" if listing else "VISITED"
 
     async def page(self, conn, source_id, urls):
         return next((self.pages[url] for url in urls if url in self.pages), None)
@@ -59,8 +78,7 @@ class Store:
         return next(((url, "page") for url, page in self.pages.items() if page["content_sha"] == sha and url not in besides), None)
 
     async def save_page(self, conn, source_id, url, *, kind, status, **fields):
-        page = self.pages.setdefault(url, dict.fromkeys(("version_id", "knowledge_source_id", "content_sha", "etag", "last_modified", "title")) | {"url": url})
-        page.update(status=status, **{name: value for name, value in fields.items() if value is not None})
+        self._row(url).update(status=status, **{name: value for name, value in fields.items() if value is not None})
 
     async def progress_run(self, conn, run_id, counts):
         self.progress.append(counts)
@@ -88,7 +106,7 @@ class Service:
 
 def crawl(site, *, dry=False, service=None, **source):
     service = service or Service(site)
-    source = {"id": "s1", "seed_urls": [HOST + "/tin"], "kind": "LIST", "include": [], "exclude": [], "max_depth": 2, "max_pages": 60, "mode": "REVIEW", **source}
+    source = {"id": "s1", "seed_urls": [HOST + "/tin"], "kind": "LIST", "include": [], "exclude": [], "max_depth": 2, "max_pages": 60, "mode": "REVIEW", "active": True, **source}
     run = CrawlRun(service, source, dry=dry)
     asyncio.run(run.run())
     return run, service, {line["url"].removeprefix(HOST): line for line in run.decisions}
@@ -244,3 +262,116 @@ def test_a_sitemap_source_reads_its_pages_and_a_broken_one_is_read_as_a_page():
     run, service, _ = crawl(site, kind="SITEMAP")
     assert len(service.documents) == 1 and any("không đọc được sitemap" in line["reason"] for line in run.decisions)
 
+
+def test_a_source_with_more_pages_than_one_run_may_read_gets_through_all_of_them():
+    """Before 2026-12-22 the files of the first article and the pages without a text used up the same places in every run."""
+    files = {f"/files/{i}.pdf": b"%PDF-1.4 " + str(i).encode() for i in range(6)}
+    empty = {f"/anh-{i}": "<html><body><h1>Ảnh</h1></body></html>" for i in range(5)}
+    site = Site({"/tin": links("/a", *empty, *(f"/bai-{i}" for i in range(8))), "/a": portal("Quy định học vụ năm 2026", LONG + "".join(f'<a href="{path}">Phụ lục số {path[7]} của quy định</a>' for path in files)), **files, **empty}
+                | {f"/bai-{i}": portal(f"Thông báo số {i} năm 2026", LONG + str(i)) for i in range(8)})
+    store, created = Store(), []
+    for _ in range(4):
+        site.asked.clear()
+        _, service, _ = crawl(site, service=Service(site, store), max_pages=8, exclude=["^/(thong-bao|x|b)$", "^/thong-bao/", "^/x/"])
+        created.append(len(service.documents))
+    assert sum(created) == 15 and created[-1] == 0  # one article, its six files and eight notices
+    # From then on every page has its turn, the one read longest ago first.
+    seen = set()
+    for _ in range(4):
+        site.asked.clear()
+        crawl(site, service=Service(site, store), max_pages=8, exclude=["^/(thong-bao|x|b)$", "^/thong-bao/", "^/x/"])
+        seen |= set(site.paths())
+    assert {"/a", *files, *(f"/bai-{i}" for i in range(8))} <= seen
+
+
+def test_a_list_page_is_read_again_before_other_pages_of_the_same_week():
+    store = Store()
+    site = Site({"/tin": links("/muc"), "/muc": links("/a"), "/a": portal("Thông báo A năm 2026", LONG)})
+    crawl(site, service=Service(site, store))
+    assert store.pages[HOST + "/muc"]["status"] == "LISTING"
+    site.asked.clear()
+    crawl(site, service=Service(site, store))
+    assert site.paths().index("/muc") < site.paths().index("/a")
+
+
+def notice(*pictures, text=""):
+    return portal("Lịch thi học kỳ 1 năm 2026", text + "".join(f'<img src="/f/{picture}.jpg">' for picture in pictures))
+
+
+def test_a_notice_published_as_pictures_is_never_a_part_of_it():
+    page, wide = jpeg(900, 1300), jpeg(1300, 900)
+    site = Site({"/tin": links("/a"), "/a": notice(1, 2, 3), "/f/1.jpg": page, "/f/2.jpg": wide, "/f/3.jpg": jpeg(900, 1302)})
+    store = Store()
+    _, service, _ = crawl(site, service=Service(site, store))
+    assert b"/Count 3" in service.documents[0].body                                   # a table laid across the sheet is a page too
+    site.pages[HOST + "/f/3.jpg"] = (500, b"")
+    _, service, lines = crawl(site, service=Service(site, store))
+    assert not service.documents and lines["/a"]["decision"] == "ERROR" and "1 ảnh trong bài không tải được" in lines["/a"]["reason"]
+    site.pages[HOST + "/f/3.jpg"] = b"RIFF0000WEBP"
+    _, service, lines = crawl(site, service=Service(site, store))
+    assert not service.documents and lines["/a"]["decision"] == "NEEDS_PERSON" and "chưa đọc được đủ" in lines["/a"]["reason"]
+    many = Site({"/tin": links("/a"), "/a": notice(*range(40)), **{f"/f/{i}.jpg": page for i in range(40)}})
+    _, service, lines = crawl(many)
+    assert not service.documents and lines["/a"]["decision"] == "NEEDS_PERSON"
+
+
+def test_the_sentence_above_scanned_pages_is_not_taken_for_the_notice():
+    intro = "<p>Nhà trường thông báo tới sinh viên các khóa về lịch thi học kỳ 1 năm học 2026-2027 như ảnh dưới đây.</p>"
+    site = Site({"/tin": links("/a"), "/a": notice(1, text=intro), "/f/1.jpg": jpeg(900, 1300)})
+    _, service, _ = crawl(site)
+    assert [document.media for document in service.documents] == ["application/pdf"]
+    site = Site({"/tin": links("/a"), "/a": notice(1, text="".join(f"{intro}<p>Đợt {number}</p>" for number in range(4))), "/f/1.jpg": jpeg(900, 1300)})  # enough text to be a document of its own
+    run, service, _ = crawl(site)
+    assert [document.media for document in service.documents] == ["text/plain"] and any("1 ảnh giống trang văn bản" in line["reason"] for line in run.decisions)
+    site = Site({"/tin": links("/a"), "/a": notice(1, text=intro), "/f/1.jpg": jpeg(1600, 900)})    # a photo
+    _, service, _ = crawl(site)
+    assert [document.media for document in service.documents] == ["text/plain"]
+
+
+def test_a_file_that_the_server_calls_a_web_page_is_still_a_file():
+    word = make_docx("<w:p><w:r><w:t>Quy định mượn phòng sinh hoạt của sinh viên trong giờ hành chính của Nhà trường.</w:t></w:r></w:p>")
+
+    class Wrong(Site):
+        async def get(self, url, **options):
+            answer = await super().get(url, **options)
+            answer.media = "text/html"
+            return answer
+    _, service, _ = crawl(Wrong({"/tin": links("/tai-ve/1", "/tai-ve/2"), "/tai-ve/1": b"%PDF-1.4 x", "/tai-ve/2": word}))
+    assert sorted(document.media.rsplit(".", 1)[-1] for document in service.documents) == ["application/pdf", "document"]
+
+
+def test_a_redirect_keeps_to_the_address_pattern_and_asks_robots_first():
+    site = Site({"/robots.txt": (200, b"User-agent: *\nDisallow: /noi-bo/"), "/tin": links("/tin/a", "/tin/b", "/?p=12"), "/tin/a": ("->", HOST + "/khac/a"),
+                 "/tin/b": ("->", HOST + "/noi-bo/x"), "/khac/a": portal("Tin của mục khác", LONG), "/noi-bo/x": portal("Nội bộ của Trường", LONG),
+                 "/?p=12": portal("Bài viết số 12 của trang", LONG)})
+    _, service, lines = crawl(site, include=["^/tin", r"^/\?p="])
+    assert "ngoài mẫu địa chỉ" in lines["/tin/a"]["reason"] and lines["/tin/b"]["decision"] == "BLOCKED_ROBOTS" and "/noi-bo/x" not in site.paths()
+    assert [document.title for document in service.documents] == ["Bài viết số 12 của trang"]  # not the front page of the site
+
+
+@pytest.mark.parametrize("site,source", [
+    ({"/robots.txt": PlatformError(422, "SOURCE_HOST_UNKNOWN", "Tên miền này không tồn tại."), "/tin": PlatformError(422, "SOURCE_HOST_UNKNOWN", "Tên miền này không tồn tại.")}, {}),
+    ({"/sitemap.xml": (404, b"")}, {"kind": "SITEMAP", "seed_urls": [HOST + "/sitemap.xml"]}),
+])
+def test_a_run_that_read_nothing_is_not_reported_as_done(site, source):
+    with pytest.raises(RunStopped) as stopped:
+        crawl(Site(site), **source)
+    assert stopped.value.code == "SOURCE_UNREACHABLE"
+
+
+def test_switching_a_source_off_ends_the_run_at_work_and_review_counts_from_the_next_document():
+    site = Site({"/tin": links("/a", "/b", "/c"), **{f"/{name}": portal(f"Thông báo {name} năm 2026", LONG + name) for name in "abc"}})
+    for change, documents, code in (({"ingest_enabled": False}, 1, "SWITCHED_OFF"), ({"active": False}, 1, "SWITCHED_OFF"), ({"mode": "REVIEW"}, 3, None)):
+        service, usual, modes = Service(site), Service.ingest, []
+
+        async def ingest(source, *document, service=service, change=change, modes=modes):
+            modes.append(source["mode"])
+            service.store.now = {"ingest_enabled": True, "active": True, "mode": "DIRECT"} | change
+            return await usual(service, source, *document)
+        service.ingest, service.store.now = ingest, {"ingest_enabled": True, "active": True, "mode": "DIRECT"}
+        stopped = None
+        try:
+            crawl(site, service=service, mode="DIRECT")
+        except RunStopped as stop:
+            stopped = stop.code
+        assert (len(service.documents), stopped) == (documents, code) and modes == ["DIRECT", "REVIEW", "REVIEW"][:documents]

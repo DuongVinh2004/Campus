@@ -24,6 +24,7 @@ VOID = {"br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embe
 CELL_LIMITS = {"table", "td", "th", "caption"}
 TABLE_TAGS = {"table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption"}
 MAX_DEPTH = 250
+MAX_TEXT = 3_000_000       # characters of one page. A cell that reaches down over 200 rows is repeated in each of them
 MAIN_HINT = re.compile(r"(article|post|entry|content|detail|noi-?dung|chi-?tiet|news|item-page)", re.I)
 BOILERPLATE = re.compile(r"(?:[a-z0-9]+[-_])*(?:footer|sidebar|side-?bar|breadcrumbs?|menu|navbar|nav|navigation|topbar|pagination|paging|pager|phan-?trang|related|relate"
                          r"|lien-?quan|tin-?khac|share|sharing|social|socials|comments?|copyright|cookies?|popup|modal|banner|slider|carousel|toolbar)"
@@ -31,20 +32,33 @@ BOILERPLATE = re.compile(r"(?:[a-z0-9]+[-_])*(?:footer|sidebar|side-?bar|breadcr
 SCREEN_READER = {"sr-only", "visually-hidden", "screen-reader-text"}
 RELATED = re.compile(r"^(?:các\s+|những\s+)?(?:(?:tin|bài|thông báo|văn bản|sự kiện)(?:\s+(?:tức|viết|bài))?\s+(?:khác|liên quan|cùng (?:chuyên mục|loại|chủ đề)|mới(?:\s+(?:nhất|hơn))?"
                      r"|cũ hơn|đã đưa)|xem thêm|đọc thêm|có thể bạn quan tâm)\b.{0,30}$", re.I)
-VISITS = re.compile(r"[\s|•·–\-/(]*(?:(?:số\s+)?lượt\s+(?:xem|đọc|truy cập)|đã xem|views?)\s*[:\-]?\s*[\d.,]+(?:\s*(?:lượt|lần|views?)\b)?\)?"
+VISITS = re.compile(r"[\s|•·–\-/(]*(?:(?:(?:số\s+)?(?:lượt|lần)\s+(?:xem|đọc|truy cập)|đã xem|\bviews?|\bhits?)\s*[:\-]?"
+                    r"|(?:đã đọc|(?:số\s+)?người\s+(?:xem|đọc)|(?:đang|tổng(?:\s+số)?(?:\s+lượt)?)\s+(?:online|truy cập))\s*:)\s*[\d.,]+(?:\s*(?:lượt|lần|người|views?)\b)?\)?"
                     r"|[\s|•·–\-/(]*(?<![\d:/.])[\d.,]+\s*(?:lượt xem|lượt đọc|views?)\b(?!\s*[:\-]?\s*\d)\)?", re.I)
+# "Đăng 3 ngày trước" counts on from day to day; "nộp trước 3 ngày" and "3 ngày trước khi thi" are rules.
+AGO = re.compile(r"[\s|•·–\-/(]*(?:đăng|cập nhật|posted)\s*:?\s*(?:cách đây\s+)?\d+\s+(?:giây|phút|giờ|ngày|tuần|tháng|năm)\s+trước\b(?!\s+khi)\)?"
+                 r"|^\W*(?:cách đây\s+)?\d+\s+(?:giây|phút|giờ|ngày|tuần|tháng|năm)\s+trước\W*$", re.I)
 PAGE_TOOLS = {"chia sẻ", "chia sẻ:", "in trang", "in bài viết", "bản in", "in", "facebook", "zalo", "twitter", "email", "gửi email", "print", "share", "tweet", "quay lại",
               "trang chủ", "về đầu trang", "lên đầu trang", "a-", "a+", "a", "tải về", "xem chi tiết"}
 SITE_NAME = re.compile(r"\bhuce\b|\bnuce\b|đại học xây dựng|cổng thông tin|^trang chủ$|^website\b|^home$", re.I)
 SMALL_PICTURE = re.compile(r"(?:icon|logo|avatar|banner|spacer|loading|pixel|sprite)", re.I)
 VIETNAM = timezone(timedelta(hours=7))
 DATE_TEXT = re.compile(r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})(?!\d)")
-DATE_WORDS = re.compile(r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})", re.I)
-DATE_LINE = re.compile(r"^(?:(?:ngày|thời gian)?\s*(?:đăng(?:\s+(?:tin|bài|ngày|lúc))?|xuất bản|cập nhật|ban hành)|ngày|hà nội,?|thứ\s+\w+|chủ nhật|date|posted(?: on)?"
-                       r"|\d{1,2}[:h]\d{2}(?::\d{2})?|\W)*\s*(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})(?!\s*[-–đ])", re.I)
-TIME_AFTER = re.compile(r"(?:[\s,|\-–()]|\d{1,2}[:h]\d{2}(?::\d{2})?|am|pm|sa|ch|gmt|\+0?7(?::?00)?|lúc)*", re.I)
+# Possessive (*+): what was read is never tried again in another way. Without it forty times "đăng " kept a worker busy for hours.
+DATE_LINE = re.compile(r"(?:(?:ngày|thời gian)?\s*(?:đăng(?:\s+(?:tin|bài|ngày|lúc))?|xuất bản|cập nhật|ban hành)|ngày|hà nội,?|thứ\s+\w+|chủ nhật|date|posted(?: on)?"
+                       r"|\d{1,2}[:h]\d{2}(?::\d{2})?|\W)*+(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|(?:ngày\s+)?\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+20\d{2})(?!\s*[-–đ])", re.I)
+DATE_WORDS = re.compile(r"(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})", re.I)
+POSTED = re.compile(r"\b(?:đăng|xuất bản|cập nhật|posted|date)\b", re.I)
+TIME_AFTER = re.compile(r"(?:[\s,|\-–()]|\d{1,2}[:h]\d{2}(?::\d{2})?|am|pm|sa|ch|gmt|\+0?7(?::?00)?|lúc)*+", re.I)
+# Elements that sites name for the day of posting; the day of an event is named otherwise and belongs to the text.
+DATE_NAME = re.compile(r"(?!.*(?:event|su-?kien|start|end|deadline|han-))(?:.*[-_])?(?:date|time|datetime|posted|published|created|meta|info|ngay|ngay-?dang|thoi-?gian)(?:[-_].*)?", re.I)
+MOST_DATE_LINE = 120       # characters: a longer line is a sentence with a date in it
 TODAY = re.compile(r"(?:hôm nay\W*)?(?:thứ\s+\w+|chủ nhật)\W.{0,30}", re.I)
 FILE_HOSTS = re.compile(r"^(?:drive\.google\.com|docs\.google\.com|1drv\.ms|onedrive\.live\.com|(?:[\w-]+\.)*sharepoint\.com|(?:www\.)?dropbox\.com)$", re.I)
+
+
+class PageTooLarge(ValueError):
+    """More text than a page of a school has: a small page can unfold to gigabytes."""
 
 
 @dataclass
@@ -68,12 +82,12 @@ class Page:
 
 
 class _Node:
-    __slots__ = ("tag", "attrs", "children", "parent", "plain", "linked", "dropped")
+    __slots__ = ("tag", "attrs", "children", "parent", "plain", "linked", "dropped", "tables")
 
     def __init__(self, tag, attrs=None, parent=None):
         self.tag, self.attrs, self.parent, self.children = tag, attrs or {}, parent, []
         self.plain = self.linked = 0
-        self.dropped = False
+        self.dropped = self.tables = False  # tables: one is shown somewhere below
 
     def nodes(self):
         """This element and everything below it, in document order."""
@@ -180,7 +194,7 @@ def _measure(root):
     order = list(root.nodes())
     for node in order:
         node.dropped = node.dropped or (node.parent is not None and node.parent.dropped) or _hidden(node)
-        node.plain = node.linked = 0
+        node.plain, node.linked, node.tables = 0, 0, False
     for node in reversed(order):
         if node.dropped:
             continue
@@ -190,6 +204,7 @@ def _measure(root):
         if node.parent is not None:
             node.parent.plain += node.plain
             node.parent.linked += node.linked
+            node.parent.tables = node.parent.tables or node.tables or node.tag == "table"
 
 
 def _drop_boilerplate(body):
@@ -201,17 +216,23 @@ def _drop_boilerplate(body):
             node.dropped = True
 
 
-def _article(body):
+def _article(tree, body):
     """The element that holds the article."""
     shown = [node for node in body.nodes() if not node.dropped]
     articles = [node for node in shown if node.tag == "article"]
-    if len(articles) == 1 and articles[0].plain >= 80:
-        return _innermost(articles[0], hinted=True)
     hinted = [node for node in shown if node.tag == "main" or any(MAIN_HINT.search(name) for name in node.names) and node.tag not in {"a", "span", "img", "body"}]
-    best = max(hinted, key=lambda node: node.plain, default=None)
-    if best is not None and best.plain >= 80:
+    best = articles[0] if len(articles) == 1 and articles[0].plain >= 80 else max(hinted, key=lambda node: node.plain, default=None)
+    if best is not None and best.plain >= 80 and (best.plain >= 0.4 * body.plain or _has_heading(tree, best)):
         return _innermost(best, hinted=True)
     return _innermost(body, hinted=False)
+
+
+def _has_heading(tree, node):
+    """Whether the heading that says what <title> says stands in this element or right above it. A box beside the article can carry a
+    name like "content-box" as well, and the article itself none."""
+    named = _fold(next((title.words() for title in tree.nodes() if title.tag == "title" and not any(up.tag == "svg" for up in title.ancestors())), ""))
+    places = [node, *(up for up in list(node.ancestors())[:2] if up.tag not in {"body", "html"} and up.plain <= 2 * node.plain)]
+    return any(heading.tag in {"h1", "h2", "h3"} and not heading.dropped and _names_same(_fold(heading.words()), named) for place in places for heading in place.nodes())
 
 
 def _innermost(node, *, hinted):
@@ -231,16 +252,23 @@ class _Lines:
     """Turns an element into lines of text. Each line keeps how much of it is link text and whether a headline link starts it."""
 
     def __init__(self, base):
-        self.base, self.lines, self._text, self._linked, self._headline = base, [], [], 0, False
+        self.base, self.lines, self._text, self._linked, self._headline, self.size = base, [], [], 0, False, 0
 
     def _flush(self):
         text = _clean("".join(self._text))
         if text:
-            self.lines.append((text, min(self._linked, len(text)), self._headline))
+            self._line(text, min(self._linked, len(text)), self._headline)
             self._headline = False
         self._text, self._linked = [], 0
 
+    def _line(self, text, linked, headline):
+        self.size += len(text)
+        if self.size > MAX_TEXT:
+            raise PageTooLarge
+        self.lines.append((text, linked, headline))
+
     def add(self, node, linked=False):
+        markers = _markers(node) if node.tag == "ol" else {}
         for child in node.children:
             if isinstance(child, str):
                 self._text.append(child)
@@ -255,7 +283,7 @@ class _Lines:
                 self._table(child)
             elif child.tag == "li" and node.tag == "ol":
                 self._flush()
-                self._text.append(_marker(node, child))
+                self._text.append(markers.get(id(child), ""))
                 self.add(child)
                 self._flush()
             elif child.tag == "a":
@@ -277,22 +305,24 @@ class _Lines:
         return part.lines
 
     def _table(self, table):
-        rows = [node for node in table.nodes() if node.tag == "tr" and not node.dropped and next(up for up in node.ancestors() if up.tag == "table") is table]
+        rows, waiting = [], list(reversed(table.children))
+        while waiting:  # its own rows, not those of a table in one of its cells
+            node = waiting.pop()
+            if isinstance(node, _Node) and node.tag == "tr" and not node.dropped:
+                rows.append(node)
+            elif isinstance(node, _Node) and node.tag not in {"table", "tr"}:
+                waiting.extend(reversed(node.children))
         cells = [[child for child in row.children if isinstance(child, _Node) and child.tag in {"td", "th"} and not child.dropped] for row in rows]
-        layout = any(node is not table and node.tag == "table" and not node.dropped for node in table.nodes()) or max(map(len, cells), default=0) <= 1 \
-            or any(cell.plain + cell.linked > 1500 for row in cells for cell in row)
+        single = max(map(len, cells), default=0) <= 1
         for node in table.children:
             if isinstance(node, _Node) and node.tag == "caption" and not node.dropped:
-                self.lines.extend(self._inner(node))
-        if layout:  # a table that only places things on the page
-            for row in cells:
-                most = max((cell.plain for cell in row), default=0)
-                for cell in row:
-                    if cell.plain >= 0.2 * (cell.plain + cell.linked) or not most:  # a cell of links beside the text is a menu
-                        self.lines.extend(self._inner(cell))
-            return
+                self._add_lines(self._inner(node))
         above = {}  # column -> (rows left, text) of a cell that reaches down over several rows
         for row in cells:
+            # Rows are judged one by one: the pager or the search box in one row of a list does not make its other rows a frame of the page.
+            if single or any(cell.tables or cell.plain + cell.linked > 1500 for cell in row):
+                self._placed(row)
+                continue
             line, linked, headline, column, waiting = [], 0, False, 0, list(row)
             while waiting or any(rows_left and at >= column for at, (rows_left, _) in above.items()):
                 rows_left, text = above.get(column, (0, ""))
@@ -318,7 +348,19 @@ class _Lines:
             while line and not line[-1]:
                 line.pop()
             if any(line):
-                self.lines.append((" | ".join(line), linked, headline))
+                self._line(" | ".join(line), linked, headline)
+
+
+    def _placed(self, row):
+        """A row that only places things on the page."""
+        most = max((cell.plain for cell in row), default=0)
+        for cell in row:
+            if cell.plain >= 0.2 * (cell.plain + cell.linked) or not most:  # a cell of links beside the text is a menu
+                self._add_lines(self._inner(cell))
+
+    def _add_lines(self, lines):
+        for line in lines:
+            self._line(*line)
 
 
 def urljoin(base, address):
@@ -332,23 +374,22 @@ def urljoin(base, address):
 
 
 def _number(value, most):
-    return max(1, min(most, int(value))) if value and value.isdigit() else 1
+    return max(1, min(most, int(value[:9]))) if value and value.isdecimal() else 1
 
 
-def _marker(parent, item):
-    """The number a browser shows in front of an item of a numbered list; the text itself does not hold it."""
-    if "none" in (parent.attrs.get("style", "") + item.attrs.get("style", "")).lower():
-        return ""
-    position = _number(parent.attrs.get("start"), 100000) - 1
+def _markers(parent):
+    """id of an item -> the number a browser shows in front of it in a numbered list; the text itself does not hold it."""
+    if "none" in parent.attrs.get("style", "").lower():
+        return {}
+    found, position = {}, _number(parent.attrs.get("start"), 100000) - 1
+    letter = parent.attrs.get("type", "1")
     for child in parent.children:
         if isinstance(child, _Node) and child.tag == "li":
-            position = int(child.attrs["value"]) if child.attrs.get("value", "").isdigit() else position + 1
-            if child is item:
-                break
-    letter = parent.attrs.get("type", "1")
-    if letter in {"a", "A"} and position <= 26:
-        return chr(ord(letter) + position - 1) + ") "
-    return f"{position}. "
+            given = child.attrs.get("value", "")
+            position = int(given) if given.isdigit() and len(given) <= 6 else position + 1
+            if "none" not in child.attrs.get("style", "").lower():
+                found[id(child)] = chr(ord(letter) + position - 1) + ") " if letter in {"a", "A"} and 1 <= position <= 26 else f"{position}. "
+    return found
 
 
 def _is_date(day, month, year):
@@ -371,15 +412,25 @@ def _parse_date(value: str | None):
     return _is_date(*match.groups()) if match else None
 
 
+def _in_use(moment):
+    """Not the date a system writes when none was set, such as 0001-01-01, which no other time zone can even hold."""
+    return moment is not None and 2000 <= moment.year <= 2100
+
+
 def _published(tree, body, lines, title):
-    """When the page says it was published. A deadline in the text is not a publication date, and neither is a day to come."""
+    """(when the page says it was published, the days its metadata and its elements for the date name). A deadline in the text is not a publication date, and
+    neither is a day to come."""
     latest = datetime.now(VIETNAM) + timedelta(days=1)
     named = [node.attrs.get("content") for node in tree.nodes() if node.tag == "meta" and (node.attrs.get("property") == "article:published_time"
              or node.attrs.get("name", "").lower() in {"date", "pubdate", "publishdate", "dc.date", "created"} or node.attrs.get("itemprop") == "datePublished")]
     for node in tree.nodes():
         if node.tag == "script" and "ld+json" in node.attrs.get("type", ""):
             named += re.findall(r'"datePublished"\s*:\s*"([^"]{8,40})"', "".join(child for child in node.children if isinstance(child, str)))
-    named += [node.attrs.get("datetime") or node.words() for node in body.nodes() if node.tag == "time" and not node.dropped]
+    named += [node.attrs.get("datetime") or node.words()[:MOST_DATE_LINE] for node in body.nodes() if node.tag == "time" and not node.dropped]
+    for node in body.nodes():
+        if not node.dropped and node.plain + node.linked <= MOST_DATE_LINE and any(DATE_NAME.fullmatch(name) for name in node.names) and DATE_LINE.match(node.words()):
+            named.append(node.words())
+    named = [found for found in map(_parse_date, named) if _in_use(found)]
     everything = _Lines("")
     everything.add(body)
     everything._flush()
@@ -387,8 +438,8 @@ def _published(tree, body, lines, title):
     wanted = _fold(title)
     at = next((index for index, line in enumerate(all_lines) if wanted and _fold(line) == wanted), None)
     near = (all_lines[at + 1:at + 7] if at is not None else []) + lines[:6]
-    named += [line for line in near if len(line) <= 120 and DATE_LINE.match(line)]
-    return next((found for found in map(_parse_date, named) if found and found <= latest), None)
+    shown = [_parse_date(line) for line in near if len(line) <= MOST_DATE_LINE and DATE_LINE.match(line)]
+    return next((found for found in [*named, *shown] if _in_use(found) and found <= latest), None), {found.astimezone(VIETNAM).date() for found in named}
 
 
 def _fold(text):
@@ -412,7 +463,7 @@ def _title(tree, body, article):
     named = "" if _only_site(named) else named
     # Old pages put the name of the office in <title> and the name of the document in a bold or capital first line.
     line = "" if len(named.split()) >= 5 else next((text for node in article.nodes() if node.tag in {"b", "strong", "p", "div"}
-        and not node.dropped and (text := node.words()) and (node.tag in {"b", "strong"} or text.isupper()) and 10 <= len(text) <= 200), "")
+        and not node.dropped and node.plain + node.linked <= 400 and (text := node.words()) and (node.tag in {"b", "strong"} or text.isupper()) and 10 <= len(text) <= 200), "")
     return (same or first or shown or line or named or next((text for node, text in headings if id(node) in inside), "")).strip()
 
 
@@ -436,14 +487,14 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     _measure(tree)
     _drop_boilerplate(body)
     _measure(tree)
-    article = _article(body)
+    article = _article(tree, body)
     title = _title(tree, body, article)
     collected = _Lines(base)
     collected.add(article)
     collected._flush()
     lines = _tidy(collected.lines)
-    published = _published(tree, body, [line[0] for line in lines], title)
-    lines = _document(lines, title, published)
+    published, days = _published(tree, body, [line[0] for line in lines], title)
+    lines = _document(lines, title, days)
     region = _surroundings(article, base)
     text = "\n".join(line[0] for line in lines)
     everywhere = _links(tree, base)
@@ -460,10 +511,20 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
 
 def _surroundings(article, base):
     """The article with the box of attachments that many sites put next to it, but not the lists of other pages."""
+    pages = {}  # what a link says -> the page it leads to; most elements are looked at several times here
+
     def others(node):
-        return sum(classify(target) == "page" for target in map(normalize_link, _links(node, base, shown=True)) if target)
+        found = set()
+        for link in node.nodes():
+            if link.tag == "a" and link.attrs.get("href") and not (link.parent is not None and link.parent.dropped):
+                href = link.attrs["href"]
+                if href not in pages:
+                    target = normalize_link(urljoin(base, href.strip()))
+                    pages[href] = target if target and classify(target) == "page" else None
+                found.add(pages[href])
+        return len(found - {None})
     region, own = article, others(article)
-    for parent in article.ancestors():
+    for parent in list(article.ancestors())[:10]:
         if parent.tag in {"html", "body"} or parent.plain > 1.5 * article.plain + 200 or others(parent) > own + 1:
             break
         region = parent
@@ -474,31 +535,34 @@ def _tidy(lines):
     """Without the lists of other news under the article and what changes on every visit: neither belongs to the document, and
     both would make an unchanged page look new at every run."""
     for index, (text, _, _) in enumerate(lines):
-        rest = lines[index + 1:]
-        if index and len(text) <= 80 and RELATED.match(text) and rest and sum(line[1] for line in rest) >= 0.6 * sum(len(line[0]) for line in rest):
-            lines = lines[:index]
-            break
+        if index and len(text) <= 80 and RELATED.match(text):
+            rest = lines[index + 1:]
+            if rest and sum(line[1] for line in rest) >= 0.6 * sum(len(line[0]) for line in rest):
+                lines = lines[:index]
+                break
     kept = []
     for text, linked, headline in lines:
         if len(text) <= 120:
-            text = VISITS.sub("", text).strip()
+            text = AGO.sub("", VISITS.sub("", text)).strip()
         if not text or text.casefold() in PAGE_TOOLS or linked and text.isdigit() or kept and kept[-1][0] == text:
             continue
         kept.append((text, linked, headline))
     return kept
 
 
-def _document(lines, title, published):
-    """Without the line above the title (name of the site, today's date, path to the page) and the date under it, which is kept
-    apart. A notice that is only a picture must not look like a short text that changes every day."""
+def _document(lines, title, days):
+    """Without the line above the title (name of the site, today's date, path to the page) and the line under it that says when the
+    page was posted, which is kept apart. A date there that nothing calls the day of posting stays: it may be what the page is about."""
     at = next((index for index, line in enumerate(lines[:12]) if _fold(line[0]) == _fold(title)), -1)
 
     def around(index, text):
+        if len(text) > MOST_DATE_LINE:
+            return False
         if index < at:
             return _only_site(text) or bool(TODAY.fullmatch(text)) or bool(re.match(r"trang chủ\s*[/>»|›]", text, re.I))
         date = DATE_LINE.match(text) if at <= index <= at + 3 else None
         shown = _parse_date(date.group(0)) if date and TIME_AFTER.fullmatch(text[date.end():]) else None
-        return shown is not None and published is not None and shown.date() == published.astimezone(VIETNAM).date()
+        return shown is not None and (bool(POSTED.search(date.group(0))) or shown.date() in days)
     return [line for index, line in enumerate(lines) if not around(index, line[0])]
 
 
@@ -557,13 +621,20 @@ def _pictures(root, base):
 
 
 def _decode(data: bytes, charset: str | None = None) -> str:
+    """What the bytes say goes before what the page says about them: a text with Vietnamese letters is not valid UTF-8 by accident.
+    One broken byte is one broken letter; it must not turn the whole page into signs that no check can read."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", "replace")
-    head = data[:4096].decode("ascii", "ignore")
-    match = re.search(r"charset=['\"]?([A-Za-z0-9_\-]+)", head)
-    for encoding in ([charset] if charset else []) + ([match.group(1)] if match else []) + ["utf-8-sig", "cp1258", "latin-1"]:
+    text = data.decode("utf-8-sig", "replace")
+    broken = text.count("\ufffd")
+    if not broken or sum(letter > "\x7f" for letter in text) >= 10 * broken:
+        return text
+    match = re.search(r"charset=['\"]?([A-Za-z0-9_\-]+)", data[:4096].decode("ascii", "ignore"))
+    for encoding in ([charset] if charset else []) + ([match.group(1)] if match else []) + ["cp1258", "latin-1"]:
+        if encoding.lower().replace("-", "").replace("_", "") in {"utf8", "ascii", "usascii"}:
+            continue
         try:
-            return data.decode("utf-8-sig" if encoding.lower().replace("-", "") == "utf8" else encoding)
+            return data.decode(encoding)
         except (UnicodeDecodeError, LookupError):
             continue
-    return data.decode("utf-8", "replace")
+    return text

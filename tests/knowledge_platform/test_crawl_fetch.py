@@ -99,6 +99,18 @@ def test_redirects_inside_the_school_are_followed_with_vietnamese_letters_and_ov
     assert relative.final_url == "https://huce.edu.vn/moi"
 
 
+def test_the_next_address_of_a_redirect_is_asked_about_before_it_is_opened(monkeypatch):
+    network, asked = Network(answer(status="302 Found", Location="/noi-bo"), answer(PAGE)), []
+    monkeypatch.setattr(crawl_fetch, "PublicPinnedBackend", lambda: network)
+
+    async def refuse(target):
+        asked.append(target)
+        raise PlatformError(422, "ROBOTS_REDIRECT", "x")
+    with pytest.raises(PlatformError) as error:
+        asyncio.run(PublicPageFetcher().get("https://huce.edu.vn/a", before_redirect=refuse))
+    assert error.value.code == "ROBOTS_REDIRECT" and asked == ["https://huce.edu.vn/noi-bo"] and len(network.answers) == 1
+
+
 @pytest.mark.parametrize("target", ["https://example.com/", "https://huce.edu.vn.example.com/", "http://169.254.169.254/latest/meta-data/",
                                     "https://user:pass@huce.edu.vn/", "https://huce.edu.vn:8443/", "file:///etc/passwd"])
 def test_a_redirect_out_of_the_school_is_not_followed(monkeypatch, target):

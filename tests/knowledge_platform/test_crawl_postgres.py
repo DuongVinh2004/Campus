@@ -38,7 +38,7 @@ class FakeWeb:
     def url(self, path):
         return f"https://{self.host}{path}"
 
-    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*"):
+    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*", before_redirect=None):
         self.requests.append(url)
         item = self.pages.get(url)
         if item is None:
@@ -184,4 +184,33 @@ def test_source_validation_and_roles(retained_directory):
         assert created["ingest_enabled"] is False  # a new source never ingests before its dry run was looked at
         listed = (await crawler.list_sources(admin))["items"]
         assert listed[0]["ingest_enabled"] is False and listed[0]["mode"] == "REVIEW"
+    run(scenario, retained_directory)
+
+
+def test_an_update_that_was_interrupted_before_it_was_written_down_goes_on_in_the_next_run(retained_directory):
+    async def scenario(pool, repo, platform, auto, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        fake, source = site()
+        store = CrawlStore(repo)
+        crawler = CrawlService(platform, auto, store, fake, sleep=lambda s: asyncio.sleep(0))
+        source_id, page = UUID((await crawler.create_source(admin, source))["id"]), fake.url("/files/quy-dinh.txt")  # nothing says when it was published
+        await crawler.update_source(admin, source_id, {"ingest_enabled": True})
+        await crawler.run_source(source_id)
+        fake.pages[page] = ("text/plain", TXT.replace("3 giờ".encode(), "4 giờ".encode()))
+        usual = store.save_page
+
+        async def lost(conn, identifier, url, **fields):
+            if url == page:
+                raise ConnectionError("the connection to the database broke")
+            return await usual(conn, identifier, url, **fields)
+        store.save_page = lost
+        await crawler.run_source(source_id)
+        assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/files/quy-dinh.txt"]["decision"] == "ERROR"
+        store.save_page = usual
+        await crawler.run_source(source_id)
+        assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/files/quy-dinh.txt"]["decision"] == "UPDATED"
+        assert len([item for item in (await auto.listing(admin))["items"] if item["canonical_uri"] == page]) == 2  # and not a third one
+        async with pool.acquire() as conn:  # pages that became no document are remembered for the order of the next run
+            seen = {row["url"]: row["status"] for row in await store.visits(conn, source_id)}
+        assert seen[fake.url("/thong-bao")] == "LISTING" and seen[fake.url("/thong-bao/danh-sach")] == "VISITED" and seen[page] == "INGESTED"
     run(scenario, retained_directory)
