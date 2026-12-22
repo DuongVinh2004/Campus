@@ -45,6 +45,10 @@ SCHEMA = (
         tenant_id text NOT NULL, instance_id text NOT NULL, registry_id uuid, loaded_path text,
         valid_until timestamptz NOT NULL, heartbeat_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         PRIMARY KEY (tenant_id, instance_id))""",
+    # The background worker is a process of its own: without this row the pages cannot tell "still working" from "not running".
+    """CREATE TABLE IF NOT EXISTS knowledge_worker_status (
+        tenant_id text PRIMARY KEY, instance_id text NOT NULL, state text NOT NULL,
+        started_at timestamptz NOT NULL DEFAULT clock_timestamp(), heartbeat_at timestamptz NOT NULL DEFAULT clock_timestamp())""",
 )
 
 ACTIVE_STATES = ("PROCESSING", "AWAITING_REVIEW", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING", "NEEDS_ATTENTION")
@@ -104,13 +108,29 @@ class AutoPublicationStore:
         return [dict(r) for r in rows]
 
     async def listing(self, conn, *, author_id=None, limit=200):
-        rows = await conn.fetch("""SELECT p.*, x.filename, s.title, s.canonical_uri, v.effective_from
+        rows = await conn.fetch("""SELECT p.*, x.filename, x.rendition_id, s.title, s.canonical_uri, v.effective_from,
+            job.stage AS job_stage, job.progress AS job_progress, job.state AS job_state
             FROM knowledge_auto_publication p
             JOIN knowledge_ingest_version x ON x.tenant_id=p.tenant_id AND x.version_id=p.version_id
             JOIN document_version v ON v.id=p.version_id JOIN knowledge_source s ON s.id=p.source_id
+            LEFT JOIN LATERAL (SELECT j.stage, j.progress, j.state FROM knowledge_ingestion_job j
+                WHERE p.state='PROCESSING' AND j.tenant_id=p.tenant_id AND j.version_id=p.version_id
+                ORDER BY j.created_at DESC LIMIT 1) job ON true
             WHERE p.tenant_id=$1 AND ($2::uuid IS NULL OR p.author_id=$2) ORDER BY p.created_at DESC LIMIT $3""",
             self.tenant, author_id, limit)
         return [dict(r) for r in rows]
+
+    async def worker_beat(self, conn, instance_id, state):
+        await conn.execute("""INSERT INTO knowledge_worker_status(tenant_id,instance_id,state) VALUES ($1,$2,$3)
+            ON CONFLICT (tenant_id) DO UPDATE SET state=EXCLUDED.state, heartbeat_at=clock_timestamp(),
+            started_at=CASE WHEN knowledge_worker_status.instance_id=EXCLUDED.instance_id THEN knowledge_worker_status.started_at
+                ELSE clock_timestamp() END, instance_id=EXCLUDED.instance_id""", self.tenant, instance_id, state)
+
+    async def worker_status(self, conn):
+        """{state, age_seconds, heartbeat_at} of the background worker, or None when none has ever reported."""
+        row = await conn.fetchrow("""SELECT state, heartbeat_at, extract(epoch FROM clock_timestamp()-heartbeat_at)::float8 AS age_seconds
+            FROM knowledge_worker_status WHERE tenant_id=$1""", self.tenant)
+        return dict(row) if row else None
 
     # --- RAG v2 index registry (built by the worker, loaded by every API process) and per-process acknowledgements
     async def registry_latest_ready(self, conn):
@@ -124,17 +144,17 @@ class AutoPublicationStore:
             self.tenant, release_id, generation, policy_generation)
         return dict(row) if row else None
 
-    async def registry_building(self, conn, *, max_age_seconds=900):
-        row = await conn.fetchrow("""SELECT * FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='BUILDING'
-            AND created_at > clock_timestamp() - make_interval(secs => $2) ORDER BY created_at DESC LIMIT 1""",
-            self.tenant, float(max_age_seconds))
-        return dict(row) if row else None
+    async def registry_failures(self, conn, release_id, generation, policy_generation):
+        """(failed builds of this release, seconds since the last one started or None)."""
+        row = await conn.fetchrow("""SELECT count(*) AS failures, extract(epoch FROM clock_timestamp()-max(created_at))::float8 AS age
+            FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='FAILED' AND release_id=$2 AND generation=$3 AND policy_generation=$4""",
+            self.tenant, release_id, generation, policy_generation)
+        return row["failures"], row["age"]
 
-    async def registry_recent_failures(self, conn, release_id, generation, policy_generation, *, within_seconds=600):
-        return await conn.fetchval("""SELECT count(*) FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='FAILED'
-            AND release_id=$2 AND generation=$3 AND policy_generation=$4
-            AND created_at > clock_timestamp() - make_interval(secs => $5)""",
-            self.tenant, release_id, generation, policy_generation, float(within_seconds))
+    async def registry_abandon(self, conn):
+        """Builds whose process ended before it could report (a restart, a power cut). Call only while no build is running."""
+        return await conn.fetchval("""WITH gone AS (UPDATE rag_v2_index_registry SET state='FAILED', detail='INTERRUPTED: the worker stopped during the build'
+            WHERE tenant_id=$1 AND state='BUILDING' RETURNING id) SELECT count(*) FROM gone""", self.tenant)
 
     async def registry_start(self, conn, *, release_id, generation, policy_generation, path):
         identifier = generate_uuid7()

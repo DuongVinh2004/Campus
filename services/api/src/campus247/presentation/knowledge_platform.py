@@ -157,20 +157,21 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {
             "schema": {"type": "object", "required": ["file", "metadata"], "properties": {
                 "file": {"type": "string", "format": "binary"},
-                "metadata": {"type": "string", "description": "IntakeMetadata JSON plus publish_directly and attested"}}}}}}})
+                "metadata": {"type": "string", "description": "IntakeMetadata JSON plus publish_directly, attested and replace_existing"}}}}}}})
     async def submit_document(request: Request):
         """One entry for every adding role; the pipeline does the rest (see application/knowledge/auto_publication.py)."""
         identity, request_key = actor(request, "contributor"), key(request)
         try:
             file, artifact, raw = await parse_upload(request, platform.storage)
             fields = json.loads(raw)
-            direct, attested = bool(fields.pop("publish_directly", False)), bool(fields.pop("attested", False))
+            direct, attested, replace_existing = (bool(fields.pop(name, False)) for name in ("publish_directly", "attested", "replace_existing"))
             body = IntakeMetadata.model_validate(fields)
         except PlatformError:
             raise
         except (ValidationError, UnicodeError, ValueError, AttributeError):
             raise HTTPException(422, "Thông tin tài liệu không hợp lệ; kiểm tra tên, đơn vị ban hành, URI https:// và ngày hiệu lực.") from None
-        result = await pipeline().submit(identity, file, body, request_key, publish_directly=direct, attested=attested, artifact=artifact)
+        result = await pipeline().submit(identity, file, body, request_key, publish_directly=direct, attested=attested, artifact=artifact,
+                                         replace_existing=replace_existing)
         return JSONResponse(result, status_code=202, headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/documents")

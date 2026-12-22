@@ -2,42 +2,45 @@
 from __future__ import annotations
 
 import asyncio
-import ctypes
 import json
+import logging
 import os
+import shutil
 import sys
 import time
 import subprocess
+import unicodedata
 from pathlib import Path
 from contextlib import suppress
 from dataclasses import asdict
+from uuid import uuid4
 
 from campus247.application.knowledge.platform_models import (
-    EMBED_ARTIFACT, EMBED_MODEL, EMBED_REVISION, PROCESSOR, PlatformError, digest,
+    DOCX_MEDIA, EMBED_ARTIFACT, EMBED_MODEL, EMBED_REVISION, PROCESSOR, PlatformError, digest,
 )
+from campus247.application.knowledge import extraction_notes
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.infrastructure.knowledge.repository import LeaseLost, json_value
+from campus247.infrastructure.knowledge.storage import checked_path
 from campus247.infrastructure.retrieval.public_knowledge import normalized, stable_id
+from campus247.ports.embedding import EmbeddingContractError, EmbeddingTimeoutError
 from campus247_worker.ingestion.chunk import SemanticChunker
 from campus247_worker.ingestion.parse import DocumentParser
+from campus247_worker.knowledge_memory import available_memory, low_watermark as configured_low_watermark
 
-
-def available_memory() -> int | None:
-    if sys.platform != "win32":
-        return None
-    class MemoryStatus(ctypes.Structure):
-        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
-            (name, ctypes.c_ulonglong) for name in ("total", "available", "page_total", "page_available",
-                                                  "virtual_total", "virtual_available", "extended")]
-    state = MemoryStatus()
-    state.length = ctypes.sizeof(state)
-    return state.available if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(state)) else None
+LOGGER = logging.getLogger("campus247.ingestion")
+MAX_OCR_PAGES = 200
+PARSE_SECONDS = 600
+# Reasons the parser gives for refusing a file, as the job's error code; anything else stays DOCUMENT_EXTRACTION_FAILED.
+PARSER_REASONS = {"ENCRYPTED_PDF": "PDF_PASSWORD_REQUIRED", "PAGE_LIMIT": "PDF_PAGE_LIMIT", "EXTRACTION_LIMIT": "CHUNK_LIMIT"}
 
 
 def chunks_for_pages(pages, version_id, title):
     """Reuse the existing structure-aware chunker while preserving exact page offsets."""
     rows = []
     for page_ordinal, page in enumerate(pages, 1):
+        if not page["text"].strip():
+            continue  # a blank page, or a picture without words
         document = DocumentParser().parse(page["text"], {"title": title})
         for chunk in SemanticChunker(max_chars=1800, overlap_chars=180).chunk(document, version_id):
             ordinal = len(rows)
@@ -47,18 +50,36 @@ def chunks_for_pages(pages, version_id, title):
                 "section": f"{chunk.section_path} · block {ordinal + 1} · chars {chunk.char_start}:{chunk.char_end}",
                 "page": page["page"], "char_start": chunk.char_start, "char_end": chunk.char_end,
                 "index_text": normalized(content)})
-    if not rows or len(rows) > 30_000:
-        raise ValueError("CHUNK_LIMIT")
+    if not rows:
+        raise PlatformError(422, "NO_READABLE_TEXT", "Không có nội dung chữ để lập chỉ mục.")
+    if len(rows) > 30_000:
+        raise PlatformError(422, "CHUNK_LIMIT", "Tài liệu quá dài để xử lý một lần.")
     return rows
 
 
+def evidence_fits(extracted) -> bool:
+    """The occurrence list (evidence_units.py) refuses more than 30,000 entries. It is a record beside the document, not a part of
+    it: a handbook drawn with tens of thousands of table strokes is indexed without that list instead of failing."""
+    count = 0
+    for page in extracted["pages"]:
+        layout = page.get("layout") or {}
+        count += (page["text"].count("\n\n") + 1 + sum(len(table["cells"]) for table in layout.get("tables", ()))
+                  + len(layout.get("images", ())) + len(layout.get("shapes", ())))
+    if count > 25_000:
+        LOGGER.info("evidence_list_skipped entries=%s", count)
+    return count <= 25_000
+
+
 class KnowledgeIngestionWorker:
-    def __init__(self, repository, storage, embedding, *, owner, low_watermark=2 * 1024**3, parser_python=None, platform=None, ocr_adapter=None):
+    def __init__(self, repository, storage, embedding, *, owner, low_watermark=None, parser_python=None, platform=None, ocr_adapter=None,
+                 dependency_wait_seconds=300.0):
         if (embedding.profile.model_id, embedding.profile.model_revision, embedding.profile.dimension,
             embedding.profile.normalization) != (EMBED_MODEL, EMBED_REVISION, 1024, "l2"):
             raise ValueError("Exact BGE-M3 profile required")
         self.repo, self.storage, self.embedding = repository, storage, embedding
-        self.owner, self.low_watermark = owner, low_watermark
+        self.owner, self.low_watermark = owner, configured_low_watermark() if low_watermark is None else low_watermark
+        # How long a job that is already running waits for the embedding server or for memory before it gives the turn back.
+        self.dependency_wait = dependency_wait_seconds
         if platform is not None and (platform.repo is not repository or platform.storage is not storage):
             raise ValueError("Intake inheritance must use the same PostgreSQL/storage composition")
         self.platform = platform
@@ -106,12 +127,21 @@ class KnowledgeIngestionWorker:
             env=parser_environment, cwd=self.storage.workspace,
             creationflags=0x08000000 if sys.platform == "win32" else 0)
         try:
-            output, _ = await asyncio.wait_for(child.communicate(), timeout=120)
-            if child.returncode or len(output) > 100 * 1024**2:
-                raise PlatformError(422, "DOCUMENT_EXTRACTION_FAILED", "Tệp cần kiểm tra định dạng hoặc OCR.")
-            result = json.loads(output)
-            if "error_code" in result:
-                raise PlatformError(422, "DOCUMENT_EXTRACTION_FAILED", "Không thể trích xuất đầy đủ tài liệu.")
+            try:
+                output, _ = await asyncio.wait_for(child.communicate(), timeout=PARSE_SECONDS)
+            except TimeoutError:
+                raise PlatformError(422, "DOCUMENT_EXTRACTION_TIMEOUT", "Đọc tệp quá lâu.") from None
+            if len(output) > 100 * 1024**2:
+                raise PlatformError(422, "DOCUMENT_EXTRACTION_FAILED", "Bản trích quá lớn.")
+            try:
+                result = json.loads(output)
+            except ValueError:  # the child died without its own report (killed, or out of memory)
+                raise PlatformError(422, "DOCUMENT_EXTRACTION_FAILED", "Tệp cần kiểm tra định dạng hoặc OCR.") from None
+            if child.returncode or "error_code" in result:
+                LOGGER.warning("document_extraction_failed type=%s reason=%s at=%s:%s", result.get("error_type"), result.get("reason"),
+                               result.get("failure_function"), result.get("failure_line"))
+                raise PlatformError(422, PARSER_REASONS.get(result.get("reason"), "DOCUMENT_EXTRACTION_FAILED"),
+                                    "Không thể trích xuất đầy đủ tài liệu.")
             if result.get("parser_identity") != self.parser_identity:
                 raise PlatformError(409, "PARSER_IDENTITY_CHANGED", "Parser/dependency đổi giữa các bước; cần pipeline revision mới.")
             return result
@@ -120,6 +150,87 @@ class KnowledgeIngestionWorker:
                 # Only the parser process created above belongs to this job.
                 child.kill()
                 await child.wait()
+
+    async def _wait_for(self, ready, code, detail):
+        """Poll until `ready()` is true. The heartbeat keeps the job during the wait; after the limit the job goes back to the queue."""
+        deadline, pause = time.monotonic() + self.dependency_wait, 1.0
+        while not await ready():
+            if time.monotonic() + pause > deadline:
+                raise PlatformError(503, code, detail)
+            await asyncio.sleep(pause)
+            pause = min(15.0, pause * 1.7)
+
+    async def _wait_for_memory(self):
+        async def enough():
+            memory = available_memory()
+            return memory is None or memory >= self.low_watermark
+        await self._wait_for(enough, "RESOURCE_WAIT", "Chờ bộ nhớ trống để xử lý tiếp; giữ các bước đã xong.")
+
+    async def _vector(self, text):
+        """One embedding. A model server that is restarting (about 90 seconds) delays the document instead of failing it."""
+        result = []
+
+        async def answered():
+            try:
+                result.append(await self.embedding._embed((text,)))
+            except (EmbeddingContractError, EmbeddingTimeoutError):
+                return False
+            return True
+        await self._wait_for(answered, "EMBEDDING_UNAVAILABLE", "Dịch vụ nhúng tạm ngừng; giữ các bước đã xong.")
+        return result[0].vectors[0].values
+
+    async def _read_scans(self, job, artifact, extracted):
+        """Recognise the pages whose words are only in a picture. Every page is a checkpoint, so an interrupted job goes on."""
+        wanted = [page for page in extracted["pages"] if page.get("needs_ocr")]
+        if not wanted or self.ocr is None or not self.renderer.executable:
+            return extracted   # settle() turns pages that still need recognition into a finding that stops the document
+        if len(wanted) > MAX_OCR_PAGES:
+            raise PlatformError(422, "OCR_PAGE_LIMIT", f"Bản quét có {len(wanted)} trang, vượt giới hạn {MAX_OCR_PAGES} trang.")
+        config = digest({"ocr": self.ocr.config_hash, "render": self.renderer.config_hash, "schema": "page-text-v1"})
+        for done, page in enumerate(wanted):
+            number = page["page"]
+            stage, input_hash = f"OCR_TEXT:{number}", digest({"sha256": artifact["sha256"], "page": number})
+            step = await self.repo.checkpoint(job, stage, input_hash, config)
+            if step:
+                async with self.repo.pool.acquire() as conn:
+                    saved = await conn.fetchrow("SELECT * FROM knowledge_artifact WHERE id=$1 AND tenant_id=$2", step["artifact_id"], self.repo.tenant)
+                reading = json.loads(self.storage.read(saved))
+            else:
+                await self._wait_for_memory()
+                async with self.repo.fenced(job) as conn:
+                    await conn.execute("UPDATE knowledge_ingestion_job SET stage='OCR',progress=$2 WHERE id=$1", job["id"], 5 + 20 * done // len(wanted))
+                reading = await self._recognize_page(artifact, number)
+                saved = self.storage.write_json(json.dumps(reading, ensure_ascii=False, sort_keys=True).encode(), "ocr-page-text")
+                async with self.repo.fenced(job) as conn:
+                    await self.repo.save_step(conn, job, stage, input_hash, config, saved.sha256, saved,
+                        {"page": number, "confidence": reading["confidence"], "characters": len(reading["text"]), "reason": page["needs_ocr"]})
+            native, text = page["text"], unicodedata.normalize("NFC", reading["text"])
+            # Over a scan the text layer can be the longer one (a scan that was already recognised by the scanner): keep it then.
+            if page["needs_ocr"] == "TEXT_OVER_SCAN" and len(native.strip()) >= len(text.strip()):
+                page.pop("needs_ocr")
+                continue
+            page.update(text=text, native_text=native, ocr_reason=page.pop("needs_ocr"), ocr_confidence=reading["confidence"],
+                        read_by=self.ocr.profile["engine"])
+        return extracted
+
+    async def _recognize_page(self, artifact, number):
+        """{text, confidence, image_sha256}. The picture is drawn into a scratch folder of this call and removed afterwards: the
+        original PDF is kept, and hundreds of page pictures per document would only fill the disk."""
+        if not hasattr(self.ocr, "read_page"):   # the bundled engine of the Windows machine works on stored pictures
+            image, _ = await self.renderer.render(artifact, number)
+            output, _ = await self.ocr.recognize(artifact, asdict(image), number)
+            payload = json.loads(self.storage.read(asdict(output)))
+            return {"text": payload.get("text") or "", "confidence": round(float(payload.get("confidence") or 0) / 100, 4), "image_sha256": image.sha256}
+        scope = checked_path(self.storage.root.parent / "ocr-scratch" / uuid4().hex, self.storage.workspace)
+        scope.mkdir(parents=True)
+        try:
+            image = await self.renderer.rasterize(artifact, number, scope, gray=True)
+            reading = await self.ocr.read_page(image)
+            return {"text": reading["text"], "confidence": reading["confidence"], "image_sha256": digest(image.read_bytes()),
+                    "lines": [{"text": line["text"], "confidence": line["confidence"], "bbox": line["bbox"]}
+                              for block in reading["blocks"] for paragraph in block["paragraphs"] for line in paragraph["lines"]]}
+        finally:
+            shutil.rmtree(scope, ignore_errors=True)
 
     async def _evidence(self, job, artifact, extracted, extraction_sha256, parser_config_hash=None):
         from campus247.application.knowledge.evidence_units import EvidenceManifest, build_manifest, verify_manifest
@@ -241,7 +352,7 @@ class KnowledgeIngestionWorker:
             extracted = json.loads(raw)
             saved = None
         else:
-            if artifact["media_type"] in {"application/pdf", "text/plain"}:
+            if artifact["media_type"] in {"application/pdf", "text/plain", DOCX_MEDIA}:
                 extracted = await self._parse(artifact, artifact["media_type"])
             else:
                 extracted = {"pages": [], "page_count": 0, "processor": "unsupported-media-preserved",
@@ -294,9 +405,7 @@ class KnowledgeIngestionWorker:
                     or payload.get("source_sha256")!=artifact["sha256"] or payload.get("image_sha256")!=image["sha256"] or payload.get("page")!=page):
                     raise PlatformError(409,"OCR_CACHE_BINDING","OCR cache không khớp nguồn, ảnh hoặc profile.")
             else:
-                memory = available_memory()
-                if memory is not None and memory<self.low_watermark:
-                    raise PlatformError(503,"RESOURCE_WAIT","Chờ RAM khả dụng cho OCR cục bộ; giữ checkpoint trước đó.")
+                await self._wait_for_memory()
                 output,receipt = await self.ocr.recognize(artifact,image,page)
                 async with self.repo.fenced(job) as conn:
                     await self.repo.save_step(conn,job,"OCR:"+str(page),input_hash,self.ocr.config_hash,output.sha256,output,receipt)
@@ -372,17 +481,25 @@ class KnowledgeIngestionWorker:
                 raise PlatformError(409, "CHECKPOINT_INTEGRITY", "Checkpoint không khớp artifact.")
         else:
             extracted = await self._parse(artifact, version["media_type"])
+            extracted = extraction_notes.settle(await self._read_scans(job, artifact, extracted))
+            if extracted["issues"]:
+                # Nothing is stored for a document that cannot be used yet: a retry, for example after the recognition engine
+                # was installed, reads the file again instead of meeting this result.
+                raise PlatformError(422, extracted["issues"][0]["code"], "Chưa đọc được đủ chữ trong tài liệu; chưa tạo chỉ mục.")
             raw = json.dumps(extracted, ensure_ascii=False, sort_keys=True).encode()
             saved = self.storage.write_json(raw, "extraction")
             async with self.repo.fenced(job) as conn:
                 await self.repo.save_step(conn, job, "EXTRACT", artifact["sha256"], self.parse_config_hash,
-                    saved.sha256, saved, {"pages": extracted["page_count"], "issues": extracted["issues"]})
+                    saved.sha256, saved, extraction_notes.summary(extracted))
                 await conn.execute("""UPDATE knowledge_ingest_version SET rendition_id=$2,rendition_sha256=$3,
                     review_state='NEEDS_REVIEW' WHERE version_id=$1""", job["version_id"], saved.id, saved.sha256)
                 await conn.execute("UPDATE knowledge_ingestion_job SET stage='CHUNK_EMBED',progress=25 WHERE id=$1", job["id"])
         extraction_hash = digest(json.dumps(extracted, ensure_ascii=False, sort_keys=True).encode())
-        await self._evidence(job, artifact, extracted, extraction_hash, manual_config)
-        if extracted["issues"]:
+        if evidence_fits(extracted):
+            await self._evidence(job, artifact, extracted, extraction_hash, manual_config)
+        # A result of this route has no blocking issue left; one taken over from an intake can, or was never recognised.
+        if (any(issue["code"] not in extraction_notes.LAYOUT_FINDINGS for issue in extracted["issues"])
+                or any(page.get("needs_ocr") and (page.get("layout") or {}).get("route") != "MANUAL_VERIFIED_PROSE" for page in extracted["pages"])):
             raise PlatformError(422, "EXTRACTION_NEEDS_REVIEW", "Trang thiếu chữ hoặc lỗi ký tự cần OCR/đối chiếu; chưa tạo chỉ mục.")
         chunks = chunks_for_pages(extracted["pages"], str(job["version_id"]), version["title"])
         # Refresh after EXTRACT has bound the rendition. Every target keeps its
@@ -394,9 +511,7 @@ class KnowledgeIngestionWorker:
             version = await self.repo.version(conn, job["version_id"])
         incremental = {"schema": "incremental-chunks-v1", "resumed": 0, "reused": 0, "recomputed": 0, "chunks": []}
         for position, chunk in enumerate(chunks):
-            memory = available_memory()
-            if memory is not None and memory < self.low_watermark:
-                raise PlatformError(503, "RESOURCE_WAIT", "Chờ RAM khả dụng cho batch BGE tiếp theo.")
+            await self._wait_for_memory()
             async with self.repo.fenced(job) as conn:
                 await cache.current(conn, version)
                 present = await conn.fetchrow("""SELECT c.content_checksum,c.embedding_model_version,c.embedding_dimension,
@@ -421,9 +536,8 @@ class KnowledgeIngestionWorker:
                     values = donor["values"]
                 else:
                     model_started = time.perf_counter()
-                    batch = await self.embedding._embed((chunk["index_text"],))
+                    values = await self._vector(chunk["index_text"])
                     model_elapsed = time.perf_counter() - model_started
-                    values = batch.vectors[0].values
                     vector_artifact = cache.prepare(binding, values)
                 literal = "[" + ",".join(str(v) for v in values) + "]"
                 async with self.repo.fenced(job) as conn:
@@ -510,13 +624,19 @@ class KnowledgeIngestionWorker:
             with suppress(LeaseLost):
                 await self.repo.finish(job, "RETRY_WAIT" if job["attempts"]<3 else "FAILED", "LEASE_OR_CANCEL_CHANGED")
         except PlatformError as error:
+            LOGGER.warning("ingestion_job_failed code=%s attempt=%s", error.code, job["attempts"])
             transient = error.status == 503 and job["attempts"] < 3
             with suppress(LeaseLost):
                 await self.repo.finish(job, "RETRY_WAIT" if transient else "FAILED", error.code)
         except asyncio.CancelledError:
             # Retain lease/checkpoints for restart; do not mark success on shutdown.
             raise
-        except Exception:
+        except Exception as error:  # noqa: BLE001 -- recorded on the job; the type and place go to the log, never the content
+            frame = error.__traceback__
+            while frame is not None and frame.tb_next is not None:
+                frame = frame.tb_next
+            LOGGER.warning("ingestion_job_error kind=%s at=%s:%s attempt=%s", type(error).__name__,
+                           Path(frame.tb_frame.f_code.co_filename).name if frame else "?", frame.tb_lineno if frame else 0, job["attempts"])
             with suppress(LeaseLost):
                 await self.repo.finish(job, "RETRY_WAIT" if job["attempts"] < 3 else "FAILED", "PROCESSOR_DEPENDENCY_FAILURE")
         finally:

@@ -4,6 +4,15 @@ from __future__ import annotations
 import io
 
 
+def image_coverage(images, width, height):
+    """Share of the page covered by raster images, 0..1. A scan is often cut into strips, so areas are added up."""
+    total = 0.0
+    for image in images:
+        x0, y0, x1, y1 = image["bbox"]
+        total += max(0.0, min(x1, width) - max(x0, 0.0)) * max(0.0, min(y1, height) - max(y0, 0.0))
+    return round(min(1.0, total / (width * height)), 4) if width > 0 and height > 0 else 0.0
+
+
 def enrich(raw, result):
     from pdfminer.high_level import extract_pages
     from pdfminer.layout import LTChar, LTImage, LTLine, LTRect, LTCurve, LTContainer
@@ -38,6 +47,7 @@ def enrich(raw, result):
         cells, grid_issues = closed_grid_cells(lines, chars)
         tables = [{"cells": cells, "method": "closed-axis-regions-v2", "semantics_verified": False}] if len(cells)>=4 else []
         result["issues"].extend({**issue, "page": output["page"]} for issue in grid_issues)
+        output["image_coverage"] = image_coverage(images, page.width, page.height)
         if images:
             route, reason = "RASTER_OR_MIXED", "RASTER_COVERAGE_REQUIRES_REVIEW"
         elif tables:

@@ -141,6 +141,57 @@ it("submitting an empty form shows what is missing instead of doing nothing, and
   fireEvent.click(await screen.findByRole("button", { name: "Gửi duyệt" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Tên tài liệu");
-  expect(alert.textContent).toContain("Chọn tệp PDF hoặc TXT");
+  expect(alert.textContent).toContain("Chọn tệp PDF, Word (.docx) hoặc TXT");
   expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
+});
+
+async function fillIn(container: HTMLElement, file: File) {
+  await screen.findByRole("button", { name: "Gửi duyệt" });
+  fireEvent.change(container.querySelector('input[name="title"]')!, { target: { value: "Quy định thử" } });
+  fireEvent.change(container.querySelector('input[name="owner_unit"]')!, { target: { value: "Phòng thử" } });
+  fireEvent.change(container.querySelector('input[name="canonical_uri"]')!, { target: { value: "https://huce.edu.vn/a" } });
+  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
+  fireEvent.submit(container.querySelector("form")!);
+}
+const posted = () => calls.filter(c => c.init?.method === "POST").map(c => JSON.parse(String((c.init!.body as FormData).get("metadata"))));
+
+it("asks before a new version takes the place of the one the chatbot uses, and sends the same request again only after a yes", async () => {
+  vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (init?.method !== "POST") return new Response(JSON.stringify(listing));
+    return posted().at(-1).replace_existing ? new Response(JSON.stringify({ mode: "REVIEW", version_id: "v9" }), { status: 202 })
+      : new Response(JSON.stringify({ code: "SOURCE_ALREADY_SERVED", detail: "Địa chỉ nguồn này đã có trong kho với tên «Quy định cũ»." }), { status: 409 });
+  });
+  const { container } = render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  await fillIn(container, new File(["PK"], "moi.docx"));
+  const card = await screen.findByRole("dialog", { name: "Thêm bản mới cho tài liệu đang dùng?" });
+  expect(card.textContent).toContain("Quy định cũ");
+  fireEvent.click(within(card).getByRole("button", { name: "Thay bằng bản mới" }));
+  await waitFor(() => expect(posted().map(meta => meta.replace_existing)).toEqual([undefined, true]));
+  const keys = calls.filter(c => c.init?.method === "POST").map(c => (c.init!.headers as Record<string, string>)["Idempotency-Key"]);
+  expect(keys[0]).toBe(keys[1]);
+});
+
+it("tells how to save an old .doc file instead of sending it", async () => {
+  const { container } = render(<KnowledgeDocuments />);
+  await fillIn(container, new File(["x"], "cu.doc"));
+  expect((await screen.findByRole("alert")).textContent).toContain(".docx");
+  expect(posted()).toEqual([]);
+});
+
+it("shows the step of a document in processing, and says when the background worker is off", async () => {
+  Object.assign(listing, { items: [item({ state: "PROCESSING", label: "Đang xử lý tài liệu", progress: { percent: 40, label: "Đang nhận dạng chữ trên ảnh quét" } })],
+    worker: { running: false, state: "STOPPED", label: "Bộ xử lý nền không chạy.", seen_at: "2026-12-22T10:00:00Z" } });
+  render(<KnowledgeDocuments />);
+  expect(await screen.findByText(/Đang nhận dạng chữ trên ảnh quét \(40%\)/)).toBeTruthy();
+  expect(screen.getByText(/Bộ xử lý nền không chạy/).textContent).toContain("Lần cuối hoạt động");
+});
+
+it("a scanned document sent for direct publication waits at the approval step with what to compare", async () => {
+  listing = { items: [item({ mode: "DIRECT", can_approve: true, can_read_text: true,
+    checks: [{ name: "reading", label: "Đọc được đầy đủ nội dung tệp", ok: true, detail: "trang 1 là ảnh quét" }] })], generation: 1, can_publish_directly: true };
+  render(<KnowledgeDocuments />);
+  expect((await screen.findByText(/Cần đối chiếu/)).textContent).toContain("trang 1 là ảnh quét");
+  expect(within(screen.getByRole("list", { name: "Các bước" })).getByText(/Duyệt/).getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: "Xem chữ hệ thống đọc được" })).toBeTruthy();
 });

@@ -14,9 +14,12 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from campus247.application.knowledge.extraction_notes import assess, job_error_text
 from campus247.application.knowledge.platform_models import (
-    ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest,
+    ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest, json_value,
 )
+from campus247.application.knowledge.worker_view import job_progress, worker_view
+from campus247.application.knowledge.release_members import member_reads
 from campus247.domain.shared.values import generate_uuid7
 from campus247.domain.title_spacing import spaced_title
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -34,6 +37,7 @@ CHECK_LABELS = {
     "processed": "Xử lý và nhúng thành công", "chunks": "Đủ đoạn trích đã nhúng", "text": "Có nội dung chữ",
     "metadata": "Thông tin nguồn đầy đủ", "duplicate": "Không trùng văn bản đang phát hành",
     "injection": "Không có chỉ thị lạ trong nội dung", "personal_data": "Không chứa dữ liệu cá nhân",
+    "reading": "Đọc được đầy đủ nội dung tệp",
 }
 
 
@@ -57,8 +61,12 @@ class AutoPublicationService:
                                is_synthetic=False)
 
     # ------------------------------------------------------------------ entry points
-    async def submit(self, actor, file, metadata: IntakeMetadata, key, *, publish_directly=False, attested=False, artifact=None):
-        """One call for every role: contributors always go through approval, administrators may publish directly."""
+    async def submit(self, actor, file, metadata: IntakeMetadata, key, *, publish_directly=False, attested=False, artifact=None,
+                     replace_existing=False):
+        """One call for every role: contributors always go through approval, administrators may publish directly.
+
+        An address that is already registered becomes a new version of that source. When the chatbot uses the present version, the
+        person has to say so (`replace_existing`), because the new version takes its place once it is published."""
         self.platform.contributor(actor)
         await self.store.ensure()
         admin = self.platform.is_admin(actor)
@@ -70,7 +78,27 @@ class AutoPublicationService:
         if metadata.effective_from is None:
             metadata = metadata.model_copy(update={"effective_from": datetime.now(UTC) - timedelta(minutes=1)})
             flags.append("EFFECTIVE_FROM_ASSUMED")
-        result = await self.platform.upload(actor, metadata, file, key, artifact=artifact, requested=requested)
+        try:
+            result = await self.platform.upload(actor, metadata, file, key, artifact=artifact, requested=requested)
+        except PlatformError as error:
+            if error.code != "SOURCE_URI_CONFLICT" or metadata.source_id:
+                raise
+            existing = await self._registered_source(metadata.canonical_uri)
+            if existing is None:
+                raise
+            if existing["editions"]:
+                raise PlatformError(409, "SOURCE_HAS_EDITIONS", f"Tài liệu «{spaced_title(existing['title'])}» tại địa chỉ này được quản lý theo từng ấn bản. "
+                                    "Hãy thêm bản mới ở trang Nguồn tri thức (mục Tiếp nhận) để đối chiếu ấn bản.") from None
+            if existing["serving"] and not replace_existing:
+                raise PlatformError(409, "SOURCE_ALREADY_SERVED", f"Địa chỉ nguồn này đã có trong kho với tên «{spaced_title(existing['title'])}» và chatbot "
+                                    "đang dùng. Nếu đây là bản mới của tài liệu đó, hãy xác nhận thay bản đang dùng.") from None
+            bound = metadata.model_copy(update={"source_id": str(existing["id"]), "title": existing["title"], "owner_unit": existing["owner_unit"],
+                "authority_level": existing["authority_level"], "campus": existing["campus_scope"], "faculties": existing["faculty_scope"],
+                "programs": existing["program_scope"], "audiences": existing["audiences"]})
+            if artifact is None:
+                await file.seek(0)
+            result = await self.platform.upload(actor, bound, file, key, artifact=artifact, requested=requested)
+            flags.append("NEW_VERSION_OF_SERVED" if existing["serving"] else "NEW_VERSION")
         mode = "DIRECT" if publish_directly else "REVIEW"
         attestation = None
         async with self.repo.transaction() as conn:
@@ -87,11 +115,33 @@ class AutoPublicationService:
                 attestation=attestation, flags=flags)
         return {**result, "mode": mode, "pipeline_state": "PROCESSING", "pipeline_label": STATE_LABELS["PROCESSING"]}
 
+    async def _registered_source(self, uri):
+        """The source of this tenant at an address, and whether a version of it is in the release the chatbot uses."""
+        async with self.repo.pool.acquire() as conn:
+            row = await conn.fetchrow("""SELECT s.id,s.title,s.owner_unit,s.authority_level,s.campus_scope,s.faculty_scope,s.program_scope,s.audiences
+                FROM knowledge_source s JOIN knowledge_source_scope x ON x.source_id=s.id WHERE x.tenant_id=$1 AND s.canonical_uri=$2""",
+                self.repo.tenant, uri)
+            if row is None:
+                return None
+            pointer = await self.repo.pointer(conn)
+            served = [r["version_id"] for r in await conn.fetch(member_reads("""SELECT member.version_id FROM knowledge_release_member member
+                JOIN knowledge_ingest_version x ON x.version_id=member.version_id
+                WHERE member.release_id=$1 AND member.source_id=$2 AND x.revoked_at IS NULL"""), pointer["release_id"], row["id"])]
+            # A source whose editions were decided by hand: the release refuses a version without such a decision.
+            editions = bool(served) and await conn.fetchval("SELECT to_regclass('knowledge_version_lineage') IS NOT NULL") and await conn.fetchval(
+                "SELECT EXISTS(SELECT 1 FROM knowledge_version_lineage WHERE tenant_id=$1 AND version_id=ANY($2::uuid[]))", self.repo.tenant, served)
+        return {**dict(row), "serving": bool(served), "editions": bool(editions)}
+
     async def register(self, conn, *, version_id, source_id, author_id, author_role, mode="REVIEW", origin="UPLOAD", flags=(), attestation=None):
         """Attach an already created version (for example from the crawler) to the pipeline."""
         await self.store.ensure()
         return await self.store.create(conn, version_id=version_id, source_id=source_id, mode=mode, state="PROCESSING",
             author_id=author_id, author_role=author_role, origin=origin, flags=flags, attestation=attestation)
+
+    def _may_decide_own(self, actor, row) -> bool:
+        """An author decides their own document only when no one else can, or when they sent it for direct publication, which needs
+        no second person."""
+        return row["mode"] == "DIRECT" or self.platform.sole_approver(actor)
 
     async def approve(self, actor, version_id, note=None):
         self.platform.admin(actor)
@@ -100,10 +150,19 @@ class AutoPublicationService:
             row = await self.store.get(conn, version_id)
             if not row or row["state"] != "AWAITING_REVIEW":
                 raise PlatformError(409, "NOT_AWAITING_REVIEW", "Tài liệu không ở trạng thái chờ duyệt.")
-            if str(row["author_id"]) == actor.subject_id and not self.platform.sole_approver(actor):
+            own = str(row["author_id"]) == actor.subject_id
+            if own and not self._may_decide_own(actor, row):
                 raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không được tự duyệt khi còn quản trị khác duyệt được.")
             version = await self.repo.version(conn, version_id)
         note = (note or "").strip() or "Đã đối chiếu bản trích với văn bản nguồn."
+        if own and row["mode"] == "DIRECT":
+            # A direct publisher needs no second person; this document only waited for them to compare the text a machine read
+            # from the scan. _direct_review records the acceptance as for every directly published document.
+            attestation = {**(row["attestation"] if isinstance(row["attestation"], dict) else json_value(row["attestation"] or {})),
+                           "compared_with_scan_at": datetime.now(UTC).isoformat()}
+            async with self.repo.transaction() as conn:
+                await self._after_acceptance(conn, row, actor_id=actor.subject_id, attestation=attestation, review_note=note)
+            return {"version_id": version_id, "pipeline_state": "READY_TO_PUBLISH"}
         await self.platform.review(actor, version_id, ReviewInput(expected_revision=version["revision"], verdict="APPROVED", note=note))
         async with self.repo.transaction() as conn:
             await self._after_acceptance(conn, row, actor_id=actor.subject_id, reviewer_id=actor.subject_id, review_note=note)
@@ -116,11 +175,14 @@ class AutoPublicationService:
             row = await self.store.get(conn, version_id)
             if not row or row["state"] not in {"AWAITING_REVIEW", "NEEDS_ATTENTION"}:
                 raise PlatformError(409, "NOT_REJECTABLE", "Tài liệu không ở trạng thái có thể từ chối.")
-            if str(row["author_id"]) == actor.subject_id and row["state"] == "AWAITING_REVIEW":
+            own = str(row["author_id"]) == actor.subject_id
+            if own and row["state"] == "AWAITING_REVIEW" and not self._may_decide_own(actor, row):
                 raise PlatformError(403, "SEPARATION_OF_DUTIES", "Tác giả không tự xử lý bản của mình ở bước duyệt.")
             version = await self.repo.version(conn, version_id)
         if version["review_state"] != "REJECTED" and version.get("index_version"):
-            await self.platform.review(actor, version_id, ReviewInput(expected_revision=version["revision"], verdict="REJECTED", note=note))
+            # The review table never holds an author's verdict on their own document while others could give one.
+            reviewer = await self.system_actor() if own and not self.platform.sole_approver(actor) else actor
+            await self.platform.review(reviewer, version_id, ReviewInput(expected_revision=version["revision"], verdict="REJECTED", note=note))
         async with self.repo.transaction() as conn:
             await self.store.transition(conn, version_id, "REJECTED", actor_id=actor.subject_id,
                 detail={"note": note}, reviewer_id=actor.subject_id, review_note=note)
@@ -156,14 +218,28 @@ class AutoPublicationService:
             row = await self.store.get(conn, version_id)
             if not row or row["state"] != "NEEDS_ATTENTION":
                 raise PlatformError(409, "NOT_RETRYABLE", "Tài liệu không ở trạng thái cần xử lý.")
-            job = await conn.fetchrow("SELECT id,state FROM knowledge_ingestion_job WHERE tenant_id=$1 AND version_id=$2 ORDER BY created_at DESC LIMIT 1",
+            job = await conn.fetchrow("SELECT id,state,attempts FROM knowledge_ingestion_job WHERE tenant_id=$1 AND version_id=$2 ORDER BY created_at DESC LIMIT 1",
                                       self.repo.tenant, version_id)
         if (row["error_code"] or "").startswith("JOB_") and job and job["state"] in {"FAILED", "CANCELLED"}:
-            await self.platform.job_action(actor, str(job["id"]), "retry")
+            if job["attempts"] < 3:
+                await self.platform.job_action(actor, str(job["id"]), "retry")
+            else:
+                await self._new_job(actor, version_id, job["id"])
         async with self.repo.transaction() as conn:
             await self.store.transition(conn, version_id, row["resume_state"] or "PROCESSING", from_states={"NEEDS_ATTENTION"},
                 actor_id=actor.subject_id, detail={"retry": True}, error_code=None, error_detail=None, attempts=0)
         return {"version_id": version_id, "pipeline_state": row["resume_state"] or "PROCESSING"}
+
+    async def _new_job(self, actor, version_id, previous):
+        """The three attempts of a job limit what the worker repeats by itself. A person who asks again starts a new job; the old
+        one stays as evidence, and passages it already embedded are used again."""
+        async with self.repo.transaction() as conn:
+            version = await self.repo.version(conn, version_id, lock=True)
+            if version["revoked_at"] or version["publication_state"] != "DRAFT" or version["review_state"] == "APPROVED":
+                raise PlatformError(409, "IMMUTABLE_VERSION", "Không xử lý lại phiên bản đã duyệt/xuất bản.")
+            identifier = generate_uuid7()
+            await conn.execute("INSERT INTO knowledge_ingestion_job(id,tenant_id,version_id) VALUES ($1,$2,$3)", identifier, self.repo.tenant, version_id)
+            await self.repo.audit(conn, actor.subject_id, "knowledge.job.restarted", identifier, {"version_id": version_id, "previous_job_id": str(previous)})
 
     async def listing(self, actor):
         self.platform.contributor(actor)
@@ -172,6 +248,9 @@ class AutoPublicationService:
         async with self.repo.pool.acquire() as conn:
             rows = await self.store.listing(conn, author_id=None if admin else actor.subject_id)
             pointer = await self.repo.pointer(conn)
+            worker = worker_view(await self.store.worker_status(conn))
+            failures, _ = await self.store.registry_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"]) \
+                if any(row["state"] == "INDEXING" for row in rows) else (0, None)
         sole = admin and self.platform.sole_approver(actor)  # may then approve their own document, as approve() allows
         items = []
         for row in rows:
@@ -185,12 +264,17 @@ class AutoPublicationService:
                 "usable_at": row["usable_at"].isoformat() if row["usable_at"] else None,
                 "effective_from": row["effective_from"].isoformat() if row["effective_from"] else None,
                 "author_id": str(row["author_id"]), "review_note": row["review_note"],
-                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (sole or str(row["author_id"]) != actor.subject_id),
+                "progress": job_progress(row["job_stage"], row["job_progress"], row["job_state"]) if row["state"] == "PROCESSING" else (
+                    {"percent": None, "label": f"Cập nhật chỉ mục chưa xong sau {failures} lần; hệ thống vẫn tự thử lại."}
+                    if row["state"] == "INDEXING" and failures else None),
+                "can_read_text": admin and row["rendition_id"] is not None,
+                "can_approve": admin and row["state"] == "AWAITING_REVIEW" and (
+                    sole or row["mode"] == "DIRECT" or str(row["author_id"]) != actor.subject_id),
                 "can_retry": admin and row["state"] == "NEEDS_ATTENTION",
                 "can_revoke": admin and row["state"] in {"INDEXING", "ACTIVE"},
                 "can_reject": admin and row["state"] in {"AWAITING_REVIEW", "NEEDS_ATTENTION"} and not (
-                    row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id)})
-        return {"items": items, "generation": pointer["generation"], "can_publish_directly": admin}
+                    row["state"] == "AWAITING_REVIEW" and str(row["author_id"]) == actor.subject_id and not (sole or row["mode"] == "DIRECT"))})
+        return {"items": items, "generation": pointer["generation"], "can_publish_directly": admin, "worker": worker}
 
     # ------------------------------------------------------------------ the worker loop
     async def tick(self):
@@ -260,10 +344,11 @@ class AutoPublicationService:
             store.save(str(version_id), report)
         return report
 
-    async def _attention(self, conn, row, code, detail, *, resume, checks=None):
+    async def _attention(self, conn, row, code, detail, *, resume, checks=None, job_error=None):
         extra = {"checks": checks} if checks is not None else {}
+        LOGGER.warning("document_needs_attention code=%s job_error=%s", code, job_error)
         await self.store.transition(conn, row["version_id"], "NEEDS_ATTENTION", actor_id="system:auto-publisher",
-            detail={"code": code}, error_code=code, error_detail=str(detail)[:500], resume_state=resume, **extra)
+            detail={"code": code, **({"job_error": job_error} if job_error else {})}, error_code=code, error_detail=str(detail)[:500], resume_state=resume, **extra)
 
     async def _after_acceptance(self, conn, row, *, actor_id, **fields):
         version = await self.repo.version(conn, str(row["version_id"]))
@@ -283,7 +368,8 @@ class AutoPublicationService:
                 if not job or job["state"] in {"QUEUED", "RUNNING", "RETRY_WAIT"}:
                     continue
                 if job["state"] != "SUCCEEDED":
-                    await self._attention(conn, row, "JOB_" + job["state"], job["error_code"] or "Xử lý tài liệu không hoàn tất.", resume="PROCESSING")
+                    await self._attention(conn, row, "JOB_" + job["state"], job_error_text(job["error_code"]), resume="PROCESSING",
+                                          job_error=job["error_code"])
                     moved += 1
                     continue
                 checks = await self._auto_checks(conn, row)
@@ -291,7 +377,7 @@ class AutoPublicationService:
                 if failed:
                     await self._attention(conn, row, "CHECK_FAILED", "; ".join(CHECK_LABELS[n] + ": " + str(checks[n]["detail"]) for n in failed),
                                           resume="PROCESSING", checks=checks)
-                elif row["mode"] == "REVIEW":
+                elif row["mode"] == "REVIEW" or checks["reading"].get("needs_person"):
                     await self.store.transition(conn, row["version_id"], "AWAITING_REVIEW", actor_id="system:auto-publisher", checks=checks)
                 else:
                     await self._after_acceptance(conn, row, actor_id="system:auto-publisher", checks=checks)
@@ -313,6 +399,10 @@ class AutoPublicationService:
             JOIN document_version v ON v.id=x.version_id JOIN knowledge_source s ON s.id=v.knowledge_source_id
             WHERE x.tenant_id=$1 AND a.sha256=$2 AND x.version_id<>$3 AND s.id<>$4 AND x.revoked_at IS NULL AND v.status='PUBLISHED' LIMIT 1""",
             self.repo.tenant, version["original_sha256"], row["version_id"], row["source_id"])
+        extract = await conn.fetchrow("""SELECT step.result FROM knowledge_job_step step JOIN knowledge_ingestion_job job ON job.id=step.job_id
+            WHERE job.tenant_id=$1 AND job.version_id=$2 AND step.stage='EXTRACT' ORDER BY step.completed_at DESC LIMIT 1""",
+            self.repo.tenant, row["version_id"])
+        reading = assess(json_value(extract["result"]) if extract and extract["result"] else None, direct=row["mode"] == "DIRECT")
         # Every passage is scanned, whatever the length: off the event loop, which the ingestion worker shares.
         flagged, personal = await asyncio.to_thread(self._scan_content, [c["content_text"] or "" for c in chunks])
         # An administrator's reviewer decides for an ordinary upload; crawled and directly published documents have no second look.
@@ -322,6 +412,7 @@ class AutoPublicationService:
             "chunks": {"ok": bool(chunks) and len(embedded) == len(chunks) and (expected is None or expected == len(embedded)),
                        "detail": f"{len(embedded)}/{len(chunks)} đoạn đã nhúng" + (f", cần {expected}" if expected is not None else "")},
             "text": {"ok": text >= 20, "detail": f"{text} ký tự"},
+            "reading": reading,
             "metadata": {"ok": len((version["title"] or "").strip()) >= 3 and bool((version["owner_unit"] or "").strip())
                          and (uri.startswith("https://") or (not operational and uri.startswith("urn:"))),
                          "detail": "thiếu tiêu đề/đơn vị ban hành hoặc URI nguồn không hợp lệ" if not uri.startswith(("https://", "urn:")) else ""},
@@ -416,7 +507,6 @@ class AutoPublicationService:
                 await self.store.registry_adopt_baseline(conn, release_id=pointer["release_id"], generation=pointer["generation"],
                     policy_generation=pointer["policy_generation"], path=str(self.baseline_index))
             ready = await self.store.registry_for(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"])
-            building = await self.store.registry_building(conn)
             known = await self.store.registry_latest_ready(conn)
         if self._build_task is not None and self._build_task.done():
             self._build_task.exception()  # logged by the task itself; never raised here
@@ -425,10 +515,10 @@ class AutoPublicationService:
             # A release change nobody queued here (a revocation, a manual publication) also leaves the index stale:
             # once the runtime has a known-good index, keep it current.
             if ready is None and known is not None:
-                await self._maybe_build(pointer, building)
+                await self._maybe_build(pointer)
             return 0
         if ready is None:
-            await self._maybe_build(pointer, building)
+            await self._maybe_build(pointer)
             return 0
         async with self.repo.pool.acquire() as conn:
             acks = await self.store.acks(conn)
@@ -453,20 +543,49 @@ class AutoPublicationService:
         return (str(manifest.get("release_id")) == str(pointer["release_id"]) and manifest.get("generation") == pointer["generation"]
                 and manifest.get("policy_generation") == pointer["policy_generation"])
 
-    async def _maybe_build(self, pointer, building):
-        if self.index_builder is None or building is not None or (self._build_task is not None and not self._build_task.done()):
+    async def _maybe_build(self, pointer):
+        if self.index_builder is None or (self._build_task is not None and not self._build_task.done()):
             return
+        # Held on its own connection for as long as the build runs: whoever gets it knows that no build is running anywhere, so a
+        # build that was cut off by a restart is recognised at once.
+        lock = await self.repo.pool.acquire()
+        if not await lock.fetchval("SELECT pg_try_advisory_lock(hashtextextended($1,0))", self._build_key):
+            await self.repo.pool.release(lock)
+            return
+        try:
+            started = await self._start_build(lock, pointer)
+        except BaseException:
+            await self._unlock_build(lock)
+            raise
+        if not started:
+            await self._unlock_build(lock)
+
+    @property
+    def _build_key(self):
+        return self.repo.tenant + ":rag-v2-index-build"
+
+    async def _unlock_build(self, lock):
+        try:
+            await lock.execute("SELECT pg_advisory_unlock(hashtextextended($1,0))", self._build_key)
+        finally:
+            await self.repo.pool.release(lock)
+
+    async def _start_build(self, lock, pointer):
         async with self.repo.pool.acquire() as conn:
-            if await self.store.registry_recent_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"],
-                                                         within_seconds=self.index_retry_seconds):
-                return
+            if await self.store.registry_abandon(conn):
+                LOGGER.warning("auto_publication_index_build_interrupted")
+            failures, age = await self.store.registry_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"])
+            # 2, 4, 8 ... at most 32 minutes between attempts: a build uses every core for half a minute or more.
+            if failures and age is not None and age < self.index_retry_seconds * 2 ** min(failures - 1, 4):
+                return False
             latest = await self.store.registry_latest_ready(conn)
             identifier = await self.store.registry_start(conn, release_id=pointer["release_id"], generation=pointer["generation"],
                 policy_generation=pointer["policy_generation"], path="(building)")
         base = latest["path"] if latest else self.baseline_index
-        self._build_task = asyncio.create_task(self._build(identifier, pointer, base), name="auto-publication-index-build")
+        self._build_task = asyncio.create_task(self._build(identifier, pointer, base, lock), name="auto-publication-index-build")
+        return True
 
-    async def _build(self, identifier, pointer, base):
+    async def _build(self, identifier, pointer, base, lock):
         try:
             built = await self.index_builder.build(base, tag=str(identifier)[:13])
             if (str(built["release_id"]) != str(pointer["release_id"]) or built["generation"] != pointer["generation"]
@@ -475,9 +594,11 @@ class AutoPublicationService:
             async with self.repo.pool.acquire() as conn:
                 await self.store.registry_finish(conn, identifier, "READY", "built", path=built["candidate_index"])
         except Exception as error:  # noqa: BLE001 -- recorded; the next tick retries after the back-off
-            LOGGER.warning("auto_publication_index_build_failed kind=%s", type(error).__name__)
+            LOGGER.warning("auto_publication_index_build_failed kind=%s detail=%s", type(error).__name__, str(error)[-300:])
             async with self.repo.pool.acquire() as conn:
                 await self.store.registry_finish(conn, identifier, "FAILED", type(error).__name__ + ": " + str(error)[:300])
+        finally:
+            await self._unlock_build(lock)
 
 
 def _checks_view(value):

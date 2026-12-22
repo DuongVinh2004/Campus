@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, FileUp, Loader2, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { AgentReview } from "./AgentReview";
+import { DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
@@ -21,15 +22,17 @@ export type PipelineItem = {
   version_id: string; title: string; filename: string; canonical_uri: string; mode: "DIRECT" | "REVIEW"; origin: string; state: string; label: string;
   flags: string[]; checks: Check[]; error_code: string | null; error_detail: string | null; created_at: string; state_changed_at: string;
   usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean;
+  can_read_text?: boolean; progress?: { percent: number | null; label: string } | null;
 };
-type Listing = { items: PipelineItem[]; generation: number; can_publish_directly: boolean };
+type Listing = { items: PipelineItem[]; generation: number; can_publish_directly: boolean; worker?: WorkerState };
+class CallError extends Error { constructor(message: string, readonly code: string | null) { super(message); } }
 
 async function call(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này."
-      : response.status === 401 ? "Cần đăng nhập lại." : `Không thể thực hiện (${response.status}).`);
+    throw new CallError(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này."
+      : response.status === 401 ? "Cần đăng nhập lại." : `Không thể thực hiện (${response.status}).`, typeof body.code === "string" ? body.code : null);
   }
   return response;
 }
@@ -73,7 +76,8 @@ export function KnowledgeDocuments() {
     if (String(data.get("title") ?? "").trim().length < 3) problems.push(["title", "Tên tài liệu cần ít nhất 3 ký tự."]);
     if (String(data.get("owner_unit") ?? "").trim().length < 2) problems.push(["owner_unit", "Nhập đơn vị ban hành."]);
     if (!/^https:\/\/\S+$/.test(String(data.get("canonical_uri") ?? "").trim())) problems.push(["canonical_uri", "Địa chỉ nguồn phải bắt đầu bằng https://."]);
-    if (!file?.size || file.size > 50 * 1024 * 1024) problems.push(["file", "Chọn tệp PDF hoặc TXT có nội dung, tối đa 50 MB."]);
+    if (!file?.size || file.size > 50 * 1024 * 1024) problems.push(["file", "Chọn tệp PDF, Word (.docx) hoặc TXT có nội dung, tối đa 50 MB."]);
+    else if (/\.doc$/i.test(file.name)) problems.push(["file", "Tệp .doc cũ chưa đọc được: mở bằng Word rồi lưu lại dạng .docx hoặc PDF."]);
     if (problems.length) {
       setNotice(""); setError(problems.map(([, message]) => message).join(" "));
       (form.elements.namedItem(problems[0][0]) as HTMLElement | null)?.focus();
@@ -87,9 +91,19 @@ export function KnowledgeDocuments() {
         programs: ["PUBLIC"], audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"],
         effective_from: data.get("effective_from") ? new Date(String(data.get("effective_from"))).toISOString() : null,
         ...(publishDirectly ? { publish_directly: true, attested: true } : {}) };
-      const payload = new FormData(); payload.append("metadata", JSON.stringify(metadata)); payload.append("file", file);
       key.current ||= crypto.randomUUID();
-      const result = await (await call(base, { method: "POST", body: payload, headers: { "Idempotency-Key": key.current } })).json();
+      const send = async (extra: object = {}) => {
+        const payload = new FormData(); payload.append("metadata", JSON.stringify({ ...metadata, ...extra })); payload.append("file", file);
+        return (await call(base, { method: "POST", body: payload, headers: { "Idempotency-Key": key.current! } })).json();
+      };
+      let result;
+      try { result = await send(); }
+      catch (failure) {
+        if (!(failure instanceof CallError) || failure.code !== "SOURCE_ALREADY_SERVED") throw failure;
+        if (!await confirm({ title: "Thêm bản mới cho tài liệu đang dùng?", description: failure.message, details: [{ label: "Tệp mới", value: file.name }],
+          confirmLabel: "Thay bằng bản mới", destructive: false })) return;
+        result = await send({ replace_existing: true });
+      }
       key.current = null; form.reset(); setAttested(false);
       setNotice(result.mode === "DIRECT" ? "Đã nhận. Hệ thống tự xử lý, phát hành và cập nhật chatbot; theo dõi tiến độ bên dưới."
         : "Đã gửi duyệt. Sau khi người duyệt bấm Duyệt, hệ thống tự phát hành và cập nhật chatbot.");
@@ -133,8 +147,8 @@ export function KnowledgeDocuments() {
         <label>Địa chỉ nguồn (URI)<input name="canonical_uri" className="fluent-input w-full" required pattern="https://.*" placeholder="https://…huce.edu.vn/…" title="Địa chỉ nguồn phải bắt đầu bằng https://" /></label>
         <label>Bắt đầu hiệu lực (để trống = ngay)<input name="effective_from" type="datetime-local" className="fluent-input w-full" /></label>
         <label className="md:col-span-2 block text-sm font-medium text-[var(--text-primary)]">
-          Tệp PDF hoặc TXT (UTF-8)
-          <input name="file" type="file" accept=".pdf,.txt" required className="mt-1.5 flex h-11 min-h-[44px] w-full min-w-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-sm text-[var(--text-secondary)] file:mr-3 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-[var(--border-color)] file:bg-[var(--surface-subtle)] file:px-3 file:text-xs file:font-medium file:text-[var(--text-primary)] hover:file:bg-[var(--surface-card)]" />
+          Tệp PDF, Word (.docx) hoặc TXT (UTF-8)
+          <input name="file" type="file" accept=".pdf,.docx,.txt" required className="mt-1.5 flex h-11 min-h-[44px] w-full min-w-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-sm text-[var(--text-secondary)] file:mr-3 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-[var(--border-color)] file:bg-[var(--surface-subtle)] file:px-3 file:text-xs file:font-medium file:text-[var(--text-primary)] hover:file:bg-[var(--surface-card)]" />
         </label>
         {layoutKnown && <>
         {canDirect && <div className="md:col-span-2 space-y-2" role="group" aria-label="Cách đưa tài liệu vào hệ thống">
@@ -155,21 +169,26 @@ export function KnowledgeDocuments() {
     {layoutKnown && <section className="campus-panel space-y-3" aria-label="Tiến độ tài liệu">
       <div className="flex items-center justify-between"><h2 className="font-semibold">Tiến độ tài liệu</h2>
         <IconButton label="Làm mới" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
+      <WorkerNotice worker={listing?.worker} />
       {!listing ? <p className="text-sm text-[var(--text-secondary)]">Đang tải…</p> : !listing.items.length ? <p className="text-sm text-[var(--text-secondary)]">Chưa có tài liệu nào được thêm qua trang này. Tài liệu bạn thêm sẽ hiện ở đây.</p>
         : <ul className="space-y-3">{listing.items.map(item => <li key={item.version_id} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-2.5" data-state={item.state}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><p className="font-semibold text-[var(--text-primary)]">{item.title}</p><p className="text-xs text-[var(--text-secondary)] break-all">{item.filename} · {item.canonical_uri}</p></div>
             <StateBadge item={item} />
           </div>
-          <ol className="flex flex-wrap gap-2 text-xs" aria-label="Các bước">{(item.mode === "DIRECT" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS).map(step => {
-            const reached = stepIndex(item.state, item.mode) >= stepIndex(step, item.mode) && item.state !== "NEEDS_ATTENTION" && item.state !== "REJECTED";
+          <ol className="flex flex-wrap gap-2 text-xs" aria-label="Các bước">{stepsOf(item).map(step => {
+            const reached = stepIndex(item.state, item) >= stepIndex(step, item) && item.state !== "NEEDS_ATTENTION" && item.state !== "REJECTED";
             return <li key={step} aria-current={item.state === step ? "step" : undefined} className={reached ? "font-semibold text-[var(--color-primary)]" : "text-[var(--text-muted)]"}>{reached ? "● " : "○ "}{STEP_LABELS[step]}</li>;
           })}</ol>
           {item.state === "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Chatbot dùng được từ {when(item.usable_at)}.</p>}
           {item.state === "WAITING_EFFECTIVE" && <p className="text-xs text-[var(--text-secondary)]">Sẽ tự phát hành khi tới ngày hiệu lực: {when(item.effective_from)}.</p>}
           {item.state === "INDEXING" && <p className="text-xs text-[var(--text-secondary)]">Đã phát hành; đang cập nhật chỉ mục để chatbot trả lời được (thường dưới 2 phút).</p>}
+          {item.progress && <p className="text-xs text-[var(--text-secondary)]">{item.progress.label}{item.progress.percent ? ` (${item.progress.percent}%)` : ""}</p>}
+          {item.state === "AWAITING_REVIEW" && reading(item) && <p className="text-xs text-[var(--color-warning)]">Cần đối chiếu: {reading(item)}.</p>}
+          {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && <p className="text-xs text-[var(--text-secondary)]">Đây là bản mới của tài liệu chatbot đang dùng; khi phát hành, bản này thay bản cũ.</p>}
           {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <p className="text-xs text-[var(--color-warning)]">Ngày hiệu lực chưa nhập: lấy là lúc thêm tài liệu. Người duyệt cần xác nhận.</p>}
           {!!item.checks.length && <details><summary className="inline-flex min-h-[44px] items-center cursor-pointer text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Kết quả kiểm tra tự động</summary><ul className="mt-1 text-xs text-[var(--text-secondary)] space-y-0.5">{item.checks.map(check => <li key={check.name}>{check.ok ? "✓" : "✗"} {check.label}{check.detail ? ` — ${check.detail}` : ""}</li>)}</ul></details>}
+          {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
           {listing.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
           {item.state === "NEEDS_ATTENTION" && <p role="alert" className="text-xs text-[var(--color-danger)] font-medium"><AlertTriangle size={12} className="inline mr-1" aria-hidden="true" />{item.error_detail || knowledgeErrorLabel(item.error_code)}</p>}
           {item.review_note && <p className="text-xs text-[var(--text-secondary)]">Ghi chú duyệt: {item.review_note}</p>}
@@ -186,11 +205,16 @@ export function KnowledgeDocuments() {
   </div>;
 }
 
-function stepIndex(state: string, mode: string) {
-  const steps = mode === "DIRECT" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
-  const mapped = state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : state;
-  return (steps as readonly string[]).indexOf(mapped);
+// A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.
+function stepsOf(item: PipelineItem): readonly string[] {
+  return item.mode === "DIRECT" && item.state !== "AWAITING_REVIEW" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
 }
+
+function stepIndex(state: string, item: PipelineItem) {
+  return stepsOf(item).indexOf(state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : state);
+}
+
+const reading = (item: PipelineItem) => item.checks.find(check => check.name === "reading")?.detail;
 
 function StateBadge({ item }: { item: PipelineItem }) {
   const Icon = item.state === "ACTIVE" ? CheckCircle2 : item.state === "NEEDS_ATTENTION" ? AlertTriangle : item.state === "REJECTED" ? XCircle

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import warnings
 from collections import Counter
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -82,6 +84,16 @@ def _append_cache(entries):
 def embed_text(unit):
     """What the document embedding reads: the unit text, after its generated context sentence when it has one (plan 6.3.2)."""
     return unit.search_context + "\n" + unit.text if unit.search_context else unit.text
+
+
+def carry_contexts(units, base, inventory):
+    """The base index's context sentences on every unit that did not change since. Without this a refresh after one new document
+    would drop the sentences of the whole index: other search results for old documents, and every vector computed again."""
+    known = base.manifest.get("chunk_inventory", {})
+    kept = {u.unit_id: u for u in base.units
+            if u.search_context and all(key in inventory and inventory[key] == known.get(key) for key in u.chunk_ids)}
+    return [replace(u, search_context=kept[u.unit_id].search_context)
+            if u.unit_id in kept and replace(kept[u.unit_id], search_context="") == u else u for u in units]
 
 
 def _cache_key(identity, text):
@@ -184,6 +196,8 @@ def main(argv=None):
         raise ValueError(f"UNIT_CHECK_FAILED: {Counter(i.code for i in issues)}")
     facts = extract_facts(units)
     contexts_meta = None
+    inventory = chunk_inventory(chunks)
+    base = read_index(args.base) if args.base else None
     if args.contexts:
         # Plan 6.3.2: attach the checked context sentences (scripts/rag_v2_contexts.py) by unit id. Units, scope and facts
         # were built above without them, so they change only BM25 and the document embedding.
@@ -194,14 +208,17 @@ def main(argv=None):
                 row = json.loads(line)
                 if row.get("unit_id") and isinstance(row.get("context"), str) and row["context"].strip():
                     sentences[row["unit_id"]] = " ".join(row["context"].split())
-        from dataclasses import replace as _replace
-        units = [_replace(u, search_context=sentences[u.unit_id]) if u.unit_id in sentences else u for u in units]
+        units = [replace(u, search_context=sentences[u.unit_id]) if u.unit_id in sentences else u for u in units]
         contexts_meta = {"file_sha256": sha256(raw).hexdigest(), "units_with_context": sum(1 for u in units if u.search_context)}
+    elif base is not None and base.manifest.get("search_context"):
+        units = carry_contexts(units, base, inventory)
+        contexts_meta = {**base.manifest["search_context"], "units_with_context": sum(1 for u in units if u.search_context),
+                         "carried_from_base": True}
     manifest = {"corpus_sha256": sha256(payload).hexdigest(), "chunk_count": len(chunks),
                 "coverage_by_family": coverage_stats(chunks, units),
                 "facts_by_kind": dict(Counter(f.kind for f in facts)),
                 "embedding_model": None, "release_id": None, "generation": None,
-                "chunk_inventory": chunk_inventory(chunks), "chunk_gaps": inventory_gaps(chunks, units),
+                "chunk_inventory": inventory, "chunk_gaps": inventory_gaps(chunks, units),
                 "splitter_version": SPLITTER_VERSION, **({"search_context": contexts_meta} if contexts_meta else {})}
     source_manifest = args.corpus.with_name("manifest.json")
     if source_manifest.exists():
@@ -211,7 +228,6 @@ def main(argv=None):
         snapshot = exported.get("snapshot", {})
         manifest.update({k: snapshot.get(k) for k in ("release_id", "generation", "policy_generation")})
     matrix = np.empty((len(units), 0), dtype=np.float32)
-    base = read_index(args.base) if args.base else None
     if args.base and not args.embed:
         parser.error("--base requires --embed")
     if args.embed:
@@ -234,6 +250,7 @@ if __name__ == "__main__":
         print(f"INDEX_BUILD_FAILED: HTTP_STATUS_{error.response.status_code}", file=sys.stderr)
         raise SystemExit(1) from None
     except (httpx.HTTPError, OSError, ValueError) as error:
-        # No headers, request text, environment or credentials enter diagnostics.
-        print(f"INDEX_BUILD_FAILED: {type(error).__name__}", file=sys.stderr)
+        # No headers, request text, environment or credentials enter diagnostics; a bare error code of this repository does.
+        reason = str(error) if isinstance(error, ValueError) and re.fullmatch(r"[A-Z0-9_]{4,60}", str(error)) else type(error).__name__
+        print(f"INDEX_BUILD_FAILED: {reason}", file=sys.stderr)
         raise SystemExit(1) from None

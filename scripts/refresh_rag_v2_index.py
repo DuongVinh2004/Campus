@@ -44,24 +44,29 @@ def main(argv=None) -> int:
     corpus = Path("evals") / f"corpus-refresh-{stamp}"
     output = Path("data/rag_v2_index") / f"embedded-{stamp}"
     base = args.base if args.base.is_absolute() else ROOT / args.base
-    if not (base / "manifest.json").is_file():
-        print(f"REFRESH_FAILED: base index missing: {args.base}", file=sys.stderr)
+    first = not base.exists()
+    if not first and not (base / "manifest.json").is_file():
+        print(f"REFRESH_FAILED: base index has no manifest: {args.base}", file=sys.stderr)
         return 1
+    if first:
+        # A new installation has no index yet: everything is embedded, nothing can be reused.
+        print(f"first build: no index at {args.base}", file=sys.stderr)
 
     exported = run(["evals/runners/corpus_export.py", "--output-dir", str(corpus)])
     if not args.json:
         print(exported.stdout.strip().splitlines()[-1] if exported.stdout.strip() else exported.stderr[-300:])
     if not (ROOT / corpus / "served-chunks.jsonl").is_file():
-        print("REFRESH_FAILED: corpus export did not produce a corpus", file=sys.stderr)
+        reason = (exported.stderr or exported.stdout).strip().splitlines()[-1:] or ["no output"]
+        print("REFRESH_FAILED: corpus export did not produce a corpus:", reason[0][-300:], file=sys.stderr)
         return 1
 
     built = run(["scripts/rag_v2_build_index.py", "--corpus", str(corpus / "served-chunks.jsonl"), "--output", str(output),
-                 "--embed", "--base", str(args.base), "--batch-size", str(args.batch_size)])
+                 "--embed", *(() if first else ("--base", str(args.base))), "--batch-size", str(args.batch_size)])
     if built.returncode:
         print("REFRESH_FAILED:", (built.stderr or built.stdout)[-400:], file=sys.stderr)
         return built.returncode
 
-    old = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+    old = {} if first else json.loads((base / "manifest.json").read_text(encoding="utf-8"))
     new = json.loads((ROOT / output / "manifest.json").read_text(encoding="utf-8"))
     summary = {key: new.get(key) for key in ("release_id", "generation", "policy_generation", "chunk_count", "unit_count",
                                               "embedding_status", "embedding_revision")}
