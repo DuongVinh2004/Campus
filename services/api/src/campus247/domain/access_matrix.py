@@ -138,7 +138,9 @@ MATRIX: tuple[Permission, ...] = (
        KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS),
     _p("policy.author", "Tri thức", "Soạn luật chính sách (bản nháp)",
        KNOWLEDGE_CONTRIBUTOR=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
-    _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS,
+       note="Không tự duyệt luật mình soạn hoặc sửa sau cùng khi còn người khác có quyền duyệt; nếu chỉ còn một người thì "
+            "được tự duyệt và nhật ký ghi rõ là tự duyệt."),
     # ---- Quy chế
     _p("policy.simulate", "Quy chế", "Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ)",
        STUDENT=OWN, LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=OWN, SYSTEM_ADMIN=OWN,

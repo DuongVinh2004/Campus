@@ -96,6 +96,21 @@ describe("PolicySimulator", () => {
     expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, bạn thuộc diện này");
   });
 
+  it("asks for the cohort when the rule depends on it, and names a choice in words", async () => {
+    api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Bị buộc thôi học", description: "", rule_count: 1, effective_from: null }] });
+    api.form.mockResolvedValue({ topic: "T", conclusion: "Bị buộc thôi học", needs_cohort: true, fields: [{ var: "program.kind", label: "Loại chương trình", type: "enum", unit: null, min: null, max: null, step: null,
+      values: ["BACHELOR"], value_labels: { BACHELOR: "Cử nhân" }, input: "USER", help: "", source: { path: null } }] });
+    api.evaluate.mockResolvedValue({ topic: "T", outcome: "UNDETERMINED", reason: "MISSING_INPUT", as_of: "x", conclusion: null, proof: null, missing: ["student.cohort"], thresholds: [], exceptions: [], refer_to: null, rule: null, disclaimer_code: "x" });
+    render(<PolicySimulator />);
+    fireEvent.click(await screen.findByRole("button", { name: /Bị buộc thôi học/ }));
+    expect(await screen.findByRole("option", { name: "Cử nhân" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    expect((await screen.findByText(/Còn thiếu:/)).textContent).toBe("Còn thiếu: Khóa.");
+    fireEvent.change(screen.getByLabelText("Khóa"), { target: { value: "66" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại" }));
+    await waitFor(() => expect(api.evaluate).toHaveBeenLastCalledWith("T", {}, "66"));
+  });
+
   it("speaks about the student, not to them, when a lecturer checks", async () => {
     api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
     api.form.mockResolvedValue({ topic: "T", conclusion: "Bị cảnh báo học tập", needs_cohort: false, fields: [] });

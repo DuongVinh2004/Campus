@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 UNITS = frozenset({"percent", "point10", "point4", "credit", "period", "day", "semester", "vnd"})
@@ -26,6 +28,7 @@ class Variable:
     max: float | None = None
     step: float | None = None
     values: tuple[str, ...] = ()
+    value_labels: Mapping[str, str] = field(default_factory=dict)  # an enum value in words
     pattern: str | None = None
     derive: str | None = None
     help: str = ""
@@ -212,7 +215,10 @@ class Vocabulary:
         return clean, errors
 
     def resolve(self, inputs: dict) -> tuple[dict, dict, list[dict]]:
-        """Compute derived values from base inputs. Returns (values, derived_info, errors)."""
+        """Compute derived values from base inputs. Returns (values, derived_info, errors).
+
+        A derived value outside its own range means the inputs contradict each other (40 periods missed out of 30); it is
+        left unknown and reported, never used to decide."""
         values = dict(inputs)
         derived: dict = {}
         errors: list[dict] = []
@@ -233,6 +239,11 @@ class Vocabulary:
                 values[key] = None
                 return None
             if result is None:
+                return None
+            var = self.variables[key]
+            if (var.min is not None and result < var.min) or (var.max is not None and result > var.max):
+                errors.append({"var": key, "code": "OUT_OF_RANGE", "from": list(expr.variables())})
+                values[key] = None
                 return None
             values[key] = result
             derived[key] = {"from": base}
@@ -276,8 +287,11 @@ def _coerce(var: Variable, raw):
             return None, "OUT_OF_RANGE"
         return raw, None
     if t == "date":
-        if isinstance(raw, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
-            return raw, None
+        try:
+            if isinstance(raw, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+                return date.fromisoformat(raw).isoformat(), None
+        except ValueError:  # 2026-02-30
+            pass
         return None, "TYPE_MISMATCH"
     return None, "TYPE_MISMATCH"
 
@@ -297,8 +311,10 @@ def load_vocabulary(path: str | Path) -> Vocabulary:
             raise ValueError(f"{key}: bad input {inp}")
         if inp == "DERIVED" and not spec.get("derive"):
             raise ValueError(f"{key}: DERIVED needs derive")
+        if set(spec.get("value_labels", {})) - set(spec.get("values", ())):
+            raise ValueError(f"{key}: a label for a value that is not in the list")
         out[key] = Variable(key=key, type=t, label=spec["label"], input=inp, unit=unit,
             min=spec.get("min"), max=spec.get("max"), step=spec.get("step"),
-            values=tuple(spec.get("values", ())), pattern=spec.get("pattern"),
+            values=tuple(spec.get("values", ())), value_labels=spec.get("value_labels", {}), pattern=spec.get("pattern"),
             derive=spec.get("derive"), help=spec.get("help", ""))
     return Vocabulary(out)

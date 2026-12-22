@@ -768,7 +768,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.policy_rules import create_policy_rules_router, register_policy_rule_errors
     policy_rules = PolicyRulesService(
         PolicyRulesStore(checked_path(identity_root / "policy-rules.sqlite3", ROOT)), load_vocabulary(ROOT / "config/policy/variables.toml"),
-        rag_units.text, rag_units.release, signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled)
+        rag_units.text, rag_units.release, signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled,
+        sole_approver=lambda actor: ops_service.sole_approver("policy.review", actor),
+        reviewers=lambda asker: ops_service.approvers("policy.review", asker),
+        notify=lambda subject, title, body, link: ops_service.tell(subject, "POLICY_RULE", title, body, link))
     policy_rules.seed_from_directory(ROOT / "config/policy/rules", ROOT / "config/policy/gold")
     app.include_router(create_policy_rules_router(policy_rules))
     register_policy_rule_errors(app)

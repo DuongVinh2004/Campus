@@ -67,9 +67,13 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
         var = vocab.get(p["var"])
         label = var.label if var else p["var"]
         sym = UNIT_SYMBOL.get(p.get("unit") or "", "")
+        words = var.value_labels if var else {}
+
+        def say(value):
+            return words.get(value, _fmt(value)) if isinstance(value, str) else _fmt(value)
         const = p["value"]
-        const_txt = (f"{_fmt(const[0])}–{_fmt(const[1])}" if isinstance(const, list) and p["op"] == "between"
-            else ", ".join(_fmt(c) for c in const) if isinstance(const, list) else _fmt(const))
+        const_txt = (f"{say(const[0])}–{say(const[1])}" if isinstance(const, list) and p["op"] == "between"
+            else ", ".join(say(c) for c in const) if isinstance(const, list) else say(const))
         req = f"yêu cầu {OP_TEXT[p['op']]} {const_txt}{' ' + sym if sym else ''}".replace("  ", " ")
         src = Source.parse(node.get("source"))
         if p["var"] not in values:
@@ -79,7 +83,7 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
             actual = values[p["var"]]
             ok = _compare(p["op"], actual, const, tuple(p.get("closed", (True, True))))
             res, missing = (T if ok else F), []
-            text = f"{label}: {_fmt(actual)}{' ' + sym if sym else ''} — {req}"
+            text = f"{label}: {say(actual)}{' ' + sym if sym else ''} — {req}"
         proof = {"id": node["id"], "kind": "pred", "value": res, "text": text, "var": p["var"],
             "source": src.public() if src else None} if with_proof else None
         return res, proof, missing
@@ -348,6 +352,11 @@ def what_if(vocab: Vocabulary, records: list[dict], topic: str, inputs: dict, va
         raise ValueError("vary needs a numeric variable")
     lo = var.min if var.min is not None else 0
     hi = var.max if var.max is not None else lo + 100
+    # Only values that can go with the other inputs: nobody misses 60 periods of a course that has 30.
+    grid = [_grid(var, lo + i * var.grid_step) for i in range(int(round((hi - lo) / var.grid_step)) + 1)]
+    possible = [x for x in grid if not any(e["code"] == "OUT_OF_RANGE" for e in vocab.resolve({**inputs, vary: x})[2])]
+    if possible:
+        lo, hi = possible[0], possible[-1]
     n = max(2, min(points, 41))
     xs = sorted({_grid(var, lo + (hi - lo) * i / (n - 1)) for i in range(n)})
     samples = []

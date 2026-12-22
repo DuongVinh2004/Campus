@@ -451,7 +451,7 @@ class CampusOpsService:
             if mode == "REQUEST":
                 self.store.notify(c, identity.subject_id, "ROOM_BOOKING", "Đã gửi yêu cầu phòng " + room["code"],
                                   f"Mã {code} · {when} · chờ cán bộ quản lý phòng duyệt", "/rooms#my-bookings")
-                for officer in self._approvers("room.approve", identity.subject_id):
+                for officer in self.approvers("room.approve", identity.subject_id):
                     self.store.notify(c, officer, "ROOM_BOOKING", f"Yêu cầu phòng {room['code']} chờ duyệt",
                                       f"{identity.display_name} · {when} · {payload['purpose']}", "/rooms#approve")
                 self.store.audit(c, identity.subject_id, "room.request", booking_id, {"room": room["code"], "code": code})
@@ -619,7 +619,7 @@ class CampusOpsService:
                                   f"Mã {b['code']} · {when}. " + (f"Lý do: {reason}. Bạn nên đặt phòng khác." if down else "Lượt đặt của bạn vẫn giữ nguyên."),
                                   "/rooms#my-bookings")
             if down and lessons:
-                for officer in self._approvers("training.schedule", identity.subject_id):
+                for officer in self.approvers("training.schedule", identity.subject_id):
                     self.store.notify(c, officer, "ROOM_BOOKING", f"Phòng {room['code']} bảo trì, có lớp cần đổi phòng",
                                       f"{len(lessons)} buổi học hoặc lịch thi trong {HORIZON_DAYS} ngày tới. Lý do: {reason}", "/training")
             self.store.audit(c, identity.subject_id, "room.maintenance" if down else "room.reopen", room_id,
@@ -1450,7 +1450,7 @@ class CampusOpsService:
             return False
         return sole_approver(key, identity.subject_id, accounts, lambda subject: not self.is_locked(subject))
 
-    def _approvers(self, key: str, asker: str) -> list[str]:
+    def approvers(self, key: str, asker: str) -> list[str]:
         """Who can answer a request under `key`: every account in use whose roles allow it, but not the person asking.
         No directory, or one that cannot be read, tells nobody; the request still waits in the queue."""
         try:
@@ -1459,6 +1459,11 @@ class CampusOpsService:
             return []
         return [a["subject_id"] for a in accounts
                 if a["subject_id"] != asker and allows(a.get("roles", ()), key) and not self.is_locked(a["subject_id"])]
+
+    def tell(self, subject_id: str, kind: str, title: str, body: str, link: str) -> None:
+        """A notification from a feature whose own data is not in this store."""
+        with self.store.tx() as c:
+            self.store.notify(c, subject_id, kind, title, body, link)
 
     def is_locked(self, subject_id: str) -> bool:
         return self.store.one("SELECT 1 FROM ops_account_locks WHERE subject_id=?", (subject_id,)) is not None

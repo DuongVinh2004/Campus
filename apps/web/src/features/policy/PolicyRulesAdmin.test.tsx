@@ -1,22 +1,25 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), draft: vi.fn(), rule: vi.fn(), createDraft: vi.fn(), updateDraft: vi.fn(), validate: vi.fn(),
-  review: vi.fn(), publishPreview: vi.fn(), retirePreview: vi.fn(), confirm: vi.fn(),
+  discardDraft: vi.fn(), review: vi.fn(), publishPreview: vi.fn(), retirePreview: vi.fn(), confirm: vi.fn(),
 }));
 vi.mock("../../lib/policy-rules-api", () => ({ policyRulesApi: api }));
 
 import { ShellActorContext } from "@/lib/shell-actor";
-import { PolicyRulesAdmin } from "./PolicyRulesAdmin";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { PolicyRulesAdmin as Admin } from "./PolicyRulesAdmin";
+const PolicyRulesAdmin = () => <ConfirmProvider><Admin /></ConfirmProvider>;
 
 const list = {
   stale: 1,
   rules: [{ rule_id: "attendance-requirement", version: 1, topic: "ATTENDANCE_REQUIREMENT", status: "STALE", label: "Đủ điều kiện dự thi", release_id: "r", published_at: "2026-11-26T00:00:00Z", published_by: "a" }],
-  drafts: [{ id: "d1", rule_id: "attendance-requirement", topic: "ATTENDANCE_REQUIREMENT", origin: "MODEL_CANDIDATE", row_version: 1, author: "c", updated_at: "2026-11-26T00:00:00Z" }],
+  drafts: [{ id: "d1", rule_id: "attendance-requirement", topic: "ATTENDANCE_REQUIREMENT", origin: "MODEL_CANDIDATE", row_version: 1, author: "c", updated_at: "2026-11-26T00:00:00Z", label: "Đủ điều kiện dự thi", approved: false }],
 };
-const draft = { ...list.drafts[0], body: { rule_id: "attendance-requirement" }, reviews: [], issues: [], vector_count: 24, mismatches: [] };
+const source = { target: "c1", path: "Điều 9 > Khoản 3", quote: "vượt quá 20% thời lượng", verbatim: true, now: null };
+const draft = { ...list.drafts[0], status: "OPEN", body: { rule_id: "attendance-requirement" }, sources: [source], can_review: true, can_publish: true, reviews: [], issues: [], vector_count: 24, mismatches: [] };
 
 beforeEach(() => { Object.values(api).forEach((f) => f.mockReset()); api.list.mockResolvedValue(list); api.draft.mockResolvedValue(draft); });
 afterEach(cleanup);
@@ -63,6 +66,7 @@ describe("PolicyRulesAdmin", () => {
 
   it("publishes only after the change is shown and confirmed", async () => {
     const preview = { preview_id: "p1", confirmation_token: "t", expires_at: "2026-11-26T01:00:00Z", change: { rule_id: "attendance-requirement", version: 2, vectors: 24, supersedes_version: 1 } };
+    api.draft.mockResolvedValue({ ...draft, approved: true });
     api.publishPreview.mockResolvedValue(preview);
     api.confirm.mockResolvedValue({ rule_id: "attendance-requirement", version: 2, status: "PUBLISHED" });
     render(<PolicyRulesAdmin />);
@@ -74,6 +78,47 @@ describe("PolicyRulesAdmin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Công bố" }));
     expect(await screen.findByText("Đã công bố.")).toBeTruthy();
     expect(api.confirm).toHaveBeenCalledWith(preview);
+  });
+
+  it("shows the reviewer the words of the regulation, and the clause as it reads now when they changed", async () => {
+    api.draft.mockResolvedValue({ ...draft, sources: [source, { ...source, target: "c2", quote: "không quá 24 tín chỉ", verbatim: false, now: "Khoản 1: không quá 20 tín chỉ" }] });
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
+    const quotes = await screen.findByRole("list", { name: "Căn cứ nguyên văn" });
+    expect(quotes.textContent).toContain("vượt quá 20% thời lượng");
+    expect(quotes.textContent).toContain("Điều 9, Khoản 3");
+    expect(quotes.textContent).toContain("Quy chế hiện ghi:Khoản 1: không quá 20 tín chỉ");
+  });
+
+  it("keeps the review form from the person whose words the draft is, and publishing until it is approved", async () => {
+    api.draft.mockResolvedValue({ ...draft, can_review: false });
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
+    expect(await screen.findByText("Bạn đã soạn hoặc sửa bản nháp này, nên cần người khác duyệt.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lưu kết luận" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Công bố luật" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("drops a draft only after asking", async () => {
+    api.discardDraft.mockResolvedValue({ id: "d1", status: "DISCARDED" });
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bỏ bản nháp" }));
+    const dialog = await screen.findByRole("dialog", { name: "Bỏ bản nháp này?" });
+    expect(api.discardDraft).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bỏ bản nháp" }));
+    await waitFor(() => expect(api.discardDraft).toHaveBeenCalledWith("d1"));
+  });
+
+  it("starts a revision of a rule that has to be looked at again", async () => {
+    api.rule.mockResolvedValue({ rule_id: "attendance-requirement", sources: [source], versions: [{ version: 1, status: "STALE", published_at: null }],
+      current: { version: 1, status: "STALE", body: { rule_id: "attendance-requirement", conclusion: { label: "Đủ điều kiện dự thi" } }, published_at: null, published_by: null, release_id: null } });
+    api.createDraft.mockResolvedValue({ id: "d1", row_version: 1 });
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Xem/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Soạn bản sửa" }));
+    await waitFor(() => expect(api.createDraft).toHaveBeenCalledWith({ rule_id: "attendance-requirement", conclusion: { label: "Đủ điều kiện dự thi" } }));
+    expect(await screen.findByRole("region", { name: "Bản nháp Đủ điều kiện dự thi" })).toBeTruthy();
   });
 
   it("refuses a draft body that is not JSON without calling the API", async () => {

@@ -101,13 +101,13 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Thêm tài liệu nguồn cho trợ lý [13] | `knowledge.add_document` | — | — | — | Yêu cầu | ✔ | ✔ | — | — | — |
 | Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập | `knowledge.publish` | — | — | — | — | Người khác | Người khác | — | — | — |
 | Soạn luật chính sách (bản nháp) | `policy.author` | — | — | — | Của mình | ✔ | ✔ | — | — | — |
-| Duyệt luật chính sách | `policy.review` | — | — | — | — | ✔ | ✔ | — | — | — |
+| Duyệt luật chính sách [14] | `policy.review` | — | — | — | — | Người khác | Người khác | — | — | — |
 
 ## Quy chế
 
 | Quyền | Mã | Sinh viên | Giảng viên | Cán bộ phòng ban | Cộng tác viên tri thức | Quản trị tri thức | Quản trị hệ thống | Chuyên viên Phòng Quản lý đào tạo | Ban giám hiệu | Trưởng bộ môn |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [14] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình | — | — | — |
+| Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ) [15] | `policy.simulate` | Của mình | Của mình | Của mình | — | Của mình | Của mình | — | — | — |
 
 ## Dữ liệu cá nhân
 
@@ -121,7 +121,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 |---|---|---|---|---|---|---|---|---|---|---|
 | Bật, tắt tính năng | `admin.features` | — | — | — | — | ✔ | ✔ | — | — | — |
 | Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản | `admin.overview` | — | — | — | — | ✔ | ✔ | — | — | — |
-| Xóa mềm và khôi phục bản ghi nghiệp vụ [15] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
+| Xóa mềm và khôi phục bản ghi nghiệp vụ [16] | `admin.records` | — | — | — | — | — | ✔ | — | — | — |
 
 ## Ghi chú
 
@@ -138,5 +138,6 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 11. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
 12. `announcement.approve`: Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
 13. `knowledge.add_document`: Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố.
-14. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
-15. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.
+14. `policy.review`: Không tự duyệt luật mình soạn hoặc sửa sau cùng khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
+15. `policy.simulate`: Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này.
+16. `admin.records`: Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này.

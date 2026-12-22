@@ -138,6 +138,10 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
     def update_draft(draft_id: str, body: DraftUpdate, request: Request):
         return out(service.update_draft(get_current_identity(request), draft_id, body.body, body.row_version))
 
+    @r.delete("/v1/policy-rules/drafts/{draft_id}")
+    def discard_draft(draft_id: str, request: Request):
+        return out(service.discard_draft(get_current_identity(request), draft_id))
+
     @r.post("/v1/policy-rules/drafts/{draft_id}/validate")
     def validate(draft_id: str, body: ValidateBody, request: Request):
         return out(service.validate_draft(get_current_identity(request), draft_id, body.gold))

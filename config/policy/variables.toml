@@ -61,6 +61,7 @@ input = "PROFILE"
 [variables."discipline.level"]
 type = "enum"
 values = ["NONE", "REPRIMAND", "WARNING", "SUSPENSION"]
+value_labels = { NONE = "Không bị kỷ luật", REPRIMAND = "Khiển trách", WARNING = "Cảnh cáo", SUSPENSION = "Đình chỉ học tập" }
 label = "Mức kỷ luật hiện tại"
 input = "USER"
 
@@ -145,7 +146,8 @@ input = "USER"
 [variables."program.kind"]
 type = "enum"
 values = ["BACHELOR", "ENGINEER_SPECIAL"]
-label = "Loại chương trình (cử nhân, hoặc kỹ sư/kiến trúc sư 1,5 năm)"
+value_labels = { BACHELOR = "Cử nhân", ENGINEER_SPECIAL = "Kỹ sư, kiến trúc sư 1,5 năm" }
+label = "Loại chương trình"
 input = "USER"
 
 [variables."graduation.requirements_complete"]
