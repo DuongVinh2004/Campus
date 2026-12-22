@@ -380,7 +380,10 @@ class CrawlService:
         else:
             metadata = IntakeMetadata(title=(title or "Tài liệu")[:300], owner_unit=source["owner_unit"], canonical_uri=url, **common)
         upload = UploadFile(io.BytesIO(body), filename=filename, headers=Headers({"content-type": content_type}))
-        result = await self.platform.upload(actor, metadata, upload, f"crawl:{source['id']}:{content_sha}"[:128])
+        # A run that stopped after the upload sends the same page again: the assumed date is this server's, not the page's,
+        # so it stays out of what identifies the request.
+        requested = metadata if effective == published else metadata.model_copy(update={"effective_from": None})
+        result = await self.platform.upload(actor, metadata, upload, f"crawl:{source['id']}:{content_sha}"[:128], requested=requested)
         attestation = None
         if source["mode"] == "DIRECT":
             attestation = {"text": "Nguồn tự động được quản trị tri thức cấu hình ĐĂNG THẲNG.", "by": str(source["configured_by"]),
