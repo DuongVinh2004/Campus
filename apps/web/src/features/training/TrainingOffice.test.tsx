@@ -55,6 +55,26 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.getByRole("tab", { name: "Chương trình" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("opens the year and the term a notification names, and the usual ones when they are gone", async () => {
+    const first = [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "FINALIZED" })];
+    const routes = base({
+      "GET /v1/training/years": () => [year({ terms: first }), year({ id: "y2", code: "2027-2028", name: "Kế hoạch năm học 2027–2028", terms: [term({ id: "t9", year_id: "y2" })] })],
+      "GET /v1/training/years/y1/terms": () => first,
+      "GET /v1/training/years/y2/terms": () => [term({ id: "t9", year_id: "y2" })],
+      "GET /v1/training/withdrawals.*": () => [], "GET /v1/training/terms/t./wishes": () => [],
+    });
+    window.history.replaceState(null, "", "/training?tab=queues&year=y1&term=t0");
+    fakeApi(routes);
+    show();
+    await waitFor(() => expect(screen.getByLabelText("Học kỳ")).toHaveValue("t0"));
+    expect(screen.getByLabelText("Năm học")).toHaveValue("y1");
+    cleanup(); vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/training?tab=queues&year=gone&term=gone");
+    fakeApi(routes);
+    show();
+    await waitFor(() => expect(screen.getByLabelText("Học kỳ")).toHaveValue("t9"));
+  });
+
   it("says the page is not for this account when the API refuses", async () => {
     fakeApi({ "GET /v1/training/years": () => ({ status: 403, body: { status: 403, code: "FORBIDDEN", detail: "Không có quyền." } }) });
     show();

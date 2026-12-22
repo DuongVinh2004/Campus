@@ -11,12 +11,13 @@ import {
   ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, termName, viDate,
   type Meeting, type TrainingSection,
 } from "@/lib/training-api";
-import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm } from "@/lib/registration-api";
+import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm, type RegistrationWish } from "@/lib/registration-api";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 import { WeekGrid, type GridEntry } from "./WeekGrid";
 
 const counted = (e: { counts_toward_credits?: boolean | number }) => e.counts_toward_credits === undefined || !!e.counts_toward_credits;
 const credits = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+const wishName = (w: RegistrationWish) => w.course_name ? `${w.course_name} (${w.course_code})` : w.course_code;
 const CREDIT_STATE = {
   above: { tone: "danger", label: "Vượt mức tối đa", note: "Bạn sẽ không lưu được cho tới khi bỏ bớt lớp." },
   below: { tone: "warning", label: "Dưới mức tối thiểu", note: "Vẫn lưu được, nhưng khi đóng đợt bạn sẽ có tên trong danh sách cần xử lý." },
@@ -162,6 +163,18 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     });
     if (done) { setWithdrawing(null); onChanged(); }
   };
+  const retract = async (e: RegistrationEnrolment) => {
+    const done = await write.run(registrationApi.retractWithdrawal(e.withdrawal_id!), {
+      title: `Rút lại yêu cầu rút ${e.course_name}?`, confirmLabel: "Rút lại yêu cầu", details: [{ label: "Lớp", value: e.section_code }],
+    });
+    if (done) onChanged();
+  };
+  const retractWish = async (w: RegistrationWish) => {
+    const done = await write.run(registrationApi.retractWish(w.id), {
+      title: "Rút lại nguyện vọng?", confirmLabel: "Rút lại nguyện vọng", details: [{ label: "Học phần", value: wishName(w) }],
+    });
+    if (done) wishes.reload();
+  };
   const wish = async (event: React.FormEvent) => {
     event.preventDefault();
     const code = wishCourse.trim().toUpperCase();
@@ -202,6 +215,8 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                     </div>
                     {e.withdrawal_status && <span className="campus-pill" data-tone={e.withdrawal_status === "PENDING" ? "warning" : "neutral"}>Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status].toLowerCase()}</span>}
                     <div className="campus-entry-actions">
+                      {e.withdrawal_status === "PENDING" && e.withdrawal_id
+                        && <button type="button" className="campus-text-button" disabled={write.busy} onClick={() => retract(e)}>Rút lại yêu cầu<span className="sr-only"> {e.course_name}</span></button>}
                       {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
                       {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
                         && <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
@@ -309,8 +324,9 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
               {wishes.error && <div role="alert" className="campus-alert" data-tone="danger"><p>{wishes.error}</p></div>}
               {myWishes.length > 0 && (
                 <ul className="campus-entries">{myWishes.map(w => (
-                  <li key={w.id} className="campus-entry"><div className="campus-entry-what"><strong>{w.course_code}</strong></div>
-                    <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : w.status === "OPEN" ? "warning" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span></li>
+                  <li key={w.id} className="campus-entry"><div className="campus-entry-what"><strong>{w.course_name || w.course_code}</strong>{w.course_name && <small>{w.course_code}</small>}</div>
+                    <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : w.status === "OPEN" ? "warning" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span>
+                    {w.status === "OPEN" && <div className="campus-entry-actions"><button type="button" className="campus-text-button" disabled={write.busy} onClick={() => retractWish(w)}>Rút lại<span className="sr-only"> nguyện vọng {wishName(w)}</span></button></div>}</li>
                 ))}</ul>
               )}
             </section>

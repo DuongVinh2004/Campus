@@ -96,6 +96,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("POST", _T + "/withdrawals/{withdrawal_id}:decide"): _act("withdrawal.decide"),
     ("GET", _T + "/terms/{term_id}/wishes"): ("training.schedule",),
     ("POST", _T + "/terms/{term_id}/wishes:open-section"): _act("wishes.open_section"),
+    ("POST", _T + "/terms/{term_id}/wishes:decline"): _act("wishes.decline"),
     ("GET", _T + "/terms/{term_id}/reports/{kind}"): ("training.schedule",),
     ("GET", _T + "/terms/{term_id}/sync"): ("training.schedule",),
     ("GET", _T + "/assignments"): ("training.assign",),
@@ -106,8 +107,10 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("DELETE", _R + "/enrolments/{enrolment_id}"): _act("enrol.cancel"),
     ("GET", _R + "/withdrawals"): ("registration.enrol",),
     ("POST", _R + "/withdrawals"): _act("withdrawal.create"),
+    ("DELETE", _R + "/withdrawals/{withdrawal_id}"): _act("withdrawal.retract"),
     ("GET", _R + "/wishes"): ("registration.enrol",),
     ("POST", _R + "/wishes"): _act("wish.create"),
+    ("DELETE", _R + "/wishes/{wish_id}"): _act("wish.retract"),
     ("POST", _R + "/previews/{preview_id}:confirm"): None,
 }
 
@@ -241,6 +244,11 @@ class SectionBody(_Body):
     delivery: str | None = Field(default=None, max_length=10)
     concentrated: bool | None = None
     target_classes: list[str] | None = Field(default=None, max_length=20)
+
+
+class WishDeclineBody(_Body):
+    course_code: str = Field(max_length=20)
+    reason: str = Field(max_length=1000)
 
 
 class SectionUpdateBody(_Body):
@@ -540,6 +548,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.post(base + "/terms/{term_id}/wishes:open-section")
     def open_wish_section(term_id: str, body: SectionBody, request: Request):
         return preview(request, "wishes.open_section", body, term_id=term_id)
+
+    @router.post(base + "/terms/{term_id}/wishes:decline")
+    def decline_wishes(term_id: str, body: WishDeclineBody, request: Request):
+        return preview(request, "wishes.decline", body, term_id=term_id)
 
     @router.get(base + "/terms/{term_id}/reports/{kind}")
     def term_report(term_id: str, kind: str, request: Request):

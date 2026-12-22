@@ -300,6 +300,28 @@ describe("Registration (sinh viên)", () => {
     expect(api.writes()[1].headers["Idempotency-Key"]).toBeTruthy();
   });
 
+  it("takes back a withdrawal request and a wish the office has not answered", async () => {
+    const api = fakeApi({
+      "GET /v1/registration/current": () => current({}, { rounds: [], enrolments: [{ id: "e1", section_id: "s9", section_code: "MI2020-01", course_code: "MI2020",
+        course_name: "Xác suất thống kê", credits: 3, status: "ACTIVE", counts_toward_credits: 1, withdrawal_status: "PENDING", withdrawal_id: "w1" }] }),
+      "GET /v1/registration/wishes": () => [{ id: "v1", term_id: "t1", course_code: "IT3080", course_name: "Mạng máy tính", status: "OPEN" },
+        { id: "v2", term_id: "t1", course_code: "IT3100", status: "DECLINED" }],
+      "DELETE /v1/registration/withdrawals/w1": () => preview({ preview_id: "pv-r" }),
+      "DELETE /v1/registration/wishes/v1": () => preview({ preview_id: "pv-v" }),
+      "POST /v1/registration/previews/pv-.:confirm": () => ({ retracted: true }),
+    });
+    wrap(<Registration />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rút lại yêu cầu Xác suất thống kê" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Rút lại yêu cầu" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(2));
+    expect(screen.getAllByRole("button", { name: /^Rút lại nguyện vọng/ })).toHaveLength(1); // the declined one is answered
+    fireEvent.click(screen.getByRole("button", { name: "Rút lại nguyện vọng Mạng máy tính (IT3080)" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Rút lại nguyện vọng" }));
+    await waitFor(() => expect(api.writes().map(c => `${c.method} ${c.path}`)).toEqual([
+      "DELETE /v1/registration/withdrawals/w1", "POST /v1/registration/previews/pv-r:confirm",
+      "DELETE /v1/registration/wishes/v1", "POST /v1/registration/previews/pv-v:confirm"]));
+  });
+
   it("cancels within the round and asks a reason before a withdrawal in the withdrawal round", async () => {
     const api = fakeApi({
       "GET /v1/registration/current": () => current(),

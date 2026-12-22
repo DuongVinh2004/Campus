@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from campus247.domain.training import rules
-from campus247.domain.training.model import Finding, Occupancy, Room, Snapshot
+from campus247.domain.training.model import Exam, Finding, Occupancy, Room, Snapshot
 from campus247.domain.training.timetable import EXAM_LABELS, snapshot_sessions
 
 
@@ -57,6 +57,9 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
             students[e.section_id].add(e.student_code)
     room_items: list[Occupancy] = []
     lecturer_items: list[Occupancy] = []
+    names: dict[str, str] = {}  # lecturer key -> what a message calls them
+    sittings: list[tuple[Exam, str, int]] = []
+    used: dict[str, set[str]] = {}  # section id -> the rooms of its lessons and exams
     sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
     for section in sections.values():
         term, course = terms[section.term_id], snapshot.courses[section.course_code]
@@ -75,21 +78,28 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
             if room is not None:
                 out += rules.room_too_small(section, room)
                 out += rules.room_kind(m, room)
+        used[section.id] = {s.room_code for s in own}
         joint = f"{section.course_code}@"
         for s in own:
             label = f"{section.section_code} {s.day:%d/%m}"
             room_items.append(Occupancy(s.room_code, s.starts_at, s.ends_at, s.meeting_key, label, joint + s.room_code))
-            if section.lecturer_name:
-                lecturer_items.append(Occupancy(section.lecturer_name, s.starts_at, s.ends_at, s.meeting_key, label, joint + s.room_code))
+            lecturer = section.lecturer_subject_id or section.lecturer_name
+            if lecturer:
+                names[lecturer] = section.lecturer_name or lecturer
+                lecturer_items.append(Occupancy(lecturer, s.starts_at, s.ends_at, s.meeting_key, label, joint + s.room_code))
     for exam in snapshot.exams:
         section = sections.get(exam.section_id)
         if section is None:
             continue
         term = terms[section.term_id]
         out += rules.final_outside_exam_weeks(exam, term)
+        out += rules.midterm_outside_term(exam, term)
+        out += rules.exam_on_day_off(exam, context.days_off)
         out += rules.exam_seats(exam, len(students[exam.section_id]))
         label = f"{EXAM_LABELS[exam.kind]} {section.section_code}"
-        for code, _ in exam.rooms:
+        for code, seats in exam.rooms:
+            sittings.append((exam, code, seats))
+            used[section.id].add(code)
             # Sections of one course examined at the same sitting in one room form one joint sitting.
             room_items.append(Occupancy(code, exam.starts_at, exam.ends_at, exam.id, label,
                                         f"exam:{section.course_code}@{code}@{exam.starts_at.isoformat()}"))
@@ -101,7 +111,11 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
         credits = sum(snapshot.courses[c].credits for c in curriculum.course_codes & online if c in snapshot.courses)
         out += rules.online_share(curriculum.program_code, curriculum.total_credits or curriculum.counted_credits, credits)
     out += rules.room_clashes(room_items)
-    out += rules.lecturer_clashes(lecturer_items)
+    out += rules.exam_room_seats(sittings, context.rooms)
+    for section_id, codes in used.items():
+        for code in sorted(codes & set(context.rooms)):
+            out += rules.room_out_of_service(sections[section_id], context.rooms[code])
+    out += rules.lecturer_clashes(lecturer_items, names)
     out += _per_student(snapshot, sections, sessions, students, context)
     return out
 
@@ -118,6 +132,9 @@ def _per_student(snapshot, sections, sessions, students, context: ReportContext)
     exams_by_section = defaultdict(list)
     for exam in snapshot.exams:
         exams_by_section[exam.section_id].append(exam)
+    missed: Counter[tuple[str, str]] = Counter()  # (exam, section whose lesson it overlaps) -> students in both
+    exams = {e.id: e for e in snapshot.exams}
+    overlaps: dict[tuple[str, str], bool] = {}
     for (student, _term_id), section_ids in sorted(by_student_term.items()):
         courses = Counter(sections[s].course_code for s in section_ids)
         for course_code, n in courses.items():
@@ -129,12 +146,23 @@ def _per_student(snapshot, sections, sessions, students, context: ReportContext)
             registered += sessions.get(sid, [])
         out += rules.exam_student_clashes(student, [Occupancy(student, e.starts_at, e.ends_at, e.id, f"{EXAM_LABELS[e.kind]} {sections[sid].section_code}")
                                                     for sid in section_ids for e in exams_by_section[sid]])
+        for sid in section_ids:
+            for e in exams_by_section[sid]:
+                for other in section_ids:  # the exam's own class too: its lesson then has to be dropped or moved
+                    pair = (e.id, other)
+                    if pair not in overlaps:
+                        overlaps[pair] = any(s.starts_at < e.ends_at and e.starts_at < s.ends_at for s in sessions.get(other, []))
+                    missed[pair] += overlaps[pair]
         curriculum = context.curricula.get(context.student_curriculum.get(student, ""))
         if curriculum is not None:
             limits = rules.credit_limits(curriculum.counted_credits, curriculum.semesters)
             total = rules.counted_credits(snapshot.courses[c] for c in courses)
             out += rules.credits_above_max(total, limits, student)
             out += rules.credits_below_min(total, limits, ref=student)
+    for (exam_id, other), students_in_both in sorted(missed.items()):
+        exam = exams[exam_id]
+        out += rules.exam_class_clash(f"{EXAM_LABELS[exam.kind]} {sections[exam.section_id].section_code}", f"{exam_id}|{other}",
+                                      exam.starts_at, sections[other].section_code, students_in_both)
     return out
 
 

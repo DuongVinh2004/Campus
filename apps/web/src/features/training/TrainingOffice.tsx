@@ -36,6 +36,7 @@ const OFFICE_ROLES = ["TRAINING_OFFICER", "SYSTEM_ADMIN"];
 export function TrainingOffice({ initialTab = "overview" }: { initialTab?: OfficeTab }) {
   const [tab, setTab] = useState<OfficeTab>(initialTab);
   const bar = useRef<HTMLDivElement>(null);
+  const askedYear = useRef("");
   const gate = roleGate(useShellActor(), OFFICE_ROLES);
   const years = useLoad(gate === "call" ? "years" : null, () => trainingApi.years());
   const [yearId, setYearId] = useState<string>("");
@@ -48,12 +49,17 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
   const term = termList.find(t => t.id === termId) ?? null;
 
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("tab");
-    const known = OFFICE_TABS.find(item => item.key === asked);
+    // A notification names the year and the term its request belongs to: the term in progress is not the one planned next.
+    const asked = new URLSearchParams(window.location.search);
+    const known = OFFICE_TABS.find(item => item.key === asked.get("tab"));
     if (known) setTab(known.key);
+    askedYear.current = asked.get("year") ?? "";
+    setYearId(askedYear.current);
+    setTermId(asked.get("term") ?? "");
   }, []);
   useEffect(() => {
-    if (!yearId && yearList.length) setYearId([...yearList].sort((a, b) => b.code.localeCompare(a.code))[0].id);
+    const missing = !yearId || (yearId === askedYear.current && !yearList.some(y => y.id === yearId));
+    if (missing && yearList.length) setYearId([...yearList].sort((a, b) => b.code.localeCompare(a.code))[0].id);
   }, [yearId, yearList]);
   useEffect(() => {
     if (termList.length && !termList.some(t => t.id === termId)) setTermId((termList.find(t => t.status !== "FINALIZED") ?? termList[0]).id);

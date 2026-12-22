@@ -225,6 +225,7 @@ export type WithdrawalStatus = "PENDING" | "APPROVED" | "REJECTED";
 export interface Withdrawal {
   id: string; enrolment_id: string; reason: string; status: WithdrawalStatus; note?: string | null; decided_at?: string | null;
   created_at?: string; course_code: string; student_code?: string; term_id?: string; section_code?: string;
+  display_name?: string; class_code?: string;
 }
 export interface WishSummary { course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; n: number }
 export type ReportKind = "BELOW_MIN" | "NOT_REGISTERED";
@@ -334,6 +335,8 @@ export const trainingApi = {
   decideWithdrawal: (withdrawalId: string, decision: "APPROVED" | "REJECTED", note: string) =>
     writeAction("POST", `${T}/withdrawals/${id(withdrawalId)}:decide`, { decision, note }),
   wishes: (termId: string) => list<WishSummary>(`${T}/terms/${id(termId)}/wishes`),
+  declineWishes: (termId: string, courseCode: string, reason: string) =>
+    writeAction("POST", `${T}/terms/${id(termId)}/wishes:decline`, { course_code: courseCode, reason }),
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
@@ -404,6 +407,7 @@ export const FINDING_LABEL: Record<string, string> = {
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
+  MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
   COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
   RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };

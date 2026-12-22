@@ -10,7 +10,7 @@ import {
 export interface RegistrationEnrolment {
   id: string; section_id: string; section_code: string; course_code: string; course_name: string; credits: number;
   counts_toward_credits?: Flag; status: "ACTIVE" | "CANCELLED" | "WITHDRAWN"; enrol_source?: "STUDENT" | "CLASS_IMPORT" | "WISH";
-  withdrawal_status?: WithdrawalStatus | null;
+  withdrawal_status?: WithdrawalStatus | null; withdrawal_id?: string | null;
 }
 /** Credit limits of the student's programme for one term (QĐ 1486 Điều 7.3): average, minimum, maximum. */
 export interface CreditLimits { average: number; minimum: number; maximum: number; basis?: string }
@@ -29,7 +29,7 @@ export interface RegistrationCurrent {
   limits: CreditLimits | null;
   terms: RegistrationTerm[];
 }
-export interface RegistrationWish { id: string; term_id: string; course_code: string; status: "OPEN" | "FULFILLED" | "DECLINED"; created_at?: string }
+export interface RegistrationWish { id: string; term_id: string; course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; created_at?: string }
 
 const R = "/v1/registration";
 
@@ -40,8 +40,11 @@ export const registrationApi = {
   cancel: (enrolmentId: string) => writeAction("DELETE", `${R}/enrolments/${encodeURIComponent(enrolmentId)}`),
   withdrawals: async () => items(await trainingRequest<Withdrawal[] | { items: Withdrawal[] }>("GET", `${R}/withdrawals`)),
   requestWithdrawal: (enrolmentId: string, reason: string) => writeAction("POST", `${R}/withdrawals`, { enrolment_id: enrolmentId, reason }),
+  /** Takes back a request the office has not decided yet. */
+  retractWithdrawal: (withdrawalId: string) => writeAction("DELETE", `${R}/withdrawals/${encodeURIComponent(withdrawalId)}`),
   wishes: async () => items(await trainingRequest<RegistrationWish[] | { items: RegistrationWish[] }>("GET", `${R}/wishes`)),
   wish: (termId: string, courseCode: string) => writeAction("POST", `${R}/wishes`, { term_id: termId, course_code: courseCode }),
+  retractWish: (wishId: string) => writeAction("DELETE", `${R}/wishes/${encodeURIComponent(wishId)}`),
 };
 
 /** The rounds of a term that are open right now (by the API's `is_open`, else opened and not closed). */

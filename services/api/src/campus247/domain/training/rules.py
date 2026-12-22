@@ -66,8 +66,11 @@ RULES: dict[str, tuple[str, str]] = {
     "PREREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "PRIOR_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "FINAL_OUTSIDE_EXAM_WEEKS": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "MIDTERM_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
     "EXAM_STUDENT_CLASH": (BLOCK, NO_BASIS),
     "EXAM_SEATS": (BLOCK, NO_BASIS),
+    "EXAM_CLASS_CLASH": (WARN, NO_BASIS),
+    "ROOM_OUT_OF_SERVICE": (WARN, NO_BASIS),
 }
 ROUND_LABELS = {"ENROL": "đăng ký học phần", "WISH_COLLECT": "lấy nguyện vọng", "WISH_ENROL": "đăng ký lớp nguyện vọng",
                 "WITHDRAW": "rút bớt học phần"}
@@ -261,6 +264,15 @@ def room_too_small(section: Section, room: Room) -> list[Finding]:
                     f"{section.section_code}.", section.id)]
 
 
+def room_out_of_service(section: Section, room: Room) -> list[Finding]:
+    """A room taken out of use after the plan was made. A warning: the repair may be over before the lessons start, and
+    choosing such a room for a new lesson or exam is refused where the room is chosen."""
+    if room.status == "ACTIVE":
+        return []
+    return [finding("ROOM_OUT_OF_SERVICE", f"Phòng {room.code} đang tạm ngừng sử dụng mà lớp {section.section_code} vẫn có lịch ở đó; "
+                    "hãy đổi phòng nếu phòng chưa dùng lại được.", f"{section.id}@{room.code}")]
+
+
 def room_kind(meeting: Meeting, room: Room) -> list[Finding]:
     if meeting.kind != "TN" or room.kind == "lab":
         return []
@@ -272,9 +284,11 @@ def on_day_off(sessions: Iterable[Session], days_off: Mapping[date, str]) -> lis
                     "danh sách tuần của buổi này.", s.meeting_key) for s in sessions if s.day in days_off]
 
 
-def lecturer_clashes(occupancies: Iterable[Occupancy]) -> list[Finding]:
-    """Key = lecturer; the same lecturer teaching one course to several classes in one room at once is a joint lesson."""
-    return [finding("LECTURER_CLASH", f"Giảng viên {a.key} có hai buổi trùng giờ: {a.label or a.ref} và {b.label or b.ref} "
+def lecturer_clashes(occupancies: Iterable[Occupancy], names: Mapping[str, str] | None = None) -> list[Finding]:
+    """Key = lecturer (their account; two people may share a name), ``names`` what the message calls them. The same
+    lecturer teaching one course to several classes in one room at once is a joint lesson."""
+    names = names or {}
+    return [finding("LECTURER_CLASH", f"Giảng viên {names.get(a.key, a.key)} có hai buổi trùng giờ: {a.label or a.ref} và {b.label or b.ref} "
                     f"({_local(b.starts_at)}).", f"{a.ref}|{b.ref}") for a, b in _overlaps(occupancies)]
 
 
@@ -427,6 +441,49 @@ def final_outside_exam_weeks(exam: Exam, term: Term) -> list[Finding]:
         return []
     return [finding("FINAL_OUTSIDE_EXAM_WEEKS", f"Thi cuối kỳ ngày {day:%d/%m/%Y} nằm ngoài các tuần thi của {term.code} "
                     f"({first:%d/%m/%Y}–{last:%d/%m/%Y}).", exam.id)]
+
+
+def midterm_outside_term(exam: Exam, term: Term) -> list[Finding]:
+    """Điều 6.2: a midterm belongs to its term (normally a teaching week; the exam weeks are not refused)."""
+    if exam.kind != "MIDTERM":
+        return []
+    day = exam.starts_at.astimezone(ICT).date()
+    if term.starts_on <= day <= term.ends_on:
+        return []
+    return [finding("MIDTERM_OUTSIDE_TERM", f"Thi giữa kỳ ngày {day:%d/%m/%Y} nằm ngoài {term.code} "
+                    f"({term.starts_on:%d/%m/%Y}–{term.ends_on:%d/%m/%Y}).", exam.id)]
+
+
+def exam_on_day_off(exam: Exam, days_off: Mapping[date, str]) -> list[Finding]:
+    day = exam.starts_at.astimezone(ICT).date()
+    if day not in days_off:
+        return []
+    return [finding("ON_DAY_OFF", f"Buổi thi ngày {day:%d/%m/%Y} rơi vào ngày nghỉ ({days_off[day]}).", exam.id)]
+
+
+def exam_room_seats(sittings: Iterable[tuple[Exam, str, int]], rooms: Mapping[str, Room]) -> list[Finding]:
+    """(exam, room, seats) of one joint sitting or of several apart: the seats taken in a room at one starting time
+    never exceed what the room holds. Sections of one course examined together share the room, so their seats add up."""
+    taken: dict[tuple[str, datetime], list[tuple[Exam, int]]] = defaultdict(list)
+    for exam, code, seats in sittings:
+        taken[(code, exam.starts_at)].append((exam, seats))
+    out = []
+    for (code, starts_at), parts in sorted(taken.items()):
+        total = sum(n for _, n in parts)
+        room = rooms.get(code)
+        if room is not None and total > room.capacity:
+            out.append(finding("ROOM_TOO_SMALL", f"Phòng {code} có {room.capacity} chỗ, ít hơn {total} chỗ thi xếp lúc {_local(starts_at)}.",
+                               "|".join(sorted({e.id for e, _ in parts}))))
+    return out
+
+
+def exam_class_clash(label: str, ref: str, starts_at: datetime, other: str, students: int) -> list[Finding]:
+    """An exam at the time of another class of the same students: they cannot be in both. A warning, because the office may
+    still move that one lesson."""
+    if not students:
+        return []
+    return [finding("EXAM_CLASS_CLASH", f"{label} ({_local(starts_at)}) trùng giờ buổi học của lớp {other} với {students} sinh viên; "
+                    "hãy đổi giờ thi hoặc cho nghỉ buổi học đó.", ref)]
 
 
 def exam_student_clashes(student_code: str, exams: Iterable[Occupancy]) -> list[Finding]:
