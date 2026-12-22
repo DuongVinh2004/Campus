@@ -14,7 +14,7 @@ APP_DIR = ROOT / "apps/web/src/app"
 
 # Static files and folders the frontend serves at the site root, besides pages.
 STATIC_PREFIXES = ("_next/", "images/", "fonts/", "icons/")
-STATIC_FILES = frozenset({"sw.js", "manifest.webmanifest", "favicon.ico"})
+STATIC_FILES = frozenset({"sw.js", "manifest.webmanifest", "favicon.ico", "robots.txt"})
 
 # /v1 prefixes the operational boundary lets through to the application.
 ALLOWED_API_PREFIXES = (
@@ -62,7 +62,7 @@ def api_path_allowed(path: str) -> bool:
 
 
 # Baseline headers on every response from the single browser origin (8015). Routes that already set a stricter header (for example
-# "Content-Security-Policy: sandbox" on document downloads) keep it. The web never frames its own pages (certificate previews use
+# "Content-Security-Policy: sandbox" on document downloads, or the script policy of a page, knowledge_frontend_proxy.py) keep it. The web never frames its own pages (certificate previews use
 # a sandboxed srcdoc iframe, which these headers do not affect), so framing by any site is refused.
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -115,6 +115,24 @@ NOT_FOUND_HTML = (
     "<p>Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.</p>"
     '<a href="/chat">Về trợ lý học vụ</a></main></body></html>'
 )
+
+
+UNAVAILABLE_HTML = (
+    NOT_FOUND_HTML.replace("Không tìm thấy trang", "Trang đang được cập nhật").replace("LỖI 404", "XIN CHỜ MỘT CHÚT")
+    .replace("Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.", "Trang sẽ tự mở lại sau vài giây.")
+    .replace('<a href="/chat">Về trợ lý học vụ</a>', '<a href="">Tải lại</a>')
+    .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="refresh" content="5">')
+)
+
+
+def unavailable_response(request):
+    """503 while the frontend does not answer: a page that reloads itself for people, a JSON problem for everything else."""
+    from starlette.responses import HTMLResponse, JSONResponse
+
+    headers = {"Cache-Control": "no-store", "Retry-After": "5"}
+    if "text/html" in request.headers.get("accept", ""):
+        return HTMLResponse(UNAVAILABLE_HTML, status_code=503, headers=headers)
+    return JSONResponse({"detail": "Giao diện đang được cập nhật."}, status_code=503, headers=headers)
 
 
 def not_found_response(request):
