@@ -351,7 +351,9 @@ def _matches(fact, u, unit, parent=None):
 # Generator slot names -> the slot groups that guidance knows how to offer values for.
 SLOT_GROUP = {"cohort": "cohort|academic_year", "academic_year": "cohort|academic_year", "program": "program",
               "training_system": "program", "semester": "semester|academic_year"}
-CONTEXT_CHUNKS = 6
+# Whole pages the writer may read, as many as the verifier takes. 22/12/2026, over 1,629 questions with a checked source: eight instead of
+# six gave four of them the facts they need and took none away, for 8 % more evidence.
+CONTEXT_CHUNKS = 8
 CONTEXT_BYTES = 19_000
 
 

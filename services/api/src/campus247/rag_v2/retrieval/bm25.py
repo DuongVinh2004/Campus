@@ -12,8 +12,28 @@ from itertools import pairwise
 from campus247.rag_v2.understanding.normalize import fold
 
 
+def _parts(word: str) -> list[str]:
+    """The runs of letters and of figures of a word, cut again where a small letter is followed by a capital."""
+    cuts = [i for i in range(1, len(word)) if word[i].isdigit() != word[i - 1].isdigit() or word[i - 1].islower() and word[i].isupper()]
+    return [word[a:b] for a, b in pairwise([0, *cuts, len(word)])]
+
+
+def _words(text: str) -> list[str]:
+    """The words, and after a word printed without its spaces also what it is made of: "IELTS5.0" is found by "IELTS 5.0", "Bảng2" by
+    "bảng 2". A class or course code ("K71QD", "71CS") is one name and stays whole."""
+    found = []
+    for word in re.findall(r"\w+", unicodedata.normalize("NFC", text)):
+        found.append(word.lower())
+        if word.isalpha() and (word.islower() or word.istitle() or word.isupper()) or not word[0].isalpha():
+            continue
+        parts = _parts(word)
+        if len(parts) > 1 and all(part.isdigit() or len(part) > 1 for part in parts):
+            found += [part.lower() for part in parts]
+    return found
+
+
 def features(text: str) -> list[str]:
-    words = re.findall(r"\w+", unicodedata.normalize("NFC", text.lower()))
+    words = _words(text)
     result = []
     for prefix, tokens in (("a", words), ("f", [fold(w) for w in words])):
         result.extend(prefix + ":" + word for word in tokens)

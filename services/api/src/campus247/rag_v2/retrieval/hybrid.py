@@ -21,6 +21,8 @@ from campus247.rag_v2.understanding.normalize import fold, normalize_query
 RRF_K = 60
 # Without a reranker, lexical hits at this rank or better stay inside the packed rows (0 disables).
 LEXICAL_PIN = 4
+# The rows that are sure to be read; up to eight pages are, while their bytes fit (see rag_v2.service.CONTEXT_CHUNKS). Pinning inside a
+# window of eight was tried and lost more pages than it found.
 PACK_WINDOW = 6
 # Topic-titled documents kept in the packed rows (see _topic_titled); an environment switch to measure both ways.
 TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
@@ -169,6 +171,29 @@ def _diverse(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Cand
     return chosen
 
 
+def _page(uid: str, index: UnitIndex) -> str:
+    unit = index.get(uid)
+    return unit.chunk_ids[0] if unit is not None and unit.chunk_ids else uid
+
+
+def _one_per_page(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Candidate]:
+    """The first ``count`` hits without a second piece of the same page.
+
+    The writer reads the whole page of a hit, so another piece of it brings nothing new and only takes the place of the next page (a
+    page cut into many small pieces took all twelve). A curriculum row stays: it is read beside its page, with its own headings.
+    """
+    chosen, pages = [], set()
+    for candidate in ranked:
+        page, unit = _page(candidate.unit_id, index), index.get(candidate.unit_id)
+        if page in pages and (unit is None or unit.kind != "curriculum_row"):
+            continue
+        pages.add(page)
+        chosen.append(candidate)
+        if len(chosen) == count:
+            break
+    return chosen
+
+
 _FOLDED_TITLES: dict[str, str] = {}
 
 
@@ -306,7 +331,7 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     # Diversity is a shortlist for the reranker, not a relevance filter. When
     # reranking is disabled, keep the fused top-k directly: otherwise sibling
     # clauses lose their slots to lower-ranked documents before context packing.
-    chosen = ranked[:final_limit] if rerank_deadline_s == 0 else _diverse(ranked, index, max(10, preselect))
+    chosen = _one_per_page(ranked, index, final_limit) if rerank_deadline_s == 0 else _diverse(ranked, index, max(10, preselect))
     trace = {"status": "EMPTY", "eligible": len(allowed), "lexical": len(lexical), "vector": len(vector),
              "vector_failed": vector_failed, "fused": len(ranked), "preselected": len(chosen),
              "documents": len({index.get(c.unit_id).document_id for c in chosen}),
@@ -334,13 +359,14 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
             trace["status"] = ("RRF_ONLY" if rerank_deadline_s == 0
                                else "RRF_TIMEOUT" if isinstance(error, TimeoutError) else "RRF_ERROR")
     if LEXICAL_PIN and chosen and rerank_deadline_s == 0:
-        # Context packing reads only the first PACK_WINDOW rows, so the strongest lexical hits
+        # Only the first PACK_WINDOW rows are sure to be read, so the strongest lexical hits
         # (exact codes and names that vectors miss) must sit inside that window.
         pinned = sorted((c for c in ranked if c.lexical_rank is not None and c.lexical_rank <= LEXICAL_PIN
                          and c.unit_id not in labels),
                         key=lambda c: c.lexical_rank)
         head = chosen[:PACK_WINDOW]
-        missing = [c for c in pinned if all(c.unit_id != h.unit_id for h in head)]
+        read = {_page(h.unit_id, index) for h in head}
+        missing = [c for c in _one_per_page(pinned, index, LEXICAL_PIN) if _page(c.unit_id, index) not in read]
         if missing:
             head = head[:max(0, PACK_WINDOW - len(missing))] + missing
             kept = {c.unit_id for c in head}
