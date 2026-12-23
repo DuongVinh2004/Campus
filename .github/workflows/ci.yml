@@ -121,8 +121,12 @@ jobs:
           pnpm --filter web test
       # tsc and vitest do not load the build toolchain (PostCSS plugins, the Next compiler) the way a build does.
       - name: Production build
+        # The same NEXT_PUBLIC_ values as scripts/knowledge_platform_frontend.py sets for the release (tests/delivery checks it).
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: ""
+          NEXT_PUBLIC_KNOWLEDGE_PLATFORM: "true"
+          NEXT_PUBLIC_CAMPUS_OPERATIONS: "true"
         run: pnpm --filter web build
 
   ai-eval-gates:
