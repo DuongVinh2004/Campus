@@ -1422,8 +1422,11 @@ def auth_privacy_audit() -> None:
     theirs = body(other.get("/v1/privacy/requests")).get("items") or []
     check(rid in [i["request_id"] for i in mine] and rid not in [i["request_id"] for i in theirs], "PV3f",
           "my request is in my list and not in another student's", (len(mine), len(theirs)))
-    check(all("chưa nối" in (i.get("next_action") or "") for i in mine), "PV3g",
-          "the receipt does not promise an officer the system does not have", [i.get("next_action") for i in mine][:1])
+    step = next((i.get("next_action") or "" for i in mine if i["request_id"] == rid), "")
+    check("quản trị hệ thống" in step, "PV3g", "the receipt names the desk that answers it (GET /v1/privacy/desk, administrators)", step)
+    # A person may hold five open requests: without this the sixth run of the audit is refused.
+    gone = st.post(f"/v1/privacy/requests/{rid}:cancel")
+    check(gone.status_code == 200, "PV3h", "a student takes back their own waiting request", (gone.status_code, body(gone)))
     version = notice.get("version", "1")
     granted = st.post("/v1/privacy/consents", json={"purpose": "QUALITY_FEEDBACK", "decision": "GRANTED", "notice_version": version})
     recorded = body(st.get("/v1/privacy/consents")).get("items") or []
