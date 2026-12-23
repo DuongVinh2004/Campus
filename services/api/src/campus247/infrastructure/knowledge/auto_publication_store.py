@@ -262,9 +262,9 @@ class AutoPublicationStore:
             ORDER BY created_at DESC, id DESC LIMIT 1""", self.tenant)
         return dict(row) if row else None
 
-    async def registry_ready_paths(self, conn):
-        """Folders of the finished builds, newest first."""
-        return [row["path"] for row in await conn.fetch("""SELECT path FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='READY'
+    async def registry_ready_builds(self, conn):
+        """Folder and generation of the finished builds, newest first."""
+        return [dict(row) for row in await conn.fetch("""SELECT path,generation FROM rag_v2_index_registry WHERE tenant_id=$1 AND state='READY'
             ORDER BY created_at DESC, id DESC LIMIT 50""", self.tenant)]
 
     async def registry_lost(self, conn, identifier):

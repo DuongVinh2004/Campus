@@ -8,7 +8,8 @@ and it does not activate anything. Existing vectors, context sentences and page 
 new units are embedded. A newly published PDF whose pages are designed like a leaflet needs its layout first
 (scripts/rag_v2_layout.py, then rag_v2_build_index.py --layouts).
 
-Activation is a separate, deliberate step: stop the API (parent and workers) and start it with
+Activation is a separate, deliberate step: stop the API (parent and workers) and the document worker, whose next
+build starts from the index it was started with, and start both with
 `--rag-v2-index <candidate>` (see the last lines printed).
 """
 from __future__ import annotations
@@ -79,7 +80,7 @@ def main(argv=None) -> int:
         print(json.dumps(result, ensure_ascii=False))
         return 0
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    print("\nNot activated. To serve it: stop the API parent and its workers, then start the launcher with\n"
+    print("\nNot activated. To serve it: stop the API parent, its workers and the document worker, then start the launcher with\n"
           f"  knowledge_platform_runtime.py start --engine v2 --rag-v2-index {output} --frontend-name <live snapshot>")
     return 0
 
