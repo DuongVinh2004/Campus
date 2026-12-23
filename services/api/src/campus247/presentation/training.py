@@ -324,6 +324,7 @@ class ClassBody(_Body):
 
 class AssignBody(_Body):
     lecturer_subject_id: str = Field(max_length=64)
+    reason: str | None = Field(default=None, max_length=1000)  # required once the term is final
 
 
 class DecideBody(_Body):

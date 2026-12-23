@@ -212,3 +212,46 @@ def test_a_withdrawal_of_an_enrolment_the_student_cancelled_is_not_approved(worl
     request = pending_withdrawal(w)
     w.do("sv001", "enrol.cancel", id=w.enrolment)  # the enrolment round is still open
     refused(lambda: w.preview("qldt", "withdrawal.decide", id=request, decision="APPROVED"), 409, "ENROLMENT_NOT_ACTIVE")
+
+
+# ------------------------------------------------------------------------------------------- another lecturer mid-term
+def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world, learning):  # noqa: F811
+    w = published(world)
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    old, new = w["gv_khmt"].subject_id, w["gv_khmt2"].subject_id
+    asyncio.run(outbox.process_learning(w.store, learning.sync.run, clock=w.clock))
+    w.clock.set(2027, 8, 20, 9, 0)  # Friday of week 3: three Monday lessons of AI-01 were held
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=new), 422, "NOTE_TOO_SHORT")
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=old, reason="Không đổi ai cả"), 409, "SAME_LECTURER")
+    before = {r["id"]: r for r in w.store.query("SELECT * FROM ops_schedule WHERE section_id=?", (w.ai,))}
+    assert w.service.assignments(w["head_khmt"], w.hk1)["from_week"] == 3
+    preview = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=new, reason="Thầy nghỉ ốm dài ngày")
+    assert "từ buổi 06:30 23/08/2027" in preview["effects"][0] and "12 buổi" in preview["effects"][0] and preview["can_confirm"]
+    w.confirm("head_khmt", preview)
+    own = lambda who: [r["starts_at"] for r in w.store.query(  # noqa: E731
+        "SELECT starts_at FROM ops_schedule WHERE section_id=? AND owner_key=? AND deleted_at IS NULL ORDER BY starts_at", (w.ai, "GV:" + who))]
+    assert len(own(old)) == 3 and max(own(old)) < "2027-08-20" and len(own(new)) == 12 and min(own(new)) > "2027-08-20"
+    # The students' rows keep their ids; what was already taught keeps the name of who taught it.
+    after = {r["id"]: r for r in w.store.query("SELECT * FROM ops_schedule WHERE section_id=? AND owner_key NOT LIKE 'GV:%'", (w.ai,))}
+    assert all(after[i] == before[i] for i in after if after[i]["starts_at"] < "2027-08-20") and set(after) <= set(before)
+    assert w.notices("sv001")[-1]["title"].startswith("Đổi giảng viên ") and "Lý do" not in w.notices("sv001")[-1]["body"]
+    assert "nghỉ ốm" in w.notices("gv_khmt2")[-1]["body"] and w.notices("gv_khmt")[-1]["title"] == "Thay đổi phân công lớp AI-01"
+    asyncio.run(outbox.process_learning(w.store, learning.sync.run, clock=w.clock))
+    members = learning_state(learning)["members"]["AI-01"]
+    assert members.count(("INSTRUCTOR", "ACTIVE")) == 1 and members.count(("INSTRUCTOR", "INACTIVE")) == 1
+
+
+def test_a_clash_that_is_over_does_not_stop_the_new_lecturer(world):
+    w = published(world)
+    # A lab of the other lecturer on the same Monday mornings, over after week 3; nobody is enrolled in it.
+    lab = w.section("608825", "AI-09", room="H3-202", weeks=[1, 2, 3])
+    w.do("head_khmt", "section.assign", section_id=lab, lecturer_subject_id=w["gv_khmt2"].subject_id)
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    early = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Đổi người dạy từ đầu kỳ")
+    assert {f["code"] for f in early["findings"]} == {"LECTURER_CLASH"} and not early["can_confirm"]
+    w.clock.set(2027, 8, 20, 9, 0)
+    late = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Đổi người dạy từ tuần 4")
+    assert late["findings"] == [] and late["can_confirm"]
+    w.clock.set(2027, 12, 20, 9, 0)
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Kỳ học đã xong"),
+            409, "SECTION_TAUGHT")

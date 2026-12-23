@@ -252,7 +252,9 @@ export interface Lecturer {
   sections?: number; teaching_hours?: number; busy?: LecturerBusy[];
 }
 export interface Assignments {
-  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[]; sections: TrainingSection[]; lecturers: Lecturer[];
+  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[];
+  /** The first week that is not over, in a term that is final (1 otherwise): only from there a class can change hands. */
+  from_week?: number; sections: TrainingSection[]; lecturers: Lecturer[];
 }
 
 // ------------------------------------------------------------------------------------------------------ calls
@@ -351,8 +353,9 @@ export const trainingApi = {
   // trưởng bộ môn
   /** Without `termId` the API picks the current or next term of an approved year and says which in `term_id`, `term_status`. */
   assignments: (termId?: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),
-  assign: (sectionId: string, lecturerSubjectId: string) =>
-    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId }),
+  /** `reason` is needed once the term is final: the class is running and people are told why it changes hands. */
+  assign: (sectionId: string, lecturerSubjectId: string, reason?: string) =>
+    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId, ...(reason ? { reason } : {}) }),
   // everyone
   publishedTerm: (termId: string) => get<TrainingTerm & { sections: TrainingSection[] }>(`${T}/published/terms/${id(termId)}`),
 };

@@ -425,7 +425,7 @@ Sau các sửa đổi trên, không còn quyết định nào chặn việc bắ
 
 **Chưa làm hoặc cố ý để lại:**
 
-- Đổi giảng viên sau khi chốt học kỳ: chưa có đường đi (mục 14 của quy trình, không có căn cứ). Sau chốt chỉ điều chỉnh được từng buổi.
+- Đổi giảng viên sau khi chốt học kỳ: làm được từ 23/12/2026, từ buổi chưa dạy trở đi, bắt buộc ghi lý do. Quy chế không nói riêng về việc này, nên người phân công vẫn là trưởng bộ môn hoặc Phòng QLĐT (Điều 8.3). Buổi đã dạy giữ tên người đã dạy; lịch, lớp học liệu và thông báo đi theo như khi điều chỉnh buổi. Giờ chuẩn trên trang phân công vẫn tính cả lớp cho giảng viên hiện tại, chưa chia theo buổi đã dạy.
 - `target_classes` chỉ dùng để lập kế hoạch, không giới hạn đăng ký; sinh viên lọc theo học phần trong chương trình của mình.
 - Ngày nghỉ chỉ có trong `config/ops/business-calendar.json` cho năm 2026–2027. Năm sau phải bổ sung lịch nghỉ trước khi xếp lịch.
 - Kết quả học tập dùng cho tiên quyết là bản mô phỏng có nhãn: học phần đã đăng ký ở học kỳ đã chốt trước đó được coi là đã học, khoảng 90% là đạt. Chưa nối bảng điểm thật.

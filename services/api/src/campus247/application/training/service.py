@@ -1677,15 +1677,19 @@ class TrainingService:
 
     # ========================================================================================== assignment
     def _plan_section_assign(self, r, identity, p) -> Plan:
-        _only(p, ("section_id", "lecturer_subject_id"))
+        _only(p, ("section_id", "lecturer_subject_id", "reason"))
         row = self._section(r, p.get("section_id"))
-        term_row, _, _ = self._term(r, row["term_id"])
-        self._editable_term(term_row)
+        term_row, _, term = self._term(r, row["term_id"])
         if row["status"] == "CANCELLED":
             raise _conflict("SECTION_CANCELLED", "Lớp đã hủy.")
+        # Once the term is final the class is running: people are told why, and only what is still to come changes hands.
+        running = term_row["status"] == "FINALIZED"
+        reason = _note(p, "reason", required=running)
         lecturer = self._lecturer(p.get("lecturer_subject_id") or "")
         if lecturer is None:
             raise _missing("giảng viên trong danh bạ")
+        if lecturer["subject_id"] == row["lecturer_subject_id"]:
+            raise _conflict("SAME_LECTURER", f"{lecturer['display_name']} đang dạy lớp {row['section_code']} rồi.")
         course = self._course(r, row["course_code"])
         member = self.scope("training.assign", identity) == access_matrix.MEMBER
         units = tuple(identity.unit_ids)
@@ -1697,21 +1701,49 @@ class TrainingService:
         findings = rules.lecturer_outside_department(current, course["department_code"] or "", lecturer.get("department_code"), assigner)
         findings += [f for f in self._diff(r, row["term_id"], lambda s: replace(s, sections=tuple(changed if x.id == row["id"] else x for x in s.sections)))
                      if f.code != "SECTION_UNASSIGNED"]
-        previous = row["lecturer_subject_id"] if row["lecturer_subject_id"] != lecturer["subject_id"] else None
-        return Plan(findings, [f"Phân công {lecturer['display_name']} dạy {course['name']}, lớp {row['section_code']}; báo cho giảng viên."]
-                    + ([f"Thay {row['lecturer_name']}; báo cho người được thay."] if previous else []),
-                    _rev("trn_sections", row), {"lecturer": dict(lecturer), "previous": previous})
+        previous = row["lecturer_subject_id"]
+        extra = {"lecturer": dict(lecturer), "previous": previous, "reason": reason}
+        name = f"{course['name']}, lớp {row['section_code']}"
+        if not running:
+            return Plan(findings, [f"Phân công {lecturer['display_name']} dạy {name}; báo cho giảng viên."]
+                        + ([f"Thay {row['lecturer_name']}; báo cho người được thay."] if previous else []), _rev("trn_sections", row), extra)
+        now = self._now()
+        lessons = snapshot_sessions(load_snapshot(r, [term.id])).get(row["id"], [])
+        held = {s.meeting_key for s in lessons if s.starts_at <= now}
+        ahead = [s for s in lessons if s.starts_at > now]
+        if not ahead:
+            raise _conflict("SECTION_TAUGHT", f"Lớp {row['section_code']} đã dạy hết các buổi, không còn buổi nào để đổi giảng viên.")
+        # Where the new lecturer was while someone else held the lesson does not matter any more.
+        findings = [f for f in findings if f.code != "LECTURER_CLASH" or not held & set(f.ref.split("|"))]
+        people = {x["subject_id"] for x in self._section_students(r, term.id, row["id"]).get(row["id"], []) if x["subject_id"]}
+        since = f"từ buổi {ahead[0].starts_at.astimezone(ICT):%H:%M %d/%m/%Y}"
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": f"Đổi giảng viên {name}",
+                  "body": f"{lecturer['display_name']} dạy lớp này {since}, thay {row['lecturer_name']}. Giờ học và phòng giữ nguyên.",
+                  "link": "/schedule"} for who in sorted(people - {previous, lecturer["subject_id"]})]
+        items.append({"to": lecturer["subject_id"], "kind": "TRAINING_ASSIGN", "title": f"Phân công dạy lớp {row['section_code']}",
+                      "body": f"Bạn dạy {name} {since}, thay {row['lecturer_name']}. Lý do: {reason}", "link": "/schedule"})
+        if previous:
+            items.append({"to": previous, "kind": "TRAINING_ASSIGN", "title": f"Thay đổi phân công lớp {row['section_code']}",
+                          "body": f"{lecturer['display_name']} dạy {name} {since}. Lý do: {reason}", "link": "/schedule"})
+        return Plan(findings, [f"{lecturer['display_name']} dạy {name} {since}, thay {row['lecturer_name']}: {len(ahead)} buổi. Buổi đã dạy giữ nguyên.",
+                               f"Lý do: {reason}", f"Cập nhật lịch học, lịch dạy và lớp học liệu; báo cho {len(items)} người."],
+                    {**_rev("trn_sections", row), **_rev("trn_terms", term_row)},
+                    extra, notices=items, refresh_term=term.id)
 
     def _apply_section_assign(self, c, r, identity, p, plan) -> dict:
         row = self._section(r, p["section_id"])
         lecturer = plan.extra["lecturer"]
         self._update(c, "trn_sections", row["id"], {"lecturer_subject_id": lecturer["subject_id"], "lecturer_name": lecturer["display_name"]})
+        audit = {k: plan.extra[k] for k in ("previous", "reason") if plan.extra[k]}
+        if plan.refresh_term:  # a final term: the learning class follows too; the calendars and the notices are the plan's
+            outbox.enqueue(c, "LEARNING_SYNC", "section:" + row["id"], {"term_id": plan.refresh_term, "section_id": row["id"]}, self._now())
+            return {"id": row["id"], "section": self._section_view(r, row["id"]), "_audit": audit}
         self.store.notify(c, lecturer["subject_id"], "TRAINING_ASSIGN", f"Phân công dạy lớp {row['section_code']}",
                           f"Bạn được phân công dạy {self._course_name(r, row['course_code'])}, lớp {row['section_code']}.", "/schedule")
         if plan.extra["previous"]:
             self.store.notify(c, plan.extra["previous"], "TRAINING_ASSIGN", f"Thay đổi phân công lớp {row['section_code']}",
                               f"Lớp {row['section_code']} ({self._course_name(r, row['course_code'])}) đã phân công cho giảng viên khác.", "/schedule")
-        return {"id": row["id"], "section": self._section_view(r, row["id"])}
+        return {"id": row["id"], "section": self._section_view(r, row["id"]), "_audit": audit}
 
     # ============================================================================================ publish
     def _plan_term_publish(self, r, identity, p) -> Plan:
@@ -2528,7 +2560,7 @@ class TrainingService:
         the assignment. Without ``term_id``: the current or next term of an approved year."""
         self._require(identity, "training.assign")
         term_id = term_id or self._default_term()
-        row, _, _ = self._term(self.store, term_id)
+        row, _, term = self._term(self.store, term_id)
         member = self.scope("training.assign", identity) == access_matrix.MEMBER
         units = set(identity.unit_ids)
         sections = [self._section_view(self.store, x["id"]) for x in self.store.query(
@@ -2539,6 +2571,8 @@ class TrainingService:
         load = self._lecturer_load(load_snapshot(self.store, [term_id]), {x["subject_id"] for x in lecturers})
         lecturers = [{**x, **load[x["subject_id"]]} for x in lecturers]
         return {"term_id": term_id, "term": row["name"], "term_status": row["status"], "scope": "MEMBER" if member else "ALL",
+                # A running class changes hands from now on: the screen leaves out what is over.
+                "from_week": max(1, (self._now().astimezone(ICT).date() - term.week1_monday).days // 7 + 1) if row["status"] == "FINALIZED" else 1,
                 "departments": sorted(units) if member else [],
                 "sections": sections, "lecturers": sorted(lecturers, key=lambda x: (x.get("department_code") or "", x.get("display_name") or ""))}
 

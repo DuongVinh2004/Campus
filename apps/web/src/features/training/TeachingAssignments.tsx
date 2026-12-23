@@ -14,7 +14,7 @@ import {
   type Assignments, type Lecturer, type LecturerBusy, type TrainingSection,
 } from "@/lib/training-api";
 import { Seats, unitOf } from "./office/SectionsTab";
-import { Empty, Forbidden, Loading, LoadError, sectionName, shortTerm, SimulatedNote, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "./shared";
+import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, sectionName, shortTerm, SimulatedNote, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "./shared";
 import { Field } from "@/components/shared/fields";
 
 const span = (b: { period_from: number; period_to: number }) => (b.period_from === b.period_to ? `${b.period_from}` : `${b.period_from}–${b.period_to}`);
@@ -22,10 +22,10 @@ const slot = (b: LecturerBusy, unit: string) => `${WEEKDAY_LABEL[b.weekday]} ${u
 const hours = (lecturer: Lecturer) => (lecturer.teaching_hours ?? 0).toLocaleString("vi-VN");
 const load = (lecturer: Lecturer) => `${lecturer.sections ?? 0} lớp, ${hours(lecturer)} giờ chuẩn`;
 
-/** The lecturer's busy slots that overlap a meeting of the section (same day, periods and at least one common week); other sections only. */
-export function clashes(lecturer: Lecturer | undefined, section: TrainingSection): LecturerBusy[] {
+/** The lecturer's busy slots that overlap a meeting of the section (same day, periods and at least one common week from `fromWeek` on); other sections only. */
+export function clashes(lecturer: Lecturer | undefined, section: TrainingSection, fromWeek = 1): LecturerBusy[] {
   return (lecturer?.busy ?? []).filter(b => b.section_id !== section.id && (section.meetings ?? []).some(m =>
-    m.weekday === b.weekday && m.period_from <= b.period_to && b.period_from <= m.period_to && m.weeks.some(w => b.weeks.includes(w))));
+    m.weekday === b.weekday && m.period_from <= b.period_to && b.period_from <= m.period_to && m.weeks.some(w => w >= fromWeek && b.weeks.includes(w))));
 }
 
 // UAM training.assign.
@@ -76,6 +76,10 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
   const [onlyOpen, setOnlyOpen] = useState(unassigned.length > 0);
   const [choosing, setChoosing] = useState<string | null>(null);
   const rows = onlyOpen ? unassigned : data.sections;
+  const running = data.term_status === "FINALIZED";
+  const fromWeek = data.from_week ?? 1;
+  // A running class whose lessons are all over has nothing left to hand over.
+  const over = (s: TrainingSection) => running && (s.meetings ?? []).every(m => m.weeks.every(w => w < fromWeek));
   const scope = data.scope === "MEMBER" ? `bộ môn ${(data.departments ?? []).map(code => code.replace(/^BM-/, "")).join(", ")}` : "mọi bộ môn";
 
   return (
@@ -83,6 +87,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
       <section className="campus-panel" aria-label="Lớp cần phân công">
         <div className="campus-panel-head"><h2>{unassigned.length ? `${unassigned.length} lớp chưa có giảng viên` : "Mọi lớp đã có giảng viên"}</h2></div>
         <p className="campus-note">{data.sections.length} lớp học phần của {scope}{data.term ? ` trong ${shortTerm(data.term).replace(/^H/, "h")}` : ""}.</p>
+        {running && <p className="campus-note">Học kỳ đã chốt. Đổi giảng viên từ buổi chưa dạy trở đi; buổi đã dạy giữ nguyên.</p>}
         {data.sections.length > 0 && (
           <div className="campus-quick" role="group" aria-label="Lọc lớp">
             <button type="button" aria-pressed={onlyOpen} onClick={() => { setOnlyOpen(true); setChoosing(null); }}>Chưa phân công <small>{unassigned.length}</small></button>
@@ -99,9 +104,9 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
               </div>
               <Seats section={s} />
               <p className="tr-who">{s.lecturer_name || <span className="campus-warn">Chưa phân công</span>}</p>
-              {choosing !== s.id && <button type="button" className={s.lecturer_subject_id ? "campus-text-button" : "fluent-btn-secondary"} onClick={() => setChoosing(s.id)}>
+              {choosing !== s.id && !over(s) && <button type="button" className={s.lecturer_subject_id ? "campus-text-button" : "fluent-btn-secondary"} onClick={() => setChoosing(s.id)}>
                 {s.lecturer_subject_id ? "Đổi giảng viên" : "Phân công"}<span className="sr-only"> cho lớp {sectionName(s)}</span></button>}
-              {choosing === s.id && <Chooser section={s} unit={unit} lecturers={data.lecturers} onClose={() => setChoosing(null)} onDone={() => { setChoosing(null); onDone(); }} />}
+              {choosing === s.id && <Chooser section={s} unit={unit} lecturers={data.lecturers} running={running} fromWeek={fromWeek} onClose={() => setChoosing(null)} onDone={() => { setChoosing(null); onDone(); }} />}
             </li>
           ))}</ul>
         )}
@@ -123,19 +128,21 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
   );
 }
 
-function Chooser({ section, unit, lecturers, onClose, onDone }: { section: TrainingSection; unit: string; lecturers: Lecturer[]; onClose: () => void; onDone: () => void }) {
+function Chooser({ section, unit, lecturers, running, fromWeek, onClose, onDone }: { section: TrainingSection; unit: string; lecturers: Lecturer[]; running: boolean; fromWeek: number; onClose: () => void; onDone: () => void }) {
   const write = useTrainingWrite();
   const [choice, setChoice] = useState("");
-  const [problem, setProblem] = useState(false);
-  const options = lecturers.filter(l => l.subject_id !== section.lecturer_subject_id).map(l => ({ lecturer: l, clash: clashes(l, section) }))
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<"lecturer" | "reason" | null>(null);
+  const options = lecturers.filter(l => l.subject_id !== section.lecturer_subject_id).map(l => ({ lecturer: l, clash: clashes(l, section, running ? fromWeek : 1) }))
     .sort((a, b) => Number(a.clash.length > 0) - Number(b.clash.length > 0) || (a.lecturer.teaching_hours ?? 0) - (b.lecturer.teaching_hours ?? 0));
 
   const assign = async (event: React.FormEvent) => {
     event.preventDefault();
     const lecturer = lecturers.find(l => l.subject_id === choice);
-    setProblem(!lecturer);
-    if (!lecturer) return;
-    const done = await write.run(trainingApi.assign(section.id, lecturer.subject_id), {
+    const missing = !lecturer ? "lecturer" : running && reason.trim().length < NOTE_MIN ? "reason" : null;
+    setProblem(missing);
+    if (!lecturer || missing) return;
+    const done = await write.run(trainingApi.assign(section.id, lecturer.subject_id, running ? reason.trim() : undefined), {
       title: section.lecturer_name ? "Đổi giảng viên?" : "Phân công giảng viên?", confirmLabel: section.lecturer_name ? "Đổi giảng viên" : "Phân công",
       details: [{ label: "Lớp", value: `${section.course_name}, ${sectionName(section)}` }, { label: "Giảng viên", value: lecturer.display_name },
         { label: "Đang dạy trong kỳ", value: load(lecturer) }],
@@ -150,14 +157,19 @@ function Chooser({ section, unit, lecturers, onClose, onDone }: { section: Train
           <legend>Chọn giảng viên</legend>
           <ul className="tr-rooms">{options.map(({ lecturer: l, clash }) => (
             <li key={l.subject_id}><label>
-              <input type="radio" name={`lecturer-${section.id}`} checked={choice === l.subject_id} onChange={() => { setChoice(l.subject_id); setProblem(false); write.clear(); }} />
+              <input type="radio" name={`lecturer-${section.id}`} checked={choice === l.subject_id} onChange={() => { setChoice(l.subject_id); setProblem(null); write.clear(); }} />
               <strong>{l.display_name}</strong><span>{load(l)}</span>
               <em data-free={clash.length === 0 || undefined}>{clash.length === 0 ? "Không trùng giờ" : `Trùng giờ: ${clash.map(b => `${slot(b, unit)} (${sectionName(b)})`).join("; ")}`}</em>
             </label></li>
           ))}</ul>
         </fieldset>
       )}
-      {problem && <p role="alert" className="campus-field-error">Chọn một giảng viên trước.</p>}
+      {running && options.length > 0 && (
+        <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Hai giảng viên đọc được lý do này; sinh viên chỉ được báo ai dạy từ buổi nào.">
+          <textarea rows={2} maxLength={1000} value={reason} aria-invalid={problem === "reason" || undefined} onChange={e => { setReason(e.target.value); setProblem(null); }} />
+        </Field>
+      )}
+      {problem && <p role="alert" className="campus-field-error">{problem === "lecturer" ? "Chọn một giảng viên trước." : `Ghi lý do, ít nhất ${NOTE_MIN} ký tự.`}</p>}
       <WriteOutcome error={write.error} findings={write.findings} />
       <div className="campus-form-foot">
         {options.length > 0 && <button type="submit" className="fluent-btn-primary" disabled={write.busy}>{section.lecturer_name ? "Đổi giảng viên" : "Phân công"}</button>}

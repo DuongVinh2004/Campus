@@ -171,6 +171,34 @@ describe("TeachingAssignments (trưởng bộ môn)", () => {
   });
 });
 
+describe("TeachingAssignments in a running term", () => {
+  it("hands a class over from its next lesson with a reason, and offers nothing for a class that is over", async () => {
+    const lesson = (weeks: number[]) => [{ id: "m1", section_id: "s1", code: "B1", weekday: 0, period_from: 1, period_to: 3, room_code: "H3-301", weeks, kind: "LT" as const }];
+    const taught = { lecturer_subject_id: "gv1", lecturer_name: "TS. Lê Minh Châu" };
+    const api = fakeApi({
+      "GET /v1/training/assignments\\?term=t1": () => ({
+        term_id: "t1", term: "Học kỳ I", term_status: "FINALIZED", from_week: 5, scope: "MEMBER", departments: ["CNPM"],
+        sections: [section({ ...taught, meetings: lesson([4, 5, 6]) }), section({ id: "s3", section_code: "IT3090-03", ...taught, meetings: lesson([1, 2]) })],
+        lecturers: [{ subject_id: "gv2", display_name: "ThS. Phạm Thu Hà", department_code: "CNPM", sections: 1, teaching_hours: 3,
+          busy: [{ section_id: "s9", section_code: "IT1010-01", course_code: "IT1010", department_code: "CNPM", meeting_id: "m9", weekday: 0, period_from: 1, period_to: 3, weeks: [4], room_code: "H1-101", kind: "LT" }] }],
+      }),
+      "POST /v1/training/sections/s1/assignment": () => preview({ preview_id: "pv-run" }),
+    });
+    wrap(<TeachingAssignments termId="t1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Đổi giảng viên cho lớp IT3090-01" }));
+    expect(screen.queryByRole("button", { name: "Đổi giảng viên cho lớp IT3090-03" })).toBeNull();
+    const form = screen.getByRole("form", { name: "Chọn giảng viên cho lớp IT3090-01" });
+    expect(form).toHaveTextContent("Không trùng giờ"); // the clash of week 4 is over
+    fireEvent.click(within(form).getByRole("radio", { name: /ThS\. Phạm Thu Hà/ }));
+    fireEvent.click(within(form).getByRole("button", { name: "Đổi giảng viên" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Ghi lý do, ít nhất 8 ký tự.");
+    fireEvent.change(within(form).getByLabelText(/Lý do/), { target: { value: "Thầy nghỉ ốm dài ngày" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Đổi giảng viên" }));
+    await dialog();
+    expect(api.writes()[0].body).toEqual({ lecturer_subject_id: "gv2", reason: "Thầy nghỉ ốm dài ngày" });
+  });
+});
+
 describe("TeachingAssignments without a term", () => {
   it("asks the API for the default term, shows which term it chose and lets the head pick another one", async () => {
     const api = fakeApi({
