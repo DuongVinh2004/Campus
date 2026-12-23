@@ -140,7 +140,7 @@ def test_servers_must_share_one_profile():
 
 def test_the_list_of_ports_is_strict():
     assert parse_ports(None) == parse_ports("") == (18081,)
-    assert parse_ports("18081, 18083,18084") == (18081, 18083, 18084)
-    for bad in ("18082", "18081,18081", "18081,", "8015", "18081;18083", "http://10.0.0.1:18081", "-18081"):
+    assert parse_ports("18081, 18091,18092") == (18081, 18091, 18092)
+    for bad in ("18082", "18083", "18081,18081", "18081,", "8015", "18081;18091", "http://10.0.0.1:18081", "-18081"):
         with pytest.raises(ValueError):
             parse_ports(bad)

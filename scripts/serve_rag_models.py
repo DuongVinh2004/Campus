@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "infra/local/rag-fixture"
 sys.path[:0] = [str(ROOT / "services/api/src"), str(FIXTURE)]
 PORTS = {18081: "embedding", 18082: "reranker"}
-EXTRA_EMBEDDING_PORTS = range(18083, 18091)   # more servers of the same embedding model, one process each (--embedding-port)
+EXTRA_EMBEDDING_PORTS = range(18091, 18099)   # more servers of the same embedding model, one process each (--embedding-port)
 REVISIONS = {"embedding": "5617a9f61b028005a4858fdac845db406aefb181",
              "reranker": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"}
 
@@ -277,7 +277,7 @@ def main():
     parser.add_argument("--resource-authorization", type=Path)
     parser.add_argument("--recover-stale-successor", action="store_true")
     parser.add_argument("--accounting-only", action="store_true", help="User-authorized removal of aggregate model limits; retains usage and per-request guards")
-    parser.add_argument("--embedding-port", type=int, choices=EXTRA_EMBEDDING_PORTS, metavar="18083-18090",
+    parser.add_argument("--embedding-port", type=int, choices=EXTRA_EMBEDDING_PORTS, metavar="18091-18098",
                         help="Serve the embedding model alone on this port, beside the main server, to answer more questions at once")
     args = parser.parse_args()
     if args.embedding_port and (args.resource_authorization or args.recover_stale_successor or not args.accounting_only):

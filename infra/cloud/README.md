@@ -11,7 +11,7 @@ Nothing here is deployed yet: phase 2 starts only when the owner says so. This k
 |---|---|---|
 | `postgresql@17-campus247` | 127.0.0.1:55437 | knowledge database (pgvector, btree_gist) and the shared rate limiter table |
 | `campus247-models` | 127.0.0.1:18081, 18082 | embedding (FP32 bge-m3) and reranker; unchanged model and index |
-| `campus247-embedding-<port>` | 127.0.0.1:18083 and up | more servers of the same embedding model, only when `[api] embedding_servers` of the profile is above 1; the API shares the questions between them |
+| `campus247-embedding-<port>` | 127.0.0.1:18091 and up | more servers of the same embedding model, only when `[api] embedding_servers` of the profile is above 1; the API shares the questions between them |
 | `campus247-gateway` | 127.0.0.1:8025 | the only process with the provider key, the paid-ledger lease and the daily cap |
 | `campus247-api` | 127.0.0.1:8015 | the API, `--workers 2`, shares the port; one worker runs the background jobs (advisory lock) |
 | `campus247-worker` | — | the background worker of the knowledge base: reads added documents (scans with Tesseract), crawls the school pages, publishes what was approved and rebuilds the retrieval index |

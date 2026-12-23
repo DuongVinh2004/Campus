@@ -2,7 +2,7 @@
 # Start the model server with a FRESH state directory (the server refuses to reuse one, so a plain restart of the unit with a fixed
 # --state path fails with "fresh owned model namespace required"). The new directory continues from the newest earlier one.
 #   start_models.sh <python> [root] [port]
-# With a port (18083-18090) it starts one more server of the embedding model beside the main one. Each port keeps its own records
+# With a port (18091-18098) it starts one more server of the embedding model beside the main one. Each port keeps its own records
 # (infra/local/embed-run-<port>-*), so two servers never write the same file; its first start needs no earlier records.
 set -euo pipefail
 PY="${1:?python}"

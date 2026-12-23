@@ -16,19 +16,19 @@ from campus247.infrastructure.retrieval.tei import TEIEmbeddingAdapter
 from campus247.ports.embedding import EmbeddingBatch, EmbeddingContractError, EmbeddingTimeoutError
 
 MAIN_PORT = 18081
-EXTRA_PORTS = range(18083, 18091)  # 18082 is the reranker
+EXTRA_PORTS = range(18091, 18099)  # 18082 is the reranker, 18083 the voice recognizer
 REST_S = 5.0   # a server that failed is asked last for this long
 SLOW_S = 1.0   # a caller that gave up after this long was let down by the server; one that left sooner simply left
 
 
 def parse_ports(value: str | None) -> tuple[int, ...]:
-    """CAMPUS247_EMBEDDING_PORTS, for example "18081,18083". Strict: a wrong value stops the start, it is never ignored."""
+    """CAMPUS247_EMBEDDING_PORTS, for example "18081,18091". Strict: a wrong value stops the start, it is never ignored."""
     if not value:
         return (MAIN_PORT,)
     parts = [part.strip() for part in value.split(",")]
     ports = tuple(int(part) for part in parts if part.isascii() and part.isdigit())
     if len(ports) != len(parts) or len(set(ports)) != len(ports) or any(p != MAIN_PORT and p not in EXTRA_PORTS for p in ports):
-        raise ValueError("CAMPUS247_EMBEDDING_PORTS must list different ports out of 18081 and 18083-18090")
+        raise ValueError("CAMPUS247_EMBEDDING_PORTS must list different ports out of 18081 and 18091-18098")
     return ports
 
 

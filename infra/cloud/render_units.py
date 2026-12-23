@@ -42,7 +42,7 @@ INDEX = "data/rag_v2_index/embedded-layout-20261223f"
 def units(profile: Profile, root: str, user: str, python: str, node: str) -> dict[str, str]:
     common = COMMON.format(user=user, root=root)
     python_cmd = f"{python} -B -u"
-    extra_ports = [18082 + number for number in range(1, profile.embedding_servers)]   # 18081 is the main server, 18082 its reranker
+    extra_ports = [18090 + number for number in range(1, profile.embedding_servers)]   # 18081 is the main server, 18082 its reranker, 18083 voice
     embedding_units = " ".join(f"campus247-embedding-{port}.service" for port in extra_ports)
     pool = f"""
 # The API shares the questions between these embedding servers; one that is down is passed over.
