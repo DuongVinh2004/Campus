@@ -228,9 +228,10 @@ class RagV2IndexReloader:
 def settle_long_lived_objects() -> None:
     """Collect what is garbage now, then take everything that is left out of later garbage collections.
 
-    The index and the warm caches are millions of objects that live as long as the process. A full collection walked all of
-    them: every request of the worker stood still for 424-506 ms (audit 2026-12-23, 600 users, evals/results/
-    kiem-dinh-20261223). Reference counting still frees a settled object; only a cycle among them needs the next settling."""
+    About 460,000 objects (modules, routes, the index, warm caches) live as long as the process. A full collection walked all of
+    them, and every request of the worker stood still for up to 424-506 ms; without them it is 143-254 ms, mostly the rows and
+    graphs of the turns in progress (audit 2026-12-23, 600 users, evals/results/kiem-dinh-20261223/load). Reference counting
+    still frees a settled object; only a cycle among them needs the next settling."""
     gc.unfreeze()
     gc.collect()
     gc.freeze()
