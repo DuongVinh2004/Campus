@@ -17,6 +17,18 @@ describe("sign-in page in two languages", () => {
     expect(screen.getByRole("button", { name: "English" })).toBeTruthy();
   });
 
+  it("says in the sign-in card, which phones show, that this is not the university's service", () => {
+    const { container } = page();
+    const card = container.querySelector(".campus-login-card")!;
+    expect(card.textContent).toContain("không phải dịch vụ chính thức của HUCE");
+    expect(card.textContent).toContain("Không dùng mật khẩu của trường");
+    expect(container.textContent).not.toContain("© 2026 Trường Đại học");
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(card.textContent).toContain("not an official HUCE service");
+    expect(card.textContent).toContain("Do not use your school password");
+    expect(container.textContent).not.toContain("© 2026 Hanoi University");
+  });
+
   it("switches every visible text to English, including the password reveal and the error", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
     page();
