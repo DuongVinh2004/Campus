@@ -25,6 +25,9 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+// The dialogs on screen, the newest last: a confirm card can open over another dialog, and only the top one takes the keys.
+const openDialogs: HTMLElement[] = [];
+
 /**
  * Small shared modal primitive for the prototype and UAT surfaces.
  * It keeps the background inert to keyboard users, moves focus into the
@@ -76,7 +79,9 @@ export function AccessibleDialog({
     const focusable = getFocusable();
     (dialog.querySelector<HTMLElement>("[data-autofocus]") || focusable[0] || dialog).focus();
 
+    openDialogs.push(dialog);
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== dialog) return;
       if (event.key === "Escape") {
         event.preventDefault();
         if (!preventCloseRef.current) {
@@ -111,6 +116,7 @@ export function AccessibleDialog({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      openDialogs.splice(openDialogs.indexOf(dialog), 1);
       background.forEach(({ element, wasInert }) => { element.inert = wasInert; });
       document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus();

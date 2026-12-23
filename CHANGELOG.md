@@ -69,6 +69,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- `seed_demo_campus.py align` also moves the training office's imported exams and lessons when the simulated semester changes. It moved only the people's timetables, so the two showed different rooms and the next publication would have put the old rooms back. What the office changed itself is left alone.
+- Every request body has a size limit: small before sign-in, 4 MB after it, and the upload routes keep their own. A student may attach 200 MB of files a day, and a file refused after its scan is not kept. A sign-in name with accents is refused like any other wrong name, not with a server error.
+- An announcement that needs a second person is not approved by whoever changed its draft last or sent it for approval; before, only its author was refused. Those people are no longer told that it waits for them.
+- Device notifications: an outage of the network or of the push service no longer switches a device off for good, and a device that was given up on is tried again when its browser checks in.
+- A date or month said without a year is the closest one, so in January a question about December means the one that has just passed. A year that was said is kept.
+- The sign-in page says that Campus 24/7 is an independent project and not a service of HUCE, and asks people not to type their school password.
+- A page that fails and a wrong address say so in Vietnamese or English and offer a way back. Escape and Tab act on the confirmation in front, not on the dialog under it. Enter no longer erases a question typed while the lecture assistant answers. A form says when a filled field has the wrong shape, not that it is empty.
 - After a publication the retrieval index is rebuilt from the one that is answering. Before, an older build of the same release in the registry was taken, and the new index lost the page layouts and context sentences of the configured one.
 - Dependencies (23 Dec 2026): pypdf 7.2.0, a new major version, closes GHSA-vxwm-8m4v-3m2w (a crafted PDF could use a very large amount of memory). The text read from PDF files is unchanged.
 - Crawling, after the first runs on the real pages of huce.edu.vn, ctsv.huce.edu.vn and sinhvien.huce.edu.vn (23 Dec 2026): a run reads new notices before the menu of the site and before older parts of a list; the footer, the columns beside an article, the visit counter and the banner of a section stay out of its text and title; an article with three columns is no longer taken for a list; the forms and decisions kept in the school's file manager are read; a notice whose pictures the school closes to crawlers says so in the report.

@@ -4,7 +4,8 @@
     python scripts/seed_demo_campus.py accounts    # simulated students/officers + learning lecturers + training office
     python scripts/seed_demo_campus.py ops         # rooms, timetables, exams, requests, bookings, notifications
     python scripts/seed_demo_campus.py lecturers   # every lecturer's account and teaching timetable (same catalog)
-    python scripts/seed_demo_campus.py align       # seeded timetables follow the catalog (fields; a new term such as HK2 is added)
+    python scripts/seed_demo_campus.py align       # seeded timetables and the training office's imported lessons and exams follow the
+                                                   # catalog (fields; a new term such as HK2 is added)
     python scripts/seed_demo_campus.py verify      # counts of the batch in every store
 
 Rules: existing accounts, keys and rows are never changed or removed. Every file touched is first copied to
@@ -36,7 +37,8 @@ sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "scripts")]
 from demo import campus_2026hk1 as sem  # noqa: E402
 from campus247.domain.shared.values import generate_uuid7  # noqa: E402
 from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS  # noqa: E402
-from campus247.infrastructure.repositories import demo_training  # noqa: E402
+from campus247.application.training.reads import ConnectionStore  # noqa: E402
+from campus247.infrastructure.repositories import demo_training, training_demo_import  # noqa: E402
 from campus247.infrastructure.identity.local_directory import ISSUER as DIRECTORY_ISSUER, SCHEMA as DIRECTORY_SCHEMA  # noqa: E402
 
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
@@ -659,9 +661,17 @@ def align(args) -> None:
     (a lesson is matched by course and start time, an exam by course and midterm/final); only the differing fields change.
     When the catalog gains a term the owner has no seeded row in yet (HK2), the whole term is added. A row that matches
     no meeting is left alone, and an owner with no seeded row at all is not seeded here. Old values and the ids added go
-    to a receipt, and the database is copied first. A rerun changes nothing."""
+    to a receipt, and the database is copied first. A rerun changes nothing.
+
+    Where the training office is in use (training_import_demo.py), its tables are what every publication writes the
+    timetables from. Its imported exams and lessons move with the catalog in the same transaction, and a row it published
+    follows only in place and time, only with them: what the office changed itself stays, and so do names and lecturers,
+    which are changed there. `left_to_training_office` counts the rows that keep such a difference."""
     con = sqlite3.connect(OPS_DB, timeout=30, isolation_level=None)
+    con.row_factory = sqlite3.Row
     fields = ("course_name", "starts_at", "ends_at", "location", "instructor")
+    training, follows = training_demo_import.catalog_changes(ConnectionStore(con))
+    left = 0
 
     def key(row: dict) -> tuple:
         # A lesson is the course at its start time; an exam is the course's midterm or final (its sitting may move).
@@ -684,15 +694,20 @@ def align(args) -> None:
             if want is None:
                 continue
             diff = {f: (row[f], want[f]) for f in fields if row[f] != want[f]}
+            if row.get("materialized_key"):
+                published = row["exam_id"] or row["meeting_key"].split(":")[0]
+                kept = {f: v for f, v in diff.items() if published in follows and f in ("starts_at", "ends_at", "location")}
+                left += kept != diff
+                diff = kept
             if diff:
                 changes.append({"id": row["id"], "owner_key": owner, "course_code": row["course_code"], "starts_at": row["starts_at"],
                                 "before": {f: old for f, (old, _) in diff.items()}, "after": {f: new for f, (_, new) in diff.items()}})
         seeded_terms = {term_code(r) for r in rows}
         additions += [{**r, "owner_key": owner} for r in catalog if term_code(r) not in seeded_terms]
     summary = {"rows_to_align": len(changes), "by_field": {f: sum(f in c["after"] for c in changes) for f in fields},
-               "rows_to_add": len(additions),
+               "training_rows_to_align": len(training), "left_to_training_office": left, "rows_to_add": len(additions),
                "add_by_term": {t.code: sum(term_code(a) == t.code for a in additions) for t in sem.TERMS}}
-    if args.dry_run or not (changes or additions):
+    if args.dry_run or not (changes or training or additions):
         print(json.dumps({**summary, "dry_run": bool(args.dry_run)}))
         return
     backup(OPS_DB)
@@ -704,6 +719,11 @@ def align(args) -> None:
             sets = ", ".join(f"{f}=?" for f in c["after"])
             con.execute(f"UPDATE ops_schedule SET {sets}, updated_at=? WHERE id=? AND source='LOCAL_SYNTHETIC'",
                         (*c["after"].values(), sem.iso(NOW), c["id"]))
+        for c in training:
+            sets = ", ".join(f"{f}=?" for f in c["after"])
+            if con.execute(f"UPDATE {c['table']} SET {sets}, updated_at=?, revision=revision+1 WHERE id=? AND revision=?",
+                           (*c["after"].values(), sem.iso(NOW), c["id"], c["revision"])).rowcount != 1:
+                raise RuntimeError(f"the training office changed {c['section_code']} meanwhile; nothing was written, run align again")
         for row in additions:
             row_id = generate_uuid7()
             con.execute(f"INSERT INTO ops_schedule({columns}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -718,7 +738,7 @@ def align(args) -> None:
         raise
     RECEIPTS.mkdir(parents=True, exist_ok=True)
     write_new(RECEIPTS / ("align-receipt-" + NOW.strftime("%Y%m%dT%H%M%SZ") + ".json"),
-              {"seed_batch": sem.BATCH, "changes": changes, "added": added})
+              {"seed_batch": sem.BATCH, "changes": changes, "training_changes": training, "added": added})
     print(json.dumps(summary))
 
 

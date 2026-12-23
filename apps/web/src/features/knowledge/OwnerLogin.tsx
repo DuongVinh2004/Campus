@@ -50,6 +50,7 @@ export function OwnerLogin() {
           <div>
             <h1>{t("login.title")}</h1>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{t("login.intro")}</p>
+            <p className="mt-2 text-sm font-semibold leading-relaxed">{t("login.notice")}</p>
           </div>
           <form method="post" className="space-y-4" onSubmit={async event => {
             event.preventDefault(); setBusy(true); setError("");
