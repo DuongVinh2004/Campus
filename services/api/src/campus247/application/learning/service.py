@@ -220,7 +220,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             current_published_version_id=material["current_published_version_id"],
             content_path=f'/v1/learning/versions/{version["id"]}/content',
             capabilities={"read": version["processing_state"] == "READY", "manage": member["role"] == "INSTRUCTOR",
-                "download": offering["download_allowed"], "explain": self.ai_allowed(actor, version.get("sha256", "")),
+                "download": offering["download_allowed"] or member["role"] == "INSTRUCTOR", "explain": self.ai_allowed(actor, version.get("sha256", "")),
                 "version_changes": offering["id"] in self.version_change_offerings and version["processing_state"] == "READY",
                 "idea_cards": offering["id"] in self.idea_card_offerings and member["role"] == "STUDENT"
                     and version["processing_state"] == "READY" and version["publication_state"] == "PUBLISHED",
@@ -392,7 +392,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     require(version["publication_state"] != QUARANTINED, 423, "FILE_QUARANTINED", "Tệp đang bị cách ly vì chưa vượt qua kiểm tra an toàn.")
                     require(version["processing_state"] == "READY", 409, "FILE_NOT_READY", "Tệp chưa sẵn sàng.")
                     if params.get("download"):
-                        require(offering["download_allowed"], 403, "DOWNLOAD_DISABLED", "Lớp chưa bật tải bản gốc.")
+                        # The switch of the class is about its students; its lecturers keep their own files.
+                        require(offering["download_allowed"] or member["role"] == "INSTRUCTOR", 403, "DOWNLOAD_DISABLED", "Lớp chưa bật tải bản gốc.")
                     content = copy.deepcopy(version) | {"title": material["title"], "original_sha256": version["sha256"]}
                     content['content_type'] = version.get('source_media_type', PDF_MEDIA_TYPE)
                     if not params.get('download') and content['content_type'] == PPTX_MEDIA_TYPE:

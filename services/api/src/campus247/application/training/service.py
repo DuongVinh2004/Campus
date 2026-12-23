@@ -52,6 +52,7 @@ from campus247.domain.training.periods import period_text
 from campus247.domain.training.timetable import (
     EXAM_LABELS,
     iso,
+    lecturer_owner,
     sessions,
     snapshot_sessions,
     timetable_rows,
@@ -2602,19 +2603,31 @@ class TrainingService:
 
     def _lecturer_load(self, snapshot: Snapshot, subject_ids: Collection[str]) -> dict[str, dict[str, Any]]:
         """Per lecturer, every section they teach this term in any department: the weekly slots (meeting, weeks, room)
-        and the teaching hours of the dated sessions, counted in 50-minute class hours (QĐ 1486 Điều 3.2a)."""
+        and the teaching hours of the dated sessions, counted in 50-minute class hours (QĐ 1486 Điều 3.2a). A lesson
+        already held counts for the lecturer whose calendar has it: a class may have changed hands since."""
         periods = {t.id: snapshot.period_sets[t.period_set] for t in snapshot.terms}
+        prefix = lecturer_owner("")
+        now = self._now()
+        held_by = {(r["section_id"], r["meeting_key"]): r["owner_key"].removeprefix(prefix) for t in snapshot.terms for r in self.store.query(
+            """SELECT o.section_id, o.meeting_key, o.owner_key FROM ops_schedule o JOIN trn_sections s ON s.id = o.section_id
+               WHERE s.term_id=? AND o.kind='CLASS' AND o.deleted_at IS NULL AND o.starts_at<=? AND substr(o.owner_key,1,?)=?""",
+            (t.id, iso(now), len(prefix), prefix))}
         sessions_of = snapshot_sessions(snapshot)
         out = {x: {"sections": 0, "teaching_hours": 0.0, "busy": []} for x in subject_ids}
         meetings: dict[str, list[Meeting]] = defaultdict(list)
         for m in snapshot.meetings:
             meetings[m.section_id].append(m)
         for s in snapshot.sections:
-            if s.status == "CANCELLED" or s.lecturer_subject_id not in out:
+            if s.status == "CANCELLED":
+                continue
+            for x in sessions_of.get(s.id, []):
+                teacher = held_by.get((s.id, x.meeting_key), s.lecturer_subject_id) if x.starts_at <= now else s.lecturer_subject_id
+                if teacher in out:
+                    out[teacher]["teaching_hours"] += x.class_hours
+            if s.lecturer_subject_id not in out:
                 continue
             load = out[s.lecturer_subject_id]
             load["sections"] += 1
-            load["teaching_hours"] += sum(x.class_hours for x in sessions_of.get(s.id, []))
             department = snapshot.courses[s.course_code].department_code if s.course_code in snapshot.courses else None
             for m in meetings[s.id]:
                 p = periods[s.term_id]

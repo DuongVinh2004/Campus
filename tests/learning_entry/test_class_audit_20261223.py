@@ -282,6 +282,11 @@ def test_the_lecturer_decides_whether_students_download_the_file(place):
     row = ok(call(place.client, "PATCH", f"/offerings/{place.oid}", place.teacher, json={"download_allowed": False, "revision": 1}))
     assert (row["download_allowed"], row["revision"]) == (False, 2)
     refused(call(place.client, "GET", path, place.student), 403, "DOWNLOAD_DISABLED")
+    # The switch is about the students: a lecturer of the class still gets the file back.
+    assert call(place.client, "GET", path, place.teacher).status_code == 200
+    can = {who: ok(call(place.client, "GET", f"/versions/{place.version_id}", actor))["capabilities"]["download"]
+           for who, actor in (("lecturer", place.teacher), ("student", place.student))}
+    assert can == {"lecturer": True, "student": False}
     refused(call(place.client, "PATCH", f"/offerings/{place.oid}", place.teacher, json={"download_allowed": True, "revision": 1}), 409)
 
 

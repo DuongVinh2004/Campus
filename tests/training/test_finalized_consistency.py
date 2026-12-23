@@ -231,6 +231,10 @@ def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world,
     own = lambda who: [r["starts_at"] for r in w.store.query(
         "SELECT starts_at FROM ops_schedule WHERE section_id=? AND owner_key=? AND deleted_at IS NULL ORDER BY starts_at", (w.ai, "GV:" + who))]
     assert len(own(old)) == 3 and max(own(old)) < "2027-08-20" and len(own(new)) == 12 and min(own(new)) > "2027-08-20"
+    # The class hours follow the lessons: three held by the old lecturer, twelve to come for the new
+    # one, who also teaches the fifteen of ML-01 (2.8 hours each).
+    load = {x["subject_id"]: x for x in w.service.assignments(w["head_khmt"], w.hk1)["lecturers"]}
+    assert {who: (load[who]["sections"], load[who]["teaching_hours"]) for who in (old, new)} == {old: (0, 8.4), new: (2, 75.6)}
     # The students' rows keep their ids; what was already taught keeps the name of who taught it.
     after = {r["id"]: r for r in w.store.query("SELECT * FROM ops_schedule WHERE section_id=? AND owner_key NOT LIKE 'GV:%'", (w.ai,))}
     assert all(after[i] == before[i] for i in after if after[i]["starts_at"] < "2027-08-20") and set(after) <= set(before)

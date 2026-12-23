@@ -286,7 +286,7 @@ JSON dùng snake_case, từ chối thuộc tính lạ; lỗi dạng application/
 | POST /versions/{version_id}/cancel-publication | Hủy lịch và giữ bản nháp | Giảng viên lớp, xác nhận |
 | POST /versions/{version_id}/retract | Thu hồi và xử lý current pointer | Giảng viên lớp, xác nhận |
 | GET và HEAD /versions/{version_id}/content | Đọc PDF hoặc preview nháp theo quyền | Quyền đọc được kiểm lại mỗi request |
-| GET /versions/{version_id}/download | Tải bản gốc khi được phép | Quyền đọc và download_allowed |
+| GET /versions/{version_id}/download | Tải bản gốc khi được phép | Quyền đọc; sinh viên còn cần download_allowed, giảng viên của lớp thì không |
 | GET và PUT /me/reader-state/{version_id} | Đọc và lưu trạng thái của mình | Chính người đọc có quyền phiên bản |
 | GET và POST /me/bookmarks | Đọc hoặc thêm đánh dấu của mình | Chính người đọc, lọc quyền phiên bản |
 | PATCH /me/bookmarks/{bookmark_id} | Sửa nhãn hoặc lưu trữ đánh dấu | Chủ đánh dấu |
