@@ -99,7 +99,7 @@ BOX_LABELS = {
     "priors": "học phần học trước", "corequisites": "học phần song hành", "class_code": "mã lớp sinh viên",
     "reason_required": "yêu cầu ghi lý do",
 }
-FOLLOWS_LATER = "Danh sách lớp đã chốt: lịch học và lớp học liệu của bạn được cập nhật sau đó ít phút."
+FOLLOWS_LATER = "Sau khi lưu, lịch học và lớp học liệu của bạn được cập nhật trong ít phút."
 
 
 def _changed(fields: Iterable[str]) -> str:
@@ -223,6 +223,8 @@ def _note(p: Mapping[str, Any], key: str = "note", *, required: bool = True) -> 
     value = p.get(key)
     if value is None and not required:
         return None
+    if not required and isinstance(value, str) and not value.strip():  # a form sends an empty box as ""
+        return None
     if not isinstance(value, str) or len(value.strip()) < NOTE_MIN:
         raise OpsError(422, "NOTE_TOO_SHORT", f"Ghi chú hoặc lý do cần ít nhất {NOTE_MIN} ký tự.")
     if len(value) > 1000:
@@ -304,6 +306,12 @@ def _slot(meeting: Mapping[str, Any], period_set: str) -> str:
     """Thứ Hai, tiết 1–3, phòng H3-201, 15 tuần."""
     return (f"{rules.WEEKDAYS[meeting['weekday']]}, {period_text(period_set, meeting['period_from'], meeting['period_to'])}, "
             f"phòng {meeting['room_code']}, {len(meeting['weeks'])} tuần")
+
+
+def _offered(course_code: str, classes: Collection[str], curriculum: Mapping[str, Any] | None, own_class: str | None) -> bool:
+    """Which open sections a student may take: without a known programme all of them; with one, its courses and the
+    sections of the student's own class."""
+    return curriculum is None or course_code in curriculum["items"] or own_class in classes
 
 
 def _sitting(exam: Exam) -> str:
@@ -531,8 +539,11 @@ class TrainingService:
         """The findings a change brings: the rules over the term after the change, minus those already there."""
         snapshot = load_snapshot(r, [term_id])
         context = self._context(r, snapshot)
-        before = {_fkey(f) for f in report.audit(snapshot, context)}
-        return [f for f in report.audit(change(snapshot), context) if _fkey(f) not in before]
+        found = report.audit(snapshot, context)
+        before, loads = {_fkey(f) for f in found}, dict(f.load for f in found if f.load)
+        # A place that was already overfull and gets no fuller is not something this change brings.
+        return [f for f in report.audit(change(snapshot), context)
+                if _fkey(f) not in before and not (f.load and f.load[1] <= loads.get(f.load[0], 0))]
 
     def _student_curriculum(self, r, student_code: str) -> dict[str, Any] | None:
         s = self._student(student_code)
@@ -675,6 +686,8 @@ class TrainingService:
     @staticmethod
     def _check_year_dates(fields: Mapping[str, Any]) -> None:
         starts, monday = date.fromisoformat(fields["starts_on"]), date.fromisoformat(fields["week1_monday"])
+        if starts.year != int(fields["code"][:4]):
+            raise _invalid(f"Năm học {rules.year_text(fields['code'])} phải bắt đầu trong năm {fields['code'][:4]}.")
         if not monday <= starts < monday + timedelta(days=7):
             raise _invalid("Ngày bắt đầu năm học phải nằm trong tuần 1.")
 
@@ -685,7 +698,7 @@ class TrainingService:
         if m is None or int(m.group(2)) != int(m.group(1)) + 1:
             raise _invalid("Mã năm học dạng 2026-2027.")
         fields = self._year_fields(p, required=True)
-        self._check_year_dates(fields)
+        self._check_year_dates({**fields, "code": code})
         if r.one("SELECT 1 FROM trn_years WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có kế hoạch năm học {rules.year_text(code)}.")
         return Plan(effects=[f"Tạo kế hoạch năm học {rules.year_text(code)}, để ở bản nháp."], extra={"code": code, **fields})
@@ -893,6 +906,8 @@ class TrainingService:
         if starts is not None:
             if starts.weekday() != 0 or starts < date.fromisoformat(year["week1_monday"]):
                 raise _invalid("Học kỳ bắt đầu vào thứ Hai, không trước tuần 1 của năm học.")
+            if starts >= date.fromisoformat(year["week1_monday"]) + timedelta(weeks=52):
+                raise _invalid(f"Học kỳ phải bắt đầu trong năm học {rules.year_text(year['code'])} (52 tuần kể từ tuần 1).")
             out["starts_on"] = starts.isoformat()
         for key in ("teaching_weeks", "exam_weeks"):
             value = _int(p, key, 1, 30, required=current is None)
@@ -1027,6 +1042,10 @@ class TrainingService:
         """One round of a kind at a time: two of them over the same days is a round entered twice."""
         if end < start:
             raise _invalid("Ngày kết thúc đợt không được trước ngày bắt đầu đợt.")
+        first = date.fromisoformat(term_row["starts_on"])
+        last = first + timedelta(weeks=term_row["teaching_weeks"] + term_row["exam_weeks"], days=-1)
+        if end > last or start < first - timedelta(weeks=52):
+            raise _invalid(f"Đợt phải nằm trong khoảng một năm trước khi {term_row['name']} bắt đầu đến hết học kỳ ({last:%d/%m/%Y}).")
         for other in r.query("""SELECT * FROM trn_rounds WHERE term_id=? AND kind=? AND id<>? AND planned_from IS NOT NULL AND planned_to IS NOT NULL
                                 AND deleted_at IS NULL""", (term_row["id"], kind, round_id)):
             if other["planned_from"] <= end.isoformat() and start.isoformat() <= other["planned_to"]:
@@ -1972,6 +1991,10 @@ class TrainingService:
         planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
         before = {s.week: s for s in sessions(term, meeting, periods)}
         after = {s.week: s for s in sessions(term, changed, periods)}
+        same = [w for w in weeks if before.get(w) == after.get(w)]
+        if same:  # nothing to write, and people must not be told of a change that is none
+            raise _conflict("NOTHING_CHANGED", f"Tuần {', '.join(str(w) for w in sorted(same))} không có gì thay đổi: buổi học đã đúng như vậy."
+                            + (" Bỏ các tuần này rồi tiếp tục." if len(same) < len(weeks) else ""))
         now = self._now()
         for week in weeks:
             held = before.get(week) or planned_sessions[week]
@@ -2154,11 +2177,15 @@ class TrainingService:
         coreqs = curriculum["coreqs"] if curriculum else {}
         grades = self.grades_for(student, term.id) if self.grades_for else None
         added: list[str] = []
+        own_class = self._student(student).get("class_code")
+        names = {s.id: f"{snapshot.courses[s.course_code].name} ({s.section_code})" for s in sections.values() if s.course_code in snapshot.courses}
         for x in rows:
             section = sections[x["id"]]
+            if not x["from_wishes"] and not _offered(section.course_code, section.target_classes, curriculum, own_class):
+                findings.append(rules.finding("SECTION_NOT_OFFERED", f"Lớp {section.section_code} không mở cho chương trình đào tạo hay lớp của bạn.", x["id"]))
             findings += rules.section_full(section, self._active_count(r, x["id"]))
             findings += rules.duplicate_course(section.course_code, courses | set(added))
-            findings += rules.student_clash(sessions.get(x["id"], []), registered, student)
+            findings += rules.student_clash(sessions.get(x["id"], []), registered, student, names)
             findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), grades)
             findings += rules.prior_missing(section.course_code, curriculum["priors"].get(section.course_code, ()) if curriculum else (), grades)
             registered += sessions.get(x["id"], [])
@@ -2425,6 +2452,12 @@ class TrainingService:
         return [self._curriculum_view(self.store, x["id"]) for x in self.store.query(
             "SELECT id FROM trn_curricula WHERE deleted_at IS NULL ORDER BY program_code, cohort")]
 
+    def khgd_documents(self, identity: IdentityContext) -> list[dict[str, Any]]:
+        """The teaching plans of the document store, for the office to choose from by programme and cohort."""
+        self._require(identity, *OFFICE_READ)
+        listed = getattr(self.khgd, "documents", None)
+        return listed() if listed else []
+
     def list_sections(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:
         self._require(identity, *OFFICE_READ)
         self._term(self.store, term_id)
@@ -2450,7 +2483,14 @@ class TrainingService:
             for ref in {f.ref, *f.ref.split("|")}:
                 by_ref[ref].append(f.as_dict())
         groups: dict[str, list[dict]] = defaultdict(list)
-        for section_id, items in snapshot_sessions(snapshot).items():
+        # A session cancelled for this week has no dated session; it stays on the grid, marked, so that it can be restored.
+        called_off = {(m.id, week): change.reason for m in snapshot.meetings
+                      if (change := m.change(week)) is not None and change.cancelled}
+        held = snapshot_sessions(snapshot)
+        for m in snapshot.meetings:
+            if (m.id, week) in called_off and m.section_id in sections:
+                held[m.section_id] += [x for x in sessions(term, replace(m, changes=()), periods) if x.week == week]
+        for section_id, items in held.items():
             s = sections[section_id]
             course = snapshot.courses[s.course_code]
             for x in items:
@@ -2463,6 +2503,8 @@ class TrainingService:
                         "room_code": x.room_code, "lecturer_name": s.lecturer_name, "kind": x.kind, "classes": list(s.target_classes),
                         "meeting_id": x.meeting_id, "meeting_key": x.meeting_key, "period_from": by_start.get(local_start),
                         "period_to": by_end.get(local_end), "findings": list(cell_findings.values())}
+                if (x.meeting_id, week) in called_off:
+                    cell |= {"cancelled": True, "cancel_reason": called_off[(x.meeting_id, week)]}
                 keys = {"room": [x.room_code], "lecturer": [s.lecturer_name or "(chưa phân công)"],
                         "class": list(s.target_classes) or ["(không theo lớp hành chính)"], "course": [s.course_code]}[by]
                 for key in keys:
@@ -2660,6 +2702,7 @@ class TrainingService:
                 # A running class changes hands from now on: the screen leaves out what is over.
                 "from_week": max(1, (self._now().astimezone(ICT).date() - term.week1_monday).days // 7 + 1) if row["status"] == "FINALIZED" else 1,
                 "departments": sorted(units) if member else [],
+                "department_names": {x["code"]: x["name"] for x in self.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL")},
                 "sections": sections, "lecturers": sorted(lecturers, key=lambda x: (x.get("department_code") or "", x.get("display_name") or ""))}
 
     def published_term(self, identity: IdentityContext, term_id: str) -> dict[str, Any]:
@@ -2681,7 +2724,6 @@ class TrainingService:
         record = self._student(student)
         curriculum = self._student_curriculum(self.store, student)
         limits = curriculum["limits"] if curriculum else None
-        offered_courses = set(curriculum["items"]) if curriculum else None
         today = self._now().astimezone(ICT).date().isoformat()
         terms = []
         for t in self.store.query("SELECT id FROM trn_terms WHERE status IN ('PUBLISHED','FINALIZED') AND deleted_at IS NULL ORDER BY starts_on"):
@@ -2689,11 +2731,15 @@ class TrainingService:
             if view["ends_on"] < today:
                 continue
             sections = []
-            for x in self.store.query("""SELECT s.id, c.code, s.target_classes FROM trn_sections s JOIN trn_courses c ON c.id = s.course_id
+            held = {x["section_id"] for x in self.store.query(
+                "SELECT section_id FROM trn_enrolments WHERE student_code=? AND term_id=? AND status='ACTIVE' AND deleted_at IS NULL", (student, t["id"]))}
+            wished = {x["course_code"] for x in self.store.query(
+                "SELECT course_code FROM trn_wishes WHERE student_code=? AND term_id=? AND status='FULFILLED' AND deleted_at IS NULL", (student, t["id"]))}
+            for x in self.store.query("""SELECT s.id, c.code, s.target_classes, s.from_wishes FROM trn_sections s JOIN trn_courses c ON c.id = s.course_id
                                          WHERE s.term_id=? AND s.status='OPEN' AND s.deleted_at IS NULL ORDER BY s.section_code""", (t["id"],)):
-                classes = json.loads(x["target_classes"])
-                # Without a known programme every open section is offered; with one, its courses and its class's sections.
-                if offered_courses is None or x["code"] in offered_courses or record.get("class_code") in classes:
+                # A section the student is in stays listed whatever its course (the page reads its timetable from here), and so
+                # does the one opened for the wish they sent.
+                if x["id"] in held or (x["from_wishes"] and x["code"] in wished) or _offered(x["code"], json.loads(x["target_classes"]), curriculum, record.get("class_code")):
                     sections.append(self._section_view(self.store, x["id"], office=False))
             mine = [_public(e) for e in self.store.query(
                 """SELECT e.id, e.section_id, e.course_code, e.status, e.enrol_source, s.section_code, c.name AS course_name, c.credits,

@@ -304,6 +304,26 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.getByTestId("outbox-result")).toHaveTextContent("Đã điều chỉnh buổi học");
   });
 
+  it("keeps a cancelled session on the grid and opens its form on restoring it", async () => {
+    const finalized = term({ status: "FINALIZED" });
+    fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [finalized] })],
+      "GET /v1/training/years/y1/terms": () => [finalized],
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24({}, { findings: [], cancelled: true, cancel_reason: "Giảng viên đi công tác" }),
+    }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    expect(screen.getByTestId("cell-0-1")).toHaveTextContent("Nghỉ (đã hủy)");
+    fireEvent.click(screen.getByTestId("cell-0-1"));
+    const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
+    expect(panel).toHaveTextContent("Lý do: Giảng viên đi công tác");
+    fireEvent.click(await within(panel).findByRole("button", { name: "Điều chỉnh buổi" }));
+    expect(within(panel).getByRole("radio", { name: "Khôi phục buổi đã hủy" })).toBeChecked();
+    // Changing the time instead: the last period is offered by when it ends.
+    fireEvent.click(within(panel).getByRole("radio", { name: "Đổi phòng hoặc giờ" }));
+    expect(within(within(panel).getByRole("combobox", { name: /^Đến/ })).getAllByRole("option")[0]).toHaveTextContent("hết lúc");
+  });
+
   it("cancels one session of a finalized term with cancel=true and no room or time", async () => {
     const finalized = term({ status: "FINALIZED" });
     const api = fakeApi(base({
@@ -574,6 +594,26 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
 });
 
 describe("KHGD import preview rows", () => {
+  it("offers the documents by programme and cohort instead of asking for an internal code", async () => {
+    fakeApi(base({
+      "GET /v1/training/curricula": () => ({ items: [], documents: [{ id: "doc-khmt-k71", major: "Khoa học máy tính", cohort: "K71" },
+        { id: "doc-xd-old", major: "Xây dựng", cohort: "K70_and_earlier" }, { id: "doc-xd-old-2", major: "Xây dựng", cohort: "K70_and_earlier" }] }),
+      "POST /v1/training/curricula:import-preview": () => preview({ preview_id: "pv-pick", effects: [] }),
+    }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập chương trình" }));
+    const pick = await screen.findByRole("combobox", { name: "Kế hoạch giảng dạy" });
+    expect(within(pick).getAllByRole("option").map(o => o.textContent)).toEqual(["Chọn văn bản", "Khoa học máy tính", "Xây dựng", "Xây dựng (bản 2)"]);
+    expect(within(pick).getByRole("group", { name: "Khóa K70 trở về trước" })).toBeInTheDocument();
+    fireEvent.change(pick, { target: { value: "doc-khmt-k71" } });
+    expect(screen.getByRole("textbox", { name: "Khóa" })).toHaveValue("K71");
+    fireEvent.change(screen.getByRole("textbox", { name: "Mã ngành" }), { target: { value: "khmt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).includes("import-preview"))).toBe(true));
+    const sent = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes("import-preview"))!;
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ catalog_id: "doc-khmt-k71", program_code: "KHMT", cohort: "K71" });
+  });
+
   it("lists the rows with the source page and marks the non-accumulating course before the confirmation", async () => {
     fakeApi(base({
       "GET /v1/training/curricula": () => [],

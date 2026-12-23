@@ -132,7 +132,7 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
                   <div className="campus-entry-form">
                     <WriteOutcome error={write.error} findings={write.findings} />
                     <CheckedForm label={`Mở lớp ${w.course_code}`} submit="Mở lớp" busy={write.busy} onSubmit={() => void open(w)} onClose={() => setOpening(null)}>
-                      <Field label="Mã lớp"><input required value={form.section_code} onChange={e => setOpening({ ...form, section_code: e.target.value })} /></Field>
+                      <Field label="Mã lớp"><input required maxLength={40} value={form.section_code} onChange={e => setOpening({ ...form, section_code: e.target.value })} /></Field>
                       <Field label="Sĩ số tối đa"><input type="number" required min={1} max={500} value={form.capacity || ""} onChange={e => setOpening({ ...form, capacity: Number(e.target.value) })} /></Field>
                     </CheckedForm>
                   </div>

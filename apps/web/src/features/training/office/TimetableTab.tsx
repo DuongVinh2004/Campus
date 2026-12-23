@@ -45,7 +45,7 @@ export function toEntries(placed: PlacedItem[], by: GridBy = "room"): GridEntry[
   return placed.map((p, index) => ({
     id: `${p.meetingId ?? p.section_id}-${index}`, weekday: p.weekday, period_from: p.from, period_to: p.to,
     title: sectionName(p),
-    subtitle: [by !== "course" && p.course_name, by !== "room" && p.room_code, by !== "lecturer" && (p.lecturer_name || "chưa có giảng viên"), p.kind !== "LT" && MEETING_KIND_LABEL[p.kind]].filter((line): line is string => !!line),
+    subtitle: [p.cancelled && "Nghỉ (đã hủy)", by !== "course" && p.course_name, by !== "room" && p.room_code, by !== "lecturer" && (p.lecturer_name || "chưa có giảng viên"), p.kind !== "LT" && MEETING_KIND_LABEL[p.kind]].filter((line): line is string => !!line),
     findings: p.found,
   }));
 }
@@ -211,6 +211,7 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
         <div><dt>Phòng</dt><dd>{item.room_code}</dd></div>
         <div><dt>Giảng viên</dt><dd>{item.lecturer_name || "Chưa phân công"}</dd></div>
         {item.kind !== "LT" && <div><dt>Loại buổi</dt><dd>{MEETING_KIND_LABEL[item.kind]}</dd></div>}
+        {item.cancelled && <div><dt>Tuần {shownWeek}</dt><dd>Nghỉ, buổi đã hủy{item.cancel_reason ? `. Lý do: ${item.cancel_reason}` : ""}</dd></div>}
         {planned && planned.length > 0 && <div><dt>Các tuần</dt><dd>{weekRanges(planned)}</dd></div>}
       </dl>
       <FindingList findings={item.found} title="Cần xem lại" />
@@ -333,7 +334,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
   const write = useTrainingWrite();
   const unit = periodUnit(periods).toLowerCase();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<ChangeMode>("MOVE");
+  const [mode, setMode] = useState<ChangeMode>(item.cancelled ? "RESTORE" : "MOVE");
   const [picked, setWeeks] = useState<number[]>(planned.includes(shownWeek) ? [shownWeek] : planned.slice(0, 1));
   const [weekday, setWeekday] = useState(item.weekday);
   const [from, setFrom] = useState(item.from);
@@ -398,7 +399,8 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
             <Field label="Thứ" wide><select value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
               {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>
             <Field label={`Từ ${unit}`}><select value={from} onChange={e => setFrom(Number(e.target.value))}>{periodOptions}</select></Field>
-            <Field label={`Đến ${unit}`}><select value={to} onChange={e => setTo(Number(e.target.value))}>{periodOptions}</select></Field>
+            <Field label={`Đến ${unit}`}><select value={to} onChange={e => setTo(Number(e.target.value))}>
+              {periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
             <Field label="Phòng" wide><input value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
             <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
             {rooms && <div data-wide><RoomList rooms={rooms} room={room} name={`room-${item.meetingId}`} empty="Không có phòng trống." onPick={setRoom} /></div>}

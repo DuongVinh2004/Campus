@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
@@ -56,6 +56,7 @@ RULES: dict[str, tuple[str, str]] = {
     "LECTURER_OUTSIDE_DEPARTMENT": (BLOCK, "QĐ 1486 Điều 8.3"),
     "SECTION_UNASSIGNED": (WARN, "QĐ 1486 Điều 8.3; ST tr. 26"),
     "SECTION_FULL": (BLOCK, NO_BASIS),
+    "SECTION_NOT_OFFERED": (BLOCK, NO_BASIS),
     "STUDENT_CLASH": (BLOCK, NO_BASIS),
     "DUPLICATE_COURSE": (BLOCK, "QĐ 1486 Điều 7.2"),
     "CREDITS_ABOVE_MAX": (BLOCK, "QĐ 1486 Điều 7.3b"),
@@ -292,6 +293,26 @@ def room_too_small(section: Section, room: Room) -> list[Finding]:
                     f"{section.section_code}.", section.id)]
 
 
+def joint_lesson_seats(lessons: Iterable[tuple[Section, Session]], rooms: Mapping[str, Room]) -> list[Finding]:
+    """Sections of one course taught together in one room at the same hour: their limits add up and the room must hold them all.
+    One finding per weekly hour, for the fullest week."""
+    together: dict[tuple[str, datetime], dict[str, Section]] = defaultdict(dict)
+    for section, session in lessons:
+        together[session.room_code, session.starts_at][section.id] = section
+    worst: dict[tuple[str, int, str], tuple[int, list[Section]]] = {}
+    for (code, starts_at), sections in sorted(together.items()):
+        total = sum(s.capacity for s in sections.values())
+        if len(sections) < 2 or code not in rooms or total <= rooms[code].capacity:
+            continue
+        local = starts_at.astimezone(ICT)
+        slot = (code, local.weekday(), f"{local:%H:%M}")
+        if total > worst.get(slot, (0, []))[0]:
+            worst[slot] = (total, sorted(sections.values(), key=lambda s: s.section_code))
+    return [replace(finding("ROOM_TOO_SMALL", f"Phòng {code} có {rooms[code].capacity} chỗ, ít hơn tổng sĩ số tối đa {total} của các lớp học chung "
+                            f"{WEEKDAYS[weekday]} lúc {clock}: {', '.join(s.section_code for s in sections)}.", "|".join(s.id for s in sections)),
+                    load=(f"lesson:{code}:{weekday}:{clock}", total)) for (code, weekday, clock), (total, sections) in worst.items()]
+
+
 def room_out_of_service(section: Section, room: Room) -> list[Finding]:
     """A room taken out of use after the plan was made. A warning: the repair may be over before the lessons start, and
     choosing such a room for a new lesson or exam is refused where the room is chosen."""
@@ -324,6 +345,9 @@ def lecturer_outside_department(section: Section, course_department: str, lectur
                                 assigner_department: str | None = None) -> list[Finding]:
     """Điều 8.3: the head of a department assigns the lecturers of their own department to their department's courses.
     Without an assigner (imported data) only the lecturer's department is compared with the course's."""
+    if not course_department:  # courses read from a teaching plan come without one; nobody can be assigned before it is set
+        return [finding("LECTURER_OUTSIDE_DEPARTMENT", f"Phân công lớp {section.section_code}: học phần {section.course_code} chưa thuộc bộ môn nào. "
+                        "Phòng Đào tạo gán bộ môn cho học phần trước (tab Chương trình, phần Học phần).", section.id)]
     problems = []
     if lecturer_department != course_department:
         problems.append("giảng viên thuộc bộ môn khác với bộ môn của học phần" if lecturer_department else "giảng viên chưa được xếp vào bộ môn nào")
@@ -349,8 +373,10 @@ def section_full(section: Section, active_count: int) -> list[Finding]:
     return [finding("SECTION_FULL", f"Lớp {section.section_code} đã đủ {section.capacity} sinh viên.", section.id)]
 
 
-def student_clash(candidate: Iterable[Session], registered: Iterable[Session], student_code: str = "") -> list[Finding]:
-    """A session of the section being added overlaps one of the student's registered sections."""
+def student_clash(candidate: Iterable[Session], registered: Iterable[Session], student_code: str = "",
+                  names: Mapping[str, str] | None = None) -> list[Finding]:
+    """A session of the section being added overlaps one of the student's registered sections (``names``: section id -> what
+    the message calls it)."""
     mine = [Occupancy(student_code, s.starts_at, s.ends_at, s.section_id, s.meeting_key) for s in registered]
     new = [Occupancy(student_code, s.starts_at, s.ends_at, "new:" + s.section_id, s.meeting_key) for s in candidate]
     seen, out = set(), []
@@ -361,7 +387,7 @@ def student_clash(candidate: Iterable[Session], registered: Iterable[Session], s
         if old.ref in seen:
             continue
         seen.add(old.ref)
-        out.append(finding("STUDENT_CLASH", f"Trùng giờ với lớp đã đăng ký ({_local(old.starts_at)}).", old.ref))
+        out.append(finding("STUDENT_CLASH", f"Trùng giờ với {(names or {}).get(old.ref, 'lớp đã đăng ký')} ({_local(old.starts_at)}).", old.ref))
     return out
 
 
@@ -500,8 +526,8 @@ def exam_room_seats(sittings: Iterable[tuple[Exam, str, int]], rooms: Mapping[st
         total = sum(n for _, n in parts)
         room = rooms.get(code)
         if room is not None and total > room.capacity:
-            out.append(finding("ROOM_TOO_SMALL", f"Phòng {code} có {room.capacity} chỗ, ít hơn {total} chỗ thi xếp lúc {_local(starts_at)}.",
-                               "|".join(sorted({e.id for e, _ in parts}))))
+            out.append(replace(finding("ROOM_TOO_SMALL", f"Phòng {code} có {room.capacity} chỗ, ít hơn {total} chỗ thi xếp lúc {_local(starts_at)}.",
+                                       "|".join(sorted({e.id for e, _ in parts}))), load=(f"{code}@{starts_at.isoformat()}", total)))
     return out
 
 

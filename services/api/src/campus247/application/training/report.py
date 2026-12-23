@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from campus247.domain.training import rules
-from campus247.domain.training.model import Exam, Finding, Occupancy, Room, Snapshot
+from campus247.domain.training.model import Exam, Finding, Occupancy, Room, Section, Session, Snapshot
 from campus247.domain.training.timetable import EXAM_LABELS, snapshot_sessions
 
 
@@ -59,6 +59,7 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
     lecturer_items: list[Occupancy] = []
     names: dict[str, str] = {}  # lecturer key -> what a message calls them
     sittings: list[tuple[Exam, str, int]] = []
+    lessons: list[tuple[Section, Session]] = []
     used: dict[str, set[str]] = {}  # section id -> the rooms of its lessons and exams
     sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
     for section in sections.values():
@@ -80,14 +81,16 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
                 out += rules.room_too_small(section, room)
                 out += rules.room_kind(m, room)
         used[section.id] = {s.room_code for s in own}
-        joint = f"{section.course_code}@"
         for s in own:
             label = f"{section.section_code} {s.day:%d/%m}"
-            room_items.append(Occupancy(s.room_code, s.starts_at, s.ends_at, s.meeting_key, label, joint + s.room_code))
+            lessons.append((section, s))
+            # Sections of one course share a room (and its lecturer) only for the whole lesson; half an hour of overlap is a clash.
+            joint = f"{section.course_code}@{s.room_code}@{s.starts_at.isoformat()}@{s.ends_at.isoformat()}"
+            room_items.append(Occupancy(s.room_code, s.starts_at, s.ends_at, s.meeting_key, label, joint))
             lecturer = section.lecturer_subject_id or section.lecturer_name
             if lecturer:
                 names[lecturer] = section.lecturer_name or lecturer
-                lecturer_items.append(Occupancy(lecturer, s.starts_at, s.ends_at, s.meeting_key, label, joint + s.room_code))
+                lecturer_items.append(Occupancy(lecturer, s.starts_at, s.ends_at, s.meeting_key, label, joint))
     for exam in snapshot.exams:
         section = sections.get(exam.section_id)
         if section is None:
@@ -113,6 +116,7 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
         out += rules.online_share(curriculum.program_code, curriculum.total_credits or curriculum.counted_credits, credits)
     out += rules.room_clashes(room_items)
     out += rules.exam_room_seats(sittings, context.rooms)
+    out += rules.joint_lesson_seats(lessons, context.rooms)
     for section_id, codes in used.items():
         for code in sorted(codes & set(context.rooms)):
             out += rules.room_out_of_service(sections[section_id], context.rooms[code])

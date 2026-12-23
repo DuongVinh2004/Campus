@@ -103,7 +103,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
         <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
           <Field label="Mã học phần" hint={courseName}><input required list="section-courses" value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
           <datalist id="section-courses">{(courses.data ?? []).map(c => <option key={c.id} value={c.code}>{c.name}</option>)}</datalist>
-          <Field label="Mã lớp"><input required value={form.section_code} placeholder="IT3090-01" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
+          <Field label="Mã lớp"><input required maxLength={40} value={form.section_code} placeholder="IT3090-01" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
           <DetailFields value={form} onChange={details => setForm({ ...form, ...details })} />
         </CheckedForm>
       )}

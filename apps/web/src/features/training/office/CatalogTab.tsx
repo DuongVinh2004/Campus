@@ -9,7 +9,7 @@ import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
   ROOM_KIND_LABEL, hasBlock, newIdempotencyKey, trainingApi, trainingErrorMessage,
-  importView, type Curriculum, type CurriculumItem, type Department, type ImportPreview, type TrainingCourse,
+  importView, type Curriculum, type CurriculumItem, type Department, type ImportPreview, type PlanDocument, type TrainingCourse,
 } from "@/lib/training-api";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { changedOnly, codes, Empty, FindingList, Loading, LoadError, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
@@ -110,8 +110,8 @@ function CourseForm({ course, departments, write, onDone, onClose }: {
   };
   return (
     <CheckedForm label={course ? "Sửa học phần" : "Thêm học phần"} title={course ? `Sửa ${course.name}` : "Thêm học phần"} submit={course ? "Lưu học phần" : "Thêm học phần"} busy={write.busy} onSubmit={save} onClose={onClose}>
-      <Field label="Mã học phần" hint={course ? "Mã không đổi được." : undefined}><input required value={form.code} disabled={!!course} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
-      <Field label="Tên học phần"><input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
+      <Field label="Mã học phần" hint={course ? "Mã không đổi được." : undefined}><input required maxLength={20} value={form.code} disabled={!!course} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+      <Field label="Tên học phần"><input required maxLength={200} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
       <Field label="Số tín chỉ"><input type="number" required min={0} max={30} value={form.credits} onChange={e => setForm({ ...form, credits: Number(e.target.value) })} /></Field>
       <Field label="Bộ môn"><select required value={form.department_code} onChange={e => setForm({ ...form, department_code: e.target.value })}>
         <option value="">Chọn bộ môn</option>
@@ -151,9 +151,9 @@ function Departments() {
       <WriteOutcome error={write.error} findings={write.findings} />
       {adding && (
         <CheckedForm label="Thêm bộ môn" title="Thêm bộ môn" submit="Thêm bộ môn" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
-          <Field label="Mã bộ môn"><input required value={form.code} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
-          <Field label="Tên bộ môn"><input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
-          <Field label={<>Mã khoa <small>(không bắt buộc)</small></>}><input value={form.faculty_code} onChange={e => setForm({ ...form, faculty_code: e.target.value })} /></Field>
+          <Field label="Mã bộ môn"><input required maxLength={20} value={form.code} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+          <Field label="Tên bộ môn"><input required maxLength={200} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label={<>Mã khoa <small>(không bắt buộc)</small></>}><input maxLength={20} value={form.faculty_code} onChange={e => setForm({ ...form, faculty_code: e.target.value })} /></Field>
         </CheckedForm>
       )}
       {rows.length === 0 ? <Empty>Chưa có bộ môn nào.</Empty> : (
@@ -166,8 +166,23 @@ function Departments() {
   );
 }
 
+const cohortText = (cohort: string) => cohort === "K70_and_earlier" ? "K70 trở về trước" : cohort;
+
+/** The documents by cohort, each with a name of its own (a programme can have more than one plan). */
+function planNames(documents: PlanDocument[]): Map<string, { cohort: string; name: string }> {
+  const seen = new Map<string, number>();
+  return new Map(documents.map(d => {
+    const nth = (seen.get(`${d.major}|${d.cohort}`) ?? 0) + 1;
+    seen.set(`${d.major}|${d.cohort}`, nth);
+    return [d.id, { cohort: cohortText(d.cohort), name: nth > 1 ? `${d.major} (bản ${nth})` : d.major }];
+  }));
+}
+
 function Curricula() {
   const list = useLoad("curricula", () => trainingApi.curricula());
+  const rows = list.data?.items ?? [], documents = list.data?.documents ?? [];
+  const names = planNames(documents);
+  const documentName = (id: string) => { const found = names.get(id); return found ? `${found.name}, ${found.cohort}` : id; };
   const confirm = useConfirm();
   const [form, setForm] = useState({ catalog_id: "", program_code: "", cohort: "", degree: "" });
   const [importing, setImporting] = useState(false);
@@ -190,7 +205,7 @@ function Curricula() {
     const accepted = await confirm({
       title: "Nhập chương trình đào tạo?", confirmLabel: "Nhập",
       description: <ul className="confirm-effects">{preview.effects.map((line, index) => <li key={index}>{line}</li>)}</ul>,
-      details: [{ label: "Ngành, khóa", value: name }, { label: "Văn bản", value: form.catalog_id }],
+      details: [{ label: "Ngành, khóa", value: name }, { label: "Văn bản", value: documentName(form.catalog_id) }],
     });
     if (!accepted) return;
     setBusy(true); setError(null);
@@ -209,7 +224,20 @@ function Curricula() {
           <h2>Nhập chương trình từ kế hoạch giảng dạy</h2>
           <CheckedForm label="Nhập từ kế hoạch giảng dạy" submit="Xem trước" busy={busy} onSubmit={read} onClose={() => { setImporting(false); setPreview(null); setError(null); }}
             note="Hệ thống đọc tệp PDF gốc trong kho tài liệu và cho xem trước. Chưa có gì được lưu cho đến khi bạn xác nhận.">
-            <Field label="Mã văn bản trong kho tài liệu"><input required value={form.catalog_id} onChange={e => setForm({ ...form, catalog_id: e.target.value })} /></Field>
+            {documents.length > 0 ? (
+              <Field label="Kế hoạch giảng dạy" hint="Văn bản trong kho tài liệu, theo ngành và khóa." wide>
+                <select required value={form.catalog_id} onChange={e => {
+                  const cohort = documents.find(d => d.id === e.target.value)?.cohort ?? "";
+                  setForm({ ...form, catalog_id: e.target.value, cohort: /^K\d+$/.test(cohort) ? cohort : form.cohort });
+                }}>
+                  <option value="">Chọn văn bản</option>
+                  {[...new Set(documents.map(d => cohortText(d.cohort)))].map(cohort => (
+                    <optgroup key={cohort} label={`Khóa ${cohort}`}>
+                      {documents.filter(d => cohortText(d.cohort) === cohort).map(d => <option key={d.id} value={d.id}>{names.get(d.id)!.name}</option>)}
+                    </optgroup>
+                  ))}
+                </select></Field>
+            ) : <Field label="Mã văn bản trong kho tài liệu"><input required value={form.catalog_id} onChange={e => setForm({ ...form, catalog_id: e.target.value })} /></Field>}
             <Field label="Mã ngành"><input required value={form.program_code} placeholder="KHMT" autoCapitalize="characters" onChange={e => setForm({ ...form, program_code: e.target.value })} /></Field>
             <Field label="Khóa"><input required value={form.cohort} placeholder="K71" autoCapitalize="characters" onChange={e => setForm({ ...form, cohort: e.target.value })} /></Field>
             <Field label="Văn bằng"><select value={form.degree} onChange={e => setForm({ ...form, degree: e.target.value })}>
@@ -232,17 +260,17 @@ function Curricula() {
       ) : (
         <section className="campus-panel" aria-label="Chương trình đào tạo">
           <div className="campus-panel-head">
-            <h2>{list.data ? `${list.data.length} chương trình đào tạo` : "Chương trình đào tạo"}</h2>
+            <h2>{list.data ? `${rows.length} chương trình đào tạo` : "Chương trình đào tạo"}</h2>
             <button type="button" className="campus-text-button" onClick={() => { setNotice(null); setImporting(true); }}><Plus size={18} aria-hidden="true" />Nhập chương trình</button>
           </div>
           <p className="campus-note">Chương trình nhập từ kế hoạch giảng dạy gốc có ghi văn bản và trang nguồn.</p>
           {list.loading && !list.data ? <Loading label="Đang tải chương trình…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
-            (list.data ?? []).length === 0 ? <Empty>Chưa có chương trình đào tạo nào.</Empty> : (
-              <div className="campus-folds">{list.data!.map(c => (
+            rows.length === 0 ? <Empty>Chưa có chương trình đào tạo nào.</Empty> : (
+              <div className="campus-folds">{rows.map(c => (
                 <details key={c.id}>
                   <summary>
                     <span><strong>Ngành {c.program_code}, khóa {c.cohort}</strong>
-                      <small>{DEGREE_LABEL[c.degree] ?? c.degree}, {c.semesters} học kỳ, {c.total_credits} tín chỉ{c.simulated ? ", dữ liệu mô phỏng" : c.source_catalog_id ? `, theo văn bản ${c.source_catalog_id}` : ""}</small></span>
+                      <small>{DEGREE_LABEL[c.degree] ?? c.degree}, {c.semesters} học kỳ, {c.total_credits} tín chỉ{c.simulated ? ", dữ liệu mô phỏng" : c.source_catalog_id ? `, theo kế hoạch giảng dạy ${names.has(c.source_catalog_id) ? documentName(c.source_catalog_id) : "gốc"}` : ""}</small></span>
                     <ChevronDown size={20} aria-hidden="true" />
                   </summary>
                   <CurriculumItems curriculum={c} onSaved={list.reload} />
@@ -295,7 +323,7 @@ function RelationForm({ curriculumId, item, write, onClose, onSaved }: {
   const [form, setForm] = useState({ prerequisites: item.prerequisites.join(", "), priors: item.priors.join(", "), corequisites: item.corequisites.join(", "),
     source_page: item.source_page ? String(item.source_page) : "" });
   const save = async () => {
-    const body = { prerequisites: codes(form.prerequisites), priors: codes(form.priors), corequisites: codes(form.corequisites), source_page: form.source_page ? Number(form.source_page) : null };
+    const body = { prerequisites: codes(form.prerequisites), priors: codes(form.priors), corequisites: codes(form.corequisites), source_page: form.source_page.trim() };
     const done = await write.run(trainingApi.updateCurriculumItem(curriculumId, item.id, body), {
       title: `Lưu điều kiện của ${item.course_code}?`, confirmLabel: "Lưu",
       details: [{ label: "Tiên quyết", value: body.prerequisites.join(", ") || "Không có" }, { label: "Học trước", value: body.priors.join(", ") || "Không có" },

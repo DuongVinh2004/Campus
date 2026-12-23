@@ -107,7 +107,7 @@ def test_enrolments_after_finalization_reach_timetable_and_learning(world, learn
                      VALUES(?,'22710002','PERSONAL','CÁ NHÂN','Họp nhóm','2027-09-01T11:30:00+00:00','2027-09-01T13:00:00+00:00','Thư viện','','','USER',?,?)""",
                   (uuid7(), now_iso(), now_iso()))
     preview = w.preview("sv002", "enrol.create", section_ids=[w.ai, w.ml])
-    assert any("đã chốt" in line for line in preview["effects"])
+    assert any("trong ít phút" in line for line in preview["effects"])
     both = w.confirm("sv002", preview)["enrolment_ids"]
     w.do("sv003", "enrol.create", section_ids=[w.ai])
     w.do("sv004", "enrol.create", section_ids=[w.ai])

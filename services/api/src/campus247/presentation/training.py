@@ -471,7 +471,8 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
 
     @router.get(base + "/curricula")
     def curricula(request: Request):
-        return _json({"items": service.list_curricula(identity(request))})
+        actor = identity(request)
+        return _json({"items": service.list_curricula(actor), "documents": service.khgd_documents(actor)})
 
     @router.post(base + "/curricula:import-preview")
     def import_preview(body: ImportBody, request: Request):
