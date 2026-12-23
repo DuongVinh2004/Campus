@@ -133,6 +133,13 @@ install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehear
 if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
   systemctl enable campus247-models campus247-gateway campus247-api campus247-worker campus247-frontend campus247-asr >/dev/null
+  # One unit per extra embedding server of the profile ([api] embedding_servers); none by default.
+  for unit in /etc/systemd/system/campus247-embedding-*.service; do
+    [ -e "$unit" ] || continue
+    systemctl enable "$(basename "$unit")" >/dev/null
+    install -d "$unit.d"
+    install -m 0644 "$ROOT/infra/cloud/campus247-onfailure.conf" "$unit.d/onfailure.conf"
+  done
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
   systemctl enable --now campus247-backup.timer >/dev/null

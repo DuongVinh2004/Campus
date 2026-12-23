@@ -249,3 +249,23 @@ def test_short_tokens_are_rejected(tmp_path):
         read_token(tmp_path / "t")
     sidecar_token = sidecar.load_or_create_token(tmp_path / "gw.token")
     assert len(sidecar_token) == 64 and sidecar.load_or_create_token(tmp_path / "gw.token") == sidecar_token
+
+
+@pytest.mark.asyncio
+async def test_a_caller_that_leaves_while_its_question_arrives_costs_no_call_and_no_traceback():
+    gateway = CountingGateway()
+    app = sidecar.create_sidecar_app(gateway, TOKEN, None)
+    sent = []
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+               "path": "/v1/generate", "raw_path": b"/v1/generate", "query_string": b"", "root_path": "",
+               "headers": [(b"x-gateway-token", TOKEN.encode())], "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8025)},
+              receive, send)
+    assert not gateway.calls
+    assert [m.get("status") for m in sent if m["type"] == "http.response.start"] in ([], [499])

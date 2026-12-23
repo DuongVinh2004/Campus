@@ -17,7 +17,7 @@ PROFILE_DIR = Path(__file__).resolve().parents[1] / "infra" / "profiles"
 COMPONENTS = ("postgres", "frontend", "gateway", "api", "worker", "scanner", "asr")
 
 _SCHEMA = {
-    "api": {"workers": int, "max_in_flight_per_worker": int, "provider_concurrency": int},
+    "api": {"workers": int, "max_in_flight_per_worker": int, "provider_concurrency": int, "embedding_servers": int},
     "postgres": {"shared_buffers": str, "max_connections": int},
     "gateway": {"port": int, "daily_usd_cap": str, "daily_call_cap": int},
     "memory": {"reserve_mb": int, "postgres_mb": int, "frontend_mb": int, "api_worker_mb": int, "worker_mb": int,
@@ -48,6 +48,7 @@ class Profile:
     daily_usd_cap: str
     daily_call_cap: int
     asr_mb: int = 0
+    embedding_servers: int = 1
 
     def required_mb(self, components) -> int:
         """Estimated MB needed to start `components` now, including the safety reserve."""
@@ -86,6 +87,8 @@ def load_profile(name: str, directory: Path = PROFILE_DIR) -> Profile:
     api, pg, mem = data["api"], data["postgres"], data["memory"]
     if api["workers"] < 1 or api["max_in_flight_per_worker"] < 1 or api["provider_concurrency"] < 1:
         raise ProfileError("[api] values must be at least 1")
+    if not 1 <= api["embedding_servers"] <= 9:
+        raise ProfileError("[api] embedding_servers must be 1-9")
     if pg["max_connections"] < 1:
         raise ProfileError("[postgres] max_connections must be at least 1")
     gw = data["gateway"]
@@ -99,7 +102,7 @@ def load_profile(name: str, directory: Path = PROFILE_DIR) -> Profile:
     return Profile(name, api["workers"], api["max_in_flight_per_worker"], api["provider_concurrency"],
                    pg["shared_buffers"], pg["max_connections"], mem["reserve_mb"], mem["postgres_mb"],
                    mem["frontend_mb"], mem["api_worker_mb"], mem["worker_mb"], mem["gateway_mb"], mem["scanner_mb"],
-                   gw["port"], gw["daily_usd_cap"], gw["daily_call_cap"], mem["asr_mb"])
+                   gw["port"], gw["daily_usd_cap"], gw["daily_call_cap"], mem["asr_mb"], api["embedding_servers"])
 
 
 def agent_switches(directory: Path = PROFILE_DIR) -> dict[str, str]:

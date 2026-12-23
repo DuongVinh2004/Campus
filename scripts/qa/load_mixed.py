@@ -287,10 +287,10 @@ class Person:
                     elif response.status_code == 200:
                         async for raw in response.aiter_bytes():
                             if rec["ttfb"] is None:
-                                rec["ttfb"] = round(time.perf_counter() - started, 3)
+                                rec["ttfb"] = round(time.perf_counter() - started, 4)
                             text += decoder.decode(raw)
                             if rec["first_text"] is None and "event: message.delta" in text:
-                                rec["first_text"] = round(time.perf_counter() - started, 3)
+                                rec["first_text"] = round(time.perf_counter() - started, 4)
                         rec["final"] = final_status(text)
                         rec["outcome"] = "system_error" if '"system_error"' in text else ("answered" if text else "empty")
         except Exception as error:  # noqa: BLE001

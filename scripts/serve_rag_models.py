@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "infra/local/rag-fixture"
 sys.path[:0] = [str(ROOT / "services/api/src"), str(FIXTURE)]
 PORTS = {18081: "embedding", 18082: "reranker"}
+EXTRA_EMBEDDING_PORTS = range(18091, 18099)   # more servers of the same embedding model, one process each (--embedding-port)
 REVISIONS = {"embedding": "5617a9f61b028005a4858fdac845db406aefb181",
              "reranker": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"}
 
@@ -82,8 +83,9 @@ def retain(state: Path, name: str, data: dict):
 
 
 def worker(state: Path, predecessor: Path | None = None, resource_authorization: Path | None = None,
-           recover_stale_successor: bool = False, accounting_only: bool = False):
+           recover_stale_successor: bool = False, accounting_only: bool = False, embedding_port: int | None = None):
     state = checked(state)
+    ports = {embedding_port: "embedding"} if embedding_port else PORTS
     model_roots = [FIXTURE / "onnx-models-20261011-30", FIXTURE / "runtime-acquisition-20261004"]
     def protect(event, args):
         if event == "open" and isinstance(args[0], (str, bytes)):
@@ -103,7 +105,7 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
             raise RuntimeError("deletion denied")
         if event in {"socket.connect", "socket.sendto"}:
             raise RuntimeError("outbound network denied")
-        if event == "socket.bind" and args[1] not in {("127.0.0.1", p) for p in PORTS}:
+        if event == "socket.bind" and args[1] not in {("127.0.0.1", p) for p in ports}:
             raise RuntimeError("unexpected bind denied")
         if event in {"socket.gethostbyname", "socket.gethostbyaddr"}:
             raise RuntimeError("DNS denied")
@@ -118,6 +120,8 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
     envelope = TokenEnvelope()
     expected = {"model.onnx_data": "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4",
                 "reranker.weights.safetensors": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"}
+    if embedding_port:
+        del expected["reranker.weights.safetensors"]   # an extra server loads the embedding model only
     for name, checksum in expected.items():
         if digest(DEST / name) != checksum:
             raise ValueError("model artifact mismatch")
@@ -135,7 +139,11 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
                 raise ValueError("native ledger mismatch")
             counts.update(last["counts"])
         retain(state, "predecessor", {"path": str(prior), "retained_counts": dict(counts), "reset": False})
-    if accounting_only:
+    if embedding_port and predecessor is None:
+        # The first start of an extra server: it has no earlier records, so its own count begins at zero.
+        counts, caps = accounting_continuation({"counts": counts})
+        retain(state, "resource-transition", {"counts": dict(counts), "caps": caps, "reset": False, "first_start_of_port": embedding_port})
+    elif accounting_only:
         if predecessor is None or resource_authorization is not None or recover_stale_successor:
             raise ValueError("Accounting mode requires an exact retained predecessor")
         counts, caps = accounting_continuation(last)
@@ -172,6 +180,8 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
         return counts["inference"]
     try:
         for kind, name in (("embedding", "model.onnx"), ("reranker", "reranker-logits.onnx")):
+            if kind not in ports.values():
+                continue
             sessions[kind] = Session(engine, DEST / name)
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -190,14 +200,14 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
                     reserve_http()
                     if self.path != "/info" or exceeds(counts["http"], caps["http"]):
                         return self.respond(403, {"error": "REQUEST_DENIED"})
-                    kind = PORTS[self.server.server_port]
+                    kind = ports[self.server.server_port]
                     self.respond(200, {"model_id": "BAAI/bge-m3" if kind == "embedding" else "BAAI/bge-reranker-v2-m3",
                         "model_sha": REVISIONS[kind], "model_type": {kind: {}}, "auto_truncate": False,
                         "usage_counts": dict(counts), "aggregate_caps": caps})
 
             def do_POST(self):
                 with lock:
-                    kind = PORTS[self.server.server_port]
+                    kind = ports[self.server.server_port]
                     reserve_http()
                     try:
                         if exceeds(counts["http"], caps["http"]) or self.headers.get("Transfer-Encoding"):
@@ -248,10 +258,10 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
                     except Exception as error:  # noqa: BLE001 -- safe HTTP boundary records no input/exception text
                         retain(state, f"http-{counts['http']:05d}-failure", {"error_type": type(error).__name__, "counts": dict(counts)})
                         self.respond(503, {"error": "MODEL_RUNTIME_UNAVAILABLE"})
-        servers = [LoopbackHTTPServer(("127.0.0.1", port), Handler) for port in PORTS]
+        servers = [LoopbackHTTPServer(("127.0.0.1", port), Handler) for port in ports]
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
-        print(json.dumps({"ready": True, "ports": list(PORTS), "models": list(REVISIONS), "caps": caps}), flush=True)
+        print(json.dumps({"ready": True, "ports": list(ports), "models": list(ports.values()), "caps": caps}), flush=True)
         threading.Event().wait()
     finally:
         for session in sessions.values():
@@ -267,10 +277,15 @@ def main():
     parser.add_argument("--resource-authorization", type=Path)
     parser.add_argument("--recover-stale-successor", action="store_true")
     parser.add_argument("--accounting-only", action="store_true", help="User-authorized removal of aggregate model limits; retains usage and per-request guards")
+    parser.add_argument("--embedding-port", type=int, choices=EXTRA_EMBEDDING_PORTS, metavar="18091-18098",
+                        help="Serve the embedding model alone on this port, beside the main server, to answer more questions at once")
     args = parser.parse_args()
+    if args.embedding_port and (args.resource_authorization or args.recover_stale_successor or not args.accounting_only):
+        parser.error("--embedding-port needs --accounting-only and no other mode")
     state = checked(args.state)
     if args.worker:
-        return worker(state, args.predecessor, args.resource_authorization, args.recover_stale_successor, args.accounting_only)
+        return worker(state, args.predecessor, args.resource_authorization, args.recover_stale_successor, args.accounting_only,
+                      args.embedding_port)
     if state.exists():
         raise ValueError("fresh owned model namespace required")
     state.mkdir(parents=True)
@@ -289,9 +304,11 @@ def main():
         command += ["--recover-stale-successor"]
     if args.accounting_only:
         command += ["--accounting-only"]
+    if args.embedding_port:
+        command += ["--embedding-port", str(args.embedding_port)]
     owned = BoundedProcess(command, cwd=ROOT, env=env)
     retain(state, "launch", {"owned_pid": owned.process.pid, "controls": owned.controls,
-        "model_protection": "read_only", "outbound_network": "denied", "exact_binds": list(PORTS)})
+        "model_protection": "read_only", "outbound_network": "denied", "exact_binds": [args.embedding_port] if args.embedding_port else list(PORTS)})
     # Drain both pipes while the worker runs. Preserve fatal diagnostics in an
     # additive file rather than allowing a full stderr pipe to stall a server.
     def drain_stderr():

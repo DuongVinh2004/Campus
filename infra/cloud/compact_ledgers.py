@@ -5,9 +5,9 @@ thousands of tiny files a day (the model server writes 2-3 per inference, the ga
   ... --apply     (without --apply nothing is changed; the plan is printed)
   python infra/cloud/compact_ledgers.py --models-root /opt/campus247 --apply     (daily timer: campus247-compact.timer)
 
---models-root walks every model-server state directory (infra/local/campus-run-*/models), newest first as start_models.sh
-picks its predecessor. The two newest keep their newest 5000 native-* and http-* records each; older ones keep 20, still
-enough for start_models.sh to recognise them. A start reads only resource-transition.json and the two newest reservations of
+--models-root walks every model-server state directory (infra/local/campus-run-*/models, and embed-run-<port>-*/models of each
+extra embedding server), newest first as start_models.sh picks its predecessor. The two newest of each server keep their newest
+5000 native-* and http-* records each; older ones keep 20, still enough for start_models.sh to recognise them. A start reads only resource-transition.json and the two newest reservations of
 each kind (scripts/model_usage_accounting.native_snapshot), so nothing a start needs is archived. The gateway ledger is not
 in this mode: a restart reads unsettled reservations by ordinal, however old they are.
 
@@ -43,9 +43,13 @@ MODEL_PATTERNS = ("native-*.json", "http-*.json")
 
 def model_plan(root: Path) -> list[tuple[Path, str, int]]:
     """(directory, pattern, keep_newest) for every model-server state directory, newest first."""
-    dirs = sorted((p for p in root.glob("infra/local/campus-run-*/models") if p.is_dir()), key=lambda p: p.parent.name,
-                  reverse=True)
-    return [(d, pattern, 5000 if index < 2 else 20) for index, d in enumerate(dirs) for pattern in MODEL_PATTERNS]
+    servers: dict[str, list[Path]] = defaultdict(list)
+    for path in [*root.glob("infra/local/campus-run-*/models"), *root.glob("infra/local/embed-run-*/models")]:
+        if path.is_dir():
+            name = path.parent.name
+            servers["-".join(name.split("-")[:3]) if name.startswith("embed-run-") else "main"].append(path)
+    return [(d, pattern, 5000 if index < 2 else 20) for _, dirs in sorted(servers.items(), reverse=True)
+            for index, d in enumerate(sorted(dirs, key=lambda p: p.parent.name, reverse=True)) for pattern in MODEL_PATTERNS]
 
 
 def digest(data: bytes) -> str:

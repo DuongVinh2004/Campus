@@ -42,7 +42,23 @@ INDEX = "data/rag_v2_index/embedded-layout-20261223f"
 def units(profile: Profile, root: str, user: str, python: str, node: str) -> dict[str, str]:
     common = COMMON.format(user=user, root=root)
     python_cmd = f"{python} -B -u"
+    extra_ports = [18090 + number for number in range(1, profile.embedding_servers)]   # 18081 is the main server, 18082 its reranker, 18083 voice
+    embedding_units = " ".join(f"campus247-embedding-{port}.service" for port in extra_ports)
+    pool = f"""
+# The API shares the questions between these embedding servers; one that is down is passed over.
+Environment=CAMPUS247_EMBEDDING_PORTS={",".join(map(str, [18081, *extra_ports]))}""" if extra_ports else ""
     return {
+        **{f"campus247-embedding-{port}.service": f"""[Unit]
+Description=Campus 24/7 one more embedding server (port {port})
+After=network.target
+{common}
+ExecStart=/bin/bash {root}/infra/cloud/start_models.sh {python} {root} {port}
+TimeoutStartSec=300
+ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do (echo > /dev/tcp/127.0.0.1/{port}) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+
+[Install]
+WantedBy=multi-user.target
+""" for port in extra_ports},
         "campus247-models.service": f"""[Unit]
 Description=Campus 24/7 embedding and reranker model server
 After=network.target
@@ -76,7 +92,7 @@ After=network.target postgresql@17-campus247.service campus247-models.service ca
 # site answered 502 for about a minute (failure test under load, 2026-12-16). Without the gateway only chat stops:
 # provider calls go nowhere else, so answers fail closed.
 # Without the scanner the API still starts (chat does not need it) but every upload is refused: they fail closed.
-Wants=campus247-gateway.service campus247-models.service clamav-daemon.service campus247-asr.service
+Wants=campus247-gateway.service campus247-models.service clamav-daemon.service campus247-asr.service{" " + embedding_units if extra_ports else ""}
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
 # Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
@@ -92,7 +108,7 @@ Environment=CAMPUS247_SCANNER_MAX_DATABASE_AGE_HOURS=72
 SupplementaryGroups=clamav
 Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
-Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
+Environment=CAMPUS247_RATE_LIMIT_STORE=postgres{pool}
 # One BLAS thread per worker. numpy's OpenBLAS otherwise starts a spinning thread per core in every worker for the
 # query-vector product (a few ms on one core): at 1000 load-test users on 16 vCPU the API used 12-13 cores with
 # its default and 3-4 with this, and chat p95 fell from 10.5 s to 6.1 s (docs/LOAD_CAPACITY_PLAN_20261216.md).

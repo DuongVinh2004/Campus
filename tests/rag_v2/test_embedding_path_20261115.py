@@ -4,7 +4,10 @@ Query-vector cache (shared in-flight calls, failures not kept), the early prefet
 digest of the authorized rows, and the model-identity check that is now repeated at most every 30 s.
 """
 import asyncio
+import contextvars
+import gc
 import time
+import weakref
 from types import SimpleNamespace
 
 import httpx
@@ -82,6 +85,39 @@ async def test_entries_expire_and_the_cache_is_bounded():
     assert cache.misses == before + 1             # expired, embedded again
     with pytest.raises(ValueError):
         QueryVectorCache(embed, max_entries=0)
+
+
+@pytest.mark.asyncio
+async def test_a_remembered_vector_does_not_keep_the_turn_that_asked_for_it():
+    """A finished task holds the context of its turn; 2048 of them per worker were 0.8 GB (two-hour run, 2026-12-23)."""
+    turn_state = contextvars.ContextVar("turn_state")
+    states = []
+
+    class State:
+        pass
+
+    async def embed(query):
+        await asyncio.sleep(0)
+        return (query, 0.5)
+
+    cache = QueryVectorCache(embed)
+
+    async def turn(number):
+        state = State()
+        turn_state.set(state)
+        states.append(weakref.ref(state))
+        if number % 2:
+            cache.prefetch(f"q{number}")
+            await asyncio.sleep(0)
+        assert await cache(f"q{number}") == (f"q{number}", 0.5)
+
+    for number in range(6):
+        await asyncio.create_task(turn(number))
+    await asyncio.sleep(0.01)
+    gc.collect()
+    assert [state() for state in states] == [None] * 6
+    misses = cache.misses
+    assert await cache("q3") == ("q3", 0.5) and cache.misses == misses      # still remembered
 
 
 @pytest.mark.asyncio

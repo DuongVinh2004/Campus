@@ -82,9 +82,9 @@ def test_a_chat_turn_records_when_the_first_words_came_and_how_it_ended():
     asyncio.run(person.chat())
     row = recorder.rows[0]
     assert row["ok"] and row["final"] == "answered"
-    assert row["ttfb"] + 0.03 < row["first_text"] <= row["s"] + 0.001  # the pause in between; a timer may fire a little early, and the two are rounded differently
+    assert row["ttfb"] + 0.03 < row["first_text"] <= row["s"]  # the pause in between; a timer may fire a little early
     chat = recorder.summary()["chat"]
-    assert chat["first_text_p95"] == row["first_text"] and chat["final_status"] == {"answered": 1}
+    assert chat["first_text_p95"] == round(row["first_text"], 3) and chat["final_status"] == {"answered": 1}
     assert load_mixed.final_status('event: message.started\ndata: {}\n\n') is None
 
 

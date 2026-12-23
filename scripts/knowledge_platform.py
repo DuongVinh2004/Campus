@@ -249,12 +249,16 @@ async def backfill_known_inputs():
 def models():
     import httpx
     from campus247.application.knowledge.platform_models import EMBED_MODEL, EMBED_REVISION, RERANK_MODEL, RERANK_REVISION
+    from campus247.infrastructure.retrieval.embedding_pool import EmbeddingPool, parse_ports
     from campus247.infrastructure.retrieval.tei import TEIEmbeddingAdapter, TEIRerankerAdapter
     from campus247.ports.embedding import EmbeddingProfile
     from campus247.ports.reranker import RerankerProfile
-    embedding = TEIEmbeddingAdapter(EmbeddingProfile(EMBED_MODEL, EMBED_REVISION, 1024, batch_limit=1, timeout_ms=30000),
+    profile = EmbeddingProfile(EMBED_MODEL, EMBED_REVISION, 1024, batch_limit=1, timeout_ms=30000)
+    servers = [TEIEmbeddingAdapter(profile,
         # Plain HTTP on loopback: no TLS, so no certificate store to load for every client.
-        lambda: httpx.AsyncClient(base_url="http://127.0.0.1:18081", trust_env=False, follow_redirects=False, verify=False))
+        lambda port=port: httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", trust_env=False, follow_redirects=False, verify=False))
+        for port in parse_ports(os.environ.get("CAMPUS247_EMBEDDING_PORTS"))]
+    embedding = servers[0] if len(servers) == 1 else EmbeddingPool(servers)
     reranker = TEIRerankerAdapter(RerankerProfile(RERANK_MODEL, RERANK_REVISION, 6, 10000),
         lambda: httpx.AsyncClient(base_url="http://127.0.0.1:18082", trust_env=False, follow_redirects=False))
     return embedding, reranker
@@ -1488,8 +1492,10 @@ def serve_workers(port, workers, generation=False, frontend_port=None):
     import uvicorn
     os.environ["CAMPUS247_SERVE_CONFIG"] = json.dumps({"generation": generation, "frontend_port": frontend_port, "api_port": port})
     # lifespan="on": a worker whose application cannot start exits (the supervisor restarts it) instead of serving errors.
+    # Health check: the default kills a worker that is silent for 5 s, with every conversation in it, and the others then carry
+    # its load and go the same way (six workers in 90 s, two-hour run of 2026-12-23). 30 s is a worker that really hangs.
     uvicorn.run("knowledge_platform:worker_app", factory=True, host="127.0.0.1", port=port, workers=workers,
-                access_log=False, log_config=_log_config(), lifespan="on")
+                access_log=False, log_config=_log_config(), lifespan="on", timeout_worker_healthcheck=30)
 
 
 async def until_stopped(work):

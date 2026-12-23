@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -310,6 +311,43 @@ def test_model_compaction_walks_state_directories_newest_first_like_start_models
                     ("campus-run-20261129-01", "native-*.json", 20), ("campus-run-20261129-01", "http-*.json", 20)]
 
 
+def test_model_compaction_keeps_the_newest_records_of_every_extra_embedding_server(tmp_path):
+    for name in ("campus-run-cloud-20261216194855", "embed-run-18091-cloud-20261223180000", "embed-run-18091-cloud-20261224180000",
+                 "embed-run-18091-cloud-20261225180000", "embed-run-18092-cloud-20261223180000"):
+        (tmp_path / "infra/local" / name / "models").mkdir(parents=True)
+    keep = {d.parent.name: keep for d, _, keep in compactor.model_plan(tmp_path)}
+    assert keep == {"campus-run-cloud-20261216194855": 5000, "embed-run-18091-cloud-20261225180000": 5000,
+                    "embed-run-18091-cloud-20261224180000": 5000, "embed-run-18091-cloud-20261223180000": 20,
+                    "embed-run-18092-cloud-20261223180000": 5000}
+
+
+def test_extra_embedding_servers_get_a_unit_each_and_the_api_is_told_their_ports():
+    one, three = render(), render_units.units(replace(load_profile("cloud"), embedding_servers=3), "/opt/campus247", "campus247",
+                                              "/opt/campus247/.venv/bin/python", "/usr/local/bin/node")
+    assert set(three) - set(one) == {"campus247-embedding-18091.service", "campus247-embedding-18092.service"}
+    unit, api = three["campus247-embedding-18092.service"], three["campus247-api.service"]
+    assert "infra/cloud/start_models.sh /opt/campus247/.venv/bin/python /opt/campus247 18092\n" in unit and "/127.0.0.1/18092)" in unit
+    assert "NoNewPrivileges=true" in unit and "ProtectSystem=strict" in unit and _restart_policy(unit) == "Restart=on-failure"
+    assert "Environment=CAMPUS247_EMBEDDING_PORTS=18081,18091,18092\n" in api
+    # The API starts and answers without them: Wants, never Requires.
+    wants = next(line for line in api.splitlines() if line.startswith("Wants="))
+    assert wants.endswith(" campus247-embedding-18091.service campus247-embedding-18092.service") and "\nRequires=" not in api
+    from campus247.infrastructure.retrieval.embedding_pool import parse_ports
+    assert parse_ports("18081,18091,18092") == (18081, 18091, 18092)
+    # One server, as today: nothing about ports is written, so nothing changes on a machine that keeps it.
+    assert "EMBEDDING_PORTS" not in one["campus247-api.service"] and "campus247-embedding-" not in one["campus247-api.service"]
+
+
+def test_no_extra_embedding_server_takes_a_port_another_service_uses():
+    """The first choice was 18083, the port of the voice recognizer: the extra server could not start beside it (2026-12-23)."""
+    most = render_units.units(replace(load_profile("cloud"), embedding_servers=9), "/opt/campus247", "campus247",
+                              "/opt/campus247/.venv/bin/python", "/usr/local/bin/node")
+    extra = {int(name.split("-")[2].split(".")[0]) for name in most if name.startswith("campus247-embedding-")}
+    others = {int(port) for name, unit in most.items() if not name.startswith("campus247-embedding-")
+              for line in unit.splitlines() if "EMBEDDING_PORTS" not in line and "embedding-" not in line for port in re.findall(r"(?<!\d)\d{4,5}(?!\d)", line)}
+    assert len(extra) == 8 and 18083 in others and not extra & (others | {18081, 18082})
+
+
 def test_model_compaction_keeps_what_a_restart_reads_and_runs_again_the_same_day(tmp_path):
     from model_usage_accounting import native_snapshot
     models = tmp_path / "infra/local/campus-run-20261129-01/models"
@@ -487,3 +525,17 @@ def test_models_start_from_the_newest_state_that_holds_accounting_not_an_empty_f
     (tmp_path / "start.sh").write_text(script, encoding="utf-8")
     out = subprocess.run([bash, str(tmp_path / "start.sh"), "python", str(tmp_path)], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == str(local / "campus-run-cloud-20261212062046/models")
+    # An extra embedding server continues its own records and never those of the main server; its first start has none.
+    script = (ROOT / "infra/cloud/start_models.sh").read_text(encoding="utf-8").replace('exec "$PY"', "echo")
+    (tmp_path / "start.sh").write_text(script, encoding="utf-8")
+
+    def start(*port):
+        return subprocess.run([bash, str(tmp_path / "start.sh"), "python", str(tmp_path), *port], capture_output=True, text=True, check=True).stdout
+    first = start("18091")
+    assert "--predecessor" not in first and first.rstrip().endswith("--accounting-only --embedding-port 18091")
+    assert f"--state {local}/embed-run-18091-cloud-" in first
+    earlier = local / "embed-run-18091-cloud-20261223180000/models"
+    earlier.mkdir(parents=True)
+    (earlier / "resource-transition.json").write_text("{}", encoding="utf-8")
+    assert f"--predecessor {earlier} " in start("18091") and "--predecessor" not in start("18092")
+    assert "--embedding-port" not in start() and f"--predecessor {local}/campus-run-cloud-20261212062046/models " in start()

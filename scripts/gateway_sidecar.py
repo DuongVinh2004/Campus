@@ -30,7 +30,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts"), str(ROOT / "services/api/src")
                 str(ROOT / "infra/local/rag-fixture")]
 
 from fastapi import FastAPI, Request  # noqa: E402  (module level: FastAPI resolves the Request annotation by name)
-from fastapi.responses import JSONResponse  # noqa: E402
+from fastapi.responses import JSONResponse, Response  # noqa: E402
+from starlette.requests import ClientDisconnect  # noqa: E402
 
 from campus247.infrastructure.llm.gateway_wire import (  # noqa: E402
     MAX_BODY_BYTES, WireError, request_from_json, response_to_json)
@@ -124,7 +125,11 @@ def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
     async def generate(request: Request):
         if not authorized(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
-        raw = await request.body()
+        try:
+            raw = await request.body()
+        except ClientDisconnect:  # the turn ended (deadline, closed page) while its question was still arriving: no call was made
+            LOG.info("gateway_call abandoned before it was read")
+            return Response(status_code=499)
         if len(raw) > MAX_BODY_BYTES:
             return JSONResponse({"error": "body too large"}, status_code=413)
         try:
