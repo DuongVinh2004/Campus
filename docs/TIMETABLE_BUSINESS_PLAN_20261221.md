@@ -190,7 +190,7 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `FINAL_OUTSIDE_EXAM_WEEKS` | BLOCK | Thi cuối kỳ nằm ngoài các tuần thi | Điều 6.2. Thi giữa kỳ nằm trong tuần học nên không chịu quy tắc này |
 | `EXAM_STUDENT_CLASH` | BLOCK | Một sinh viên có hai buổi thi trùng giờ | — |
 | `EXAM_SEATS` | BLOCK | Tổng số chỗ thi < số sinh viên của lớp | — |
-| `MEETING_OUTSIDE_TERM` | BLOCK | Buổi học ở tuần không thuộc học kỳ (tuần học và tuần thi) | Điều 6.2 |
+| `MEETING_OUTSIDE_TERM` | BLOCK khi xếp buổi, WARN khi dời học kỳ | Buổi học ở tuần không thuộc học kỳ (tuần học và tuần thi). Dời học kỳ hoặc tuần 1 thì bản xem trước nêu các lớp có buổi học, lịch thi không còn khớp | Điều 6.2 |
 | `MIDTERM_OUTSIDE_TERM` | BLOCK | Thi giữa kỳ nằm ngoài học kỳ | Điều 6.2 |
 | `EXAM_CLASS_CLASH` | WARN | Buổi thi trùng giờ buổi học của lớp khác có chung sinh viên; ghi số sinh viên | — |
 
@@ -225,8 +225,8 @@ Mọi thao tác ghi theo mẫu đặt phòng:
 Lỗi trả theo problem+json: `code` là mã quy tắc ở mục 4, `detail` bằng tiếng Việt. Có giới hạn tần suất như các router hiện có.
 
 **Phòng QLĐT:**
-- Năm học: `GET|POST /v1/training/years`, `PUT /v1/training/years/{id}`, `POST …/years/{id}:submit`
-- Học kỳ và đợt: `GET|POST …/years/{id}/terms`, `PUT …/terms/{id}`, `GET|POST …/terms/{id}/rounds`, `POST …/rounds/{id}:open|close`
+- Năm học: `GET|POST /v1/training/years`, `PUT|DELETE /v1/training/years/{id}`, `POST …/years/{id}:submit|amend`. Điều chỉnh (`amend`) đưa kế hoạch đã duyệt về nháp, có lý do; trong lúc chờ duyệt lại thì chưa công bố hay mở đợt mới được. Chỉ bỏ được năm học chưa từng duyệt và không còn học kỳ
+- Học kỳ và đợt: `GET|POST …/years/{id}/terms`, `PUT|DELETE …/terms/{id}` (bỏ khi chưa có lớp học phần), `GET|POST …/terms/{id}/rounds`, `PUT|DELETE …/rounds/{id}` (khi đợt chưa mở), `POST …/rounds/{id}:open|close`
 - Danh mục: `GET|POST …/courses`, `PUT|DELETE …/courses/{id}`, `GET|POST …/departments`
 - Chương trình đào tạo: `GET …/curricula`, `POST …/curricula:import-preview|import`, `PUT …/curricula/{id}/items/{item}` (sửa tay quan hệ tiên quyết, kèm trang nguồn)
 - Lớp học phần: `GET|POST …/terms/{id}/sections`, `PUT|DELETE …/sections/{id}` (DELETE = hủy lớp có lý do, chỉ trước khi chốt)
@@ -245,7 +245,7 @@ Lỗi trả theo problem+json: `code` là mã quy tắc ở mục 4, `detail` b�
 **Ban giám hiệu:**
 - `GET /v1/training/approvals`
 - `POST …/years/{id}:approve|return` (ghi chú ít nhất 8 ký tự)
-- `POST …/decisions`
+- `POST …/decisions` (lịch đặc thù ghi theo mã lớp học phần, quyết định lúc nào cũng được; Phòng QLĐT nhận thông báo)
 
 **Trưởng bộ môn:**
 - `GET /v1/training/assignments?term=` (chỉ bộ môn của mình)
@@ -268,7 +268,7 @@ Mã nằm ở `apps/web/src/app/training/**`, `apps/web/src/app/registration/**`
 
 **Phòng QLĐT, `/training`:**
 1. **Tổng quan:** tiến độ 14 bước ở mục 1 cho học kỳ đang làm, hạn theo Điều 6.5 và 6.6, các đợt, tình trạng đồng bộ.
-2. **Năm học:** form năm học, học kỳ, đánh số tuần, các đợt. Một dải lịch theo tuần hiện ngày nghỉ, giống bảng kế hoạch năm trong ST. Nút "Trình Ban giám hiệu".
+2. **Năm học:** điều chỉnh kế hoạch đã duyệt (có lý do), sửa và bỏ học kỳ nhập nhầm; form năm học, học kỳ, đánh số tuần, các đợt. Một dải lịch theo tuần hiện ngày nghỉ, giống bảng kế hoạch năm trong ST. Nút "Trình Ban giám hiệu".
 3. **Học phần, bộ môn, chương trình:**
    - "Nhập từ kế hoạch giảng dạy": chọn văn bản, xem từng dòng nhập kèm trang nguồn, xác nhận;
    - sửa tay quan hệ tiên quyết, học trước, song hành, có trang nguồn.
@@ -282,7 +282,7 @@ Mã nằm ở `apps/web/src/app/training/**`, `apps/web/src/app/registration/**`
 8. **Rút bớt, nguyện vọng:** hàng đợi; mở lớp từ nguyện vọng.
 9. **Chốt, điều chỉnh:** xem trước số dòng lịch sẽ sinh và số người được báo.
 
-**Ban giám hiệu, `/training/approvals`:** tóm tắt kế hoạch và dải lịch; Duyệt hoặc Trả lại kèm ghi chú; ra quyết định học kỳ phụ và lịch đặc thù.
+**Ban giám hiệu, `/training/approvals`:** tóm tắt kế hoạch và dải lịch; Duyệt hoặc Trả lại kèm ghi chú; ra quyết định học kỳ phụ và lịch đặc thù (theo mã lớp, không cần chờ kế hoạch được trình).
 
 **Trưởng bộ môn, `/training/assignments`:** lớp học phần của bộ môn; chọn giảng viên trong bộ môn; thấy lịch bận và tổng số giờ dạy trong kỳ của từng người.
 

@@ -60,10 +60,10 @@ class ActionItem:
 
 | `kind` | Nguồn | Cờ nguồn | Đến hạn | Xong khi |
 |---|---|---|---|---|
-| `EXAM` | `ops_schedule` (kind thi) | schedule.personal | giờ thi | qua giờ thi |
+| `EXAM` | `ops_schedule` (kind thi) | schedule.personal | giờ thi. Khóa gồm cả giờ thi, nên đổi giờ là một việc mới | qua giờ thi |
 | `ANNOUNCEMENT_ACK` | `ann_deliveries` có `requires_ack`, chưa `acked_at` | announcements.inbox | `ack_deadline` | đã xác nhận |
 | `ANNOUNCEMENT_URGENT_UNREAD` | `ann_deliveries` `URGENT`, chưa đọc quá 2 giờ | announcements.inbox | — | đã đọc |
-| `TICKET_NEED_INFO` | `ops_tickets.status = NEED_INFO` | tickets.student | `updated_at + SLA_DAYS` | trạng thái khác |
+| `TICKET_NEED_INFO` | `ops_tickets.status = NEED_INFO` | tickets.student | — (không có hạn: hệ thống không tự đóng hồ sơ). Mỗi lần cán bộ yêu cầu bổ sung là một việc mới; nhắc lại mỗi tuần khi còn chờ | trạng thái khác |
 | `PROCEDURE_DRAFT` | `proc_runs` chưa gửi, không hoạt động 3 ngày | agent.procedures | `expires_at` | gửi hoặc hủy |
 | `EXIT_TICKET_CLOSING` | phiếu ra lớp mở, chưa nộp | learning.exit_tickets | giờ đóng | đã nộp |
 | `PRACTICE_DUE` | câu ôn tới hạn theo SM-2 | learning.practice | `next_review_at` | đã ôn |
@@ -144,9 +144,9 @@ CREATE TABLE IF NOT EXISTS nudge_daily(subject_id TEXT NOT NULL, day TEXT NOT NU
 | Phương thức, đường dẫn | Mô tả |
 |---|---|
 | `GET /v1/nudges/today` | "Việc cần làm" của tôi, tính trực tiếp: `[{key, kind, title, reason, due_at, urgency, link}]` sắp theo `score`, ≤ 20 |
-| `POST /v1/nudges/{item_key}:done` | Ẩn việc (idempotent) |
-| `POST /v1/nudges/{item_key}:snooze` | `{hours ∈ {1, 3, 24}}` |
-| `POST /v1/nudges/{item_key}:restore` | Bỏ `DONE` hoặc `SNOOZED` |
+| `POST /v1/nudges/{item_key}/done` | Ẩn việc (idempotent) |
+| `POST /v1/nudges/{item_key}/snooze` | `{hours ∈ {1, 3, 24}}` |
+| `POST /v1/nudges/{item_key}/restore` | Bỏ `DONE` hoặc `SNOOZED`; nút "Hoàn tác" ngay sau khi ẩn một việc |
 | `GET /v1/nudges/preferences` · `PUT …` | Bật tắt từng loại + bản tin; mở rộng `GET/PUT /v1/notifications/preferences` hiện có (cùng bảng) |
 
 `item_key` được kiểm thuộc về người gọi: provider phải sinh ra nó cho subject đó. Nếu không thì 404.

@@ -61,6 +61,7 @@ Giá trị: nhà trường biết ngay một thay đổi chạm tới những đ
   - Giữ 20 release gần nhất cộng mọi release còn được một luật F2 tham chiếu.
 - Ghi theo kiểu atomic: ghi `.tmp`, fsync, rồi rename, giống `retain()` trong `knowledge_platform.py`.
 - Release đầu tiên khi bật cờ không có bản trước để so. Phân tích ghi `BASELINE_ONLY`.
+- Sau khi quay về một release cũ, release kế tiếp được so với bản đã chạy trước nó, không so với bản mới nhất trong kho.
 
 ## 6. So khác và phân loại
 
