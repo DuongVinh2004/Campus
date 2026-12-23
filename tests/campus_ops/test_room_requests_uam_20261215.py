@@ -29,7 +29,8 @@ def free_slot(svc, room, who, days=3, start="13:00", end="14:00"):
     """A slot of this room with no class or exam. The seeded lessons of the room are removed first: what these tests check
     must not depend on which day they run."""
     with svc.store.tx() as c:
-        c.execute("UPDATE ops_schedule SET deleted_at=? WHERE location=?", (datetime.now(timezone.utc).isoformat(), room["room_code"]))
+        c.execute("UPDATE ops_schedule SET deleted_at=? WHERE location=(SELECT code FROM ops_rooms WHERE id=?)",
+                  (datetime.now(timezone.utc).isoformat(), room["id"]))
     day = (datetime.now(ICT) + timedelta(days=days)).date().isoformat()
     preview = svc.preview_booking(who, {"room_id": room["id"], "date": day, "start": start, "end": end,
                                         "purpose": "Dạy bù học phần", "attendees": min(10, room["capacity"])})
