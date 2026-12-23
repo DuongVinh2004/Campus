@@ -34,6 +34,13 @@ describe("features", () => {
     expect(screen.getByText(/navrooms:false/)).toBeTruthy();
   });
 
+  it("asks the server once however many parts of the page read a flag", async () => {
+    snapshot.mockResolvedValue({ version: 1, features: { "rooms.booking": false } });
+    render(<><Probe /><Probe /><Probe /></>);
+    await waitFor(() => expect(screen.getAllByText(/rooms:false/)).toHaveLength(3));
+    expect(snapshot).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the last known values when a refresh fails", async () => {
     snapshot.mockResolvedValueOnce({ version: 1, features: { "rooms.booking": false } });
     render(<Probe />);

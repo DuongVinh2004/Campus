@@ -8,7 +8,7 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 
 export interface TicketDraftData {
   certDestinationOrg: string;

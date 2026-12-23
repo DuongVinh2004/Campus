@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Loader2, MessageCircle } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { useVinUniForms } from "@/lib/vinuni-workspace";
 import { VINUNI_SOURCES, documentTypes, validateForm, visibleFields, type VinUniTask, type FormField } from "@/lib/vinuni-forms";
 import { useAssistant } from "@/lib/assistant-context";

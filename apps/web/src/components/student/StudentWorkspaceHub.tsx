@@ -11,7 +11,7 @@ import {
   ChevronRight,
   Plus,
 } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 
 interface StudentWorkspaceHubProps {
   onOpenGate1: () => void;

@@ -3,7 +3,7 @@ import { useEffect,useMemo,useRef,useState,type FormEvent } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import type { ReaderSelection } from "./reader/LearningPdfReader";
 import styles from "./learning.module.css";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 type Citation={version_id:string;material_id:string;offering_id:string;page_no:number;quote:string;source_sha256:string};
 type Explanation={answer:string;questions:string[];citations:Citation[];scope:string};
 export function LearningExplanation({versionId,selection,available,onSource,actorId}:{versionId:string;selection:ReaderSelection|null;available:boolean;onSource:(versionId:string,pageNo:number)=>void;actorId?:string}){

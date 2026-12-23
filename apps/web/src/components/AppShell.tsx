@@ -2,7 +2,7 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { clearLegacyLocalToken, sessionLoginHref } from "../features/chat/local-session";
 import { LearningSessionNotice, PreservedActivity, useLearningSession } from "../features/learning/learning-session";
-import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-drafts";
+import { ChatDraftActor, chatDraftActorScope } from "../features/chat/draft-store";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useFeatureCheck, useNavEnabled } from "../lib/features";
 import { useRegistrationOpen } from "../lib/registration-api";
@@ -55,7 +55,7 @@ import { useT, type MessageKey } from "../lib/i18n";
 import { CERTIFICATE_DEMO } from "../lib/data/api/certificate-gateway";
 import { SERVICE_DEMO } from "../lib/data/api/service-gateway";
 import { AccessibleDialog } from "./shared/AccessibleDialog";
-import { useOptionalUnifiedAssistant } from "../lib/unified-assistant-runtime";
+import { useOptionalUnifiedAssistant } from "../lib/assistant-runtime-context";
 import { PanelResizeHandle } from "./shared/PanelResizeHandle";
 
 // "training" = Phòng Đào tạo (TRAINING_OFFICER), "board" = Ban Giám hiệu (ACADEMIC_BOARD). A department head is a

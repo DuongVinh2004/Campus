@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { DATA_MODE_KEY } from "@/lib/data/config";
 
 export function DataModeSwitcher() {

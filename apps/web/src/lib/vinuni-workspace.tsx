@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { defaults } from "./vinuni-forms";
-import { useStore } from "./store";
+import { useStore } from "./store-context";
 import { useStudentWorkspace } from "./student-workspace";
 import { createVinUniFormStore } from "./vinuni-form-store";
 

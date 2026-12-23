@@ -11,7 +11,7 @@ import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind, type Ticket } from "@/lib/campus-ops-api";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
-import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { IconButton } from "@/components/shared/IconButton";

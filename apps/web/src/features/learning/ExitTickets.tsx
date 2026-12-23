@@ -17,7 +17,7 @@ import { DateInput } from "../../components/shared/DateInput";
 import { classDateTimeCandidates, classDateTimeText, utcOffsetLabel, zoneNote } from "./learning-time";
 import type { ReadingInstruction } from "./ReadingInstructions";
 import styles from "./learning.module.css";
-import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState,useTabDraftOwner } from "../chat/draft-store";
 
 const gateway = new LearningGateway();
 const emptyTime: LearningExitWallInput = { local: "" };

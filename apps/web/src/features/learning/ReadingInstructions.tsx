@@ -3,7 +3,7 @@ import { useT } from "@/lib/i18n";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway,type LearningExitTicket,type LearningMaterial } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
-import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState,useTabDraftOwner } from "../chat/draft-store";
 import {LearningMetadataForm} from './LearningMetadataForm';
 type PageRange={start:number;end:number};
 type InstructionRevision = {

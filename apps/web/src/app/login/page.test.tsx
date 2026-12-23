@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import LoginPage from "./page";
-import * as storeModule from "@/lib/store";
+import * as storeModule from "@/lib/store-context";
 
 const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({

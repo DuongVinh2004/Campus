@@ -11,7 +11,7 @@ import {
 } from "../../lib/data/api/learning-gateway";
 import type { ReaderSelection } from "./reader/reader-anchors";
 import styles from "./learning.module.css";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 
 const api = new LearningGateway();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;

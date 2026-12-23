@@ -10,7 +10,7 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 
 interface Submit1ModalProps {
   onSuccess: (ticketId: string) => void;

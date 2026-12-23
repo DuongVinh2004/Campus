@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useOptionalUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useOptionalUnifiedAssistant } from "@/lib/assistant-runtime-context";
 import type { SurfaceContext } from "@/lib/assistant-state-service";
 import type { ResourceRef } from "@/lib/unified-ai-contracts";
 import { ApiClientError } from "@/lib/api/client";

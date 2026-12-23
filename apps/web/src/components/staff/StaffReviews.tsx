@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronLeft, ChevronRight, FileSearch, CheckCircle2, Pencil } from "lucide-react";
 import type { EvidenceCitation, FindingAiLabel, ReviewCase, ReviewFinding } from "@/lib/types";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { effectiveFinding, findingLabels, reviewReadiness, reviewSnapshot } from "@/lib/staff-policy";
 import { draftSupplementRequest, generateReviewReport } from "@/lib/review-service";
 import { StatusBadge } from "@/components/shared/StatusBadge";
