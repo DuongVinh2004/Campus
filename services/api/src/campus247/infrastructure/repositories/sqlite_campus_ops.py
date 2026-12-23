@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from campus247.infrastructure.repositories.sqlite_reuse import ReusableConnections
 from campus247.infrastructure.sqlite_wal import enable_wal
 from campus247.ports.campus_ops import ICT, OpsError, now_iso, uuid7  # noqa: F401 -- re-exported for callers
 
@@ -96,6 +97,8 @@ class CampusOpsStore:
         self.path = Path(path).absolute()
         if self.path.suffix != ".sqlite3" or not self.path.parent.is_dir():
             raise ValueError("explicit existing directory and .sqlite3 filename required")
+        # Opening a connection costs about 1 ms of CPU (it reads the whole schema), a small query on an open one 0.004 ms.
+        self._connections = ReusableConnections()
         with self.tx() as c:
             for statement in [s for s in SCHEMA.split(";") if s.strip()]:
                 c.execute(statement)
@@ -139,13 +142,19 @@ class CampusOpsStore:
         c.execute("PRAGMA synchronous=NORMAL")
         return c
 
+    def close(self) -> None:
+        """Close this thread's kept connection, so that the file can be moved or deleted (Windows keeps an open file)."""
+        self._connections.close_current_thread()
+
     @contextmanager
     def tx(self):
-        c = self._connect()
+        c, temporary = self._connections.checkout(self._connect)
+        failed = True
         try:
             c.execute("BEGIN IMMEDIATE")
             yield c
             c.execute("COMMIT")
+            failed = False
         except BaseException:
             try:
                 c.execute("ROLLBACK")
@@ -153,14 +162,17 @@ class CampusOpsStore:
                 pass
             raise
         finally:
-            c.close()
+            self._connections.release(c, temporary, failed)
 
     def query(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
-        c = self._connect()
+        c, temporary = self._connections.checkout(self._connect)
+        failed = True
         try:
-            return [dict(r) for r in c.execute(sql, tuple(params)).fetchall()]
+            rows = [dict(r) for r in c.execute(sql, tuple(params)).fetchall()]
+            failed = False
+            return rows
         finally:
-            c.close()
+            self._connections.release(c, temporary, failed)
 
     def one(self, sql: str, params: Iterable[Any] = ()) -> dict[str, Any] | None:
         rows = self.query(sql, params)

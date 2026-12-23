@@ -36,8 +36,14 @@ def _dt(text: str | None) -> datetime | None:
     return datetime.fromisoformat(text) if text else None
 
 
-def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = None) -> Snapshot:
-    """Live (not soft-deleted) training data of the chosen terms, or of every term, as domain values."""
+EVERYONE = "*"
+
+
+def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = None, *, student_code: str | None = EVERYONE) -> Snapshot:
+    """Live (not soft-deleted) training data of the chosen terms, or of every term, as domain values.
+
+    `student_code`: only this student's registrations (None: nobody's). A reader that runs on every chat turn needs no
+    other, and its work must not grow with the number of students."""
     years = {r["id"]: Year(r["id"], r["code"], date.fromisoformat(r["starts_on"]), date.fromisoformat(r["week1_monday"]),
                            r["status"], _dt(r["submitted_at"]))
              for r in store.query("SELECT * FROM trn_years WHERE deleted_at IS NULL")}
@@ -70,14 +76,16 @@ def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = No
              tuple((x["room_code"], int(x["seats"])) for x in json.loads(r["rooms"])), r["note"])
         for r in store.query("SELECT * FROM trn_exams WHERE deleted_at IS NULL ORDER BY section_id, kind")
         if r["section_id"] in section_ids)
-    enrolments = tuple(
+    of_one = "" if student_code == EVERYONE else " AND student_code = ?"
+    enrolled = () if student_code is None else tuple(
         Enrolment(r["id"], r["section_id"], r["student_code"], r["subject_id"], r["status"])
-        for r in store.query("SELECT * FROM trn_enrolments WHERE deleted_at IS NULL ORDER BY section_id, student_code")
+        for r in store.query(f"SELECT * FROM trn_enrolments WHERE deleted_at IS NULL{of_one} ORDER BY section_id, student_code",
+                             (student_code,) if of_one else ())
         if r["section_id"] in section_ids)
     period_sets: dict[str, list[Period]] = {}
     for r in store.query("SELECT * FROM trn_period_sets WHERE deleted_at IS NULL ORDER BY code, no"):
         period_sets.setdefault(r["code"], []).append(Period(r["no"], time.fromisoformat(r["starts"]), time.fromisoformat(r["ends"])))
-    return Snapshot(tuple(years.values()), tuple(terms), courses, sections, meetings, exams, enrolments,
+    return Snapshot(tuple(years.values()), tuple(terms), courses, sections, meetings, exams, enrolled,
                     {code: period_map(p) for code, p in period_sets.items()})
 
 

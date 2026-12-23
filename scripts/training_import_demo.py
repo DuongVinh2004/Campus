@@ -142,7 +142,11 @@ def plan(args) -> int:
     with tempfile.TemporaryDirectory(prefix="training-plan-") as tmp:
         scratch = Path(tmp) / "campus-ops.sqlite3"
         copy_db(db, scratch)
-        result = importer.run(CampusOpsStore(scratch), members(), days_off())
+        store = CampusOpsStore(scratch)
+        try:
+            result = importer.run(store, members(), days_off())
+        finally:
+            store.close()
     print(json.dumps({"db": str(db), "dry_run": True, **_brief(result)}, ensure_ascii=False, indent=1))
     return 0
 
