@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from campus247.application.agents.knowledge_ops import mask_contacts
 from campus247.application.agents.spans import span
@@ -21,6 +21,7 @@ from campus247.application.agents.tools import answer_question
 
 _ATOM = re.compile(r"\b(?=\w*\d)\w+(?:[./-]\w+)*\b")
 _DECISION = re.compile(r"\bđã\s+(?:được\s+)?(?:duyệt|chấp thuận|phê duyệt|giải quyết xong|hoàn tất|đồng ý)\b", re.IGNORECASE)
+_VN = timezone(timedelta(hours=7))   # Vietnam has no daylight saving
 STAFF_ROLES = {"SUPPORT_OFFICER", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"}
 
 
@@ -31,6 +32,14 @@ def mask_case(text: str, detail: dict) -> str:
         if value:
             text = re.sub(re.escape(str(value)), "[sinh viên]", text, flags=re.IGNORECASE)
     return re.sub(r"\b(?:SIM-)?\d{7,}\b", "[mã]", text)
+
+
+def _local_time(stamp) -> str:
+    """"2026-12-22T07:05:00Z" -> "14:05 ngày 22/12/2026"."""
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).astimezone(_VN).strftime("%H:%M ngày %d/%m/%Y")
+    except ValueError:
+        return str(stamp)
 
 
 def case_facts(detail: dict, now: datetime | None = None) -> list[str]:
@@ -44,7 +53,7 @@ def case_facts(detail: dict, now: datetime | None = None) -> list[str]:
     facts = [f"Loại hồ sơ: {detail.get('service_label')}; trạng thái: {status}; ưu tiên: {priority}.",
              f"Đã mở {max(0, (now - created).days)} ngày" + ("; QUÁ HẠN xử lý." if detail.get("overdue") else ".")]
     if student:
-        facts.append(f"Sinh viên đã gửi {len(student)} tin; tin gần nhất lúc {student[-1].get('created_at')}.")
+        facts.append(f"Sinh viên đã gửi {len(student)} tin; tin gần nhất lúc {_local_time(student[-1].get('created_at'))}.")
     empty = [k for k, v in (detail.get("fields") or {}).items() if v in (None, "", [])]
     if empty:
         facts.append("Trường còn trống trong hồ sơ: " + ", ".join(empty[:8]) + ".")

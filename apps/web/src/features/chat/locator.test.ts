@@ -13,6 +13,13 @@ describe("readableLocator", () => {
       .toBe("Chương II · Điều 12 · Trang 7–8");
   });
 
+  it("recognises the title when it is shown more readably than it is stored", () => {
+    const stored = "K70_and_earlier_verify_individual_row — Kỹ thuật ô tô";
+    expect(readableLocator({ section_path: `${stored} · trang 1 · chars 0:3245` }, "K70 trở về trước — Kỹ thuật ô tô")).toBe("Trang 1");
+    expect(readableLocator({ section_path: `${stored} · trang 1` }, stored)).toBe("Trang 1");
+    expect(readableLocator({ section_path: "Thông báo đợt tháng10năm2026 · trang 2" }, "Thông báo đợt tháng 10 năm 2026")).toBe("Trang 2");
+  });
+
   it("falls back to the paragraph id, then to the page, and never prints a raw range", () => {
     expect(readableLocator({ section_path: "chars 10:20", paragraph_id: "p-4" }, "x")).toBe("p-4");
     expect(readableLocator({ section_path: "", page_start: 3 }, "x")).toBe("Trang 3");

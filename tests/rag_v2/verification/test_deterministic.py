@@ -154,3 +154,15 @@ def test_short_negated_phrase_elsewhere_in_a_long_row_does_not_reject_an_affirma
 def test_dropped_three_word_negation_in_a_long_row_is_still_rejected():
     source = "Quy định chung về thi. " * 40 + "Sinh viên không được nghỉ học tạm thời trong học kỳ thi."
     assert "NEGATION_MISMATCH" in _check("Sinh viên được nghỉ học tạm thời trong học kỳ thi.", source).reasons
+
+
+def test_a_year_the_source_prints_for_an_event_is_no_academic_year_claim():
+    from campus247.rag_v2.types import Scope, Statement, Unit
+    body = "Năm 2017: Trường được công nhận đạt chuẩn kiểm định. Quy định áp dụng từ năm học 2026-2027."
+    unit = Unit("e" * 16, ("c",), "d", "v", "t", "f", "page", "p", None, body, scope=Scope(academic_years=("2026-2027",)))
+
+    def reasons(text):
+        return check_statement(Statement(text, (unit.unit_id,)), {unit.unit_id: unit}).reasons
+    assert reasons("Năm 2017, Trường được công nhận đạt chuẩn kiểm định.") == ()
+    for wrong in ("Quy định áp dụng từ năm học 2017.", "Quy định áp dụng từ năm 2017.", "Trường được công nhận đạt chuẩn năm 2018."):
+        assert "SCOPE_MISMATCH" in reasons(wrong), wrong

@@ -1,0 +1,13 @@
+# Agent switches of both profiles: the local launcher sets these for the API and the worker, and infra/cloud/campus247.env.example
+# carries the same values for the VM (tests/operations/test_agent_switches.py keeps the two equal). A CAMPUS247_AGENT_<NAME> already set
+# in the environment wins. off | shadow | on; what each one does is written in the example file.
+schema = "campus247-agents-v1"
+
+[agents]
+planner = "on"
+rules = "on"
+knowledge_ops = "on"
+staff_brief = "on"
+policy_explainer = "on"
+mcp = "on"
+timetable = "on"

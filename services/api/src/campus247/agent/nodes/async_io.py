@@ -235,7 +235,7 @@ def merged_classify_mode() -> str:
 
 _SAFETY_FIELDS = ("severity", "is_crisis", "confidence", "reason", "labels", "immediacy", "target",
                   "handover_recommended", "reason_codes")
-_ROUTE_FIELDS = ("route", "search_question", "clean_question")
+_ROUTE_FIELDS = ("route", "search_question", "clean_question", "search_terms")
 
 
 async def _combined(gateway: LlmGateway, state: AgentState):

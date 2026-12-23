@@ -130,3 +130,14 @@ def _negation_pattern(question: str) -> str:
     raw = unicodedata.normalize("NFC", question.lower())
     words = [*_SURE_NEGATIONS, *(folded for marked, folded in _MARKED_NEGATIONS if marked in raw)]
     return "|".join(re.escape(word) for word in words)
+
+
+def safe_terms(proposed: object) -> str | None:
+    """The router's official words for what is asked, fit to be searched with: words only, no figure, code or link; None otherwise."""
+    if isinstance(proposed, (list, tuple)):
+        proposed = ", ".join(item for item in proposed if isinstance(item, str))
+    if not isinstance(proposed, str):
+        return None
+    phrases = [" ".join(part.split()) for part in re.split(r"[,;\n]", proposed)]
+    kept = [part for part in phrases if 1 < len(part) <= 60 and not re.search(r"\d|https?:|www\.|@", part)][:8]
+    return ", ".join(dict.fromkeys(kept)) or None

@@ -402,6 +402,10 @@ def build_agent_graph(
 
 
 
+def _pre_safety(turn: NormalizedTurn) -> AgentState:
+    return pre_safety_rules_node(normalize_input_node(AgentState(request=turn)))
+
+
 def _log_stalled_tasks() -> None:
     """Where every task of this event loop is waiting: the innermost awaited frames as 'module.function:line'."""
     lines = []
@@ -531,6 +535,17 @@ class CampusAgentWorkflow:
             return self._failure(initial_state)
         finally:
             watchdog.cancel()
+
+    async def screen(self, turn: NormalizedTurn, *, timeout_s: float = 6.0) -> AgentState:
+        """Only the safety steps of the graph (normalise, rules, sensitive classifier, merge), for an answer code gives without
+        the rest of it. A classifier that fails or is late leaves the deterministic decision, as in the graph."""
+        state = _pre_safety(turn)
+        try:
+            async with asyncio.timeout(timeout_s):
+                classified = await async_io.sensitive_classifier_node(state, self._gateway)
+        except TimeoutError:
+            classified = sensitive_classifier_node(state)
+        return merge_safety_node(classified)
 
     def _finish(self, raw_res, initial_state, turn):
         if isinstance(raw_res, dict):

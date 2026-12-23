@@ -62,14 +62,15 @@ async def test_surrounding_text_missing_fields_and_invalid_labels():
 
 
 @pytest.mark.asyncio
-async def test_only_twelve_units_and_structured_output():
+async def test_sources_beyond_the_limit_are_not_sent_and_cannot_be_cited():
+    from campus247.rag_v2.generation.packing import MAX_SOURCES
     gateway = FakeGateway(structured={"statements": [
-        {"text": "Nguồn mười hai", "unit_ids": ["U12"]},
-        {"text": "Nguồn mười ba", "unit_ids": ["U13"]}]})
-    result = await run(gateway, [unit(i, f"Nội dung riêng {i}") for i in range(1, 15)])
-    assert [stmt.unit_ids for stmt in result] == [("stable-12",)]
+        {"text": "Nguồn cuối", "unit_ids": [f"U{MAX_SOURCES}"]},
+        {"text": "Nguồn thừa", "unit_ids": [f"U{MAX_SOURCES + 1}"]}]})
+    result = await run(gateway, [unit(i, f"Nội dung riêng {i}") for i in range(1, MAX_SOURCES + 3)])
+    assert [stmt.unit_ids for stmt in result] == [(f"stable-{MAX_SOURCES}",)]
     payload = json.loads("".join(item["content"] for item in gateway.requests[0].input_items))
-    assert len(payload["sources"]) == 12
+    assert len(payload["sources"]) == MAX_SOURCES
     assert payload["sources"][0]["label"] == "[U1]"
 
 

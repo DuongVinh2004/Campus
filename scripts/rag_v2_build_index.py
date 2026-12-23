@@ -7,6 +7,7 @@ import sys
 import time
 import warnings
 from collections import Counter
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -166,7 +167,10 @@ def main(argv=None):
     parser.add_argument("--base", type=Path, help="Reuse unchanged chunk vectors from this validated snapshot")
     parser.add_argument("--batch-size", type=int, default=20, choices=range(1, 21))
     parser.add_argument("--contexts", type=Path, help="Checked context sentences (jsonl: unit_id, context) for contextual retrieval")
+    parser.add_argument("--layouts", type=Path, help="Page layouts of designed PDFs (scripts/rag_v2_layout.py)")
     args = parser.parse_args(argv)
+    if args.base and not args.embed:
+        parser.error("--base requires --embed")
     # Preflight all output paths before any model request or file creation.
     from campus247.rag_v2.adapters.index_store import FILES, _directory
     output = _directory(args.output)
@@ -178,31 +182,41 @@ def main(argv=None):
     chunks = [normalize_row(row) for row in source_rows]
     if len({r["chunk_id"] for r in chunks}) != len(chunks):
         raise ValueError("DUPLICATE_CORPUS_CHUNK")
-    units = build_units(chunks)
+    inventory = chunk_inventory(chunks)
+    base = read_index(args.base) if args.base else None
+    # The layouts of the base stay valid for the pages that have not changed (they are kept under the hash of the page text).
+    layouts = {**((base.manifest.get("layouts") or {}) if base else {}),
+               **(json.loads(args.layouts.read_text(encoding="utf-8"))["layouts"] if args.layouts else {})}
+    layouts = {key: layouts[key] for key in dict.fromkeys(inventory.values()) if key in layouts}
+    units = build_units(chunks, layouts)
     issues = check_units(chunks, units)
     if issues:
         raise ValueError(f"UNIT_CHECK_FAILED: {Counter(i.code for i in issues)}")
     facts = extract_facts(units)
-    contexts_meta = None
+    # A unit that has not changed keeps the context sentence it has in the base: a refresh after a publication names only the base.
+    sentences = {u.unit_id: u.search_context for u in base.units if u.search_context} if base else {}
+    contexts_meta = dict(base.manifest.get("search_context") or {}) if base else {}
     if args.contexts:
         # Plan 6.3.2: attach the checked context sentences (scripts/rag_v2_contexts.py) by unit id. Units, scope and facts
         # were built above without them, so they change only BM25 and the document embedding.
         raw = args.contexts.read_bytes()
-        sentences = {}
+        contexts_meta = {"file_sha256": sha256(raw).hexdigest()}
         for line in raw.decode("utf-8").splitlines():
             if line.strip():
                 row = json.loads(line)
                 if row.get("unit_id") and isinstance(row.get("context"), str) and row["context"].strip():
                     sentences[row["unit_id"]] = " ".join(row["context"].split())
-        from dataclasses import replace as _replace
-        units = [_replace(u, search_context=sentences[u.unit_id]) if u.unit_id in sentences else u for u in units]
-        contexts_meta = {"file_sha256": sha256(raw).hexdigest(), "units_with_context": sum(1 for u in units if u.search_context)}
+    # What the layout says about a unit (the section it is part of) goes before a sentence.
+    units = [replace(u, search_context=sentences[u.unit_id]) if u.unit_id in sentences and not u.search_context else u for u in units]
+    if any(u.search_context for u in units):
+        contexts_meta["units_with_context"] = sum(1 for u in units if u.search_context)
     manifest = {"corpus_sha256": sha256(payload).hexdigest(), "chunk_count": len(chunks),
                 "coverage_by_family": coverage_stats(chunks, units),
                 "facts_by_kind": dict(Counter(f.kind for f in facts)),
                 "embedding_model": None, "release_id": None, "generation": None,
-                "chunk_inventory": chunk_inventory(chunks), "chunk_gaps": inventory_gaps(chunks, units),
-                "splitter_version": SPLITTER_VERSION, **({"search_context": contexts_meta} if contexts_meta else {})}
+                "chunk_inventory": inventory, "chunk_gaps": inventory_gaps(chunks, units),
+                "splitter_version": SPLITTER_VERSION, **({"search_context": contexts_meta} if contexts_meta else {}),
+                **({"layouts": layouts} if layouts else {})}
     source_manifest = args.corpus.with_name("manifest.json")
     if source_manifest.exists():
         exported = json.loads(source_manifest.read_text(encoding="utf-8"))
@@ -211,9 +225,6 @@ def main(argv=None):
         snapshot = exported.get("snapshot", {})
         manifest.update({k: snapshot.get(k) for k in ("release_id", "generation", "policy_generation")})
     matrix = np.empty((len(units), 0), dtype=np.float32)
-    base = read_index(args.base) if args.base else None
-    if args.base and not args.embed:
-        parser.error("--base requires --embed")
     if args.embed:
         globals()["USE_CACHE"] = True
         matrix, model_metadata = embed_units(units, batch_size=args.batch_size, base=base,
@@ -223,7 +234,7 @@ def main(argv=None):
         manifest.update(model_metadata)
     write_index(output, units, facts, matrix, manifest)
     saved = read_index(output)
-    print(json.dumps(saved.manifest, ensure_ascii=False, indent=2))
+    print(json.dumps({k: len(v) if k == "layouts" else v for k, v in saved.manifest.items()}, ensure_ascii=False, indent=2))
     return 0
 
 

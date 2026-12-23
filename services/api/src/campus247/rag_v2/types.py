@@ -37,6 +37,11 @@ class Unit:
     # Contextual retrieval (upgrade plan 6.3.2): one generated sentence saying where the unit belongs. Read only by BM25 and
     # the document embedding; never part of `text`, never quoted, never evidence for a check, never sent to the generator.
     search_context: str = ""
+    # Set per turn from the source row (never stored in an index): the semesters and prerequisites of this text are only drawn in
+    # the document, so no statement may take either from it.
+    layout_unproven: bool = False
+    # Set per turn as well: the sentence in which the unit's document says whom all of it applies to ("từ khóa 70", "hệ chính quy").
+    applies_to: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,11 @@ class Understanding:
     # Scope names the question mentions (majors, programmes; folded). The service checks that the sources it found carry them.
     scope_terms: tuple[str, ...] = ()
 
+    @property
+    def asked(self) -> str:
+        """The question as typed and as searched: figures of either are the person's own, not claims of an answer."""
+        return f"{self.original}\n{self.search_query}"
+
 
 @dataclass(frozen=True)
 class Candidate:
@@ -91,7 +101,7 @@ class Statement:
 class StatementVerdict:
     statement: Statement
     passed: bool
-    reasons: tuple[str, ...] = ()    # finite codes: NUMBER_NOT_IN_SOURCE, CODE_NOT_IN_SOURCE, DATE_NOT_IN_SOURCE, NEGATION_MISMATCH, UNIT_NOT_CITED, SEMANTIC_UNSUPPORTED, SCOPE_MISMATCH
+    reasons: tuple[str, ...] = ()    # finite codes: NUMBER_NOT_IN_SOURCE, CODE_NOT_IN_SOURCE, DATE_NOT_IN_SOURCE, NEGATION_MISMATCH, UNIT_NOT_CITED, SEMANTIC_UNSUPPORTED, SCOPE_MISMATCH, LAYOUT_NOT_PROVEN
 
 
 @dataclass(frozen=True)
