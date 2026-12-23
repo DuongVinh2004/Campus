@@ -160,3 +160,32 @@ def test_proxy_forwards_everything_the_graph_and_health_use():
     assert proxy.prefetch(None) == "prefetched" and proxy.rag_v2_status.warm == "ready" and hasattr(proxy, "prefetch")
     with pytest.raises(AttributeError):
         SwappableRagNode.__new__(SwappableRagNode).missing
+
+
+def test_a_replaced_index_can_be_freed_and_the_new_one_leaves_the_garbage_collector_alone(monkeypatch):
+    """Full collections walked the whole index and stopped every request for half a second (audit 2026-12-23)."""
+    import gc
+    import weakref
+    old, new = FakeNode("old", "r1", 27), FakeNode("new", "r2", 28)
+    old.me = old   # a cycle: only a collection can free it
+    gone = weakref.ref(old)
+    proxy = SwappableRagNode(old)
+    patch_loader(monkeypatch, [new])
+    monkeypatch.setattr(RagV2IndexReloader, "OLD_INDEX_ROOM_S", 0.01)
+    ready = {"id": "reg-1", "path": "data/rag_v2_index/embedded3"}
+    del old
+
+    async def run():
+        module.settle_long_lived_objects()
+        settled = gc.get_freeze_count()
+        await reloader(proxy, FakeStore(ready)).step()
+        during = gc.get_freeze_count()
+        await asyncio.sleep(0.05)
+        return settled, during, gc.get_freeze_count()
+
+    try:
+        settled, during, after = asyncio.run(run())
+    finally:
+        gc.unfreeze()
+    assert proxy.current is new and gone() is None
+    assert settled > 0 and during == 0 and after > 0

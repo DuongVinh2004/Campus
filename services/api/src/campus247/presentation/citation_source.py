@@ -9,6 +9,7 @@ from campus247.application.conversation.citation_source import (
     CitationSourceUnavailable,
 )
 from campus247.bootstrap.telemetry import extract_trace_context
+from campus247.presentation.identity import get_current_identity
 
 
 def create_citation_source_router(*, service: CitationSourceService) -> APIRouter:
@@ -16,9 +17,7 @@ def create_citation_source_router(*, service: CitationSourceService) -> APIRoute
 
     @router.get("/v1/conversations/{conversation_id}/messages/{message_id}/citations/{citation_id}/source")
     async def read_source(conversation_id: str, message_id: str, citation_id: str, request: Request):
-        identity = getattr(request.state, "identity", None)
-        if identity is None:
-            raise HTTPException(status_code=401, detail="Phiên đăng nhập hợp lệ là bắt buộc.")
+        identity = get_current_identity(request)  # also refuses an account locked while its session was open
         try:
             async with asyncio.timeout(5):
                 result = await service.read(identity, conversation_id, message_id, citation_id,

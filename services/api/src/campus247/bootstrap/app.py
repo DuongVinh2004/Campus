@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -72,11 +73,16 @@ from campus247.presentation.capabilities import CapabilityManager
 from campus247.presentation.identity import IdentityMiddleware
 
 
+REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 class RequestIdMiddleware(BaseHTTPMiddleware):
     """Assign X-Request-Id header and state attribute to every incoming request."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        request_id = request.headers.get("x-request-id") or generate_uuid7()
+        # The caller's own id is kept only when it is short and plain: it is repeated in the answer and in error records.
+        given = request.headers.get("x-request-id", "")
+        request_id = given if REQUEST_ID.fullmatch(given) else generate_uuid7()
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-Id"] = request_id
@@ -99,9 +105,10 @@ async def lifespan(app: FastAPI):
         await knowledge_runtime.start()
     warmup = None
     if settings.rag_engine == "v2" and knowledge_runtime is not None:
-        from campus247.bootstrap.rag_v2 import start_rag_v2_warmup
+        from campus247.bootstrap.rag_v2 import settle_long_lived_objects, start_rag_v2_warmup
         warmup = app.state.rag_v2_warmup_task = start_rag_v2_warmup(
             app.state.rag_v2_node, knowledge_runtime, app.state.retrieval_context_factory)
+        warmup.add_done_callback(lambda _task: settle_long_lived_objects())
     reloader_task = None
     reload_args = getattr(app.state, "rag_v2_reload", None)
     if (reload_args is not None and warmup is not None and os.environ.get("CAMPUS247_RAG_V2_HOT_RELOAD", "1") != "0"
@@ -223,6 +230,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     # 1. Request ID Middleware
     app.add_middleware(RequestIdMiddleware)
 
+    # Body size, inside the identity and rate limit middleware added below: it knows who asks, and a refused call reads nothing.
+    from campus247.presentation.middleware.body_limits import BodyLimitMiddleware
+    app.add_middleware(BodyLimitMiddleware)
+
     # Register RFC 9457 Problem Details Exception Handlers
     app.add_exception_handler(HTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
@@ -274,6 +285,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=30, window_seconds=60, fail_closed=True),  # reading them counts too
         RateLimitRule(path_prefix="/v1/privacy/export", max_requests=5, window_seconds=60, fail_closed=True),
+        RateLimitRule(path_prefix="/mcp", max_requests=30, window_seconds=60, fail_closed=True),  # its tools run the same turns as the chat
     ]
     # Training office and registration (served only while their features are on; the limits are harmless otherwise).
     from campus247.presentation.training import TRAINING_RATE_LIMITS

@@ -163,6 +163,7 @@ def run(out: Path, name: str = "a") -> dict:
             s["wrong"] += len(wrong)
             s["gold_values"] += len(case["fields"])
             s["complete"] += len(complete)
+        store.close()  # Windows does not delete a folder that holds an open file
     total = {k: sum(s[k] for s in per.values()) for k in ("cases", "recognised", "filled", "wrong", "gold_values", "complete")}
     report = {"set": name, "seed": SETS[name][0], "per_procedure": per, "total": total,
               "recognition": round(total["recognised"] / total["cases"], 4),

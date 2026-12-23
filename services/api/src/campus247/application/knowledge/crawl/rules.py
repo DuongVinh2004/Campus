@@ -8,6 +8,7 @@ import zlib
 from urllib.parse import parse_qsl, quote, unquote, urldefrag, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
+from campus247.application.knowledge.crawl.docx_text import declares_entities
 from campus247.application.knowledge.platform_models import PlatformError
 from campus247.application.knowledge.values import public_document_url
 
@@ -211,6 +212,8 @@ def parse_sitemap(xml: bytes, *, limit: int = 5000) -> tuple[list[str], list[str
         if xml[:2] == b"\x1f\x8b":
             with gzip.GzipFile(fileobj=io.BytesIO(xml)) as stream:
                 xml = stream.read(MAX_SITEMAP_BYTES)
+        if declares_entities(xml):  # the sitemap format has neither; entities would expand past the page limit
+            return [], []
         root = ET.fromstring(xml)
     except (ET.ParseError, OSError, EOFError, zlib.error):
         return [], []

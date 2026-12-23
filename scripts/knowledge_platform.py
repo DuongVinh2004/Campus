@@ -931,7 +931,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     app.include_router(create_agents_router(
         staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
                                     mode=lambda: agent_mode("staff_brief")),
-        mcp_tool_runner=mcp_tool))
+        mcp_tool_runner=mcp_tool, admission=getattr(app.state, "chat_admission", None),
+        chat_enabled=lambda actor: feature_service.enabled("chat.assistant", actor)))
     # AG1 reports written by the worker; retrieval and conflicts are checked here, against the serving index.
     from campus247.application.agents.knowledge_ops import retrieval_checker, served_documents
     from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
@@ -1216,6 +1217,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         password: str
     # The app builds endpoint annotations at registration time under postponed annotations.
     globals().update(Request=Request, LoginBody=LoginBody)
+    # Password hashing is slow on purpose (50-160 ms); on the event loop each sign-in froze every other request of this
+    # process. One thread: the adapters' attempt counters are not thread safe, and a flood of guesses gets one core at most.
+    from concurrent.futures import ThreadPoolExecutor
+    from campus247.presentation.fair_queue import FairQueue, QueueFull
+    sign_in = FairQueue(ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in"))
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1228,7 +1234,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if len(body.username)>100 or len(body.password)>200:
             raise HTTPException(401)
         try:
-            token = campus_adapter.authenticate(body.username, body.password)
+            token = await sign_in.run(request.client.host if request.client else "", campus_adapter.authenticate, body.username, body.password)
+        except QueueFull:
+            raise HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"}) from None
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
         actor = campus_adapter.resolve_token(token)

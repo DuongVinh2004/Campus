@@ -108,8 +108,17 @@ class AnnouncementService:
         with store.tx() as c:
             for statement in [s for s in SCHEMA.split(";") if s.strip()]:
                 c.execute(statement)
+            present = {column["name"] for column in c.execute("PRAGMA table_info(ann_announcements)").fetchall()}
+            for column in ("edited_by", "submitted_by"):  # databases made before 2026-12-23
+                if column not in present:
+                    c.execute(f"ALTER TABLE ann_announcements ADD COLUMN {column} TEXT")
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _had_a_hand_in(actor: IdentityContext, row: dict) -> bool:
+        """The second person is someone who neither wrote the notice, nor changed its text last, nor sent it for approval."""
+        return actor.subject_id in (row["author_subject_id"], row["edited_by"], row["submitted_by"])
+
     @staticmethod
     def _staff(actor: IdentityContext) -> bool:
         return bool(STAFF.intersection(actor.roles))
@@ -253,12 +262,12 @@ class AnnouncementService:
         injected = self._injected(fields["title"] + "\n" + fields["body"])
         with self.store.tx() as c:
             changed = c.execute("UPDATE ann_announcements SET title=?,body=?,category=?,priority=?,issuer_unit=?,audience=?,audience_hash=?,publish_at=?,expires_at=?,"
-                                "requires_ack=?,ack_deadline=?,source_ref=?,links=?,injection_flagged=?,updated_at=?,row_version=row_version+1 WHERE id=? AND row_version=?",
+                                "requires_ack=?,ack_deadline=?,source_ref=?,links=?,injection_flagged=?,updated_at=?,edited_by=?,row_version=row_version+1 WHERE id=? AND row_version=?",
                                 (fields["title"], fields["body"], fields["category"], fields["priority"], unit,
                                  json.dumps(fields["spec"].canonical(), ensure_ascii=False), fields["spec"].hash(),
                                  _iso(fields["publish_at"]) if fields["publish_at"] else None, _iso(fields["expires_at"]), int(fields["requires_ack"]),
                                  _iso(fields["ack_deadline"]) if fields["ack_deadline"] else None, json.dumps(fields["source_ref"]),
-                                 json.dumps(fields["links"], ensure_ascii=False), int(injected), _iso(now), announcement_id, row_version)).rowcount
+                                 json.dumps(fields["links"], ensure_ascii=False), int(injected), _iso(now), actor.subject_id, announcement_id, row_version)).rowcount
             if not changed:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_UPDATED", announcement_id, {})
@@ -410,7 +419,7 @@ class AnnouncementService:
             future = bool(row["publish_at"] and row["publish_at"] > _iso(now))
             action = "submit_approval" if approval else "schedule" if future else "start_publish"
             new = dom.transition("DRAFT", action)
-            c.execute("UPDATE ann_announcements SET status=?,updated_at=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), row["id"]))
+            c.execute("UPDATE ann_announcements SET status=?,updated_at=?,submitted_by=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), actor.subject_id, row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SUBMITTED", row["id"], {"status": new})
             if new == "PENDING_APPROVAL":
                 self._tell_approvers(c, actor, row, "Thông báo chờ duyệt: ")
@@ -446,9 +455,9 @@ class AnnouncementService:
             row = dict(c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone())
             if row["status"] != "PENDING_APPROVAL":
                 raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo không ở trạng thái chờ duyệt.")
-            own = row["author_subject_id"] == actor.subject_id
+            own = self._had_a_hand_in(actor, row)
             if own and not sole:
-                raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người soạn không tự duyệt thông báo của mình.")
+                raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người soạn, người sửa hoặc người gửi duyệt không tự duyệt thông báo đó.")
             if row["row_version"] != row_version:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi.")
             now = self.clock()
@@ -463,7 +472,7 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_APPROVED" if approve else "ANNOUNCEMENT_REJECTED", row["id"],
                              {"self_approval": True} if own else {})
-            if not own:
+            if row["author_subject_id"] != actor.subject_id:
                 self.store.notify(c, row["author_subject_id"], "ANNOUNCEMENT",
                                   ("Thông báo đã được duyệt: " if approve else "Thông báo bị trả lại: ") + row["title"],
                                   note or ("Thông báo sẽ được gửi đúng giờ đã hẹn." if new == "SCHEDULED" else "Thông báo đang được gửi tới người nhận."), _DESK)
@@ -807,7 +816,7 @@ class AnnouncementService:
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
         sole = self.sole_approver(actor)  # their own items are listed too, otherwise nobody could ever decide them
         rows = self.store.query("SELECT * FROM ann_announcements WHERE status='PENDING_APPROVAL' AND deleted_at IS NULL ORDER BY created_at")
-        items = [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or r["author_subject_id"] != actor.subject_id]
+        items = [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or not self._had_a_hand_in(actor, r)]
         edits = self.store.query("SELECT a.*, p.author_subject_id AS editor, p.payload FROM ann_pending_revisions p JOIN ann_announcements a ON a.id=p.announcement_id "
                                  "WHERE p.status='PENDING' AND a.status='PUBLISHED' AND a.expires_at>? AND a.deleted_at IS NULL ORDER BY p.submitted_at", (_iso(self.clock()),))
         for r in edits:

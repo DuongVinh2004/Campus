@@ -41,6 +41,19 @@ QUESTIONS = [  # ordinary academic questions; the fake provider answers them wit
     "Sinh viên được bảo lưu kết quả học tập tối đa bao lâu?", "Điều kiện tốt nghiệp gồm những gì?",
     "Thời hạn nộp đơn phúc khảo bài thi là bao lâu?", "Chuẩn đầu ra tiếng Anh của trường là gì?", "Xin miễn giảm học phí cần giấy tờ gì?",
 ]
+# The API keeps the vector of a question it has seen, so twelve questions asked over and over never reach the model server.
+# --distinct-questions wraps them the way people write, in words that do not change what is asked: 12 x 24 x 24 = 6912 texts.
+OPENINGS = [
+    "", "Cho em hỏi: ", "Cho mình hỏi: ", "Em chào thầy cô, ", "Dạ cho em hỏi với ạ: ", "Trợ lý ơi, ", "Em muốn hỏi: ", "Mình đang cần biết: ",
+    "Bạn ơi cho mình hỏi: ", "Em xin phép hỏi: ", "Nhờ trợ lý giải đáp giúp em: ", "Em có thắc mắc: ", "Cho em hỏi chút ạ: ",
+    "Em cần tìm hiểu: ", "Giúp em với: ", "Em chưa rõ chỗ này: ", "Mình muốn hỏi lại: ", "Thầy cô cho em hỏi: ", "Em đọc sổ tay chưa hiểu: ",
+    "Bạn em nhờ hỏi: ", "Phiền trợ lý trả lời giúp: ", "Em hỏi thật nhanh: ", "Hỏi giúp cả nhóm em: ", "Em muốn chắc chắn hơn: "]
+CLOSINGS = [
+    "", " Em cảm ơn ạ.", " Cảm ơn nhiều.", " Mong được giải đáp.", " Trả lời ngắn gọn giúp em nhé.", " Nói rõ giúp em với.", " Em đang cần gấp.",
+    " Em xin cảm ơn thầy cô.", " Giải thích dễ hiểu giúp mình.", " Cho em xin nguồn luôn ạ.", " Em chưa tìm thấy trên trang trường.",
+    " Mình cảm ơn trước.", " Trả lời giúp em với ạ.", " Em hỏi để chuẩn bị trước.", " Nêu các ý chính thôi ạ.", " Em sợ hiểu nhầm.",
+    " Nếu có quy định thì chỉ giúp em.", " Em cần biết trong hôm nay.", " Bạn cùng phòng em cũng hỏi câu này.", " Em ghi lại để nhớ.",
+    " Mình hỏi cho chắc.", " Dạ em cảm ơn nhiều ạ.", " Em mới vào trường nên chưa rõ.", " Chỉ cần câu trả lời chính thôi."]
 GROUP_WEIGHTS = {"chat": 40, "learning": 25, "browse": 20, "write": 5}  # students; staff are the other 10 %
 THINK = {"chat": (45, 90), "learning": (10, 30), "browse": (5, 15), "write": (20, 40), "staff": (5, 20)}
 
@@ -50,6 +63,23 @@ def percentile(values: list[float], p: float) -> float | None:
         return None
     ordered = sorted(values)
     return round(ordered[min(len(ordered) - 1, int(round(p / 100 * (len(ordered) - 1))))], 3)
+
+
+def final_status(stream: str) -> str | None:
+    """How the assistant ended the turn ("answered", "refused"...), from the stream's last event; None when it never came."""
+    event = stream.rfind("event: message.completed")
+    data = stream.find("data:", event) if event >= 0 else -1
+    if data < 0:
+        return None
+    try:
+        return json.loads(stream[data + 5:].split("\n", 1)[0]).get("status")
+    except ValueError:
+        return None
+
+
+def ask(rng: random.Random, distinct: bool) -> str:
+    question = rng.choice(QUESTIONS)
+    return rng.choice(OPENINGS) + question + rng.choice(CLOSINGS) if distinct else question
 
 
 class Recorder:
@@ -80,6 +110,10 @@ class Recorder:
                 "chat": {"outcomes": dict(Counter(r.get("outcome") for r in chat)),
                          "ttfb_p50": percentile([r["ttfb"] for r in chat if r.get("ttfb") is not None], 50),
                          "ttfb_p95": percentile([r["ttfb"] for r in chat if r.get("ttfb") is not None], 95),
+                         # The stream opens at once; the first words come after the sources are checked. A person waits for these.
+                         "first_text_p50": percentile([r["first_text"] for r in chat if r.get("first_text") is not None], 50),
+                         "first_text_p95": percentile([r["first_text"] for r in chat if r.get("first_text") is not None], 95),
+                         "final_status": dict(Counter(str(r.get("final")) for r in chat)),
                          "over_22s": sum(r["s"] > 22 for r in chat)} if chat else None,
                 "timeline": [{"t": t, "requests": len(v), "errors": sum(not r["ok"] for r in v),
                               "p95": percentile([r["s"] for r in v], 95)} for t, v in sorted(buckets.items())],
@@ -89,8 +123,10 @@ class Recorder:
 class Person:
     def __init__(self, account: dict, group: str, base: str, recorder: Recorder, rng: random.Random, args):
         self.account, self.group, self.base, self.rec, self.rng, self.args = account, group, base, recorder, rng, args
+        address = account.get("source_address")  # set by --source-addresses
         self.client = httpx.AsyncClient(base_url=base, trust_env=False, timeout=httpx.Timeout(60, connect=15),
-                                        headers={"Origin": base}, http2=False)
+                                        headers={"Origin": base}, http2=False,
+                                        **({"transport": httpx.AsyncHTTPTransport(local_address=address)} if address else {}))
         self.learning: dict = {}
         self.features: dict = {}
         self.rooms: list[str] = []
@@ -233,7 +269,7 @@ class Person:
     async def chat(self) -> None:
         if not self.args.chat:
             return await self.browse()
-        started, rec = time.perf_counter(), {"outcome": "error", "ttfb": None}
+        started, rec = time.perf_counter(), {"outcome": "error", "ttfb": None, "first_text": None, "final": None}
         status: int | str = "error"
         try:
             conversation = await self.client.post("/v1/conversations", json={"mode": "temporary"})
@@ -243,7 +279,7 @@ class Person:
             if conversation.status_code in (200, 201):
                 path = f"/v1/conversations/{conversation.json()['id']}/messages:stream"
                 decoder, text = codecs.getincrementaldecoder("utf-8")(), ""
-                async with self.client.stream("POST", path, json={"content": self.rng.choice(QUESTIONS)},
+                async with self.client.stream("POST", path, json={"content": ask(self.rng, self.args.distinct_questions)},
                                               timeout=httpx.Timeout(60, connect=15)) as response:
                     status = response.status_code
                     if response.status_code == 503:
@@ -253,11 +289,14 @@ class Person:
                             if rec["ttfb"] is None:
                                 rec["ttfb"] = round(time.perf_counter() - started, 3)
                             text += decoder.decode(raw)
+                            if rec["first_text"] is None and "event: message.delta" in text:
+                                rec["first_text"] = round(time.perf_counter() - started, 3)
+                        rec["final"] = final_status(text)
                         rec["outcome"] = "system_error" if '"system_error"' in text else ("answered" if text else "empty")
         except Exception as error:  # noqa: BLE001
             status = type(error).__name__
         self.rec.add(self.group, "chat.turn", time.perf_counter() - started, status,
-                     rec["outcome"] in {"answered"}, outcome=rec["outcome"], ttfb=rec["ttfb"])
+                     rec["outcome"] in {"answered"}, outcome=rec["outcome"], ttfb=rec["ttfb"], first_text=rec["first_text"], final=rec["final"])
 
     async def staff(self) -> None:
         role = self.account.get("role")
@@ -333,6 +372,8 @@ async def main() -> None:
     parser.add_argument("--duration", type=int, default=600, help="seconds of steady load after the ramp")
     parser.add_argument("--ramp", type=int, default=120, help="seconds over which people arrive")
     parser.add_argument("--chat", action="store_true", help="ask the assistant (fake provider only)")
+    parser.add_argument("--distinct-questions", action="store_true", help="hardly any question comes twice, as with real people: "
+                        "each one then costs an embedding on the model server")
     parser.add_argument("--writes", action="store_true", help="create and at once cancel/delete events and tickets")
     parser.add_argument("--think-scale", type=float, default=0.0, help="multiply every pause (0.3 = a harder test)")
     parser.add_argument("--burst", choices=["none", "login"], default="none")
@@ -340,6 +381,8 @@ async def main() -> None:
     parser.add_argument("--seed", type=int, default=16)
     parser.add_argument("--part", default="1/1", help="K/N: use every N-th account starting at the K-th, so N load "
                         "machines (each its own address for the per-address login limit) never share an account")
+    parser.add_argument("--source-addresses", default="", help="comma-separated addresses of this machine: people are spread over "
+                        "them, like buildings that each reach the site through an address of their own (the sign-in limit is per address)")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
@@ -350,6 +393,8 @@ async def main() -> None:
     accounts = accounts[part - 1::parts]
     rng = random.Random(args.seed)
     people = assign(accounts, args.users, rng)
+    if addresses := [a.strip() for a in args.source_addresses.split(",") if a.strip()]:
+        people = [({**account, "source_address": addresses[i % len(addresses)]}, group) for i, (account, group) in enumerate(people)]
     started = time.perf_counter()
     recorder = Recorder(started)
     settings = {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()}

@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 STATE_REL = Path("infra/local/knowledge-platform-20261023")
@@ -43,7 +44,10 @@ def dump(root: Path) -> dict:
         path = root / STATE_REL / name
         if not path.exists():
             continue
-        with sqlite3.connect(f"file:{path.as_posix()}?mode=ro&immutable=1", uri=True) as db:
+        # A running service keeps its latest rows in the -wal file, which immutable=1 ignores; a finished copy has none and
+        # may lie in a folder that cannot be written.
+        still = "" if Path(f"{path}-wal").exists() else "&immutable=1"
+        with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro{still}", uri=True)) as db:
             tabs = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
             sqlite_counts[name] = {t: db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in tabs}
     return {"postgres": counts, "sqlite": sqlite_counts}

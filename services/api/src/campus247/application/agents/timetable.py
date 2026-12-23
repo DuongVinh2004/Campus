@@ -28,12 +28,13 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Any
 
 from campus247.application.agents.my_schedule import MySchedule
 from campus247.application.agents.schedule_reader import OTHER_STUDENT
 from campus247.application.agents.time_phrases import Period, day_label, find, mentions, plain, slot
-from campus247.application.training.reads import load_rooms, load_snapshot
+from campus247.application.training.reads import TimetableReader, load_rooms
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
 from campus247.domain.training.rules import weeks_text
@@ -55,8 +56,15 @@ def fold(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9\-.]+", " ", plain).split())
 
 
+@lru_cache(maxsize=65536)
+def _fold_name(name: str) -> str:
+    """fold() of a name of the directory or the catalog, not of a question: the same few thousand on every turn."""
+    return fold(name)
+
+
 def _has(folded: str, *phrases: str) -> bool:
-    return any(re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", folded) for p in phrases)
+    # `p in folded` first: a pattern for each of thousands of names is compiled again on every turn otherwise.
+    return any(p in folded and re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", folded) for p in phrases)
 
 
 # ------------------------------------------------------------------------------------------------ recognition phrases
@@ -145,6 +153,7 @@ def _day(value: date) -> str:
     return value.strftime("%d/%m/%Y")
 
 
+@lru_cache(maxsize=8192)
 def _plain_name(name: str) -> str:
     return fold(_TITLES.sub("", (name or "").strip()))
 
@@ -157,6 +166,7 @@ class TimetableAnswers:
         """`schedule` is CampusOpsService.list_schedule (the asker's own rows); without it only the published timetable answers."""
         self.service = service
         self.store = service.store
+        self._timetable = TimetableReader()
         self.mine = MySchedule(schedule, now=self._now) if schedule is not None else None
 
     # ------------------------------------------------------------------------------------------------ entry point
@@ -165,7 +175,7 @@ class TimetableAnswers:
         then answers it). `history` holds the earlier turns of the conversation (role, content), oldest first."""
         if not fold(question) or not self._allowed(identity):
             return None
-        snapshot = load_snapshot(self.store)
+        snapshot = self._timetable.load(self.store, getattr(identity, "student_code", None) or None)
         if history:
             pointed = self._pointed(snapshot, question, history)
             if pointed is not None:
@@ -180,7 +190,7 @@ class TimetableAnswers:
         """The asker's own schedule for a turn a model already called a personal-schedule request (`asks`: which kind)."""
         if self.mine is None or not self._allowed(identity):
             return None
-        snapshot, folded = load_snapshot(self.store), fold(question)
+        snapshot, folded = self._timetable.load(self.store, getattr(identity, "student_code", None) or None), fold(question)
         if self._about_other_student(identity, question, folded) or asks == OTHER_STUDENT:
             return self._refused_other_student() if asks is not None else None
         if _elsewhere(folded):
@@ -344,11 +354,11 @@ class TimetableAnswers:
             return False
         own_code = (self._student_code(identity) or "").lower()
         students = list(self.service.students() if getattr(self.service, "students", None) else [])
-        own_name = next((fold(s.get("display_name", "")) for s in students if (s.get("student_code") or "").lower() == own_code), "")
+        own_name = next((_fold_name(s.get("display_name") or "") for s in students if (s.get("student_code") or "").lower() == own_code), "")
         if any(code != own_code for code in re.findall(r"(?<![a-z0-9-])\d{7,10}(?![a-z0-9-])", folded)):
             return True
         for s in students:
-            name = fold(s.get("display_name", ""))
+            name = _fold_name(s.get("display_name") or "")
             if len(name.split()) >= 2 and name != own_name and _has(folded, name):
                 return True
         if _has(folded, *_OTHER_STUDENT) or _OTHER_LOOKUP.search(folded):
@@ -400,8 +410,8 @@ class TimetableAnswers:
         by_code = [c for c in sorted(offered) if c.upper() in tokens]
         if by_code:
             return by_code
-        by_name = [c for c in sorted(offered) if c in snapshot.courses and len(fold(snapshot.courses[c].name).split()) >= 2
-                   and _has(folded, fold(snapshot.courses[c].name)) and (question is None or mentions(question, snapshot.courses[c].name))]
+        by_name = [c for c in sorted(offered) if c in snapshot.courses and len(_fold_name(snapshot.courses[c].name).split()) >= 2
+                   and _has(folded, _fold_name(snapshot.courses[c].name)) and (question is None or mentions(question, snapshot.courses[c].name))]
         return sorted(by_name, key=lambda c: -len(snapshot.courses[c].name))
 
     def _meeting_line(self, snapshot: Snapshot, term: Term, meeting: Meeting) -> dict[str, Any]:

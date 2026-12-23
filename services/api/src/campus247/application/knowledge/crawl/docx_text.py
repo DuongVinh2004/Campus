@@ -270,6 +270,12 @@ class _Reader:
         return [text] if text else []
 
 
+def declares_entities(xml: bytes) -> bool:
+    """A document type or entity in the raw bytes, also when the file is UTF-16 (a zero byte beside every letter)."""
+    plain = xml.replace(b"\0", b"")
+    return b"<!DOCTYPE" in plain or b"<!ENTITY" in plain
+
+
 def docx_to_text(data: bytes) -> str:
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -290,7 +296,11 @@ def docx_to_text(data: bytes) -> str:
             if info.file_size > MAX_XML_BYTES:
                 raise DocxError("DOCX_DOCUMENT_TOO_LARGE")
             try:
-                return ET.fromstring(archive.read(info))
+                xml = archive.read(info)
+                # Word never writes a document type; one here only serves to expand entities far past the size checked above.
+                if declares_entities(xml):
+                    raise DocxError("DOCX_XML_ENTITY_REJECTED")
+                return ET.fromstring(xml)
             except (ET.ParseError, zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError):
                 if required:
                     raise DocxError("DOCX_XML_INVALID") from None

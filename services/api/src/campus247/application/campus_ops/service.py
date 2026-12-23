@@ -1492,6 +1492,9 @@ class CampusOpsService:
             if locked:
                 c.execute("""INSERT INTO ops_account_locks(subject_id,locked_at,locked_by,reason) VALUES(?,?,?,?)
                              ON CONFLICT(subject_id) DO NOTHING""", (account["subject_id"], now_iso(), identity.subject_id, reason))
+                # Its devices stop too: an alert goes to whoever holds the device. After an unlock the person turns alerts on again.
+                c.execute("DELETE FROM ops_push_subscriptions WHERE subject_id=?", (account["subject_id"],))
+                c.execute("DELETE FROM ops_push_outbox WHERE subject_id=? AND sent_at IS NULL", (account["subject_id"],))
             else:
                 c.execute("DELETE FROM ops_account_locks WHERE subject_id=?", (account["subject_id"],))
             self.store.audit(c, identity.subject_id, "account.lock" if locked else "account.unlock", account["subject_id"],

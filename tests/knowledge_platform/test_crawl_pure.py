@@ -132,3 +132,17 @@ def test_sitemap_and_index_parsing_and_hostile_input():
     pages, nested = parse_sitemap(b'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://huce.edu.vn/s1.xml</loc></sitemap></sitemapindex>')
     assert pages == [] and nested == ["https://huce.edu.vn/s1.xml"]
     assert parse_sitemap(b"<not xml") == ([], [])
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_a_document_type_in_a_word_file_or_sitemap_is_refused_before_it_is_parsed(encoding):
+    """An entity of 100 kB named 75 times made 7.5 million characters out of a file this small (audit 2026-12-23)."""
+    entity = "<!DOCTYPE r [<!ENTITY a '" + "y" * 1000 + "'>]>"
+    word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("word/document.xml", (f'{entity}<w:document xmlns:w="{word}"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body>'
+                                               '</w:document>').encode(encoding))
+    with pytest.raises(DocxError, match="DOCX_XML_ENTITY_REJECTED"):
+        docx_to_text(buffer.getvalue())
+    assert parse_sitemap(f"{entity}<urlset><url><loc>https://huce.edu.vn/&a;</loc></url></urlset>".encode(encoding)) == ([], [])

@@ -142,7 +142,11 @@ def plan(args) -> int:
     with tempfile.TemporaryDirectory(prefix="training-plan-") as tmp:
         scratch = Path(tmp) / "campus-ops.sqlite3"
         copy_db(db, scratch)
-        result = importer.run(CampusOpsStore(scratch), members(), days_off())
+        store = CampusOpsStore(scratch)
+        try:
+            result = importer.run(store, members(), days_off())
+        finally:
+            store.close()
     print(json.dumps({"db": str(db), "dry_run": True, **_brief(result)}, ensure_ascii=False, indent=1))
     return 0
 
@@ -171,17 +175,31 @@ async def link_learning(db: Path) -> dict:
         await pool.close()
 
 
+def fold_wal(db: Path) -> bool:
+    """Move what was committed into the database file itself: the receipt's checksum is taken of that file alone. False when
+    another process is using the database, so that the checksum may miss the newest rows; the receipt says so."""
+    connection = sqlite3.connect(db, timeout=15)
+    try:
+        return not connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    finally:
+        connection.close()
+
+
 def do_import(args) -> int:
     db = local_db(Path(args.db))
     out = local_path(Path(args.out))
     before = sha256(db)
     copy = backup(db, out)
-    result = importer.run(CampusOpsStore(db), members(), days_off())
+    store = CampusOpsStore(db)
+    try:
+        result = importer.run(store, members(), days_off())
+    finally:
+        store.close()
     if getattr(args, "link_learning", False):
         import asyncio
         result = {**result, "learning_links": asyncio.run(link_learning(db)),
                   "pending": [p for p in result.get("pending", []) if p != importer.PENDING_PHASE_5]}
-    receipt = {"db": str(db), "sha256_before": before, "backup": str(copy), "sha256_after": sha256(db), **result}
+    receipt = {"db": str(db), "sha256_before": before, "backup": str(copy), "all_rows_in_file": fold_wal(db), "sha256_after": sha256(db), **result}
     path = out / f"import-receipt-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(2)}.json"
     with path.open("x", encoding="utf-8") as stream:
         json.dump(receipt, stream, ensure_ascii=False, indent=1)

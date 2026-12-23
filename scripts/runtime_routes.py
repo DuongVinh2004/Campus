@@ -8,6 +8,7 @@ Pages are now read from the app folder, so a new page is served without editing 
 from __future__ import annotations
 
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "apps/web/src/app"
 
 # Static files and folders the frontend serves at the site root, besides pages.
-STATIC_PREFIXES = ("_next/", "images/", "fonts/", "icons/")
+# Only the built files of Next: its image resizer (/_next/image) is not used by the web and would work for anyone who asks.
+STATIC_PREFIXES = ("_next/static/", "images/", "fonts/", "icons/")
 STATIC_FILES = frozenset({"sw.js", "manifest.webmanifest", "favicon.ico", "robots.txt"})
 
 # /v1 prefixes the operational boundary lets through to the application.
@@ -38,13 +40,17 @@ BLOCKED_LEGACY_API_PREFIXES = (
 )
 
 
-@lru_cache(maxsize=1)
 def page_routes() -> frozenset[str]:
-    """Every page under the app folder as a URL path without the leading slash ('' is the home page).
-    Read once: every page and every link preview asks, and walking the folder took 0.6 ms each time."""
+    """Every page under the app folder as a URL path without the leading slash ('' is the home page). Read again once a
+    minute: walking the folder took about 4 ms of the event loop on every page and static file the API serves."""
+    return _page_routes(APP_DIR, int(time.monotonic() // 60))
+
+
+@lru_cache(maxsize=1)
+def _page_routes(app_dir: Path, _minute: int) -> frozenset[str]:
     routes = set()
-    for page in APP_DIR.rglob("page.tsx"):
-        relative = page.parent.relative_to(APP_DIR).as_posix()
+    for page in app_dir.rglob("page.tsx"):
+        relative = page.parent.relative_to(app_dir).as_posix()
         routes.add("" if relative == "." else relative)
     return frozenset(routes)
 
@@ -54,8 +60,9 @@ def top_level_page_folders() -> frozenset[str]:
 
 
 def is_served_path(path: str) -> bool:
-    """True when the API may proxy this path (without the leading slash) to the frontend."""
-    if ".." in path or "\\" in path:
+    """True when the API may proxy this path (without the leading slash) to the frontend. The server has decoded it once; a
+    percent sign left over is a second layer that the frontend would decode into another path, and no file name here has one."""
+    if ".." in path or "\\" in path or "%" in path:
         return False
     path = path.rstrip("/") if path else path
     return path in page_routes() or path in STATIC_FILES or path.startswith(STATIC_PREFIXES)

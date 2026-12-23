@@ -13,6 +13,7 @@ if (backendUrl.pathname !== "/" || backendUrl.search || backendUrl.hash || backe
 const config: NextConfig = {
   ...(destination ? { distDir: destination } : {}),
   experimental: { proxyTimeout: 120_000 },
+  images: { unoptimized: true },  // no page uses next/image; this also switches its resizer (/_next/image) off
   async rewrites() {
     return {
       beforeFiles: ["/v1/:path*", "/api/v1/:path*", "/health/:path*"].map(source => ({
