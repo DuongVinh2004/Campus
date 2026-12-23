@@ -82,13 +82,13 @@ def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = No
 
 
 def load_rooms(store: CampusOpsStorePort) -> dict[str, Room]:
-    return {r["code"]: Room(r["code"], r["capacity"], r["kind"], r["status"]) for r in store.query("SELECT * FROM ops_rooms")}
+    return {r["code"]: Room(r["code"], r["capacity"], r["kind"], r["status"]) for r in store.query("SELECT * FROM ops_rooms_live")}
 
 
 def load_external_occupancy(store: CampusOpsStorePort, start: str, end: str) -> list[dict]:
     """What else holds a room in [start, end): the two holders _busy() counts. Bookings CONFIRMED or PENDING, and
     CLASS/EXAM rows of ops_schedule that the training office did not publish (no section link), one per slot and room."""
-    bookings = store.query("""SELECT b.id, r.code AS room_code, b.starts_at, b.ends_at, b.purpose FROM ops_room_bookings b
+    bookings = store.query("""SELECT b.id, r.code AS room_code, b.starts_at, b.ends_at, b.purpose FROM ops_room_bookings_live b
                               JOIN ops_rooms r ON r.id = b.room_id
                               WHERE b.status IN ('CONFIRMED','PENDING') AND b.starts_at < ? AND b.ends_at > ?""", (end, start))
     held = store.query("""SELECT DISTINCT location, starts_at, ends_at, course_code, course_name FROM ops_schedule

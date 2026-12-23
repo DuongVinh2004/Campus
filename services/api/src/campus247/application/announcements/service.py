@@ -242,6 +242,31 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET deleted_at=?,row_version=row_version+1 WHERE id=?", (_iso(self.clock()), announcement_id))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_DRAFT_HIDDEN", announcement_id, {})
 
+    def delete_by_admin(self, actor: IdentityContext, announcement_id: str, reason: str) -> None:
+        """Hide an announcement nobody is being shown (application/campus_ops/records.py checks the permission). One that is
+        out is withdrawn first: that tells the recipients and takes it out of the assistant's sources."""
+        row = self._row(announcement_id)
+        if row["status"] in ("PUBLISHING", "PUBLISHED"):
+            raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo đang được đăng; hãy thu hồi trước khi xóa.")
+        with self.store.tx() as c:
+            changed = c.execute("UPDATE ann_announcements SET deleted_at=?,updated_at=?,row_version=row_version+1 WHERE id=? AND row_version=?",
+                                (_iso(self.clock()), _iso(self.clock()), announcement_id, row["row_version"])).rowcount
+            if not changed:
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_DELETED", announcement_id, {"code": row["code"], "reason": reason})
+
+    def restore_by_admin(self, actor: IdentityContext, announcement_id: str) -> None:
+        """Bring a deleted announcement back. A scheduled one comes back as a draft: its hour may have passed, and it must
+        not go out by itself."""
+        with self.store.tx() as c:
+            row = c.execute("SELECT code, status FROM ann_announcements WHERE id=? AND deleted_at IS NOT NULL", (announcement_id,)).fetchone()
+            if row is None:
+                raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Không tìm thấy thông báo.")
+            status = "DRAFT" if row["status"] == "SCHEDULED" else row["status"]
+            c.execute("UPDATE ann_announcements SET deleted_at=NULL,status=?,updated_at=?,row_version=row_version+1 WHERE id=?",
+                      (status, _iso(self.clock()), announcement_id))
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_RESTORED", announcement_id, {"code": row["code"], "status": status})
+
     # ------------------------------------------------------------------ audience
     def audience_preview(self, actor: IdentityContext, announcement_id: str) -> dict:
         row = self._row(announcement_id)

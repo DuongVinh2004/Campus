@@ -3,7 +3,7 @@
 Ngày theo client: 2026-10-03 (Asia/Bangkok). Đây là evidence/report không normative,
 không thay approval, contract hoặc trạng thái accepted trong catalog.
 
-Nguồn backlog: [RAG_PRODUCTION_UPGRADE_PLAN.md](../05-ai/RAG_PRODUCTION_UPGRADE_PLAN.md).
+Nguồn backlog: `RAG_PRODUCTION_UPGRADE_PLAN.md` (bản lưu trong `archive/legacy-plans-20261013/` trên máy chủ dự án).
 Đã đối chiếu đủ **71 task IDs**, gồm 20 data shards; không có
 `tasks/items/TASK-RAGUP-*.yaml` được materialize ở snapshot này. Plan vẫn có
 frontmatter draft; direct human approval backlog và yêu cầu triển khai task

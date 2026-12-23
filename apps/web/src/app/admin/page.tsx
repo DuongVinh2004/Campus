@@ -5,6 +5,7 @@ import { AdminOverviewPanel } from "../../features/admin/AdminOverviewPanel";
 import { OperationsPanel } from "../../features/admin/OperationsPanel";
 import { AuditLogPanel } from "../../features/admin/AuditLogPanel";
 import { AccountsPanel } from "../../features/admin/AccountsPanel";
+import { RecordsPanel } from "../../features/admin/RecordsPanel";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
 
 // Every number on this page comes from the operations API. When that API is not part of the build there is nothing
@@ -27,6 +28,7 @@ export default function AdminDashboardPage() {
       <AdminOverviewPanel />
       <AuditLogPanel />
       <AccountsPanel />
+      <RecordsPanel />
       <OperationsPanel />
     </div>
   );

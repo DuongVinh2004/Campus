@@ -13,7 +13,7 @@
 
 ### A3-01 [BLOCKER][confirmed] Nhánh dữ kiện vẫn bỏ điều kiện ngoài cửa sổ hoặc khác cách diễn đạt
 
-- Vị trí: [rag_v2/service.py:58](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/service.py:58), các dòng 53–75, 171–195.
+- Vị trí: [rag_v2/service.py:58](../../../../services/api/src/campus247/rag_v2/service.py#L58), các dòng 53–75, 171–195.
 - Bằng chứng: dùng `extract_facts` trên dòng `Học phí đại trà K64: 580.500 đồng/tín chỉ.` rồi thử ba đoạn cha: điều kiện **đứng trước** dòng; đứng sau với câu `Mức này dành cho học phần học lại.`; hoặc `Chỉ áp dụng…` sau hơn 600 ký tự. Cả ba trả `answer`, **0 lời gọi mô hình**, chỉ hiển thị dòng học phí.
 - Tác động tài liệu mới: chú thích đầu bảng, điều kiện ở đoạn trước, cuối bảng dài hoặc văn phong “dành cho” bị mất. **Sửa ở §9–§10 chưa đủ vì** mã hiện tại chỉ dò một tập cụm từ và tối đa 600 ký tự phía sau trong đoạn cha.
 - Tác động ổn định/vận hành: đây là đường hiển thị phát biểu chưa kiểm ngữ nghĩa; trích nguyên văn một dòng không bảo đảm kết luận áp dụng đúng.
@@ -22,7 +22,7 @@
 
 ### A3-02 [BLOCKER][confirmed] Ngoại lệ “kỷ luật” cho phép phát biểu về cá nhân đã được dẫn nguồn
 
-- Vị trí: [rag_v2/discipline.py:58](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/discipline.py:58), dòng 58–64, 93–97; [agent/nodes/rag_v2.py:159](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/agent/nodes/rag_v2.py:159).
+- Vị trí: [rag_v2/discipline.py:58](../../../../services/api/src/campus247/rag_v2/discipline.py#L58), dòng 58–64, 93–97; [agent/nodes/rag_v2.py:159](../../../../services/api/src/campus247/agent/nodes/rag_v2.py#L159).
 - Bằng chứng: nguồn tổng hợp chính thức chứa `Sinh viên Nguyễn Văn An bị kỷ luật.`; `discipline_failure` trả `None`. Chạy qua đồ thị bằng gateway giả chấp nhận phát biểu cho `terminal=answered`, một claim. Biến thể `…đã bị kỷ luật khi vi phạm nội quy.` cũng qua.
 - Tác động tài liệu mới: quyết định xử lý một người có tên riêng có thể được coi là quy định chung. Bộ dò không nhận tên riêng; thêm chữ “khi” làm vượt kiểm cáo buộc.
 - Tác động ổn định/vận hành: **sửa ở §17 chưa đủ vì** điều kiện nguồn chính thức và khớp từ không chứng minh phát biểu là quy tắc chung. Đây là lỗi của cổng xác định, chưa phải bằng chứng mô hình thật sẽ sinh phát biểu đó.
@@ -31,7 +31,7 @@
 
 ### A3-03 [BLOCKER][confirmed] Câu làm rõ có thể chứa khẳng định thực tế chưa kiểm chứng
 
-- Vị trí: [rag_v2/generation/generate.py:39](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/generation/generate.py:39), dòng 39–42, 85–87; [rag_v2/service.py:129](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/service.py:129).
+- Vị trí: [rag_v2/generation/generate.py:39](../../../../services/api/src/campus247/rag_v2/generation/generate.py#L39), dòng 39–42, 85–87; [rag_v2/service.py:129](../../../../services/api/src/campus247/rag_v2/service.py#L129).
 - Bằng chứng: mô hình giả trả `decision=clarify`, `clarify_question="Bạn phải nộp 999 hồ sơ trước khi hỏi lại?"`. Dịch vụ hiển thị nguyên câu này trong kết quả `clarify`, không chạy kiểm xác định/ngữ nghĩa. Bộ lọc chỉ kiểm độ dài, URL, `@` và chuỗi ≥8 chữ số.
 - Tác động tài liệu mới: mô hình có thể đưa mức thu, hạn nộp hoặc điều kiện suy đoán vào tiền đề của câu hỏi làm rõ.
 - Tác động ổn định/vận hành: đường `clarify` tạo ngoại lệ đối với nguyên tắc mọi khẳng định thực tế phải được kiểm và dẫn nguồn.
@@ -40,7 +40,7 @@
 
 ### A3-04 [HIGH][confirmed] Đóng gói bỏ cả đoạn cha, có nhánh vượt ngân sách và không báo thiếu ngữ cảnh
 
-- Vị trí: [rag_v2/service.py:208](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/service.py:208), dòng 208–223; [rag_v2/verification/semantic.py:36](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/verification/semantic.py:36); `scripts/run_public_rag.py:118`.
+- Vị trí: [rag_v2/service.py:208](../../../../services/api/src/campus247/rag_v2/service.py#L208), dòng 208–223; [rag_v2/verification/semantic.py:36](../../../../services/api/src/campus247/rag_v2/verification/semantic.py#L36); `scripts/run_public_rag.py:118`.
 - Bằng chứng: `CONTEXT_BYTES=19_000` là **tổng** byte JSON của các đoạn cha, tối đa 6 đoạn; không phải 19 KB cho từng đoạn. Đoạn 60 KB bị bỏ nguyên khối, không cắt an toàn theo cấu trúc. Probe có một cha 60 KB và một cha nhỏ chỉ gửi cha nhỏ, rồi trả `answer`, `partial_note=None`.
 - Tác động tài liệu mới: bảng 500 hàng hoặc ngoại lệ cuối đoạn có thể biến mất. Nếu không cha nào vừa, dịch vụ giữ các unit con; probe 12 unit con tạo payload messages **41.182 byte**, vượt trần 28.000 byte còn phải cộng overhead của cổng.
 - Tác động ổn định/vận hành: có một cha vừa thì mất các unit không được đưa vào `parents`; không cha nào vừa thì quay về nhánh không có giới hạn byte tương đương. Nhánh này còn có thể sinh 9–12 nguồn, trong khi semantic từ chối >8 nguồn; probe 9 nguồn trả `None`, 0 dispatch.
@@ -49,7 +49,7 @@
 
 ### A3-05 [BLOCKER][confirmed] Thiếu một ý chưa từng được sinh vẫn được gắn nhãn `answer`
 
-- Vị trí: [rag_v2/outcome/compose.py:33](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/outcome/compose.py:33), dòng 33, 78–82; [rag_v2/verification/semantic.py:17](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/verification/semantic.py:17).
+- Vị trí: [rag_v2/outcome/compose.py:33](../../../../services/api/src/campus247/rag_v2/outcome/compose.py#L33), dòng 33, 78–82; [rag_v2/verification/semantic.py:17](../../../../services/api/src/campus247/rag_v2/verification/semantic.py#L17).
 - Bằng chứng: nguồn có cả `Sinh viên nộp đơn bảo lưu.` và `Hồ sơ bảo lưu cần giấy xác nhận.`; hỏi `Thủ tục và hồ sơ bảo lưu?`; gateway giả chỉ sinh câu đầu. Kết quả **`answer`, không partial note**. `coverage` mặc định 1.0 và service không truyền giá trị đo được; semantic được chỉ dẫn không kiểm độ đầy đủ.
 - Tác động tài liệu mới: danh sách dài, nhiều môn, nhiều mốc hoặc nhiều điều kiện dễ bị bỏ mục mà không có tín hiệu thiếu.
 - Tác động ổn định/vận hành: xác nhận bằng probe cơ chế còn thiếu mà REPORT §15–§19 đã nêu; đếm claim được nhận không đo được ý chưa xuất hiện.
@@ -58,7 +58,7 @@
 
 ### A3-06 [HIGH][confirmed] Kiểm xác định chỉ kiểm tập giá trị, chưa kiểm quan hệ và điều kiện
 
-- Vị trí: [rag_v2/verification/deterministic.py:168](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/verification/deterministic.py:168), dòng 27–49, 168–184.
+- Vị trí: [rag_v2/verification/deterministic.py:168](../../../../services/api/src/campus247/rag_v2/verification/deterministic.py#L168), dòng 27–49, 168–184.
 - Bằng chứng: P09–P14, P16–P17 trong bảng bên dưới đều là phát biểu sai nhưng `passed=True`: đổi tiền tệ/khối lượng, lấy số hàng khác, đổi số La Mã/số chữ, tráo phần trăm và bỏ điều kiện. `_number("0.125")` còn đồng nhất với `125`.
 - Tác động tài liệu mới: bảng nhiều hàng/cột, đơn vị mới và quy ước số khác kho hiện tại làm tăng số claim chỉ còn semantic bảo vệ.
 - Tác động ổn định/vận hành: đây là lỗi lọt tầng xác định, không chứng minh đã vượt semantic thật. Sai quan hệ hàng bảng cũng đang được một test xem là `passed` tại `tests/rag_v2/verification/test_deterministic.py:106`.
@@ -67,7 +67,7 @@
 
 ### A3-07 [HIGH][confirmed] Ngày, phủ định và phạm vi đúng vẫn bị chặn trước semantic
 
-- Vị trí: [rag_v2/verification/deterministic.py:65](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/verification/deterministic.py:65), dòng 65–99, 124–155.
+- Vị trí: [rag_v2/verification/deterministic.py:65](../../../../services/api/src/campus247/rag_v2/verification/deterministic.py#L65), dòng 65–99, 124–155.
 - Bằng chứng: P05–P08, P15 và P20 bị từ chối dù diễn đạt tương đương. Ngày dấu chấm được nhận bởi `DATE` nhưng không bởi `DAY_MONTH`; phủ định kép bị so theo từ; câu kết hợp hai nguồn K64/K65 bị yêu cầu phù hợp **từng** scope.
 - Tác động tài liệu mới: văn bản pháp lý, ngày ISO, đơn vị quy đổi, phần trăm viết chữ và câu so sánh nhiều đối tượng dễ bị từ chối nhầm.
 - Tác động ổn định/vận hành: claim bị loại trước semantic; một claim còn tốt thì service không sửa claim lỗi. **Sửa ở §18 chưa đủ vì** thay độ dài cụm phủ định không giải quyết cấu trúc logic và chuẩn hóa kiểu giá trị.
@@ -117,7 +117,7 @@ Lệnh thực thi: mã truyền qua stdin vào `.venv/Scripts/python.exe -B -`; 
 
 ### A3-08 [HIGH][confirmed] Viết lại câu hỏi không được kiểm bảo toàn đối tượng và giá trị
 
-- Vị trí: [rag_v2/generation/rewrite.py:43](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/generation/rewrite.py:43), dòng 43–49; `agent/nodes/rag_v2.py:113–115`.
+- Vị trí: [rag_v2/generation/rewrite.py:43](../../../../services/api/src/campus247/rag_v2/generation/rewrite.py#L43), dòng 43–49; `agent/nodes/rag_v2.py:113–115`.
 - Bằng chứng: đầu vào `Học phí K67 bao nhiêu?`; gateway giả trả `Học phí K68 bao nhiêu?`; `rewrite_question` nhận nguyên kết quả K68. Chỉ có kiểm chuỗi, độ dài và link/address.
 - Tác động tài liệu mới: mã khóa, chương trình và viết tắt mới có thể bị thay hoặc diễn giải lại; truy hồi và semantic sau đó cùng kiểm theo câu hỏi đã đổi.
 - Tác động ổn định/vận hành: **sửa prompt ở §17 chưa đủ vì** ràng buộc giữ nguyên mã/từ của câu mới chưa được máy kiểm. Tần suất mô hình thật đổi sai chưa đo.
@@ -126,7 +126,7 @@ Lệnh thực thi: mã truyền qua stdin vào `.venv/Scripts/python.exe -B -`; 
 
 ### A3-09 [MEDIUM][confirmed] Prompt sinh mang giả định phạm vi gắn với kho hiện tại
 
-- Vị trí: [rag_v2/generation/prompt.py:12](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/generation/prompt.py:12); `generation/rewrite.py:15`; `verification/semantic.py:13–20`.
+- Vị trí: [rag_v2/generation/prompt.py:12](../../../../services/api/src/campus247/rag_v2/generation/prompt.py#L12); `generation/rewrite.py:15`; `verification/semantic.py:13–20`.
 - Bằng chứng: prompt sinh diễn giải riêng `"K70_and_earlier"` và chỉ dẫn “nguồn không nêu khóa/ngành thì coi là áp dụng chung”. Prompt rewrite nêu `"KS/KTS", "CN", "TC", "K67"`. Prompt semantic không có ví dụ đặc thù tương tự.
 - Tác động tài liệu mới: tên tệp có quy ước khác hoặc nguồn thiếu phạm vi do mất header có thể bị suy thành áp dụng chung. Đây là nguy cơ suy từ chỉ dẫn hiện tại; chưa đo tỷ lệ mô hình thật bị dẫn sai.
 - Tác động ổn định/vận hành: bổ sung tài liệu có thể cần sửa prompt theo tên nguồn; ví dụ đặc thù không tạo hợp đồng phạm vi kiểm được.
@@ -135,7 +135,7 @@ Lệnh thực thi: mã truyền qua stdin vào `.venv/Scripts/python.exe -B -`; 
 
 ### A3-10 [HIGH][confirmed] Debug vẫn ghi câu hỏi thô dù đã có trường băm
 
-- Vị trí: [rag_v2/generation/generate.py:76](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/generation/generate.py:76), dòng 76–81; `generation/rewrite.py:50–54`.
+- Vị trí: [rag_v2/generation/generate.py:76](../../../../services/api/src/campus247/rag_v2/generation/generate.py#L76), dòng 76–81; `generation/rewrite.py:50–54`.
 - Bằng chứng: `content` chứa trường `question` và được ghi cùng `question_sha`; rewrite ghi `previous`, `question`, `rewritten`. Probe thay `Path.open` bằng buffer bộ nhớ xác nhận `raw_question_in_content=True`; không ghi tệp.
 - Tác động tài liệu mới: câu hỏi về nguồn mới và nội dung nguồn được chụp nếu bật biến debug; dữ liệu không tự trở thành dữ liệu tổng hợp.
 - Tác động ổn định/vận hành: **sửa ở §9 chưa đủ vì** băm một trường không loại câu hỏi khỏi `content`; rewrite bổ sung đường ghi thô. Đây là rủi ro khi bật debug, không phải xác nhận rò mặc định.
@@ -144,7 +144,7 @@ Lệnh thực thi: mã truyền qua stdin vào `.venv/Scripts/python.exe -B -`; 
 
 ### A3-11 [MEDIUM][confirmed] Timeout ở lần sửa có thể bị báo thành nội dung không xác minh được
 
-- Vị trí: [rag_v2/service.py:230](C:/Users/Duong%20Vinh/Vinh/services/api/src/campus247/rag_v2/service.py:230), dòng 230–261.
+- Vị trí: [rag_v2/service.py:230](../../../../services/api/src/campus247/rag_v2/service.py#L230), dòng 230–261.
 - Bằng chứng: lần đầu sinh `Nộp 999 hồ sơ.` bị kiểm xác định loại; lần sửa ném `TimeoutError` ngay khi còn đủ ngân sách. Nhánh `continue` kết thúc vòng hai lượt, dùng lại `verdicts` lần đầu; probe trả **`refuse/unverified`**, không phải `transient_error`.
 - Tác động tài liệu mới: tài liệu khó làm tăng nhu cầu sửa; lỗi hạ tầng trong lần sửa bị lẫn với thiếu bằng chứng nội dung.
 - Tác động ổn định/vận hành: người dùng không nhận retry hint; thống kê loại lỗi và trace không phản ánh đúng lần cuối. Không tái hiện `UnboundLocalError` cũ: trường hợp này dùng dữ liệu cũ đã khởi tạo.

@@ -81,7 +81,7 @@ class TicketProvider:
     def items(self, subject_ids: Sequence[str], now: datetime):
         if not subject_ids:
             return
-        for r in self.store.query(f"SELECT id, code, title, owner_subject_id, updated_at FROM ops_tickets WHERE status='NEED_INFO' AND owner_subject_id IN ({_in(subject_ids)})", tuple(subject_ids)):
+        for r in self.store.query(f"SELECT id, code, title, owner_subject_id, updated_at FROM ops_tickets_live WHERE status='NEED_INFO' AND owner_subject_id IN ({_in(subject_ids)})", tuple(subject_ids)):
             yield ActionItem(f"ticket:{r['id']}", r["owner_subject_id"], "TICKET_NEED_INFO", f"Phiếu {r['code']} cần bạn bổ sung thông tin",
                              f"Vì cán bộ đã yêu cầu bổ sung thông tin cho phiếu \"{r['title']}\".", _dt(r["updated_at"]) + timedelta(days=SLA_DAYS), "/tickets")
 

@@ -3,7 +3,6 @@ import asyncio
 import json
 import logging
 import sys
-from uuid import uuid4
 
 import pytest
 
@@ -174,13 +173,8 @@ import test_scan_real_daemon as real  # noqa: E402
 def daemon():
     if not real.AVAILABLE:
         pytest.skip("needs the retained ClamAV bundle and a refreshed database")
-    base = ROOT / ".tooling" / f"clamd-test-{uuid4().hex[:8]}"
-    base.mkdir()
-    running = real.Daemon(base)
-    try:
+    with real.running_daemon() as running:
         yield running
-    finally:
-        running.stop()
 
 
 def test_real_daemon_clean_pdf_is_stored_and_a_marker_pdf_is_refused(daemon, retained_directory):

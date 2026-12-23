@@ -10,15 +10,18 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'services/api/src'))
 sys.path.insert(0, str(ROOT / 'services/worker/src'))
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 
 from campus247.application.identity.session_service import SessionService
 from campus247.bootstrap.learning import load_local_learning
 from campus247.presentation.identity import IdentityMiddleware, get_current_identity
 from campus247.presentation.learning import create_learning_router
+from knowledge_frontend_proxy import proxy_frontend
+from runtime_routes import apply_security_headers, is_served_path, page_routes
 
 
 class Login(BaseModel):
@@ -87,12 +90,17 @@ def create_test_app(config: Path, frontend_port: int):
 
     @app.get('/{page_path:path}')
     async def frontend(page_path: str, request: Request):
-        if ('..' in page_path or '\\' in page_path or not (page_path in {'learning', 'login'} or page_path.startswith(('learning/', '_next/', 'images/', 'fonts/')))):
+        # The two pages this host has an API for, and every static file; the other pages of the web are not served.
+        if not is_served_path(page_path) or page_path in page_routes() - {'learning', 'login'}:
             raise HTTPException(404)
-        import httpx
-        async with httpx.AsyncClient(trust_env=False, timeout=60) as client:
-            response = await client.get(f'http://127.0.0.1:{frontend_port}/{page_path}', params=request.query_params)
-        return Response(response.content, status_code=response.status_code, media_type=response.headers.get('content-type'))
+        return await proxy_frontend(page_path, request, frontend_port)
+
+    @app.middleware('http')
+    async def browser_policy(request: Request, call_next):
+        """The same page proxy and headers as the real runtime, so a browser check here also checks them."""
+        response = await call_next(request)
+        apply_security_headers(response.headers)
+        return response
 
     return app
 

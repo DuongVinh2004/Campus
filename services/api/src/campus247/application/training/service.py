@@ -121,6 +121,7 @@ ACTIONS: dict[str, Action] = {
     "course.create": Action("training.catalog", "Thêm học phần"),
     "course.update": Action("training.catalog", "Sửa học phần"),
     "course.delete": Action("training.catalog", "Xóa học phần"),
+    "course.restore": Action("training.catalog", "Khôi phục học phần"),
     "curriculum.import": Action("training.catalog", "Nhập kế hoạch giảng dạy (KHGD)"),
     "curriculum.item_update": Action("training.catalog", "Sửa quan hệ học phần trong chương trình"),
     "section.create": Action("training.schedule", "Mở lớp học phần"),
@@ -131,9 +132,11 @@ ACTIONS: dict[str, Action] = {
     "meeting.create": Action("training.schedule", "Thêm buổi học"),
     "meeting.update": Action("training.schedule", "Sửa buổi học"),
     "meeting.delete": Action("training.schedule", "Xóa buổi học"),
+    "meeting.restore": Action("training.schedule", "Khôi phục buổi học"),
     "exam.create": Action("training.schedule", "Xếp lịch thi"),
     "exam.update": Action("training.schedule", "Sửa lịch thi"),
     "exam.delete": Action("training.schedule", "Xóa lịch thi"),
+    "exam.restore": Action("training.schedule", "Khôi phục lịch thi"),
     "term.publish": Action("training.schedule", "Công bố thời khóa biểu"),
     "term.finalize": Action("training.schedule", "Chốt danh sách lớp và phát hành lịch"),
     "meeting.change": Action("training.schedule", "Điều chỉnh buổi học sau khi chốt"),
@@ -361,6 +364,19 @@ class TrainingService:
             raise _missing(what)
         return row
 
+    @staticmethod
+    def _deleted_row(r, table: str, row_id: Any, what: str) -> dict[str, Any]:
+        row = r.one(f"SELECT * FROM {table} WHERE id=? AND deleted_at IS NOT NULL", (row_id,)) if isinstance(row_id, str) else None
+        if row is None:
+            raise _missing(what + " đã xóa")
+        return row
+
+    @staticmethod
+    def _rooms_exist(r, codes: Iterable[str]) -> None:
+        for code in codes:
+            if not r.one("SELECT 1 FROM ops_rooms_live WHERE code=?", (code,)):
+                raise _conflict("ROOM_DELETED", f"Phòng {code} không còn trong danh mục; hãy khôi phục phòng trước.")
+
     def _term(self, r, term_id: str) -> tuple[dict[str, Any], dict[str, Any], Term]:
         row = self._row(r, "trn_terms", term_id, "học kỳ")
         year = self._row(r, "trn_years", row["year_id"], "năm học")
@@ -525,6 +541,12 @@ class TrainingService:
             except Exception:  # noqa: BLE001 - committed already; the background job retries
                 result = {**result, "outbox": {"deferred": True}}
         return {**result, "replayed": False}
+
+    def restore(self, identity: IdentityContext, kind: str, row_id: str) -> dict[str, Any]:
+        """Bring back a deleted course, meeting or exam (the administrator's page of deleted records, which asks for the
+        confirmation itself). The rules run over the term with the row back in it, as for a new one."""
+        preview = self.preview(identity, f"{kind}.restore", {"id": row_id})
+        return self.confirm(identity, preview["preview_id"], uuid7())
 
     def _plan(self, action: str) -> Callable[..., Plan]:
         return getattr(self, "_plan_" + action.replace(".", "_"))
@@ -971,6 +993,17 @@ class TrainingService:
         self._update(c, "trn_courses", p["id"], {"deleted_at": self._stamp()})
         return {"id": p["id"], "deleted": True}
 
+    def _plan_course_restore(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        course = self._deleted_row(r, "trn_courses", p.get("id"), "học phần")
+        if r.one("SELECT 1 FROM trn_courses WHERE code=? AND deleted_at IS NULL", (course["code"],)):
+            raise _conflict("DUPLICATE", f"Đã có học phần {course['code']} khác trong danh mục.")
+        return Plan([], [f"Khôi phục học phần {course['code']} · {course['name']}."], _rev("trn_courses", course))
+
+    def _apply_course_restore(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_courses", p["id"], {"deleted_at": None})
+        return {"id": p["id"], "restored": True}
+
     # ============================================================================================ curricula
     def _read_khgd(self, catalog_id: Any) -> tuple[KhgdPlan, Mapping[str, Any]]:
         if self.khgd is None:
@@ -1204,7 +1237,7 @@ class TrainingService:
             out["code"] = code
         room = _text(p, "room_code", required=required, max_len=40)
         if room is not None:
-            found = r.one("SELECT status FROM ops_rooms WHERE code=?", (room,))
+            found = r.one("SELECT status FROM ops_rooms_live WHERE code=?", (room,))
             if found is None:
                 raise _invalid(f"Không có phòng {room}.")
             if found["status"] != "ACTIVE":
@@ -1285,6 +1318,26 @@ class TrainingService:
         self._update(c, "trn_meetings", p["id"], {"deleted_at": self._stamp()})
         return {"id": p["id"], "deleted": True}
 
+    def _plan_meeting_restore(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._deleted_row(r, "trn_meetings", p.get("id"), "buổi học")
+        section = self._section(r, row["section_id"])
+        term_row, _, term = self._term(r, section["term_id"])
+        self._editable_term(term_row)
+        if section["status"] == "CANCELLED":
+            raise _conflict("SECTION_CANCELLED", "Lớp đã hủy.")
+        if r.one("SELECT 1 FROM trn_meetings WHERE section_id=? AND code=? AND deleted_at IS NULL", (section["id"], row["code"])):
+            raise _conflict("DUPLICATE", f"Lớp {section['section_code']} đã có buổi {row['code']} khác.")
+        self._rooms_exist(r, [row["room_code"]])
+        meeting = Meeting(row["id"], section["id"], row["code"], row["weekday"], row["period_from"], row["period_to"], row["room_code"],
+                          tuple(json.loads(row["weeks"])), row["kind"])
+        findings = self._diff(r, term.id, lambda s: replace(s, meetings=(*s.meetings, meeting)))
+        return Plan(findings, [f"Khôi phục buổi {row['code']} của lớp {section['section_code']}."], _rev("trn_meetings", row))
+
+    def _apply_meeting_restore(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_meetings", p["id"], {"deleted_at": None})
+        return {"id": p["id"], "restored": True}
+
     # =============================================================================================== exams
     def _exam_fields(self, r, p, *, required: bool) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -1304,7 +1357,7 @@ class TrainingService:
             for x in rooms:
                 if not isinstance(x, dict) or set(x) != {"room_code", "seats"} or type(x["seats"]) is not int or not 1 <= x["seats"] <= 1000:
                     raise _invalid("Mỗi phòng thi có room_code và seats (1–1000).")
-                if not r.one("SELECT 1 FROM ops_rooms WHERE code=?", (x["room_code"],)):
+                if not r.one("SELECT 1 FROM ops_rooms_live WHERE code=?", (x["room_code"],)):
                     raise _invalid(f"Không có phòng {x['room_code']}.")
                 clean.append({"room_code": x["room_code"], "seats": x["seats"]})
             out["rooms"] = clean
@@ -1369,6 +1422,26 @@ class TrainingService:
     def _apply_exam_delete(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_exams", p["id"], {"deleted_at": self._stamp()})
         return {"id": p["id"], "deleted": True}
+
+    def _plan_exam_restore(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._deleted_row(r, "trn_exams", p.get("id"), "lịch thi")
+        section = self._section(r, row["section_id"])
+        term_row, _, term = self._term(r, section["term_id"])
+        self._editable_term(term_row)
+        if section["status"] == "CANCELLED":
+            raise _conflict("SECTION_CANCELLED", "Lớp đã hủy.")
+        name = EXAM_LABELS[row["kind"]].lower()
+        if r.one("SELECT 1 FROM trn_exams WHERE section_id=? AND kind=? AND deleted_at IS NULL", (section["id"], row["kind"])):
+            raise _conflict("DUPLICATE", f"Lớp {section['section_code']} đã có lịch {name} khác.")
+        exam = self._exam_obj(row["id"], section["id"], row)
+        self._rooms_exist(r, [code for code, _ in exam.rooms])
+        findings = self._diff(r, term.id, lambda s: replace(s, exams=(*s.exams, exam)))
+        return Plan(findings, [f"Khôi phục {name} lớp {section['section_code']}."], _rev("trn_exams", row))
+
+    def _apply_exam_restore(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_exams", p["id"], {"deleted_at": None})
+        return {"id": p["id"], "restored": True}
 
     # ========================================================================================= enrol-class
     def _registered(self, snapshot: Snapshot, sections: Mapping[str, Section], student: str) -> list[str]:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from campus247.application.knowledge.answer_quality import ReleaseRejected
-from campus247.application.knowledge.gap_reports import CONSENT_VERSION, DAILY_LIMIT, GapReportStore, redact
+from campus247.application.knowledge.gap_reports import CONSENT_VERSION, DAILY_LIMIT, PERSON_DAILY_LIMIT, GapReportStore, PersonLimit, redact
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 from campus247.presentation.identity import IdentityMiddleware
@@ -46,6 +47,23 @@ class TestRedact:
     def test_text_is_dropped_when_something_id_like_survives(self):
         assert redact("Mã của em là SV2021123 thì tra ở đâu") is None
 
+    @pytest.mark.parametrize("name", ["Nguyễn Văn An", "Trần Thị Bích Ngọc", "PHẠM MINH ĐỨC", "Đỗ Minh Đức", "Lê Vy", "Hồ Ngọc Hà"])
+    def test_hides_full_names(self, name):
+        for text in (f"Bạn {name} lớp 68KTE hỏi học phí", f"Điểm của {unicodedata.normalize('NFD', name)}, em hỏi giúp"):
+            result = redact(text)
+            assert name not in unicodedata.normalize("NFC", result) and "[đã ẩn]" in result
+            assert name.split()[-1] not in unicodedata.normalize("NFC", result)
+
+    @pytest.mark.parametrize("text", [
+        "Môn Tư tưởng Hồ Chí Minh mấy tín chỉ?", "Lý thuyết và Lý do hoãn thi", "Học phần Cao học và Hà Nội có cơ sở nào?",
+        "TỈ LỆ ĐỖ TỐT NGHIỆP NĂM NAY", "HỌC CAO HỌC CẦN GÌ", "Mai em thi, Từ kỳ sau đăng ký thế nào?", "Phòng Đào tạo và Phòng Đào Tạo khác gì?",
+        "Khoa Công nghệ Thông tin ở đâu?", "Trường Đại học Xây dựng Hà Nội tuyển sinh thế nào?"])
+    def test_course_and_place_names_stay_where_they_are_not_a_person(self, text):
+        assert redact(text) == text
+
+    def test_only_the_name_is_hidden_not_the_words_after_it(self):
+        assert redact("Thầy Nguyễn Văn An dạy môn nào, cô Trần Thu thì sao?") == "Thầy [đã ẩn] dạy môn nào, cô [đã ẩn] thì sao?"
+
 
 class TestStore:
     def test_a_report_keeps_the_redacted_text_and_a_hashed_delete_code(self, store, tmp_path):
@@ -72,6 +90,28 @@ class TestStore:
     def test_an_unsafe_text_is_counted_but_not_kept(self, store):
         receipt = store.submit("Mã của em là SV2021123 thì tra ở đâu", at=NOW)
         assert receipt.text_kept is False and store.samples(now=NOW) == [] and store.total(now=NOW) == 1
+
+    def test_one_person_cannot_use_up_the_reports_of_everyone(self, store):
+        for _ in range(PERSON_DAILY_LIMIT):
+            store.submit("Câu hỏi về lịch thi", subject_id="student-1", at=NOW)
+        with pytest.raises(PersonLimit):
+            store.submit("Câu hỏi về lịch thi", subject_id="student-1", at=NOW)
+        assert store.total(now=NOW) == PERSON_DAILY_LIMIT  # the refused one left nothing
+        store.submit("Câu hỏi về lịch thi", subject_id="student-2", at=NOW)
+        store.submit("Câu hỏi về lịch thi", subject_id="student-1", at=NOW + D)
+
+    def test_the_count_per_person_names_nobody_and_goes_with_its_day(self, tmp_path):
+        path = tmp_path / "gap-reports.sqlite3"
+        first, again = GapReportStore(path, sender_key=b"k"), GapReportStore(path, sender_key=b"k")
+        first.submit("Câu hỏi về lịch thi", subject_id="student-1", at=NOW)
+        again.submit("Câu hỏi về học phí", subject_id="student-1", at=NOW)  # two API workers share the count
+        db = sqlite3.connect(path)
+        [(day, sender, reports)] = db.execute("SELECT * FROM gap_report_senders").fetchall()
+        assert (day, reports) == ("2026-11-21", 2) and "student-1" not in sender and len(sender) == 64
+        assert not any("student-1" in str(row) for table in ("gap_reports", "gap_report_senders") for row in db.execute(f"SELECT * FROM {table}"))
+        db.close()
+        first.purge(now=NOW + D)
+        assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM gap_report_senders").fetchone() == (0,)
 
     def test_a_daily_limit_stops_flooding(self, store):
         for _ in range(DAILY_LIMIT):

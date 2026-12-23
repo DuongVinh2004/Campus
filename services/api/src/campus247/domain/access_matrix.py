@@ -148,6 +148,10 @@ MATRIX: tuple[Permission, ...] = (
     _p("admin.features", "Quản trị", "Bật, tắt tính năng", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     _p("admin.overview", "Quản trị", "Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản",
        KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    _p("admin.records", "Quản trị", "Xóa mềm và khôi phục bản ghi nghiệp vụ", SYSTEM_ADMIN=ALL,
+       note="Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa "
+            "được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của "
+            "sinh viên nên không có quyền này."),
 )
 BY_KEY = {p.key: p for p in MATRIX}
 if len(BY_KEY) != len(MATRIX):

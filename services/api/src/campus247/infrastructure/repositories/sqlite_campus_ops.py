@@ -116,6 +116,12 @@ class CampusOpsStore:
             for column in ("decided_by", "decided_by_display", "decided_at", "decision_note"):
                 if column not in booked:
                     c.execute(f"ALTER TABLE ops_room_bookings ADD COLUMN {column} TEXT")
+            # 2026-12-22: soft delete by the administrator (application/campus_ops/records.py). Everything that shows,
+            # counts or checks these records reads the view; the table itself is for numbering, replays and the audit log.
+            for table in ("ops_tickets", "ops_room_bookings", "ops_rooms"):
+                if "deleted_at" not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN deleted_at TEXT")
+                c.execute(f"CREATE VIEW IF NOT EXISTS {table}_live AS SELECT * FROM {table} WHERE deleted_at IS NULL")
             c.execute("""UPDATE ops_tickets SET resolved_at = COALESCE(
                              (SELECT MAX(e.created_at) FROM ops_ticket_events e WHERE e.ticket_id = ops_tickets.id AND e.kind = 'STATUS_CHANGE'),
                              updated_at)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, timezone
+from functools import cache
 
 BATCH = "DEMO-2026HK1-01"
 ICT = timezone(timedelta(hours=7))
@@ -125,7 +126,7 @@ CLASSES_HK2 = {
 }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)  # compared by identity, so that a term can be a cache key
 class Term:
     """One term of the school year: the weekly slots of every class for `weeks` teaching weeks from `start` (a Monday),
     then the exam weeks up to `end`, the term's last day. A course belongs to one term; its exams are in EXAMS. No lesson
@@ -276,7 +277,8 @@ def check_instructor_clashes() -> None:
 
 
 def check_room_clashes() -> None:
-    """In every term, no room holds two classes at the same hour; raises with the first clash found."""
+    """In every term, no room holds two classes at the same hour, nor an exam beside a lesson or another course's exam;
+    raises with the first clash found. Classes sitting the same exam may share its room."""
     for term in TERMS:
         seen = {}
         for class_code, slots in term.slots.items():
@@ -285,6 +287,11 @@ def check_room_clashes() -> None:
                 if key in seen:
                     raise ValueError(f"{term.code} room clash {key}: {seen[key]} and {class_code}")
                 seen[key] = class_code
+        rows = [row for class_code in term.slots for row in timetable(class_code, term)]
+        for exam in (row for row in rows if row["kind"] == "EXAM"):
+            clash = next((row for row in rows if row["location"] == exam["location"] and _clash(row, exam)), None)
+            if clash:
+                raise ValueError(f"{term.code} exam room clash in {exam['location']}: {exam['course_name']} and {clash['course_name']}")
 
 
 def utc(day: date, at: time) -> datetime:
@@ -305,6 +312,12 @@ def timetable(class_code: str, term: Term | None = None) -> list[dict]:
     the teaching weeks except days off, then each course's midterm and final exams."""
     if term is None:
         return [row for current in TERMS for row in timetable(class_code, current)]
+    rooms = _exam_rooms(term)
+    return [row | {"location": rooms[class_code, row["course_name"]]} if row["kind"] == "EXAM" else row for row in _class_rows(term, class_code)]
+
+
+def _class_rows(term: Term, class_code: str) -> list[dict]:
+    """The rows of timetable(), each exam still in the first room it would take."""
     slots = term.slots[class_code]
     rows = []
     for week in range(term.weeks):
@@ -332,6 +345,31 @@ def timetable(class_code: str, term: Term | None = None) -> list[dict]:
                          "location": room, "instructor": section_instructor(code, class_code),
                          "note": EXAM_NOTES[(n + day.day) % len(EXAM_NOTES)]})
     return rows
+
+
+def _clash(one: dict, other: dict) -> bool:
+    """At the same time and not the same exam: two different events that cannot share a room."""
+    return (one["starts_at"] < other["ends_at"] and other["starts_at"] < one["ends_at"]
+            and (one["kind"], one["course_name"]) != (other["kind"], other["course_name"]))
+
+
+@cache
+def _exam_rooms(term: Term) -> dict[tuple[str, str], str]:
+    """(class, exam) -> room. An exam whose first room holds a lesson of any class or another course's exam at that time takes
+    the next free one (the 2026-12-22 review found six such pairs); every other exam stays where it was."""
+    rows = {class_code: _class_rows(term, class_code) for class_code in term.slots}
+    held = [row for own in rows.values() for row in own if row["kind"] == "CLASS"]
+    rooms = {}
+    for class_code, own in rows.items():
+        for exam in (row for row in own if row["kind"] == "EXAM"):
+            first = EXAM_ROOMS.index(exam["location"])
+            busy = {row["location"] for row in held if _clash(row, exam)}
+            room = next((r for r in EXAM_ROOMS[first:] + EXAM_ROOMS[:first] if r not in busy), None)
+            if room is None:
+                raise ValueError(f"no free exam room for {exam['course_name']} of {class_code}")
+            rooms[class_code, exam["course_name"]] = room
+            held.append(exam | {"location": room})
+    return rooms
 
 
 EXAM_SITTINGS = (time(7, 30), time(9, 45), time(13, 30), time(15, 45), time(18, 0))

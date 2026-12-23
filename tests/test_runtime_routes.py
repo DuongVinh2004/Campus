@@ -31,8 +31,9 @@ def test_every_page_in_the_app_folder_is_served():
 
 
 def test_pwa_files_are_served_and_exist_in_the_build_input():
-    for name in ("sw.js", "manifest.webmanifest"):
+    for name in ("sw.js", "manifest.webmanifest", "robots.txt"):
         assert rr.is_served_path(name)
+    assert "Disallow: /" in (ROOT / "apps/web/public/robots.txt").read_text(encoding="utf-8")
     assert (ROOT / "apps/web/public/sw.js").is_file() and (ROOT / "apps/web/src/app/manifest.ts").is_file()
     for icon in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
         assert rr.is_served_path("icons/" + icon)
