@@ -12,8 +12,28 @@ from itertools import pairwise
 from campus247.rag_v2.understanding.normalize import fold
 
 
+def _parts(word: str) -> list[str]:
+    """The runs of letters and of figures of a word, cut again where a small letter is followed by a capital."""
+    cuts = [i for i in range(1, len(word)) if word[i].isdigit() != word[i - 1].isdigit() or word[i - 1].islower() and word[i].isupper()]
+    return [word[a:b] for a, b in pairwise([0, *cuts, len(word)])]
+
+
+def split_words(text: str) -> list[str]:
+    """The words, and after a word printed without its spaces also what it is made of: "IELTS5.0" is found by "IELTS 5.0", "Bảng2" by
+    "bảng 2". A class or course code ("K71QD", "71CS") is one name and stays whole."""
+    found = []
+    for word in re.findall(r"\w+", unicodedata.normalize("NFC", text)):
+        found.append(word.lower())
+        if word.isalpha() and (word.islower() or word.istitle() or word.isupper()) or not word[0].isalpha():
+            continue
+        parts = _parts(word)
+        if len(parts) > 1 and all(part.isdigit() or len(part) > 1 for part in parts):
+            found += [part.lower() for part in parts]
+    return found
+
+
 def features(text: str) -> list[str]:
-    words = re.findall(r"\w+", unicodedata.normalize("NFC", text.lower()))
+    words = split_words(text)
     result = []
     for prefix, tokens in (("a", words), ("f", [fold(w) for w in words])):
         result.extend(prefix + ":" + word for word in tokens)
@@ -34,6 +54,12 @@ class BM25:
             for term, count in terms.items():
                 self.postings[term][uid] = count
         self.average_length = sum(self.lengths.values()) / max(1, len(self.lengths)) or 1
+
+    def units_with(self, phrase: str) -> set[str]:
+        """The units that hold these words one after the other, with or without their accents."""
+        words = [fold(word) for word in re.findall(r"\w+", unicodedata.normalize("NFC", phrase).lower())]
+        keys = ["f:" + a + " " + b for a, b in pairwise(words)] or ["f:" + word for word in words]
+        return set.intersection(*(set(self.postings.get(key, ())) for key in keys)) if keys else set()
 
     def search(self, query: str, limit: int, *, allowed: set[str] | None = None) -> list[tuple[str, float]]:
         if limit <= 0:
@@ -58,14 +84,19 @@ class BM25:
                  max_document_frequency: int = 200) -> list[tuple[str, float]]:
         """BM25 inside the units that contain the query's rare identifiers.
 
-        A cohort/programme code ("K71QD") or a six-digit course code names a small set of
-        units exactly; ordinary BM25 lets common words in other documents outrank them.
-        Units holding every identifier are searched first, otherwise any identifier.
+        A cohort/programme code ("K71QD"), a six-digit course code or an abbreviation ("CSQT": capitals, or
+        no vowel) names a small set of units exactly; ordinary BM25 lets common words in other documents
+        outrank them. Units holding every identifier are searched first, otherwise any identifier.
         """
         anchors = []
-        for word in set(re.findall(r"\w+", unicodedata.normalize("NFC", query.lower()))):
+        typed = unicodedata.normalize("NFC", query)
+        words = re.findall(r"\w+", typed)
+        shouted = typed.isupper() and len(words) > 3     # everything in capitals: no word stands out
+        for word in {w if w.isupper() and not shouted else w.lower() for w in words}:
+            abbreviation = re.fullmatch(r"[A-ZĐ]{3,8}", word) or re.fullmatch(r"[bcdđfghklmnpqrstvxz]{3,8}", word)
+            word = word.lower()
             mixed = re.search(r"\d", word) and re.search(r"[^\W\d_]", word)
-            if mixed or re.fullmatch(r"\d{6}", word):
+            if mixed or abbreviation or re.fullmatch(r"\d{6}", word):
                 posting = self.postings.get("a:" + word)
                 # Discriminating power is judged inside the authorized set, so the branch does not
                 # switch off when unrelated (unauthorized or other-scope) units repeat the code.

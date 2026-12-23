@@ -1,5 +1,6 @@
 """Scope names (majors, programmes) come from the documents, and a name no source carries must not make a correct answer unverifiable."""
 import json
+from dataclasses import replace
 
 import pytest
 from campus247.rag_v2.ingest.units import extract_scope
@@ -75,6 +76,29 @@ async def test_a_table_that_is_written_along_the_named_major_is_left_to_the_norm
     result = await service.answer("Học phí thực hành ngành Trí tuệ nhân tạo bao nhiêu?", (), gateway=gateway,
                                   index=UnitIndex([practice, fee]), reranker=Reranker(), embed=None)
     assert gateway.requests and "650.000" in result.text and "không nêu riêng" not in (result.preface or "")
+
+
+@pytest.mark.asyncio
+async def test_two_majors_compared_from_their_own_sources_are_both_named():
+    """22/12/2026: each statement's source lacks the OTHER major, and the answer said the sources name neither."""
+    first, second = tabular(PRACTICE, "d" * 16), tabular(PRACTICE.replace("Trí tuệ nhân tạo | 650.000", "Khoa học máy tính | 640.000"), "e" * 16)
+    said = ["Ngành Trí tuệ nhân tạo có mức học phí thực hành 650.000 đồng/tín chỉ.",
+            "Ngành Khoa học máy tính có mức học phí thực hành 640.000 đồng/tín chỉ."]
+
+    class CitesItsOwnTable(FakeGateway):
+        async def generate(self, request):
+            response = await super().generate(request)
+            if request.request_id == "rag_v2_generation":
+                sources = json.loads("".join(item["content"] for item in request.input_items))["sources"]
+                rows = [{"text": text, "unit_ids": [s["label"].strip("[]") for s in sources if amount in s["text"]]}
+                        for text, amount in zip(said, ("650.000", "640.000"))]
+                response = replace(response, structured_output={"statements": rows}, output_text=json.dumps({"statements": rows}))
+            return response
+
+    service = RagV2Service((), Vocabulary.from_units([first, second]))
+    result = await service.answer("Học phí thực hành ngành Trí tuệ nhân tạo với ngành Khoa học máy tính bao nhiêu?", (),
+                                  gateway=CitesItsOwnTable(), index=UnitIndex([first, second]), reranker=Reranker(), embed=None)
+    assert "650.000" in result.text and "640.000" in result.text and "không nêu riêng" not in (result.preface or "")
 
 
 

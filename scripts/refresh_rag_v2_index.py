@@ -4,7 +4,9 @@ Why: the v2 index is a snapshot bound to one release generation. After a publica
 from the old snapshot and /health/ready reports `stale` until a new snapshot is built and the API is restarted
 on it. This script only builds the candidate in fresh directories (existing indexes are never touched); it does
 not change the splitter, the embedding model, the batch size of the original build or any retrieval setting,
-and it does not activate anything. Existing vectors are reused from --base, so only new units are embedded.
+and it does not activate anything. Existing vectors, context sentences and page layouts are reused from --base, so only
+new units are embedded. A newly published PDF whose pages are designed like a leaflet needs its layout first
+(scripts/rag_v2_layout.py, then rag_v2_build_index.py --layouts).
 
 Activation is a separate, deliberate step: stop the API (parent and workers) and start it with
 `--rag-v2-index <candidate>` (see the last lines printed).

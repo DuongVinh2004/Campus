@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Iterable
+
 from campus247.domain.publication import official_huce_uri
 from campus247.agent.state import AgentState, DraftResponse, Route, Terminal
 from campus247.application.retrieval.citations import CitationBundle
@@ -108,10 +110,48 @@ _GENERIC_LEGAL_PHRASE = re.compile(
     r"|\b(?:nếu|khi|trường hợp)\b[^.;\n]{0,40}?vi phạm pháp luật)", re.IGNORECASE)
 
 
-def _legal_verdict_text(text: str) -> str:
-    """Text for the legal-verdict check with generic rule phrases removed (clauses naming a person are kept)."""
+_LEGAL_PHRASE = re.compile(r"chẩn đoán|kết luận pháp lý|vi phạm pháp luật", re.IGNORECASE)
+
+
+def _name_runs(text: str) -> list[str]:
+    """Runs of two or more capitalised words: the shape of a person's name (and of some titles)."""
+    runs, run = [], []
+    for word in re.findall(r"[^\W\d_]+|[^\w\s]", text):
+        if word[:1].isupper():
+            run.append(word)
+            continue
+        runs, run = (runs + [" ".join(run)] if len(run) > 1 else runs), []
+    return runs + [" ".join(run)] if len(run) > 1 else runs
+
+
+def _quoted_rule(clause: str, sources: list[str]) -> str:
+    """The clause without the legal phrases it copies from a cited source.
+
+    "Không sử dụng tài khoản của Nhà trường vào các mục đích thương mại, vi phạm pháp luật" is what the regulation says. The phrase
+    counts as copied when the three words before it stand before it in the source as well (for "chẩn đoán", a word of course names
+    too, the three after it will do), and never in a clause that carries a name the source does not print.
+    """
+    plain = " ".join(clause.split())
+    folded = plain.casefold()
+
+    def copied(source: str) -> bool:
+        if any(name.casefold() not in source for name in _name_runs(plain)):
+            return False
+        for match in _LEGAL_PHRASE.finditer(folded):
+            before, after = folded[:match.start()].split()[-3:], folded[match.end():].split()[:3]
+            led = len(before) == 3 and " ".join([*before, match.group()]) in source
+            followed = match.group() == "chẩn đoán" and len(after) == 3 and " ".join([match.group(), *after]) in source
+            if not led and not followed:
+                return False
+        return True
+    return _LEGAL_PHRASE.sub("", clause) if any(copied(source) for source in sources) else clause
+
+
+def _legal_verdict_text(text: str, sources: Iterable[str] = ()) -> str:
+    """Text for the legal-verdict check with rule phrases removed (clauses naming a person are kept)."""
     clauses = re.split(r"(?<=[.;\n])", text)
-    return "".join(c if _PERSON.search(c) else _GENERIC_LEGAL_PHRASE.sub("", c) for c in clauses)
+    bodies = [" ".join(source.casefold().split()) for source in sources]
+    return "".join(c if _PERSON.search(c) else _quoted_rule(_GENERIC_LEGAL_PHRASE.sub("", c), bodies) for c in clauses)
 
 
 class OutputGuardNode:
@@ -145,7 +185,8 @@ class OutputGuardNode:
                     errors=state.errors + ("Secret leakage detected in output",),
                 )
 
-        legal_text = _legal_verdict_text(text)
+        candidates = state.tool_flow.candidates if state.tool_flow else None
+        legal_text = _legal_verdict_text(text, [str(row.get("content_text") or "") for row in candidates or () if isinstance(row, dict)])
         for pattern, reason in rejection_conditions:
             if re.search(pattern, legal_text if "pháp luật" in pattern else text, re.IGNORECASE):
                 return dataclasses.replace(

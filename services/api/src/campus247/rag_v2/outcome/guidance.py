@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from campus247.domain.title_spacing import spaced_title
 from campus247.rag_v2.types import Unit
 from campus247.rag_v2.understanding.analyze import _PROGRAMS
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
@@ -64,7 +65,7 @@ def related_documents(units: Sequence[Unit], *, limit: int = 3) -> tuple[str, ..
     """Titles of the documents nearest to a question that could not be answered (a dead end that still helps)."""
     titles: list[str] = []
     for unit in units:
-        title = " ".join(unit.doc_title.split())
+        title = spaced_title(" ".join(unit.doc_title.split()))
         if title and title not in titles and len(title) <= 110:
             titles.append(title)
         if len(titles) == limit:

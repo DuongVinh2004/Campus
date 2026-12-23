@@ -5,6 +5,7 @@ import json
 import re
 
 TABLE_MARKER = "⟦RAG_V2_TABLE⟧"
+_GROUP_HEADING = re.compile(r"\s*(?:[IVX]{1,5}|[A-Z]|\d{1,2})[.)]\s+\S")
 
 
 def cells(line):
@@ -30,9 +31,12 @@ def table_contexts(text):
     result, headers, prior, active, offset = {}, [], [], False, 0
     for line in text.splitlines(keepends=True):
         if "|" not in line:
-            # Group labels between rows keep a schema; an empty line ends it.
+            # Group labels between rows keep a schema; an empty line ends it. A numbered heading ("II. Đại học vừa làm vừa học")
+            # starts a new group: no merged cell reaches over it.
             if not line.strip():
                 headers, prior, active = [], [], False
+            elif _GROUP_HEADING.match(line):
+                prior = []
             offset += len(line)
             continue
         values = cells(line)
