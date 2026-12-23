@@ -24,6 +24,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
   const mayApprove = shellAllows(actor, APPROVER_ROLES);
   const [items, setItems] = useState<RoomRequest[] | null>(null);
   const [allowed, setAllowed] = useState(true);
+  const [decided, setDecided] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -71,6 +72,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
       setReason("");
       window.dispatchEvent(new Event("campus:notifications-changed"));
       await load();
+      setDecided(n => n + 1);
       onDecided?.();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : String(err));
@@ -123,7 +125,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
           })}
         </ul>
       )}
-      <UpcomingBookings />
+      <UpcomingBookings version={decided} />
     </section>
   );
 }

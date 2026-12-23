@@ -150,3 +150,31 @@ def test_a_notice_to_department_heads_reaches_a_lecturer_who_heads_one(tmp_path)
     svc, _, _ = make_service(tmp_path, accounts)
     ann, _ = send(svc, OFFICER, draft(audience={"groups": [{"roles": ["DEPARTMENT_HEAD"]}]}))
     assert svc.stats(OFFICER, ann)["delivered"] == 1
+
+
+def test_codes_are_read_in_any_case_and_a_code_nobody_has_is_named(tmp_path):
+    svc, _, _ = make_service(tmp_path)
+    small = svc.audience_preview_spec(OFFICER, {"groups": [{"class_codes": ["66it1"], "faculty_codes": ["cntt"]}]})
+    assert small["total"] == 5 and small["unknown_codes"] == []
+    typo = svc.audience_preview_spec(OFFICER, {"groups": [{"class_codes": ["66IT1", "66ZZ9"]}]})
+    assert typo["total"] == 5 and typo["unknown_codes"] == ["66ZZ9"]
+
+
+def test_a_refusal_says_what_is_wrong(tmp_path):
+    svc, _, _ = make_service(tmp_path)
+    with pytest.raises(AnnouncementError) as caught:
+        svc.create_draft(OFFICER, draft(publish_at=(NOW - timedelta(hours=2)).isoformat()))
+    assert caught.value.detail == "Giờ hẹn gửi đã qua. Hãy chọn giờ khác."
+
+
+def test_the_author_reads_the_edit_that_waits_for_a_second_person(tmp_path):
+    svc, _, _ = approving(tmp_path)
+    created, status = send(svc, OFFICER, draft(audience=EVERYONE))
+    assert status == "PENDING_APPROVAL"
+    svc.approve(OFFICER2, created, "Đã kiểm tra nội dung", svc._row(created)["row_version"])
+    assert svc.authored(OFFICER)["items"][0]["pending_revision"] is None
+    preview = svc.revision_preview(OFFICER, created, {"title": "Lịch nộp học phí (sửa)", "change_note": "Sửa tiêu đề", "material": False})
+    svc.revision_confirm(OFFICER, preview["preview_id"], preview["confirmation_token"], "rev")
+    mine = svc.authored(OFFICER)["items"][0]
+    assert mine["title"] != "Lịch nộp học phí (sửa)" and mine["pending_revision"]["title"] == "Lịch nộp học phí (sửa)"
+    assert mine["pending_revision"]["change_note"] == "Sửa tiêu đề"

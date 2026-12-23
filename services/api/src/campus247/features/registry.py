@@ -137,7 +137,8 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("knowledge.freshness", "Hiệu lực của nguồn", "knowledge", depends_on=("knowledge.sources",), api_prefixes=("/v1/knowledge/freshness",), pages=("knowledge/freshness",), jobs=("freshness_reminders",)),
     _f("knowledge.answer_quality", "Chất lượng câu trả lời", "knowledge", depends_on=("knowledge.sources",), api_prefixes=("/v1/knowledge/answer-quality", "/v1/knowledge/gap-reports"), pages=("knowledge/quality",)),
     _f("knowledge.release_check", "Thử tìm kiếm khi đổi bản phát hành", "knowledge", kind="job", depends_on=("knowledge.sources",), jobs=("release_check",)),
-    _f("knowledge.policy_graph", "Đồ thị quy chế", "knowledge", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-graph",), pages=("knowledge/policy-graph",)),
+    _f("knowledge.policy_graph", "Đồ thị quy chế", "knowledge", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-graph",), pages=("knowledge/policy-graph",),
+       limitation="Chưa nối với dữ liệu đang chạy: bật lên trang vẫn báo chưa dùng được."),
     # ---- admin, identity, web
     _f("admin.overview", "Tổng quan vận hành", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts", "/v1/admin/records"), pages=("admin",), nav_keys=("admin",)),
     _f("admin.operations", "Tình trạng máy chủ", "admin", depends_on=("admin.overview",), api_prefixes=("/v1/admin/operations/",)),

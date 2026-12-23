@@ -40,7 +40,7 @@ export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
   starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED" | "EXPIRED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
-  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null;
+  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null; room_status?: string | null;
 }
 /** What a change of a room's status leaves to do: bookings to come, and classes or exams of the booking window, still in it. */
 export interface RoomStatusChange { room: Room; changed: boolean; bookings: number; lessons: number }

@@ -1,6 +1,6 @@
 /** Authenticated learning API. All calls stay on the Campus entry origin. */
 export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | null; has_more?: boolean; limit?: number } }
-export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean } }
+export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; term_name?: string | null; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean } }
 export interface LearningSession { id: string; offering_id: string; sequence_no: number; title: string; description: string; starts_at: string | null; revision: number;
   /** Documents of the session this person can open. */ material_count?: number }
 export type LearningSessionContext = Pick<LearningSession, "id" | "offering_id" | "sequence_no" | "title">;

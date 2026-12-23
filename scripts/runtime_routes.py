@@ -112,7 +112,8 @@ _PAGE_HTML = (
     "<title>%(title)s · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
     # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
     "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand:#2250D3;--brand-text:#2250D3}"
-    "@media (prefers-color-scheme:dark){:root{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}}"
+    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}}"
+    ":root[data-theme=dark]{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}"
     "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-latin.woff2) format('woff2')}"
     "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-vietnamese.woff2) format('woff2');"
     "unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}"
@@ -127,7 +128,9 @@ _PAGE_HTML = (
     ".code{margin:1rem 0 0;color:var(--brand-text);font-weight:600;font-size:.9rem}"
     "h1{font-size:1.5rem;font-weight:700;margin:.25rem 0 .5rem}p{margin:0;color:var(--muted)}"
     "a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.4rem;border-radius:.75rem;background:#2250D3;color:#fff;font-weight:600;text-decoration:none}"
-    "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style></head>"
+    "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style>"
+    # The theme chosen in the account menu (apps/web/src/lib/theme.tsx) wins over the system's, as on every other page.
+    "<script>try{var t=localStorage.getItem('campus247_theme_v2');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head>"
     '<body><main><span class="mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/>'
     '<path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><p class="code">%(mark)s</p><h1>%(title)s</h1>'

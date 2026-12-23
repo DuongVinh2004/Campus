@@ -148,7 +148,9 @@ class ProcedureService:
         proc = self._proc(row["procedure_id"])
         clean, errors = validate_fields(proc, fields)
         if errors:
-            exc = OpsError(422, "PROCEDURE_FIELD_INVALID", "Một số trường chưa hợp lệ.")
+            wrong = [f for e in errors if (f := proc.field(e["field"])) is not None]
+            named = "; ".join(f.label + (f" ({f.hint[0].lower()}{f.hint[1:].rstrip('.')})" if f.hint else "") for f in wrong)
+            exc = OpsError(422, "PROCEDURE_FIELD_INVALID", f"Chưa hợp lệ: {named}." if named else "Một số trường chưa hợp lệ.")
             exc.errors = errors
             raise exc
         emptied = {key for key in fields if key not in clean}  # an optional field the student cleared

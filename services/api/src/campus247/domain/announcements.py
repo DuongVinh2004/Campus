@@ -105,7 +105,8 @@ def parse_audience(raw: dict | None) -> AudienceSpec:
             if not isinstance(values, list) or any(not isinstance(v, str) or not v or len(v) > 64 for v in values):
                 errors.append({"field": f"audience.groups[{index}].{name}", "code": "AUDIENCE_SHAPE"})
                 return ()
-            return tuple(dict.fromkeys(values))
+            # Codes are written in capitals in the directory: "66kt1" is the class 66KT1.
+            return tuple(dict.fromkeys(v.strip().upper() for v in values)) if name in ("faculty_codes", "class_codes") else tuple(dict.fromkeys(values))
 
         group = Group(tup("roles"), tup("faculty_codes"), tup("cohorts"), tup("class_codes"), tup("offering_ids"), tup("subjects"))
         if any(r not in ROLES for r in group.roles):
@@ -175,6 +176,20 @@ def validate(*, title: str, body: str, category: str, priority: str, publish_at:
         elif "url" in link and not _https(link["url"]):
             errors.append({"field": f"links[{index}]", "code": "LINK_SCHEME"})
     return errors
+
+
+ERROR_TEXT = {
+    "TITLE_LENGTH": "Tiêu đề cần từ 5 đến 200 ký tự.", "BODY_LENGTH": "Nội dung cần từ 1 đến 10.000 ký tự.",
+    "EXPIRY_RANGE": "Lúc hết hạn phải sau giờ gửi và không quá một năm.", "PUBLISH_IN_PAST": "Giờ hẹn gửi đã qua. Hãy chọn giờ khác.",
+    "ACK_DEADLINE": "Hạn xác nhận phải sau giờ gửi và không muộn hơn lúc hết hạn.", "LINKS_TOO_MANY": "Có quá nhiều đường dẫn.",
+    "LINK_SCHEME": "Đường dẫn phải bắt đầu bằng https://.", "AUDIENCE_EMPTY": "Hãy chọn người nhận.",
+    "DATETIME_INVALID": "Ngày giờ không hợp lệ.",
+}
+
+
+def error_text(errors: list[dict[str, str]]) -> str:
+    """The refusal in words: what is wrong with which part, not only that something is."""
+    return " ".join(dict.fromkeys(ERROR_TEXT[e["code"]] for e in errors if e["code"] in ERROR_TEXT)) or "Nội dung thông báo chưa hợp lệ."
 
 
 def needs_second_approval(*, flag_on: bool, spec: AudienceSpec, estimated: int, priority: str) -> bool:

@@ -193,7 +193,7 @@ def create_gap_report_router(store: GapReportStore, *, clock=None, release_time=
             return _problem(403, "FORBIDDEN", "Chỉ quản trị tri thức mới đọc được các báo cáo này.")
         moment = now()
         samples = store.samples(now=moment)
-        return JSONResponse({"total": store.total(now=moment), "samples": samples, "groups": group_samples(samples)}, headers=NO_STORE)
+        return JSONResponse({"total": store.total(now=moment), "recent": store.recent(now=moment), "samples": samples, "groups": group_samples(samples)}, headers=NO_STORE)
 
     @router.post("/v1/knowledge/gap-reports/decision")
     async def decide(body: ReportDecisionBody, request: Request):

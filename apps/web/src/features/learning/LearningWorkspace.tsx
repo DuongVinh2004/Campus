@@ -11,6 +11,7 @@ import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { DateInput } from "../../components/shared/DateInput";
 import { LearningGateway, LearningApiError, type LearningCapabilities, type LearningExitTicket, type LearningMaterial, type LearningOcrAnchor, type LearningOffering, type LearningPreview, type LearningReaderMetadata, type LearningSession, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
 import type { ReaderState, ReaderSelection, ReaderAnnotation } from "./reader/LearningPdfReader";
+import { hasLectureContent } from "./lecture-file";
 import { LearningDiscussion } from "./LearningDiscussion";
 import { ReadingInstructions, type ReadingInstruction } from "./ReadingInstructions";
 import { LearningPresentation,type PresentationPosition } from "./LearningPresentation";
@@ -628,6 +629,8 @@ export function LearningWorkspace() {
     if(!session.canAccess.current)throw new Error(t("lwx.10"));
     let targetId=materialId??draft.targetId;
     if(!targetId){
+      // The lecture is made before its file is sent: a file that is no PDF or PowerPoint inside must not leave an empty one behind.
+      if(!await hasLectureContent(file))throw new Error("Tệp này không phải PDF hay PowerPoint thật dù tên có đuôi như vậy. Hãy chọn tệp khác.");
       draft.creating=true;
       const created=await gateway.write<LearningMaterial>(`/offerings/${offeringId}/materials`,{title:draft.title.trim(),description:"",session_id:sessionId},"POST",draft.createKey,{},signal);
       targetId=created.id;draft.targetId=targetId;
@@ -672,7 +675,7 @@ export function LearningWorkspace() {
           }}>
             <option value="">{t("lwx.28")}</option>
             {offerings.map(item => <option key={item.id} value={item.id}>
-              {item.title || item.section_code}{item.status === "ARCHIVED" ? ` · ${t("lwx.29")}` : ""}
+              {item.title || item.section_code}{item.term_name && offerings.some(other => other.id !== item.id && other.title === item.title) ? ` · ${item.term_name}` : ""}{item.status === "ARCHIVED" ? ` · ${t("lwx.29")}` : ""}
             </option>)}
           </select>
         </label>}

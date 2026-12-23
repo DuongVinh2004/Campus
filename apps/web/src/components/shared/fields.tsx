@@ -60,6 +60,13 @@ export function FilePick({ label, name, accept, hint, required, file, onFile }: 
 type Problem = "missing" | "format" | "range";
 const SAYS: Record<Problem, string> = { missing: "Cần điền", format: "Chưa đúng dạng", range: "Ngoài khoảng cho phép" };
 
+/** The limits of a number or date field in words: "từ 1 đến 500", "từ 01/06/2027". */
+function limits(control: Control): string | undefined {
+  const say = (value: string) => value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+  const [min, max] = ["min", "max"].map(name => say(control.getAttribute(name) ?? ""));
+  return [min && `từ ${min}`, max && `đến ${max}`].filter(Boolean).join(" ") || undefined;
+}
+
 /** The controls that still need an answer, marked for the screen reader and tied to the line that says what about each. */
 function unanswered(form: HTMLFormElement, messageId: string): { control: Control; text: string; problem: Problem }[] {
   return Array.from(form.elements).filter(isControl).flatMap(control => {
@@ -75,8 +82,8 @@ function unanswered(form: HTMLFormElement, messageId: string): { control: Contro
     if (!bad) return [];
     const { valueMissing, rangeUnderflow, rangeOverflow } = control.validity;
     const problem: Problem = short || file || valueMissing ? "missing" : rangeUnderflow || rangeOverflow ? "range" : "format";
+    const hint = problem === "missing" ? undefined : control.dataset.hint ?? (problem === "range" ? limits(control) : undefined);
     const name = control.dataset.need ?? control.labels?.[0]?.textContent?.trim() ?? "ô còn trống";
-    const hint = problem === "missing" ? undefined : control.dataset.hint;
     return [{ control, problem, text: hint ? `${name} (${hint})` : name }];
   });
 }

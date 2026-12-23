@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from campus247.application.assistance.state_storage import ConversationMetadata
 from campus247.application.conversation.catalog import ConversationCatalogService
 from campus247.application.conversation.messages import ConversationRecord, ConversationStatus, MessageRecord, SenderType, ContentFormat
 from campus247.application.document_request.certificates import CertificateError
@@ -83,3 +84,21 @@ async def test_long_question_is_bounded_and_controls_normalized():
     repository.list_messages.return_value = [replace(repository.list_messages.return_value[1], content_redacted="A\x00" + "B" * 200)]
     title = (await service.read(actor, conversation.id))["title"]
     assert len(title) == 120 and "\x00" not in title
+
+
+@pytest.mark.asyncio
+async def test_a_first_question_cut_right_after_a_space_still_lists():
+    # Final audit 23/12/2026: such a title failed validation and the student's whole history answered 500.
+    actor, conversation, repository, service = fixture()
+    asked = "a" * 119 + " " + "b" * 40
+    repository.list_messages.return_value[:] = [replace(repository.list_messages.return_value[1], content_redacted=asked)]
+    title = (await service.page(actor))["items"][0]["title"]
+    assert title == "a" * 119
+    assert ConversationMetadata(conversation_id=conversation.id, title=title)
+
+
+@pytest.mark.asyncio
+async def test_the_title_search_ignores_accents():
+    actor, conversation, repository, service = fixture(title="[KD] Câu chờ Đăng ký")
+    assert (await service.page(actor, title="cau cho dang"))["items"] and (await service.page(actor, title="CÂU CHỜ"))["items"]
+    assert (await service.page(actor, title="hoc bong"))["items"] == []

@@ -110,9 +110,10 @@ async def validation_exception_handler(
     """Handle Pydantic RequestValidationError by formatting RFC 6901 pointers."""
     field_errors: list[dict[str, str]] = []
     for err in exc.errors():
-        loc = err.get("loc", ())
+        loc = tuple(err.get("loc", ()))
         # Build RFC 6901 JSON pointer
-        pointer_parts = [str(p) for p in loc if str(p) not in ("body", "query", "path")]
+        # Only the first part says where the value came from; a field may itself be called "body".
+        pointer_parts = [str(p) for p in (loc[1:] if loc and loc[0] in ("body", "query", "path") else loc)]
         pointer = "/" + "/".join(pointer_parts) if pointer_parts else "/"
 
         err_type = str(err.get("type", "VALIDATION_ERROR")).upper().replace(".", "_")

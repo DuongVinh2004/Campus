@@ -45,7 +45,7 @@ export default function PolicyGraphPage() {
         )}
         {!view && (error || loading) && <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải đồ thị quy chế…" onRetry={() => void load()} /></div>}
         {!view && !error && !loading && <div className="campus-panel"><div className="campus-empty-state"><Waypoints aria-hidden="true" />
-          <h2>{off ? "Đồ thị quy chế chưa được bật" : "Chưa có phiên bản nào để đối chiếu"}</h2><p>{off ? "Quản trị viên bật tính năng này trong trang Quản trị." : "Khi có đề xuất mới từ quy chế đã phát hành, nó sẽ hiện ở đây."}</p></div></div>}
+          <h2>{off ? "Đồ thị quy chế chưa dùng được" : "Chưa có phiên bản nào để đối chiếu"}</h2><p>{off ? "Phần này chưa nối với dữ liệu đang chạy của hệ thống nên chưa có gì để đối chiếu." : "Khi có đề xuất mới từ quy chế đã phát hành, nó sẽ hiện ở đây."}</p></div></div>}
         {view && (
           <PolicyGraphReview
             key={view.proposal.id}

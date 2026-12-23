@@ -194,6 +194,25 @@ it("honors an explicit preparation kind while preserving the previous kind's dra
   expect(reason().value).toBe("Unsent support");
 });
 
+it("asks for the course of a grade appeal and for a reason that says something, and keeps the text within what the queue takes", async () => {
+  window.history.replaceState(null, "", "/services?kind=GRADE_APPEAL");
+  render(<View />);
+  await settled();
+  const course = screen.getByRole("textbox", { name: "Học phần bạn muốn hỏi" }) as HTMLInputElement;
+  expect(course.required).toBe(true);
+  const room = (reason() as unknown as HTMLTextAreaElement).maxLength;
+  expect(room + "Nội dung: ".length).toBe(4000);
+  fireEvent.change(course, { target: { value: "Giải tích 1" } });
+  expect((reason() as unknown as HTMLTextAreaElement).maxLength + "Học phần: Giải tích 1\nNội dung: ".length).toBe(4000);
+  fireEvent.change(reason(), { target: { value: "x" } });
+  fireEvent.submit(reason().form!);
+  expect((await screen.findByRole("alert")).textContent).toContain("ít nhất 10 ký tự");
+  fireEvent.change(reason(), { target: { value: "y".repeat(4200) } });
+  fireEvent.submit(reason().form!);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("tối đa 3.968 ký tự"));
+  expect(calls.post).not.toHaveBeenCalled();
+});
+
 it.each(["toString", "constructor", "__proto__"])("rejects the inherited URL kind %s without creating a form", async kind => {
   window.history.replaceState(null, "", "/services?kind=" + kind);
   render(<View />);

@@ -49,6 +49,19 @@ describe("words that should not stay in a class", () => {
     await waitFor(() => expect(api.write).toHaveBeenCalledWith("/replies/r1", { status: "ARCHIVED", revision: 1 }, "PATCH"));
   });
 
+  it("asks before a note is deleted, and says that it is gone", async () => {
+    const note = { id: "n1", page_no: 2, body: "Ghi chú của em", revision: 3, status: "ACTIVE" };
+    api.list.mockImplementation(async (path: string) => path.includes("annotations") ? [note] : []);
+    render(<LearningDiscussion versionId={version} selection={null} pageNo={2} canManage={false} actorId="student" onAnnotationsChange={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Xóa ghi chú" }));
+    const dialog = await screen.findByRole("dialog", { name: "Xóa ghi chú" });
+    expect(within(dialog).getByText(note.body)).toBeTruthy();
+    expect(api.write).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Xóa" }));
+    await waitFor(() => expect(api.write).toHaveBeenCalledWith("/me/annotations/n1", { status: "ARCHIVED", revision: 3 }, "PATCH"));
+    expect(await screen.findByText("Đã xóa ghi chú.")).toBeTruthy();
+  });
+
   it("keeps an archived class readable without the forms the server would refuse", async () => {
     await discussion({ canManage: true, actorId: "lecturer", closed: true });
     expect(screen.getByText(/Lớp đã lưu trữ nên không nhận câu hỏi/)).toBeTruthy();

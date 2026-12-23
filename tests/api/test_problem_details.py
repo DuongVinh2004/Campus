@@ -102,6 +102,20 @@ def test_problem_details_401_carries_the_message_not_a_dict_repr(error_test_app)
     jsonschema.validate(instance=data, schema=load_error_schema())
 
 
+class Notice(BaseModel):
+    body: str
+    query: int
+
+
+def test_a_field_called_body_keeps_its_name_in_the_pointer(error_test_app):
+    @error_test_app.post("/test/notice")
+    async def notice(payload: Notice):
+        return {}
+
+    errors = TestClient(error_test_app).post("/test/notice", json={"query": "x"}).json()["errors"]
+    assert sorted(e["pointer"] for e in errors) == ["/body", "/query"]
+
+
 def test_problem_details_422_conforms_to_schema(error_test_app):
     schema = load_error_schema()
     client = TestClient(error_test_app)

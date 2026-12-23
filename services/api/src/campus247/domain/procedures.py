@@ -45,6 +45,7 @@ class Field:
     default: object = None
     # Deterministic extraction from the student's sentence (matched on the folded text, one capture group).
     extract_pattern: str | None = None
+    hint: str | None = None  # an example of what to type, shown under the field and in a refusal
     value_labels: tuple[tuple[str, str], ...] = ()  # enum value -> words shown to people (the value itself stays the stored code)
 
     def shown(self, value) -> str:
@@ -80,7 +81,7 @@ class Procedure:
     def catalog(self) -> dict:
         return {"id": self.id, "title": self.title, "description": self.description,
                 "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max,
-                            "value_labels": dict(f.value_labels)} for f in self.fields],
+                            "hint": f.hint, "value_labels": dict(f.value_labels)} for f in self.fields],
                 "sources": list(self.sources)}
 
 
@@ -110,7 +111,7 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                 raise ValueError(f"{pid}.{f['key']}: value_labels name a value that is not in values")
             fields.append(Field(f["key"], f["label"], f["type"], f.get("required", False), f.get("extract", False), f.get("pattern"),
                 tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default"), f.get("extract_pattern"),
-                tuple(labels.items())))
+                f.get("hint"), tuple(labels.items())))
         keys = [f.key for f in fields]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{pid}: duplicate field key")

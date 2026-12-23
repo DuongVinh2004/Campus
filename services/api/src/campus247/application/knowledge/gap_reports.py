@@ -202,6 +202,11 @@ class GapReportStore:
         with closing(self._connect()) as db:
             return db.execute("SELECT COUNT(*) FROM gap_reports WHERE expires_at > ?", (_stamp(now),)).fetchone()[0]
 
+    def recent(self, *, now: datetime, days: int = 7) -> int:
+        """Reports of the last days, those kept without their words included (a question that named a person)."""
+        with closing(self._connect()) as db:
+            return db.execute("SELECT COUNT(*) FROM gap_reports WHERE expires_at > ? AND at >= ?", (_stamp(now), _stamp(now - timedelta(days=days)))).fetchone()[0]
+
     def samples(self, *, now: datetime, limit: int = 50) -> list[dict[str, Any]]:
         with closing(self._connect()) as db:
             rows = db.execute("""SELECT r.id, r.at, r.expires_at, r.question_redacted, d.at, d.action, d.note, d.release_ref

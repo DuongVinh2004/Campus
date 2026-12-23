@@ -14,6 +14,8 @@ import { CaseThread } from "./CaseThread";
 
 const MAX_TEXT = 2000;
 
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /** What the student sent, as name and value. The summary is written as "Mục đích: …" lines, so a field is not said twice. */
 export function caseFacts(detail: Pick<TicketDetail, "summary" | "fields" | "title">): { rows: [string, string][]; text: string } {
   const lines = detail.summary.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -21,8 +23,9 @@ export function caseFacts(detail: Pick<TicketDetail, "summary" | "fields" | "tit
   const labelled = lines.length > 0 && pairs.every(Boolean);
   const rows: [string, string][] = labelled ? pairs.map((pair) => [pair![1], pair![2]]) : [];
   // A field already in the summary, whole ("MI2020" in "Xác suất thống kê (MI2020)"), is not said again.
-  const said = [detail.title, ...rows.map(([, value]) => value)];
-  for (const [key, value] of Object.entries(detail.fields ?? {})) if (value && !said.some((text) => text.includes(value))) rows.push([fieldLabel(key), value]);
+  // The stored field is one line and may be cut short, so it is compared with the summary as one line too.
+  const said = [detail.title, ...(labelled ? rows.map(([, value]) => value) : [oneLine(detail.summary)])];
+  for (const [key, value] of Object.entries(detail.fields ?? {})) if (value && !said.some((text) => text.includes(oneLine(value)))) rows.push([fieldLabel(key), value]);
   return { rows, text: labelled ? "" : detail.summary };
 }
 

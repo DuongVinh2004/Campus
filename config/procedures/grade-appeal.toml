@@ -11,6 +11,7 @@ checks = []
 [[fields]]
 key = "course_code"
 label = "Mã học phần"
+hint = "Ví dụ: 268818 hoặc CS2045."
 type = "string"
 # six digits (268818, the form HUCE programmes use) or letters and digits (CS2045): a plain word such as "Hello" or a year is not a course code
 pattern = "^(?:[0-9]{6}|(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{4,12})$"
@@ -20,6 +21,7 @@ extract = true
 [[fields]]
 key = "semester"
 label = "Học kỳ"
+hint = "Ví dụ: kỳ 1 năm 2026-2027."
 type = "string"
 pattern = "^[0-9A-Za-zÀ-ỹ /.-]{3,40}$"
 required = true

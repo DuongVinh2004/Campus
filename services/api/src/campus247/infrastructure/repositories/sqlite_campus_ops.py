@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from campus247.domain.policy_rules.match import fold
 from campus247.infrastructure.repositories.sqlite_reuse import ReusableConnections
 from campus247.infrastructure.sqlite_wal import enable_wal
 from campus247.ports.campus_ops import ICT, OpsError, now_iso, uuid7  # noqa: F401 -- re-exported for callers
@@ -138,6 +139,8 @@ class CampusOpsStore:
         # Case-insensitive search of Vietnamese text (SQLite's own lower() handles ASCII only).
         c.create_function("casefold", 1, lambda value: value.casefold() if isinstance(value, str) else value,
                           deterministic=True)
+        # The same without tone marks: "khanh ngan" finds "Khánh Ngân".
+        c.create_function("fold", 1, lambda value: fold(value) if isinstance(value, str) else value, deterministic=True)
         c.execute("PRAGMA foreign_keys=ON")
         # A person is told "done" after the commit, so the commit itself reaches the disk. The connection is kept open now;
         # under NORMAL the last confirmed actions would only be written out at a later checkpoint.

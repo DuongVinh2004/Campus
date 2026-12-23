@@ -63,7 +63,9 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage,
     if (!file) return;
     setBusy(true); setError(null); setResult(null);
     try {
-      const read = await recognize(await convert(file));
+      // The browser explains a file it cannot decode in English and in its own words.
+      const png = await convert(file).catch(() => { throw new Error(t("inp.imageError")); });
+      const read = await recognize(png);
       setResult(read); setText(read.text);
     } catch (e) { setError(e instanceof Error ? e.message : t("inp.imageError")); } finally { setBusy(false); if (input.current) input.current.value = ""; }
   };

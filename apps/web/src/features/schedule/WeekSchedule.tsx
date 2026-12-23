@@ -4,6 +4,8 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/api/client";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertCircle, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Download, GraduationCap, Info, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   PersonalEventInput,
@@ -522,7 +524,9 @@ export function WeekSchedule() {
               <div role="alert" className="week-message">
                 <AlertCircle size={28} aria-hidden="true" />
                 <p>{errorMessage}</p>
-                {!forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
+                {errorMessage === SESSION_EXPIRED_MESSAGE
+                  ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a>
+                  : !forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
               </div>
             )}
 
@@ -663,7 +667,7 @@ export function WeekSchedule() {
         <form noValidate onSubmit={(e) => void handleSaveEvent(e)} className="campus-form">
           <div className="campus-field">
             <label htmlFor="event-title">{t("weekx.6")}</label>
-            <input id="event-title" data-autofocus type="text" maxLength={120} required value={formTitle} onChange={(e) => setFormTitle(e.target.value)} placeholder={t("week.46")} />
+            <input id="event-title" data-autofocus type="text" maxLength={120} required value={formTitle} onChange={(e) => { setFormTitle(e.target.value); setFormError(null); }} placeholder={t("week.46")} />
           </div>
           <div className="campus-field">
             <label htmlFor="event-date">{t("weekx.7")}</label>
@@ -682,11 +686,11 @@ export function WeekSchedule() {
           {timeError && <p id="event-time-error" role="alert" className="campus-field-error">{timeError}</p>}
           <div className="campus-field">
             <label htmlFor="event-location">{t("week.26")} <small>{t("week.optional")}</small></label>
-            <input id="event-location" type="text" value={formLocation} onChange={(e) => setFormLocation(e.target.value)} placeholder={t("week.47")} />
+            <input id="event-location" type="text" maxLength={120} value={formLocation} onChange={(e) => setFormLocation(e.target.value)} placeholder={t("week.47")} />
           </div>
           <div className="campus-field">
             <label htmlFor="event-note">{t("week.27")} <small>{t("week.optional")}</small></label>
-            <textarea id="event-note" value={formNote} onChange={(e) => setFormNote(e.target.value)} placeholder={t("week.48")} rows={3} />
+            <textarea id="event-note" maxLength={500} value={formNote} onChange={(e) => setFormNote(e.target.value)} placeholder={t("week.48")} rows={3} />
           </div>
           {formError && <p role="alert" className="campus-field-error">{formError}</p>}
           <div className="campus-sheet-foot">

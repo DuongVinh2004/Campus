@@ -74,6 +74,8 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
         const_txt = (f"{_fmt(const[0])}–{_fmt(const[1])}" if isinstance(const, list) and p["op"] == "between"
             else ", ".join(said(c) for c in const) if isinstance(const, list) else said(const))
         req = f"yêu cầu {OP_TEXT[p['op']]} {const_txt}{' ' + sym if sym else ''}".replace("  ", " ")
+        if isinstance(const, bool) and p["op"] in ("=", "!="):  # a yes/no question is answered, not measured
+            req = f"yêu cầu: {_fmt(const if p['op'] == '=' else not const)}"
         src = Source.parse(node.get("source"))
         if p["var"] not in values:
             res, missing = U, [p["var"]]

@@ -114,7 +114,8 @@ describe("AnnouncementManager", () => {
   });
 
   it("says an edit waits for a second person, and marks it in both lists", async () => {
-    api.authored.mockResolvedValue({ items: [item({ revision_pending: true })] });
+    api.authored.mockResolvedValue({ items: [item({ revision_pending: true, pending_revision: { title: "Lịch thi cuối kỳ (đề nghị)", body: "Thi tại nhà A2.", links: [],
+      expires_at: "2026-12-31T00:00:00Z", ack_deadline: null, change_note: "Đổi phòng thi" } })] });
     api.approvals.mockResolvedValue({ items: [waiting({ status: "PUBLISHED", kind: "REVISION", proposed: { title: "Lịch thi cuối kỳ", body: "Thi tại nhà A2.", links: [],
       expires_at: "2026-12-31T00:00:00Z", ack_deadline: null, change_note: "Đổi phòng thi", material: true, injection_flagged: false } })] });
     api.revisionPreview.mockResolvedValue({ preview_id: "p", confirmation_token: "t", expires_at: "x", summary: { material: true, revision: 2, needs_approval: true } });
@@ -124,6 +125,7 @@ describe("AnnouncementManager", () => {
     const approval = await screen.findByRole("dialog", { name: "Duyệt bản sửa?" });
     fireEvent.click(within(approval).getByRole("button", { name: "Quay lại" }));
     fireEvent.click(screen.getByRole("button", { name: /Số liệu/ }));
+    expect(await screen.findByRole("region", { name: "Bản sửa chờ duyệt" })).toHaveTextContent("Lịch thi cuối kỳ (đề nghị)");
     fireEvent.change(await screen.findByLabelText("Thay đổi điều gì?"), { target: { value: "Đổi phòng thi" } });
     fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Lịch thi cuối kỳ (sửa)" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu bản sửa" }));

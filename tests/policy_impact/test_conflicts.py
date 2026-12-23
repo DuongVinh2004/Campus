@@ -34,6 +34,29 @@ def test_twenty_conflicts_found_and_twenty_decoys_ignored():
     assert {c["subject"] for c in found} == {f"hoc phi nganh {i}" for i in range(20)}
 
 
+def contact(i, value, unit, sort="phone", office="Phòng Đào tạo", subject=None):
+    return fact(i, kind="contact", subject=subject or office, value=value, unit=unit) | {
+        "attributes": {"contact_type": sort} | ({"organization": office} if office else {})}
+
+
+def test_contacts_disagree_only_when_each_source_gives_one_value_of_the_same_type():
+    assert find_fact_conflicts([contact(1, "024 1", "ua"), contact(2, "pdt@huce.edu.vn", "ub", "email")]) == []
+    assert find_fact_conflicts([contact(1, "Phòng Đào tạo", "ua", "organization"), contact(2, "024 1", "ub")]) == []
+    book = [contact(i, f"024 {i}", f"u{i}", office="", subject="Sổ tay sinh viên") for i in range(5)]  # no office named: a directory
+    assert find_fact_conflicts(book) == []
+    assert find_fact_conflicts([contact(1, "024 1", "ua"), contact(2, "024 2", "ua"), contact(3, "024 1", "ub")]) == []  # two lines, one also given alone
+    found = find_fact_conflicts([contact(1, "024 1", "ua"), contact(2, "024 9", "ub")])
+    assert [(c["name"], c["a"]["value"], c["b"]["value"]) for c in found] == [("Phòng Đào tạo", "024 1", "024 9")]
+
+
+def test_two_sources_that_give_the_same_period_do_not_disagree():
+    def period(unit, last, i):
+        return [fact(i, kind="deadline", subject="Thời gian nộp", value="29/9/2026", unit=unit), fact(i + 1, kind="deadline", subject="Thời gian nộp", value=last, unit=unit)]
+    assert find_fact_conflicts(period("ua", "20/10/2026", 1) + period("ub", "20/10/2026", 3)) == []
+    found = find_fact_conflicts(period("ua", "20/10/2026", 1) + period("ub", "25/10/2026", 3))
+    assert [(c["a"]["value"], c["b"]["value"]) for c in found] == [("20/10/2026", "25/10/2026")]
+
+
 def test_validity_windows_must_overlap():
     a, b = fact(1, unit="ua", value="1"), fact(2, unit="ub", value="2")
     assert len(find_fact_conflicts([a, b], {"ua": {"from": "2024-01-01", "until": "2025-01-01"}, "ub": {"from": "2025-01-01", "until": None}})) == 0

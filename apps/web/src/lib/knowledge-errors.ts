@@ -22,6 +22,11 @@ const FAMILIES: [RegExp, string][] = [
   [/^INDEX_/, "Chỉ mục tìm kiếm có vấn đề cần kiểm tra"],
 ];
 
+/** The server's own explanation when it wrote one; it sometimes repeats the bare code there, which is not one. */
+export function knowledgeErrorText(detail: string | null | undefined, code: string | null | undefined): string {
+  return detail && !/^[A-Z0-9_:]+$/.test(detail.trim()) ? detail : knowledgeErrorLabel(code || detail?.trim());
+}
+
 export function knowledgeErrorLabel(code: string | null | undefined): string {
   if (!code) return "";
   const words = EXACT[code] ?? FAMILIES.find(([pattern]) => pattern.test(code))?.[1] ?? "Xử lý gặp lỗi";

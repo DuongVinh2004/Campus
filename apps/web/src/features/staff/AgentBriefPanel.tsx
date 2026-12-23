@@ -45,7 +45,7 @@ export function AgentBriefPanel({ ticketId, onUseDraft }: { ticketId: string; on
       <header><h4><Sparkles size={18} aria-hidden="true" />Tóm tắt của trợ lý</h4><IconButton label="Đóng tóm tắt" onClick={() => setBrief(null)} icon={<X size={18} />} /></header>
       {brief.facts.length > 0 && <ul>{brief.facts.map((fact, index) => <li key={index}>{inWords(fact)}</li>)}</ul>}
       <h5>Quy định liên quan</h5>
-      <p>{known ? brief.rules.text : "Chưa tìm thấy quy định phù hợp trong kho tài liệu."}</p>
+      <p>{known ? brief.rules.text : brief.rules.response_class === "system_error" ? "Chưa tra được quy định lúc này. Hãy đóng tóm tắt rồi thử lại sau ít phút." : "Chưa tìm thấy quy định phù hợp trong kho tài liệu."}</p>
       {brief.draft_reply && (
         <>
           <h5>Bản nháp trả lời</h5>

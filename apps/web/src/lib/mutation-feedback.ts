@@ -92,6 +92,7 @@ const RULES: Rule[] = [
   { test: /\/questions$/, message: "Đã gửi câu hỏi." },
   { test: /\/questions\/[^/]+$/, message: "Đã cập nhật câu hỏi." },
   { test: /\/annotations\/[^/]+\/share$/, message: "Đã chia sẻ ghi chú." },
+  { test: /\/annotations\/[^/]+$/, message: "Đã cập nhật ghi chú." }, // changed or deleted; the notes panel says which
   { test: /\/annotations/, message: "Đã lưu ghi chú." },
   { test: /\/bookmarks/, message: "Đã cập nhật đánh dấu trang." },
   { test: /reading-instructions/, message: "Đã lưu chỉ dẫn đọc." },

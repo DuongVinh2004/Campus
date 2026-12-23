@@ -225,6 +225,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
           <p role="status" aria-live="polite"><Users size={20} aria-hidden="true" />
             <span>{!chosen ? t("annw.noAudience") : !count ? t("annw.counting") : count.total === 0 ? t("annw.zero") : <>{t("annw.count", { n: count.total })}{count.warnings.includes("LARGE_AUDIENCE") ? ` ${t("annw.large")}` : ""}</>}</span>
           </p>
+          {chosen && !!count?.unknown_codes?.length && <p role="alert" className="campus-alert" data-tone="warning">{t("annw.unknown", { codes: count.unknown_codes.join(", ") })}</p>}
           {error && <p role="alert" className="campus-field-error">{error}</p>}
           {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
           <button type="button" className="fluent-btn-primary" disabled={busy || missing.length > 0 || late} onClick={() => void send()}>{busy ? t("annw.preparing") : t(starts ? "annw.sendLater" : "annw.review")}</button>

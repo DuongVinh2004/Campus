@@ -178,6 +178,7 @@ def test_http_flow_and_text_recognition(svc):
     run = c.post("/v1/procedures/runs", json={"procedure_id": "grade-appeal"}).json()
     bad = c.put(f"/v1/procedures/runs/{run['id']}/fields", json={"fields": {"course_code": "??"}, "row_version": 1})
     assert bad.status_code == 422 and bad.json()["errors"][0]["field"] == "course_code"
+    assert bad.json()["detail"] == "Chưa hợp lệ: Mã học phần (ví dụ: 268818 hoặc CS2045)."
     ok = c.put(f"/v1/procedures/runs/{run['id']}/fields", json={"fields": {"course_code": "MAT101", "semester": "HK1 2026", "reason": "Điểm thi không khớp bài làm"},
         "confirm_extracted": ["course_code"], "row_version": 1}).json()
     assert ok["state"] == "READY_FOR_PREVIEW" and ok["field_origin"]["course_code"] == "EXTRACTED_CONFIRMED"

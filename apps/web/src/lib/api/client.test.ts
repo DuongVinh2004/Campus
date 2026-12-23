@@ -100,6 +100,15 @@ describe("Typed API Client & Problem Mapping (TASK-WEB-API-001)", () => {
     expect(error.message).not.toMatch(/Internal Server Error/);
   });
 
+  it("does not show a server fault explained in English, and keeps one explained in Vietnamese", async () => {
+    const answer = (detail: string) => { global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 503, title: "Service Unavailable", detail }), { status: 503 })); };
+    const message = () => new ApiClient().get("/v1/tickets/t-1").catch((e: Error) => e.message);
+    answer("Conversation storage unavailable");
+    expect(await message()).toBe("Máy chủ đang tạm nghỉ. Hãy thử lại sau ít phút.");
+    answer("Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng.");
+    expect(await message()).toBe("Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng.");
+  });
+
   it("words a 429 in Vietnamese, and keeps the limit that already explains itself", async () => {
     const answer = (detail: string) => { global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 429, detail }), { status: 429 })); };
     const message = () => new ApiClient().get("/v1/tickets/t-1").catch((e: Error) => e.message);

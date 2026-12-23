@@ -31,6 +31,17 @@ describe("UpcomingBookings", () => {
     expect(roomsApi.requests).toHaveBeenCalledWith("CONFIRMED");
   });
 
+  it("reads the list again when a request was just decided, once it has been opened", async () => {
+    vi.mocked(roomsApi.requests).mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [booking] });
+    const { rerender } = render(<UpcomingBookings version={0} />);
+    rerender(<UpcomingBookings version={1} />);
+    expect(roomsApi.requests).not.toHaveBeenCalled();
+    open();
+    await screen.findByText("Không có lượt đặt nào sắp tới.");
+    rerender(<UpcomingBookings version={2} />);
+    expect(await screen.findByTestId("upcoming-BK-261224-AA11")).toBeInTheDocument();
+  });
+
   it("cancels someone's booking only with a reason and after asking once more", async () => {
     vi.mocked(roomsApi.requests).mockResolvedValueOnce({ items: [booking] }).mockResolvedValue({ items: [] });
     vi.mocked(roomsApi.cancel).mockResolvedValue({ ...booking, status: "CANCELLED" });

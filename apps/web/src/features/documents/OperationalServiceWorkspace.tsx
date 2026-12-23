@@ -39,6 +39,11 @@ const summaryLines = (form: Form) => [
   form.course.trim() && `Học phần: ${form.course.trim()}`,
   form.reason.trim() && `Nội dung: ${form.reason.trim()}`,
 ].filter(Boolean) as string[];
+/** The one-stop queue takes at most this much text for a case (submit_ticket of the campus operations service). */
+const SUMMARY_MAX = 4000;
+const REASON_MIN = 10;
+/** Room left for the reason once the other parts of the form are written down. */
+const reasonMax = (form: Form) => Math.max(REASON_MIN, SUMMARY_MAX - summaryLines({ ...form, reason: "x" }).join("\n").length + 1);
 const SENT_KEY = "campus:sent-drafts";
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
@@ -270,6 +275,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   function edit(patch: Partial<Form>) { setHasDraft(true); setForm(current => ({ ...current, ...patch })); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
   async function prepare() {
     if (busy) return;
+    const short = form.reason.trim().length < REASON_MIN, long = summaryLines(form).join("\n").length > SUMMARY_MAX;
+    if (short || long) { setNotice(""); setError(short ? t("oswe.reasonShort", { n: REASON_MIN }) : t("oswe.long", { n: reasonMax(form).toLocaleString("vi-VN") })); return; }
     setWorking(true); setError(""); setNotice("");
     try {
       const result = await api().post<Preview>(`${endpoint}/preview`, { form, document_id: selected?.id ?? null, expected_version: selected?.version ?? 0 });
@@ -328,10 +335,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     {visibleRows.length > waiting.length && <details className="campus-more"><summary>{t("oswx.20", { n: visibleRows.length - waiting.length })}</summary><ul className="campus-entries">{visibleRows.filter(isSent).map(draftRow)}</ul></details>}
   </>;
   const goBack = () => { setEditing(false); setPreview(null); setPending(null); };
-  const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey) => (
+  const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey, required = false) => (
     <div className="campus-field">
       <label htmlFor={id}>{t(label)}</label>
-      <input id={id} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
+      <input id={id} required={required} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
       {hint && <small id={`${id}-hint`}>{t(hint)}</small>}
     </div>
   );
@@ -371,10 +378,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           <form hidden={!!preview} className="campus-form" onSubmit={e => { e.preventDefault(); if (form.reason.trim()) void prepare(); }}>
             <fieldset disabled={busy || uncertain} className="campus-form">
               {form.kind === "STUDENT_CERTIFICATE" && <>{field("osw-purpose", "osw.17", "purpose", 2000, "oswx.14")}{field("osw-recipient", "osw.18", "recipient", 500, "oswx.15")}</>}
-              {form.kind === "GRADE_APPEAL" && field("osw-course", "osw.19", "course", 500, "oswx.16")}
+              {form.kind === "GRADE_APPEAL" && field("osw-course", "osw.19", "course", 500, "oswx.16", true)}
               <div className="campus-field">
                 <label htmlFor="osw-reason">{t("osw.20")}</label>
-                <textarea id="osw-reason" rows={6} maxLength={6000} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
+                <textarea id="osw-reason" rows={6} maxLength={reasonMax(form)} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
                 <small id="osw-reason-hint">{t(form.kind === "GRADE_APPEAL" ? "osw.15" : form.kind === "STUDENT_CERTIFICATE" ? "osw.16" : "osw.36")}</small>
               </div>
               <div className="draft-foot">

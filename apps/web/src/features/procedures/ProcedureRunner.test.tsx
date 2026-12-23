@@ -2,15 +2,16 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProcedureRunner, EXTRACTED_KEY, PENDING_KEY } from "./ProcedureRunner";
+import { ApiClientError } from "../../lib/api/client";
 import { proceduresApi, type ProcedureRun } from "../../lib/procedures-api";
 
-vi.mock("../../lib/procedures-api", () => ({ proceduresApi: { catalog: vi.fn(), get: vi.fn(), start: vi.fn(), putFields: vi.fn(), preview: vi.fn(), confirm: vi.fn(), cancel: vi.fn() } }));
+vi.mock("../../lib/procedures-api", () => ({ proceduresApi: { catalog: vi.fn(), get: vi.fn(), list: vi.fn(), start: vi.fn(), putFields: vi.fn(), preview: vi.fn(), confirm: vi.fn(), cancel: vi.fn() } }));
 const api = vi.mocked(proceduresApi);
 
 const info = { id: "student-certificate", title: "Giấy xác nhận", description: "", sources: [], fields: [{ key: "purpose", label: "Mục đích", type: "text", required: true, values: [], min: null, max: null }] };
 const run = (over: Partial<ProcedureRun> = {}): ProcedureRun => ({ id: "r1", procedure_id: "student-certificate", title: "Giấy xác nhận", state: "COLLECTING", fields: {}, field_origin: {}, blocked: [], missing: ["purpose"], row_version: 1, next_step: "fill", ticket: null, expires_at: "", ...over });
 
-beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); window.sessionStorage.clear(); api.catalog.mockResolvedValue({ items: [info] }); });
+beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); api.list.mockResolvedValue({ items: [] }); window.sessionStorage.clear(); api.catalog.mockResolvedValue({ items: [info] }); });
 afterEach(() => cleanup());
 
 describe("ProcedureRunner", () => {
@@ -54,6 +55,28 @@ describe("ProcedureRunner", () => {
     expect((screen.getByLabelText(/Mục đích/) as HTMLInputElement).value).toBe("vay vốn");
     expect(window.sessionStorage.getItem(PENDING_KEY("student-certificate"))).toBeNull();   // the next form of this kind starts empty
     expect(api.putFields).not.toHaveBeenCalled();                                            // nothing is saved until the student saves
+  });
+
+  it("takes up the run of this procedure that was opened and left empty, and no other", async () => {
+    api.list.mockResolvedValue({ items: [run({ id: "other", procedure_id: "grade-appeal", state: "STARTED" }), run({ id: "begun", state: "COLLECTING", fields: { purpose: "x" } }), run({ id: "empty", state: "STARTED" })] });
+    const onRun = vi.fn();
+    render(<ProcedureRunner procedureId="student-certificate" onRun={onRun} />);
+    await waitFor(() => expect(onRun).toHaveBeenCalledWith("empty"));
+    expect(api.start).not.toHaveBeenCalled();
+  });
+
+  it("gives an example under the field and marks the field a refused save names", async () => {
+    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [{ ...info.fields[0], key: "course_code", label: "Mã học phần", type: "string", hint: "Ví dụ: 268818 hoặc CS2045." }] }] });
+    api.get.mockResolvedValue(run());
+    api.putFields.mockRejectedValue(new ApiClientError({ type: "about:blank", title: "", status: 422, code: "PROCEDURE_FIELD_INVALID", detail: "Chưa hợp lệ: Mã học phần.", errors: [{ field: "course_code", code: "BAD_FORMAT" }] as never }));
+    render(<ProcedureRunner runId="r1" />);
+    const input = await screen.findByLabelText(/Mã học phần/);
+    expect(screen.getByText("Ví dụ: 268818 hoặc CS2045.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.change(input, { target: { value: "Giải tích 1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByRole("alert").textContent).toContain("Mã học phần");
   });
 
   it("shows why a blocked run cannot continue and surfaces API failures", async () => {

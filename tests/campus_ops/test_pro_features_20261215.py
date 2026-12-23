@@ -292,6 +292,7 @@ def test_a_case_moves_to_another_unit_queue_and_the_student_is_told(svc, student
     svc.staff_claim(officer, t["id"])
     moved = svc.staff_transfer(officer, t["id"], "DAO_TAO", "Thuộc việc đăng ký học phần.")
     assert moved["unit"] == "DAO_TAO" and moved["assignee_display"] is None
+    assert moved["status"] == "SUBMITTED"  # nobody there has it yet: it stands in "Chờ tiếp nhận", not in "Đang xử lý"
     assert [i["id"] for i in svc.staff_queue(officer, None, False, None, "DAO_TAO")["items"]] == [t["id"]]
     assert t["id"] not in [i["id"] for i in svc.staff_queue(officer, None, False, None, "MOT_CUA")["items"]]
     assert any("Phòng Đào tạo" in n["title"] for n in svc.list_notifications(student, False, 20)["items"])
@@ -300,6 +301,33 @@ def test_a_case_moves_to_another_unit_queue_and_the_student_is_told(svc, student
     with pytest.raises(OpsError) as e:
         svc.staff_transfer(officer, t["id"], "NOWHERE", "Lý do bất kỳ.")
     assert e.value.code == "INVALID_UNIT"
+
+
+def test_a_case_that_waits_for_the_student_still_waits_after_a_transfer(svc, student, officer):
+    t = submit(svc, student)
+    svc.staff_reply(officer, t["id"], "Em gửi thêm mã lớp nhé.", "NEED_INFO")
+    assert svc.staff_transfer(officer, t["id"], "DAO_TAO", "Thuộc việc đăng ký học phần.")["status"] == "NEED_INFO"
+
+
+def test_the_title_of_a_reply_says_what_it_asks_or_decides(svc, student, officer):
+    for n, (status, words) in enumerate(((None, "Phản hồi mới cho hồ sơ"), ("NEED_INFO", "cần bạn bổ sung thông tin"),
+                                         ("RESOLVED", "đã được giải quyết"), ("REJECTED", "bị từ chối"))):
+        t = submit(svc, student, f"title-{n}")
+        svc.staff_reply(officer, t["id"], "Nội dung trả lời của cán bộ.", status)
+        title = next(i["title"] for i in svc.list_notifications(student, False, 50)["items"] if t["code"] in i["title"] and i["body"].startswith("Nội dung trả lời"))
+        assert words in title
+
+
+def test_the_queue_is_searched_without_tone_marks_and_lists_the_case_closed_last_first(svc, store, student, officer):
+    first, second = submit(svc, student, "a"), submit(svc, student, "b")
+    for q in ("sinh vien a", "SINH VIÊN A", "Sinh viên a"):
+        assert {i["id"] for i in svc.staff_queue(officer, None, False, q)["items"]} == {first["id"], second["id"]}
+    with store.tx() as c:  # closed long ago with an early deadline, and closed just now
+        c.execute("UPDATE ops_tickets SET status='RESOLVED', priority='HIGH', resolved_at='2026-01-02T00:00:00Z' WHERE id=?", (first["id"],))
+    svc.staff_set_status(officer, second["id"], "RESOLVED", "Đã xử lý xong cho em.")
+    third = submit(svc, student, "c")
+    listed = [i["id"] for i in svc.staff_queue(officer, None, False, "sinh vien a")["items"]]
+    assert listed == [third["id"], second["id"], first["id"]]
 
 
 def test_reply_templates_are_for_officers_and_archiving_hides_them(svc, student, officer):

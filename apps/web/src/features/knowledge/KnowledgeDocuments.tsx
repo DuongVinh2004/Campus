@@ -11,7 +11,7 @@ import { AgentReview } from "./AgentReview";
 import { BulkApproval } from "./BulkApproval";
 import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
 import { MAX_UPLOAD } from "./UploadForm";
-import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
+import { knowledgeErrorText } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { useT } from "@/lib/i18n";
 import { whenIn } from "@/lib/vn-date";
@@ -179,7 +179,8 @@ export function KnowledgeDocuments() {
     call(`${base}/${versionId}/approve`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ note: null }) });
 
   const row = (item: PipelineItem) => {
-    const status = STATES[item.state] ?? { text: item.label, tone: "neutral" };
+    const status = item.state === "PROCESSING" && listing?.worker?.running === false ? { text: "Đang chờ", tone: "neutral" }
+      : STATES[item.state] ?? { text: item.label, tone: "neutral" };
     const steps = stepsOf(item);
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
@@ -207,7 +208,7 @@ export function KnowledgeDocuments() {
           <ol className="kb-steps" aria-label="Các bước">{steps.map((step, i) => (
             <li key={step} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>{STEP_LABELS[step]}{i < at && <span className="sr-only"> (xong)</span>}</li>))}</ol>
         )}
-        {problem && <p role="alert" className="campus-alert" data-tone="danger">{item.error_detail || knowledgeErrorLabel(item.error_code)}</p>}
+        {problem && <p role="alert" className="campus-alert" data-tone="danger">{knowledgeErrorText(item.error_detail, item.error_code)}</p>}
         <div className="campus-entry-actions">
           {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
@@ -278,7 +279,7 @@ export function KnowledgeDocuments() {
         <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
           <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         <WorkerNotice worker={listing?.worker} />
-        {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} searching={!!query} />}
+        {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query} />}
         {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}
         {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item), facts: facts(item) }))} />}
         {!listing ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
@@ -294,11 +295,11 @@ export function KnowledgeDocuments() {
 }
 
 /** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
-function Totals({ totals, shown, searching }: { totals: Record<string, number>; shown: number; searching: boolean }) {
+function Totals({ totals, shown, searching, stopped }: { totals: Record<string, number>; shown: number; searching: boolean; stopped: boolean }) {
   const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
   if (!all) return null;
   const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
-    [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), "đang chạy"]] as const;
+    [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), stopped ? "đang chờ bộ xử lý" : "đang chạy"]] as const;
   return <p className="campus-note">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
     {all > shown && (searching ? ` Danh sách hiện ${shown} tài liệu khớp ô tìm kiếm.` : ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước. Dùng ô tìm kiếm để thấy các tài liệu khác.`)}</p>;
 }

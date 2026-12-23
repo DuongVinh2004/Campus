@@ -70,7 +70,7 @@ describe("CheckedForm and a filled field", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Cần điền: Tên. Chưa đúng dạng: Mã năm học (viết 2027-2028). Ngoài khoảng cho phép: Số tuần.");
+    expect(alert.textContent).toBe("Cần điền: Tên. Chưa đúng dạng: Mã năm học (viết 2027-2028). Ngoài khoảng cho phép: Số tuần (đến 20).");
     const code = screen.getByLabelText("Mã năm học");
     expect(code.getAttribute("aria-describedby")!.split(" ")).toEqual([expect.stringMatching(/-hint$/), alert.id]);
     fireEvent.change(code, { target: { value: "2027-2028" } });

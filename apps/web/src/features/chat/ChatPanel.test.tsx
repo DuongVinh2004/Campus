@@ -61,6 +61,17 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
     expect(handleSend).toHaveBeenCalledWith("Dòng 1");
   });
 
+  it("does not send what is being typed when the answer is stopped", () => {
+    const send = vi.fn();
+    const { rerender } = render(<ChatPanel isStreaming={true} onSendMessage={send} onStopStreaming={() => rerender(<ChatPanel isStreaming={false} onSendMessage={send} />)} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Câu đang gõ dở" } });
+    const stop = screen.getByRole("button", { name: /Dừng trả lời/i });
+    fireEvent.click(stop);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Gửi/i })).not.toBe(stop); // the pressed button is gone, it did not turn into "send"
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Câu đang gõ dở");
+  });
+
   it("handles streaming state with stop button and active live region", () => {
     const handleStop = vi.fn();
     render(<ChatPanel isStreaming={true} onStopStreaming={handleStop} />);

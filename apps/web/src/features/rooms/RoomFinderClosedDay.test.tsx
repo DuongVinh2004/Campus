@@ -1,7 +1,7 @@
 // 2026-12-15: on a holiday (or a weekday the working calendar closes) every room says why it cannot be booked.
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { RoomFinder } from "./RoomFinder";
 import { roomsApi } from "@/lib/campus-ops-api";
 
@@ -34,5 +34,22 @@ describe("RoomFinder closed day", () => {
     render(<RoomFinder />);
     await screen.findByTestId("room-book-H1-101");
     expect(screen.queryByTestId("rooms-day-closed")).toBeNull();
+  });
+
+  it("offers nothing on a typed date outside the booking window, and brings an odd number of seats into range", async () => {
+    vi.mocked(roomsApi.list).mockResolvedValue({ items: [room], buildings: ["H1"], source: "SYNTHETIC", limits } as never);
+    vi.mocked(roomsApi.availabilityMany).mockResolvedValue({ date: "2027-01-04", open: "07:00", close: "21:00", limits, closed: null, items: [{ room, busy: [] }], missing: [] } as never);
+    vi.mocked(roomsApi.mine).mockResolvedValue({ items: [] });
+    render(<RoomFinder />);
+    await screen.findByTestId("room-book-H1-101");
+    for (const day of ["2020-01-01", "2099-01-01"]) {
+      fireEvent.change(document.getElementById("date-input")!, { target: { value: day } });
+      expect(await screen.findByTestId("rooms-day-closed")).toHaveTextContent("từ hôm nay đến 14 ngày tới");
+      expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
+    }
+    for (const [typed, sent] of [["-5", 1], ["100000", 1000]] as const) {
+      fireEvent.change(document.getElementById("min-capacity-input")!, { target: { value: typed } });
+      await waitFor(() => expect(roomsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ min_capacity: sent })));
+    }
   });
 });
