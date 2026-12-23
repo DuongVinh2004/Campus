@@ -1762,6 +1762,8 @@ export const vi = {
   "svc.appealNeeds": "tên học phần, học kỳ và lý do",
   "svc.supportNeeds": "mô tả vấn đề, ngày và học phần liên quan",
   "svc.needs": "Cần chuẩn bị:",
+  "svc.guided": "Làm thủ tục từng bước",
+  "svc.guidedHelp": "Kiểm tra điều kiện theo quy định trước, rồi chuẩn bị hồ sơ để bạn xem và gửi.",
   "svc.historyHelp": "Xem hồ sơ đã gửi, hạn xử lý và phản hồi của cán bộ.",
   "case.sent": "Đã gửi",
   "case.waitingYou": "Chờ bạn bổ sung",

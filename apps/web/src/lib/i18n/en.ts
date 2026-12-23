@@ -1763,6 +1763,8 @@ export const en: Record<MessageKey, string> = {
   "svc.appealNeeds": "the course, the term and your reason",
   "svc.supportNeeds": "a description, with dates and courses",
   "svc.needs": "Have ready:",
+  "svc.guided": "Go through a procedure step by step",
+  "svc.guidedHelp": "The conditions are checked against the rules first, then the case is prepared for you to review and send.",
   "svc.historyHelp": "See sent cases, due dates and staff replies.",
   "case.sent": "Sent",
   "case.waitingYou": "Waiting for you",

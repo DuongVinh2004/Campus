@@ -1032,7 +1032,13 @@ class TrainingService:
         rnd = self._row(r, "trn_rounds", p["id"], "đợt")
         self._update(c, "trn_rounds", rnd["id"], {"opened_at": self._stamp(), "closed_at": None, "notice": plan.extra["notice"]})
         label = rules.ROUND_LABELS[rnd["kind"]]
-        text = plan.extra["notice"].get("text") or f"Đợt {label} {plan.extra['term_name']} đã mở."
+        until = date.fromisoformat(rnd["planned_to"])
+        own = (plan.extra["notice"].get("text") or "").strip()
+        # Until when is what people need to know; a round opened after its planned days has no such day.
+        text = f"Theo kế hoạch, đợt mở đến hết ngày {until:%d/%m/%Y}." if self._now().astimezone(ICT).date() <= until else \
+            f"Đợt {label} {plan.extra['term_name']} đã mở."
+        if own:
+            text = f"{own}{'' if own[-1] in '.!?…' else '.'} {text}"
         for subject in plan.extra["students"]:
             self.store.notify(c, subject, "TRAINING_ROUND", f"Mở đợt {label} {plan.extra['term_name']}", text, "/registration")
         return {"id": rnd["id"], "round": self._round_view(r.one("SELECT * FROM trn_rounds WHERE id=?", (rnd["id"],)))}

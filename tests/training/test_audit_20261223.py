@@ -320,3 +320,13 @@ def test_a_term_without_classes_is_neither_published_nor_finalized(world):
     w.do("qldt", "term.publish", term_id=w.hk1)
     w.do("qldt", "section.cancel", id=only, reason="Không đủ sinh viên")
     refused(lambda: w.preview("qldt", "term.finalize", term_id=w.hk1), 409, "TERM_EMPTY")
+
+
+def test_people_read_until_when_a_round_is_open(world):
+    w = published(world)
+    w.clock.set(2027, 6, 21, 9, 0)
+    w.do("qldt", "round.open", id=w.rounds["ENROL"], notice={"text": "Sinh viên K71 đăng ký trước"})
+    assert w.notices("sv001")[-1]["body"] == "Sinh viên K71 đăng ký trước. Theo kế hoạch, đợt mở đến hết ngày 11/07/2027."
+    w.clock.set(2027, 9, 6, 9, 0)  # after its planned days
+    w.do("qldt", "round.open", id=w.rounds["WISH_COLLECT"])
+    assert "đến hết ngày" not in w.notices("sv001")[-1]["body"]
