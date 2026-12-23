@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "announcements"))
-from ann_helpers import person, sid  # noqa: E402
+from ann_helpers import person, sid
 
-from campus247.application.policy_impact.service import ImpactService, SnapshotStore  # noqa: E402
-from campus247.ports.identity import IdentityRole  # noqa: E402
-from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
-from campus247.presentation.policy_impact import create_policy_impact_router  # noqa: E402
+from campus247.application.policy_impact.service import ImpactService, SnapshotStore
+from campus247.ports.identity import IdentityRole
+from campus247.presentation.campus_ops import register_ops_errors
+from campus247.presentation.policy_impact import create_policy_impact_router
 
 
 def row(uid, text, path="Điều 1 > Khoản 1", family="quy_che", version="v1"):
@@ -60,6 +60,55 @@ def test_snapshot_is_atomic_and_pruned_but_protected_ones_stay(tmp_path):
     assert store.prune(keep=2, protected={"r0"}) == ["r1", "r2"]
     assert set(store.releases()) == {"r0", "r3", "r4"}
     assert store.load("r3")[0].unit_id == "u3"
+
+
+def test_a_release_that_runs_again_after_a_rollback_is_what_the_next_one_is_compared_with(tmp_path):
+    import os
+    svc, state = make(tmp_path)
+    old = state["rows"]
+    svc.on_new_release()
+    state.update(release="r2", rows=[row("a2", "Sinh viên nghỉ quá 30% bị điểm F."), old[1]])
+    svc.on_new_release()
+    for i, release in enumerate(("r1", "r2")):
+        os.utime(svc.snapshots._path(release), (1_700_000_000 + i, 1_700_000_000 + i))
+    state.update(release="r1", rows=old)
+    assert svc.on_new_release()["status"] == "ANALYZED" and svc.report()["old_release"] == "r2"
+    state.update(release="r3", rows=[row("a3", "Sinh viên nghỉ quá 25% bị điểm F."), old[1]])
+    svc.on_new_release()
+    assert svc.report("r3")["old_release"] == "r1"
+    [item] = svc.report("r3")["items"]
+    assert item["numeric"] == [{"old": "20", "new": "25"}]
+
+
+def test_a_comparison_on_request_leaves_the_report_of_the_release_alone(tmp_path):
+    svc, state = make(tmp_path)
+    svc.on_new_release()
+    state.update(release="r2", rows=[row("a2", "Sinh viên nghỉ quá 30% bị điểm F."), state["rows"][1]])
+    svc.on_new_release()
+    admin = client(svc, person(sid(2000), IdentityRole.KNOWLEDGE_ADMIN))
+    ask = lambda **body: admin.post("/v1/policy-impact/analyze", json=body)
+    assert ask().json()["old_release"] == "r1" and ask(old_release="r2", new_release="r1").json()["status"] == "ANALYZED"
+    assert ask(old_release="r2").status_code == 422 and ask(old_release="nope").status_code == 404
+    for bad in ("../r1", "r1.jsonl", "x" * 300, "\x00", ""):
+        assert ask(old_release="r1", new_release=bad or "?/").status_code == 404
+        assert ask(old_release=bad).status_code == 404
+        assert admin.get("/v1/policy-impact/report", params={"release": bad or "?/"}).status_code == 404
+    kept = svc.report("r2")
+    assert kept["status"] == "ANALYZED" and kept["old_release"] == "r1" and len(kept["items"]) == 1
+    assert not (tmp_path / "rep" / "impact-r1.json").read_text(encoding="utf-8").count("ANALYZED")
+
+
+def test_conflicts_look_at_what_is_in_force_and_name_the_documents(tmp_path):
+    svc, state = make(tmp_path)
+    fact = lambda uid, value: {"fact_id": uid, "kind": "fee", "subject": "Lệ phí thi", "value": value, "unit_id": uid, "quote": value, "scope": {}}
+    assert svc.conflicts() == {"count": 0, "facts": 0, "items": []}
+    svc.facts = lambda: [fact("a", "10.000 đồng"), fact("b", "20.000 đồng")]
+    found = svc.conflicts()
+    assert found["count"] == 1 and found["facts"] == 2
+    assert found["items"][0]["a"]["doc_title"] == "Quy chế" and found["items"][0]["b"]["path"] == "Điều 2 > Khoản 1"
+    # The first text ended when the second one took effect: one rule after the other, not two that disagree.
+    state["rows"][0]["effective_until"] = state["rows"][1]["effective_from"] = "2026-08-01T00:00:00+00:00"
+    assert svc.conflicts()["count"] == 0
 
 
 def client(svc, who):

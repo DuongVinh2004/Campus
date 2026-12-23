@@ -58,7 +58,7 @@ def test_candidates_carry_the_deadline_the_link_and_the_preference_kind():
     rows = find(state([ticket(question="x" * 400)], [member("a")]))
     [candidate] = exit_ticket_candidates(rows)
     assert candidate.recipient == "a" and candidate.item_key == "exit_ticket:t1" and candidate.pref_kind == "exit_tickets"
-    assert candidate.deadline == NOW + timedelta(hours=20) and candidate.link == "/learning"
+    assert candidate.deadline == NOW + timedelta(hours=20) and candidate.link == f"/learning?offering_id={OFFERING}&session_id=s1&exit_ticket_id=t1"
     title, body = candidate.describe(timedelta(hours=20))
     assert "Buổi 3" in title and "khoảng 20 giờ" in body and len(body) < 300
 

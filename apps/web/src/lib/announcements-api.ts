@@ -12,9 +12,13 @@ export interface AnnouncementSummary {
   revision_pending?: boolean;
 }
 export type AnnouncementLink = { label: string; url?: string };
+/** What an author sees of their own: the whole text, so a draft can be taken up again. `review_note` says why it came back. */
+export interface AuthoredItem extends AnnouncementSummary {
+  body: string; links: AnnouncementLink[]; source_ref?: { document_no?: string }; audience: Audience; section_labels?: Record<string, string>; publish_at: string | null; review_note: string;
+}
 /** One entry of the approval queue: the whole of what is waiting. `proposed` is the new text of an edit (kind REVISION). */
 export interface ApprovalItem extends AnnouncementSummary {
-  body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; audience_total: number; injection_flagged?: boolean;
+  body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; section_labels?: Record<string, string>; audience_total: number; injection_flagged?: boolean;
   proposed?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string; material: boolean; injection_flagged: boolean };
 }
 export interface AnnouncementDetail extends AnnouncementSummary {
@@ -22,12 +26,15 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   viewer: "recipient" | "manager"; needs_ack?: boolean; revisions?: { revision: number; change_note: string; material: number; at: string }[];
 }
 export interface AudienceGroup { roles?: string[]; faculty_codes?: string[]; cohorts?: string[]; class_codes?: string[]; offering_ids?: string[]; subjects?: string[] }
+/** A class section the signed-in lecturer teaches and may write to. */
+export interface TaughtSection { id: string; label: string; term: string; students: number }
 export interface Audience { groups: AudienceGroup[]; include_guests?: boolean }
 export interface AudienceCount { total: number; by_role: { key: string; n: number }[]; by_faculty: { key: string; n: number }[]; by_cohort: { key: string; n: number }[]; warnings: string[] }
 export interface DraftInput {
   title: string; body: string; category: string; priority: AnnouncementPriority; audience: Audience; expires_at: string;
-  publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null;
+  publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null; links?: AnnouncementLink[]; source_ref?: { document_no?: string };
 }
+export interface PendingAck { subject_id: string; display_name: string; class_code: string | null }
 export interface StatsGroup { key: string; delivered: number; read: number; acked: number }
 export interface AnnouncementStats { delivered: number; read: number; acked: number; read_rate: number; by_faculty: StatsGroup[]; by_cohort: StatsGroup[]; timeline: { hour: string; reads: number }[] }
 export interface WithdrawPreview { preview_id: string; confirmation_token: string; expires_at: string; summary: { delivered: number; knowledge_revoked: boolean } }
@@ -41,12 +48,19 @@ export const announcementsApi = {
   publicList: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/public"),
   get: (id: string) => client().get<AnnouncementDetail>(`/v1/announcements/${encodeURIComponent(id)}`),
   ack: (id: string) => client().post<{ acked: boolean }>(`/v1/announcements/${encodeURIComponent(id)}/ack`),
-  authored: () => client().get<{ items: AnnouncementSummary[] }>("/v1/announcements/authored"),
+  sections: () => client().get<{ items: TaughtSection[] }>("/v1/announcements/sections"),
+  authored: () => client().get<{ items: AuthoredItem[] }>("/v1/announcements/authored"),
   createDraft: (input: DraftInput) => client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input),
+  updateDraft: (id: string, input: DraftInput, rowVersion: number) =>
+    client().put<{ id: string; row_version: number }>(`/v1/announcements/${encodeURIComponent(id)}/draft`, { ...input, row_version: rowVersion }),
+  deleteDraft: (id: string) => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`),
+  unschedule: (id: string) => client().post<{ id: string; status: string }>(`/v1/announcements/${encodeURIComponent(id)}:unschedule`),
   audienceCount: (audience: Audience) => client().post<AudienceCount>("/v1/announcements:audience-preview", { audience }),
   publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
   publishConfirm: (previewId: string, token: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+  /** Names of people: the server lets only the author and administrators read it, and logs each reading. At most 500 of `total`. */
+  pendingAcks: (id: string) => client().get<{ items: PendingAck[]; total: number }>(`/v1/announcements/${encodeURIComponent(id)}/pending-acks`),
   stats: (id: string) => client().get<AnnouncementStats>(`/v1/announcements/${encodeURIComponent(id)}/stats`),
   approvals: () => client().get<{ items: ApprovalItem[] }>("/v1/announcements/approvals"),
   approve: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:approve`, { note, row_version: rowVersion }),

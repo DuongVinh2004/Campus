@@ -283,12 +283,13 @@ rule_drafts ──validate──> lỗi cấu trúc / nguyên văn / đơn vị 
    │ sinh vector BOUNDARY + COMBINATORIAL tự động
    │ chạy GOLD_MODEL (mục 12) → báo cáo khớp/lệch
    v
-review (KNOWLEDGE_ADMIN, khác người soạn nếu người soạn không phải KNOWLEDGE_ADMIN)
+review (KNOWLEDGE_ADMIN, không phải người soạn hay người sửa gần nhất; ngoại lệ có ghi audit: chỉ còn một người duyệt)
    v
 publish-preview → publish-confirm (token, idempotency, audit) → rule_versions (PUBLISHED)
 ```
 
 - Bộ chuyển (a) đọc `ConditionPredicate(comparator, value, unit)` có sẵn trong đồ thị. Phần còn thiếu chỉ là gán biến cho từng Condition, lưu vào `PolicyNode.qualifiers` dạng `var:<key>`. Làm vậy giữ nguyên schema đồ thị, không cần đổi mô hình.
+- Kết quả duyệt gắn với đúng nội dung đã duyệt: sửa bản nháp thì phải duyệt lại. Bản đã phát hành hoặc đã bỏ thì rời hàng đợi.
 - Chặn phát hành khi còn một trong các điều sau:
   - lỗi validate;
   - vector `BOUNDARY` hoặc `COMBINATORIAL` sai;

@@ -1,3 +1,5 @@
+import time
+
 from campus247.application.knowledge.evidence_units import build_manifest, selection_diagnostic
 from campus247.application.knowledge.platform_models import digest
 from campus247_worker.knowledge_table_layout import closed_grid_cells
@@ -68,6 +70,7 @@ def test_real_pdfminer_preserves_merged_header_and_actual_shape_points(retained_
     import json
     import os
     import subprocess
+    import sys
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
     from campus247.infrastructure.knowledge.storage import FileKnowledgeStorage
@@ -85,8 +88,8 @@ def test_real_pdfminer_preserves_merged_header_and_actual_shape_points(retained_
     storage = FileKnowledgeStorage(ROOT, retained_directory / "source")
     original = storage.write_bytes(raw, "synthetic-original", "application/pdf")
     environment = {key: value for key,value in os.environ.items() if key.upper() in {"PATH", "SYSTEMROOT", "WINDIR"}}
-    environment["PYTHONPATH"] = str(ROOT / "services/worker/src")
-    child = subprocess.run([str(ROOT / ".venv/Scripts/python.exe"), "-B", "-m", "campus247_worker.knowledge_parse",
+    environment["PYTHONPATH"] = os.pathsep.join(str(ROOT / "services" / name / "src") for name in ("worker", "api"))
+    child = subprocess.run([sys.executable, "-B", "-m", "campus247_worker.knowledge_parse",
         str(storage.path(original.object_key)), "application/pdf"], env=environment, cwd=ROOT, capture_output=True,
         timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert child.returncode == 0, child.stdout.decode()
@@ -97,3 +100,20 @@ def test_real_pdfminer_preserves_merged_header_and_actual_shape_points(retained_
     assert header["column_span"] == 2 and header["text"] == "Amount VND"
     assert len(layout["shapes"]) == 4 and all(shape["points"] for shape in layout["shapes"])
     assert result["issues"] and not layout["semantics_verified"]
+
+
+def test_a_page_of_eight_hundred_cells_takes_no_longer_than_reading_it():
+    """Word and Excel draw a border as one thin rectangle per cell side. Before 2026-12-22 such a page took ten seconds."""
+    rows, columns, width, height = 50, 16, 48.0, 10.0
+    lines, chars = [], []
+    for row in range(rows+1):
+        for column in range(columns+1):
+            x, y = 30+column*width, 30+row*height
+            for x1, y1 in ([(x+width, y+.48)] if column < columns else []) + ([(x+.48, y+height)] if row < rows else []):
+                lines += [[x,y,x1,y], [x,y1,x1,y1], [x,y,x,y1], [x1,y,x1,y1]]
+            if row < rows and column < columns:
+                chars += [{"bbox": [x+5+4*i, y+3, x+8+4*i, y+8], "text": letter} for i, letter in enumerate(f"{row}.{column}")]
+    started = time.perf_counter()
+    cells, _ = closed_grid_cells(lines, chars)
+    assert time.perf_counter()-started < 1
+    assert [cell["text"] for cell in cells if cell["text"]] == [f"{row}.{column}" for row in range(rows) for column in range(columns)]

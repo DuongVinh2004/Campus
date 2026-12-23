@@ -9,7 +9,7 @@ const sessionId = "00000000-0000-4000-8000-000000000003";
 const feedbackId = "00000000-0000-4000-8000-000000000004";
 const versionPath = `/v1/learning/versions/${versionId}`;
 const pagePath = `${versionPath}/pages/2/me/feedback`;
-const title = "Em đang vướng ở trang này";
+const title = "Tôi đang vướng ở trang này";
 
 function reader(pageNo = 2) {
   return <StudentPageFeedback actorId={actorId} versionId={versionId} versionNumber={3}
@@ -47,7 +47,7 @@ it("puts focus on the dialog heading during context loading and restores the ope
   expect(opener).toHaveAttribute("aria-haspopup", "dialog");
   expect(modal).toHaveAccessibleDescription("Phiên bản 3 · Trang 2");
   expect(heading).toHaveFocus();
-  expect(dialog.getByRole("status")).toHaveTextContent("Đang kiểm tra ngữ cảnh buổi học…");
+  expect(dialog.getByRole("status")).toHaveTextContent("Đang tải…");
 
   fireEvent.keyDown(heading, { key: "Tab", shiftKey: true });
   expect(close).toHaveFocus();
@@ -140,4 +140,18 @@ it("keeps focus and the page fixed through a lost response, retry and withdrawal
   fireEvent.click(dialog.getByRole("button", { name: "Đóng" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(opener).toHaveFocus();
+});
+
+it("shows no reasons and no send button while the lecturer has not opened reports for the session", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.includes("/session-contexts")) return json({ items: [{ id: sessionId, title: "Buổi diễn tập" }] });
+    if (path.endsWith("/page-feedback-window")) return json({ window: null });
+    return json({ feedback: null });
+  }));
+  render(reader());
+  fireEvent.click(screen.getByRole("button", { name: title }));
+  const dialog = within(screen.getByRole("dialog", { name: title }));
+  await waitFor(() => expect(dialog.getByRole("status")).toHaveTextContent(/Hỏi đáp/));
+  expect(dialog.queryByRole("radio")).toBeNull();
+  expect(dialog.getAllByRole("button").map(button => button.textContent)).toEqual(["Đóng"]);
 });

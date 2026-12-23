@@ -117,6 +117,35 @@ class LocalCampusIdentityAdapter:
             return self.directory.authenticate(username, password)
         return self.owner.authenticate(username,password)
 
+    def people(self) -> list[dict]:
+        """Every account that can sign in here, each once: who they are and their place in the school, never a hash or a
+        key. The administrator page, the audience of an announcement, the lecturers and students of the training office
+        and the "is anyone else able to approve this" rule all read this one list, so none of them misses a file."""
+        from campus247.infrastructure.identity.local_directory import account_roles
+        from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS
+
+        def person(account, name, roles, source, code="", **place):
+            return {"subject_id": account["subject_id"], "username": account.get("username", ""), "display_name": name,
+                    "roles": [str(getattr(r, "value", r)) for r in roles], "code": code, "source": source, **place}
+
+        fields = ("student_code", "staff_code", "faculty_code", "class_code", "department_code", "heads_department", "program_code", "cohort")
+        listed = [(a, "directory") for a in (self.directory.directory()["accounts"] if self.directory is not None else [])]
+        listed += [(a, "learning") for a in (self.learning.directory()["accounts"] if self.learning is not None else [])]
+        owner = self.owner.directory()
+        rows = [person({**owner, "subject_id": owner["owner_id"]}, owner.get("display_name") or "Chủ dự án", ("KNOWLEDGE_ADMIN",), "owner")]
+        if self.student.path.is_file():  # it studies in the class its timetable comes from
+            one = self.student.directory()
+            faculty = next((a.get("faculty_code") for a, _ in listed if a.get("class_code") == LOCAL_STUDENT_CLASS), None)
+            rows.append(person(one, one.get("display_name") or "Sinh viên local", ("STUDENT",), "local", one["student_code"],
+                               student_code=one["student_code"], class_code=LOCAL_STUDENT_CLASS, faculty_code=faculty))
+        if self.staff is not None and self.staff.path.is_file():
+            one = self.staff.directory()
+            rows.append(person(one, one.get("display_name") or "Cán bộ local", ("SUPPORT_OFFICER",), "local", one["staff_code"], staff_code=one["staff_code"]))
+        rows += [person(a, a["display_name"], account_roles(a), source, a.get("student_code") or a.get("staff_code") or "",
+                        **{key: a[key] for key in fields if key in a}) for a, source in listed]
+        seen: set[str] = set()
+        return [r for r in rows if not (r["subject_id"] in seen or seen.add(r["subject_id"]))]
+
     def learning_directory(self):
         """Existing local students may be enrolled without changing their identity or data."""
         rows = self.learning.public_directory() if self.learning is not None else []

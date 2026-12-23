@@ -1,6 +1,7 @@
 """Files attached to a case (a scanned certificate, a receipt, a screenshot), by the student or by an officer.
 
-Rules: only the case owner or an officer may add or read; files are added only while the case is open; the type is decided
+Rules: only the case owner or an officer may add or read, and an officer adds nothing to a case another officer holds; files
+are added only while the case is open; a student's file answers a request for more information; the type is decided
 from the file's own first bytes, never from its name or the browser's claim; every file is scanned for malware before it is
 kept, and a scanner that is missing or cannot decide means the file is refused (fail closed).
 """
@@ -53,6 +54,14 @@ class TicketAttachmentService:
         return row
 
     @staticmethod
+    def _writable(ticket: dict[str, Any] | None, identity: IdentityContext) -> None:
+        """The owner adds files while the case is open; an officer, only to a case nobody else holds (as with a reply)."""
+        if ticket is None or ticket["status"] not in TICKET_OPEN:
+            raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+        if identity.subject_id != ticket["owner_subject_id"] and ticket["assignee_subject_id"] not in (None, identity.subject_id):
+            raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {ticket['assignee_display']} xử lý.")
+
+    @staticmethod
     def view(row: dict[str, Any], viewer: IdentityContext) -> dict[str, Any]:
         return {"id": row["id"], "ticket_id": row["ticket_id"], "filename": row["filename"], "media_type": row["media_type"],
                 "byte_size": row["byte_size"], "created_at": row["created_at"], "uploader_display": row["uploader_display"],
@@ -67,9 +76,7 @@ class TicketAttachmentService:
                                                                              "types": [t[0] for t in TYPES]}}
 
     async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes) -> dict[str, Any]:
-        ticket = self._ticket_for(identity, ticket_id)
-        if ticket["status"] not in TICKET_OPEN:
-            raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+        self._writable(self._ticket_for(identity, ticket_id), identity)
         if not data:
             raise OpsError(422, "EMPTY_FILE", "Tệp rỗng.")
         if len(data) > MAX_BYTES:
@@ -98,9 +105,9 @@ class TicketAttachmentService:
             staged = None
             attachment_id = uuid7()
             with self.store.tx() as c:
-                t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
-                if t is None or t["status"] not in TICKET_OPEN:  # closed while the scan ran
-                    raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+                found = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
+                t = dict(found) if found is not None else None
+                self._writable(t, identity)  # closed, or taken by another officer, while the scan ran
                 # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
                 if c.execute("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,)).fetchone()["n"] >= MAX_PER_TICKET:
                     raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
@@ -113,6 +120,7 @@ class TicketAttachmentService:
                              VALUES(?,?,?,?,?,'ATTACHMENT',?,'PUBLIC',?)""",
                           (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, f"Đính kèm tệp: {name}", now_iso()))
                 if identity.subject_id == t["owner_subject_id"]:
+                    self.ops.resume_after_file(c, t, identity)
                     if t["assignee_subject_id"]:
                         self.store.notify(c, t["assignee_subject_id"], "TICKET", f"Sinh viên gửi thêm tệp cho hồ sơ {t['code']}", name, f"/staff?id={ticket_id}")
                 else:

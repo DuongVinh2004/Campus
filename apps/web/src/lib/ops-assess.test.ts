@@ -102,13 +102,13 @@ describe("assessStatus", () => {
   it("judges the nightly retrieval check: regression warns, skipped and never-ran are unknown, absent shows no tile", () => {
     const quality = (over: object) => find(assessStatus(status({ quality: { configured: true, ran: true, ok: true, has_baseline: true, regressions: [], metrics: { cases: 120, any: 0.95, fused_top8: 0.9, survive: 0.85 }, ...over } })), "quality");
     expect(quality({}).level).toBe("ok");
-    expect(quality({}).value).toBe("top 8: 90,0%");
+    expect(quality({}).value).toBe("90,0% câu có đúng nguồn");
     expect(quality({ regressions: ["fused_top8 fell 4.0 points"] }).level).toBe("warn");
     expect(quality({ regressions: ["fused_top8 fell 4.0 points"] }).detail).toBe("fused_top8 fell 4.0 points");
     expect(quality({ ran: false, metrics: null }).level).toBe("unknown");
     const skipped = quality({ ok: false, skipped: "models_down", metrics: null });
     expect(skipped.level).toBe("unknown");
-    expect(skipped.detail).toContain("Model embedding/rerank không chạy");
+    expect(skipped.detail).toContain("Mô hình tra cứu không chạy");
     expect(quality({ has_baseline: false }).detail).toBe("Chưa có mốc so sánh.");
     expect(assessStatus(status()).some((f) => f.id === "quality")).toBe(false);
     expect(assessStatus(status({ quality: { configured: false } })).some((f) => f.id === "quality")).toBe(false);
@@ -124,11 +124,11 @@ describe("feature flags finding", () => {
   const find = (s: OpsStatus) => assessStatus(s).find((f) => f.id === "features");
   it("is absent without the block, ok normally, warns on a restart or an override ending within a day, critical when the store fails", () => {
     expect(find(status())).toBeUndefined();
-    expect(find(status({ features: { off: 12, overrides: 0, restart_required: 0, store_error: false } }))).toMatchObject({ level: "ok", value: "12 tắt · 0 ghi đè" });
+    expect(find(status({ features: { off: 12, overrides: 0, restart_required: 0, store_error: false } }))).toMatchObject({ level: "ok", value: "12 đang tắt, 0 do quản trị đổi" });
     const ending = find(status({ features: { off: 3, overrides: 1, restart_required: 0, store_error: false, expiring_soon: [{ key: "rooms.booking", expires_at: "x" }] } }));
     expect(ending?.level).toBe("warn");
     expect(ending?.detail).toBe("Sắp hết hạn trong 24 giờ: rooms.booking.");
-    expect(find(status({ features: { off: 3, overrides: 0, restart_required: 2, store_error: false } }))?.detail).toBe("2 cờ cần khởi động lại mới có tác dụng.");
+    expect(find(status({ features: { off: 3, overrides: 0, restart_required: 2, store_error: false } }))?.detail).toBe("2 tính năng cần khởi động lại mới có tác dụng.");
     expect(find(status({ features: { off: 0, overrides: 0, restart_required: 0, store_error: "disk" } }))?.level).toBe("crit");
   });
 });

@@ -65,7 +65,7 @@ describe("LectureTutor", () => {
     fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: "?" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));
     expect(await screen.findByText(/không hiển thị, để tránh sai/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Trang 2 · Chương 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trang 2: Chương 2" }));
     expect(onSource).toHaveBeenCalledWith(2);
   });
 

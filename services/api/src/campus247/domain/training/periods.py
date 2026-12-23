@@ -13,6 +13,11 @@ DEMO_CA4 = "DEMO_CA4"
 HUCE_15_SOURCE = "Sổ tay sinh viên HUCE 2026–2027, bảng giờ tiết (trang PDF 30)"
 
 
+def period_text(period_set: str, first: int, last: int) -> str:
+    """"tiết 1–3", or "ca 1" where the day is cut into sessions."""
+    return f"{'ca' if period_set == DEMO_CA4 else 'tiết'} {first}" + (f"–{last}" if last != first else "")
+
+
 def _p(no: int, start: str, end: str) -> Period:
     return Period(no, time.fromisoformat(start), time.fromisoformat(end))
 

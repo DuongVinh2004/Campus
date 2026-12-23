@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ChatPage from "./page";
 import { ChatDraftActor, ChatDraftSessionProvider, chatDraftActorScope } from "../../features/chat/route-drafts";
+import { FAILED_GUIDANCE } from "../../features/chat/sse";
 
 vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) =>
   <ChatDraftActor value={chatDraftActorScope({ user_id: "student-a", roles: ["STUDENT"] })}><main>{children}</main></ChatDraftActor> }));
@@ -46,7 +47,7 @@ it("switches history without a document reload and restores the new-chat draft",
   expect(new URL(window.location.href).searchParams.get("conversation_id")).toBe(A);
   expect(composer().value).toBe("");
   edit("Unsent A follow-up");
-  fireEvent.click(screen.getAllByRole("button", { name: "Đoạn chat mới" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Hội thoại mới" })[0]);
   expect(composer().value).toBe("Unsent new-chat question");
   await choose("History A");
   await screen.findByText("Saved question A");
@@ -93,7 +94,7 @@ it("retries a failed history read in place while retaining its follow-up", async
   vi.mocked(fetch).mockImplementation((input, init) => String(input).includes(`/${A}/messages?`) && ++reads === 1
     ? Promise.resolve(new Response("", { status: 503 })) : defaults(input, init));
   mount(); await choose("History A");
-  await screen.findByText(/Không thể khôi phục lịch sử đã xác nhận/);
+  await screen.findByText(/Chưa mở được hội thoại này/);
   edit("Unsent after read failure");
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   await screen.findByText("Saved question A");
@@ -118,7 +119,7 @@ it("keeps an unacknowledged send when navigation cancels conversation creation",
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   await choose("History B"); await screen.findByText("Saved question B");
   await act(async () => finish(ok({ id: N })));
-  fireEvent.click(screen.getAllByRole("button", { name: "Đoạn chat mới" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Hội thoại mới" })[0]);
   expect(composer().value).toBe("Not yet persisted question");
   expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("messages:stream"))).toBe(false);
 });
@@ -150,7 +151,7 @@ it("rejects an invalid created conversation before opening a stream and retains 
     ? Promise.resolve(ok({ id: "not-a-uuid" })) : defaults(input, init));
   mount(); edit("Question with no valid receipt");
   fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
-  await screen.findByText(/Câu hỏi chưa được xác nhận đã lưu/);
+  await screen.findByText(FAILED_GUIDANCE);
   expect(composer().value).toBe("Question with no valid receipt");
   expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("messages:stream"))).toBe(false);
 });

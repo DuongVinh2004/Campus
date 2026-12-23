@@ -1,10 +1,13 @@
 """AG1 in the publication worker: reviews are advisory files; no state changes; retrieval is checked once served."""
+import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
-from campus247.application.knowledge.auto_publication import AutoPublicationService
+from campus247.application.knowledge import auto_publication
+from campus247.application.knowledge.auto_publication import REVIEWS_PER_DAY, AutoPublicationService
 from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
 
 V1, V2 = "01a1f52c-0000-7000-8000-000000000001", "01a1f52c-0000-7000-8000-000000000002"
@@ -36,8 +39,11 @@ class Store:
         self.rows = rows
         self.transitions = []
 
-    async def in_states(self, conn, states):
-        return [r for r in self.rows if r["state"] in states]
+    async def in_states(self, conn, states, *, skip=()):
+        return [r for r in self.rows if r["state"] in states and r["version_id"] not in skip][:2]
+
+    async def get(self, conn, version_id):
+        return next((r for r in self.rows if r["version_id"] == version_id), None)
 
     async def transition(self, *args, **kwargs):
         self.transitions.append(args)
@@ -76,6 +82,73 @@ async def test_reviews_are_written_once_per_document_without_touching_its_state(
     assert agent.reviewed == [("Văn bản 1", {"c1": "Áp dụng từ khóa 70."})]
     assert reviews.load(V1)["state_at_review"] == "AWAITING_REVIEW" and reviews.load(V2) is None
     assert store.transitions == []
+
+
+@pytest.mark.asyncio
+async def test_reviewed_documents_do_not_keep_later_ones_waiting(tmp_path):
+    rows = [{"version_id": f"0000000{n}-0000-0000-0000-00000000000{n}", "state": "ACTIVE", "title": "t"} for n in range(5)]
+    platform, store, agent = Platform(rows), Store(rows), Agent()      # the store hands out two at a time
+    service = AutoPublicationService(platform, store, agent_review=agent, review_store=AgentReviewStore(tmp_path))
+    for _ in range(6):
+        await service._agent_reviews()
+    assert len(agent.reviewed) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_document_the_model_never_manages_does_not_keep_the_others_waiting(tmp_path, monkeypatch):
+    rows = [{"version_id": f"0000000{n}-0000-0000-0000-00000000000{n}", "state": "ACTIVE", "title": "t"} for n in range(1, 6)]
+    platform, store, agent, clock = Platform(rows), Store(rows), Agent(), [1000.0]
+    monkeypatch.setattr(auto_publication, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    usual = agent.review
+
+    async def review(title, units):
+        report = await usual(title, units)
+        return report if title not in ("Văn bản 1", "Văn bản 2") else {
+            "metadata_counts": {"failed_calls": 1}, "case_counts": {"proposed": 0, "failed_calls": 1}, "cases": []}
+    agent.review = review
+    service = AutoPublicationService(platform, store, agent_review=agent, review_store=AgentReviewStore(tmp_path))
+    while clock[0] < 1000 + 86400:
+        await service._reviews_beside()
+        if service._review_task:
+            await service._review_task
+        clock[0] = max(clock[0] + 60, service._review_pause)
+    asked = [title for title, _ in agent.reviewed]
+    assert [asked.count(f"Văn bản {n}") for n in (3, 4, 5)] == [1, 1, 1]
+    assert 3 <= asked.count("Văn bản 1") <= 10          # tried again, less and less often
+    assert asked.index("Văn bản 5") < 7
+
+
+@pytest.mark.asyncio
+async def test_a_slow_model_does_not_hold_up_the_pipeline_and_an_absent_one_leaves_no_report(tmp_path):
+    rows = [{"version_id": V1, "state": "AWAITING_REVIEW", "title": "t"}]
+    platform, store, agent, answer = Platform(rows), Store(rows), Agent(), asyncio.Event()
+    reviews, usual = AgentReviewStore(tmp_path), agent.review
+    failed = {"title": "t", "metadata": {}, "metadata_counts": {"failed_calls": 1}, "cases": [], "case_counts": {"proposed": 0, "failed_calls": 1}}
+
+    async def slow(title, units):
+        await answer.wait()
+        return dict(failed)
+    agent.review = slow
+    service = AutoPublicationService(platform, store, agent_review=agent, review_store=reviews)
+    await asyncio.wait_for(service._reviews_beside(), 1)
+    running = service._review_task
+    await asyncio.wait_for(service._reviews_beside(), 1)
+    assert service._review_task is running                          # one at a time
+    answer.set()
+    await running
+    assert reviews.load(V1) is None and service._review_pause > 0   # tried again later, not taken for "nothing to remark"
+    await service._reviews_beside()
+    assert service._review_task is None
+    agent.review, service._review_pause = usual, 0.0
+    service._review_later.clear()
+    await service._reviews_beside()
+    await service._review_task
+    assert reviews.load(V1) is not None
+    service._reviewed.clear()
+    reviews._path(V1).unlink()
+    service._reviews_today = (datetime.now(UTC).date(), REVIEWS_PER_DAY)
+    assert await service._agent_reviews() == 0                      # the chat needs the rest of the day's calls
+    await service.stop()
 
 
 @pytest.mark.asyncio

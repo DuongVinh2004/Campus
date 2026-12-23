@@ -1,132 +1,206 @@
 "use client";
 
-// Tab 2: the school year (week numbering from the first Monday), its terms, the week strip with the days off, and
-// "Trình Ban giám hiệu". Days off come from the term's day notes (the API takes no days-off field on a write).
-import React, { useEffect, useState } from "react";
+// Tab 2: the school year (week numbering from the first Monday), its terms, the weeks with the days off, and "Trình Ban
+// giám hiệu". A draft can be corrected, down to dropping a term or the whole year entered by mistake; an approved plan is
+// taken back to a draft with a reason first. Days off come from the term's day notes (the API takes no days-off field on a
+// write). The forms open one at a time; the plan is what the page shows.
+import React, { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { DateInput } from "@/components/shared/DateInput";
 import {
-  PERIOD_SET_LABEL, TERM_CODE_LABEL, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, trainingApi, viDate, viDateTime,
-  type TermCode, type TrainingTerm,
+  PERIOD_SET_LABEL, TERM_CODE_LABEL, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, trainingApi, yearText, viDate, viDateTime,
+  type TermCode, type TrainingTerm, type TrainingYear,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
 import { WeekStrip, useTermsDaysOff } from "../WeekStrip";
-import { useTrainingWrite, WriteOutcome } from "../shared";
+import { changedOnly, NOTE_MIN, shortTerm, useTrainingWrite, WriteOutcome } from "../shared";
+import { Field, CheckedForm } from "@/components/shared/fields";
 
 const TERM_WEEKS: Record<TermCode, { teaching: number; exam: number }> = { HK1: { teaching: 15, exam: 3 }, HK2: { teaching: 15, exam: 3 }, HK3: { teaching: 5, exam: 1 } };
+export const YEAR_TONE = { DRAFT: "neutral", SUBMITTED: "warning", APPROVED: "success" } as const;
+export const TERM_TONE = { PLANNING: "neutral", PUBLISHED: undefined, FINALIZED: "success" } as const;
 
-export function YearTab({ year, terms, reload, onYearCreated }: OfficeContext) {
+export function YearTab({ year, terms, reload, onYearCreated, onYearDeleted }: OfficeContext) {
   const write = useTrainingWrite();
-  const editable = !year || year.status === "DRAFT";
-  const [form, setForm] = useState({ code: "", name: "", starts_on: "", week1_monday: "" });
-  const [term, setTerm] = useState({ code: "HK1" as TermCode, name: TERM_CODE_LABEL.HK1, starts_on: "", teaching_weeks: 15, exam_weeks: 3, period_set: "HUCE_15" });
+  // The open form: the year's own, the reason for adjusting it, a new term, or the term with this id.
+  const [open, setOpen] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const calendar = useTermsDaysOff(terms);
+  const editable = year?.status === "DRAFT";
+  // A refusal stands by the form it answers.
+  const inTerms = open === "term" || terms.some(t => t.id === open);
+  const show = (form: string | null) => { write.clear(); setOpen(form); };
 
-  useEffect(() => {
-    setForm(year ? { code: year.code, name: year.name ?? "", starts_on: year.starts_on, week1_monday: year.week1_monday }
-      : { code: "", name: "", starts_on: "", week1_monday: "" });
-  }, [year]);
-
-  const saveYear = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const body = { name: form.name.trim(), starts_on: form.starts_on, week1_monday: form.week1_monday };
-    const done = await write.run(year ? trainingApi.updateYear(year.id, body) : trainingApi.createYear({ code: form.code.trim(), ...body }), {
-      title: year ? "Lưu kế hoạch năm học?" : "Tạo kế hoạch năm học?", confirmLabel: "Lưu",
-      details: [{ label: "Năm học", value: form.code }, { label: "Thứ Hai của tuần 1", value: viDate(body.week1_monday) }],
-    });
-    if (done) {
-      if (!year && onYearCreated) onYearCreated(done.id); else reload();
-    }
-  };
-
-  const addTerm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!year) return;
-    const done = await write.run(trainingApi.createTerm(year.id, { ...term, name: term.name.trim() }), {
-      title: "Thêm học kỳ?", confirmLabel: "Thêm",
-      details: [{ label: "Học kỳ", value: term.name }, { label: "Bắt đầu", value: viDate(term.starts_on) },
-        { label: "Tuần học / tuần thi", value: `${term.teaching_weeks} / ${term.exam_weeks}` }],
-    });
-    if (done) { reload(); setTerm(t => ({ ...t, starts_on: "" })); }
-  };
+  if (!year) {
+    return (
+      <section className="campus-panel tr-narrow">
+        <h2>Tạo năm học</h2>
+        <WriteOutcome error={write.error} findings={write.findings} />
+        <YearForm year={null} write={write} onDone={id => onYearCreated ? onYearCreated(id) : reload()} />
+      </section>
+    );
+  }
 
   const submit = async () => {
-    if (!year) return;
     const done = await write.run(trainingApi.submitYear(year.id), {
-      title: "Trình Ban giám hiệu duyệt kế hoạch năm học?", confirmLabel: "Trình duyệt",
-      description: "Sau khi trình, kế hoạch không sửa được cho đến khi Ban giám hiệu duyệt hoặc trả lại.",
-      details: [{ label: "Năm học", value: year.code }, { label: "Số học kỳ", value: String(terms.length) }],
+      title: "Trình Ban Giám hiệu duyệt kế hoạch năm học?", confirmLabel: "Trình duyệt",
+      description: "Sau khi trình, kế hoạch không sửa được cho đến khi Ban Giám hiệu duyệt hoặc trả lại.",
+      details: [{ label: "Năm học", value: yearText(year.code) }, { label: "Số học kỳ", value: String(terms.length) }],
+    });
+    if (done) reload();
+  };
+  const amend = async () => {
+    const done = await write.run(trainingApi.amendYear(year.id, reason.trim()), {
+      title: "Điều chỉnh kế hoạch đã duyệt?", confirmLabel: "Điều chỉnh kế hoạch",
+      details: [{ label: "Năm học", value: yearText(year.code) }, { label: "Lý do", value: reason.trim() }],
+    });
+    if (done) { setReason(""); show(null); reload(); }
+  };
+  const removeYear = async () => {
+    const done = await write.run(trainingApi.deleteYear(year.id), {
+      title: `Bỏ kế hoạch năm học ${yearText(year.code)}?`, confirmLabel: "Bỏ kế hoạch", destructive: true,
+    });
+    if (done) onYearDeleted?.(year.id);
+  };
+  const removeTerm = async (term: TrainingTerm) => {
+    const done = await write.run(trainingApi.deleteTerm(term.id), {
+      title: `Bỏ ${shortTerm(term.name)} khỏi kế hoạch?`, confirmLabel: "Bỏ học kỳ", destructive: true,
+      details: [{ label: "Thời gian", value: `${viDate(term.starts_on)} – ${viDate(term.ends_on)}` }],
     });
     if (done) reload();
   };
 
-  const calendar = useTermsDaysOff(terms);
-  const daysOff = terms.flatMap(t => {
-    const listed = calendar.byTerm[t.id]?.items.map(i => ({ date: i.date, note: i.name, term: t.name }));
-    return listed ?? Object.entries(t.day_notes ?? {}).map(([date, note]) => ({ date, note, term: t.name }));
-  }).sort((a, b) => a.date.localeCompare(b.date));
-
   return (
-    <div className="space-y-4">
-      <WriteOutcome error={write.error} findings={write.findings} />
-      {year && (
-        <section className="campus-card space-y-2" aria-label="Tình trạng kế hoạch">
-          <p className="text-sm"><strong>{year.name || year.code}</strong> · {YEAR_STATUS_LABEL[year.status]}
-            {year.submitted_at && <> · trình lúc {viDateTime(year.submitted_at)}</>}
-            {year.decided_at && <> · Ban giám hiệu quyết định lúc {viDateTime(year.decided_at)}</>}
-            {year.decision_note && <span className="block">Ghi chú: {year.decision_note}</span>}</p>
-          <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} daysOff={calendar.days} />
-          {daysOff.length > 0 && (
-            <details className="text-sm"><summary>Ngày nghỉ trong các học kỳ ({daysOff.length})</summary>
-              <ul>{daysOff.map(d => <li key={d.date}>{viDate(d.date)}: {d.note} ({d.term})</li>)}</ul></details>
-          )}
-          {year.status === "DRAFT" && (
-            <button type="button" className="fluent-btn-primary" disabled={write.busy || !terms.length} onClick={submit}>Trình Ban giám hiệu</button>
-          )}
-          {year.status === "DRAFT" && !terms.length && <p className="text-xs">Thêm ít nhất một học kỳ trước khi trình.</p>}
-        </section>
-      )}
-      <form className="campus-card grid gap-2 sm:grid-cols-4" onSubmit={saveYear} aria-label="Năm học">
-        <h2 className="text-base font-semibold sm:col-span-4">{year ? "Sửa kế hoạch năm học" : "Tạo kế hoạch năm học"}</h2>
-        <label className="text-sm">Mã năm học<input required pattern="\d{4}-\d{4}" value={form.code} disabled={!!year} placeholder="2026-2027"
-          onChange={e => setForm({ ...form, code: e.target.value })} /></label>
-        <label className="text-sm">Tên<input required value={form.name} disabled={!editable} placeholder="Kế hoạch năm học 2026–2027"
-          onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-        <label className="text-sm">Thứ Hai của tuần 1<input type="date" required value={form.week1_monday} disabled={!editable}
-          onChange={e => setForm({ ...form, week1_monday: e.target.value })} /></label>
-        <label className="text-sm">Ngày bắt đầu năm học (trong tuần 1)<input type="date" required value={form.starts_on} disabled={!editable}
-          onChange={e => setForm({ ...form, starts_on: e.target.value })} /></label>
-        {editable ? <button type="submit" className="fluent-btn-primary sm:col-span-4 sm:w-max" disabled={write.busy}>{year ? "Lưu kế hoạch" : "Tạo năm học"}</button>
-          : <p className="text-sm sm:col-span-4">Kế hoạch đã trình hoặc đã duyệt nên không sửa được.</p>}
-      </form>
-      {year && (
-        <section className="campus-card space-y-2" aria-label="Học kỳ">
-          <h2 className="text-base font-semibold">Học kỳ</h2>
-          {terms.length === 0 ? <p className="text-sm" data-testid="empty">Năm học chưa có học kỳ.</p> : (
-            <table className="campus-table w-full text-sm">
-              <thead><tr><th>Học kỳ</th><th>Loại</th><th>Từ</th><th>Đến</th><th>Tuần học</th><th>Tuần thi</th><th>Bộ tiết</th><th>Trạng thái</th></tr></thead>
-              <tbody>{terms.map((t: TrainingTerm) => (
-                <tr key={t.id}><td>{t.name || t.code}</td><td>{t.kind === "MAIN" ? "Chính" : "Phụ"}</td><td>{viDate(t.starts_on)}</td><td>{viDate(t.ends_on)}</td>
-                  <td>{t.teaching_weeks}{t.first_week ? ` (tuần ${t.first_week}–${t.first_week + t.teaching_weeks - 1})` : ""}</td><td>{t.exam_weeks}</td>
-                  <td>{PERIOD_SET_LABEL[t.period_set] ?? t.period_set}</td><td>{TERM_STATUS_LABEL[t.status]}</td></tr>
-              ))}</tbody>
-            </table>
-          )}
-          {editable && (
-            <form className="grid gap-2 sm:grid-cols-4" onSubmit={addTerm} aria-label="Thêm học kỳ">
-              <label className="text-sm">Học kỳ<select value={term.code} onChange={e => {
-                const code = e.target.value as TermCode;
-                setTerm({ ...term, code, name: TERM_CODE_LABEL[code], teaching_weeks: TERM_WEEKS[code].teaching, exam_weeks: TERM_WEEKS[code].exam });
-              }}>{(Object.keys(TERM_CODE_LABEL) as TermCode[]).map(c => <option key={c} value={c}>{TERM_CODE_LABEL[c]}</option>)}</select></label>
-              <label className="text-sm">Tên<input required value={term.name} onChange={e => setTerm({ ...term, name: e.target.value })} /></label>
-              <label className="text-sm">Bắt đầu (thứ Hai)<input type="date" required value={term.starts_on} onChange={e => setTerm({ ...term, starts_on: e.target.value })} /></label>
-              <label className="text-sm">Bộ tiết<select value={term.period_set} onChange={e => setTerm({ ...term, period_set: e.target.value })}>
-                {Object.entries(PERIOD_SET_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
-              <label className="text-sm">Số tuần học<input type="number" min={1} max={30} value={term.teaching_weeks} onChange={e => setTerm({ ...term, teaching_weeks: Number(e.target.value) })} /></label>
-              <label className="text-sm">Số tuần thi<input type="number" min={1} max={30} value={term.exam_weeks} onChange={e => setTerm({ ...term, exam_weeks: Number(e.target.value) })} /></label>
-              <p className="text-xs sm:col-span-2">Học kỳ chính cần ít nhất 15 tuần học và 3 tuần thi, học kỳ phụ 5 và 1 (Điều 6.2). Bộ 15 tiết: tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút, các tiết khác 50 phút.</p>
-              <button type="submit" className="fluent-btn-secondary sm:w-max" disabled={write.busy}>Thêm học kỳ</button>
-            </form>
-          )}
-        </section>
-      )}
-    </div>
+    <>
+      <section className="campus-panel" aria-label="Kế hoạch năm học">
+        <div className="campus-panel-head">
+          <h2>{year.name || year.code}</h2>
+          <span className="campus-pill" data-tone={YEAR_TONE[year.status]}>{YEAR_STATUS_LABEL[year.status]}</span>
+          {editable && !open && <div className="tr-row-actions">
+            <button type="button" className="campus-text-button" onClick={() => show("edit")}><Pencil size={17} aria-hidden="true" />Sửa</button>
+            {terms.length === 0 && !year.amends_id && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={removeYear}><Trash2 size={17} aria-hidden="true" />Bỏ kế hoạch</button>}
+          </div>}
+          {year.status === "APPROVED" && !open && <button type="button" className="campus-text-button" onClick={() => show("amend")}><Pencil size={17} aria-hidden="true" />Điều chỉnh kế hoạch</button>}
+        </div>
+        <p className="campus-note">
+          Bắt đầu {viDate(year.starts_on)}, tuần 1 tính từ thứ Hai {viDate(year.week1_monday)}.
+          {year.submitted_at && ` Trình lúc ${viDateTime(year.submitted_at)}.`}
+          {year.decided_at && ` ${{ APPROVED: "Ban Giám hiệu duyệt", DRAFT: "Ban Giám hiệu trả lại", SUBMITTED: "Lần trước trả lại" }[year.status]} lúc ${viDateTime(year.decided_at)}.`}
+        </p>
+        {year.decision_note && <p className="campus-quote"><strong>{!year.decided_at ? "Lý do điều chỉnh:" : year.status === "SUBMITTED" ? "Ban Giám hiệu ghi ở lần trước:" : "Ban Giám hiệu ghi:"}</strong> {year.decision_note}</p>}
+        {!inTerms && <WriteOutcome error={write.error} findings={write.findings} />}
+        {open === "edit" && <YearForm key={year.id} year={year} write={write} onClose={() => show(null)} onDone={() => { show(null); reload(); }} />}
+        {open === "amend" && (
+          <CheckedForm label="Điều chỉnh kế hoạch" title="Điều chỉnh kế hoạch đã duyệt" submit="Điều chỉnh kế hoạch" busy={write.busy} onSubmit={amend} onClose={() => show(null)}
+            note="Kế hoạch trở về bản nháp để sửa, rồi phải trình Ban Giám hiệu duyệt lại. Lớp, lịch và đăng ký đã có giữ nguyên.">
+            <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Ban Giám hiệu đọc lý do này khi duyệt lại." wide><textarea required data-min={NOTE_MIN} rows={2} value={reason} onChange={e => setReason(e.target.value)} /></Field>
+          </CheckedForm>
+        )}
+        <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} daysOff={calendar.days} />
+        {editable && !open && terms.length > 0 && (
+          <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={submit}>Trình Ban Giám hiệu</button></div>
+        )}
+      </section>
+      <section className="campus-panel" aria-label="Học kỳ">
+        <div className="campus-panel-head">
+          <h2>Học kỳ</h2>
+          {editable && open !== "term" && terms.length > 0 && <button type="button" className="campus-text-button" onClick={() => show("term")}><Plus size={18} aria-hidden="true" />Thêm học kỳ</button>}
+        </div>
+        {open === "term" && <WriteOutcome error={write.error} findings={write.findings} />}
+        {open === "term" && <TermForm yearId={year.id} yearCode={year.code} term={null} write={write} onClose={() => show(null)} onDone={() => { show(null); reload(); }} />}
+        {terms.length === 0 ? open !== "term" && (
+          <div className="campus-empty-state" data-testid="empty">
+            <p>{editable ? "Năm học chưa có học kỳ. Thêm ít nhất một học kỳ rồi trình Ban Giám hiệu." : "Năm học chưa có học kỳ."}</p>
+            {editable && <button type="button" className="fluent-btn-primary" onClick={() => show("term")}>Thêm học kỳ</button>}
+          </div>
+        ) : (
+          <table className="campus-table campus-rows">
+            <thead><tr><th scope="col">Học kỳ</th><th scope="col">Thời gian</th><th scope="col">Tuần học</th><th scope="col">Tuần thi</th><th scope="col">Giờ học</th><th scope="col">Trạng thái</th>{editable && <th scope="col"><span className="sr-only">Thao tác</span></th>}</tr></thead>
+            <tbody>{terms.map(t => <React.Fragment key={t.id}>
+              <tr data-open={open === t.id ? "" : undefined}>
+                <th scope="row">{shortTerm(t.name || t.code)}{t.kind === "SUMMER" && <small>Học kỳ phụ</small>}</th>
+                <td data-label="Thời gian">{viDate(t.starts_on)} – {viDate(t.ends_on)}</td>
+                <td data-label="Tuần học">{t.teaching_weeks} tuần{t.first_week ? <small>Tuần {t.first_week}–{t.first_week + t.teaching_weeks - 1}</small> : null}</td>
+                <td data-label="Tuần thi">{t.exam_weeks} tuần</td>
+                <td data-label="Giờ học">{PERIOD_SET_LABEL[t.period_set] ?? "Bộ tiết riêng"}</td>
+                <td data-label="Trạng thái"><span className="campus-pill" data-tone={TERM_TONE[t.status]}>{TERM_STATUS_LABEL[t.status]}</span></td>
+                {editable && <td>{t.status === "PLANNING" && open !== t.id && (
+                  <div className="tr-row-actions">
+                    <button type="button" className="campus-text-button" disabled={write.busy} onClick={() => show(t.id)}>Sửa<span className="sr-only"> {t.name}</span></button>
+                    <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => void removeTerm(t)}>Bỏ<span className="sr-only"> {t.name}</span></button>
+                  </div>
+                )}</td>}
+              </tr>
+              {editable && open === t.id && (
+                <tr className="tr-form-row"><td colSpan={7}><WriteOutcome error={write.error} findings={write.findings} /><TermForm yearId={year.id} yearCode={year.code} term={t} write={write} onClose={() => show(null)} onDone={() => { show(null); reload(); }} /></td></tr>
+              )}
+            </React.Fragment>)}</tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
+}
+
+type Write = ReturnType<typeof useTrainingWrite>;
+
+/** The usual name of a year, offered as soon as its code is complete. */
+const yearName = (code: string) => /^\d{4}-\d{4}$/.test(code) ? `Kế hoạch năm học ${code.replace("-", "–")}` : "";
+
+function YearForm({ year, write, onDone, onClose }: { year: TrainingYear | null; write: Write; onDone: (id: string) => void; onClose?: () => void }) {
+  const [form, setForm] = useState({ code: year?.code ?? "", name: year?.name ?? "", starts_on: year?.starts_on ?? "", week1_monday: year?.week1_monday ?? "" });
+  const save = async () => {
+    const body = { name: form.name.trim(), starts_on: form.starts_on, week1_monday: form.week1_monday };
+    const done = await write.run(year ? trainingApi.updateYear(year.id, body) : trainingApi.createYear({ code: form.code.trim(), ...body }), {
+      title: year ? "Lưu kế hoạch năm học?" : "Tạo năm học?", confirmLabel: year ? "Lưu kế hoạch" : "Tạo năm học",
+      details: [{ label: "Năm học", value: yearText(form.code) }, { label: "Tuần 1 từ thứ Hai", value: viDate(body.week1_monday) }],
+    });
+    if (done) onDone(done.id);
+  };
+  return (
+    <CheckedForm label="Năm học" title={year ? "Sửa kế hoạch năm học" : undefined} submit={year ? "Lưu kế hoạch" : "Tạo năm học"} busy={write.busy} onSubmit={save} onClose={onClose}>
+      <Field label="Mã năm học" hint={year ? "Mã không đổi được." : "Hai năm liền nhau, ví dụ 2027-2028."}>
+        <input required pattern="\d{4}-\d{4}" value={form.code} disabled={!!year} inputMode="numeric" onChange={e => {
+          const code = e.target.value, named = !form.name || form.name === yearName(form.code);
+          setForm({ ...form, code, name: named ? yearName(code) : form.name });
+        }} /></Field>
+      <Field label="Tên"><input required value={form.name} placeholder="Kế hoạch năm học 2027–2028" onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
+      <Field label="Thứ Hai của tuần 1"><DateInput required value={form.week1_monday} onChange={e => setForm({ ...form, week1_monday: e.target.value,
+        starts_on: !form.starts_on || form.starts_on === form.week1_monday ? e.target.value : form.starts_on })} /></Field>
+      <Field label="Ngày bắt đầu năm học" hint="Một ngày trong tuần 1."><DateInput required value={form.starts_on} onChange={e => setForm({ ...form, starts_on: e.target.value })} /></Field>
+    </CheckedForm>
+  );
+}
+
+function TermForm({ yearId, yearCode, term: saved, write, onDone, onClose }: { yearId: string; yearCode: string; term: TrainingTerm | null; write: Write; onDone: () => void; onClose: () => void }) {
+  // Students choose among the terms of several years, so the name carries its year.
+  const nameOf = (code: TermCode) => `${TERM_CODE_LABEL[code]} năm học ${yearText(yearCode)}`;
+  const { code, ...before } = saved ? { code: saved.code as TermCode, name: saved.name, starts_on: saved.starts_on, teaching_weeks: saved.teaching_weeks, exam_weeks: saved.exam_weeks, period_set: saved.period_set }
+    : { code: "HK1" as TermCode, name: nameOf("HK1"), starts_on: "", teaching_weeks: 15, exam_weeks: 3, period_set: "HUCE_15" };
+  const [term, setTerm] = useState({ code, ...before });
+  const summer = term.code === "HK3";
+  const save = async () => {
+    const { code: chosen, ...rest } = { ...term, name: term.name.trim() };
+    const done = await write.run(saved ? trainingApi.updateTerm(saved.id, changedOnly(before, rest)) : trainingApi.createTerm(yearId, { code: chosen, ...rest }), {
+      title: saved ? "Lưu học kỳ?" : "Thêm học kỳ?", confirmLabel: saved ? "Lưu học kỳ" : "Thêm",
+      details: [{ label: "Học kỳ", value: term.name }, { label: "Bắt đầu", value: viDate(term.starts_on) },
+        { label: "Số tuần", value: `${term.teaching_weeks} tuần học, ${term.exam_weeks} tuần thi` }],
+    });
+    if (done) onDone();
+  };
+  return (
+    <CheckedForm label={saved ? "Sửa học kỳ" : "Thêm học kỳ"} title={saved ? `Sửa ${shortTerm(saved.name)}` : "Thêm học kỳ"} submit={saved ? "Lưu học kỳ" : "Thêm học kỳ"} busy={write.busy} onSubmit={save} onClose={onClose}>
+      <Field label="Học kỳ" hint={saved ? "Nhập nhầm học kỳ thì bỏ học kỳ này rồi thêm lại." : undefined}><select value={term.code} disabled={!!saved} onChange={e => {
+        const code = e.target.value as TermCode;
+        setTerm({ ...term, code, name: nameOf(code), teaching_weeks: TERM_WEEKS[code].teaching, exam_weeks: TERM_WEEKS[code].exam });
+      }}>{(Object.keys(TERM_CODE_LABEL) as TermCode[]).map(c => <option key={c} value={c}>{TERM_CODE_LABEL[c]}</option>)}</select></Field>
+      <Field label="Tên"><input required value={term.name} onChange={e => setTerm({ ...term, name: e.target.value })} /></Field>
+      <Field label="Ngày bắt đầu" hint="Phải là thứ Hai."><DateInput required value={term.starts_on} onChange={e => setTerm({ ...term, starts_on: e.target.value })} /></Field>
+      <Field label="Giờ học" hint={term.period_set === "HUCE_15" ? "Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút, các tiết khác 50 phút (Sổ tay sinh viên 2026–2027, tr. 30)." : undefined}>
+        <select value={term.period_set} onChange={e => setTerm({ ...term, period_set: e.target.value })}>
+          {Object.entries(PERIOD_SET_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></Field>
+      <Field label="Số tuần học" hint={`Ít nhất ${summer ? 5 : 15} tuần (Điều 6.2).`}><input type="number" required min={1} max={30} value={term.teaching_weeks || ""} onChange={e => setTerm({ ...term, teaching_weeks: Number(e.target.value) })} /></Field>
+      <Field label="Số tuần thi" hint={`Ít nhất ${summer ? 1 : 3} tuần (Điều 6.2).`}><input type="number" required min={1} max={30} value={term.exam_weeks || ""} onChange={e => setTerm({ ...term, exam_weeks: Number(e.target.value) })} /></Field>
+    </CheckedForm>
   );
 }

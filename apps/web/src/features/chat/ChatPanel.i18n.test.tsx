@@ -15,13 +15,11 @@ const messages: ChatMessage[] = [
 describe("ChatPanel chrome in English", () => {
   it("translates the header, the sender labels, the composer and the citation controls; the conversation itself stays as written", () => {
     render(<LanguageProvider><ChatPanel messages={messages} /></LanguageProvider>);
-    expect(screen.getByText("Campus 24/7 AI assistant")).toBeInTheDocument();
-    expect(screen.getByText("You")).toBeInTheDocument();
     expect(screen.getByText("AI assistant")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Ask Campus 24/7")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Type your question…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "See cited source [1]: Quy chế Đào tạo 2024" })).toBeInTheDocument();
-    expect(screen.getByText("Campus 24/7 AI can make mistakes. Please check important information.")).toBeInTheDocument();
+    expect(screen.getByText("The assistant can be wrong; open the source to check.")).toBeInTheDocument();
     expect(screen.getByText(/Điều kiện xét học bổng là gì\?/)).toBeInTheDocument();
   });
 });

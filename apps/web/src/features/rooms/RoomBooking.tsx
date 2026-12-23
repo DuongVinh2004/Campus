@@ -211,7 +211,7 @@ export function RoomBooking({
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="booking-date"
-            className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider"
+            className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider"
           >
             Ngày mượn
           </label>
@@ -226,7 +226,7 @@ export function RoomBooking({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+          <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
             Ca mượn
           </span>
           <div className="flex gap-1.5">
@@ -242,7 +242,7 @@ export function RoomBooking({
                 }`}
               >
                 <div>{shift.label}</div>
-                <div className="text-[10px] opacity-70">{shift.time}</div>
+                <div className="text-xs opacity-70">{shift.time}</div>
               </button>
             ))}
           </div>
@@ -251,7 +251,7 @@ export function RoomBooking({
         <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
           <label
             htmlFor="booking-purpose"
-            className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider"
+            className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider"
           >
             Mục đích mượn
           </label>

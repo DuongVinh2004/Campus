@@ -2,7 +2,8 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuditLogPanel } from "./AuditLogPanel";
-import { adminApi } from "@/lib/campus-ops-api";
+import { auditDetail } from "./audit-details";
+import { adminApi, auditActionLabel } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/campus-ops-api")>("@/lib/campus-ops-api");
@@ -16,22 +17,44 @@ describe("AuditLogPanel", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it("lists entries with readable actions, filters by action and loads older pages", async () => {
+    const actions = ["ticket.transfer", "ticket.submit"];
     vi.mocked(adminApi.audit)
-      .mockResolvedValueOnce({ items: [row(9, "ticket.transfer")], next_before_id: 9, actions: ["ticket.transfer", "ticket.submit"] })
-      .mockResolvedValueOnce({ items: [row(3, "ticket.submit")], next_before_id: null, actions: ["ticket.transfer", "ticket.submit"] })
-      .mockResolvedValueOnce({ items: [], next_before_id: null, actions: ["ticket.transfer", "ticket.submit"] });
+      .mockResolvedValueOnce({ items: [row(9, "ticket.transfer")], next_before_id: 9, actions })
+      .mockResolvedValueOnce({ items: [row(3, "ticket.submit")], next_before_id: null, actions })
+      .mockResolvedValue({ items: [], next_before_id: null, actions });
     render(<AuditLogPanel />);
-    expect(await screen.findByRole("cell", { name: "Chuyển đơn vị" })).toBeTruthy();
-    const details = screen.getAllByRole("button", { name: /^Chi tiết / }).map((b) => b.textContent);
-    expect(new Set(details).size).toBe(details.length);
-    fireEvent.click(screen.getByRole("button", { name: "Tải thêm" }));
-    expect(await screen.findByRole("cell", { name: "Gửi hồ sơ" })).toBeTruthy();
+    expect(await screen.findByText("Chuyển đơn vị", { selector: "strong" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Thứ Ba 15/12" })).toBeTruthy();
+    expect(screen.getByText("Đang xử lý")).toBeTruthy(); // the detail says the state in words, not IN_REVIEW
+    fireEvent.click(screen.getByRole("button", { name: "Xem thao tác cũ hơn" }));
+    expect(await screen.findByText("Gửi hồ sơ", { selector: "strong" })).toBeTruthy();
     expect(vi.mocked(adminApi.audit).mock.calls[1]).toEqual([{}, 9]);
     fireEvent.change(screen.getByLabelText("Hành động"), { target: { value: "ticket.submit" } });
     fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-12-01" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
-    await waitFor(() => expect(vi.mocked(adminApi.audit).mock.calls[2][0]).toMatchObject({ action: "ticket.submit", from: "2026-12-01T00:00:00+07:00" }));
+    await waitFor(() => expect(vi.mocked(adminApi.audit).mock.calls.at(-1)?.[0]).toMatchObject({ action: "ticket.submit", from: "2026-12-01T00:00:00+07:00" }));
     expect(await screen.findByText("Không có thao tác nào khớp bộ lọc.")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Xuất CSV/ }).getAttribute("href")).toContain("/v1/admin/audit.csv");
   });
+
+  it("narrows the log to one person from one of their entries, and back", async () => {
+    vi.mocked(adminApi.audit).mockResolvedValue({ items: [row(9, "ticket.transfer")], next_before_id: null, actions: [] });
+    render(<AuditLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chỉ xem thao tác của Cán bộ B" }));
+    await waitFor(() => expect(vi.mocked(adminApi.audit).mock.calls.at(-1)?.[0]).toEqual({ actor: "sub-b" }));
+    fireEvent.click(screen.getByRole("button", { name: /Người thực hiện: Cán bộ B/ }));
+    await waitFor(() => expect(vi.mocked(adminApi.audit).mock.calls.at(-1)?.[0]).toEqual({}));
+  });
+});
+
+it("words the training office's actions instead of showing their codes", () => {
+  expect(auditActionLabel("training.round.open")).toBe("Mở đợt đăng ký");
+  expect(auditActionLabel("training.term.publish")).toBe("Công bố thời khóa biểu");
+});
+
+it("reads what the server noted beside a write in words, and leaves its own numbers out", () => {
+  expect(auditDetail({ preview_id: "01a2", warnings: ["CREDITS_BELOW_MIN"], sections: ["01a3", "01a4"], self_approval: false }))
+    .toEqual({ "Cảnh báo": ["Dưới số tín chỉ tối thiểu"], "Số phần": 2, "Tự duyệt": false });
+  expect(auditDetail({ trn_exams: { created: 138, existing: 0 }, type: "CORRECTION", reason: "Sai tên", warnings: [] }))
+    .toEqual({ "Lịch thi": { "Thêm mới": 138, "Đã có": 0 }, "Loại": "Sửa dữ liệu", reason: "Sai tên" });
+  expect(auditDetail(null)).toEqual({});
 });

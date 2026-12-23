@@ -23,8 +23,8 @@ class FakeNode:
 
 
 class FakeStore:
-    def __init__(self, ready):
-        self.ready, self.acks = ready, []
+    def __init__(self, ready, building=False):
+        self.ready, self.acks, self.building = ready, [], building
 
     async def ensure(self):
         pass
@@ -32,8 +32,11 @@ class FakeStore:
     async def registry_for(self, conn, release_id, generation, policy_generation):
         return self.ready
 
-    async def ack_instance(self, conn, instance_id, registry_id, path):
-        self.acks.append((instance_id, registry_id, path))
+    async def registry_building(self, conn, *, within_seconds):
+        return self.building
+
+    async def ack_instance(self, conn, instance_id, registry_id, path, *, ttl_seconds=30):
+        self.acks.append((instance_id, registry_id, path, ttl_seconds))
 
 
 class FakeConnection:
@@ -82,6 +85,9 @@ def test_swaps_to_the_index_built_for_the_serving_release_and_acknowledges_it(mo
         await loader.step()
         assert await proxy(None) == "new" and seen[0].endswith("embedded-x")
         assert store.acks[-1][1] == "reg-2" and proxy.refreshing is False
+        # While it loads, the process says so for longer than loading may take: otherwise the document would be called usable without it.
+        _, loading, _, seconds = store.acks[0]
+        assert loading is None and seconds > loader.warm_timeout
     asyncio.run(main())
 
 
@@ -111,7 +117,7 @@ def test_failed_warmup_keeps_the_serving_node_and_does_not_acknowledge_the_new_i
         assert await proxy(None) == "old" and store.acks[-1][1] is None
         assert proxy.refreshing is True               # still catching up: readiness stays up for a bounded time
         await loader.step()                           # a failed registry entry is not retried in a tight loop
-        assert len(store.acks) == 2
+        assert [ttl > 30 for *_, ttl in store.acks] == [True, False, False]
     asyncio.run(main())
 
 
@@ -136,6 +142,11 @@ def test_refresh_window_is_bounded(monkeypatch):
         loader = reloader(proxy, FakeStore(None))
         await loader.step()
         assert proxy.refreshing is True
+        loader.store.building = True                 # hundreds of new documents: the build alone takes longer than the window
+        loader._stale_since -= RagV2IndexReloader.REFRESH_WINDOW_S + 1
+        await loader.step()
+        assert proxy.refreshing is True
+        loader.store.building = False
         loader._stale_since -= RagV2IndexReloader.REFRESH_WINDOW_S + 1   # never indexed: readiness must turn degraded again
         await loader.step()
         assert proxy.refreshing is False

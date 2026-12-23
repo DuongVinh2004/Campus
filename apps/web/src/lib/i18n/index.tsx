@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useFeatureSwitch } from "@/lib/features";
 import { en } from "./en";
 import { vi, type MessageKey } from "./vi";
 
@@ -42,11 +43,13 @@ function writeCookie(language: Language): void {
 interface LanguageContextValue {
   language: Language;
   setLanguage: (language: Language) => void;
+  /** False while the administrator has the English interface switched off: everything is Vietnamese and no control offers it. */
+  switchable: boolean;
   t: (key: MessageKey, params?: Record<string, string | number>) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
-  language: "vi", setLanguage: () => undefined, t: (key, params) => translate("vi", key, params),
+  language: "vi", setLanguage: () => undefined, switchable: true, t: (key, params) => translate("vi", key, params),
 });
 
 /**
@@ -54,23 +57,23 @@ const LanguageContext = createContext<LanguageContextValue>({
  * It is read in the browser after the first paint (the pages stay static), so an English reader may see Vietnamese for an instant.
  */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>("vi");
+  const [chosen, setChosen] = useState<Language>("vi");
+  const switchable = useFeatureSwitch()("web.i18n_en");
+  const language = switchable ? chosen : "vi"; // the choice itself is kept for when English is back
 
   useEffect(() => {
-    const stored = readCookie();
-    document.documentElement.lang = stored;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLanguageState(stored);
+    setChosen(readCookie());
   }, []);
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
 
   const setLanguage = useCallback((next: Language) => {
-    document.documentElement.lang = next;
     writeCookie(next);
-    setLanguageState(next);
+    setChosen(next);
   }, []);
 
   const value = useMemo<LanguageContextValue>(
-    () => ({ language, setLanguage, t: (key, params) => translate(language, key, params) }), [language, setLanguage]);
+    () => ({ language, setLanguage, switchable, t: (key, params) => translate(language, key, params) }), [language, setLanguage, switchable]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 

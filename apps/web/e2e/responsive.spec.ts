@@ -36,7 +36,7 @@ describe("Responsive Viewport Snapshots (TASK-WEB-RESPONSIVE-001)", () => {
 
     const banner = screen.getByRole("banner");
     expect(banner).toBeDefined();
-    expect(within(banner).getByText(/Campus 24\/7/i)).toBeDefined();
+    expect(within(banner).getByRole("link", { name: /Campus 24\/7/i })).toBeDefined();
     expect(within(banner).getByRole("search", { name: "Tìm nhanh trong Campus" })).toBeDefined();
   });
 

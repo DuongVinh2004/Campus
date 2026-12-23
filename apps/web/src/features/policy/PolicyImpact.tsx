@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { GitCompareArrows, Scale } from "lucide-react";
+import { AsyncState } from "@/components/AsyncState";
 import { ApiClient } from "../../lib/api/client";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { FeatureGate, useFeature } from "../../lib/features";
@@ -11,11 +13,17 @@ interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM"
   numeric: { old: string | null; new: string | null }[] }
 interface Report { old_release: string | null; new_release: string; status: "ANALYZED" | "BASELINE_ONLY"; summary: { by_status?: Record<string, number>; by_severity?: Record<string, number> };
   truncated?: boolean; items: Change[]; dependencies: { rules?: { rule_id: string; version?: number }[]; eval_cases?: unknown[] } }
-interface Conflict { code: string; kind: string; subject: string; a: { value: string; quote: string }; b: { value: string; quote: string } }
+interface Side { value: string; quote: string; doc_title?: string | null; path?: string | null }
+interface Conflict { code: string; kind: string; subject: string; a: Side; b: Side }
+interface ConflictList { count: number; facts?: number; items: Conflict[] }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
-const SEVERITY: Record<string, string> = { HIGH: "Cao", MEDIUM: "Vừa", LOW: "Thấp" };
-const STATUS: Record<string, string> = { ADDED: "Thêm mới", REMOVED: "Bị gỡ", MODIFIED: "Sửa đổi", MOVED: "Chuyển chỗ", UNCHANGED: "Giữ nguyên" };
+const SEVERITY: Record<Change["severity"], { text: string; tone: string; hint: string }> = {
+  HIGH: { text: "Cao", tone: "danger", hint: "Đổi số liệu, đối tượng áp dụng hoặc bị gỡ bỏ" }, MEDIUM: { text: "Vừa", tone: "warning", hint: "Đổi nội dung khác" }, LOW: { text: "Thấp", tone: "neutral", hint: "Chỉ đổi câu chữ hoặc vị trí" },
+};
+const RANK: Change["severity"][] = ["HIGH", "MEDIUM", "LOW"];
+const STATUS: Record<string, string> = { ADDED: "Thêm mới", REMOVED: "Bị gỡ", MODIFIED: "Sửa đổi", MOVED: "Chuyển chỗ", UNCHANGED: "Giữ nguyên",
+  UNCHANGED_TEXT_NEW_EDITION: "Văn bản mới, nội dung như cũ" };
 // The labels of domain/policy_impact/diff.py.
 const LABEL: Record<string, string> = { NUMERIC: "số liệu", DEADLINE: "thời hạn", NEGATION: "phủ định", SCOPE: "đối tượng áp dụng",
   EFFECTIVE: "hiệu lực", WORDING_ONLY: "chỉ câu chữ", TEXT_OTHER: "nội dung khác" };
@@ -24,20 +32,22 @@ function message(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Không tải được dữ liệu.";
 }
 
-function numbersText(numeric: Change["numeric"]): string {
-  return (numeric ?? []).map(n => `${n.old ?? "—"} → ${n.new ?? "—"}`).join("; ");
-}
+/** "20% thành 25%", "thêm 25%", "bỏ 20%". */
+const numbersText = (numeric: Change["numeric"]): string =>
+  (numeric ?? []).map(n => n.old && n.new ? `${n.old} thành ${n.new}` : n.new ? `thêm ${n.new}` : `bỏ ${n.old ?? ""}`).join("; ");
 
-const MAX_DRAFT = 10;
+const MAX_DRAFT = 10, PAGE = 20;
 const changeId = (c: Change) => c.new_unit_id || c.old_unit_id || "";
+const place = (path: string) => path.split(/\s*>\s*/).join(", ");
 
 function ImpactReport() {
   const canDraft = useFeature("policy.impact_announcements");
   const [chosen, setChosen] = useState<string[]>([]);
-  const [drafted, setDrafted] = useState<string | null>(null);
+  const [drafted, setDrafted] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
   const load = useCallback(async () => {
     try { setReport(await client().get<Report>("/v1/policy-impact/report")); setError(null); } catch (e) { setReport(null); setError(message(e)); }
   }, []);
@@ -49,70 +59,79 @@ function ImpactReport() {
   const toggle = (id: string, on: boolean) => setChosen(now => on ? [...now, id].slice(0, MAX_DRAFT) : now.filter(x => x !== id));
   async function draft() {
     if (!report) return;
-    setBusy(true); setDrafted(null);
+    setBusy(true); setDrafted(false);
     try {
       await client().post("/v1/policy-impact/announcement-draft", { release: report.new_release, unit_ids: chosen });
-      setDrafted("Đã tạo bản nháp thông báo (chưa gửi). Đối tượng đang để là toàn bộ sinh viên: hãy sửa đối tượng và nội dung rồi gửi theo luồng thông báo.");
-      setChosen([]); setError(null);
+      setDrafted(true); setChosen([]); setError(null);
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
+  const items = [...(report?.items ?? [])].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity));
+  const analysed = report?.status === "ANALYZED";
+  const rules = report?.dependencies.rules?.length ?? 0, cases = report?.dependencies.eval_cases?.length ?? 0;
   return (
-    <section aria-labelledby="impact-title" className="campus-card space-y-2">
+    <section aria-labelledby="impact-title" className="campus-panel">
       <h2 id="impact-title">Thay đổi so với bản phát hành trước</h2>
-      <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Chụp và phân tích bản phát hành hiện tại"}</button>
-      {error && <p role="status">{error}</p>}
-      {!report && !error && <p role="status" className="min-h-[60vh]">Đang tải báo cáo…</p>}
-      {report && (report.status === "BASELINE_ONLY"
-        ? <p>Đây là ảnh chụp đầu tiên: lần phát hành sau sẽ được so với bản này.</p>
-        : (
-          <>
-            <p>Bản <code>{report.old_release}</code> → <code>{report.new_release}</code>: {Object.entries(report.summary.by_severity ?? {}).map(([k, n]) => `${n} mức ${SEVERITY[k] ?? k}`).join(" · ") || "không có thay đổi"}.</p>
-            {(report.dependencies.rules?.length ?? 0) > 0 && (
-              <p role="status">{report.dependencies.rules!.length} luật trích đoạn đã đổi, cần rà lại: {report.dependencies.rules!.map(r => r.rule_id).join(", ")}.</p>
-            )}
-            {(report.dependencies.eval_cases?.length ?? 0) > 0 && <p>{report.dependencies.eval_cases!.length} ca kiểm thử dùng đoạn đã đổi.</p>}
-            {report.items.length > 0 && (
-              <table>
-                <caption>Các đoạn thay đổi{report.truncated ? " (chỉ hiện phần đầu)" : ""}</caption>
-                <thead><tr>{canDraft && <th scope="col">Chọn</th>}<th scope="col">Mức</th><th scope="col">Loại</th><th scope="col">Vị trí</th><th scope="col">Nội dung đổi</th><th scope="col">Số liệu</th></tr></thead>
-                <tbody>{report.items.map((c, i) => (
-                  <tr key={i}>{canDraft && <td><input type="checkbox" aria-label={`Chọn thay đổi ${c.path}`} disabled={!changeId(c) || (!chosen.includes(changeId(c)) && chosen.length >= MAX_DRAFT)}
-                    checked={chosen.includes(changeId(c))} onChange={e => toggle(changeId(c), e.target.checked)} /></td>}<td>{SEVERITY[c.severity] ?? c.severity}</td><td>{STATUS[c.status] ?? c.status}{c.renumbered ? " (đánh số lại)" : ""}</td>
-                    <td>{c.path}</td><td>{c.labels.map(l => LABEL[l] ?? l).join(", ") || "—"}</td><td>{numbersText(c.numeric)}</td></tr>
-                ))}</tbody>
-              </table>
-            )}
-            {canDraft && report.items.length > 0 && (
-              <div className="space-y-1">
-                <button className="fluent-btn-secondary" type="button" disabled={busy || chosen.length === 0} onClick={() => void draft()}>
-                  Soạn nháp thông báo từ {chosen.length} thay đổi đã chọn
-                </button>
-                <p><small>Tối đa {MAX_DRAFT} thay đổi; bản nháp trích nguyên văn nội dung mới và không tự gửi.</small></p>
-              </div>
-            )}
-            {drafted && <p role="status">{drafted} <Link href="/announcements/manage">Mở trang quản lý thông báo</Link></p>}
-          </>
-        ))}
+      <p className="campus-note">Hệ thống so từng đoạn của bộ tài liệu đang phát hành với bản trước, để biết luật và câu kiểm thử nào cần rà lại.</p>
+      {!report && !error && <AsyncState status="loading" loadingMessage="Đang tải kết quả so sánh…" />}
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {report?.status === "BASELINE_ONLY" && <div className="campus-empty-state"><GitCompareArrows aria-hidden="true" /><h2>Chưa có bản trước để so</h2><p>Bản hiện tại đã được ghi lại. Lần phát hành sau sẽ được so với bản này.</p></div>}
+      {report && analysed && items.length === 0 && <div className="campus-empty-state"><GitCompareArrows aria-hidden="true" /><h2>Không có thay đổi nào</h2><p>Nội dung quy chế giống hệt bản phát hành trước.</p></div>}
+      {report && analysed && items.length > 0 && <>
+        <div className="campus-figures kb-levels">{RANK.filter(key => report.summary.by_severity?.[key]).map(key => (
+          <div key={key} className="campus-figure" data-tone={key === "HIGH" ? "danger" : undefined}><span>Mức {SEVERITY[key].text.toLowerCase()}</span><strong>{report.summary.by_severity![key]}</strong><small>{SEVERITY[key].hint}</small></div>))}</div>
+        {(rules > 0 || cases > 0) && <div role="status" className="campus-alert" data-tone="warning"><div>
+          {rules > 0 && <p><strong>{rules} luật trích đoạn đã đổi, cần rà lại.</strong> <Link href="/knowledge/policy-rules">Mở luật từ quy chế</Link></p>}
+          {cases > 0 && <p>{cases} câu kiểm thử dùng đoạn đã đổi.</p>}</div></div>}
+        {canDraft && <p className="campus-note">Đánh dấu tối đa {MAX_DRAFT} thay đổi để soạn nháp thông báo cho sinh viên. Bản nháp trích nguyên văn nội dung mới và không tự gửi.</p>}
+        <table className="campus-rows kb-changes">
+          <caption className="sr-only">Các đoạn thay đổi</caption>
+          <thead><tr><th scope="col">Vị trí</th><th scope="col">Thay đổi</th><th scope="col">Số liệu</th><th scope="col">Mức</th></tr></thead>
+          <tbody>{items.slice(0, limit).map((c, i) => {
+            const id = changeId(c), labels = c.labels.map(l => LABEL[l] ?? "nội dung khác").join(", "), numbers = numbersText(c.numeric);
+            return (
+              <tr key={i}>
+                <th scope="row">{canDraft && id && (chosen.includes(id) || chosen.length < MAX_DRAFT)
+                  ? <label className="kb-pick"><input type="checkbox" aria-label={`Chọn thay đổi ${c.path}`} checked={chosen.includes(id)} onChange={e => toggle(id, e.target.checked)} /><span>{place(c.path)}</span></label> : place(c.path)}</th>
+                <td data-label="Thay đổi">{STATUS[c.status] ?? c.status}{labels ? `: ${labels}` : ""}{c.renumbered && <small>Đã đánh số lại</small>}</td>
+                <td data-label="Số liệu" data-empty={numbers ? undefined : ""}>{numbers}</td>
+                <td data-label="Mức"><span className="campus-pill" data-tone={SEVERITY[c.severity]?.tone}>{SEVERITY[c.severity]?.text ?? c.severity}</span></td>
+              </tr>);
+          })}</tbody>
+        </table>
+        {items.length > limit && <button type="button" className="fluent-btn-secondary kb-all" onClick={() => setLimit(n => n + PAGE)}>Xem thêm {Math.min(PAGE, items.length - limit)} thay đổi</button>}
+        {report.truncated && <p className="campus-note">Danh sách rất dài nên chỉ hiện phần đầu.</p>}
+        {canDraft && chosen.length > 0 && <div className="campus-form-foot kb-draftbar">
+          <button className="fluent-btn-primary" type="button" disabled={busy} onClick={() => void draft()}>Soạn nháp từ {chosen.length} thay đổi</button>
+          <button className="fluent-btn-secondary" type="button" onClick={() => setChosen([])}>Bỏ chọn</button></div>}
+      </>}
+      {drafted && <p role="status" className="campus-alert" data-tone="success"><span>Đã tạo bản nháp thông báo, chưa gửi cho ai. Hãy chọn lại người nhận và đọc lại nội dung trước khi gửi. <Link href="/announcements/manage">Mở trang quản lý thông báo</Link></span></p>}
+      {(report || error) && <div className="campus-form-foot"><button className="fluent-btn-secondary" type="button" disabled={busy} onClick={() => void snapshot()}>{busy ? "Đang phân tích…" : "Phân tích lại bản đang phát hành"}</button></div>}
+      {report && <details className="campus-more"><summary>Mã để tra cứu</summary><dl className="campus-facts">
+        {report.old_release && report.old_release !== "unknown" && <div><dt>Bản trước</dt><dd>{report.old_release}</dd></div>}<div><dt>Bản hiện tại</dt><dd>{report.new_release === "unknown" ? "Chưa có" : report.new_release}</dd></div>
+        {rules > 0 && <div><dt>Luật cần rà</dt><dd>{report.dependencies.rules!.map(r => r.rule_id).join(", ")}</dd></div>}</dl></details>}
     </section>
   );
 }
 
 function Conflicts() {
-  const [data, setData] = useState<{ count: number; items: Conflict[] } | null>(null);
+  const [data, setData] = useState<ConflictList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { client().get<{ count: number; items: Conflict[] }>("/v1/policy-conflicts").then(setData).catch(e => setError(message(e))); }, []);
+  const load = useCallback(() => { setError(null); client().get<ConflictList>("/v1/policy-conflicts").then(setData).catch(e => setError(message(e))); }, []);
+  useEffect(() => { load(); }, [load]);
   return (
-    <section aria-labelledby="conflicts-title" className="campus-card space-y-2">
-      <h2 id="conflicts-title">Mâu thuẫn giữa các nguồn</h2>
-      {error && <p role="status">{error}</p>}
-      {data && (data.count === 0 ? <p>Không thấy hai nguồn nào ghi khác nhau cho cùng một dữ kiện.</p> : (
-        <ul>{data.items.map((c, i) => (
-          <li key={i}>
-            <strong>{c.subject}</strong>: một nguồn ghi «{c.a.value}», nguồn khác ghi «{c.b.value}».
-            <details><summary>Xem hai đoạn</summary><blockquote>{c.a.quote}</blockquote><blockquote>{c.b.quote}</blockquote></details>
+    <section aria-labelledby="conflicts-title" className="campus-panel">
+      <h2 id="conflicts-title">Các nguồn ghi khác nhau</h2>
+      {!data && <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang đối chiếu các nguồn…" onRetry={load} />}
+      {data && (data.facts === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Chưa có dữ kiện để đối chiếu</h2><p>Bộ tài liệu đang phát hành chưa có dữ kiện (mức phí, thời hạn, điểm số) được trích ra để so giữa các nguồn.</p></div>
+        : data.count === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Các nguồn thống nhất với nhau</h2><p>Không thấy hai nguồn nào ghi khác nhau cho cùng một dữ kiện.</p></div> : (
+        <ul className="campus-entries">{data.items.map((c, i) => (
+          <li key={i} className="campus-entry">
+            <div className="campus-entry-what"><strong>{c.subject}</strong><span>Một nguồn ghi <b>{c.a.value}</b>, nguồn khác ghi <b>{c.b.value}</b>.</span></div>
+            <details className="campus-more"><summary>Xem hai đoạn</summary><div className="kb-pair">{[c.a, c.b].map((side, n) => <figure key={n}><figcaption>{side.value}{side.doc_title && <small>{[side.doc_title, side.path && place(side.path)].filter(Boolean).join(", ")}</small>}</figcaption><blockquote className="kb-quote">{side.quote}</blockquote></figure>)}</div></details>
           </li>
         ))}</ul>
       ))}
+      {data && data.count > data.items.length && <p className="campus-note">Có {data.count} chỗ khác nhau; danh sách hiện {data.items.length} chỗ đầu.</p>}
     </section>
   );
 }
@@ -120,9 +139,9 @@ function Conflicts() {
 /** For knowledge administrators: what changed in the regulation between releases, what depends on it, and conflicting facts. */
 export function PolicyImpact() {
   return (
-    <div className="space-y-6">
+    <>
       <FeatureGate feature="policy.impact"><ImpactReport /></FeatureGate>
       <FeatureGate feature="policy.conflicts"><Conflicts /></FeatureGate>
-    </div>
+    </>
   );
 }

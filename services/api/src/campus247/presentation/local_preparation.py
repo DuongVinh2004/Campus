@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 from campus247.application.document_request.local_preparation import PreparationForm
+from campus247.presentation.fields import MAX_STORED_INT
 from campus247.presentation.identity import get_current_identity
 from campus247.presentation.staff_workspace import revalidator
 
@@ -10,7 +11,7 @@ class PreviewBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     form: PreparationForm
     document_id: str | None = Field(default=None, max_length=64)
-    expected_version: int = Field(default=0, ge=0)
+    expected_version: int = Field(default=0, ge=0, le=MAX_STORED_INT)
 
 
 class SaveBody(BaseModel):
@@ -19,6 +20,11 @@ class SaveBody(BaseModel):
     confirmation_token: str = Field(min_length=1, max_length=4000)
     client_id: str = Field(min_length=8, max_length=100)
     confirmed: bool
+
+
+class DiscardBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int = Field(ge=1, le=MAX_STORED_INT)
 
 
 def create_local_preparation_router(service):
@@ -40,5 +46,9 @@ def create_local_preparation_router(service):
     def save(body: SaveBody, request: Request):
         return service.save(get_current_identity(request), body.preview_id, body.confirmation_token,
                             body.client_id, body.confirmed, revalidator(request))
+
+    @router.post("/{identifier}/discard")
+    def discard(identifier: str, body: DiscardBody, request: Request):
+        return service.discard(get_current_identity(request), identifier, body.expected_version, revalidator(request))
 
     return router

@@ -43,7 +43,7 @@ describe("AnswerFeedback Component (TASK-WEB-CHAT-002)", () => {
 
     const errorAlert = await screen.findByRole("alert");
     expect(errorAlert).toBeDefined();
-    expect(screen.getByText(/Không thể gửi đánh giá/i)).toBeDefined();
+    expect(screen.getByText(/Chưa gửi được đánh giá/i)).toBeDefined();
 
     const retryBtn = screen.getByRole("button", { name: "Thử lại" });
     expect(retryBtn).toBeDefined();

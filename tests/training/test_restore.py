@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from campus247.application.campus_ops import audit_names
 from campus247.application.campus_ops.records import RecordsService
 from campus247.application.campus_ops.service import CampusOpsService
 from campus247.domain.shared.values import generate_uuid7
@@ -92,3 +93,21 @@ def test_the_training_office_itself_does_not_hold_the_administrators_page(desk):
     with pytest.raises(OpsError) as caught:
         desk.records.list(desk["qldt"], state="deleted")
     assert caught.value.status == 403
+
+
+def test_the_log_names_what_a_training_write_was_about(desk):
+    w = desk
+    section = w.section("608825", "608825-1")
+    w.do("qldt", "exam.create", section_id=section, kind="FINAL", starts_at="2027-11-22T08:00:00+07:00",
+         ends_at="2027-11-22T10:00:00+07:00", rooms=[{"room_code": "H3-201", "seats": 40}])
+    log = {r["action"]: r["resource"] for r in w.records.ops.audit_log(w.admin, limit=200)["items"]}
+    assert log["training.exam.create"] == log["training.section.create"] == "Lớp 608825-1, Học kỳ I 2027–2028"
+    assert log["training.year.approve"] == "Năm học 2027–2028"
+    assert log["training.round.create"].startswith("Đợt ") and log["training.department.create"].startswith("Bộ môn ")
+    # Nothing the training office writes is left as a bare "Đào tạo".
+    assert not [action for action, name in log.items() if name == "Đào tạo"]
+
+
+def test_every_kind_of_training_row_can_be_named(desk):
+    for name, source in audit_names._TRAINING:
+        desk.store.query(f"SELECT x.id AS id, {name} AS name FROM {source} LIMIT 1")

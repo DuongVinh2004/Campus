@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { OperationalServiceWorkspace } from "./OperationalServiceWorkspace";
 import { ChatDraftActor, ChatDraftSessionProvider, chatDraftActorScope } from "../chat/route-drafts";
 
+/** The page has read the account and its drafts. */
+const settled = () => waitFor(() => expect(document.querySelector('[aria-busy="false"]')).not.toBeNull());
+
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), actor: "student-a", roles: ["STUDENT"] as string[] }));
 vi.mock("@/lib/api/client", () => ({ ApiClient: class { get = calls.get; post = calls.post; }, ApiClientError: class extends Error {} }));
 vi.mock("@/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) =>
@@ -27,10 +30,12 @@ function View({ active = true }: { active?: boolean }) {
   return <ChatDraftSessionProvider>{active ? <OperationalServiceWorkspace /> : <p>Other route</p>}</ChatDraftSessionProvider>;
 }
 async function begin(index = 2) {
-  await screen.findByText(/student-a ·/);
-  fireEvent.click(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })[index]);
+  await settled();
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[index]);
 }
 const reason = () => screen.getByRole("textbox", { name: "Nội dung / lý do" }) as HTMLTextAreaElement;
+/** The same field while the preview covers the form: still in the page, out of reach. */
+const typed = () => screen.getByLabelText("Nội dung / lý do") as HTMLTextAreaElement;
 
 it.each([0, 1, 2])("preserves unsaved preparation %s across a route unmount", async index => {
   const view = render(<View />);
@@ -41,7 +46,7 @@ it.each([0, 1, 2])("preserves unsaved preparation %s across a route unmount", as
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Unsent service draft");
   if (index === 0) expect((screen.getByRole("textbox", { name: "Mục đích sử dụng" }) as HTMLInputElement).value).toBe("Private purpose");
   if (index === 1) expect((screen.getByRole("textbox", { name: "Học phần bạn muốn hỏi" }) as HTMLInputElement).value).toBe("Private course");
@@ -54,24 +59,24 @@ it("retains the exact uncertain save key across navigation and never retries aut
   fireEvent.change(reason(), { target: { value: "Uncertain save draft" } });
   const form = { kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason: "Uncertain save draft" };
   calls.post.mockResolvedValueOnce({ preview_id: "preview-a", confirmation_token: "synthetic-token", payload: { id: "draft-a", form } });
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
-  await screen.findByRole("region", { name: "Xem trước nháp" });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã xem nội dung nháp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+  await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã đọc lại và nội dung trên là đúng" }));
   calls.post.mockRejectedValueOnce(new Error("Connection interrupted"));
-  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp đã xem" }));
-  await screen.findByRole("button", { name: "Đọc lại kết quả bằng cùng mã lưu" });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+  await screen.findByRole("button", { name: "Kiểm tra lại kết quả lưu" });
   const originalKey = calls.post.mock.calls[1][1];
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
-  expect(reason().value).toBe("Uncertain save draft");
-  expect(reason().matches(":disabled")).toBe(true);
+  await settled();
+  expect(typed().value).toBe("Uncertain save draft");
+  expect(typed().matches(":disabled")).toBe(true);
   expect(calls.post).toHaveBeenCalledTimes(2);
   calls.post.mockResolvedValueOnce({ effect: "draft_saved", receipt_id: "receipt-a", document: {
     id: "draft-a", version: 1, form, status: "DRAFT", sent_to_university: false, updated_at: "2026-11-10T00:00:00Z" } });
-  fireEvent.click(screen.getByRole("button", { name: "Đọc lại kết quả bằng cùng mã lưu" }));
-  await screen.findByText(/Biên nhận receipt-a/);
+  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại kết quả lưu" }));
+  await screen.findByText(/biên nhận: receipt-a/);
   expect(calls.post.mock.calls[2][1]).toEqual(originalKey);
 });
 
@@ -83,16 +88,16 @@ it("isolates unsaved forms by account and restores the original owner", async ()
   calls.actor = "student-b";
   window.history.replaceState(null, "", "/services");
   view.rerender(<View />);
-  await screen.findByText(/student-b ·/);
+  await settled();
   expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull();
-  fireEvent.click(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })[2]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[2]);
   expect(reason().value).toBe("");
   fireEvent.change(reason(), { target: { value: "Private form B" } });
   view.rerender(<View active={false} />);
   calls.actor = "student-a";
   window.history.replaceState(null, "", "/services");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Private form A");
 });
 
@@ -100,14 +105,14 @@ it("preserves independent unsaved forms when switching preparation kinds", async
   render(<View />);
   await begin();
   fireEvent.change(reason(), { target: { value: "Private support" } });
-  fireEvent.click(screen.getByRole("button", { name: "← Danh mục dịch vụ" }));
-  fireEvent.click(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })[1]);
+  fireEvent.click(screen.getByRole("button", { name: "Dịch vụ học vụ" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[1]);
   fireEvent.change(reason(), { target: { value: "Private appeal" } });
-  fireEvent.click(screen.getByRole("button", { name: "← Danh mục dịch vụ" }));
-  fireEvent.click(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })[2]);
+  fireEvent.click(screen.getByRole("button", { name: "Dịch vụ học vụ" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[2]);
   expect(reason().value).toBe("Private support");
-  fireEvent.click(screen.getByRole("button", { name: "← Danh mục dịch vụ" }));
-  fireEvent.click(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })[1]);
+  fireEvent.click(screen.getByRole("button", { name: "Dịch vụ học vụ" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })[1]);
   expect(reason().value).toBe("Private appeal");
 });
 
@@ -124,13 +129,27 @@ it("keeps the selected saved record and expected version after navigation", asyn
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Unsent edit of saved form");
   calls.post.mockResolvedValueOnce({ preview_id: "preview-saved", confirmation_token: "synthetic", payload: { id: "saved-a", form } });
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
-  await screen.findByRole("region", { name: "Xem trước nháp" });
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+  await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
   expect(calls.post.mock.calls[0][1]).toMatchObject({ document_id: "saved-a", expected_version: 2,
     form: { reason: "Unsent edit of saved form" } });
+});
+
+it("deletes a saved draft by its version and forgets it on this page", async () => {
+  const row = (id: string, reason: string) => ({ id, version: 2, form: { kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason }, status: "DRAFT", sent_to_university: false, updated_at: "2026-11-10T00:00:00Z" });
+  calls.get.mockImplementation(async (path: string) => path === "/v1/users/me"
+    ? { user_id: calls.actor, display_name: calls.actor, roles: ["STUDENT"] } : { items: [row("saved-a", "Bản cần xóa"), row("saved-b", "Bản giữ lại")] });
+  render(<View />);
+  await screen.findByText("Bản cần xóa");
+  calls.post.mockResolvedValueOnce({ effect: "draft_discarded", id: "saved-a" });
+  fireEvent.click(screen.getByTestId("draft-discard-saved-a"));
+  await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/v1/student-preparations/saved-a/discard", { expected_version: 2 }));
+  expect(await screen.findByText("Đã xóa bản nháp.")).toBeDefined();
+  expect(screen.queryByText("Bản cần xóa")).toBeNull();
+  expect(screen.getByText("Bản giữ lại")).toBeDefined();
 });
 
 it("opens an explicit different record without losing the earlier unsent edit", async () => {
@@ -146,13 +165,13 @@ it("opens an explicit different record without losing the earlier unsent edit", 
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services?request=saved-b");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Saved saved-b");
   fireEvent.change(reason(), { target: { value: "Unsent B" } });
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services?request=saved-a");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Unsent A");
   expect(calls.post).not.toHaveBeenCalled();
 });
@@ -164,23 +183,23 @@ it("honors an explicit preparation kind while preserving the previous kind's dra
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services?kind=GRADE_APPEAL");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(screen.getByRole("textbox", { name: "Học phần bạn muốn hỏi" })).toBeDefined();
   expect(reason().value).toBe("");
   fireEvent.change(reason(), { target: { value: "Unsent appeal" } });
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/services?kind=GENERAL_SUPPORT");
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Unsent support");
 });
 
 it.each(["toString", "constructor", "__proto__"])("rejects the inherited URL kind %s without creating a form", async kind => {
   window.history.replaceState(null, "", "/services?kind=" + kind);
   render(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull();
-  expect(screen.getAllByRole("button", { name: "Chuẩn bị nháp" })).toHaveLength(3);
+  expect(screen.getAllByRole("button", { name: /^Tạo hồ sơ:/ })).toHaveLength(3);
   expect(calls.post).not.toHaveBeenCalled();
 });
 
@@ -190,20 +209,20 @@ it.each([true, false])("retains an in-flight save without changing a different r
   fireEvent.change(reason(), { target: { value: "In-flight draft" } });
   const form = { kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason: "In-flight draft" };
   calls.post.mockResolvedValueOnce({ preview_id: "preview-flight", confirmation_token: "synthetic", payload: { id: "draft-flight", form } });
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước nháp" }));
-  await screen.findByRole("region", { name: "Xem trước nháp" });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã xem nội dung nháp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+  await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tôi đã đọc lại và nội dung trên là đúng" }));
   let complete!: (result: unknown) => void;
   calls.post.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp đã xem" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
   await waitFor(() => expect(calls.post).toHaveBeenCalledTimes(2));
   view.rerender(<View active={false} />);
   window.history.replaceState(null, "", "/privacy");
   if (remountFirst) {
     window.history.replaceState(null, "", "/services");
     view.rerender(<View />);
-    await screen.findByText(/student-a ·/);
-    expect(reason().matches(":disabled")).toBe(true);
+    await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
+    expect(typed().matches(":disabled")).toBe(true);
     expect(calls.post).toHaveBeenCalledTimes(2);
   }
   await act(async () => complete({ effect: "draft_saved", receipt_id: "receipt-flight", document: {
@@ -212,9 +231,9 @@ it.each([true, false])("retains an in-flight save without changing a different r
     expect(window.location.pathname + window.location.search).toBe("/privacy");
     window.history.replaceState(null, "", "/services");
     view.rerender(<View />);
-    await screen.findByText(/student-a ·/);
+    await settled();
   }
-  await screen.findByText(/Biên nhận receipt-flight/);
+  await screen.findByText(/biên nhận: receipt-flight/);
   expect(reason().matches(":disabled")).toBe(false);
   expect(calls.post).toHaveBeenCalledTimes(2);
 });
@@ -228,7 +247,7 @@ it.each([false, true])("publishes no private data when identity changes during i
       form: { kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason: "PRIVATE_B" } } : { items: [] });
   render(<View />);
   await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "Chuẩn bị nháp" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Tạo hồ sơ:/ })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull();
   expect(calls.post).not.toHaveBeenCalled();
 });
@@ -241,12 +260,12 @@ it("keeps earlier-role drafts separate and restores them for the exact original 
   window.history.replaceState(null, "", "/services");
   calls.roles = ["STUDENT", "LECTURER"];
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull();
   view.rerender(<View active={false} />);
   calls.roles = ["STUDENT"];
   view.rerender(<View />);
-  await screen.findByText(/student-a ·/);
+  await settled();
   expect(reason().value).toBe("Private original permission scope");
 });
 

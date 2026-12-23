@@ -47,7 +47,7 @@ async function change(api, key, body) {
 
 async function ask(page, question) {
   await page.goto(BASE + "/chat", { waitUntil: "domcontentloaded" });
-  const box = page.getByPlaceholder(/Hỏi Campus/i);
+  const box = page.getByRole("textbox", { name: "Đặt câu hỏi", exact: true });
   await box.fill(question);
   await box.press("Enter");
   await page.waitForTimeout(2500);

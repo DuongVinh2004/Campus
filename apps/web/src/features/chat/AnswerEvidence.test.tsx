@@ -39,19 +39,19 @@ describe("AnswerEvidence", () => {
   it("opens the receipt with each point's check and the source status now", async () => {
     api.forMessage.mockResolvedValue(receipt());
     render(<AnswerEvidence conversationId="c1" messageId="m1" />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Xem biên nhận/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Xem cách kiểm tra/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("Biên nhận câu trả lời");
+    expect(dialog.textContent).toContain("Câu trả lời này được kiểm thế nào");
     expect(dialog.textContent).toContain("Nguyên văn");
-    expect(dialog.textContent).toContain("Quy chế — Điều 10 > Khoản 2, trang 4 (nguồn còn nguyên)");
-    expect(dialog.textContent).toContain("Sổ tay (nguồn đã được sửa)");
-    expect(screen.getByLabelText(/Đã đối chiếu: Số liệu/)).toBeTruthy();
+    expect(dialog.textContent).toContain("Quy chế, Điều 10 > Khoản 2, trang\u00a04 Nguồn không đổi");
+    expect(dialog.textContent).toContain("Sổ tay Nguồn đã được sửa");
+    expect(screen.getByText(/Số liệu, ngày tháng và ý nghĩa của ý này đã được đối chiếu/)).toBeTruthy();
   });
 
   it("warns when a cited source changed since the answer", async () => {
     api.forMessage.mockResolvedValue(receipt({ now: { release_id: "rel2", sources_changed: 1, sources_removed: 0, impact_run_id: null } }));
     render(<AnswerEvidence conversationId="c1" messageId="m1" />);
-    expect((await screen.findByRole("status")).textContent).toContain("Nguồn đã được sửa đổi");
+    expect((await screen.findByRole("status")).textContent).toContain("Nguồn đã được sửa hoặc gỡ sau câu trả lời này");
   });
 
   it("renders nothing when there is no receipt", async () => {

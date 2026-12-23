@@ -87,7 +87,10 @@ self.addEventListener("message", (event) => {
 function safeLink(link) {
   try {
     const url = new URL(typeof link === "string" ? link : "/notifications", self.location.origin);
-    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : "/notifications";
+    if (url.origin !== self.location.origin) return "/notifications";
+    // Announcement notices sent before 22/12/2026 carry "/announcements/<id>", which is not a page.
+    const old = /^\/announcements\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    return old ? "/announcements?id=" + old[1] : url.pathname + url.search + url.hash;
   } catch (error) {
     return "/notifications";
   }

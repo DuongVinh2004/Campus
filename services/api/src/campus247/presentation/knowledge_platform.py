@@ -1,12 +1,13 @@
 """Authenticated transport for the real PostgreSQL-backed knowledge platform."""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 from starlette.responses import JSONResponse, Response
 
@@ -56,6 +57,12 @@ class CrawlSourcePatch(BaseModel):
     interval_hours: int | None = Field(default=None, ge=1, le=720)
     max_pages: int | None = Field(default=None, ge=1, le=1000)
     max_depth: int | None = Field(default=None, ge=0, le=4)
+    name: str | None = Field(default=None, min_length=3, max_length=160)
+    owner_unit: str | None = Field(default=None, min_length=2, max_length=160)
+    kind: Literal["LIST", "SITEMAP", "PAGE"] | None = None
+    seed_urls: list[str] | None = Field(default=None, min_length=1, max_length=20)
+    include: list[str] | None = Field(default=None, max_length=30)
+    exclude: list[str] | None = Field(default=None, max_length=30)
 
 
 class CrawlRunRequest(BaseModel):
@@ -157,25 +164,26 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {
             "schema": {"type": "object", "required": ["file", "metadata"], "properties": {
                 "file": {"type": "string", "format": "binary"},
-                "metadata": {"type": "string", "description": "IntakeMetadata JSON plus publish_directly and attested"}}}}}}})
+                "metadata": {"type": "string", "description": "IntakeMetadata JSON plus publish_directly, attested and replace_existing"}}}}}}})
     async def submit_document(request: Request):
         """One entry for every adding role; the pipeline does the rest (see application/knowledge/auto_publication.py)."""
         identity, request_key = actor(request, "contributor"), key(request)
         try:
             file, artifact, raw = await parse_upload(request, platform.storage)
             fields = json.loads(raw)
-            direct, attested = bool(fields.pop("publish_directly", False)), bool(fields.pop("attested", False))
+            direct, attested, replace_existing = (bool(fields.pop(name, False)) for name in ("publish_directly", "attested", "replace_existing"))
             body = IntakeMetadata.model_validate(fields)
         except PlatformError:
             raise
         except (ValidationError, UnicodeError, ValueError, AttributeError):
             raise HTTPException(422, "Thông tin tài liệu không hợp lệ; kiểm tra tên, đơn vị ban hành, URI https:// và ngày hiệu lực.") from None
-        result = await pipeline().submit(identity, file, body, request_key, publish_directly=direct, attested=attested, artifact=artifact)
+        result = await pipeline().submit(identity, file, body, request_key, publish_directly=direct, attested=attested, artifact=artifact,
+                                         replace_existing=replace_existing)
         return JSONResponse(result, status_code=202, headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/documents")
-    async def list_documents(request: Request):
-        return JSONResponse(await pipeline().listing(actor(request, "contributor")), headers={"Cache-Control": "no-store"})
+    async def list_documents(request: Request, q: str = Query("", max_length=200)):
+        return JSONResponse(await pipeline().listing(actor(request, "contributor"), q), headers={"Cache-Control": "no-store"})
 
     @router.get("/v1/knowledge/platform/documents/{version_id}/agent-review")
     async def document_agent_review(version_id: UUID, request: Request):
@@ -193,6 +201,11 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         if report is None:
             raise HTTPException(404, "Chưa có báo cáo của trợ lý cho tài liệu này.")
         return JSONResponse(report, headers={"Cache-Control": "no-store"})
+
+    @router.get("/v1/knowledge/platform/documents/{version_id}/changes")
+    async def document_changes(version_id: UUID, request: Request):
+        """What this version changes against the one the chatbot uses, line by line."""
+        return JSONResponse(await pipeline().changes(actor(request), str(version_id)), headers={"Cache-Control": "no-store"})
 
     @router.post("/v1/knowledge/platform/documents/{version_id}/approve")
     async def approve_document(version_id: UUID, body: DocumentNote, request: Request):
@@ -308,9 +321,17 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
         return JSONResponse(await intake.ocr(actor(request),str(intake_id),page,offset,limit),headers={"Cache-Control":"no-store"})
 
     @router.get("/v1/knowledge/platform/versions/{version_id}/rendition")
-    async def rendition(version_id: UUID, request: Request):
+    async def rendition(version_id: UUID, request: Request, part: str = "all"):
+        """`part=text`: the words of each page and how they were read. The rest is geometry, tens of megabytes for a long document."""
         content, _, _ = await platform.artifact(actor(request), str(version_id), "rendition")
-        return JSONResponse(json.loads(content), headers={"Cache-Control": "no-store"})
+
+        def body():
+            value = json.loads(content)
+            if part == "text":
+                value = {"pages": [{name: page.get(name) for name in ("page", "text", "read_by", "ocr_confidence")}
+                                   | ({"unclear": True} if page.get("unclear_text") else {}) for page in value["pages"]]}
+            return JSONResponse(value, headers={"Cache-Control": "no-store"})
+        return await asyncio.to_thread(body)
 
     @router.post("/v1/knowledge/platform/versions/{version_id}/reviews")
     async def review(version_id: UUID, body: ReviewInput, request: Request):

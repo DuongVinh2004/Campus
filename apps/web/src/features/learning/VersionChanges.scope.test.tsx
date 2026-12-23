@@ -9,8 +9,8 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();});
 function Root({owner='teacher-role'}:{owner?:string}){return <ChatDraftSessionProvider><ChatDraftActor value={owner}><VersionChangeBanner actorId='same-account' versionId='target' onOpen={()=>{}}/></ChatDraftActor></ChatDraftSessionProvider>;}
 it('hides an old role projection until the new role projection has been authorized',async()=>{
   vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({change_set:head})));
-  const view=render(<Root/>);await screen.findByText('Trang thay đổi trong phiên bản này');
-  const details=screen.getByText('Trang thay đổi trong phiên bản này').closest('details')!;details.open=true;fireEvent(details,new Event('toggle'));
+  const view=render(<Root/>);await screen.findByText('Bản này có gì thay đổi');
+  const details=screen.getByText('Bản này có gì thay đổi').closest('details')!;details.open=true;fireEvent(details,new Event('toggle'));
   expect(screen.getByText('Unreleased teacher reason')).toBeInTheDocument();
   let finish!:(value:Response)=>void;vi.mocked(fetch).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
   view.rerender(<Root owner='student-role'/>);expect(screen.queryByText('Unreleased teacher reason')).toBeNull();

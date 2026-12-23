@@ -310,7 +310,7 @@ test("@model real RAG: temporary chat, grounded answer, original citation reader
   await expect(session.page.getByRole("dialog")).toBeVisible();
   const [original] = await Promise.all([
     session.page.waitForResponse(r => /\/citations\/[^/]+\/source$/.test(new URL(r.url()).pathname)),
-    session.page.getByRole("button", { name: "Mở đoạn nguồn gốc", exact: true }).first().click(),
+    session.page.getByRole("button", { name: "Xem cả đoạn gốc", exact: true }).first().click(),
   ]);
   expect(original.status()).toBe(200);
   await expect(session.page.getByTestId("original-source-text")).toBeVisible();
@@ -343,7 +343,7 @@ if (process.env.CAMPUS_READBACK_CONVERSATION) test("restart readback: saved real
   await page.getByRole("button", { name: /nguồn/i }).last().click();
   const [original] = await Promise.all([
     page.waitForResponse(r => /\/citations\/[^/]+\/source$/.test(new URL(r.url()).pathname)),
-    page.getByRole("button", { name: "Mở đoạn nguồn gốc", exact: true }).first().click(),
+    page.getByRole("button", { name: "Xem cả đoạn gốc", exact: true }).first().click(),
   ]);
   expect(original.status()).toBe(200);
   await expect(page.getByTestId("original-source-text")).toBeVisible();

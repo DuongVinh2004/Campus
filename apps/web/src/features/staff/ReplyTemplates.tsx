@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { FileText, Pencil, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { IconButton } from "@/components/shared/IconButton";
 import { fillTemplate, problemMessage, staffApi, type ReplyTemplate, type Ticket } from "@/lib/campus-ops-api";
 
 /**
@@ -12,138 +13,157 @@ import { fillTemplate, problemMessage, staffApi, type ReplyTemplate, type Ticket
 export function ReplyTemplatePicker({ ticket, onPick, disabled }: {
   ticket: Pick<Ticket, "owner_display" | "code" | "service_label">; onPick: (text: string) => void; disabled?: boolean;
 }) {
-  const [items, setItems] = useState<ReplyTemplate[]>([]);
+  const [items, setItems] = useState<ReplyTemplate[] | null>(null);
   const [placeholders, setPlaceholders] = useState<Record<string, string>>({});
-  const [failed, setFailed] = useState(false);
   const [manage, setManage] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const res = await staffApi.templates();
-      setItems(res.items); setPlaceholders(res.placeholders); setFailed(false);
+      setItems(res.items);
+      setPlaceholders(res.placeholders);
     } catch {
-      setFailed(true);
+      setItems(null); // The reply box works without templates, so a failure here takes nothing else away.
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  if (failed) return null;
+  if (!items) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="staff-template-picker">
-      <label htmlFor="staff-template-select" className="text-xs text-[var(--text-secondary)]">Mẫu trả lời:</label>
-      <select id="staff-template-select" value="" disabled={disabled || !items.length}
-        onChange={(e) => {
-          const chosen = items.find((it) => it.id === e.target.value);
-          if (chosen) onPick(fillTemplate(chosen.body, ticket).slice(0, 2000));
-        }}
-        className="min-h-[44px] max-w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 text-sm">
-        <option value="">{items.length ? "Chọn mẫu để điền vào ô phản hồi…" : "Chưa có mẫu"}</option>
-        {items.map((it) => <option key={it.id} value={it.id}>{it.title}</option>)}
-      </select>
-      <button type="button" onClick={() => setManage(true)} className="min-h-[44px] rounded-lg px-3 text-xs underline">
-        Quản lý mẫu
-      </button>
-      {manage && (
-        <TemplateManager items={items} placeholders={placeholders} onClose={() => setManage(false)} onChanged={load} />
+    <div className="desk-templates" data-testid="staff-template-picker">
+      {items.length > 0 && (
+        <select aria-label="Mẫu trả lời" value="" disabled={disabled}
+          onChange={(event) => {
+            const picked = items.find((item) => item.id === event.target.value);
+            if (picked) onPick(fillTemplate(picked.body, ticket).slice(0, 2000));
+          }}>
+          <option value="">Chèn mẫu trả lời</option>
+          {items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
       )}
+      <button type="button" className="campus-text-button" onClick={() => setManage(true)}>{items.length > 0 ? "Quản lý mẫu" : "Tạo mẫu trả lời"}</button>
+      {manage && <TemplateManager items={items} placeholders={placeholders} onClose={() => setManage(false)} onChanged={load} />}
     </div>
   );
 }
 
+type View = { name: "list" } | { name: "form"; item: ReplyTemplate | null } | { name: "archive"; item: ReplyTemplate };
+
 function TemplateManager({ items, placeholders, onClose, onChanged }: {
   items: ReplyTemplate[]; placeholders: Record<string, string>; onClose: () => void; onChanged: () => Promise<void>;
 }) {
-  const [editing, setEditing] = useState<ReplyTemplate | null>(null);
+  const [view, setView] = useState<View>({ name: "list" });
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmArchive, setConfirmArchive] = useState<ReplyTemplate | null>(null);
+  const [error, setError] = useState<{ field?: "title" | "body"; text: string } | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const top = useRef<HTMLHeadingElement>(null);
+  const shown = useRef<View["name"]>("list");
+  // The button that was pressed leaves with its view, so the reader is put at the start of the new one.
+  useEffect(() => {
+    if (shown.current === view.name) return;
+    shown.current = view.name;
+    (view.name === "form" ? document.getElementById("template-title") : top.current)?.focus();
+  }, [view]);
 
-  const startEdit = (it: ReplyTemplate | null) => {
-    setEditing(it); setTitle(it?.title ?? ""); setBody(it?.body ?? ""); setError(null);
+  const go = (next: View) => {
+    if (next.name === "form") { setTitle(next.item?.title ?? ""); setBody(next.item?.body ?? ""); }
+    setError(null);
+    setView(next);
   };
-  const valid = title.trim().length >= 3 && title.trim().length <= 80 && body.trim().length >= 10 && body.trim().length <= 2000;
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
-    setBusy(true); setError(null);
+  /** Puts a placeholder where the cursor is, so its spelling never has to be typed. */
+  const insert = (key: string) => {
+    const at = area.current?.selectionStart ?? body.length, end = area.current?.selectionEnd ?? at;
+    setBody((text) => `${text.slice(0, at)}${key}${text.slice(end)}`.slice(0, 2000));
+    window.requestAnimationFrame(() => { area.current?.focus(); area.current?.setSelectionRange(at + key.length, at + key.length); });
+  };
+  const run = async (work: () => Promise<unknown>) => {
     try {
-      if (editing) await staffApi.updateTemplate(editing.id, title.trim(), body.trim());
-      else await staffApi.createTemplate(title.trim(), body.trim());
+      setBusy(true);
+      setError(null);
+      await work();
       await onChanged();
-      startEdit(null);
+      go({ name: "list" });
     } catch (err) {
-      setError(problemMessage(err));
+      setError({ text: problemMessage(err) });
     } finally {
       setBusy(false);
     }
   };
-
-  const archive = async (it: ReplyTemplate) => {
-    setBusy(true); setError(null);
-    try {
-      await staffApi.archiveTemplate(it.id);
-      await onChanged();
-      if (editing?.id === it.id) startEdit(null);
-    } catch (err) {
-      setError(problemMessage(err));
-    } finally {
-      setBusy(false); setConfirmArchive(null);
-    }
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    event.stopPropagation(); // The dialog is a portal inside the reply form: this submit must not reach it.
+    if (view.name !== "form") return;
+    if (title.trim().length < 3) { setError({ field: "title", text: "Tên mẫu cần ít nhất 3 ký tự." }); return; }
+    if (body.trim().length < 10) { setError({ field: "body", text: "Nội dung cần ít nhất 10 ký tự." }); return; }
+    void run(() => view.item ? staffApi.updateTemplate(view.item.id, title.trim(), body.trim()) : staffApi.createTemplate(title.trim(), body.trim()));
   };
 
+  const heading = view.name === "list" ? "Mẫu trả lời dùng chung" : view.name === "archive" ? "Lưu trữ mẫu này?" : view.item ? "Sửa mẫu" : "Thêm mẫu";
   return (
-    <AccessibleDialog open onClose={onClose} labelledBy="template-manager-title"
-      className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-lg">
-      <h3 id="template-manager-title" className="text-lg font-semibold">Mẫu trả lời dùng chung</h3>
-      <p className="mt-1 text-xs text-[var(--text-secondary)]">
-        Mọi cán bộ thấy cùng bộ mẫu. Chỗ trống tự điền: {Object.entries(placeholders).map(([k, v]) => `${k} = ${v}`).join("; ")}.
-      </p>
-      <ul className="mt-4 divide-y divide-[var(--border-color)] rounded-lg border border-[var(--border-color)]">
-        {items.map((it) => (
-          <li key={it.id} className="flex items-start justify-between gap-3 p-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{it.title}</p>
-              <p className="line-clamp-2 text-xs text-[var(--text-secondary)]">{it.body}</p>
-            </div>
-            <div className="flex shrink-0 gap-1">
-              <button type="button" onClick={() => startEdit(it)} aria-label={`Sửa mẫu ${it.title}`} className="min-h-9 min-w-9 rounded p-2 hover:bg-[var(--surface-subtle)]">
-                <Pencil className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => setConfirmArchive(it)} aria-label={`Lưu trữ mẫu ${it.title}`} className="min-h-9 min-w-9 rounded p-2 hover:bg-[var(--surface-subtle)]">
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </li>
-        ))}
-        {!items.length && <li className="p-3 text-sm text-[var(--text-secondary)]">Chưa có mẫu nào.</li>}
-      </ul>
-      {confirmArchive && (
-        <div role="alertdialog" aria-label="Xác nhận lưu trữ mẫu" className="mt-3 rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3 text-sm">
-          <p>Lưu trữ mẫu “{confirmArchive.title}”? Mẫu sẽ không còn hiện trong danh sách chọn; lịch sử sửa đổi vẫn ở nhật ký.</p>
-          <div className="mt-2 flex gap-2">
-            <button type="button" disabled={busy} onClick={() => void archive(confirmArchive)} className="btn-danger rounded-lg px-3 py-1.5 text-sm">Lưu trữ</button>
-            <button type="button" onClick={() => setConfirmArchive(null)} className="fluent-btn-secondary">Không</button>
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="template-manager-title" className="campus-sheet desk-manager">
+      <div className="campus-sheet-head"><h2 id="template-manager-title" ref={top} tabIndex={-1}>{heading}</h2></div>
+
+      {view.name === "list" && (
+        <>
+          <p className="campus-sheet-lead">Mọi cán bộ cùng dùng bộ mẫu này. Sửa một mẫu là sửa cho tất cả.</p>
+          {items.length === 0 ? <p className="case-none">Chưa có mẫu nào.</p> : (
+            <ul className="desk-template-list">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <div><strong>{item.title}</strong><p>{item.body}</p></div>
+                  <IconButton label={`Sửa mẫu ${item.title}`} onClick={() => go({ name: "form", item })} icon={<Pencil size={18} />} />
+                  <IconButton label={`Lưu trữ mẫu ${item.title}`} onClick={() => go({ name: "archive", item })} icon={<Trash2 size={18} />} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="campus-sheet-foot">
+            <button type="button" className="fluent-btn-secondary" onClick={onClose}>Đóng</button>
+            <button type="button" className="fluent-btn-primary" onClick={() => go({ name: "form", item: null })}><Plus size={18} aria-hidden="true" />Thêm mẫu</button>
           </div>
-        </div>
+        </>
       )}
-      <form onSubmit={save} className="mt-4 space-y-2" aria-label={editing ? "Sửa mẫu" : "Thêm mẫu"}>
-        <h4 className="flex items-center gap-2 text-sm font-semibold"><FileText className="h-4 w-4" aria-hidden="true" />{editing ? `Sửa: ${editing.title}` : "Thêm mẫu mới"}</h4>
-        <label className="block text-xs text-[var(--text-secondary)]">Tên mẫu (3–80 ký tự)
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="campus-input mt-1 w-full" />
-        </label>
-        <label className="block text-xs text-[var(--text-secondary)]">Nội dung (10–2000 ký tự)
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={5} className="campus-input mt-1 w-full" />
-        </label>
-        {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
-        <div className="flex justify-end gap-2">
-          {editing && <button type="button" onClick={() => startEdit(null)} className="fluent-btn-secondary">Bỏ sửa</button>}
-          <button type="button" onClick={onClose} className="fluent-btn-secondary">Đóng</button>
-          <button type="submit" disabled={busy || !valid} className="fluent-btn-primary">{editing ? "Lưu thay đổi" : "Thêm mẫu"}</button>
-        </div>
-      </form>
+
+      {view.name === "form" && (
+        <form onSubmit={save} noValidate className="campus-form">
+          <div className="campus-field">
+            <label htmlFor="template-title">Tên mẫu</label>
+            <input id="template-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder="Ví dụ: Cần bổ sung ảnh thẻ" aria-invalid={error?.field === "title" || undefined} />
+            {error?.field === "title" && <p role="alert" className="campus-field-error">{error.text}</p>}
+          </div>
+          <div className="campus-field">
+            <label htmlFor="template-body">Nội dung</label>
+            <textarea id="template-body" ref={area} value={body} onChange={(event) => setBody(event.target.value)} maxLength={2000} rows={7} aria-invalid={error?.field === "body" || undefined} />
+            {error?.field === "body" && <p role="alert" className="campus-field-error">{error.text}</p>}
+          </div>
+          {Object.keys(placeholders).length > 0 && (
+            <div className="campus-field">
+              <small id="template-placeholders">Chèn chỗ trống, khi dùng mẫu sẽ tự điền theo từng hồ sơ:</small>
+              <div className="campus-quick" role="group" aria-labelledby="template-placeholders">
+                {Object.entries(placeholders).map(([key, label]) => <button key={key} type="button" onClick={() => insert(key)}><Plus size={15} aria-hidden="true" />{label}</button>)}
+              </div>
+            </div>
+          )}
+          {error && !error.field && <p role="alert" className="campus-field-error">{error.text}</p>}
+          <div className="campus-sheet-foot">
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => go({ name: "list" })}><ArrowLeft size={18} aria-hidden="true" />Danh sách mẫu</button>
+            <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? "Đang lưu…" : view.item ? "Lưu thay đổi" : "Lưu mẫu"}</button>
+          </div>
+        </form>
+      )}
+
+      {view.name === "archive" && (
+        <>
+          <p className="campus-sheet-lead">Mẫu <strong>{view.item.title}</strong> sẽ không còn trong danh sách chọn của mọi cán bộ. Các trả lời đã gửi không thay đổi.</p>
+          {error && <p role="alert" className="campus-field-error">{error.text}</p>}
+          <div className="campus-sheet-foot">
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => go({ name: "list" })}>Giữ lại</button>
+            <button type="button" className="btn-danger" disabled={busy} onClick={() => void run(() => staffApi.archiveTemplate(view.item.id))}>{busy ? "Đang lưu trữ…" : "Lưu trữ mẫu"}</button>
+          </div>
+        </>
+      )}
     </AccessibleDialog>
   );
 }

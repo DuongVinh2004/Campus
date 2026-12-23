@@ -35,7 +35,7 @@ afterEach(()=>{document.cookie="lang=; path=/; max-age=0";cleanup();window.histo
 describe("learning workspace in English",()=>{
   it("translates the heading, session list and reading controls", async () => {
     render(<LanguageProvider><LearningWorkspace /></LanguageProvider>);
-    expect(await screen.findByRole("heading",{name:"Learning materials by session"})).toBeInTheDocument();
+    expect(await screen.findByRole("heading",{name:"Course materials"})).toBeInTheDocument();
     expect(await screen.findByRole("navigation",{name:"Session list"})).toBeInTheDocument();
     expect(screen.getByRole("button",{name:"Reload"})).toBeInTheDocument();
     expect(await screen.findByText("Bài giảng SQL")).toBeInTheDocument(); // server data stays as written

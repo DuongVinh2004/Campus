@@ -29,8 +29,8 @@ describe("vnWeekday", () => {
 
 describe("vnTimeRange", () => {
   it("formats the range as 24-hour Vietnam time", () => {
-    expect(vnTimeRange("2026-11-16T00:00:00Z", "2026-11-16T02:25:00Z")).toBe("07:00 - 09:25");
-    expect(vnTimeRange("2026-11-16T06:00:00Z", "2026-11-16T08:25:00Z")).toBe("13:00 - 15:25");
+    expect(vnTimeRange("2026-11-16T00:00:00Z", "2026-11-16T02:25:00Z")).toBe("07:00 – 09:25");
+    expect(vnTimeRange("2026-11-16T06:00:00Z", "2026-11-16T08:25:00Z")).toBe("13:00 – 15:25");
   });
 
   it("returns an empty string for invalid input", () => {

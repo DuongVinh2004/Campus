@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncState } from "@/components/AsyncState";
 
 type Quoted = { value: string; quote: string };
 type Review = {
@@ -42,25 +43,25 @@ export function AgentReview({ versionId }: { versionId: string }) {
     setReview(await response.json());
   }
 
-  return <details className="text-xs" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) void load(); }}
-    data-testid={`agent-review-${versionId}`}>
-    <summary className="cursor-pointer">Báo cáo của trợ lý rà soát (tham khảo)</summary>
-    {message && <p className="mt-1" role="status">{message}</p>}
-    {review && <div className="mt-2 space-y-2">
-      <p>Thông tin trích từ văn bản ({review.metadata_counts.kept}/{review.metadata_counts.proposed} giá trị có trích dẫn khớp nguyên văn):</p>
-      <ul className="list-disc pl-5">{Object.entries(review.metadata).flatMap(([key, value]) =>
-        (Array.isArray(value) ? value : [value]).map((item, index) =>
-          <li key={`${key}-${index}`}><strong>{FIELD_LABELS[key] ?? key}:</strong> {item.value} <q className="opacity-70">{item.quote}</q></li>))}
-      </ul>
-      {review.conflicts.length > 0 && <div role="alert">
-        <p className="font-semibold">Cần người duyệt xem:</p>
-        <ul className="list-disc pl-5">{review.conflicts.map((c, i) => <li key={i}>{CONFLICT_LABELS[c.kind] ?? c.kind} «{c.title}»</li>)}</ul>
+  return (
+    <details className="campus-more" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) void load(); }} data-testid={`agent-review-${versionId}`}>
+      <summary>Gợi ý của trợ lý rà soát</summary>
+      {!review && !message && <AsyncState status="loading" loadingMessage="Đang tải gợi ý…" />}
+      {message && <p className="campus-note" role="status">{message}</p>}
+      {review && <div className="kb-review">
+        <p className="campus-note">Chỉ để tham khảo, không tự thay đổi tài liệu. Trợ lý giữ lại {review.metadata_counts.kept} trong {review.metadata_counts.proposed} thông tin vì khớp nguyên văn.</p>
+        {review.conflicts.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><div>
+          <strong>Cần người duyệt xem</strong>
+          <ul>{review.conflicts.map((c, i) => <li key={i}>{CONFLICT_LABELS[c.kind] ?? "Có thể liên quan tới"} “{c.title}”</li>)}</ul></div></div>}
+        <dl className="campus-facts">{Object.entries(review.metadata).flatMap(([key, value]) =>
+          (Array.isArray(value) ? value : [value]).map((item, index) =>
+            <div key={`${key}-${index}`}><dt>{FIELD_LABELS[key] ?? key}</dt><dd>{item.value}<q>{item.quote}</q></dd></div>))}
+        </dl>
+        <p className="campus-note">Trợ lý tự soạn {review.case_counts.kept} câu hỏi thử có căn cứ nguyên văn.
+          {review.retrieval ? ` Tìm đúng đoạn nguồn cho ${review.retrieval.found} trong ${review.retrieval.checked} câu.` : " Kết quả tìm nguồn có sau khi tài liệu dùng được."}</p>
+        {review.cases.length > 0 && <ul className="campus-lines">{review.cases.slice(0, 5).map((c, i) => <li key={i}><strong>{c.question}</strong><span>{c.required_facts[0]}</span></li>)}</ul>}
+        {review.retrieval && review.retrieval.missed.length > 0 && <p className="campus-warn">Chưa tìm được nguồn cho: {review.retrieval.missed.slice(0, 3).join("; ")}</p>}
       </div>}
-      <p>Câu kiểm thử do trợ lý soạn: {review.case_counts.kept} câu có căn cứ nguyên văn
-        {review.retrieval ? `; chatbot tìm đúng đoạn nguồn cho ${review.retrieval.found}/${review.retrieval.checked} câu` : "; kiểm truy hồi sau khi tài liệu dùng được"}.</p>
-      {review.cases.length > 0 && <ul className="list-disc pl-5">{review.cases.slice(0, 5).map((c, i) =>
-        <li key={i}>{c.question} — <em>{c.required_facts[0]}</em></li>)}</ul>}
-      {review.retrieval && review.retrieval.missed.length > 0 && <p>Chưa tìm được nguồn cho: {review.retrieval.missed.slice(0, 3).join(" · ")}</p>}
-    </div>}
-  </details>;
+    </details>
+  );
 }

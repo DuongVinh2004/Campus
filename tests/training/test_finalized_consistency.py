@@ -8,7 +8,7 @@ from campus247.application.training import outbox
 from campus247.application.training.reads import SnapshotTimetableSource
 from campus247.ports.campus_ops import OpsError, now_iso, uuid7
 
-from tests.training.test_phase5 import (  # noqa: F401 -- learning is a fixture
+from tests.training.test_phase5 import (
     learning,
     learning_state,
     published,
@@ -94,7 +94,7 @@ def pending(w):
     return {j["key"]: j["revision"] for j in w.store.query("SELECT kind || ' ' || key AS key, revision FROM trn_outbox WHERE done_at IS NULL")}
 
 
-def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):  # noqa: F811
+def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):
     w = finalized_with_open_round(world)
 
     def worker():
@@ -189,7 +189,7 @@ def test_cancelling_a_section_closes_its_pending_withdrawals(world):
     assert row["status"] != "PENDING" and "AI-01 đã bị hủy" in row["note"] and row["decided_by"] == w["qldt"].subject_id and row["decided_at"]
     assert w.service.list_withdrawals(w["qldt"], w.hk1, "PENDING") == []
     told = [n for n in w.notices("sv001") if n["kind"] == "TRAINING_WITHDRAW"]
-    assert [n["title"] for n in told] == ["Yêu cầu rút 608825 đã đóng vì lớp bị hủy"] and "đăng ký của bạn đã được hủy" in told[0]["body"]
+    assert [n["title"] for n in told] == ["Yêu cầu rút Nhập môn trí tuệ nhân tạo đã đóng vì lớp bị hủy"] and "đăng ký của bạn đã được hủy" in told[0]["body"]
     assert not [n for n in w.notices("sv002") if n["kind"] == "TRAINING_WITHDRAW"]
     refused(lambda: w.confirm("qldt", stale), 409, "ALREADY_DECIDED")
     assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (w.enrolment,))["status"] == "CANCELLED"
@@ -212,3 +212,50 @@ def test_a_withdrawal_of_an_enrolment_the_student_cancelled_is_not_approved(worl
     request = pending_withdrawal(w)
     w.do("sv001", "enrol.cancel", id=w.enrolment)  # the enrolment round is still open
     refused(lambda: w.preview("qldt", "withdrawal.decide", id=request, decision="APPROVED"), 409, "ENROLMENT_NOT_ACTIVE")
+
+
+# ------------------------------------------------------------------------------------------- another lecturer mid-term
+def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world, learning):
+    w = published(world)
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    old, new = w["gv_khmt"].subject_id, w["gv_khmt2"].subject_id
+    asyncio.run(outbox.process_learning(w.store, learning.sync.run, clock=w.clock))
+    w.clock.set(2027, 8, 20, 9, 0)  # Friday of week 3: three Monday lessons of AI-01 were held
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=new), 422, "NOTE_TOO_SHORT")
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=old, reason="Không đổi ai cả"), 409, "SAME_LECTURER")
+    before = {r["id"]: r for r in w.store.query("SELECT * FROM ops_schedule WHERE section_id=?", (w.ai,))}
+    assert w.service.assignments(w["head_khmt"], w.hk1)["from_week"] == 3
+    preview = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=new, reason="Thầy nghỉ ốm dài ngày")
+    assert "từ buổi 06:30 23/08/2027" in preview["effects"][0] and "12 buổi" in preview["effects"][0] and preview["can_confirm"]
+    w.confirm("head_khmt", preview)
+    own = lambda who: [r["starts_at"] for r in w.store.query(
+        "SELECT starts_at FROM ops_schedule WHERE section_id=? AND owner_key=? AND deleted_at IS NULL ORDER BY starts_at", (w.ai, "GV:" + who))]
+    assert len(own(old)) == 3 and max(own(old)) < "2027-08-20" and len(own(new)) == 12 and min(own(new)) > "2027-08-20"
+    # The class hours follow the lessons: three held by the old lecturer, twelve to come for the new
+    # one, who also teaches the fifteen of ML-01 (2.8 hours each).
+    load = {x["subject_id"]: x for x in w.service.assignments(w["head_khmt"], w.hk1)["lecturers"]}
+    assert {who: (load[who]["sections"], load[who]["teaching_hours"]) for who in (old, new)} == {old: (0, 8.4), new: (2, 75.6)}
+    # The students' rows keep their ids; what was already taught keeps the name of who taught it.
+    after = {r["id"]: r for r in w.store.query("SELECT * FROM ops_schedule WHERE section_id=? AND owner_key NOT LIKE 'GV:%'", (w.ai,))}
+    assert all(after[i] == before[i] for i in after if after[i]["starts_at"] < "2027-08-20") and set(after) <= set(before)
+    assert w.notices("sv001")[-1]["title"].startswith("Đổi giảng viên ") and "Lý do" not in w.notices("sv001")[-1]["body"]
+    assert "nghỉ ốm" in w.notices("gv_khmt2")[-1]["body"] and w.notices("gv_khmt")[-1]["title"] == "Thay đổi phân công lớp AI-01"
+    asyncio.run(outbox.process_learning(w.store, learning.sync.run, clock=w.clock))
+    members = learning_state(learning)["members"]["AI-01"]
+    assert members.count(("INSTRUCTOR", "ACTIVE")) == 1 and members.count(("INSTRUCTOR", "INACTIVE")) == 1
+
+
+def test_a_clash_that_is_over_does_not_stop_the_new_lecturer(world):
+    w = published(world)
+    # A lab of the other lecturer on the same Monday mornings, over after week 3; nobody is enrolled in it.
+    lab = w.section("608825", "AI-09", room="H3-202", weeks=[1, 2, 3])
+    w.do("head_khmt", "section.assign", section_id=lab, lecturer_subject_id=w["gv_khmt2"].subject_id)
+    w.do("qldt", "term.finalize", term_id=w.hk1)
+    early = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Đổi người dạy từ đầu kỳ")
+    assert {f["code"] for f in early["findings"]} == {"LECTURER_CLASH"} and not early["can_confirm"]
+    w.clock.set(2027, 8, 20, 9, 0)
+    late = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Đổi người dạy từ tuần 4")
+    assert late["findings"] == [] and late["can_confirm"]
+    w.clock.set(2027, 12, 20, 9, 0)
+    refused(lambda: w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=w["gv_khmt2"].subject_id, reason="Kỳ học đã xong"),
+            409, "SECTION_TAUGHT")

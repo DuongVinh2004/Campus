@@ -1,6 +1,7 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi as spy } from "vitest";
+import { refreshFeatures, resetFeaturesForTests } from "../features";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import { en } from "./en";
 import { LanguageProvider, interpolate, parseLanguage, translate, useT } from "./index";
@@ -61,11 +62,11 @@ describe("LanguageProvider", () => {
   it("starts in Vietnamese, switches to English, remembers it in a cookie and sets <html lang>", () => {
     render(<LanguageProvider><LanguageToggle /><Probe /></LanguageProvider>);
     expect(screen.getByTestId("text").textContent).toBe("Lịch học");
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang tiếng Anh" }));
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByTestId("text").textContent).toBe("Timetable");
     expect(document.documentElement.lang).toBe("en");
     expect(document.cookie).toContain("lang=en");
-    fireEvent.click(screen.getByRole("button", { name: "Switch to Vietnamese" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tiếng Việt" }));
     expect(screen.getByTestId("text").textContent).toBe("Lịch học");
     expect(document.documentElement.lang).toBe("vi");
   });
@@ -81,6 +82,23 @@ describe("LanguageProvider", () => {
     document.cookie = "lang=de; path=/";
     render(<LanguageProvider><Probe /></LanguageProvider>);
     expect(screen.getByTestId("text").textContent).toBe("Lịch học");
+  });
+
+  it("is Vietnamese only, without a control to change it, while English is switched off, and keeps the reader's choice", async () => {
+    document.cookie = "lang=en; path=/";
+    const answer = (on: boolean) => spy.stubGlobal("fetch", spy.fn().mockResolvedValue(
+      new Response(JSON.stringify({ version: 1, features: { "web.i18n_en": on }, agents: {} }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    render(<LanguageProvider><LanguageToggle /><Probe /></LanguageProvider>);
+    answer(false);
+    await act(async () => { await refreshFeatures(); });
+    expect(screen.getByTestId("text").textContent).toBe("Lịch học");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.documentElement.lang).toBe("vi");
+    answer(true);
+    await act(async () => { await refreshFeatures(); });
+    expect(screen.getByTestId("text").textContent).toBe("Timetable");
+    spy.unstubAllGlobals();
+    resetFeaturesForTests();
   });
 
   it("works without a provider (Vietnamese) so a component can be rendered on its own", () => {

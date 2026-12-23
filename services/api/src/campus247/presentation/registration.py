@@ -55,6 +55,10 @@ def create_registration_router(service: TrainingService,
     def withdraw(body: WithdrawalBody, request: Request):
         return _json(service.preview(identity(request), "withdrawal.create", _payload(body)))
 
+    @router.delete(base + "/withdrawals/{withdrawal_id}")
+    def retract_withdrawal(withdrawal_id: str, request: Request):
+        return _json(service.preview(identity(request), "withdrawal.retract", {"id": withdrawal_id}))
+
     @router.get(base + "/wishes")
     def wishes(request: Request):
         return _json({"items": service.my_wishes(identity(request))})
@@ -62,6 +66,10 @@ def create_registration_router(service: TrainingService,
     @router.post(base + "/wishes")
     def wish(body: WishBody, request: Request):
         return _json(service.preview(identity(request), "wish.create", _payload(body)))
+
+    @router.delete(base + "/wishes/{wish_id}")
+    def retract_wish(wish_id: str, request: Request):
+        return _json(service.preview(identity(request), "wish.retract", {"id": wish_id}))
 
     @router.post(base + "/previews/{preview_id}:confirm")
     def confirm(preview_id: str, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):

@@ -33,7 +33,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAl
 it.each(["READY", "REJECTED"])("updates the accepted upload notice when polling reaches %s", async terminal => {
   render(<LearningWorkspace />);
   fireEvent.click(await screen.findByText("Tải phiên bản mới"));
-  const file = screen.getAllByLabelText("File PDF")[0] as HTMLInputElement;
+  const file = screen.getAllByLabelText("Chọn tệp PDF")[0] as HTMLInputElement;
   const pdf = new File(["%PDF-synthetic"], "audit.pdf", { type: "application/pdf" });
   fireEvent.change(file, { target: { files: [pdf] } });
   // JSDOM's FormData does not read the FileList set by Testing Library.

@@ -17,6 +17,7 @@ from typing import Any
 
 from campus247.application.campus_ops.service import TEMPLATE_LIMIT, CampusOpsService
 from campus247.domain.access_matrix import allows
+from campus247.domain.training.periods import period_text
 from campus247.ports.campus_ops import ICT, OpsError, now_iso
 from campus247.ports.identity import IdentityContext
 
@@ -59,10 +60,10 @@ KINDS: dict[str, Kind] = {
                      lambda r: "Người tạo: " + r["created_by_display"], ("template.archive",), stamp="archived_at"),
     "course": Kind("Học phần", "x.code, x.name AS title, x.credits", "trn_courses x", ("x.code", "x.name"),
                    lambda r: f"{r['credits']} tín chỉ", ("training.course.delete",), permission="training.catalog", training=True),
-    "meeting": Kind("Buổi học", "s.section_code || ' · ' || x.code AS code, k.name AS title, x.weekday, x.period_from, x.period_to, x.room_code",
-                    "trn_meetings x JOIN trn_sections s ON s.id = x.section_id JOIN trn_courses k ON k.id = s.course_id",
+    "meeting": Kind("Buổi học", "s.section_code || ' · ' || x.code AS code, k.name AS title, x.weekday, x.period_from, x.period_to, x.room_code, t.period_set",
+                    "trn_meetings x JOIN trn_sections s ON s.id = x.section_id JOIN trn_terms t ON t.id = s.term_id JOIN trn_courses k ON k.id = s.course_id",
                     ("s.section_code", "k.name", "x.room_code"),
-                    lambda r: f"{_WEEKDAYS[r['weekday']]}, tiết {r['period_from']}–{r['period_to']}, phòng {r['room_code']}",
+                    lambda r: f"{_WEEKDAYS[r['weekday']]}, {period_text(r['period_set'], r['period_from'], r['period_to'])}, phòng {r['room_code']}",
                     ("training.meeting.delete",), permission="training.schedule", training=True),
     "exam": Kind("Lịch thi", "s.section_code AS code, k.name AS title, x.kind, x.starts_at, x.ends_at",
                  "trn_exams x JOIN trn_sections s ON s.id = x.section_id JOIN trn_courses k ON k.id = s.course_id",
@@ -114,7 +115,7 @@ class RecordsService:
         page = items[:PAGE]
         if state == "deleted":
             page = sorted(items, key=lambda x: x["deleted_at"], reverse=True)[:PAGE]
-            self._add_who(chosen, page)
+            self._add_who(identity, chosen, page)
         return {"items": page, "more": len(items) > PAGE,
                 "kinds": [{"kind": key, "label": k.label, "deletable": not k.training} for key, k in kinds.items()]}
 
@@ -129,7 +130,7 @@ class RecordsService:
         return [{"kind": key, "kind_label": k.label, "id": r["id"], "code": r["code"], "title": r["title"], "note": k.note(r),
                  "deleted_at": r["hidden_at"]} for r in rows]
 
-    def _add_who(self, kinds: Mapping[str, Kind], items: list[dict[str, Any]]) -> None:
+    def _add_who(self, identity: IdentityContext, kinds: Mapping[str, Kind], items: list[dict[str, Any]]) -> None:
         """Who hid each record and why, from the audit log: the last entry that hid it."""
         actions = sorted({a for k in kinds.values() for a in k.deleted_by})
         ids = [x["id"] for x in items]
@@ -139,7 +140,7 @@ class RecordsService:
             f"""SELECT resource, actor, detail FROM ops_audit WHERE id IN (
                   SELECT MAX(id) FROM ops_audit WHERE action IN ({','.join('?' * len(actions))})
                   AND resource IN ({','.join('?' * len(ids))}) GROUP BY resource)""", [*actions, *ids])
-        names = {a["subject_id"]: a["display_name"] for a in (self.ops.accounts() if self.ops.accounts else [])}
+        names = self.ops.people_names(identity)
         found = {r["resource"]: r for r in rows}
         for x in items:
             row = found.get(x["id"])

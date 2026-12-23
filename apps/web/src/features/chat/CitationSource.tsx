@@ -1,5 +1,6 @@
 "use client";
-import { readableLocator } from "./locator";
+import { AlertTriangle } from "lucide-react";
+import { internalRef, readableLocator } from "./locator";
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
@@ -71,25 +72,32 @@ export function CitationSource({ binding }: { binding: CitationSourceBinding }) 
     } finally { window.clearTimeout(timer); }
   }
 
-  return <div className="w-full min-w-0" style={{ overflowWrap: "anywhere" }}>
-    <button type="button" onClick={() => void open()} disabled={state === "loading"}
-      className="text-sm font-semibold text-blue-800 dark:text-blue-300 underline">
+  const { citation } = binding;
+  const day = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
+  // The server's answer was accepted only because it contains the quote, so the quote can be marked in its passage.
+  const at = source ? source.content_text.indexOf(citation.quote ?? "") : -1;
+
+  return <div className="campus-citation-source">
+    {state !== "success" && <button type="button" className="campus-text-button" onClick={() => void open()} disabled={state === "loading"}>
       {state === "loading" ? t("c3CitationSource.17") : t("c3CitationSource.18")}
-    </button>
-    {state === "expired" && <p role="alert">{t("sess.1")} <a className="underline" href={sessionLoginHref(`/chat?conversation_id=${binding.conversationId}`)}>{t("sess.2")}</a>.</p>}
+    </button>}
+    {state === "expired" && <p role="alert">{t("sess.1")} <a href={sessionLoginHref(`/chat?conversation_id=${binding.conversationId}`)}>{t("sess.2")}</a>.</p>}
     {state === "denied" && <p role="alert">{t("c3CitationSource.19")}</p>}
     {state === "error" && <p role="alert">{t("c3CitationSource.20")}</p>}
-    {source && <section aria-label={t("c3CitationSource.21")} className="mt-3 text-sm">
-      {binding.citation.source_status === "SYNTHETIC" && <p className="font-semibold">{t("c3CitationSource.22")}</p>}
-      <p>{t("cite.1")} {source.issuer}</p>
+    {source && <section aria-label={t("c3CitationSource.21")}>
+      {citation.source_status === "SYNTHETIC" && <p className="campus-citation-warn" data-tone="warning"><AlertTriangle size={17} aria-hidden="true" />{t("c3CitationSource.22")}</p>}
+      <h4>{t("c3CitationSource.23")}</h4>
+      <div className="campus-citation-passage" tabIndex={0} data-testid="original-source-text">{at < 0 || !citation.quote ? source.content_text
+        : <>{source.content_text.slice(0, at)}<mark>{citation.quote}</mark>{source.content_text.slice(at + citation.quote.length)}</>}</div>
       {source.applicability_note && <p>{source.applicability_note}</p>}
-      {!binding.citation.version_label.startsWith("public-") && <>
-        <p>{t("cite.4")} {binding.citation.version_label}</p>
-        {!source.applicability_note && <p>{t("cite.5")} {new Date(source.effective_from).toLocaleString("vi-VN", { timeZone: "Asia/Bangkok" })}{source.effective_until ? ` ${t("cite.6")} ${new Date(source.effective_until).toLocaleString("vi-VN", { timeZone: "Asia/Bangkok" })}` : ""} (UTC+7)</p>}
-      </>}
-      <p>{t("cite.7")} {readableLocator(binding.citation.locator, binding.citation.source_title) || t("cite.8", { n: binding.citation.locator.page_start ?? "" })}</p>
-      <p>{t("c3CitationSource.23")}</p>
-      <div className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded border p-3" data-testid="original-source-text">{source.content_text}</div>
+      <dl className="campus-facts">
+        <div><dt>{t("cite.1")}</dt><dd>{source.issuer}</dd></div>
+        {!citation.version_label.startsWith("public-") && <>
+          {!internalRef(citation.version_label) && <div><dt>{t("cite.4")}</dt><dd>{citation.version_label}</dd></div>}
+          {!source.applicability_note && <div><dt>{t("cite.5")}</dt><dd>{day(source.effective_from)}{source.effective_until ? ` ${t("cite.6")} ${day(source.effective_until)}` : ""}</dd></div>}
+        </>}
+        <div><dt>{t("cite.7")}</dt><dd>{readableLocator(citation.locator, citation.source_title) || t("cite.8", { n: citation.locator.page_start ?? "" })}</dd></div>
+      </dl>
     </section>}
   </div>;
 }

@@ -1,7 +1,10 @@
 "use client";
 
 import React, { Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { AppShell } from "../../../components/AppShell";
 import { ProcedureRunner } from "../../../features/procedures/ProcedureRunner";
 import { MyProcedures } from "../../../features/procedures/MyProcedures";
@@ -19,18 +22,25 @@ function Content() {
   );
 }
 
-export default function ProcedurePage() {
+function ProcedureContent() {
+  const t = useT();
   return (
-    <AppShell activeNav="services">
-      <div className="campus-knowledge space-y-6">
+    <div className="campus-page services-page">
+      <div>
+        <Link href="/services" className="case-back" data-always><ArrowLeft size={18} aria-hidden="true" />{t("osw.27")}</Link>
         <header className="campus-page-heading">
-          <div data-eyebrow="Làm thủ tục cùng trợ lý">
-            <h1>Làm thủ tục</h1>
-            <p>Trợ lý giúp bạn điền thông tin và kiểm tra điều kiện. Hồ sơ chỉ được gửi khi bạn bấm “Gửi hồ sơ”.</p>
+          <div>
+            <h1>{t("proc.title")}</h1>
+            <p>{t("proc.lead")}</p>
           </div>
         </header>
-        <Suspense fallback={<p role="status">Đang tải…</p>}><Content /></Suspense>
       </div>
-    </AppShell>
+      <Suspense fallback={<p role="status" className="sr-only">{t("stx.5")}</p>}><Content /></Suspense>
+    </div>
   );
+}
+
+export default function ProcedurePage() {
+  const t = useT();
+  return <AppShell activeNav="services" needsAccount title={t("proc.title")}><ProcedureContent /></AppShell>;
 }

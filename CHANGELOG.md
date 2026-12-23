@@ -6,25 +6,72 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The server kit installs the knowledge worker: a unit of its own (`campus247-worker`), an entry in `/health/ready`, a watchdog alert when it stops, and Tesseract for scanned pages. Before, nothing on a Linux server processed the documents added there.
+- Approving many documents at once, the differences between a new version and the one in force, and the recognised text beside its page, on the page for adding documents.
+- The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
+- The crawler can read the files that school pages show from Google Drive, through the Drive API with a free key of the owner (`CAMPUS247_GOOGLE_DRIVE_KEY_FILE`). Without a key each file is named in the report together with its article; a file somebody added by hand is reported as already there.
+- The list of added documents can be searched by title, with or without Vietnamese accents (`GET /documents?q=`).
+- `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` lets the worker remove older index builds. Off by default: nothing is deleted.
 - Training office (features `training.office` and `training.registration`, on in the cloud profile): academic-year plans with approval, course sections, lecturer assignment, timetabling with room, lecturer and student clash checks, exams, course registration rounds, and changes after a term is final. Published timetables reach the students' own timetable and the learning classes. Scope and what is not done: `docs/TIMETABLE_BUSINESS_PLAN_20261221.md`.
 - A card asks for confirmation before an important action (send, publish, approve, reject, cancel, delete), and every write shows a short message with its outcome. Each role sees exactly the pages the access matrix gives it.
 - The system administrator can delete tickets, room bookings, rooms, announcements and reply templates, and restore them and deleted courses, class meetings and exams. A deleted record is hidden everywhere and kept; the audit log says who, when and why, and cannot be deleted itself. A record comes back only if it still fits: the room is free and the timetable rules hold.
 - Every page carries its own content security policy and runs only its own scripts. CodeQL scans the Python, TypeScript and workflow code on every pull request and on `main`.
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+- "Hôm nay" (`/`) is the page after sign-in. It shows what is on today and what waits for the account: classes, exams and requests for a student; the queue, missing answers, withdrawals or plans for each office. Each figure opens the list behind it.
+- Visitors can read the school's public announcements and the privacy notice. Any other page shows one sign-in card in place of parts that fail one by one, and a page for another role says who it is for.
+- Every page has its own browser tab title, and the site has a favicon. The app icons and the 404 page use the graduation-cap logo of the menu.
 - RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
+- Requests about personal data have a desk: `/privacy` sends a request to correct or delete data and shows the answer, the administration page has the queue, and nobody handles their own request while another administrator can. Each person can download a copy of their own data (`GET /v1/privacy/export`).
+- Training office: an approved year plan can be taken back for a correction with a reason; terms, courses, classes and planned lessons can be edited; a term or a draft year entered by mistake can be dropped while nothing depends on it. Exams can be added, moved and cancelled after the class lists are final, and a running class can be handed to another lecturer from its next lesson on; each lesson counts in the hours of the lecturer who held it. Everybody the change concerns is told, with the old and the new schedule.
+- Course registration: a student can take back a withdrawal request or a wish that waits for an answer, the office can decline a wish with a reason, and a planned round can be edited or removed.
+- Learning: lecturers take down a question or a reply with a reason; a published question set can be retired; an archived class can be opened again by the training office; any lecturer of a class ends a presentation left open; new material, questions and answers also reach the bell. Switching off downloads for the students of a class no longer stops its own lecturers.
+- Rooms: a room can be put into maintenance, and the people who booked it or teach in it are told. An officer hears of a new request, and gives a reason for cancelling someone else's booking.
+- Announcements: the author can list who has not confirmed reading.
+- Timetable: a calendar file (`.ics`) from the week on screen. To-do list: a task hidden by mistake can be taken back; the button says "hide", because only the source knows that a notice was confirmed or a case answered. Notification settings: install Campus 24/7 as an app.
+- Drafts of service requests can be deleted by their owner.
 
 ### Changed
 
+- Every decision about a document names the state it was taken in. A document somebody else has just handled answers 409 `DOCUMENT_STATE_CHANGED` instead of being overwritten.
+- A scanned page read with little confidence is named and left out; the average of the document no longer hides it. Texts typed in fonts from before Unicode (TCVN3, VNI) are refused with advice.
+- A release waits until the index of the one before it is built and loaded. Before, approving in several batches kept restarting the build and nothing reached the assistant until the last one.
+- A decision taken on the older knowledge page (withdrawn, refused, published) moves the document here as well.
+- `GET /v1/knowledge/platform/versions/{id}/rendition` takes `part=text`: the words of each page and how they were read, without the geometry.
 - Answer-gap reports: each person may send 10 a day, besides the limit for everyone, and full names in the text are hidden before it is stored. The consent text says so and asks again.
 - While the web frontend restarts, visitors see a waiting page (503) that reloads by itself, not an error. The site has a `robots.txt` that keeps search engines out.
 - Exam reminders go to every student account with an upcoming exam, and reminders for exit tickets and practice also work when the learning store is PostgreSQL. Before, a cloud deployment sent them to one account or not at all.
 - A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
 - The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
 - A procedure whose quoted clause no longer matches the served documents is switched off and logged. Before, the API did not start.
+- The whole web interface is redrawn on the existing look (blue, left menu, rounded white cards), for every role, on phone, tablet and desktop, light and dark: page layouts, dialogs (sheets from the bottom on a phone), forms that open next to their row, empty, error and loading states, and the wording. `apps/web/DESIGN.md` describes it.
+- Wide screens get their own layouts, up to 1480px: the case desk with a list and a case that scroll on their own, announcements read beside their list, a month beside the week, filters beside free rooms, credits beside course registration. "Hôm nay" shows the next entry and the week, or the figures of an office, on its blue card, and the cases, plans or requests to start with. The phone layout stays.
+- The search box is a command panel (Ctrl K): frequent actions, pages, own cases, a question to the assistant. The bell opens the newest notifications in place. Keys for repeated work: J, K, R in cases, arrows and T in the timetable, `?` for the list and the switch that turns them off. Pressing a free hour of the week adds an event there.
+- Announcement notifications open the announcement itself (`/announcements?id=…`).
+- A toast says "saved" only when something was saved. Asking a question, checking a rule and previewing are silent.
+- `scripts/qa/web_acceptance.mjs` follows the new screens.
+- One name for each thing on every page and in every notification; `apps/web/DESIGN.md` lists the words. The student pages in English no longer show Vietnamese sentences of the interface, and the 404 and waiting pages follow the chosen language.
+- Announcements: a draft can be saved, taken up again and deleted, sent at a chosen time, or called back before it goes out; the author sees why one was returned.
+- Training office: a confirmation says what changes in words ("bộ môn", "sĩ số tối đa"), notifications name the course and not its code, and two terms with the same name show their school year.
+- Knowledge releases show only the actions possible in their state. A lecturer can correct a question of an unpublished practice set, and is told which question has a quote that is not on its page.
+- Exit-ticket reminders stop when the reminders on "Hôm nay" are on, as exam reminders already did, so nobody is reminded twice. Reminders open the class session they are about.
+- Policy rules: the approval belongs to one text. It lapses when the text changes, and nobody approves a rule they wrote or changed last unless they are the only reviewer, which the audit log says. A restart no longer publishes the file back over a rule people changed.
+- Announcements: a lecturer writes only to the class sections they teach, nobody signs for another office, an important change asks for the confirmation again, and an expired notice is never sent.
+- Feature switches: a change for some people only is checked in full, shown and counted, and can last 1, 7 or 30 days. The switches for the English interface and the installable app now take effect in the browser. Device notifications depend on the installable app.
+- A procedure in progress is dropped after 30 days without a change, not 30 days after it began, and is judged again when its playbook was updated.
+- The special schedule of a class (weekend or concentrated teaching) is decided by the board by the class code, at any time.
 
 ### Fixed
 
+- Dependencies (23 Dec 2026): pypdf 7.2.0, a new major version, closes GHSA-vxwm-8m4v-3m2w (a crafted PDF could use a very large amount of memory). The text read from PDF files is unchanged.
+- Crawling, after the first runs on the real pages of huce.edu.vn, ctsv.huce.edu.vn and sinhvien.huce.edu.vn (23 Dec 2026): a run reads new notices before the menu of the site and before older parts of a list; the footer, the columns beside an article, the visit counter and the banner of a section stay out of its text and title; an article with three columns is no longer taken for a list; the forms and decisions kept in the school's file manager are read; a notice whose pictures the school closes to crawlers says so in the report.
+- Adding documents: automatic numbering, merged cells, formulas and text boxes of Word files; one document the system fails on no longer holds up the others; an index build that was stopped or lost is made again.
+- Crawling: the text of a page no longer changes with the day, the visit counter or the side boxes, so an unchanged page is not proposed as a new version; one broken link or slow page no longer ends a run; a source that never answered, or only with server errors, is reported as failed.
+- Crawling: the date of an article is no longer taken from the clock of the site or from other news; the summary, tables and articles beside the longest part of a page are kept; a notice of one sentence or one picture is found beside a long column of news; attachments a run had no time for are read first in the next one.
+- Crawling: visit counters and contact boxes beside an article stay out of its text; the date of a notice posted today is kept; a page that only lists documents brings its files and is no document of its own; lists of students are recognised under more kinds of headings, and timetables and lists of staff are no longer mistaken for them.
+- Advisory reviews: one document the model cannot answer for no longer holds up the reviews of the others.
+- Reading files: an article deleted with tracked changes no longer keeps its number; pages with large tables take milliseconds instead of ten seconds to analyse.
+- A question about a programme's total credits is looked up whenever it names anything to look up by (a class code, a short name, a programme added later). Before, it was asked "which major?" unless the programme was one the rule knew, which stopped 46 of the 3,018 evaluation questions. An answer found without a recognised programme says whose total it is, and a look-up that finds nothing asks for the programme's full name.
 - The timetable assistant answers from the timetable only when it understands the whole question. Questions with other conditions go to the ordinary assistant.
 - Training office: the dates of an academic year stay fixed once a term is published; a change over several weeks checks the periods of each week; registrations and cancellations after a term is finalized reach the student's timetable and learning classes; cancelling a section closes its waiting withdrawal requests; two overlapping timetable publications cannot undo each other.
 - Rooms: an exam held in several rooms keeps each of them busy, in bookings and in timetabling.
@@ -37,9 +84,31 @@ All notable changes to this project are documented here. The format follows [Kee
 - Simulated semester: no exam shares a room with a class or another exam at the same hour (six did).
 - The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+- The rooms page no longer renders a different time on the server and in the browser, and its default start time follows Vietnam time.
+- Learning: the version comparison shows its labels in place of raw text keys.
+- The audit log and the staff and admin screens show Vietnamese labels in place of internal codes.
+- A menu narrowed by a small window returns to the width the person chose.
+- Pages no longer jump while they load on a phone: the numbers, the sentence of the day and the privacy notice keep their place from the start.
+- The switches of the reminder settings no longer fail with a server error.
+- When the server fails, a page says so and offers to try again. Before, some pages asked to check the fields of a form, to sign in, or said that there were no exams.
+- Previewing an announcement again updates its draft and no longer leaves another one behind. A room that needs approval is reported as asked for, not as booked.
+- The audit log and the list of deleted records name the person, also one the account directory does not know.
+- Keyboard: Tab goes from the search box into the page. Before, the focus was lost in the closing list.
+- Phone: an open case or announcement starts below the top bar, with its back button in sight.
+- The first set-up of the local knowledge database passes the password through a pipe; no file with it is left behind.
+- A dialog with typed text stays open when the person taps outside it. A request sent from one device is shown as sent on another.
 - The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
 - Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
 - Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.
+- The administration page, announcements and the training office read one list of accounts; lecturers and administrators kept in the learning file were missing from some of them.
+- Exams: no exam falls on a day off, in the past, over two days or in a room out of service, and a midterm belongs to its term. Lecturer clashes are judged by account, not by name.
+- Training office: moving a term names the classes whose lessons no longer fit, a term without classes is neither published nor finalized, and refusals name the box on the screen.
+- Reminders: an exam that moved and a case sent back once more are reminded about again. The invented seven-day deadline of such a case is gone.
+- Learning on PostgreSQL: the training office saw an empty catalogue, and the timetable sync made a second session when a meeting moved.
+- A number too large for the database, or an empty value for a field that needs one, is answered as a bad request and not as a server error.
+- The calendar file no longer gives a person's own entry an invented course code and lecturer.
+- The timetable page never shows invented lessons when the server has none or cannot be reached.
+- Policy impact: after a rollback the next release is compared with the one that ran, and conflicts between sources respect the dates each source is in force.
 
 ## [0.1.0] - 2026-12-19
 

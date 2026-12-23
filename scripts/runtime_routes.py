@@ -7,6 +7,7 @@ Pages are now read from the app folder, so a new page is served without editing 
 """
 from __future__ import annotations
 
+import re
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -105,33 +106,55 @@ def foreign_origin_write(method: str, path: str, origin: str | None, own_origin:
     return origin.rstrip("/") != own_origin.rstrip("/")
 
 
-NOT_FOUND_HTML = (
-    '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    "<title>Không tìm thấy trang — Campus 24/7</title>"
+_PAGE_HTML = (
+    '<!doctype html><html lang="%(lang)s"><head><meta charset="utf-8">%(head)s<meta name="viewport" content="width=device-width,initial-scale=1">'
+    "<title>%(title)s · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
     # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
-    "<style>:root{color-scheme:light dark;--bg:#F6F8FB;--card:#FFFFFF;--text:#0F172A;--muted:#4B5670;--line:#E3E8F1;--brand:#2250D3;--brand-text:#2250D3}"
-    "@media (prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#121B2E;--text:#E8EDF7;--muted:#A3B0C9;--line:#243050;--brand-text:#8FB0FF}}"
+    "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand:#2250D3;--brand-text:#2250D3}"
+    "@media (prefers-color-scheme:dark){:root{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}}"
+    "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-latin.woff2) format('woff2')}"
+    "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-vietnamese.woff2) format('woff2');"
+    "unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}"
+    "@font-face{font-family:'Be Vietnam Pro';font-weight:600 700;font-display:swap;src:url(/fonts/BeVietnamPro-700-latin.woff2) format('woff2')}"
+    "@font-face{font-family:'Be Vietnam Pro';font-weight:600 700;font-display:swap;src:url(/fonts/BeVietnamPro-700-vietnamese.woff2) format('woff2');"
+    "unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}"
     "body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);"
     "font:16px/1.6 'Be Vietnam Pro',system-ui,'Segoe UI',sans-serif}"
     "main{max-width:26rem;margin:1rem;padding:2.5rem 2rem;text-align:center;background:var(--card);border:1px solid var(--line);"
     "border-radius:1.25rem;box-shadow:0 12px 32px rgba(15,23,42,.08)}"
-    ".mark{display:inline-grid;place-items:center;width:3rem;height:3rem;border-radius:.9rem;background:var(--brand);color:#fff;font-weight:700;font-size:1.25rem}"
-    ".code{margin:1rem 0 0;color:var(--brand-text);font-weight:700;letter-spacing:.08em;font-size:.8rem}"
+    ".mark{display:inline-grid;place-items:center;width:3rem;height:3rem;border-radius:.9rem;background:var(--brand);color:#fff}"
+    ".code{margin:1rem 0 0;color:var(--brand-text);font-weight:600;font-size:.9rem}"
     "h1{font-size:1.5rem;font-weight:700;margin:.25rem 0 .5rem}p{margin:0;color:var(--muted)}"
     "a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.4rem;border-radius:.75rem;background:#2250D3;color:#fff;font-weight:600;text-decoration:none}"
     "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style></head>"
-    '<body><main><span class="mark" aria-hidden="true">C</span><p class="code">LỖI 404</p><h1>Không tìm thấy trang</h1>'
-    "<p>Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.</p>"
-    '<a href="/chat">Về trợ lý học vụ</a></main></body></html>'
+    '<body><main><span class="mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/>'
+    '<path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><p class="code">%(mark)s</p><h1>%(title)s</h1>'
+    '<p>%(text)s</p><a href="%(href)s">%(action)s</a></main></body></html>'
 )
 
 
-UNAVAILABLE_HTML = (
-    NOT_FOUND_HTML.replace("Không tìm thấy trang", "Trang đang được cập nhật").replace("LỖI 404", "XIN CHỜ MỘT CHÚT")
-    .replace("Địa chỉ này không tồn tại hoặc chưa được mở trong phiên bản hiện tại.", "Trang sẽ tự mở lại sau vài giây.")
-    .replace('<a href="/chat">Về trợ lý học vụ</a>', '<a href="">Tải lại</a>')
-    .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="refresh" content="5">')
-)
+def _page(**words: str) -> str:
+    page = _PAGE_HTML
+    for name, value in words.items():
+        page = page.replace(f"%({name})s", value)
+    return page
+
+
+NOT_FOUND_HTML = _page(lang="vi", head="", mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
+                       href="/", action="Về trang Hôm nay")
+NOT_FOUND_HTML_EN = _page(lang="en", head="", mark="Error 404", title="Page not found", text="This address does not exist, or the page is closed for now.",
+                          href="/", action="Back to Today")
+_RELOAD = '<meta http-equiv="refresh" content="5">'
+UNAVAILABLE_HTML = _page(lang="vi", head=_RELOAD, mark="Xin chờ một chút", title="Trang đang được cập nhật",
+                         text="Trang sẽ tự mở lại sau vài giây.", href="", action="Tải lại")
+UNAVAILABLE_HTML_EN = _page(lang="en", head=_RELOAD, mark="One moment", title="This page is being updated",
+                            text="It opens again by itself in a few seconds.", href="", action="Reload")
+
+
+def _reads_english(request) -> bool:
+    """The interface language the reader chose, kept by the web in the `lang` cookie (apps/web/src/lib/i18n)."""
+    return re.search(r"(?:^|;\s*)lang=en(?:;|$)", request.headers.get("cookie", "")) is not None
 
 
 def unavailable_response(request):
@@ -140,7 +163,7 @@ def unavailable_response(request):
 
     headers = {"Cache-Control": "no-store", "Retry-After": "5"}
     if "text/html" in request.headers.get("accept", ""):
-        return HTMLResponse(UNAVAILABLE_HTML, status_code=503, headers=headers)
+        return HTMLResponse(UNAVAILABLE_HTML_EN if _reads_english(request) else UNAVAILABLE_HTML, status_code=503, headers=headers)
     return JSONResponse({"detail": "Giao diện đang được cập nhật."}, status_code=503, headers=headers)
 
 
@@ -151,5 +174,5 @@ def not_found_response(request):
     path = request.url.path
     wants_html = "text/html" in request.headers.get("accept", "") and not path.startswith("/v1/")
     if wants_html:
-        return HTMLResponse(NOT_FOUND_HTML, status_code=404, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(NOT_FOUND_HTML_EN if _reads_english(request) else NOT_FOUND_HTML, status_code=404, headers={"Cache-Control": "no-store"})
     return JSONResponse({"detail": "Không tìm thấy tài nguyên."}, status_code=404, headers={"Cache-Control": "no-store"})

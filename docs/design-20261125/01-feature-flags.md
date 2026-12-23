@@ -314,7 +314,7 @@ Thêm `/v1/features` và `/v1/admin/features` vào `ALLOWED_API_PREFIXES` của 
 - Trang `/admin/features` (mới, `features/admin/FeatureFlagsPanel.tsx`):
   - Bảng nhóm theo `area`: tên, trạng thái hiệu lực (huy hiệu Bật/Tắt/Một phần), nguồn giá trị, người đổi gần nhất, cột "lối vào".
   - Bộ lọc: đang tắt, có ghi đè, cần khởi động lại.
-  - Nút đổi mở hộp thoại: ô lý do (bắt buộc), chọn hết hạn (1 giờ, 1 ngày, 7 ngày, không hết hạn), đối tượng (tùy chọn, dạng nâng cao), và khối preview liệt kê cờ phụ thuộc bị tắt theo. Chỉ có nút "Xác nhận" sau khi preview thành công.
+  - Nút đổi mở hộp thoại: ô lý do (bắt buộc), chọn hết hạn (1 ngày, 7 ngày, 30 ngày, không hết hạn). Đối tượng đặt qua API; trang cho biết thay đổi nào chỉ áp cho một số người và áp cho ai, và khối preview liệt kê cờ phụ thuộc bị tắt theo. Chỉ có nút "Xác nhận" sau khi preview thành công.
   - Tab "Lịch sử" đọc audit.
   - Trạng thái rỗng, đang tải và lỗi theo nếp `campus-*` sẵn có. Có tiếng Việt và tiếng Anh (`lib/i18n`).
 - Service worker (PWA): `/v1/features` luôn đi mạng (network-only), không cache.
@@ -376,10 +376,11 @@ Ký hiệu cột mặc định: L = hồ sơ `local`, C = hồ sơ `cloud`, ✓ 
 
 | Khóa | Lối vào | Phụ thuộc | L | C |
 |---|---|---|---|---|
-| `rooms.booking` | `/v1/rooms*`; trang `rooms`; nav `rooms` | — | ✓ | ✓ |
+| `rooms.booking` | `/v1/rooms*`; trang `rooms`; nav `rooms`; job `room_request_expiry` | — | ✓ | ✓ |
 | `schedule.personal` | `/v1/students/me/schedule`, `/v1/students/me/schedule/events*`; trang `schedule`; nav `schedule` | — | ✓ | ✓ |
 | `schedule.ics` | `/v1/students/me/schedule.ics` | schedule.personal | ✓ | ✓ |
 | `notifications.inbox` | `/v1/notifications*`; trang `notifications`; nav `notifications` | — | ✓ | ✓ |
+| `notifications.web_push` | `/v1/notifications/push*`; job `push_dispatch` | notifications.inbox, web.pwa (service worker nhận thông báo) | ✗ | ✗ |
 | `reminders.exam` | job `exam_reminders` (`run_reminders`) | notifications.inbox, schedule.personal | ✓ | ✓ |
 
 ### 5.5 Học liệu
@@ -427,7 +428,7 @@ Toàn bộ học liệu nằm dưới `/v1/learning/*`. Tiền tố con lấy t�
 | `ops.alerts` | job `alerts` | — | ✓ | ✓ | `kind=ops` |
 | `identity.oidc` | `/v1/auth/oidc*`, `/v1/auth/providers`; nút đăng nhập trường | — | ✗ | ✗ | `startup_wired` (cần `CAMPUS247_OIDC_CONFIG`) |
 | `web.pwa` | `sw.js`, `manifest.webmanifest`; đăng ký service worker | — | ✓ | ✓ | Tắt thì web gỡ đăng ký service worker và xóa cache |
-| `web.i18n_en` | nút chuyển ngôn ngữ, từ điển `en.ts` | — | ✓ | ✓ | |
+| `web.i18n_en` | nút chuyển ngôn ngữ, từ điển `en.ts` | — | ✓ | ✓ | Tắt thì mọi trang là tiếng Việt và không còn nút chuyển; lựa chọn của người dùng được giữ để dùng lại khi bật |
 
 ### 5.8 Tính năng mới của đợt (mặc định tắt ở mọi hồ sơ)
 

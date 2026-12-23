@@ -254,6 +254,10 @@ class CampusOpsStore:
                       (ticket_id, f"{prefix}{existing + index:06d}", owner, name, code, kind, title, summary, json.dumps(fields, ensure_ascii=False),
                        status, assignee[0] if assignee else None, assignee[1] if assignee else None, iso(created),
                        iso(created + timedelta(hours=2 if status != 'SUBMITTED' else 0)), iso(created + timedelta(days=7)), f"seed-{index}"))
+            if status in ("NEED_INFO", "RESOLVED"):  # the clock stands still in both, so the sample needs the moment it stopped
+                stopped = iso(created + timedelta(hours=26 if status == "RESOLVED" else 2))
+                c.execute("UPDATE ops_tickets SET paused_at=?, resolved_at=?, updated_at=? WHERE id=?",
+                          (stopped, stopped if status == "RESOLVED" else None, stopped, ticket_id))
             def event(kind_, who, role, body, offset, visibility="PUBLIC"):
                 c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                           (uuid7(), ticket_id, owner if role == "STUDENT" else "synthetic-officer-01", role, who, kind_, body, visibility, iso(created + offset)))

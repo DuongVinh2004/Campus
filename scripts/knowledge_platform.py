@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -147,6 +148,18 @@ def inventory():
     print(json.dumps({"inventory": str(target), "files": len(rows), "bytes": report["input_byte_count"], "ports": ports}))
 
 
+def set_first_password(postgres, cluster, password):
+    """Give a new cluster its owner's password before it ever listens, so no copy of it is left in a file for initdb.
+
+    initdb made the cluster refuse everyone; single-user mode reads the password from the pipe, then logins need it.
+    """
+    subprocess.run([str(postgres), "--single", "-D", str(cluster), "postgres"], cwd=ROOT, check=True,
+        input=f"ALTER ROLE knowledge_owner PASSWORD '{password}'\n".encode(), stdout=subprocess.DEVNULL)
+    rules = Path(cluster) / "pg_hba.conf"
+    rules.write_text("".join(line if line.startswith("#") else re.sub(r"\breject\s*$", "scram-sha-256\n", line)
+        for line in rules.read_text(encoding="utf-8").splitlines(keepends=True)), encoding="utf-8")
+
+
 async def bootstrap_local():
     if CONNECTION.exists() or CLUSTER.exists():
         raise ValueError("Fresh database targets required; retained state is never reinitialized")
@@ -165,11 +178,9 @@ async def bootstrap_local():
             stream.write(content)
     STATE.mkdir(parents=True, exist_ok=True)
     password = secrets.token_urlsafe(36)
-    password_file = checked_path(STATE / "bootstrap-password.txt", ROOT)
-    with password_file.open("x", encoding="utf-8") as stream:
-        stream.write(password + "\n")
     subprocess.run([str(PGROOT / "bin/initdb.exe"), "-D", str(CLUSTER), "--no-clean", "--encoding=UTF8",
-        "--locale=C", "--username=knowledge_owner", "--auth=scram-sha-256", "--pwfile=" + str(password_file)], cwd=ROOT, check=True)
+        "--locale=C", "--username=knowledge_owner", "--auth=reject"], cwd=ROOT, check=True)
+    set_first_password(PGROOT / "bin/postgres.exe", CLUSTER, password)
     with socket.socket() as client:
         if client.connect_ex(("127.0.0.1", DB_PORT)) == 0:
             raise ValueError("Target port already occupied; existing listener preserved")
@@ -387,11 +398,49 @@ def worker_feature_service(state=None):
         profile_values=load_feature_profile(profile, ROOT / "infra/profiles"), env=dict(os.environ), profile=profile)
 
 
+def ocr_adapter(storage):
+    """The Vietnamese text recognition installed on this machine: the bundled Node.js engine on Windows, the `tesseract` program
+    elsewhere. None when there is none: the worker still handles every file that carries its own text."""
+    log = logging.getLogger("campus247.worker")
+    try:
+        if os.name == "nt":
+            from campus247_worker.knowledge_ocr import LocalOcrAdapter
+            from advanced_rag_frontend import NODE
+            return LocalOcrAdapter(storage, node=NODE, package_root=NODE.parents[1] / "package.json")
+        from campus247_worker.knowledge_ocr_tesseract import TesseractOcr, find_tesseract
+        program = find_tesseract()
+        if program is not None:
+            return TesseractOcr(storage, executable=program)
+        log.warning("ocr_unavailable reason=NOT_INSTALLED scanned documents will ask for a file with text")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        log.warning("ocr_unavailable reason=%s scanned documents will ask for a file with text", type(error).__name__)
+    return None
+
+
+def models_probe(url="http://127.0.0.1:18081/info", *, keep_seconds=15.0):
+    """Whether the embedding server answers. A yes is kept for a while, a no is asked again every time."""
+    import httpx
+    last_yes = [float("-inf")]
+
+    async def ready():
+        if time.monotonic() - last_yes[0] < keep_seconds:
+            return True
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=3, verify=False) as client:  # loopback, plain HTTP
+                answered = (await client.get(url)).status_code == 200
+        except httpx.HTTPError:
+            answered = False
+        if answered:
+            last_yes[0] = time.monotonic()
+        return answered
+    return ready
+
+
 async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247_worker.knowledge import KnowledgeIngestionWorker
-    from campus247_worker.knowledge_ocr import LocalOcrAdapter
-    from advanced_rag_frontend import NODE
-    from knowledge_worker_loop import serve_worker
+    from knowledge_worker_loop import ErrorLog, serve_worker
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stderr)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per embedded passage otherwise
     if heartbeat_file:
         heartbeat_file = checked_path(Path(heartbeat_file).absolute(), ROOT)
         if heartbeat_file.parent.parent != STATE or not heartbeat_file.parent.name.startswith("resume-") or heartbeat_file.name != "worker-health.jsonl":
@@ -399,8 +448,8 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     parser_python = resolve_parser_python(ROOT)
     pool, _, platform, runtime = await components(rehearsal=rehearsal)
     worker = KnowledgeIngestionWorker(platform.repo, platform.storage, runtime.embedding, owner="worker-" + str(uuid4()),
-        parser_python=parser_python, platform=platform,
-        ocr_adapter=LocalOcrAdapter(platform.storage,node=NODE,package_root=NODE.parents[1] / "package.json"))
+        parser_python=parser_python, platform=platform, ocr_adapter=ocr_adapter(platform.storage))
+    worker.clear_scratch()
     from campus247.agent.guardrails.prompt_injection import PromptInjectionDetector
     from campus247.agent.prompts.composer import TrustDomain
     from campus247.application.knowledge.auto_publication import AutoPublicationService
@@ -415,18 +464,36 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
         from campus247.application.agents.knowledge_ops import KnowledgeOpsAgent
         from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
         from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
-        agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
-        review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        try:
+            agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
+            review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        except (OSError, ValueError) as error:  # the gateway has not been started yet: documents are read without its remarks
+            agent_review = review_store = None
+            logging.getLogger("campus247.ingestion").warning("knowledge_ops_agent_unavailable kind=%s; restart the worker once the gateway runs", type(error).__name__)
     auto = AutoPublicationService(platform, AutoPublicationStore(platform.repo),
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),
         baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"),
-        agent_review=agent_review, review_store=review_store)
+        agent_review=agent_review, review_store=review_store,
+        keep_builds=int(os.environ.get("CAMPUS247_RAG_V2_KEEP_BUILDS", "0") or 0))
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
-    crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher())
+    from campus247.infrastructure.knowledge.google_drive import GoogleDriveFiles, read_key
+    file_host = None  # without the key, a file that a school page shows from Google Drive is named in the report for a person
+    if os.environ.get("CAMPUS247_GOOGLE_DRIVE_KEY_FILE"):
+        try:
+            file_host = GoogleDriveFiles(read_key(os.environ["CAMPUS247_GOOGLE_DRIVE_KEY_FILE"]))
+        except (OSError, ValueError) as error:
+            logging.getLogger("campus247.ingestion").warning("google_drive_key_unavailable kind=%s; files on Google Drive are left to a person", type(error).__name__)
+    crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher(), file_host=file_host)
     features = worker_feature_service()
+    failed = ErrorLog()
+
+    async def publish_status(state):
+        await auto.store.ensure()
+        async with platform.repo.pool.acquire() as conn:
+            await auto.store.worker_beat(conn, worker.owner, state)
 
     class Ticks:
         """One entry for everything the ingestion loop does between jobs; a failing part never stops the others.
@@ -437,12 +504,15 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
                 try:
                     if features.job_enabled(job):
                         await part.tick()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as error:  # noqa: BLE001 -- logged; the other part still runs and the next tick retries
+                    failed(job, error)
     try:
         await serve_worker(worker, rehearsal_connection(rehearsal)["database"] if rehearsal else DB_NAME,
-            heartbeat_file, once=once, auto=None if rehearsal else Ticks())
+            heartbeat_file, once=once, auto=None if rehearsal else Ticks(), models_ready=models_probe(),
+            publish_status=None if rehearsal else publish_status)
     finally:
+        await crawl.stop()  # it holds a connection: the pool would wait for the end of the whole run, and so does an index build
+        await auto.stop()
         await pool.close()
 
 
@@ -601,7 +671,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     original_lifespan = app.router.lifespan_context
     from campus247.application.document_request.local_preparation import LocalPreparationService
     from campus247.presentation.local_preparation import create_local_preparation_router
-    app.include_router(create_local_preparation_router(LocalPreparationService(app.state.actor_state_store, platform)))
+    preparation_service = LocalPreparationService(app.state.actor_state_store, platform)
+    app.include_router(create_local_preparation_router(preparation_service))
     # Durable campus operations (rooms, timetable, notifications, tickets, staff queue, admin overview).
     # The older in-memory demo routes for the same paths are removed so nothing writes to a volatile store.
     from campus247.application.campus_ops.service import CampusOpsService
@@ -629,28 +700,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
     def admin_accounts():
-        """Every local account for the administrator page: names, roles and codes only, never a hash or a key."""
-        rows = []
-        owner = owner_adapter.directory()
-        rows.append({"subject_id": owner["owner_id"], "display_name": owner.get("display_name") or "Chủ dự án",
-                     "username": owner.get("username", ""), "roles": ["KNOWLEDGE_ADMIN"], "code": "", "source": "owner"})
-        for adapter, role, code_key in ((campus_adapter.student, "STUDENT", "student_code"), (staff_adapter, "SUPPORT_OFFICER", "staff_code")):
-            if adapter.path.is_file():
-                one = adapter.directory()
-                rows.append({"subject_id": one["subject_id"], "display_name": one.get("display_name") or ("Sinh viên local" if role == "STUDENT" else "Cán bộ local"),
-                             "username": one.get("username", ""), "roles": [role], "code": one.get(code_key, ""), "source": "local"})
-        if directory_adapter.path.is_file():
-            from campus247.infrastructure.identity.local_directory import account_roles
-            for a in directory_adapter.directory()["accounts"]:
-                # Every directory role counts here, the training office and academic board included, and a lecturer who
-                # heads a department carries DEPARTMENT_HEAD too, so UAM sole_approver sees every holder of a permission.
-                rows.append({"subject_id": a["subject_id"], "display_name": a["display_name"], "username": a["username"],
-                             "roles": [r.value for r in account_roles(a)], "code": a.get("student_code") or a.get("staff_code") or "",
-                             "class_code": a.get("class_code"), "source": "directory"})
-        return rows
+        """Every account for the administrator page and for UAM sole_approver: names, roles and codes, never a hash or a key."""
+        return [{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")}
+                for a in campus_adapter.people()]
 
     # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
     ops_service.accounts = admin_accounts
+    feature_service.names = ops_service.people_names  # the history of switches names who changed them
     platform.sole_approver = lambda actor: ops_service.sole_approver("knowledge.publish", actor)
     app.state.account_locked = ops_service.is_locked
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
@@ -661,6 +717,58 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.admin_records import create_admin_records_router
     records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
     app.include_router(create_admin_records_router(records_service))
+    # Requests about personal data: the queue of the system administrators, and each person's copy of their own data.
+    import logging
+
+    from campus247.application.privacy.consent import ServiceUnavailableError
+    from campus247.application.privacy.desk import PERMISSION as PRIVACY_PERMISSION, PrivacyDesk
+    from campus247.application.privacy.export import PersonalDataExport
+    from campus247.ports.identity import IdentityRole
+    from campus247.presentation.privacy_desk import create_privacy_desk_router
+    privacy_desk = PrivacyDesk(ops_service.store, processors=lambda asker: ops_service.approvers(PRIVACY_PERMISSION, asker),
+                               sole_approver=lambda actor: ops_service.sole_approver(PRIVACY_PERMISSION, actor), accounts=admin_accounts)
+    privacy_requests = getattr(app.state, "privacy_request_service", None)  # none in an app without the privacy routes
+    try:
+        if privacy_requests is not None:
+            privacy_requests.desk = privacy_desk
+            for filed in privacy_requests.every_request():  # those sent before there was a desk
+                privacy_desk.file(filed)
+    except ServiceUnavailableError:  # an unreadable record must not keep the whole API from starting; the next start tries again
+        logging.getLogger("campus247.privacy").exception("privacy requests on file could not be handed to the desk")
+
+    async def own_conversations(actor):
+        now, rows = datetime.now(UTC), []
+        for held in await conversations.list_owned_conversations(actor.subject_id):
+            if held.mode == "temporary" or held.retention_expires_at <= now:
+                continue
+            rows.append({"created_at": held.created_at.isoformat(), "messages": [
+                {"from": str(getattr(m.sender_type, "value", m.sender_type)), "text": m.content_redacted, "at": m.created_at.isoformat()}
+                for m in await conversations.list_messages(held.id) if m.redacted_at is None]})
+        return rows
+
+    def own_consents(actor):
+        return [{"purpose": c.purpose, "decision": c.decision, "notice_version": c.notice_version, "recorded_at": c.recorded_at.isoformat()}
+                for c in app.state.privacy_consent_service.list_user_consents(actor.subject_id)]
+
+    def own_drafts(actor):
+        if not actor.has_role(IdentityRole.STUDENT):  # only students prepare cases
+            return []
+        return [{**row["form"], "created_at": row["created_at"], "updated_at": row["updated_at"]} for row in preparation_service.list(actor)["items"]]
+
+    own_readers = {"conversations": ("Hội thoại với trợ lý", own_conversations), "consents": ("Lựa chọn đồng ý", own_consents),
+                   "drafts": ("Bản nháp hồ sơ", own_drafts)}
+    if learning_service is not None:
+        own_readers["learning"] = ("Hoạt động trong lớp học số", learning_service.own_records)
+        from campus247.application.campus_ops.reminders import notify_unless_off
+        from campus247.application.learning.inbox import PREFERENCE
+
+        def learning_inbox(messages):
+            if feature_service.enabled("notifications.inbox"):
+                notify_unless_off(ops_service.store, "LEARNING", messages, pref_kind=PREFERENCE)
+
+        learning_service.inbox = learning_inbox
+    app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
+        ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -672,14 +780,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.infrastructure.identity.directory_recipients import LocalRecipientDirectory
     from campus247.presentation.announcements import create_announcements_router, register_announcement_errors
 
-    def announcement_accounts():
-        accounts = list(directory_adapter.directory()["accounts"])
-        local = campus_adapter.student.directory()
-        accounts.append({"role": "STUDENT", "subject_id": local["subject_id"], "faculty_code": None, "class_code": None})
-        accounts.append({"role": "KNOWLEDGE_ADMIN", "subject_id": owner_adapter.directory()["owner_id"]})
-        return accounts
+    from campus247.infrastructure.training.class_sections import ClassSections
 
-    announcement_service = AnnouncementService(ops_service.store, LocalRecipientDirectory(announcement_accounts), enabled=feature_service.enabled,
+    def announcement_accounts():
+        locked = ops_service.account_locks()  # nobody reads with a locked account; once unlocked, it is caught up
+        return [a for a in campus_adapter.people() if a["subject_id"] not in locked]
+
+    class_sections = ClassSections(ops_service.store, lambda: {
+        a["student_code"]: a["subject_id"] for a in announcement_accounts() if a.get("student_code")})
+    announcement_service = AnnouncementService(ops_service.store, LocalRecipientDirectory(announcement_accounts, sections=class_sections), enabled=feature_service.enabled,
                                                sole_approver=lambda actor: ops_service.sole_approver("announcement.approve", actor),
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
@@ -695,9 +804,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     def wire_training():
         nonlocal training_sync
-        from campus247.infrastructure.identity.local_directory import (
-            account_roles as directory_roles,
-        )
         from campus247.infrastructure.training.wiring import (
             training_service as build_training_service,
         )
@@ -707,26 +813,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             register_training_errors,
         )
 
-        def directory_accounts():
-            return directory_adapter.directory()["accounts"] if directory_adapter.path.is_file() else []
-
         def training_lecturers():
             return [{"subject_id": a["subject_id"], "display_name": a["display_name"], "department_code": a.get("department_code")}
-                    for a in directory_accounts() if IdentityRole.LECTURER in directory_roles(a)]
+                    for a in campus_adapter.people() if IdentityRole.LECTURER.value in a["roles"]]
 
         def training_students():
-            rows = [{"student_code": a["student_code"], "subject_id": a["subject_id"], "display_name": a["display_name"],
-                     "class_code": a.get("class_code"), "program_code": a.get("program_code"), "cohort": a.get("cohort")}
-                    for a in directory_accounts() if a.get("student_code")]
-            if campus_adapter.student.path.is_file():
-                local = campus_adapter.student.directory()
-                if local.get("student_code") and not any(r["student_code"] == local["student_code"] for r in rows):
-                    from campus247.infrastructure.repositories.campus_ops_seed import (
-                        LOCAL_STUDENT_CLASS,
-                    )
-                    rows.append({"student_code": local["student_code"], "subject_id": local["subject_id"],
-                                 "display_name": local.get("display_name") or "Sinh viên local", "class_code": LOCAL_STUDENT_CLASS})
-            return rows
+            return [{key: a.get(key) for key in ("student_code", "subject_id", "display_name", "class_code", "program_code", "cohort")}
+                    for a in campus_adapter.people() if a.get("student_code")]
 
         calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
         # Phase 7: prerequisites and prior courses are judged on a simulated transcript (the courses of the student's
@@ -789,7 +882,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.policy_rules import create_policy_rules_router, register_policy_rule_errors
     policy_rules = PolicyRulesService(
         PolicyRulesStore(checked_path(identity_root / "policy-rules.sqlite3", ROOT)), load_vocabulary(ROOT / "config/policy/variables.toml"),
-        rag_units.text, rag_units.release, signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled)
+        rag_units.text, rag_units.release, signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled,
+        sole_approver=lambda actor: ops_service.sole_approver("policy.review", actor),
+        reviewers=lambda asker: ops_service.approvers("policy.review", asker),
+        notify=lambda subject, title, body, link: ops_service.tell(subject, "POLICY_RULE", title, body, link))
     policy_rules.seed_from_directory(ROOT / "config/policy/rules", ROOT / "config/policy/gold")
     app.include_router(create_policy_rules_router(policy_rules))
     register_policy_rule_errors(app)
@@ -1011,7 +1107,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 from campus247.infrastructure.leader import BackgroundLeader
                 leader = application.state.background_leader = BackgroundLeader(lambda: pool)
 
-                from campus247.application.campus_ops.reminder_job import run_reminders
+                from campus247.application.campus_ops.reminder_job import run_reminders, run_room_request_expiry
 
                 from campus247.application.features.jobs import run_gated
 
@@ -1022,6 +1118,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
+                    jobs.append(gated("room_request_expiry", lambda: run_room_request_expiry(ops_service)))
                     if push_dispatcher is not None:
                         from campus247.application.campus_ops.push import run_push_dispatch
                         jobs.append(gated("push_dispatch", lambda: run_push_dispatch(push_dispatcher)))
@@ -1148,7 +1245,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         return response
 
     from campus247.application.assistance.state_storage import StateScope
-    from campus247.ports.identity import IdentityRole
     from campus247.presentation.identity import get_current_identity
 
     from campus247.application.assistance.durable_services import ConfirmedPreview
@@ -1272,9 +1368,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         async def frontend(page_path: str, request: Request):
             if request.method == "HEAD" and page_path.startswith(("v1/", "health/")):
                 raise HTTPException(405, headers={"Allow": "GET"})  # pages answer HEAD (link previews, monitors); the API does not
-            if page_path in {"", "knowledge"}:
+            if page_path == "knowledge":
                 from starlette.responses import RedirectResponse
-                return RedirectResponse("/chat" if not page_path else "/knowledge/sources")
+                return RedirectResponse("/knowledge/sources")
             if old_link := ANNOUNCEMENT_PATH.fullmatch(page_path):
                 from starlette.responses import RedirectResponse
                 return RedirectResponse(f"/announcements?id={old_link[1]}")  # links stored in notices sent before 2026-12-22
@@ -1392,6 +1488,16 @@ def serve_workers(port, workers, generation=False, frontend_port=None):
                 access_log=False, log_config=_log_config(), lifespan="on")
 
 
+async def until_stopped(work):
+    """Run a coroutine; `systemctl stop` (SIGTERM) cancels it, so that it can say it stopped, instead of ending the process at once."""
+    task = asyncio.ensure_future(work)
+    if os.name != "nt":
+        import signal
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+    with contextlib.suppress(asyncio.CancelledError):
+        return await task
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1415,7 +1521,7 @@ def main():
     elif args.command == "migrate":
         migrate(args.revision)
     elif args.command in {"worker", "worker-once"}:
-        asyncio.run(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat))
+        asyncio.run(until_stopped(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat)))
     elif args.workers > 1:
         if args.rehearsal or args.learning_rehearsal:
             parser.error("--workers above 1 is only for the retained runtime, not rehearsals")

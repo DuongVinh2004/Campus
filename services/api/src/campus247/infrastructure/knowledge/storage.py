@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from campus247.application.knowledge.platform_models import MAX_UPLOAD, PlatformError
+from campus247.application.knowledge.platform_models import DOCX_MEDIA, MAX_UPLOAD, PlatformError
 
 
 from campus247.application.knowledge.values import StoredArtifact, checked_path  # noqa: E402,F401 -- re-exported
@@ -21,6 +21,8 @@ def validate_signature(prefix: bytes, count: int, media_type: str):
         raise PlatformError(422, "EMPTY_FILE", "Tệp không có nội dung.")
     if media_type == "application/pdf" and not prefix.startswith(b"%PDF-"):
         raise PlatformError(422, "MIME_MISMATCH", "Nội dung không phải PDF.")
+    if media_type == DOCX_MEDIA and not prefix.startswith(b"PK\x03\x04"):
+        raise PlatformError(422, "MIME_MISMATCH", "Nội dung không phải tệp Word .docx (tệp .doc cũ cần lưu lại dạng .docx).")
     if media_type == "text/plain":
         try:
             import codecs
@@ -28,7 +30,7 @@ def validate_signature(prefix: bytes, count: int, media_type: str):
             if b"\x00" in prefix or prefix.startswith(b"%PDF-"):
                 raise ValueError
         except (ValueError, UnicodeError):
-            raise PlatformError(422, "MIME_MISMATCH", "TXT cần nội dung UTF-8 hợp lệ.") from None
+            raise PlatformError(422, "MIME_MISMATCH", "Tệp TXT cần lưu với bảng mã UTF-8 (trong Notepad: Lưu thành, Mã hóa UTF-8).") from None
 
 
 logger = logging.getLogger("campus247.knowledge.scan")

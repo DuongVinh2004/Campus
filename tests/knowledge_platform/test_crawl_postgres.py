@@ -38,7 +38,7 @@ class FakeWeb:
     def url(self, path):
         return f"https://{self.host}{path}"
 
-    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*"):
+    async def get(self, url, *, max_bytes=0, validators=None, accept="*/*", before_redirect=None):
         self.requests.append(url)
         item = self.pages.get(url)
         if item is None:
@@ -102,9 +102,12 @@ def test_crawl_dry_run_then_ingest_then_change_detection(retained_directory):
         await drain(worker, auto)
         items = (await auto.listing(admin))["items"]
         assert len(items) == 3 and all(i["origin"] == "CRAWL" and i["mode"] == "REVIEW" for i in items), items
-        assert all(i["state"] == "AWAITING_REVIEW" for i in items)
-        article = next(i for i in items if "học phí" in i["title"].lower())
-        assert article["canonical_uri"] == fake.url("/thong-bao/hoc-phi") and "EFFECTIVE_FROM_ASSUMED" not in article["flags"]  # the page carried a date
+        assert all(i["state"] == "AWAITING_REVIEW" for i in items), [(i["title"], i["state"], i["error_code"], i["error_detail"]) for i in items]
+        article = next(i for i in items if i["canonical_uri"] == fake.url("/thong-bao/hoc-phi"))
+        form = next(i for i in items if i["canonical_uri"] == fake.url("/files/mau-don.docx"))
+        assert form["filename"] == "mau-don.docx" and form["title"].startswith("Mẫu đơn (Thông báo nộp học phí")   # the original file, named after its link
+        assert "EFFECTIVE_FROM_ASSUMED" not in form["flags"]                                                      # it was published with its article
+        assert "học phí" in article["title"].lower() and "EFFECTIVE_FROM_ASSUMED" not in article["flags"]  # the page carried a date
         async with pool.acquire() as conn:
             text = await conn.fetchval("SELECT string_agg(c.content_text, ' ') FROM knowledge_chunk c WHERE c.document_version_id=$1", article["version_id"])
         assert "420.000" in text and "Trang chủ" not in text and "© Trường" not in text
@@ -125,7 +128,14 @@ def test_crawl_dry_run_then_ingest_then_change_detection(retained_directory):
         await drain(worker, auto)
         assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/thong-bao/hoc-phi"]["decision"] == "UPDATED"
         versions = [i for i in (await auto.listing(admin))["items"] if i["canonical_uri"] == fake.url("/thong-bao/hoc-phi")]
-        assert len(versions) == 2 and len({v["source_id"] for v in versions}) == 1 and {v["state"] for v in versions} == {"AWAITING_REVIEW"}
+        newer, older = versions                                                    # the newest first
+        assert len(versions) == 2 and newer["source_id"] == older["source_id"] and newer["state"] == "AWAITING_REVIEW"
+        assert older["version_id"] == article["version_id"] and older["state"] == "SUPERSEDED" and not older["can_approve"]  # nobody has to read it any more
+        assert "NEW_VERSION" in newer["flags"] and newer["can_compare"] and not older["can_compare"]
+        difference = await auto.changes(admin, newer["version_id"])                # what the person who decides has to look at
+        assert difference["against"]["version_id"] == older["version_id"] and difference["against"]["serving"] is False
+        [change] = difference["changes"]
+        assert any("420.000" in line for line in change["removed"]) and any("450.000" in line for line in change["added"])
 
         # --- 5. a page that disappears is reported, never silently removed
         del fake.pages[fake.url("/files/quy-dinh.txt")]
@@ -144,12 +154,20 @@ def test_a_page_already_in_the_knowledge_base_is_reported_not_overwritten_or_dup
         manual = IntakeMetadata(title="Học phí (nhập tay)", owner_unit="Phòng thử nghiệm", canonical_uri=existing_uri, programs=["PUBLIC"], audiences=["STUDENT"])
         await platform.upload(admin, manual, UploadFile(io.BytesIO("Học phí do quản trị nhập tay.\n".encode()), filename="hp.txt",
                                                         headers=Headers({"content-type": "text/plain"})), "manual-1")
+        # a file of Google Drive that somebody added with the address of its share button is the one the page shows
+        drive, other = (f"https://drive.google.com/file/d/1{uuid4().hex}/view" for _ in range(2))
+        shown = IntakeMetadata(title="Lịch thi (tải từ Drive)", owner_unit="Phòng thử nghiệm", canonical_uri=drive + "?usp=sharing", programs=["PUBLIC"], audiences=["STUDENT"])
+        await platform.upload(admin, shown, UploadFile(io.BytesIO("Lịch thi do quản trị tải từ Drive.\n".encode()), filename="lt.txt",
+                                                       headers=Headers({"content-type": "text/plain"})), "manual-2")
+        frames = "".join(f'<iframe src="{address.replace("/view", "/preview")}"></iframe>' for address in (drive, other))
+        fake.pages[existing_uri] = ("text/html", ARTICLE.replace("</article>", frames + "</article>").encode("utf-8"))
         crawler = CrawlService(platform, auto, CrawlStore(repo), fake, sleep=lambda s: asyncio.sleep(0))
         source_id = UUID((await crawler.create_source(admin, source))["id"])
         await crawler.update_source(admin, source_id, {"ingest_enabled": True})
         await crawler.run_source(source_id)
         report = decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)
         assert report["/thong-bao/hoc-phi"]["decision"] == "EXISTS" and "Học phí (nhập tay)" in report["/thong-bao/hoc-phi"]["reason"]
+        assert report[drive]["decision"] == "EXISTS" and "Lịch thi (tải từ Drive)" in report[drive]["reason"] and report[other]["decision"] == "NEEDS_PERSON"
         assert report["/files/quy-dinh.txt"]["decision"] == "CREATED"             # the other pages are still ingested
         async with pool.acquire() as conn:
             assert await conn.fetchval("SELECT count(*) FROM knowledge_source WHERE canonical_uri=$1", existing_uri) == 1
@@ -174,4 +192,40 @@ def test_source_validation_and_roles(retained_directory):
         assert created["ingest_enabled"] is False  # a new source never ingests before its dry run was looked at
         listed = (await crawler.list_sources(admin))["items"]
         assert listed[0]["ingest_enabled"] is False and listed[0]["mode"] == "REVIEW"
+    run(scenario, retained_directory)
+
+
+def test_an_update_that_was_interrupted_before_it_was_written_down_goes_on_in_the_next_run(retained_directory):
+    async def scenario(pool, repo, platform, auto, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        fake, source = site()
+        store = CrawlStore(repo)
+        crawler = CrawlService(platform, auto, store, fake, sleep=lambda s: asyncio.sleep(0))
+        source_id, page = UUID((await crawler.create_source(admin, source))["id"]), fake.url("/files/quy-dinh.txt")  # nothing says when it was published
+        await crawler.update_source(admin, source_id, {"ingest_enabled": True})
+        await crawler.run_source(source_id)
+        fake.pages[page] = ("text/plain", TXT.replace("3 giờ".encode(), "4 giờ".encode()))
+        usual = store.save_page
+
+        async def lost(conn, identifier, url, **fields):
+            if url == page:
+                raise ConnectionError("the connection to the database broke")
+            return await usual(conn, identifier, url, **fields)
+        store.save_page = lost
+        await crawler.run_source(source_id)
+        assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/files/quy-dinh.txt"]["decision"] == "ERROR"
+        store.save_page = usual
+        await crawler.run_source(source_id)
+        assert decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)["/files/quy-dinh.txt"]["decision"] == "UPDATED"
+        assert len([item for item in (await auto.listing(admin))["items"] if item["canonical_uri"] == page]) == 2  # and not a third one
+        async with pool.acquire() as conn:  # pages that became no document are remembered for the order of the next run
+            seen = {row["url"]: row["status"] for row in await store.visits(conn, source_id)}
+            assert seen[fake.url("/thong-bao")] == "LISTING" and seen[fake.url("/thong-bao/danh-sach")] == "VISITED" and seen[page] == "INGESTED"
+            # Files a run had no time for: written down for the next one, without touching what is known about a document.
+            about = '{"title": "Thông báo", "published": null}'
+            await store.named(conn, source_id, [(fake.url("/files/moi.pdf"), "document", "Phụ lục mới", about), (page, "document", "x", about)])
+            rows = {row["url"]: row for row in await store.visits(conn, source_id)}
+            assert (rows[fake.url("/files/moi.pdf")]["status"], rows[fake.url("/files/moi.pdf")]["title"], rows[fake.url("/files/moi.pdf")]["reason"]) == ("NAMED", "Phụ lục mới", about)
+            assert rows[page]["status"] == "INGESTED" and rows[page]["title"] != "x"
+            assert (await store.page(conn, source_id, [page]))["filename"].endswith(".txt")
     run(scenario, retained_directory)

@@ -20,7 +20,7 @@ vi.mock("../../lib/api/client", () => {
   };
 });
 
-describe("SchedulePage Component - Demo Fallback (TASK-WEB-SCHED-003)", () => {
+describe("SchedulePage", () => {
   let mockGet: ReturnType<typeof vi.fn>;
 
   const mockRealSchedule = {
@@ -45,6 +45,16 @@ describe("SchedulePage Component - Demo Fallback (TASK-WEB-SCHED-003)", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("says there is no timetable, or that it could not be loaded, and never fills in an invented one", async () => {
+    mockGet.mockResolvedValue({ items: [] });
+    render(<SchedulePage />);
+    await waitFor(() => expect(document.body.textContent).toContain("không có lịch học hoặc lịch thi nào"));
+    cleanup();
+    mockGet.mockRejectedValue(new Error("offline"));
+    render(<SchedulePage />);
+    expect(await screen.findByText(/Chưa tải được lịch học/)).toBeDefined();
   });
 
   it("subsequent refresh failure marks data as stale without wiping out verified cached schedule", async () => {

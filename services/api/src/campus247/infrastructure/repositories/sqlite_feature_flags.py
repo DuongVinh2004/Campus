@@ -81,14 +81,17 @@ class FeatureStore:
     def apply(self, *, preview_id: str, actor: str, idempotency_key: str, now: str, token_check) -> dict:
         """Consume a preview and write the change in one transaction. Returns the receipt, or a prior receipt for a repeated key.
 
-        Raises KeyError('PREVIEW_EXPIRED'), ValueError('VERSION_CONFLICT:<n>') or PermissionError('CONFIRMATION_REQUIRED').
+        Raises KeyError('PREVIEW_EXPIRED'), ValueError('VERSION_CONFLICT:<n>'), ValueError('IDEMPOTENCY_KEY_REUSED') when the
+        key belongs to another change, or PermissionError('CONFIRMATION_REQUIRED').
         """
         with self._tx() as db:
             prior = db.execute("SELECT * FROM ff_audit WHERE actor_subject_id=? AND idempotency_key=?", (actor, idempotency_key)).fetchone()
+            row = db.execute("SELECT * FROM ff_previews WHERE id=? AND actor_subject_id=?", (preview_id, actor)).fetchone()
             if prior:
+                if row is not None and not row["used_at"]:
+                    raise ValueError("IDEMPOTENCY_KEY_REUSED")
                 return {"receipt_id": str(prior["id"]), "key": prior["key"], "after": json.loads(prior["after"]), "replayed": True,
                         "version": int(db.execute("SELECT value FROM ff_meta WHERE key='version'").fetchone()[0]), "applied_at": prior["at"]}
-            row = db.execute("SELECT * FROM ff_previews WHERE id=? AND actor_subject_id=?", (preview_id, actor)).fetchone()
             if row is None or row["used_at"] or row["expires_at"] <= now:
                 raise KeyError("PREVIEW_EXPIRED")
             if not token_check(row["payload_hash"]):

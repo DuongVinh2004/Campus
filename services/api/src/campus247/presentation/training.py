@@ -1,4 +1,4 @@
-"""Training office routes (plan §6): QLĐT, Ban giám hiệu, trưởng bộ môn and the published timetable.
+"""Training office routes (plan §6): QLĐT, Ban Giám hiệu, trưởng bộ môn and the published timetable.
 
 Every write route returns a preview (findings, effects, ``preview_id``); nothing is written until
 ``POST /v1/training/previews/{preview_id}:confirm`` with an ``Idempotency-Key`` header (``/curricula:import`` is the same
@@ -52,6 +52,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("POST", _T + "/years"): _act("year.create"),
     ("GET", _T + "/years/{year_id}"): _ANY_TRAINING,
     ("PUT", _T + "/years/{year_id}"): _act("year.update"),
+    ("DELETE", _T + "/years/{year_id}"): _act("year.delete"),
     ("POST", _T + "/years/{year_id}:submit"): _act("year.submit"),
     ("POST", _T + "/years/{year_id}:amend"): _act("year.amend"),
     ("POST", _T + "/years/{year_id}:approve"): _act("year.approve"),
@@ -59,8 +60,11 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _T + "/years/{year_id}/terms"): _ANY_TRAINING,
     ("POST", _T + "/years/{year_id}/terms"): _act("term.create"),
     ("PUT", _T + "/terms/{term_id}"): _act("term.update"),
+    ("DELETE", _T + "/terms/{term_id}"): _act("term.delete"),
     ("GET", _T + "/terms/{term_id}/rounds"): OFFICE_READ,
     ("POST", _T + "/terms/{term_id}/rounds"): _act("round.create"),
+    ("PUT", _T + "/rounds/{round_id}"): _act("round.update"),
+    ("DELETE", _T + "/rounds/{round_id}"): _act("round.delete"),
     ("POST", _T + "/rounds/{round_id}:open"): _act("round.open"),
     ("POST", _T + "/rounds/{round_id}:close"): _act("round.close"),
     ("GET", _T + "/approvals"): ("training.year_approve",),
@@ -96,6 +100,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("POST", _T + "/withdrawals/{withdrawal_id}:decide"): _act("withdrawal.decide"),
     ("GET", _T + "/terms/{term_id}/wishes"): ("training.schedule",),
     ("POST", _T + "/terms/{term_id}/wishes:open-section"): _act("wishes.open_section"),
+    ("POST", _T + "/terms/{term_id}/wishes:decline"): _act("wishes.decline"),
     ("GET", _T + "/terms/{term_id}/reports/{kind}"): ("training.schedule",),
     ("GET", _T + "/terms/{term_id}/sync"): ("training.schedule",),
     ("GET", _T + "/assignments"): ("training.assign",),
@@ -106,8 +111,10 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("DELETE", _R + "/enrolments/{enrolment_id}"): _act("enrol.cancel"),
     ("GET", _R + "/withdrawals"): ("registration.enrol",),
     ("POST", _R + "/withdrawals"): _act("withdrawal.create"),
+    ("DELETE", _R + "/withdrawals/{withdrawal_id}"): _act("withdrawal.retract"),
     ("GET", _R + "/wishes"): ("registration.enrol",),
     ("POST", _R + "/wishes"): _act("wish.create"),
+    ("DELETE", _R + "/wishes/{wish_id}"): _act("wish.retract"),
     ("POST", _R + "/previews/{preview_id}:confirm"): None,
 }
 
@@ -180,6 +187,12 @@ class RoundBody(_Body):
     notice: Notice | None = None
 
 
+class RoundUpdateBody(_Body):
+    planned_from: str | None = Field(default=None, max_length=10)
+    planned_to: str | None = Field(default=None, max_length=10)
+    notice: Notice | None = None
+
+
 class RoundOpenBody(_Body):
     notice: Notice | None = None
 
@@ -241,6 +254,11 @@ class SectionBody(_Body):
     delivery: str | None = Field(default=None, max_length=10)
     concentrated: bool | None = None
     target_classes: list[str] | None = Field(default=None, max_length=20)
+
+
+class WishDeclineBody(_Body):
+    course_code: str = Field(max_length=20)
+    reason: str = Field(max_length=1000)
 
 
 class SectionUpdateBody(_Body):
@@ -308,6 +326,7 @@ class ClassBody(_Body):
 
 class AssignBody(_Body):
     lecturer_subject_id: str = Field(max_length=64)
+    reason: str | None = Field(default=None, max_length=1000)  # required once the term is final
 
 
 class DecideBody(_Body):
@@ -356,6 +375,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def update_year(year_id: str, body: YearUpdateBody, request: Request):
         return preview(request, "year.update", body, id=year_id)
 
+    @router.delete(base + "/years/{year_id}")
+    def delete_year(year_id: str, request: Request):
+        return preview(request, "year.delete", id=year_id)
+
     @router.post(base + "/years/{year_id}:submit")
     def submit_year(year_id: str, request: Request):
         return preview(request, "year.submit", id=year_id)
@@ -384,6 +407,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def update_term(term_id: str, body: TermUpdateBody, request: Request):
         return preview(request, "term.update", body, id=term_id)
 
+    @router.delete(base + "/terms/{term_id}")
+    def delete_term(term_id: str, request: Request):
+        return preview(request, "term.delete", id=term_id)
+
     @router.get(base + "/terms/{term_id}/rounds")
     def rounds(term_id: str, request: Request):
         return _json({"items": service.list_rounds(identity(request), term_id)})
@@ -391,6 +418,14 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.post(base + "/terms/{term_id}/rounds")
     def create_round(term_id: str, body: RoundBody, request: Request):
         return preview(request, "round.create", body, term_id=term_id)
+
+    @router.put(base + "/rounds/{round_id}")
+    def update_round(round_id: str, body: RoundUpdateBody, request: Request):
+        return preview(request, "round.update", body, id=round_id)
+
+    @router.delete(base + "/rounds/{round_id}")
+    def delete_round(round_id: str, request: Request):
+        return preview(request, "round.delete", id=round_id)
 
     @router.post(base + "/rounds/{round_id}:open")
     def open_round(round_id: str, request: Request, body: RoundOpenBody | None = None):
@@ -507,9 +542,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def free_rooms(request: Request, term: str = Query(max_length=64), weekday: int = Query(ge=0, le=6),
                    period_from: int = Query(alias="from", ge=1, le=20), period_to: int = Query(alias="to", ge=1, le=20),
                    kind: str | None = Query(default=None, max_length=20), capacity: int | None = Query(default=None, ge=1, le=1000),
-                   weeks: str | None = Query(default=None, max_length=200, pattern=r"^\d{1,2}(,\d{1,2})*$")):
+                   weeks: str | None = Query(default=None, max_length=200, pattern=r"^\d{1,2}(,\d{1,2})*$"),
+                   moving: str | None = Query(default=None, max_length=64)):
         chosen = [int(w) for w in weeks.split(",")] if weeks else None
-        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity, chosen)})
+        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity, chosen, moving)})
 
     @router.get(base + "/terms/{term_id}/days-off")
     def days_off(term_id: str, request: Request):
@@ -540,6 +576,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.post(base + "/terms/{term_id}/wishes:open-section")
     def open_wish_section(term_id: str, body: SectionBody, request: Request):
         return preview(request, "wishes.open_section", body, term_id=term_id)
+
+    @router.post(base + "/terms/{term_id}/wishes:decline")
+    def decline_wishes(term_id: str, body: WishDeclineBody, request: Request):
+        return preview(request, "wishes.decline", body, term_id=term_id)
 
     @router.get(base + "/terms/{term_id}/reports/{kind}")
     def term_report(term_id: str, kind: str, request: Request):

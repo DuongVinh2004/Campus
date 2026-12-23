@@ -11,6 +11,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
 from campus247.ports.campus_ops import OpsError, uuid7
@@ -83,6 +84,10 @@ def _parse(value: Any, field: str) -> datetime | None:
         return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
     except (ValueError, OverflowError):
         raise AnnouncementInvalid([{"field": field, "code": "DATETIME_INVALID"}]) from None
+
+
+_DESK = "/announcements/manage#sent"  # the author's own notices
+_QUEUE = "/announcements/manage#approvals"  # what waits for a second person
 
 
 def _page_link(announcement_id: str) -> str:
@@ -168,15 +173,33 @@ class AnnouncementService:
                 "expires_at": expires_at, "requires_ack": requires_ack, "ack_deadline": ack_deadline, "links": links, "spec": spec,
                 "issuer_unit": (data.get("issuer_unit") or "").strip()[:120], "source_ref": data.get("source_ref") or {}}
 
+    def _issuer(self, actor: IdentityContext, requested: str) -> str:
+        """The name a notice goes out under. Only an administrator may name another office; everyone else signs as who they
+        are, so no one speaks for a unit that is not theirs."""
+        if self._admin(actor) and requested:
+            return requested
+        if self._staff(actor):
+            return ROLE_UNIT[next(r.value for r in actor.roles if r in STAFF)]
+        return f"Giảng viên {actor.display_name}"[:120]
+
+    def _urgent_quota(self, author: str, unit: str, now: datetime, *, exclude: str = "") -> None:
+        """Three urgent notices a day for one office, and for one person whatever name they sign with. A notice counts from
+        the day it is written, made urgent or sent."""
+        since = _iso(now - timedelta(days=1))
+        urgent = self.store.one("""SELECT COUNT(*) n FROM ann_announcements WHERE priority='URGENT' AND deleted_at IS NULL AND id<>?
+                                   AND (issuer_unit=? OR author_subject_id=?) AND (created_at>=? OR published_at>=?
+                                        OR (status IN ('DRAFT','PENDING_APPROVAL','SCHEDULED') AND updated_at>=?))""",
+                                (exclude, unit, author, since, since, since))["n"]
+        if urgent >= URGENT_PER_UNIT_PER_DAY:
+            raise AnnouncementError(429, "ANNOUNCEMENT_RATE", "Đơn vị đã gửi quá số thông báo khẩn cho phép trong ngày.")
+
     def _rate(self, actor: IdentityContext, priority: str, unit: str, now: datetime) -> None:
         since = _iso(now - timedelta(days=1))
         count = self.store.one("SELECT COUNT(*) n FROM ann_announcements WHERE author_subject_id=? AND created_at>=?", (actor.subject_id, since))["n"]
         if count >= PER_AUTHOR_PER_DAY:
             raise AnnouncementError(429, "ANNOUNCEMENT_RATE", "Đã quá số thông báo cho phép trong ngày.")
         if priority == "URGENT":
-            urgent = self.store.one("SELECT COUNT(*) n FROM ann_announcements WHERE issuer_unit=? AND priority='URGENT' AND created_at>=?", (unit, since))["n"]
-            if urgent >= URGENT_PER_UNIT_PER_DAY:
-                raise AnnouncementError(429, "ANNOUNCEMENT_RATE", "Đơn vị đã gửi quá số thông báo khẩn cho phép trong ngày.")
+            self._urgent_quota(actor.subject_id, unit, now)
 
     def _token(self, preview_id: str, actor: str, payload_hash: str) -> str:
         return hmac.new(self._key, f"{preview_id}|{actor}|{payload_hash}".encode(), hashlib.sha256).hexdigest()
@@ -197,7 +220,7 @@ class AnnouncementService:
         now = self.clock()
         fields = self._fields(data, now=now)
         self._check_audience(actor, fields["spec"])
-        unit = fields["issuer_unit"] or ROLE_UNIT.get(next((r.value for r in actor.roles), ""), "Nhà trường")
+        unit = self._issuer(actor, fields["issuer_unit"])
         self._rate(actor, fields["priority"], unit, now)
         injected = self._injected(fields["title"] + "\n" + fields["body"])
         announcement_id = uuid7()
@@ -224,11 +247,14 @@ class AnnouncementService:
         now = self.clock()
         fields = self._fields(data, now=now)
         self._check_audience(actor, fields["spec"])
+        unit = (fields["issuer_unit"] if self._admin(actor) else "") or row["issuer_unit"]
+        if fields["priority"] == "URGENT" and (row["priority"] != "URGENT" or unit != row["issuer_unit"]):
+            self._urgent_quota(row["author_subject_id"], unit, now, exclude=announcement_id)
         injected = self._injected(fields["title"] + "\n" + fields["body"])
         with self.store.tx() as c:
             changed = c.execute("UPDATE ann_announcements SET title=?,body=?,category=?,priority=?,issuer_unit=?,audience=?,audience_hash=?,publish_at=?,expires_at=?,"
                                 "requires_ack=?,ack_deadline=?,source_ref=?,links=?,injection_flagged=?,updated_at=?,row_version=row_version+1 WHERE id=? AND row_version=?",
-                                (fields["title"], fields["body"], fields["category"], fields["priority"], fields["issuer_unit"] or row["issuer_unit"],
+                                (fields["title"], fields["body"], fields["category"], fields["priority"], unit,
                                  json.dumps(fields["spec"].canonical(), ensure_ascii=False), fields["spec"].hash(),
                                  _iso(fields["publish_at"]) if fields["publish_at"] else None, _iso(fields["expires_at"]), int(fields["requires_ack"]),
                                  _iso(fields["ack_deadline"]) if fields["ack_deadline"] else None, json.dumps(fields["source_ref"]),
@@ -386,11 +412,20 @@ class AnnouncementService:
             new = dom.transition("DRAFT", action)
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SUBMITTED", row["id"], {"status": new})
+            if new == "PENDING_APPROVAL":
+                self._tell_approvers(c, actor, row, "Thông báo chờ duyệt: ")
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": new}, c)
         if new == "PUBLISHING":
             self.publish_step(row["id"])
             result["status"] = self._row(row["id"])["status"]
         return result
+
+    def _tell_approvers(self, c, asker: IdentityContext, row: dict, title: str) -> None:
+        """Something waits for a second person: everyone who may decide it hears of it, but not the one who asked."""
+        names = {role.value for role in STAFF}
+        for who in self.directory.all_recipients():
+            if who.subject_id != asker.subject_id and names.intersection(who.roles):
+                self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title + row["title"], f"{row['code']} · {row['issuer_unit']}", _QUEUE)
 
     def approve(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, *, approve: bool = True) -> dict:
         if not self._staff(actor):
@@ -417,6 +452,8 @@ class AnnouncementService:
             if row["row_version"] != row_version:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi.")
             now = self.clock()
+            if approve and row["expires_at"] <= _iso(now):
+                raise AnnouncementError(409, "ANNOUNCEMENT_EXPIRED", "Thông báo đã quá hạn hiệu lực trong lúc chờ duyệt; hãy từ chối để người soạn đặt lại hạn.")
             if approve:
                 future = bool(row["publish_at"] and row["publish_at"] > _iso(now))
                 new = dom.transition("PENDING_APPROVAL", "approve_schedule" if future else "approve_publish")
@@ -426,6 +463,10 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_APPROVED" if approve else "ANNOUNCEMENT_REJECTED", row["id"],
                              {"self_approval": True} if own else {})
+            if not own:
+                self.store.notify(c, row["author_subject_id"], "ANNOUNCEMENT",
+                                  ("Thông báo đã được duyệt: " if approve else "Thông báo bị trả lại: ") + row["title"],
+                                  note or ("Thông báo sẽ được gửi đúng giờ đã hẹn." if new == "SCHEDULED" else "Thông báo đang được gửi tới người nhận."), _DESK)
         if new == "PUBLISHING":
             self.publish_step(announcement_id)
         return {"id": announcement_id, "status": self._row(announcement_id)["status"]}
@@ -471,10 +512,13 @@ class AnnouncementService:
         row = self._row(announcement_id)
         self._own(actor, row)
         if dom.transition(row["status"], "unschedule") is None:
-            raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Chỉ hủy hẹn được thông báo đã hẹn giờ.")
+            raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Chỉ lấy lại được thông báo đang chờ duyệt hoặc đã hẹn giờ.")
         with self.store.tx() as c:
-            c.execute("UPDATE ann_announcements SET status='DRAFT',updated_at=?,row_version=row_version+1 WHERE id=? AND status='SCHEDULED'", (_iso(self.clock()), announcement_id))
-            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_UNSCHEDULED", announcement_id, {})
+            changed = c.execute("UPDATE ann_announcements SET status='DRAFT',updated_at=?,row_version=row_version+1 WHERE id=? AND status=? AND row_version=?",
+                                (_iso(self.clock()), announcement_id, row["status"], row["row_version"])).rowcount
+            if not changed:  # approved, or sent by the scheduler, in between
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo vừa đổi trạng thái; hãy tải lại.")
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_UNSCHEDULED", announcement_id, {"from": row["status"]})
         return {"id": announcement_id, "status": "DRAFT"}
 
     # ------------------------------------------------------------------ batch publishing (job + inline first batch)
@@ -533,7 +577,16 @@ class AnnouncementService:
         now = _iso(self.clock())
         progressed = 0
         with self.store.tx() as c:
-            due = [r[0] for r in c.execute("SELECT id FROM ann_announcements WHERE status='SCHEDULED' AND publish_at<=? AND deleted_at IS NULL", (now,)).fetchall()]
+            due = []
+            for r in c.execute("SELECT id, title, author_subject_id, expires_at FROM ann_announcements WHERE status='SCHEDULED' AND publish_at<=? AND deleted_at IS NULL", (now,)).fetchall():
+                if r["expires_at"] > now:
+                    due.append(r["id"])
+                    continue
+                # The server was down past its whole life: nobody is told of something that is over, the author is.
+                c.execute("UPDATE ann_announcements SET status='EXPIRED',updated_at=?,row_version=row_version+1 WHERE id=?", (now, r["id"]))
+                self.store.notify(c, r["author_subject_id"], "ANNOUNCEMENT", "Thông báo chưa được gửi: " + r["title"],
+                                  "Đã quá hạn hiệu lực trước khi hệ thống kịp gửi.", _DESK)
+                self.store.audit(c, "system", "ANNOUNCEMENT_EXPIRED", r["id"], {"unsent": True})
             for announcement_id in due:
                 c.execute("UPDATE ann_announcements SET status='PUBLISHING',updated_at=? WHERE id=?", (now, announcement_id))
                 self.store.audit(c, "system", "ANNOUNCEMENT_PUBLISH_STARTED", announcement_id, {})
@@ -586,9 +639,9 @@ class AnnouncementService:
         candidates = []
         for row in self.store.query("SELECT * FROM ann_announcements WHERE status='PUBLISHED' AND requires_ack=1 AND ack_deadline>? AND deleted_at IS NULL", (_iso(now),)):
             deadline = datetime.fromisoformat(row["ack_deadline"])
-            for d in self.store.query("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=? AND acked_at IS NULL", (row["id"],)):
-                candidates.append(Candidate(
-                    item_key=f"ann-ack:{row['id']}", recipient=d["recipient_subject_id"], kind="REMINDER", deadline=deadline,
+            for d in self.store.query(f"SELECT d.recipient_subject_id, {LATEST_MATERIAL} AS changed FROM ann_deliveries d WHERE d.announcement_id=? AND NOT {ACKED}", (row["id"],)):
+                candidates.append(Candidate(  # an important change asks again, so it is reminded of again
+                    item_key=f"ann-ack:{row['id']}" + (f":r{d['changed']}" if d["changed"] else ""), recipient=d["recipient_subject_id"], kind="REMINDER", deadline=deadline,
                     describe=lambda left, r=row: (f"Cần xác nhận đã đọc: {r['title']}", f"Còn {time_left_text(left)} để xác nhận."),
                     link=_page_link(row["id"]), offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
         return deliver(self.store, candidates, now=now) if candidates else 0
@@ -677,6 +730,7 @@ class AnnouncementService:
                           (uuid7(), row["id"], actor.subject_id, preview["payload"], now))
                 c.execute("UPDATE ann_announcements SET updated_at=?,row_version=row_version+1 WHERE id=?", (now, row["id"]))
                 self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISION_SUBMITTED", row["id"], {"material": bool(m["material"])})
+                self._tell_approvers(c, actor, row, "Bản sửa chờ duyệt: ")
                 return self._remember(actor, idempotency_key, {"id": row["id"], "revision": row["revision"], "pending_approval": True}, c)
             self._discard_pending(c, row["id"], actor.subject_id, "superseded")  # left over from when the rule applied
             revision = self._apply_revision(c, row, m, actor.subject_id, actor.subject_id, {})
@@ -716,6 +770,17 @@ class AnnouncementService:
         return result
 
     # ------------------------------------------------------------------ reading
+    def sections(self, actor: IdentityContext) -> dict:
+        """The class sections a lecturer may write to (UAM announcement.compose)."""
+        if not self._can_compose(actor):
+            raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền xem mục này.")
+        return {"items": self.directory.sections_of(actor.subject_id)}
+
+    def _audience_view(self, row: dict) -> dict:
+        """The audience as stored, with the names of its class sections: an id says nothing to an author or an approver."""
+        audience = self._spec(row).canonical()
+        return {"audience": audience, "section_labels": self.directory.section_labels(o for g in audience["groups"] for o in g["offering_ids"])}
+
     def authored(self, actor: IdentityContext, status: str | None = None, offset: int = 0, limit: int = 20) -> dict:
         if not self._can_compose(actor):
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền xem mục này.")
@@ -725,8 +790,16 @@ class AnnouncementService:
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
         waiting = {r["announcement_id"] for r in self.store.query("SELECT announcement_id FROM ann_pending_revisions WHERE status='PENDING'")}
-        return {"items": [{**self._public(r, body=False), "revision_pending": r["id"] in waiting} for r in rows[:limit]],
+        return {"items": [{**self._public(r), **self._audience_view(r), "revision_pending": r["id"] in waiting,
+                           "review_note": self._rejection(r)} for r in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
+
+    def _rejection(self, row: dict) -> str:
+        """Why the approver sent it back: only while it is a draft again, so an old note does not follow a sent notice."""
+        if row["status"] != "DRAFT":
+            return ""
+        last = self.store.one("SELECT verdict, note FROM ann_approvals WHERE announcement_id=? ORDER BY at DESC, id DESC LIMIT 1", (row["id"],))
+        return last["note"] if last and last["verdict"] == "REJECTED" else ""
 
     def approvals(self, actor: IdentityContext) -> dict:
         """The queue carries the whole of what is waiting: an approver is usually not a recipient and cannot open it otherwise."""
@@ -747,12 +820,12 @@ class AnnouncementService:
 
     def _for_review(self, row: dict) -> dict:
         spec = self._spec(row)
-        return {**self._public(row), "audience": spec.canonical(), "audience_total": len(list(self.directory.recipients(spec))),
+        return {**self._public(row), **self._audience_view(row), "audience_total": len(list(self.directory.recipients(spec))),
                 "injection_flagged": bool(row["injection_flagged"])}
 
     def mine(self, actor: IdentityContext, *, filter: str = "active", category: str | None = None, offset: int = 0, limit: int = 20) -> dict:
         now = _iso(self.clock())
-        sql = ("SELECT a.*, d.read_at, d.acked_at, d.acked_revision FROM ann_deliveries d JOIN ann_announcements a ON a.id=d.announcement_id "
+        sql = (f"SELECT a.*, d.read_at, {ACKED} AS acked FROM ann_deliveries d JOIN ann_announcements a ON a.id=d.announcement_id "
                "WHERE d.recipient_subject_id=? AND a.status IN ('PUBLISHED','EXPIRED') AND a.deleted_at IS NULL")
         args: list[Any] = [actor.subject_id]
         if filter in {"active", "unread"}:
@@ -765,7 +838,7 @@ class AnnouncementService:
             args.append(category)
         sql += " ORDER BY (a.priority='URGENT' AND d.read_at IS NULL) DESC, d.delivered_at DESC, a.id LIMIT ? OFFSET ?"
         rows = self.store.query(sql, (*args, limit + 1, offset))
-        items = [{**self._public(r, body=False), "read": r["read_at"] is not None, "acked": r["acked_at"] is not None} for r in rows[:limit]]
+        items = [{**self._public(r, body=False), "read": r["read_at"] is not None, "acked": bool(r["acked"])} for r in rows[:limit]]
         return {"items": items, "next_offset": offset + limit if len(rows) > limit else None}
 
     def public(self, offset: int = 0, limit: int = 20) -> dict:
@@ -803,16 +876,18 @@ class AnnouncementService:
         if not row["requires_ack"]:
             raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo này không cần xác nhận.")
         with self.store.tx() as c:
-            c.execute("UPDATE ann_deliveries SET acked_at=COALESCE(acked_at,?),acked_revision=?,read_at=COALESCE(read_at,?) WHERE announcement_id=? AND recipient_subject_id=?",
-                      (_iso(self.clock()), row["revision"], _iso(self.clock()), announcement_id, actor.subject_id))
+            standing = c.execute(f"SELECT {ACKED} FROM ann_deliveries d WHERE d.announcement_id=? AND d.recipient_subject_id=?", (announcement_id, actor.subject_id)).fetchone()[0]
+            if not standing:  # pressed again, the first moment stands; after an important change, this is the one that counts
+                c.execute("UPDATE ann_deliveries SET acked_at=?,acked_revision=?,read_at=COALESCE(read_at,?) WHERE announcement_id=? AND recipient_subject_id=?",
+                          (_iso(self.clock()), row["revision"], _iso(self.clock()), announcement_id, actor.subject_id))
         return {"id": announcement_id, "acked": True, "revision": row["revision"]}
 
     def stats(self, actor: IdentityContext, announcement_id: str) -> dict:
         row = self._row(announcement_id)
         self._own(actor, row, allow_staff=True)
-        rows = self.store.query("SELECT faculty_code, cohort, read_at, acked_at FROM ann_deliveries WHERE announcement_id=?", (announcement_id,))
+        rows = self.store.query(f"SELECT d.faculty_code, d.cohort, d.read_at, {ACKED} AS acked FROM ann_deliveries d WHERE d.announcement_id=?", (announcement_id,))
         delivered = len(rows)
-        read, acked = sum(1 for r in rows if r["read_at"]), sum(1 for r in rows if r["acked_at"])
+        read, acked = sum(1 for r in rows if r["read_at"]), sum(1 for r in rows if r["acked"])
 
         def by(field):
             totals: dict[str, int] = {}
@@ -820,11 +895,11 @@ class AnnouncementService:
                 totals[r[field] or "—"] = totals.get(r[field] or "—", 0) + 1
             kept = dom.group_small_counts(totals)
             out = [{"key": k, "delivered": n, "read": sum(1 for r in rows if (r[field] or "—") == k and r["read_at"]),
-                    "acked": sum(1 for r in rows if (r[field] or "—") == k and r["acked_at"])} for k, n in sorted(kept.items()) if k != "khác"]
+                    "acked": sum(1 for r in rows if (r[field] or "—") == k and r["acked"])} for k, n in sorted(kept.items()) if k != "khác"]
             if "khác" in kept:
                 small = {k for k, n in totals.items() if n < dom.MIN_GROUP_FOR_STATS}
                 out.append({"key": "khác", "delivered": kept["khác"], "read": sum(1 for r in rows if (r[field] or "—") in small and r["read_at"]),
-                            "acked": sum(1 for r in rows if (r[field] or "—") in small and r["acked_at"])})
+                            "acked": sum(1 for r in rows if (r[field] or "—") in small and r["acked"])})
             return out
 
         timeline: dict[str, int] = {}
@@ -835,14 +910,18 @@ class AnnouncementService:
         return {"delivered": delivered, "read": read, "acked": acked, "read_rate": round(read / delivered, 4) if delivered else 0.0,
                 "by_faculty": by("faculty_code"), "by_cohort": by("cohort"), "timeline": [{"hour": h, "reads": n} for h, n in sorted(timeline.items())]}
 
-    def pending_acks(self, actor: IdentityContext, announcement_id: str, lookup_name: Callable[[str], dict] | None = None) -> dict:
+    def pending_acks(self, actor: IdentityContext, announcement_id: str) -> dict:
+        """Who has not acknowledged the notice as it reads now. Names of people: only its author or an administrator, and audited."""
         row = self._row(announcement_id)
         self._own(actor, row)
         if not row["requires_ack"]:
             raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo này không cần xác nhận.")
-        people = self.store.query("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=? AND acked_at IS NULL ORDER BY recipient_subject_id LIMIT 500", (announcement_id,))
+        waiting = f"FROM ann_deliveries d WHERE d.announcement_id=? AND NOT {ACKED}"
+        people = self.store.query(f"SELECT d.recipient_subject_id {waiting} ORDER BY d.recipient_subject_id LIMIT 500", (announcement_id,))
+        total = self.store.one(f"SELECT COUNT(*) AS n {waiting}", (announcement_id,))["n"]
         with self.store.tx() as c:
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_PENDING_ACKS_VIEWED", announcement_id, {"count": len(people)})
-        names = {r.subject_id: r for r in self.directory.all_recipients()}
-        return {"items": [{"subject_id": p["recipient_subject_id"], "class_code": names[p["recipient_subject_id"]].class_code if p["recipient_subject_id"] in names else None,
-                           **(lookup_name(p["recipient_subject_id"]) if lookup_name else {})} for p in people]}
+        known, names = {r.subject_id: r for r in self.directory.all_recipients()}, self.directory.names()
+        items = [{"subject_id": p["recipient_subject_id"], "display_name": names.get(p["recipient_subject_id"], ""),
+                  "class_code": known[p["recipient_subject_id"]].class_code if p["recipient_subject_id"] in known else None} for p in people]
+        return {"items": sorted(items, key=lambda x: (x["class_code"] or "", x["display_name"])), "total": total}

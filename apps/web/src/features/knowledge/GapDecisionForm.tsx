@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useState } from "react";
+import { CheckedForm, Field } from "@/components/shared/fields";
 import { ApiClientError } from "../../lib/api/client";
 import { answerQualityApi, type GapAction } from "../../lib/answer-quality-api";
 import { ACTION_LABEL } from "./gap-reasons";
@@ -13,17 +14,14 @@ export function GapDecisionForm({ defaultAction = "NEEDS_SOURCE", onSave, onCanc
   onSave: (body: { action: GapAction; note: string; release_ref: string }) => Promise<unknown>;
   onCancel: () => void;
 }) {
-  const id = useId();
   const [action, setAction] = useState<GapAction>(defaultAction);
   const [note, setNote] = useState("");
   const [release, setRelease] = useState("");
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = note.trim().length > 0 && (action !== "RESOLVED" || release.trim().length > 0);
 
   async function save() {
-    if (!valid || busy) return;
     setBusy(true); setError(null);
     try {
       await onSave({ action, note: note.trim(), release_ref: release.trim() });
@@ -40,36 +38,26 @@ export function GapDecisionForm({ defaultAction = "NEEDS_SOURCE", onSave, onCanc
       if (current) setRelease(current);
       else setError("Chưa có bản phát hành nào đang chạy.");
     } catch {
-      setError("Không đọc được bản phát hành đang chạy; hãy nhập mã.");
+      setError("Không đọc được bản phát hành đang chạy. Hãy nhập mã.");
     } finally {
       setFinding(false);
     }
   }
 
   return (
-    <div className="space-y-2.5 pt-1" data-testid="gap-decision-form">
-      <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`${id}-action`}>Quyết định</label>
-      <select id={`${id}-action`} value={action} onChange={(event) => setAction(event.target.value as GapAction)} className="fluent-input text-sm">
-        {ACTIONS.map((value) => <option key={value} value={value}>{ACTION_LABEL[value]}</option>)}
-      </select>
-      <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`${id}-note`}>Ghi chú (tối đa 500 ký tự)</label>
-      <textarea id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} className="fluent-input w-full text-sm" />
-      {action === "RESOLVED" ? (
-        <>
-          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`${id}-release`}>Mã bản phát hành đã thay đổi</label>
-          <div className="flex flex-wrap gap-2">
-            <input id={`${id}-release`} value={release} onChange={(event) => setRelease(event.target.value)} maxLength={100} className="fluent-input min-w-0 flex-1 font-mono text-sm" />
-            <button type="button" className="fluent-btn-secondary text-xs" disabled={finding} onClick={() => void useServingRelease()}>
-              {finding ? "Đang đọc…" : "Dùng bản đang chạy"}
-            </button>
+    <div className="campus-entry-form" data-testid="gap-decision-form">
+      <CheckedForm label="Ghi nhận xử lý" submit={busy ? "Đang ghi…" : "Ghi nhận"} busy={busy} onClose={onCancel} onSubmit={() => void save()}>
+        <Field label="Quyết định"><select value={action} onChange={event => setAction(event.target.value as GapAction)}>
+          {ACTIONS.map(value => <option key={value} value={value}>{ACTION_LABEL[value]}</option>)}</select></Field>
+        {action === "RESOLVED" && (
+          <div className="kb-release-pick">
+            <Field label="Bản phát hành đã trả lời được"><input value={release} required onChange={event => setRelease(event.target.value)} maxLength={100} placeholder="Mã bản phát hành" /></Field>
+            <button type="button" className="campus-text-button" disabled={finding} onClick={() => void useServingRelease()}>{finding ? "Đang đọc…" : "Dùng bản đang chạy"}</button>
           </div>
-        </>
-      ) : null}
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p> : null}
-      <div className="flex gap-2">
-        <button type="button" disabled={!valid || busy} onClick={() => void save()} className="fluent-btn-primary">{busy ? "Đang ghi…" : "Ghi nhận"}</button>
-        <button type="button" onClick={onCancel} className="fluent-btn-secondary">Hủy</button>
-      </div>
+        )}
+        <Field label="Ghi chú" wide><textarea value={note} required data-min={1} onChange={event => setNote(event.target.value)} rows={2} maxLength={500} /></Field>
+      </CheckedForm>
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
     </div>
   );
 }

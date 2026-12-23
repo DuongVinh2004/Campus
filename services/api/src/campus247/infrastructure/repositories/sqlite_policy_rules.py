@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS rule_idempotency(idempotency_key TEXT NOT NULL, actor
 CREATE TABLE IF NOT EXISTS rule_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL,
   action TEXT NOT NULL, rule_id TEXT, version INTEGER, detail TEXT NOT NULL);
 """
+# Added 2026-12-23. `status`: OPEN, PUBLISHED or DISCARDED; `edited_by`: who wrote the text as it stands (NULL = the
+# author); `row_version`: the text a review was about (NULL = a review from before the column).
+ADDED_COLUMNS = (("rule_drafts", "status", "TEXT NOT NULL DEFAULT 'OPEN'"), ("rule_drafts", "edited_by", "TEXT"),
+                 ("rule_reviews", "row_version", "INTEGER"))
 
 
 class PolicyRulesStore:
@@ -39,6 +43,10 @@ class PolicyRulesStore:
         self._lock = threading.Lock()
         with self._tx() as db:
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")  # two workers of a fresh server must not both add a column
+            for table, column, kind in ADDED_COLUMNS:
+                if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     @contextmanager
     def _tx(self):
@@ -58,7 +66,7 @@ class PolicyRulesStore:
     # ---- drafts
     def put_draft(self, draft_id, rule_id, body, author, origin, now):
         with self._tx() as db:
-            db.execute("INSERT INTO rule_drafts VALUES(?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO rule_drafts(id,rule_id,body,author_subject_id,origin,row_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
                 (draft_id, rule_id, json.dumps(body, ensure_ascii=False), author, origin, 1, now, now))
 
     def get_draft(self, draft_id):
@@ -66,25 +74,34 @@ class PolicyRulesStore:
             row = db.execute("SELECT * FROM rule_drafts WHERE id=?", (draft_id,)).fetchone()
         return _draft(row) if row else None
 
-    def update_draft(self, draft_id, body, row_version, now):
+    def update_draft(self, draft_id, body, row_version, now, editor=None):
         with self._tx() as db:
-            cur = db.execute("UPDATE rule_drafts SET body=?, row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?",
-                (json.dumps(body, ensure_ascii=False), now, draft_id, row_version))
+            cur = db.execute("""UPDATE rule_drafts SET rule_id=?, body=?, edited_by=?, row_version=row_version+1, updated_at=?
+                                WHERE id=? AND row_version=? AND status='OPEN'""",
+                (body["rule_id"], json.dumps(body, ensure_ascii=False), editor, now, draft_id, row_version))
             if cur.rowcount != 1:
                 raise Conflict("DRAFT_VERSION_CONFLICT")
 
-    def list_drafts(self):
+    def close_draft(self, draft_id, status, now):
+        """A draft leaves the queue once, published or discarded; the row stays with its reviews."""
         with self._tx() as db:
-            rows = db.execute("SELECT * FROM rule_drafts ORDER BY updated_at DESC").fetchall()
+            if db.execute("UPDATE rule_drafts SET status=?, updated_at=? WHERE id=? AND status='OPEN'", (status, now, draft_id)).rowcount != 1:
+                raise Conflict("DRAFT_CLOSED")
+
+    def list_drafts(self):
+        """The drafts still being worked on, newest first."""
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM rule_drafts WHERE status='OPEN' ORDER BY updated_at DESC").fetchall()
         return [_draft(r) for r in rows]
 
-    def add_review(self, review_id, draft_id, reviewer, verdict, note, now):
+    def add_review(self, review_id, draft_id, reviewer, verdict, note, now, row_version=None):
         with self._tx() as db:
-            db.execute("INSERT INTO rule_reviews VALUES(?,?,?,?,?,?)", (review_id, draft_id, reviewer, verdict, note, now))
+            db.execute("INSERT INTO rule_reviews(id,draft_id,reviewer_subject_id,verdict,note,at,row_version) VALUES(?,?,?,?,?,?,?)",
+                (review_id, draft_id, reviewer, verdict, note, now, row_version))
 
     def reviews(self, draft_id):
         with self._tx() as db:
-            rows = db.execute("SELECT * FROM rule_reviews WHERE draft_id=? ORDER BY at", (draft_id,)).fetchall()
+            rows = db.execute("SELECT * FROM rule_reviews WHERE draft_id=? ORDER BY at, rowid", (draft_id,)).fetchall()
         return [dict(r) for r in rows]
 
     # ---- versions
@@ -186,7 +203,7 @@ class PolicyRulesStore:
 
 def _draft(row):
     return {"id": row["id"], "rule_id": row["rule_id"], "body": json.loads(row["body"]), "author_subject_id": row["author_subject_id"],
-        "origin": row["origin"], "row_version": row["row_version"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
+        "origin": row["origin"], "status": row["status"], "edited_by": row["edited_by"], "row_version": row["row_version"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 
 def _version(row):

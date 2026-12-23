@@ -156,6 +156,8 @@ SCHEMAS = {
     "member-create": model("LearningMemberInput", actor_subject_id=(UUID, ...), role=(Literal["INSTRUCTOR", "STUDENT"], ...)),
     "member-update": model("LearningMemberUpdate", status=(Literal["ACTIVE", "INACTIVE"], ...), revision=(int, ...)),
     "archive": model("LearningArchiveInput", revision=(int, ...)),
+    "restore": model("LearningRestoreInput", revision=(int, ...)),
+    "offering-update": model("LearningOfferingUpdate", download_allowed=(bool, Field(strict=True)), revision=(int, ...)),
     "session-create": model("LearningSessionInput", title=(str, ...), description=(str, ""), sequence_no=(int | None, None), starts_at=(datetime | None, None)),
     "session-update": model("LearningSessionUpdate", title=(str | None, None), description=(str | None, None), starts_at=(datetime | None, None), revision=(int, ...)),
     "session-order": model("LearningSessionOrder", session_ids=(list[UUID], ...)),
@@ -181,7 +183,10 @@ SCHEMAS.update({
     "annotation-update": model("LearningAnnotationUpdate", body=(str | None, None), status=(Literal["ACTIVE", "ARCHIVED"] | None, None), revision=(int, ...)),
     "annotation-share": model("LearningAnnotationShare", revision=(int, Field(strict=True, ge=1))),
     "question-create": model("LearningQuestionInput", rendition_id=(UUID | None, None), page_no=(int, ...), anchor=(dict[str, Any], {"kind": "PAGE"}), body=(str, ...), visibility=(Literal["CLASS", "PRIVATE_TO_INSTRUCTORS"], "PRIVATE_TO_INSTRUCTORS")),
-    "question-update": model("LearningQuestionUpdate", body=(str | None, None), status=(Literal["ACTIVE", "ARCHIVED"] | None, None), visibility=(Literal["CLASS", "PRIVATE_TO_INSTRUCTORS"] | None, None), revision=(int, ...)),
+    "question-update": model("LearningQuestionUpdate", body=(str | None, None), status=(Literal["ACTIVE", "ARCHIVED"] | None, None), visibility=(Literal["CLASS", "PRIVATE_TO_INSTRUCTORS"] | None, None), revision=(int, ...),
+                             reason=(str | None, Field(default=None, max_length=500, description="Why a lecturer takes the question down; its author reads it."))),
+    "reply-update": model("LearningReplyUpdate", status=(Literal["ARCHIVED"], ...), revision=(int, Field(strict=True, ge=1)),
+                          reason=(str | None, Field(default=None, max_length=500, description="Why a lecturer takes the reply down; its author reads it."))),
     "reply-create": model("LearningReplyInput", body=(str, ...), question_revision=(int, Field(strict=True, ge=1, description="Revision of the thread when the reply audience was shown."))),
     "reply-endorse": model("LearningReplyEndorse"),
     "instruction-create": model("LearningInstructionInput", version_id=(UUID, ...), page_ranges=(list[dict[str, int]], ...), purpose=(str, ...), timing=(Literal["BEFORE", "DURING", "AFTER"], "BEFORE"), questions=(list[str], [])),
@@ -218,7 +223,12 @@ SCHEMAS.update(practice_input_models(model))
 SCHEMAS.update(tutor_input_models(model))
 SCHEMAS.update(ocr_input_models(model))
 SCHEMAS.update(study_input_models(model))
-ALIASES = {"create_term": "term-create", "create_course": "course-create", "create_offering": "offering-create", "add_member": "member-create", "update_member": "member-update", "archive_offering": "archive", "hide_material": "material-update", "update_session": "session-update", "order_sessions": "session-order", "material_links": "material-links"}
+ALIASES = {"create_term": "term-create", "create_course": "course-create", "create_offering": "offering-create", "add_member": "member-create", "update_member": "member-update", "archive_offering": "archive", "restore_offering": "restore", "hide_material": "material-update", "update_session": "session-update", "order_sessions": "session-order", "material_links": "material-links"}
+
+
+# A change leaves out what it does not touch; null is not a value of these fields, except the ones that can be cleared.
+PLAIN_UPDATES = {"session-update", "material-update", "bookmark-update", "notification-update", "annotation-update", "question-update", "instruction-update"}
+CLEARABLE = {"starts_at", "read_at", "reason"}
 
 
 def parse(action, raw):
@@ -234,6 +244,9 @@ def parse(action, raw):
                 value[field] = item.astimezone(UTC).isoformat().replace("+00:00", "Z")
     except (ValidationError, KeyError, OverflowError):
         raise LearningError(422, "VALIDATION_FAILED", "Trường dữ liệu học liệu không hợp lệ.") from None
+    if action in PLAIN_UPDATES:
+        require(all(item is not None or key in CLEARABLE for key, item in value.items()), 422, "VALIDATION_FAILED",
+                "Bỏ trống trường không thay đổi thay vì gửi giá trị null.")
     for key, text in value.items():
         if key in {"title", "name", "code", "section_code", "filename"}:
             require(isinstance(text, str) and bool(text.strip()) and len(text) <= 250, 422, "VALIDATION_FAILED", "Tên hoặc tiêu đề không hợp lệ.")
@@ -432,8 +445,8 @@ def create_learning_router(service):
     register_tutor_routes(router, read_endpoint, write_endpoint, actor, service)
     register_ocr_routes(router, read_endpoint, write_endpoint, actor, service)
     register_study_routes(router, read_endpoint, write_endpoint, actor, service)
-    writes = [("POST", "/terms", "term-create", None), ("POST", "/courses", "course-create", None), ("POST", "/offerings", "offering-create", None), ("POST", "/offerings/{offering_id}/members", "member-create", "offering_id"), ("PATCH", "/offerings/{offering_id}/members/{member_id}", "member-update", "member_id"), ("POST", "/offerings/{offering_id}/archive", "archive", "offering_id"), ("POST", "/offerings/{offering_id}/sessions", "session-create", "offering_id"), ("PATCH", "/sessions/{session_id}", "session-update", "session_id"), ("PUT", "/offerings/{offering_id}/session-order", "session-order", "offering_id"), ("POST", "/offerings/{offering_id}/materials", "material-create", "offering_id"), ("PATCH", "/materials/{material_id}", "material-update", "material_id"), ("PUT", "/sessions/{session_id}/material-links", "material-links", "session_id"), ("POST", "/materials/{material_id}/upload-intents", "upload-create", "material_id"), ("POST", "/versions/{version_id}/publish", "publish", "version_id"), ("POST", "/versions/{version_id}/retract", "retract", "version_id"), ("POST", "/versions/{version_id}/cancel-publication", "cancel-publication", "version_id"), ("PUT", "/me/reader-state/{version_id}", "reader-state", "version_id"), ("POST", "/me/bookmarks", "bookmark-create", None), ("PATCH", "/me/bookmarks/{bookmark_id}", "bookmark-update", "bookmark_id"), ("PATCH", "/me/notifications/{notification_id}", "notification-update", "notification_id")]
-    writes += [("POST", "/me/annotations", "annotation-create", None), ("PATCH", "/me/annotations/{annotation_id}", "annotation-update", "annotation_id"), ("POST", "/versions/{version_id}/questions", "question-create", "version_id"), ("PATCH", "/questions/{question_id}", "question-update", "question_id"), ("POST", "/questions/{question_id}/replies", "reply-create", "question_id"), ("POST", "/replies/{reply_id}/endorse", "reply-endorse", "reply_id"), ("POST", "/sessions/{session_id}/reading-instructions", "instruction-create", "session_id"), ("PATCH", "/reading-instructions/{instruction_id}", "instruction-update", "instruction_id"), ("POST", "/offerings/{offering_id}/presentations", "presentation-create", "offering_id"), ("POST", "/presentations/{presentation_id}/position", "presentation-position", "presentation_id"), ("POST", "/presentations/{presentation_id}/end", "presentation-end", "presentation_id")]
+    writes = [("POST", "/terms", "term-create", None), ("POST", "/courses", "course-create", None), ("POST", "/offerings", "offering-create", None), ("POST", "/offerings/{offering_id}/members", "member-create", "offering_id"), ("PATCH", "/offerings/{offering_id}/members/{member_id}", "member-update", "member_id"), ("POST", "/offerings/{offering_id}/archive", "archive", "offering_id"), ("POST", "/offerings/{offering_id}/restore", "restore", "offering_id"), ("PATCH", "/offerings/{offering_id}", "offering-update", "offering_id"), ("POST", "/offerings/{offering_id}/sessions", "session-create", "offering_id"), ("PATCH", "/sessions/{session_id}", "session-update", "session_id"), ("PUT", "/offerings/{offering_id}/session-order", "session-order", "offering_id"), ("POST", "/offerings/{offering_id}/materials", "material-create", "offering_id"), ("PATCH", "/materials/{material_id}", "material-update", "material_id"), ("PUT", "/sessions/{session_id}/material-links", "material-links", "session_id"), ("POST", "/materials/{material_id}/upload-intents", "upload-create", "material_id"), ("POST", "/versions/{version_id}/publish", "publish", "version_id"), ("POST", "/versions/{version_id}/retract", "retract", "version_id"), ("POST", "/versions/{version_id}/cancel-publication", "cancel-publication", "version_id"), ("PUT", "/me/reader-state/{version_id}", "reader-state", "version_id"), ("POST", "/me/bookmarks", "bookmark-create", None), ("PATCH", "/me/bookmarks/{bookmark_id}", "bookmark-update", "bookmark_id"), ("PATCH", "/me/notifications/{notification_id}", "notification-update", "notification_id")]
+    writes += [("POST", "/me/annotations", "annotation-create", None), ("PATCH", "/me/annotations/{annotation_id}", "annotation-update", "annotation_id"), ("POST", "/versions/{version_id}/questions", "question-create", "version_id"), ("PATCH", "/questions/{question_id}", "question-update", "question_id"), ("POST", "/questions/{question_id}/replies", "reply-create", "question_id"), ("PATCH", "/replies/{reply_id}", "reply-update", "reply_id"), ("POST", "/replies/{reply_id}/endorse", "reply-endorse", "reply_id"), ("POST", "/sessions/{session_id}/reading-instructions", "instruction-create", "session_id"), ("PATCH", "/reading-instructions/{instruction_id}", "instruction-update", "instruction_id"), ("POST", "/offerings/{offering_id}/presentations", "presentation-create", "offering_id"), ("POST", "/presentations/{presentation_id}/position", "presentation-position", "presentation_id"), ("POST", "/presentations/{presentation_id}/end", "presentation-end", "presentation_id")]
     for method, path, action, target_field in writes:
         router.add_api_route(path, write_endpoint(action, target_field), methods=[method], name="learning_" + action)
     router.add_api_route("/reading-instructions/{instruction_id}/seen", write_endpoint("instruction-seen", "instruction_id"),

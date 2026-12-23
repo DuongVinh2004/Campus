@@ -118,6 +118,20 @@ def test_runtime_middleware_refuses_foreign_origin_writes_before_the_routes():
     assert guard < boundary.index("await call_next(request)")
 
 
+def test_the_runtimes_own_pages_follow_the_language_the_reader_chose():
+    """The web keeps the choice in the `lang` cookie; these two pages come from the runtime and used to stay Vietnamese."""
+    def request(cookie):
+        return SimpleNamespace(url=SimpleNamespace(path="/khong-co"), headers={"accept": "text/html", "cookie": cookie})
+
+    for cookie, language, missing, busy in (
+            ("a=1; lang=en", "en", "Page not found", "This page is being updated"),
+            ("lang=vi", "vi", "Không tìm thấy trang", "Trang đang được cập nhật"),
+            ("slang=en", "vi", "Không tìm thấy trang", "Trang đang được cập nhật")):
+        for response, title in ((rr.not_found_response(request(cookie)), missing), (rr.unavailable_response(request(cookie)), busy)):
+            body = response.body.decode()
+            assert f'<html lang="{language}">' in body and f"<h1>{title}</h1>" in body and "%(" not in body
+
+
 def test_modules_import_without_tzdata(monkeypatch):
     """The runtime Python on Windows has no tzdata: importing the reminder and alert modules must not crash."""
     import zoneinfo

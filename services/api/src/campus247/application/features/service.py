@@ -18,6 +18,8 @@ from campus247.ports.campus_ops import OpsError, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 ADMIN_ROLES = {IdentityRole.SYSTEM_ADMIN, IdentityRole.KNOWLEDGE_ADMIN}
+AUDIENCE_ROLES = {role.value for role in IdentityRole} | {"GUEST"}
+MAX_SUBJECTS = 200
 CACHE_SECONDS = 2.0
 PREVIEW_TTL = timedelta(minutes=10)
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -37,6 +39,28 @@ class FeatureExplanation:
     enabled: bool
     reasons: tuple[str, ...]
     source: str
+
+
+def _audience(raw: Any) -> dict:
+    """The people a change is for, checked in full: it is read on every request, and a rule nobody can match or a value of
+    the wrong shape would switch the feature off (or break the lookup) for everyone."""
+    if not isinstance(raw, dict) or set(raw) - {"roles", "subjects", "percent"}:
+        raise OpsError(422, "FEATURE_VALUE_INVALID", "Đối tượng không hợp lệ.")
+    out: dict[str, Any] = {}
+    for key, allowed in (("roles", AUDIENCE_ROLES), ("subjects", None)):
+        values = raw.get(key)
+        if values is None:
+            continue
+        if (not isinstance(values, list) or not values or len(values) > MAX_SUBJECTS or any(not isinstance(v, str) or not v.strip() for v in values)
+                or (allowed is not None and set(values) - allowed)):
+            raise OpsError(422, "FEATURE_VALUE_INVALID", "Vai trò không hợp lệ." if allowed else f"Danh sách người dùng phải có từ 1 đến {MAX_SUBJECTS} mã.")
+        out[key] = sorted(set(values))
+    percent = raw.get("percent")
+    if percent is not None:
+        if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
+            raise OpsError(422, "FEATURE_VALUE_INVALID", "Tỷ lệ phải là số nguyên 0-100.")
+        out["percent"] = percent
+    return out
 
 
 def _iso(moment: datetime) -> str:
@@ -66,6 +90,7 @@ class FeatureService:
         self._cache: tuple[int, dict[str, dict]] = (0, {})
         self._cache_at = -1e9
         self.store_error = False
+        self.names: Callable[[IdentityContext], dict[str, str]] = lambda actor: {}  # subject id -> name, for the history of changes
         # dependents for the admin view
         self.dependents: dict[str, list[str]] = {k: [] for k in self.features}
         for f in features:
@@ -115,6 +140,9 @@ class FeatureService:
             return False
         return True
 
+    def _expired(self, override: dict) -> bool:
+        return bool(override["expires_at"]) and override["expires_at"] <= _iso(self.clock())
+
     def _configured(self, f: FeatureDefinition, actor: IdentityContext | None, overrides: dict[str, dict]) -> tuple[Any, str, bool]:
         """(value, source, audience_excluded)."""
         if f.locked:
@@ -123,7 +151,7 @@ class FeatureService:
             return False, "emergency_off", False
         ov = overrides.get(f.key)
         excluded = False
-        if ov and not (ov["expires_at"] and ov["expires_at"] <= _iso(self.clock())):
+        if ov and not self._expired(ov):
             if self._audience_ok(f, ov["audience"], actor):
                 return self._coerce(f, ov["value"]), "override", False
             excluded = True
@@ -242,7 +270,8 @@ class FeatureService:
         owner = next((f.key for f in self.features.values() if tool_id in f.tools), None)
         return True if owner is None else self.enabled(owner, actor)
 
-    SUPERSEDED_BY = {"exam_reminders": "proactive.nudges"}  # the old exam reminder stops when its replacement is on, so nobody is nudged twice
+    # The old exam and exit-ticket reminders stop when their replacement is on, so nobody is nudged twice.
+    SUPERSEDED_BY = {"exam_reminders": "proactive.nudges", "exit_ticket_reminders": "proactive.nudges"}
 
     def job_enabled(self, job: str) -> bool:
         owner = next((f.key for f in self.features.values() if job in f.jobs), None)
@@ -258,6 +287,8 @@ class FeatureService:
             value, source, _ = self._configured(f, None, overrides)
             exp = self.explain(f.key, None, _overrides=overrides)
             ov = overrides.get(f.key)
+            # A change for some people only does not show in the value above, which is what everybody else gets.
+            limited = ov is not None and source != "override" and not self._expired(ov) and source != "emergency_off"
             sources = {"default": self._default(f), "profile": self.profile_values.get(f.key),
                        "env": self.env.get(f.env_alias) if f.env_alias else None, "override": ov["value"] if ov else None,
                        "emergency_off": f.key in self.emergency or self.emergency_all}
@@ -266,6 +297,7 @@ class FeatureService:
                 "variants": list(f.variants), "depends_on": list(f.depends_on), "dependents": self.dependents[f.key],
                 "configured": {"value": value, "source": source, **({"expires_at": ov["expires_at"], "reason": ov["reason"], "by": ov["by"], "at": ov["at"],
                                                                       "audience": ov["audience"]} if ov and source == "override" else {})},
+                "limited": {"value": self._coerce(f, ov["value"]), **{k: ov[k] for k in ("audience", "expires_at", "reason", "by", "at")}} if limited else None,
                 "sources": sources, "effective_for_all": exp.enabled, "off_reasons": list(exp.reasons),
                 "entry_points": {"api": list(f.api_prefixes) + list(f.api_patterns), "pages": list(f.pages), "jobs": list(f.jobs), "tools": list(f.tools)},
                 "cost": f.cost, "limitation": f.limitation})
@@ -277,9 +309,10 @@ class FeatureService:
         data = self.admin_items()
         items = data["items"]
         horizon = _iso(self.clock() + timedelta(hours=24))
-        ending = sorted((i["configured"]["expires_at"], i["key"]) for i in items
-                        if i["configured"]["source"] == "override" and i["configured"].get("expires_at") and i["configured"]["expires_at"] <= horizon)
-        return {"off": sum(1 for i in items if not i["effective_for_all"]), "overrides": sum(1 for i in items if i["configured"]["source"] == "override"),
+        changed = [(i["key"], i["configured"] if i["configured"]["source"] == "override" else i["limited"]) for i in items]
+        changed = [(key, change) for key, change in changed if change]
+        ending = sorted((change["expires_at"], key) for key, change in changed if change.get("expires_at") and change["expires_at"] <= horizon)
+        return {"off": sum(1 for i in items if not i["effective_for_all"]), "overrides": len(changed),
                 "restart_required": sum(1 for i in items if "NOT_WIRED_RESTART_REQUIRED" in i["off_reasons"]), "store_error": data["store_error"],
                 "expiring_soon": [{"key": key, "expires_at": at} for at, key in ending]}
 
@@ -303,11 +336,7 @@ class FeatureService:
         reason = (reason or "").strip()
         if len(reason) < 10 or len(reason) > 300:
             raise OpsError(422, "FEATURE_VALUE_INVALID", "Lý do phải từ 10 đến 300 ký tự.")
-        audience = audience or {}
-        if not isinstance(audience, dict) or set(audience) - {"roles", "subjects", "percent"} or len(audience.get("subjects") or []) > 200:
-            raise OpsError(422, "FEATURE_VALUE_INVALID", "Đối tượng không hợp lệ.")
-        if "percent" in audience and not (isinstance(audience["percent"], int) and 0 <= audience["percent"] <= 100):
-            raise OpsError(422, "FEATURE_VALUE_INVALID", "Tỷ lệ phải là số nguyên 0-100.")
+        audience = _audience(audience or {})
         if audience and f.kind in {"job", "ops"}:
             raise OpsError(422, "FEATURE_VALUE_INVALID", "Việc nền không áp dụng theo đối tượng.")
         if not remove:
@@ -336,6 +365,9 @@ class FeatureService:
         version = self.version()
         if expected_version != version:
             raise OpsError(409, "FEATURE_VERSION_CONFLICT", f"Phiên bản cờ đã đổi (hiện tại {version}).")
+        overrides = self._overrides()[1]
+        if remove and key not in overrides:
+            raise OpsError(409, "FEATURE_NOT_CHANGED", "Tính năng này đang theo cấu hình, không có thay đổi nào để bỏ.")
         payload = {"key": key, "value": None if remove else value, "audience": {} if remove else audience,
                    "expires_at": None if remove else expires_at, "reason": reason, "remove": bool(remove)}
         payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -343,12 +375,15 @@ class FeatureService:
         expires = self.clock() + PREVIEW_TTL
         self.store.save_preview(preview_id, actor.subject_id, payload, payload_hash, version, _iso(expires))
         current = self.explain(key).enabled if not f.variants else self.value(key)
-        to_off = (not remove) and (value is False or (f.variants and value == f.variants[0]))
+        # Taking a change back gives the configured value again, which may just as well switch things off.
+        becomes = self._configured(f, None, {k: v for k, v in overrides.items() if k != key})[0] if remove else value
+        to_off = becomes is False or (bool(f.variants) and becomes == f.variants[0])
         impact = {"also_off": self._cascade(key) if to_off else [], "api_prefixes": list(f.api_prefixes), "pages": list(f.pages),
-                  "jobs": list(f.jobs), "restart_required": bool(f.startup_wired and not remove and value is True), "data_kept": True,
+                  "jobs": list(f.jobs), "data_kept": True,
+                  "restart_required": bool(f.startup_wired and becomes is True and self.wired is not None and key not in self.wired),
                   "limitation": f.limitation}
         return {"preview_id": preview_id, "confirmation_token": self._token(preview_id, actor.subject_id, payload_hash), "expires_at": _iso(expires),
-                "change": {"key": key, "from": current, "to": None if remove else value, "remove": bool(remove)}, "impact": impact}
+                "change": {"key": key, "from": current, "to": None if remove else value, "becomes": becomes, "remove": bool(remove)}, "impact": impact}
 
     def _cascade(self, key: str) -> list[str]:
         out, stack = [], list(self.dependents[key])
@@ -373,11 +408,16 @@ class FeatureService:
         except PermissionError:
             raise OpsError(428, "CONFIRMATION_REQUIRED", "Mã xác nhận không đúng.") from None
         except ValueError as error:
+            if str(error) == "IDEMPOTENCY_KEY_REUSED":
+                raise OpsError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa này đã dùng cho một thay đổi khác.") from None
             raise OpsError(409, "FEATURE_VERSION_CONFLICT", "Phiên bản cờ đã đổi: " + str(error).split(":")[-1]) from None
         self._cache_at = -1e9  # this process sees its own change immediately
         return receipt
 
     def audit(self, actor: IdentityContext, key: str | None, cursor: int | None, limit: int = 50) -> dict:
         self.require_admin(actor)
-        rows = self.store.audit(key, cursor, max(1, min(limit, 200)))
-        return {"items": rows, "next_cursor": rows[-1]["id"] if len(rows) == limit else None}
+        limit = max(1, min(limit, 200))
+        rows = self.store.audit(key, cursor, limit + 1)
+        more, rows = len(rows) > limit, rows[:limit]
+        names = self.names(actor) if rows else {}
+        return {"items": [{**r, "by_name": names.get(r["by"])} for r in rows], "next_cursor": rows[-1]["id"] if more else None}

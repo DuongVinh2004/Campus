@@ -95,12 +95,12 @@ describe("AdminOverviewPanel", () => {
       expect(screen.getByTestId("admin-overview")).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId("admin-stat-tickets")).toHaveTextContent("10");
+    expect(screen.getByTestId("admin-stat-tickets")).toHaveTextContent("Hồ sơ đang mở6trong tổng số 10 hồ sơ");
     expect(screen.getByTestId("admin-stat-tickets")).toHaveTextContent("2 hồ sơ quá hạn");
 
     expect(screen.getByTestId("admin-stat-bookings")).toHaveTextContent("4");
     expect(screen.getByTestId("admin-stat-rooms")).toHaveTextContent("10");
-    expect(screen.getByTestId("admin-stat-rooms")).toHaveTextContent("Đang bảo trì: 2");
+    expect(screen.getByTestId("admin-stat-rooms")).toHaveTextContent("2 phòng đang bảo trì");
 
     expect(screen.getByText("Dữ liệu vận hành được mô phỏng phục vụ kiểm thử.")).toBeInTheDocument();
 

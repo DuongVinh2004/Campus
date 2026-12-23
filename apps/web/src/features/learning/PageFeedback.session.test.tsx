@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { StudentPageFeedback } from "./PageFeedback";
 import { PreservedActivity } from "./learning-session";
 
-const title = "Em đang vướng ở trang này";
+const title = "Tôi đang vướng ở trang này";
 const sessionId = "00000000-0000-4000-8000-000000000003";
 const versionId = "00000000-0000-4000-8000-000000000002";
 const own = { id: "feedback", session_id: sessionId, category: "NEED_EXAMPLE", status: "ACTIVE", revision: 1 };

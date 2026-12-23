@@ -1,35 +1,46 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AdminOverviewPanel } from "../../features/admin/AdminOverviewPanel";
 import { OperationsPanel } from "../../features/admin/OperationsPanel";
 import { AuditLogPanel } from "../../features/admin/AuditLogPanel";
 import { AccountsPanel } from "../../features/admin/AccountsPanel";
 import { RecordsPanel } from "../../features/admin/RecordsPanel";
+import { PrivacyDeskPanel } from "../../features/admin/PrivacyDeskPanel";
+import { RoleGate } from "../../components/Forbidden";
+import { AdminOnly, AdminTabs, adminTabOf, type AdminTab } from "../../features/admin/AdminTabs";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
 
 // Every number on this page comes from the operations API. When that API is not part of the build there is nothing
 // true to show, so the page says so instead of drawing sample figures (an earlier version showed invented KPIs).
 export default function AdminDashboardPage() {
-  if (!OPS_ENABLED) {
-    return (
-      <div className="campus-page">
-        <section role="status" className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6">
-          <h1 className="text-lg font-bold text-[var(--text-primary)]">Tổng quan quản trị</h1>
-          <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            Bản dựng này chưa bật dịch vụ vận hành (hồ sơ, phòng, lịch), nên chưa có số liệu để hiển thị.
-          </p>
-        </section>
-      </div>
-    );
-  }
+  const [tab, setTab] = useState<AdminTab>("figures");
+  const [actor, setActor] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => { setTab(adminTabOf(new URLSearchParams(window.location.search).get("tab"))); }, []);
+  const go = (next: AdminTab) => {
+    setTab(next);
+    window.history.replaceState(null, "", next === "figures" ? "/admin" : `/admin?tab=${next}`);
+  };
+
   return (
-    <div className="campus-page space-y-6">
-      <AdminOverviewPanel />
-      <AuditLogPanel />
-      <AccountsPanel />
-      <RecordsPanel />
-      <OperationsPanel />
+    <div className="campus-page">
+      <header className="campus-page-heading">
+        <div>
+          <h1>Tổng quan vận hành</h1>
+          {!OPS_ENABLED && <p role="status">Bản dựng này chưa bật dịch vụ vận hành (hồ sơ, phòng, lịch), nên chưa có số liệu để hiển thị.</p>}
+        </div>
+      </header>
+      {OPS_ENABLED && (
+        <AdminOnly>
+          <AdminTabs current={tab} onTab={(next) => { setActor(null); go(next); }} />
+          {tab === "figures" && <AdminOverviewPanel onShowLog={() => go("log")} />}
+          {tab === "log" && <AuditLogPanel key={actor?.id} person={actor} />}
+          {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => { setActor({ id, name }); go("log"); }} />}
+          {tab === "records" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><RecordsPanel /></RoleGate>}
+          {tab === "privacy" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><PrivacyDeskPanel /></RoleGate>}
+          {tab === "system" && <OperationsPanel />}
+        </AdminOnly>
+      )}
     </div>
   );
 }

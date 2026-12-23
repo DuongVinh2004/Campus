@@ -86,6 +86,7 @@ def test_a_quote_that_is_not_on_its_page_stops_publication_and_nothing_changes(r
     bad = add_item(room, row["id"], ok.json()["set_revision"], citations=[{"page_no": 2, "quote": "Câu này không có trong trang hai"}])
     refused = publish(room, row["id"], bad.json()["set_revision"])
     assert refused.status_code == 422 and refused.json()["code"] == "CITATIONS_NOT_ON_PAGE"
+    assert refused.json()["detail"] == "Đoạn chứng minh của câu 2 không có trên trang đã chọn. Sửa câu đó rồi công bố lại."
     assert call(room.client, "GET", f"/practice-sets/{row['id']}", room.teacher).json()["status"] == "DRAFT"
 
 

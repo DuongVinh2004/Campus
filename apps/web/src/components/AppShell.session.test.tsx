@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.uns
 
 it.each(["tickets", "privacy", "knowledge"])("conceals %s data and preserves a form draft across account changes", async activeNav => {
   render(<AppShell activeNav={activeNav}><label>Nháp riêng<input defaultValue="" /></label></AppShell>);
-  await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic owner" });
+  await screen.findByRole("button", { name: /^Tài khoản: Synthetic owner/ });
   fireEvent.change(screen.getByRole("textbox", { name: "Nháp riêng" }), { target: { value: "Unsent private draft" } });
   currentActor = "019a0000-0000-7000-8000-000000000009";
   fireEvent(window, new Event("focus"));
@@ -33,7 +33,7 @@ it.each(["tickets", "privacy", "knowledge"])("conceals %s data and preserves a f
 
 it("preserves edits to a search-seeded chat draft after session validation", async () => {
   render(<AppShell activeNav="chat"><ChatPanel messages={[]} initialDraft="Original search" /></AppShell>);
-  await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic owner" });
+  await screen.findByRole("button", { name: /^Tài khoản: Synthetic owner/ });
   fireEvent.change(screen.getByRole("textbox", { name: "Đặt câu hỏi" }), { target: { value: "Edited private chat draft" } });
   currentActor = "019a0000-0000-7000-8000-000000000009";
   fireEvent(window, new Event("focus"));
@@ -49,7 +49,7 @@ it("also conceals a private portal dialog while retaining its unsent input", asy
     <h2 id="private-preview">Private preview</h2><label>Private modal draft<input defaultValue="Unsent modal text" /></label>
   </AccessibleDialog></AppShell>);
   await screen.findByRole("dialog", { name: "Private preview" });
-  await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic owner" });
+  await screen.findByRole("button", { name: /^Tài khoản: Synthetic owner/ });
   currentActor = "019a0000-0000-7000-8000-000000000009";
   fireEvent(window, new Event("focus"));
   await screen.findByText(/Tài khoản đăng nhập đã thay đổi/);
@@ -63,7 +63,8 @@ it("signs out through the server so the session cookie is revoked, then returns 
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, assign });
   render(<AppShell activeNav="tickets"><p>Nội dung</p></AppShell>);
-  fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Tài khoản: Synthetic owner/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
   const logout = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/v1/auth/logout"));
   expect(logout?.[1]).toMatchObject({ method: "POST", credentials: "include" });

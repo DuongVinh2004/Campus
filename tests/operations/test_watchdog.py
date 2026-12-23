@@ -43,11 +43,13 @@ def run(tmp_path, minute, down=(), free_pct=40, ready=None):
                           usage=space(free_pct))
 
 
-def ready_body(warm="ready", release="ready", snapshot="complete", stale=False):
+def ready_body(warm="ready", release="ready", snapshot="complete", stale=False, worker="ready"):
     """A /health/ready body of the cloud API: RAG v2 on, the knowledge runtime listed among the dependencies."""
     dependencies = [{"name": "database", "status": "ready"}, {"name": "redis", "status": "disabled"}]
     if release is not None:
         dependencies.append({"name": "knowledge-release", "status": release})
+    if worker is not None:
+        dependencies.append({"name": "knowledge-worker", "status": worker})
     return 200, {"status": "ready", "dependencies": dependencies, "security_configuration": {"demo_auth_guard": "ENFORCED"},
                  "rag_v2": {"enabled": True, "snapshot_state": snapshot, "stale": stale, "warm": warm, "generation": 31}}
 
@@ -62,7 +64,7 @@ def test_probes_report_each_service_and_the_disk(tmp_path):
     with client(down=(18082,)) as http:
         results = watchdog.probe_all(http, tmp_path, space(40))
     assert results == {"api_ready": True, "gateway": True, "embedding": True, "reranker": False, "disk": True,
-                       "rag_warm": None, "knowledge_release": None}  # an empty body says nothing about knowledge
+                       "rag_warm": None, "knowledge_release": None, "knowledge_worker": None}  # an empty body says nothing about knowledge
 
 
 @pytest.mark.parametrize("ready,expected", [
@@ -70,6 +72,8 @@ def test_probes_report_each_service_and_the_disk(tmp_path):
     (INCIDENT, {"rag_warm": False, "knowledge_release": False}),
     (ready_body(warm="pending"), {"rag_warm": False, "knowledge_release": True}),
     (ready_body(release=None), {"rag_warm": True, "knowledge_release": None}),       # an API from before the field
+    (ready_body(worker="unavailable"), {"rag_warm": True, "knowledge_release": True, "knowledge_worker": False}),
+    (ready_body(worker=None), {"knowledge_release": True, "knowledge_worker": None}),  # no worker has ever run beside this database
     ((200, {"status": "ready", "dependencies": [], "rag_v2": {"enabled": False, "warm": None}}), {"rag_warm": None, "knowledge_release": None}),
     ((503, {"status": "degraded", "rag_v2": {"enabled": True, "warm": "failed"}}), {"rag_warm": False, "knowledge_release": None}),
 ])
@@ -88,6 +92,15 @@ def test_the_19_12_incident_alerts_although_the_api_says_ready(tmp_path, caplog)
         assert sorted(run(tmp_path, 5, ready=HEALTHY)) == ["watchdog_knowledge_release", "watchdog_rag_warm"]  # resolved
     assert "Runtime tri thức không chuẩn bị được bản phát hành" in caplog.text and "Trợ lý không nạp được kho tri thức" in caplog.text
     assert "watchdog_api_ready" not in caplog.text and caplog.text.count("[ĐÃ ỔN]") == 2
+
+
+def test_a_stopped_worker_is_a_warning_and_leaves_the_critical_rules_alone(tmp_path, caplog):
+    stopped = ready_body(worker="unavailable")
+    with caplog.at_level(logging.WARNING, logger="campus247.alerts"):
+        assert run(tmp_path, 0, ready=stopped) == [] and run(tmp_path, 1, ready=stopped) == []  # a restart of the worker is silent
+        assert run(tmp_path, 2, ready=stopped) == ["watchdog_knowledge_worker"]
+        assert run(tmp_path, 3, ready=HEALTHY) == [] and run(tmp_path, 4, ready=HEALTHY) == ["watchdog_knowledge_worker"]
+    assert "[WARNING] Campus 24/7 · Bộ xử lý nền không chạy" in caplog.text and "CRITICAL" not in caplog.text
 
 
 def test_a_dead_api_does_not_resolve_a_knowledge_alert(tmp_path):

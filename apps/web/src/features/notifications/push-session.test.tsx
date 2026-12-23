@@ -37,7 +37,8 @@ afterEach(() => {
   delete (navigator as unknown as Record<string, unknown>).serviceWorker;
 });
 
-const signOut = async () => fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" }));
+const account = () => screen.findByRole("button", { name: /^Tài khoản: Synthetic student/ });
+const signOut = async () => { fireEvent.click(await account()); fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" })); };
 const logout = (path: string) => path.endsWith("/v1/auth/logout");
 
 describe("push subscription of this browser", () => {
@@ -64,7 +65,7 @@ describe("push subscription of this browser", () => {
   it("does not hold sign-out for a server that never answers", async () => {
     server({ remove: () => new Promise<Response>(() => {}) });
     render(<AppShell activeNav="tickets"><p>Nội dung</p></AppShell>);
-    await screen.findByRole("button", { name: "Đăng xuất" });
+    await account();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await signOut();
     await vi.advanceTimersByTimeAsync(4000);
@@ -83,7 +84,7 @@ describe("push subscription of this browser", () => {
     server({ mine: true });
     render(<AppShell activeNav="tickets"><p>Nội dung</p></AppShell>);
     await vi.waitFor(() => expect(calls.some((path) => path.endsWith("subscriptions:check"))).toBe(true));
-    await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic student" });
+    await account();
     expect(subscription.unsubscribe).not.toHaveBeenCalled();
   });
 });

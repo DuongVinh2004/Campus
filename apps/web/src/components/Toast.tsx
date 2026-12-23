@@ -51,7 +51,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const addToast = useCallback(
     (message: string, type: ToastType = "success", duration = 4000) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev, { id, message, type, duration }]);
+      // The same words again replace the ones on screen instead of stacking, and a success answers the error before it.
+      setToasts((prev) => [...prev.filter((t) => (t.message !== message || t.type !== type) && !(type === "success" && t.type === "error")), { id, message, type, duration }]);
 
       if (duration > 0) {
         setTimeout(() => {

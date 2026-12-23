@@ -20,7 +20,7 @@ dependencies = [
     "openai==3.66.0",
     "tiktoken==0.14.0",
     "tzdata==2026.6",
-    "pypdf==6.21.4",
+    "pypdf==7.2.0",
     "python-multipart==0.0.34",
     "pdfplumber==0.11.11",
     "cryptography==50.0.2",
@@ -68,8 +68,8 @@ where = ['services/api/src', 'packages/synthetic/src']
 namespaces = true
 
 [tool.campus247.dependency-approval]
-reference = "DIRECT-HUMAN-2026-12-22-PYTHON-UPDATES-001"
-candidate-lock-sha256 = "53e0048663e8e8664521f90a7fc2243edfa0f50e304a578174322fac452f1cec"
+reference = "DIRECT-HUMAN-2026-12-23-PYPDF-001"
+candidate-lock-sha256 = "1004ab897084306279f960bad35fe0bd769f8d74504397aa5da98240582c64c5"
 review = "tests/unit/dependency_resolution/dependency-review.json"
 
 

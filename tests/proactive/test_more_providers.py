@@ -33,7 +33,7 @@ def test_a_procedure_left_idle_for_three_days_becomes_a_reminder_until_it_expire
     store.db.executemany("INSERT INTO proc_runs VALUES(?,?,?,?,?,?)", rows)
     items = list(ProcedureDraftProvider(store, lambda pid: "Giấy xác nhận sinh viên").items(["s1"], NOW))
     assert [(i.key, i.subject_id, i.kind) for i in items] == [("procedure:r1", "s1", "PROCEDURE_DRAFT")]
-    assert items[0].title == "Hồ sơ đang làm dở: Giấy xác nhận sinh viên" and items[0].link == "/services/procedures?run=r1"
+    assert items[0].title == "Thủ tục đang làm dở: Giấy xác nhận sinh viên" and items[0].link == "/services/procedures?run=r1"
     assert items[0].due_at == NOW + timedelta(days=20)
 
 
@@ -47,11 +47,11 @@ def learning_state():
                     "m2": {"offering_id": "o1", "actor_subject_id": "s2", "role": "STUDENT", "status": "ACTIVE"},
                     "m3": {"offering_id": "o1", "actor_subject_id": "t1", "role": "INSTRUCTOR", "status": "ACTIVE"}},
         "exit_tickets": {
-            "e1": {"id": "e1", "offering_id": "o1", "status": "PUBLISHED", "opens": {"utc": iso(NOW - timedelta(hours=1))}, "closes": {"utc": iso(NOW + timedelta(hours=2))}},
+            "e1": {"id": "e1", "offering_id": "o1", "session_id": "b3", "status": "PUBLISHED", "opens": {"utc": iso(NOW - timedelta(hours=1))}, "closes": {"utc": iso(NOW + timedelta(hours=2))}},
             "e2": {"id": "e2", "offering_id": "o1", "status": "PUBLISHED", "opens": {"utc": iso(NOW - timedelta(days=2))}, "closes": {"utc": iso(NOW - timedelta(days=1))}},
             "e3": {"id": "e3", "offering_id": "o1", "status": "DRAFT", "opens": {"utc": iso(NOW - timedelta(hours=1))}, "closes": {"utc": iso(NOW + timedelta(hours=2))}}},
         "exit_submissions": {"e1:s2": {}},
-        "practice_sets": {"p1": {"id": "p1", "status": "PUBLISHED", "title": "Ôn chương 1"}, "p2": {"id": "p2", "status": "RETIRED", "title": "Cũ"}},
+        "practice_sets": {"p1": {"id": "p1", "offering_id": "o1", "session_id": "b3", "status": "PUBLISHED", "title": "Ôn chương 1"}, "p2": {"id": "p2", "status": "RETIRED", "title": "Cũ"}},
         "practice_items": {"i1": {"id": "i1", "set_id": "p1"}, "i2": {"id": "i2", "set_id": "p1"}, "i3": {"id": "i3", "set_id": "p2"}},
         "practice_reviews": {"i1:s1": {"due_at": iso(NOW - timedelta(hours=3))}, "i2:s1": {"due_at": iso(NOW - timedelta(days=1))},
                              "i3:s1": {"due_at": iso(NOW - timedelta(days=1))}, "i1:s2": {"due_at": iso(NOW + timedelta(days=3))}},
@@ -62,11 +62,13 @@ def test_an_open_exit_ticket_reminds_only_students_who_have_not_answered():
     items = list(ExitTicketProvider(lambda: learning_state()).items(["s1", "s2", "t1"], NOW))
     assert [(i.key, i.subject_id) for i in items] == [("exit:e1", "s1")]          # s2 answered, t1 teaches, e2 closed, e3 draft
     assert items[0].due_at == NOW + timedelta(hours=2) and "chưa trả lời" in items[0].reason
+    assert items[0].link == "/learning?offering_id=o1&session_id=b3&exit_ticket_id=e1"          # opens the ticket, not the first session
 
 
 def test_due_practice_questions_give_one_low_reminder_per_set():
     items = list(PracticeDueProvider(lambda: learning_state()).items(["s1", "s2"], NOW))
     assert [(i.subject_id, i.title, i.urgency_hint) for i in items] == [("s1", "2 câu ôn tập đến hạn: Ôn chương 1", "LOW")]
+    assert items[0].link == "/learning?offering_id=o1&session_id=b3"
     assert items[0].key == "practice:p1:2026-11-25"                                # keyed by the first due day (Vietnam time)
 
 

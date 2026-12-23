@@ -4,6 +4,7 @@ import {LearningGateway,type LearningMaterial,type LearningVisibleExitTicket,typ
 import {useActorRouteState,useTabDraftOwner} from '../chat/route-drafts';
 import {LearningMetadataForm} from './LearningMetadataForm';
 import {ExitTicketDraftForm,exitDraftPayload,initialExitFormValues,type ExitFormValues,type ExitPinnedInstruction} from './ExitTickets';
+import {wallTimeText,zoneNote} from './learning-time';
 import type {ReadingInstruction} from './ReadingInstructions';
 import type {LearningExitWallInput} from '../../lib/data/api/learning-gateway';
 import styles from './learning.module.css';
@@ -33,25 +34,24 @@ export function ExitTicketEditForm({actorId,draft,materials,instructions,source,
         const version=material?.versions.find(item=>item.id===current.versionId);
         const pinned=pins.find(item=>`${item.instruction.id}:${item.instruction.revision}`===current.instruction&&item.versionId===current.versionId);
         const instruction=instructions.find(item=>`${item.id}:${item.revision}`===current.instruction&&item.version_id===current.versionId);
-        return <div className={styles.stack}><p>{current.question}</p><p>{material?.title??'Nguồn đã chọn'} · Bản {version?.version_no??'chưa khả dụng'} · Trang {current.page}</p>
-          <p>{current.instruction?`${pinned?.instruction.purpose??instruction?.purpose??'Chỉ dẫn đã chọn'} · Lần ${pinned?.instruction.revision??instruction?.revision??'chưa khả dụng'}`:'Không gắn chỉ dẫn đọc'}</p></div>;
+        return <div className={styles.stack}><p>{current.question}</p><p>{material?.title??'Nguồn đã chọn'} {version?` · Bản ${version.version_no}`:''} · Trang {current.page}</p>
+          <p>{current.instruction?`${pinned?.instruction.purpose??instruction?.purpose??'Chỉ dẫn đã chọn'} · Lần ${current.instruction.split(':').at(-1)}`:'Không gắn chỉ dẫn đọc'}</p></div>;
       }
       const current:Schedule=JSON.parse(value);
-      return <div><p>Múi giờ lớp {current.zoneId}</p><p>Mở: {current.opens.local.replace('T',' ')}{current.opens.offset_minutes!==undefined?` · Độ lệch UTC ${current.opens.offset_minutes} phút`:''}</p>
-        <p>Đóng: {current.closes.local.replace('T',' ')}{current.closes.offset_minutes!==undefined?` · Độ lệch UTC ${current.closes.offset_minutes} phút`:''}</p></div>;
+      return <div>{zoneNote(current.zoneId)&&<p>Múi giờ của lớp: {current.zoneId}</p>}<p>Mở: {wallTimeText(current.opens,current.zoneId)}</p><p>Đóng: {wallTimeText(current.closes,current.zoneId)}</p></div>;
     }}
     toPayload={({values,basis})=>{
       const binding:Binding=JSON.parse(values.binding),schedule:Schedule=JSON.parse(values.schedule);
-      if(schedule.zoneId!==basis.zoneId)throw new Error('Múi giờ của nháp và bản đối chiếu không khớp. Nháp vẫn được giữ.');
+      if(schedule.zoneId!==basis.zoneId)throw new Error('Múi giờ của bản nháp và bản đối chiếu không khớp. Bản nháp vẫn được giữ.');
       return {operation:'EDIT_DRAFT',revision:basis.revision,draft:exitDraftPayload({...binding,opens:schedule.opens,closes:schedule.closes},readMaterials,instructions,schedule.zoneId,draft,pins)};
     }} onSave={onSave}
     onRead={async signal=>{
       const latest=await gateway.request<LearningExitTicket>(`/exit-tickets/${draft.id}`,{signal,headers:{'X-Campus-Reader-Actor':actorId}});
       if(latest.state!=='DRAFT')throw new Error('Phiếu không còn ở trạng thái bản nháp. Nội dung đang soạn vẫn được giữ.');
-      if(latest.id!==draft.id||latest.session_id!==draft.session_id)throw new Error('Phản hồi không thuộc phiếu đang sửa. Nháp vẫn được giữ.');
-      if(latest.zone_id!==draft.zone_id)throw new Error('Múi giờ của phiếu đã thay đổi. Hãy kiểm tra lại lịch; nháp vẫn được giữ.');
+      if(latest.id!==draft.id||latest.session_id!==draft.session_id)throw new Error('Phản hồi không thuộc phiếu đang sửa. Bản nháp vẫn được giữ.');
+      if(latest.zone_id!==draft.zone_id)throw new Error('Múi giờ của phiếu đã thay đổi. Hãy kiểm tra lại lịch; bản nháp vẫn được giữ.');
       const fresh=await gateway.list<LearningMaterial>(`/sessions/${latest.session_id}/materials`,signal,{'X-Campus-Reader-Actor':actorId});
-      if(!fresh.some(item=>item.visibility==='VISIBLE'&&item.versions.some(version=>version.id===latest.version_id&&version.publication_state==='PUBLISHED'&&version.processing_state==='READY')))throw new Error('Chưa đọc được nguồn mới đủ điều kiện của phiếu. Nháp vẫn được giữ.');
+      if(!fresh.some(item=>item.visibility==='VISIBLE'&&item.versions.some(version=>version.id===latest.version_id&&version.publication_state==='PUBLISHED'&&version.processing_state==='READY')))throw new Error('Chưa đọc được nguồn mới đủ điều kiện của phiếu. Bản nháp vẫn được giữ.');
       if(signal.aborted)throw new DOMException('Cancelled','AbortError');
       setReadMaterials(fresh);const entry=pin(latest);
       if(entry)setPins(current=>current.some(item=>item.versionId===entry.versionId&&item.instruction.id===entry.instruction.id&&item.instruction.revision===entry.instruction.revision)?current:[...current,entry]);

@@ -6,11 +6,13 @@
 // person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
 // get a success message, specific for the actions people care about and generic otherwise.
 
+import { RATE_LIMITED, limitMessage } from "./api/client";
+
 export type MutationOutcome =
   | { kind: "success"; message: string }
   | { kind: "error"; message: string };
 
-type Rule = { test: RegExp; message: string | null };
+type Rule = { test: RegExp; message: string | null; method?: "DELETE" };
 
 // First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
 const RULES: Rule[] = [
@@ -23,9 +25,13 @@ const RULES: Rule[] = [
   { test: /\/v1\/(training|registration)\//, message: null },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
+  // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
+  { test: /\/procedures\/runs(:from-text)?$|\/policy-simulator\/|\/explain$|\/drafts\/[^/]+\/validate$|\/answer-gap-reports\/status$|\/assistant\/(context|baseline\/)|\/upload-intents\/[^/]+\/content$|\/crawl-sources\/[^/]+\/run$/, message: null },
+  // Saving a draft is said on the form with its receipt; when the draft goes out at once, "Đã gửi hồ sơ." is the news.
+  { test: /\/student-preparations\/(save|[^/]+\/discard)$/, message: null },
   // ---- one-stop service desk
   { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
-  { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận lại hồ sơ." },
+  { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận thay hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/reply$/, message: "Đã gửi phản hồi cho sinh viên." },
   { test: /\/staff\/tickets\/[^/]+\/note$/, message: "Đã lưu ghi chú nội bộ." },
   { test: /\/staff\/tickets\/[^/]+\/status$/, message: "Đã cập nhật trạng thái hồ sơ." },
@@ -40,28 +46,48 @@ const RULES: Rule[] = [
   { test: /\/v1\/tickets$/, message: "Đã gửi hồ sơ." },
   { test: /cases:confirm|cases\/supplement:confirm|batch:confirm/, message: "Đã gửi hồ sơ." },
   { test: /service-requests\/[^/]+\/confirm$/, message: "Đã gửi yêu cầu." },
-  { test: /\/drafts$/, message: "Đã lưu nháp." },
+  // The form says which of the three it was: sent, scheduled, or waiting for the second person; a saved draft too.
+  { test: /announcements:publish-confirm|announcements\/drafts$/, message: null },
+  { test: /\/drafts$/, message: "Đã lưu bản nháp." },
   { test: /procedures\/runs:submit-confirm/, message: "Đã gửi hồ sơ thủ tục." },
   { test: /procedures\/runs\/[^/]+:cancel/, message: "Đã hủy thủ tục." },
+  { test: /procedures\/runs\/[^/]+\/fields$/, message: "Đã lưu thông tin thủ tục." },
   // ---- rooms
-  { test: /\/rooms\/book$/, message: "Đã đặt phòng." },
+  // The dialog itself says "Đã đặt phòng" or "Đã gửi yêu cầu" with the code; from here the two look alike.
+  { test: /\/rooms\/book$/, message: null },
   { test: /\/rooms\/bookings\/[^/]+\/cancel$/, message: "Đã hủy lượt đặt phòng." },
-  { test: /\/rooms\/requests\/[^/]+\/decision$/, message: "Đã ghi quyết định cho yêu cầu phòng." },
+  { test: /\/rooms\/requests\/[^/]+\/decision$/, message: "Đã báo kết quả cho người gửi yêu cầu phòng." },
   // ---- schedule
   { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
+  // ---- today's tasks
+  { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
-  { test: /announcements:publish-confirm/, message: "Đã gửi thông báo." },
+  { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
+  { method: "DELETE", test: /announcements\/[^/]+\/draft$/, message: "Đã xóa bản nháp thông báo." },
+  { test: /announcements\/[^/]+\/draft$/, message: null },
+  { test: /announcements\/[^/]+:unschedule$/, message: "Đã hủy lịch gửi. Thông báo trở lại thành bản nháp." },
   { test: /announcements:withdraw-confirm/, message: "Đã thu hồi thông báo." },
   { test: /announcements:revision-confirm/, message: "Đã lưu bản sửa." },
   { test: /announcements\/[^/]+:approve/, message: "Đã duyệt thông báo." },
   { test: /announcements\/[^/]+:reject/, message: "Đã từ chối thông báo." },
   { test: /announcements\/[^/]+\/ack$/, message: "Đã xác nhận đã đọc." },
   // ---- learning
+  // An open exit ticket says each result itself, next to the receipt.
+  { test: /\/exit-tickets\/[^/]+/, message: null },
+  { test: /\/exit-tickets$/, message: "Đã lưu bản nháp phiếu ra lớp." },
+  { test: /\/sessions\/[^/]+\/practice-sets$/, message: "Đã tạo bộ câu hỏi." },
+  { test: /\/practice-sets\/[^/]+\/items$/, message: "Đã lưu câu hỏi." },
+  { test: /\/practice-sets\/[^/]+\/publication$/, message: "Đã công bố bộ câu hỏi." },
+  { test: /\/mastery\/(offerings\/[^/]+\/)?concepts/, message: "Đã lưu khái niệm." },
+  { test: /\/practice-sets\/[^/]+\/retirement$/, message: "Đã thu hồi bộ câu hỏi." },
+  { test: /\/practice-items\/[^/]+\/removal$/, message: "Đã gỡ câu hỏi khỏi bản nháp." },
+  { test: /\/practice-items\/[^/]+\/(attempts|hints)$/, message: null }, // the answer itself is shown under the question
   { test: /\/versions\/[^/]+\/publish$/, message: "Đã công bố học liệu." },
   { test: /\/versions\/[^/]+\/(withdraw|unpublish|revoke)$/, message: "Đã thu hồi học liệu." },
   { test: /\/upload-intents\/[^/]+\/complete$/, message: "Đã tải học liệu lên." },
   { test: /\/upload-intents\/[^/]+\/abort$/, message: "Đã hủy tải lên." },
   { test: /\/replies\/[^/]+\/endorse$/, message: "Đã xác nhận câu trả lời." },
+  { test: /\/replies\/[^/]+$/, message: null }, // the discussion says whether it was withdrawn or taken down
   { test: /\/questions\/[^/]+\/replies$/, message: "Đã gửi trả lời." },
   { test: /\/questions$/, message: "Đã gửi câu hỏi." },
   { test: /\/questions\/[^/]+$/, message: "Đã cập nhật câu hỏi." },
@@ -70,30 +96,49 @@ const RULES: Rule[] = [
   { test: /\/bookmarks/, message: "Đã cập nhật đánh dấu trang." },
   { test: /reading-instructions/, message: "Đã lưu chỉ dẫn đọc." },
   { test: /\/offerings\/[^/]+\/members/, message: "Đã cập nhật thành viên lớp." },
+  { test: /\/offerings\/[^/]+\/archive$/, message: "Đã lưu trữ lớp học phần." },
+  { test: /\/offerings\/[^/]+\/restore$/, message: "Đã mở lại lớp học phần." },
+  { test: /\/learning\/offerings\/[^/]+$/, message: "Đã lưu cài đặt lớp." },
   { test: /\/offerings\/[^/]+\/sessions|\/sessions\/[^/]+$|session-order/, message: "Đã cập nhật buổi học." },
   { test: /material-links/, message: "Đã gắn học liệu vào buổi." },
   { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },
   { test: /tutor\/offerings\/[^/]+\/settings/, message: "Đã lưu cài đặt trợ giảng." },
   // ---- knowledge and policy
+  { test: /\/answer-gap-reports$/, message: "Đã gửi báo thiếu thông tin." },
+  { test: /\/answer-gap-reports\/delete$/, message: "Đã xóa báo cáo." },
+  { test: /\/(gaps\/[^/]+|gap-reports)\/decision$/, message: "Đã ghi nhận cách xử lý." },
+  { test: /\/freshness\/[^/]+\/reviewed$/, message: "Đã ghi nhận nguồn đã được rà soát." },
+  { test: /\/platform\/documents$/, message: "Đã nhận tài liệu, hệ thống đang kiểm tra." },
+  { test: /\/platform\/documents\/[^/]+\/approve$/, message: "Đã duyệt tài liệu." },
+  { test: /\/platform\/documents\/[^/]+\/reject$/, message: "Đã từ chối tài liệu." },
+  { test: /\/platform\/documents\/[^/]+\/revoke$/, message: "Đã thu hồi tài liệu." },
+  { test: /\/platform\/(documents|jobs)\/[^/]+\/retry$/, message: "Đã chạy lại." },
+  { test: /\/platform\/crawl-sources$/, message: "Đã thêm nguồn tự động." },
+  { test: /\/platform\/schedules\/[^/]+\/cancel$/, message: "Đã hủy lịch." },
+  { test: /\/(versions|corrections|drafts)\/[^/]+\/reviews?$/, message: "Đã ghi kết quả duyệt." },
+  { test: /policy-impact\/(analyze|snapshot)$/, message: "Đã phân tích bản đang phát hành." },
   { test: /knowledge\/platform\/(uploads|url-intakes)|knowledge-operations\/sources/, message: "Đã tiếp nhận tài liệu." },
   { test: /\/confirmations$|\/versions\/[^/]+\/confirm$/, message: "Đã xác nhận thao tác." },
   { test: /\/jobs\/[^/]+\/retry$/, message: "Đã chạy lại tác vụ." },
-  { test: /policy-rules\/confirm/, message: "Đã ghi thay đổi luật chính sách." },
+  { test: /policy-rules\/confirm/, message: "Đã ghi thay đổi luật." },
   // ---- admin, privacy, preferences
   { test: /\/admin\/accounts\/[^/]+\/lock$/, message: "Đã cập nhật khóa tài khoản." },
   { test: /\/admin\/features\//, message: "Đã cập nhật tính năng." },
   { test: /\/admin\/records\/.+:delete$/, message: "Đã xóa bản ghi." },
   { test: /\/admin\/records\/.+:restore$/, message: "Đã khôi phục bản ghi." },
+  { test: /\/privacy\/requests\/[^/]+:cancel$/, message: "Đã hủy yêu cầu." },
+  { test: /\/privacy\/requests$/, message: "Đã gửi yêu cầu." },
+  { test: /\/privacy\/desk\//, message: "Đã cập nhật yêu cầu." },
   { test: /\/privacy\//, message: "Đã ghi nhận lựa chọn quyền riêng tư." },
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];
 
 /** Toast of a confirmed training/registration write, by the `action` its confirmation returns. */
 export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
-  "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.",
-  "year.submit": "Đã trình kế hoạch năm học lên Ban giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
+  "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.", "year.delete": "Đã bỏ kế hoạch năm học.",
+  "year.submit": "Đã trình kế hoạch năm học lên Ban Giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
   "year.approve": "Đã duyệt kế hoạch năm học.", "year.return": "Đã trả lại kế hoạch năm học.", "decision.create": "Đã ghi quyết định.",
-  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "round.create": "Đã thêm đợt.",
+  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "term.delete": "Đã bỏ học kỳ khỏi kế hoạch.", "round.create": "Đã thêm đợt.", "round.update": "Đã sửa đợt.", "round.delete": "Đã bỏ đợt khỏi kế hoạch.",
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
   "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
@@ -102,6 +147,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",
   "exam.create": "Đã xếp lịch thi.", "exam.update": "Đã sửa lịch thi.", "exam.delete": "Đã xóa lịch thi.",
   "term.publish": "Đã công bố thời khóa biểu.", "term.finalize": "Đã chốt danh sách lớp.", "meeting.change": "Đã điều chỉnh buổi học.", "wishes.open_section": "Đã mở lớp theo nguyện vọng.",
+  "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
 };
@@ -120,7 +166,7 @@ async function outcomeMessage(method: string, url: string, response: Response): 
 /** What to tell a person after a write; null = say nothing (a read, a preview, a stream). */
 export function successMessage(method: string, url: string): string | null {
   const path = pathOf(url);
-  for (const rule of RULES) if (rule.test.test(path)) return rule.message;
+  for (const rule of RULES) if ((!rule.method || rule.method === method.toUpperCase()) && rule.test.test(path)) return rule.message;
   return method.toUpperCase() === "DELETE" ? "Đã xóa." : "Đã lưu thay đổi.";
 }
 
@@ -132,23 +178,21 @@ function pathOf(url: string): string {
   try { return new URL(url, "http://local").pathname; } catch { return url.split("?")[0]; }
 }
 
-export const RATE_LIMITED = "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
-
 /** The problem detail of an error response, in the words the API already uses for people. */
 export async function errorMessage(response: Response): Promise<string> {
-  if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-  // The shared rate limiter answers in English for every route; people read one Vietnamese sentence instead.
-  if (response.status === 429) return RATE_LIMITED;
+  if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
   try {
     const body = await response.clone().json();
+    if (response.status === 429) return limitMessage(body?.detail);
     if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
     if (typeof body?.message === "string" && body.message.trim()) return body.message;
   } catch { /* not JSON */ }
+  if (response.status === 429) return RATE_LIMITED;
   if (response.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
   if (response.status === 404) return "Không tìm thấy nội dung hoặc tính năng đang tắt.";
   if (response.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";
-  if (response.status >= 500) return "Máy chủ gặp lỗi. Vui lòng thử lại sau.";
-  return "Không thực hiện được thao tác. Vui lòng kiểm tra lại.";
+  if (response.status >= 500) return "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.";
+  return "Chưa thực hiện được. Hãy kiểm tra lại.";
 }
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -175,7 +219,7 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
       }
       return response;
     } catch (error) {
-      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: "Không kết nối được máy chủ. Vui lòng thử lại." });
+      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại." });
       throw error;
     }
   };

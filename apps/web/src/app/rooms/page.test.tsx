@@ -86,7 +86,7 @@ describe("RoomsPage Component - Fail Honestly (TASK-WEB-ROOM-003)", () => {
     render(<RoomsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Vui lòng kiểm tra lại đường truyền internet/i)).toBeDefined();
+      expect(screen.getByText(/Hãy kiểm tra Wi-Fi hoặc dữ liệu di động/)).toBeDefined();
     });
   });
 

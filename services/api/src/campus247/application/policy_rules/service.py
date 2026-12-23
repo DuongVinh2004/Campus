@@ -10,8 +10,8 @@ from typing import Callable
 
 from campus247.domain.policy_rules import engine
 from campus247.domain.policy_rules.match import extract_values, outside_rule_subjects, rank_topics
-from campus247.domain.policy_rules.rule import (MAX_BODY_DEPTH, RULE_ID, body_depth, canonical_sha256, source_hashes,
-                                                structural_issues, verbatim_issues)
+from campus247.domain.policy_rules.rule import (MAX_BODY_DEPTH, RULE_ID, body_depth, canonical_sha256, cited_sources,
+                                                source_hashes, structural_issues, verbatim_issues)
 from campus247.domain.policy_rules.variables import Vocabulary
 from campus247.domain.policy_rules.verify import check_vectors, generate_vectors, input_variables
 from campus247.ports.policy_rules import Conflict
@@ -20,13 +20,14 @@ from campus247.ports.identity import IdentityContext, IdentityRole
 
 AUTHOR_ROLES = {IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.KNOWLEDGE_CONTRIBUTOR, IdentityRole.SYSTEM_ADMIN}
 REVIEW_ROLES = {IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN}
+PAGE = "/knowledge/policy-rules"
 PREVIEW_TTL = timedelta(minutes=10)
 GOLD_MIN_MATCH = 0.98
 
 
 class PolicyInputInvalid(OpsError):
-    def __init__(self, errors: list[dict]):
-        super().__init__(422, "POLICY_INPUT_INVALID", "Dữ liệu nhập không hợp lệ.")
+    def __init__(self, errors: list[dict], detail: str = "Dữ liệu nhập không hợp lệ."):
+        super().__init__(422, "POLICY_INPUT_INVALID", detail)
         self.errors = errors
 
 
@@ -61,24 +62,29 @@ def _iso(moment: datetime) -> str:
 class PolicyRulesService:
     def __init__(self, store, vocab: Vocabulary, text_of_unit: Callable[[str], str | None],
                  release: Callable[[], dict] | None = None, *, clock: Callable[[], datetime] | None = None,
-                 signing_key: str = "dev-policy-rules-key", enabled: Callable[[str], bool] | None = None):
+                 signing_key: str = "dev-policy-rules-key", enabled: Callable[[str], bool] | None = None,
+                 sole_approver: Callable[[IdentityContext], bool] | None = None,
+                 reviewers: Callable[[str], list[str]] | None = None, notify: Callable[[str, str, str, str], None] | None = None):
+        """`sole_approver(actor)`: nobody else may review (UAM); `reviewers(asker)`: who may; `notify(subject, title, body, link)`."""
         self.store, self.vocab, self.text_of_unit = store, vocab, text_of_unit
         self.release = release or (lambda: {"release_id": "unknown", "binding_sha256": "unknown"})
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self._key = signing_key.encode()
         self.enabled = enabled or (lambda key: True)
+        self.sole_approver = sole_approver or (lambda actor: False)
+        self.reviewers, self.notify = reviewers or (lambda asker: []), notify or (lambda *_: None)
 
     # ------------------------------------------------------------------ roles
     @staticmethod
-    def _roles(actor: IdentityContext) -> set:
-        return set(actor.roles)
+    def _reviewer(actor: IdentityContext) -> bool:
+        return bool(REVIEW_ROLES.intersection(actor.roles))
 
     def require_author(self, actor: IdentityContext) -> None:
-        if not AUTHOR_ROLES & self._roles(actor):
+        if not AUTHOR_ROLES.intersection(actor.roles):
             raise OpsError(403, "FORBIDDEN", "Chỉ cán bộ tri thức mới soạn được luật.")
 
     def require_reviewer(self, actor: IdentityContext) -> None:
-        if not REVIEW_ROLES & self._roles(actor):
+        if not self._reviewer(actor):
             raise OpsError(403, "FORBIDDEN", "Chỉ quản trị tri thức mới duyệt được luật.")
 
     # ------------------------------------------------------------------ records for the engine
@@ -164,21 +170,38 @@ class PolicyRulesService:
             rules.append({**topic, "fields": [shown(self.vocab.get(k)) for k in keys if self.vocab.get(k)]})
         return rules, [shown(v) for v in self.vocab.variables.values()]
 
-    def evaluate(self, topic: str, inputs: dict, *, as_of=None, cohort=None, program=None) -> dict:
+    def _input_error(self, errors: list[dict]) -> PolicyInputInvalid:
+        """Says which number is wrong, and for two that contradict each other names both."""
+        told = []
+        for e in errors:
+            var = self.vocab.get(e["var"])
+            if var is None or e["code"] != "OUT_OF_RANGE" or not var.numeric:
+                continue
+            span = f"phải từ {engine._fmt(var.min or 0)} đến {engine._fmt(var.max)}" if var.max is not None else f"phải từ {engine._fmt(var.min or 0)} trở lên"
+            told.append(f"{var.label} {span}" + (": hãy xem lại " + " và ".join(f"“{self.vocab.get(k).label}”" for k in e["from"]) if e.get("from") else ""))
+        return PolicyInputInvalid(errors, "Số liệu chưa hợp lý. " + ". ".join(told) + "." if told else "Dữ liệu nhập không hợp lệ.")
+
+    def _inputs(self, inputs: dict) -> tuple[dict, list[dict]]:
         clean, errors = self.vocab.validate_inputs(inputs or {})
+        if not errors:  # values that are each possible but contradict each other
+            errors = [e for e in self.vocab.resolve(clean)[2] if e["code"] == "OUT_OF_RANGE"]
+        return clean, errors
+
+    def evaluate(self, topic: str, inputs: dict, *, as_of=None, cohort=None, program=None) -> dict:
+        clean, errors = self._inputs(inputs)
         if errors:
-            raise PolicyInputInvalid(errors)
+            raise self._input_error(errors)
         result = engine.evaluate(self.vocab, self.records(), topic, clean, as_of=_checked_as_of(as_of), cohort=cohort, program=program)
         self.store.bump(datetime.now(engine.VN).date().isoformat(), topic, result["outcome"])
         return result
 
     def what_if(self, topic: str, inputs: dict, vary: str, *, as_of=None, cohort=None, program=None, points: int = 11) -> dict:
-        clean, errors = self.vocab.validate_inputs(inputs or {})
+        clean, errors = self._inputs(inputs)
         var = self.vocab.get(vary)
         if var is None or not var.numeric:
             errors.append({"var": vary, "code": "NOT_VARIABLE_NUMERIC"})
         if errors:
-            raise PolicyInputInvalid(errors)
+            raise self._input_error(errors)
         return engine.what_if(self.vocab, self.records(), topic, clean, vary, points, as_of=_checked_as_of(as_of), cohort=cohort, program=program)
 
     # ------------------------------------------------------------------ validation of a rule body
@@ -221,7 +244,8 @@ class PolicyRulesService:
                   "label": r["body"]["conclusion"]["label"], "release_id": r["release_id"], "published_at": r["published_at"],
                   "published_by": r["published_by"]} for r in self.store.current_records(("PUBLISHED", "STALE", "RETIRED"))]
         drafts = [{"id": d["id"], "rule_id": d["rule_id"], "topic": d["body"].get("topic"), "origin": d["origin"], "row_version": d["row_version"],
-                   "author": d["author_subject_id"], "updated_at": d["updated_at"]} for d in self.store.list_drafts()]
+                   "author": d["author_subject_id"], "updated_at": d["updated_at"], "label": _label(d["body"]), "approved": self._approved(d)}
+                  for d in self.store.list_drafts() if self._sees(actor, d)]
         if topic:
             rules = [r for r in rules if r["topic"] == topic]
             drafts = [d for d in drafts if d["topic"] == topic]
@@ -238,29 +262,74 @@ class PolicyRulesService:
         now = _iso(self.clock())
         self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
         self.store.audit(now, actor.subject_id, "DRAFT_CREATED", body["rule_id"], None, {"draft_id": draft_id, "origin": origin})
+        if origin == "MANUAL":  # candidates written by a script come in dozens; they wait in the list
+            for subject in self.reviewers(actor.subject_id):
+                self.notify(subject, "Bản nháp luật chờ duyệt: " + (_label(body) or body["rule_id"]), "Hãy đối chiếu nguyên văn quy chế rồi ghi kết luận.", PAGE)
         return {"id": draft_id, "row_version": 1}
 
     def update_draft(self, actor: IdentityContext, draft_id: str, body: dict, row_version: int) -> dict:
         self.require_author(actor)
-        draft = self._draft(draft_id)
-        if draft["author_subject_id"] != actor.subject_id and not REVIEW_ROLES & self._roles(actor):
-            raise OpsError(403, "FORBIDDEN", "Không sửa được bản nháp của người khác.")
+        draft = self._open_draft(actor, draft_id)
         _check_draft_shape(body)
+        now = _iso(self.clock())
         try:
-            self.store.update_draft(draft_id, body, row_version, _iso(self.clock()))
+            self.store.update_draft(draft_id, body, row_version, now, actor.subject_id)
         except Conflict:
             raise OpsError(409, "RULE_DRAFT_VERSION_CONFLICT", "Bản nháp đã được sửa ở nơi khác.") from None
+        self.store.audit(now, actor.subject_id, "DRAFT_EDITED", body["rule_id"], None, {"draft_id": draft_id, "from": draft["rule_id"], "row_version": row_version + 1})
         return {"id": draft_id, "row_version": row_version + 1}
 
-    def _draft(self, draft_id: str) -> dict:
+    def discard_draft(self, actor: IdentityContext, draft_id: str) -> dict:
+        """Take a draft that will not be published out of the queue; its reviews and the audit stay."""
+        self.require_author(actor)
+        draft = self._open_draft(actor, draft_id)
+        now = _iso(self.clock())
+        self._close(draft_id, "DISCARDED", now)
+        self.store.audit(now, actor.subject_id, "DRAFT_DISCARDED", draft["rule_id"], None, {"draft_id": draft_id})
+        return {"id": draft_id, "status": "DISCARDED"}
+
+    def _close(self, draft_id: str, status: str, now: str) -> None:
+        try:
+            self.store.close_draft(draft_id, status, now)
+        except Conflict:
+            raise OpsError(409, "RULE_DRAFT_CLOSED", "Bản nháp này đã được công bố hoặc đã bỏ.") from None
+
+    def _sees(self, actor: IdentityContext, draft: dict) -> bool:
+        """UAM policy.author: a contributor works on their own drafts, a reviewer on every one."""
+        return draft["author_subject_id"] == actor.subject_id or self._reviewer(actor)
+
+    def _draft(self, actor: IdentityContext, draft_id: str) -> dict:
         draft = self.store.get_draft(draft_id)
-        if draft is None:
+        if draft is None or not self._sees(actor, draft):
             raise OpsError(404, "RULE_DRAFT_NOT_FOUND", "Không có bản nháp này.")
         return draft
 
+    def _open_draft(self, actor: IdentityContext, draft_id: str) -> dict:
+        draft = self._draft(actor, draft_id)
+        if draft["status"] != "OPEN":
+            raise OpsError(409, "RULE_DRAFT_CLOSED", "Bản nháp này đã được công bố hoặc đã bỏ.")
+        return draft
+
+    @staticmethod
+    def _writers(draft: dict) -> set[str]:
+        """Whose words the draft is: its author and whoever changed it last. Neither may approve it."""
+        return {draft["author_subject_id"], draft["edited_by"] or draft["author_subject_id"]}
+
+    def _may_review(self, actor: IdentityContext, draft: dict) -> bool:
+        return self._reviewer(actor) and (actor.subject_id not in self._writers(draft) or self.sole_approver(actor))
+
+    def _approved(self, draft: dict) -> bool:
+        """Approved as it reads now: the last review says so and is about this text. A review from before the text's
+        version was recorded counts only when it is later than the last edit."""
+        reviews = self.store.reviews(draft["id"])
+        if not reviews or reviews[-1]["verdict"] != "approved":
+            return False
+        seen = reviews[-1]["row_version"]
+        return seen == draft["row_version"] if seen is not None else reviews[-1]["at"] > draft["updated_at"] or draft["row_version"] == 1
+
     def validate_draft(self, actor: IdentityContext, draft_id: str, gold: list[dict] | None = None) -> dict:
         self.require_author(actor)
-        draft = self._draft(draft_id)
+        draft = self._open_draft(actor, draft_id)
         report = self.validate_body(draft["body"])
         vectors = list(report["vectors"])
         if gold and not report["issues"]:
@@ -275,12 +344,17 @@ class PolicyRulesService:
         self.require_reviewer(actor)
         if verdict not in {"approved", "rejected", "needs_source"} or len((note or "").strip()) < 8:
             raise OpsError(422, "RULE_REVIEW_INVALID", "Cần phán quyết hợp lệ và ghi chú tối thiểu 8 ký tự.")
-        draft = self._draft(draft_id)
-        if draft["author_subject_id"] == actor.subject_id and IdentityRole.KNOWLEDGE_ADMIN not in self._roles(actor):
-            raise OpsError(403, "FORBIDDEN", "Người soạn không tự duyệt luật của mình.")
+        draft = self._open_draft(actor, draft_id)
+        own = actor.subject_id in self._writers(draft)
+        if not self._may_review(actor, draft):
+            raise OpsError(403, "FORBIDDEN", "Bạn đã soạn hoặc sửa bản nháp này, nên cần người khác duyệt.")
         now = _iso(self.clock())
-        self.store.add_review(uuid7(), draft_id, actor.subject_id, verdict, note.strip(), now)
-        self.store.audit(now, actor.subject_id, "DRAFT_REVIEWED", draft["rule_id"], None, {"draft_id": draft_id, "verdict": verdict})
+        self.store.add_review(uuid7(), draft_id, actor.subject_id, verdict, note.strip(), now, draft["row_version"])
+        self.store.audit(now, actor.subject_id, "DRAFT_REVIEWED", draft["rule_id"], None,
+                         {"draft_id": draft_id, "verdict": verdict, "row_version": draft["row_version"], **({"self_approval": True} if own else {})})
+        if draft["author_subject_id"] != actor.subject_id:
+            told = {"approved": "Luật bạn soạn đã được duyệt: ", "rejected": "Luật bạn soạn bị từ chối: ", "needs_source": "Luật bạn soạn cần thêm nguồn: "}[verdict]
+            self.notify(draft["author_subject_id"], told + (_label(draft["body"]) or draft["rule_id"]), note.strip(), PAGE)
         return {"draft_id": draft_id, "verdict": verdict}
 
     def _token(self, preview_id: str, actor: str, payload_hash: str) -> str:
@@ -295,7 +369,7 @@ class PolicyRulesService:
 
     def publish_preview(self, actor: IdentityContext, draft_id: str) -> dict:
         self.require_reviewer(actor)
-        draft = self._draft(draft_id)
+        draft = self._open_draft(actor, draft_id)
         report = self.validate_body(draft["body"])
         if report["issues"]:
             raise OpsError(422, "RULE_VALIDATION_FAILED", "Luật còn lỗi cấu trúc hoặc nguyên văn.")
@@ -305,10 +379,8 @@ class PolicyRulesService:
         gold = self.gold_report(self.store.vectors(draft["rule_id"], nxt))
         if gold["total"] and (gold["rate"] < GOLD_MIN_MATCH or gold["mismatch_pending"]):
             raise OpsError(422, "RULE_GOLD_BELOW_THRESHOLD", "Bộ gold chưa đạt hoặc còn ca lệch chưa có phán quyết.")
-        reviews = self.store.reviews(draft_id)
-        approved = [r for r in reviews if r["verdict"] == "approved"]
-        if not approved or reviews[-1]["verdict"] != "approved":
-            raise OpsError(409, "RULE_NOT_APPROVED", "Luật chưa được duyệt.")
+        if not self._approved(draft):
+            raise OpsError(409, "RULE_NOT_APPROVED", "Luật chưa được duyệt, hoặc đã sửa sau lần duyệt gần nhất.")
         sha = canonical_sha256(draft["body"])
         payload = {"draft_id": draft_id, "rule_id": draft["rule_id"], "version": nxt, "content_sha256": sha}
         out = self._save_preview(actor, "PUBLISH", payload)
@@ -341,11 +413,16 @@ class PolicyRulesService:
             return {**taken[1], "replayed": True}
         _, kind, payload = taken
         if kind == "PUBLISH":
-            draft = self._draft(payload["draft_id"])
-            if canonical_sha256(draft["body"]) != payload["content_sha256"]:
-                raise OpsError(409, "RULE_DRAFT_CHANGED", "Bản nháp đã đổi sau khi xem trước.")
+            draft = self._open_draft(actor, payload["draft_id"])
+            nxt = (self.store.latest_version(draft["rule_id"]) or {"version": 0})["version"] + 1
+            if canonical_sha256(draft["body"]) != payload["content_sha256"] or not self._approved(draft) or nxt != payload["version"]:
+                raise OpsError(409, "RULE_DRAFT_CHANGED", "Bản nháp, kết luận duyệt hoặc luật đang áp dụng đã đổi sau khi xem trước.")
             result = self._publish(draft["body"], actor.subject_id, now)
+            self._close(payload["draft_id"], "PUBLISHED", now)
         else:
+            latest = self.store.latest_version(payload["rule_id"])
+            if latest is None or latest["version"] != payload["version"] or latest["status"] == "RETIRED":
+                raise OpsError(409, "RULE_CHANGED", "Luật đã đổi phiên bản hoặc đã ngừng áp dụng sau khi xem trước.")
             self.store.set_status(payload["rule_id"], payload["version"], "RETIRED", now)
             self.store.audit(now, actor.subject_id, "RULE_RETIRED", payload["rule_id"], payload["version"])
             result = {"rule_id": payload["rule_id"], "version": payload["version"], "status": "RETIRED"}
@@ -367,13 +444,23 @@ class PolicyRulesService:
     def draft_view(self, actor: IdentityContext, draft_id: str) -> dict:
         """One draft for the authoring page: its body, who wrote it, every review and whether it validates now."""
         self.require_author(actor)
-        draft = self._draft(draft_id)
+        draft = self._draft(actor, draft_id)
         report = self.validate_body(draft["body"])
-        return {"id": draft_id, "rule_id": draft["rule_id"], "body": draft["body"], "origin": draft["origin"], "row_version": draft["row_version"],
+        return {"id": draft_id, "status": draft["status"], "sources": self._sources(draft["body"]), "approved": self._approved(draft),
+                "can_review": self._may_review(actor, draft), "can_publish": self._reviewer(actor), "rule_id": draft["rule_id"], "body": draft["body"], "origin": draft["origin"], "row_version": draft["row_version"],
                 "author": draft["author_subject_id"], "updated_at": draft["updated_at"],
-                "reviews": [{"verdict": r["verdict"], "note": r["note"], "reviewer": r["reviewer_subject_id"], "at": r["at"]}
+                "reviews": [{"verdict": r["verdict"], "note": r["note"], "reviewer": r["reviewer_subject_id"], "at": r["at"], "current": r["row_version"] in (None, draft["row_version"])}
                             for r in self.store.reviews(draft_id)],
                 "issues": report["issues"], "vector_count": len(report["vectors"]), "mismatches": report["mismatches"]}
+
+    def _sources(self, body: dict) -> list[dict]:
+        """Every quote a rule rests on, and the clause as it reads now when the quote is no longer in it."""
+        out = []
+        for where, src in cited_sources(body):
+            text = self.text_of_unit(src.unit_id)
+            found = text is not None and src.quote in text
+            out.append({"target": where, "path": src.path, "quote": src.quote, "verbatim": found, "now": None if found or text is None else text[:2000]})
+        return out
 
     def rule_view(self, actor: IdentityContext, rule_id: str) -> dict:
         """A rule's versions (newest first) with the body of the current one."""
@@ -382,7 +469,7 @@ class PolicyRulesService:
         if not versions:
             raise OpsError(404, "RULE_NOT_FOUND", "Không có luật với mã này.")
         latest = versions[-1]
-        return {"rule_id": rule_id, "current": {"version": latest["version"], "status": latest["status"], "body": latest["body"],
+        return {"rule_id": rule_id, "sources": self._sources(latest["body"]), "current": {"version": latest["version"], "status": latest["status"], "body": latest["body"],
                                                  "published_at": latest["published_at"], "published_by": latest["published_by"],
                                                  "release_id": latest["release_id"]},
                 "versions": [{"version": v["version"], "status": v["status"], "published_at": v["published_at"]} for v in reversed(versions)]}
@@ -397,12 +484,16 @@ class PolicyRulesService:
 
     # ------------------------------------------------------------------ seed + staleness
     def seed_from_directory(self, rules_dir: Path, gold_dir: Path | None = None, *, actor: str = "repo-config") -> dict:
-        """Publish config rules that passed the same checks as a manual draft. Idempotent; a changed file becomes version + 1."""
+        """Publish config rules that passed the same checks as a manual draft. Idempotent; a changed file becomes version + 1.
+        A rule that people have published or retired since is theirs: a restart never puts the file back over it."""
         published, skipped, failed = [], [], []
         for path in sorted(Path(rules_dir).glob("*.json")):
             body = json.loads(path.read_text(encoding="utf-8"))
             latest = self.store.latest_version(body["rule_id"])
             if latest and latest["content_sha256"] == canonical_sha256({**body, "version": latest["version"]}) and latest["status"] != "STALE":
+                skipped.append(body["rule_id"])
+                continue
+            if latest and (latest["published_by"] != actor or latest["status"] == "RETIRED"):
                 skipped.append(body["rule_id"])
                 continue
             report = self.validate_body(body)
@@ -455,6 +546,13 @@ class PolicyRulesService:
     def summary(self) -> dict:
         recs = self.store.current_records(("PUBLISHED", "STALE", "RETIRED"))
         return {"active": sum(1 for r in recs if r["status"] == "PUBLISHED"), "stale": sum(1 for r in recs if r["status"] == "STALE")}
+
+
+def _label(body: dict) -> str:
+    """The rule's conclusion in words; a draft may not have one yet."""
+    conclusion = body.get("conclusion")
+    label = conclusion.get("label") if isinstance(conclusion, dict) else None
+    return label if isinstance(label, str) else ""
 
 
 def _walk_preds(node: dict):

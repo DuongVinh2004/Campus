@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 UNITS = frozenset({"percent", "point10", "point4", "credit", "period", "day", "semester", "vnd"})
@@ -217,7 +218,10 @@ class Vocabulary:
         return clean, errors
 
     def resolve(self, inputs: dict) -> tuple[dict, dict, list[dict]]:
-        """Compute derived values from base inputs. Returns (values, derived_info, errors)."""
+        """Compute derived values from base inputs. Returns (values, derived_info, errors).
+
+        A derived value outside its own range means the inputs contradict each other (40 periods missed out of 30); it is
+        left unknown and reported, never used to decide."""
         values = dict(inputs)
         derived: dict = {}
         errors: list[dict] = []
@@ -238,6 +242,11 @@ class Vocabulary:
                 values[key] = None
                 return None
             if result is None:
+                return None
+            var = self.variables[key]
+            if (var.min is not None and result < var.min) or (var.max is not None and result > var.max):
+                errors.append({"var": key, "code": "OUT_OF_RANGE", "from": list(expr.variables())})
+                values[key] = None
                 return None
             values[key] = result
             derived[key] = {"from": base}
@@ -281,8 +290,11 @@ def _coerce(var: Variable, raw):
             return None, "OUT_OF_RANGE"
         return raw, None
     if t == "date":
-        if isinstance(raw, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
-            return raw, None
+        try:
+            if isinstance(raw, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+                return date.fromisoformat(raw).isoformat(), None
+        except ValueError:  # 2026-02-30
+            pass
         return None, "TYPE_MISMATCH"
     return None, "TYPE_MISMATCH"
 

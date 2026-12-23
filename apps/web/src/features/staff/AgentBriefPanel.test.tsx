@@ -22,7 +22,7 @@ describe("AgentBriefPanel", () => {
     render(<AgentBriefPanel ticketId="t-1" onUseDraft={onUseDraft} />);
     fireEvent.click(screen.getByTestId("agent-brief-load"));
     await waitFor(() => expect(screen.getAllByText(/03 ngày làm việc\./).length).toBe(2));   // rule text and draft
-    expect(screen.getByText(/trạng thái: SUBMITTED/)).toBeTruthy();
+    expect(screen.getByText(/trạng thái: đã gửi, chờ tiếp nhận/)).toBeTruthy();
     fireEvent.click(screen.getByTestId("agent-brief-use"));
     expect(onUseDraft).toHaveBeenCalledWith("Chào em, giấy xác nhận được cấp trong 03 ngày làm việc.");
     expect(staffApi.agentBrief).toHaveBeenCalledTimes(1);

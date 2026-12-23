@@ -47,6 +47,7 @@ BODIES = {
     ("POST", "/v1/training/sections/{section_id}/enrol-class"): {"class_code": "71CS1"},
     ("POST", "/v1/training/withdrawals/{withdrawal_id}:decide"): {"decision": "REJECTED", "note": "Quá hạn nộp minh chứng"},
     ("POST", "/v1/training/terms/{term_id}/wishes:open-section"): {"course_code": "608807", "section_code": "NV-01", "capacity": 40},
+    ("POST", "/v1/training/terms/{term_id}/wishes:decline"): {"course_code": "608807", "reason": "Không đủ số sinh viên"},
     ("POST", "/v1/training/sections/{section_id}/assignment"): {"lecturer_subject_id": "gv"},
     ("POST", "/v1/registration/enrolments"): {"section_ids": ["section"]},
     ("POST", "/v1/registration/withdrawals"): {"enrolment_id": "enrolment"},

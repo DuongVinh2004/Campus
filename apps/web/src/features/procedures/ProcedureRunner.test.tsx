@@ -21,24 +21,36 @@ describe("ProcedureRunner", () => {
     api.preview.mockResolvedValue({ preview_id: "p1", confirmation_token: "tok", expires_at: "", ticket_preview: { title: "Xin giấy xác nhận", summary: "Mục đích: vay vốn", fields: {} } });
     api.confirm.mockResolvedValue(run({ state: "SUBMITTED", next_step: "track", ticket: { id: "t1", code: "TK-1" } }));
     render(<ProcedureRunner runId="r1" />);
-    expect(await screen.findByText(/Trợ lý điền từ câu của bạn/)).toBeTruthy();
+    expect(await screen.findByText(/Trợ lý điền từ câu hỏi của bạn/)).toBeTruthy();
     expect((screen.getByLabelText(/Mục đích/) as HTMLInputElement).value).toBe("vay vốn");
-    fireEvent.click(screen.getByRole("button", { name: "Lưu thông tin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn" }, 1, ["purpose"]));
-    fireEvent.click(await screen.findByRole("button", { name: "Xem trước hồ sơ" }));
+    await screen.findByRole("region", { name: "Xem lại trước khi gửi" });
     expect(api.confirm).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Gửi hồ sơ" }));
     await waitFor(() => expect(api.confirm).toHaveBeenCalledTimes(1));
     expect(api.confirm.mock.calls[0].slice(0, 2)).toEqual(["p1", "tok"]);
     expect(api.confirm.mock.calls[0][2]).toMatch(/.+/);
-    expect(await screen.findByText(/Đã gửi hồ sơ \(mã TK-1\)/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Đã gửi hồ sơ TK-1" })).toBeTruthy();
+  });
+
+  it("says that an optional value was cleared, and sends the day that was picked", async () => {
+    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [...info.fields, { key: "note", label: "Ghi chú", type: "text", required: false, values: [], min: null, max: null },
+      { key: "day", label: "Ngày cần", type: "date", required: false, values: [], min: null, max: null }] }] });
+    api.get.mockResolvedValue(run({ fields: { purpose: "vay vốn", note: "gửi email" }, row_version: 3 }));
+    api.putFields.mockResolvedValue(run({ row_version: 4 }));
+    render(<ProcedureRunner runId="r1" />);
+    fireEvent.change(await screen.findByLabelText(/Ghi chú/), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/Ngày cần/), { target: { value: "2027-01-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn", note: null, day: "2027-01-05" }, 3, []));
   });
 
   it("starts from the assistant's link with what the student already said, once", async () => {
     window.sessionStorage.setItem(PENDING_KEY("student-certificate"), JSON.stringify({ purpose: "vay vốn" }));
     api.start.mockResolvedValue(run());
     render(<ProcedureRunner procedureId="student-certificate" onRun={() => {}} />);
-    expect(await screen.findByText(/Trợ lý điền từ câu của bạn/)).toBeTruthy();
+    expect(await screen.findByText(/Trợ lý điền từ câu hỏi của bạn/)).toBeTruthy();
     expect((screen.getByLabelText(/Mục đích/) as HTMLInputElement).value).toBe("vay vốn");
     expect(window.sessionStorage.getItem(PENDING_KEY("student-certificate"))).toBeNull();   // the next form of this kind starts empty
     expect(api.putFields).not.toHaveBeenCalled();                                            // nothing is saved until the student saves
@@ -53,7 +65,7 @@ describe("ProcedureRunner", () => {
     expect(screen.getByText("“đã phải học tối thiểu 01 học kỳ ở Trường”")).toBeTruthy();
     expect(screen.getByText(/Còn thiếu: Mục đích\./)).toBeTruthy();  // the label, not the key
     api.cancel.mockRejectedValue(new Error("Phiên đã gửi, không hủy được."));
-    fireEvent.click(screen.getByRole("button", { name: "Hủy thủ tục" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ thủ tục này" }));
     await waitFor(() => expect(screen.getAllByRole("alert").some(a => a.textContent?.includes("không hủy được"))).toBe(true));
   });
 

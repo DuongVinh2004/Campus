@@ -46,7 +46,7 @@ describe("OperationsPanel", () => {
     expect(screen.getByTestId("ops-turns").textContent).toContain("50");
     expect(screen.getByTestId("ops-gateway").textContent).toContain("940/2000");
     expect(screen.getByTestId("ops-overall").getAttribute("data-level")).toBe("ok");
-    expect(screen.getByRole("img", { name: /lượt hỏi mỗi phút/i })).toBeDefined();
+    expect(screen.getByRole("img", { name: /lượt hỏi trong 60 phút qua/i })).toBeDefined();
   });
 
   it("shows what each agent did in the last hour, turns decided without a model answer included", async () => {
@@ -64,7 +64,7 @@ describe("OperationsPanel", () => {
     await screen.findByTestId("ops-panel");
     expect(screen.getByTestId("ops-models").getAttribute("data-level")).toBe("crit");
     expect(screen.getByTestId("ops-overall").getAttribute("data-level")).toBe("crit");
-    expect(screen.getByTestId("ops-models").textContent).toContain("reranker: ngừng");
+    expect(screen.getByTestId("ops-models").textContent).toContain("Xếp hạng lại: ngừng");
   });
 
   it("explains that only administrators may see it on a 403", async () => {
@@ -88,7 +88,7 @@ describe("OperationsPanel", () => {
     render(<OperationsPanel />);
     await screen.findByTestId("ops-panel");
     get.mockRejectedValueOnce(new Error("network"));
-    fireEvent.click(screen.getByRole("button", { name: /làm mới/i }));
+    fireEvent.click(screen.getByRole("button", { name: /tải lại/i }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("lần trước"));
     expect(screen.getByTestId("ops-panel")).toBeDefined();
   });

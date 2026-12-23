@@ -9,7 +9,7 @@ export { ApiClientError };
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
-export function problemMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
+export function problemMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   // The error's message is the API detail, except for a 401, where it is the sign-in text instead of the raw English.
   if (error instanceof ApiClientError) return error.message || fallback;
   return fallback;
@@ -38,10 +38,12 @@ export interface BookingPreview {
 }
 export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
-  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED";
+  starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED" | "EXPIRED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
-  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null;
+  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null;
 }
+/** What a change of a room's status leaves to do: bookings to come, and classes or exams of the booking window, still in it. */
+export interface RoomStatusChange { room: Room; changed: boolean; bookings: number; lessons: number }
 export interface RoomRequest extends Booking { conflicts?: BusyInterval[]; can_decide?: boolean }
 
 export const roomsApi = {
@@ -60,11 +62,14 @@ export const roomsApi = {
     client().post<Booking>("/v1/rooms/book", { preview_id: previewId }, { "Idempotency-Key": idempotencyKey }),
   mine: () => client().get<{ items: Booking[] }>("/v1/rooms/bookings/mine"),
   cancel: (bookingId: string, reason = "") => client().post<Booking>(`/v1/rooms/bookings/${encodeURIComponent(bookingId)}/cancel`, { reason }),
-  // Teaching-room requests for the officers who approve them (403 for everyone else).
+  // For the officers who manage rooms (403 for everyone else): PENDING = teaching rooms to answer, CONFIRMED = everyone's
+  // bookings still to come, which an officer may take back with a reason.
   requests: (status: "PENDING" | "CONFIRMED" | "REJECTED" = "PENDING") =>
     client().get<{ items: RoomRequest[] }>(`/v1/rooms/requests?status=${status}`),
   decide: (bookingId: string, decision: "APPROVE" | "REJECT", note = "") =>
     client().post<Booking>(`/v1/rooms/requests/${encodeURIComponent(bookingId)}/decision`, { decision, note }),
+  setStatus: (roomId: string, status: Room["status"], reason = "") =>
+    client().post<RoomStatusChange>(`/v1/rooms/${encodeURIComponent(roomId)}/status`, { status, reason }),
   newKey,
 };
 
@@ -76,6 +81,10 @@ export interface ScheduleItem {
 }
 export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
+
+/** The reader's timetable as a calendar file (the feature `schedule.ics`). */
+export const scheduleIcsHref = (fromIso: string, toIso: string) =>
+  `${CAMPUS_API_BASE_URL}/v1/students/me/schedule.ics?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`;
 
 export const scheduleApi = {
   list: (fromIso: string, toIso: string) =>
@@ -145,7 +154,7 @@ export async function uploadTicketAttachment(ticketId: string, file: File): Prom
   });
   const value = await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = response.status === 401 ? SESSION_EXPIRED_MESSAGE : value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Vui lòng thử lại.";
+    const detail = response.status === 401 ? SESSION_EXPIRED_MESSAGE : value && typeof value.detail === "string" ? value.detail : "Không gửi được tệp. Hãy thử lại.";
     throw new Error(detail);
   }
   return value as TicketAttachment;
@@ -259,49 +268,74 @@ export const adminApi = {
 };
 
 const AUDIT_LABELS: Record<string, string> = {
-  "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
-  "ticket.takeover": "Nhận chuyển hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
+  "training.import_demo": "Nạp dữ liệu đào tạo mô phỏng", "training.link_existing": "Nối dữ liệu có sẵn với Phòng Đào tạo",
+  "training.materialize": "Đưa lịch đã phát hành vào thời khóa biểu",
+  // Every write of the training office is logged as training.<action> (ACTIONS in application/training/service.py).
+  "training.year.create": "Tạo kế hoạch năm học", "training.year.update": "Sửa kế hoạch năm học", "training.year.delete": "Bỏ kế hoạch năm học",
+  "training.year.submit": "Trình kế hoạch năm học", "training.year.amend": "Điều chỉnh kế hoạch năm học đã duyệt",
+  "training.year.approve": "Duyệt kế hoạch năm học", "training.year.return": "Trả lại kế hoạch năm học",
+  "training.decision.create": "Ra quyết định của Ban Giám hiệu", "training.term.create": "Thêm học kỳ",
+  "training.term.update": "Sửa học kỳ", "training.term.delete": "Bỏ học kỳ khỏi kế hoạch", "training.round.create": "Thêm đợt đăng ký", "training.round.update": "Sửa đợt đăng ký", "training.round.delete": "Bỏ đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
+  "training.round.close": "Đóng đợt đăng ký", "training.department.create": "Thêm bộ môn", "training.course.create": "Thêm học phần",
+  "training.course.update": "Sửa học phần", "training.course.delete": "Xóa học phần",
+  "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.item_update": "Sửa học phần trong chương trình",
+  "training.section.create": "Mở lớp học phần", "training.section.update": "Sửa lớp học phần",
+  "training.section.cancel": "Hủy lớp học phần", "training.section.enrol_class": "Ghi danh theo lớp hành chính",
+  "training.section.assign": "Phân công giảng viên", "training.meeting.create": "Thêm buổi học", "training.meeting.update": "Sửa buổi học",
+  "training.meeting.delete": "Xóa buổi học", "training.exam.create": "Xếp lịch thi", "training.exam.update": "Sửa lịch thi",
+  "training.exam.delete": "Xóa lịch thi", "training.term.publish": "Công bố thời khóa biểu",
+  "training.term.finalize": "Chốt danh sách lớp và phát hành lịch", "training.meeting.change": "Điều chỉnh buổi học sau khi chốt",
+  "training.wishes.open_section": "Mở lớp theo nguyện vọng", "training.withdrawal.decide": "Xử lý yêu cầu rút bớt học phần",
+  "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
+  "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
+  "training.withdrawal.retract": "Rút lại yêu cầu rút bớt học phần", "training.wish.retract": "Rút lại nguyện vọng mở lớp",
+  "training.wishes.decline": "Không mở lớp theo nguyện vọng",
+  "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "room.expire": "Yêu cầu phòng hết hạn", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
+  "ticket.takeover": "Nhận thay hồ sơ", "ticket.status": "Đổi trạng thái hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo đẩy", "push.unsubscribe": "Tắt thông báo đẩy",
-  "push.release": "Gỡ thông báo đẩy của tài khoản trước",
+  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
+  "push.release": "Gỡ thông báo trên máy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
   "seed.rooms": "Nạp dữ liệu phòng mô phỏng", "seed.timetable": "Nạp thời khóa biểu mô phỏng", "seed.tickets": "Nạp hồ sơ mô phỏng",
   "seed.timetable.align": "Căn thời khóa biểu theo học kỳ", "room.request": "Gửi yêu cầu mượn phòng", "room.approve": "Duyệt yêu cầu mượn phòng",
   "room.reject": "Từ chối yêu cầu mượn phòng", "ticket.close": "Đóng hồ sơ", "ticket.create": "Tạo hồ sơ", "ticket.update": "Cập nhật hồ sơ",
   "ticket.handover": "Chuyển giao hồ sơ", "ticket.delete": "Xóa hồ sơ", "ticket.restore": "Khôi phục hồ sơ",
-  "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
+  "room.maintenance": "Báo phòng bảo trì", "room.reopen": "Mở lại phòng", "room.delete": "Xóa phòng", "room.restore": "Khôi phục phòng", "room.booking_delete": "Xóa lượt đặt phòng",
   "room.booking_restore": "Khôi phục lượt đặt phòng", "template.restore": "Khôi phục mẫu trả lời",
-  "training.course.delete": "Xóa học phần", "training.course.restore": "Khôi phục học phần", "training.meeting.delete": "Xóa buổi học",
-  "training.meeting.restore": "Khôi phục buổi học", "training.exam.delete": "Xóa lịch thi", "training.exam.restore": "Khôi phục lịch thi",
+  "training.course.restore": "Khôi phục học phần", "training.meeting.restore": "Khôi phục buổi học", "training.exam.restore": "Khôi phục lịch thi",
+  "privacy.request": "Gửi yêu cầu về dữ liệu cá nhân", "privacy.request_cancel": "Hủy yêu cầu về dữ liệu cá nhân",
+  "privacy.take": "Nhận xử lý yêu cầu dữ liệu cá nhân", "privacy.complete": "Thực hiện yêu cầu dữ liệu cá nhân",
+  "privacy.reject": "Không thực hiện yêu cầu dữ liệu cá nhân", "privacy.export": "Tải bản sao dữ liệu của mình",
   // Guided procedures write PROCEDURE_<state> (application/procedures/service.py).
   PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
   PROCEDURE_SUBMITTED: "Gửi hồ sơ từ thủ tục", PROCEDURE_CANCELLED: "Hủy thủ tục", PROCEDURE_EXPIRED: "Thủ tục hết hạn",
+  PROCEDURE_RECHECKED: "Kiểm lại thủ tục theo bản mới",
   // Official announcements (application/announcements/service.py).
-  ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Ẩn bản nháp thông báo",
-  ANNOUNCEMENT_SUBMITTED: "Gửi thông báo đi duyệt", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
-  ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch đăng thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu đăng thông báo",
-  ANNOUNCEMENT_PUBLISHED: "Đăng thông báo", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
-  ANNOUNCEMENT_REVISED: "Đính chính thông báo", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
+  ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Xóa bản nháp thông báo",
+  ANNOUNCEMENT_SUBMITTED: "Xác nhận gửi thông báo", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
+  ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch gửi thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu gửi thông báo",
+  ANNOUNCEMENT_PUBLISHED: "Gửi thông báo đến người nhận", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
+  ANNOUNCEMENT_REVISED: "Sửa thông báo đã gửi", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
   ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
   ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
-  ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
+  ANNOUNCEMENT_PENDING_ACKS_VIEWED: "Xem ai chưa xác nhận đã đọc", ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];
   if (action.startsWith("schedule.")) return "Lịch cá nhân";
   if (action.startsWith("PROCEDURE_")) return "Thủ tục";
   if (action.startsWith("ANNOUNCEMENT_")) return "Thông báo nhà trường";
-  // A new action the list does not know yet still reads as words, with its code kept for tracing.
+  // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
-    knowledge: "Kho tri thức", learning: "Học liệu", push: "Thông báo đẩy", policy: "Quy chế",
-    training: "Đào tạo" };
+    knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
+    training: "Đào tạo", privacy: "Dữ liệu cá nhân" };
   const prefix = action.split(".")[0];
-  return area[prefix] ? `${area[prefix]} (${action})` : action;
+  return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }
 
 export const OPS_ENABLED = process.env.NEXT_PUBLIC_CAMPUS_OPERATIONS === "true";

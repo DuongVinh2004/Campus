@@ -3,7 +3,7 @@ export class SessionRenewalError extends Error {
   constructor(readonly status: number) {
     super(status === 401
       ? "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục; lịch sử đã lưu vẫn được giữ."
-      : "Chưa thể kiểm tra phiên đăng nhập. Vui lòng thử kết nối lại.");
+      : "Chưa thể kiểm tra phiên đăng nhập. Hãy thử kết nối lại.");
     this.name = "SessionRenewalError";
   }
 }

@@ -13,6 +13,7 @@ Nothing here is deployed yet: phase 2 starts only when the owner says so. This k
 | `campus247-models` | 127.0.0.1:18081, 18082 | embedding (FP32 bge-m3) and reranker; unchanged model and index |
 | `campus247-gateway` | 127.0.0.1:8025 | the only process with the provider key, the paid-ledger lease and the daily cap |
 | `campus247-api` | 127.0.0.1:8015 | the API, `--workers 2`, shares the port; one worker runs the background jobs (advisory lock) |
+| `campus247-worker` | — | the background worker of the knowledge base: reads added documents (scans with Tesseract), crawls the school pages, publishes what was approved and rebuilds the retrieval index |
 | `campus247-frontend` | 127.0.0.1:3015 | Next.js frontend (internal) |
 | `caddy` | **:443** | HTTPS; the only listener reachable from outside besides SSH (22) |
 
@@ -48,17 +49,20 @@ only 22 and 443. It starts nothing that calls the paid provider.
 
 1. Restore the data: `sudo campus247-restore --backup /path/to/campus247-backup-<stamp> --force` (stop services first).
    The database dump is restored with `pg_restore`; the checksum of every part is verified before anything is written.
+   Index builds of the worker are not in a backup: when the restored database names one that is not on this machine, the worker builds it
+   again by itself (the API serves `CAMPUS247_RAG_V2_INDEX` until then).
 2. Put the provider key in `/opt/campus247/.env` (`DEEPSEEK_API_KEY=...`, mode 0600, owner `campus247`). Only the gateway reads it.
 3. Decide the daily cap and edit `[gateway]` in `infra/profiles/cloud.toml` (the shipped 5 USD and 2000 calls a day are placeholders),
    then re-run `render_units.py` (install.sh does it) and `systemctl daemon-reload`.
 3b. Build the web frontend on the server: `sudo infra/cloud/build_frontend.sh` (pnpm 9.12.0 with the locked dependencies, then a Next.js build;
    about 1 minute, needs the npm registry). It sets `CAMPUS247_FRONTEND_NAME` in `/etc/campus247/campus247.env` to the new snapshot. Verified on Ubuntu 24.04:
    the build succeeds, `/chat /login /knowledge/sources /rooms /tickets` return 200 and the 796 web unit tests pass.
-4. `systemctl start campus247-api campus247-frontend caddy`. The units are ordered and become active only when they really answer
+4. `systemctl start campus247-api campus247-worker campus247-frontend caddy`. The units are ordered and become active only when they really answer
    (models open 18082 after about 1.5 minutes, the gateway answers `/health`), so one command is enough; `systemctl restart` of any of
    them is safe (the model unit uses a fresh state directory each time through `start_models.sh`). Caddy proxies to the API on 8015.
    Verified under real systemd in a container (`evals/results/systemd-caddy-20261116/RESULT.md`).
 5. Check: `curl -s http://127.0.0.1:8015/health/ready` shows `"status":"ready"`; `curl -s http://127.0.0.1:8025/health` shows `ok`;
+   the `knowledge-worker` entry of `/health/ready` says that the background worker is running;
    `journalctl -u campus247-api | grep leader_acquired` shows exactly one leader; open `https://<domain>/chat` and ask one question.
 6. Warm up before opening to users: in the 4-CPU simulation the first 100-user burst right after a cold start lost the vector branch on
    about 10 % of retrievals (89 % success), while the same burst on a warm stack reached 99.5 %. After any restart of the models or API,
@@ -80,6 +84,34 @@ a backup on the same disk does not survive losing the VM. Backups contain secret
 
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into
 an empty root and start the stack. `restore` refuses to overwrite existing files or a non-empty database unless `--force`.
+
+## Documents and crawling (campus247-worker)
+
+Without this unit nothing that is added on the pages Tài liệu and Nguồn tự động ever moves on; both pages then say so, `/health/ready`
+shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit is not the separate OCR user planned for the learning materials
+(`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`): it reads documents of the knowledge base only, as the user `campus247`.
+
+- **Memory:** it starts the next document only while more than `memory.reserve_mb` of the profile is free, runs at low priority and is the
+  first to go when memory runs out. A document that was cut off is taken up again.
+- **Disk:** every change of the released documents makes a complete new index build (`data/rag_v2_index/embedded-<id>` and its corpus in
+  `data/rag_v2_corpus/`, at least the size of the present index, ≈563 MB). Nothing is deleted unless `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` is set in
+  `/etc/campus247/campus247.env`: then the newest n finished builds (at least 2), the index the API was started with and every build an API
+  process still uses are kept. A build that might fill the disk does not start and says so in the journal.
+- **Network:** the crawler reads `https://*.huce.edu.vn` only, about one request every 3 seconds, and follows `robots.txt`.
+- **Files on Google Drive:** most notices of the student affairs office are one file shown from Google Drive. Google closes the download addresses
+  to programs, so the crawler asks the Drive API, which needs a key of the owner (free). Without a key each file is named in the report of the run for a
+  person. To set it up: in the Google Cloud console enable "Google Drive API", create an API key, restrict it to that API and to the address of
+  this server, then put it in a file and name the file in `/etc/campus247/campus247.env`:
+
+  ```sh
+  sudo install -m 0600 -o campus247 -g campus247 /dev/null /etc/campus247/google-drive.key
+  sudoedit /etc/campus247/google-drive.key      # the key alone, on one line
+  # CAMPUS247_GOOGLE_DRIVE_KEY_FILE=/etc/campus247/google-drive.key
+  sudo systemctl restart campus247-worker
+  ```
+
+  The key opens only what anybody with the link can open. `google_drive_key_unavailable` in the journal means that the file cannot be read.
+- **Check:** `journalctl -u campus247-worker -n 50`; add a small text file on the page Tài liệu and wait until it says "Chatbot đã dùng được".
 
 ## Ledgers and logs
 
@@ -115,4 +147,4 @@ It prints every measurement; put them into the design document. Longer runs: `sc
 - The API holds no provider key; the gateway holds it and enforces the cap; the cap is checked before every call.
 - `ENVIRONMENT=development` in the env file keeps the demo guards the code expects; changing it is the owner's decision and requires
   setting real secrets for the settings that refuse insecure defaults.
-- Updating: stop the API, deploy the new tree, `systemctl start`; the supervisor restarts a dead worker, another worker takes over the background jobs.
+- Updating: stop the API and the worker, deploy the new tree, `systemctl start`; the supervisor restarts a dead worker, another worker takes over the background jobs.

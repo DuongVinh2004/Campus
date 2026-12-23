@@ -232,7 +232,9 @@ def test_an_overdue_case_can_be_nudged_once_a_day_and_rises_in_the_queue(svc, st
 
 
 def test_one_rating_per_closed_case_and_the_kpis_show_their_counts(svc, store, student, officer, admin):
-    answered_before = svc.service_kpis()["first_response_hours_median"]["cases"]  # the store seeds a few answered cases
+    seeded = svc.service_kpis()  # the store seeds a few answered cases and one closed on time
+    answered_before, closed_before = seeded["first_response_hours_median"]["cases"], seeded["sla_on_time"]
+    assert closed_before == {"numerator": 1, "denominator": 1, "rate": 1.0}
     t = submit(svc, student)
     with pytest.raises(OpsError):
         svc.rate_ticket(student, t["id"], 5, "")
@@ -248,7 +250,7 @@ def test_one_rating_per_closed_case_and_the_kpis_show_their_counts(svc, store, s
         c.execute("UPDATE ops_tickets SET due_at=? WHERE id=?", ((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), late["id"]))
     svc.staff_set_status(officer, late["id"], "REJECTED", "Không thuộc phạm vi.")
     kpis = svc.admin_overview(admin)["kpis"]
-    assert kpis["sla_on_time"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert kpis["sla_on_time"] == {"numerator": 2, "denominator": 3, "rate": 0.667}  # of the two sent here, one was late
     assert kpis["csat"]["count"] == 1 and kpis["csat"]["average"] == 4 and kpis["csat"]["distribution"]["4"] == 1
     assert kpis["first_response_hours_median"]["cases"] == answered_before + 2
 
@@ -298,6 +300,19 @@ def test_the_audit_log_filters_pages_and_exports_safely(svc, store, student, off
     assert svc.audit_log(admin, action="audit.export")["items"]  # the export itself is recorded
     with pytest.raises(OpsError):
         svc.audit_log(officer)
+
+
+def test_the_audit_log_names_people_and_announcements_instead_of_ids(svc, store, student, admin):
+    svc.accounts = lambda: [{"subject_id": student.subject_id, "display_name": "Trịnh Quang Thắng", "roles": ["STUDENT"]}]
+    ann = "01a29ce4-51bc-77f2-a7b1-fbca3cae15e1"
+    with store.tx() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS ann_announcements(id TEXT PRIMARY KEY, code TEXT)")
+        c.execute("INSERT INTO ann_announcements(id, code) VALUES(?, 'TB-2026-000001')", (ann,))
+        store.audit(c, admin.subject_id, "ANNOUNCEMENT_UPDATED", ann, {})
+        store.audit(c, admin.subject_id, "account.lock", student.subject_id, {})
+    lock, edit = svc.audit_log(admin, limit=2)["items"]
+    assert (lock["actor"], lock["resource"]) == (admin.display_name, "Trịnh Quang Thắng")
+    assert edit["resource"] == "TB-2026-000001"
 
 
 def test_locking_an_account_stops_its_session_and_admins_cannot_be_locked(svc, student, admin):

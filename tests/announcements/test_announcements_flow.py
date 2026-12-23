@@ -119,6 +119,23 @@ def test_a_note_is_needed_to_reject_but_not_to_approve(tmp_path):
     assert svc.approve(OFFICER2, created["id"], "", version)["status"] == "PUBLISHED"
 
 
+def test_the_author_can_take_a_draft_up_again_with_the_reason_it_came_back(tmp_path):
+    svc, _, _ = make_service(tmp_path, enabled=lambda key: True)
+    created = svc.create_draft(OFFICER, draft(audience={"groups": [{}]}))
+    pv = svc.publish_preview(OFFICER, created["id"])
+    svc.publish_confirm(OFFICER, pv["preview_id"], pv["confirmation_token"], "n")
+    svc.approve(OFFICER2, created["id"], "Thiếu phòng thi.", svc._row(created["id"])["row_version"], approve=False)
+    mine = svc.authored(OFFICER)["items"][0]
+    assert (mine["status"], mine["review_note"], mine["body"]) == ("DRAFT", "Thiếu phòng thi.", draft()["body"])
+    assert not any(mine["audience"]["groups"][0].values())                       # the whole school, as it was chosen
+    svc.update_draft(OFFICER, created["id"], draft(audience={"groups": [{}]}, body="Thi tại nhà A1, phòng 204."), mine["row_version"])
+    pv = svc.publish_preview(OFFICER, created["id"])
+    svc.publish_confirm(OFFICER, pv["preview_id"], pv["confirmation_token"], "m")
+    svc.approve(OFFICER2, created["id"], "", svc._row(created["id"])["row_version"])
+    sent = svc.authored(OFFICER)["items"][0]
+    assert (sent["status"], sent["review_note"]) == ("PUBLISHED", "")          # the old note does not follow a sent notice
+
+
 def test_preview_token_expiry_replay_and_idempotency(tmp_path):
     svc, store, clock = make_service(tmp_path)
     created = svc.create_draft(OFFICER, draft())
@@ -200,7 +217,7 @@ def test_ack_flow_revision_and_reminders(tmp_path):
     assert count(store, "SELECT COUNT(*) n FROM ops_notifications WHERE title LIKE 'Đã cập nhật%'") == 40
     assert code_of(lambda: svc.revision_preview(OFFICER, ann, {"audience": {}, "change_note": "đổi đối tượng"})) == "ANNOUNCEMENT_INVALID"
     clock.now = NOW + timedelta(days=1, hours=1)
-    assert svc.run_ack_reminders_once() == 39
+    assert svc.run_ack_reminders_once() == 40  # the one who had acknowledged is asked again after the important change
     assert svc.run_ack_reminders_once() == 0
 
 

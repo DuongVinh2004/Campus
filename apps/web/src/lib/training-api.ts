@@ -1,5 +1,5 @@
 // Typed client for the simulated training office (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 6): Phòng QLĐT,
-// Ban giám hiệu, trưởng bộ môn and the published timetable. Student registration lives in registration-api.ts and uses the
+// Ban Giám hiệu, trưởng bộ môn and the published timetable. Student registration lives in registration-api.ts and uses the
 // same request helper and write flow.
 //
 // Shapes follow services/api/src/campus247/application/training/service.py (TrainingService): the request bodies carry
@@ -11,7 +11,6 @@
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
-import { RATE_LIMITED } from "./mutation-feedback";
 
 export { ApiClientError };
 
@@ -19,22 +18,6 @@ export { ApiClientError };
 export type FindingLevel = "BLOCK" | "WARN" | "LIST";
 /** One rule finding (plan section 4): code, level, Vietnamese sentence and the clause it rests on. */
 export interface TrainingFinding { code: string; level: FindingLevel; message: string; basis: string; ref?: string }
-
-/** Short Vietnamese names of the finding codes (domain/training/rules.py and application/training/service.py), for places too small for the sentence. */
-export const FINDING_LABEL: Record<string, string> = {
-  TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần học hoặc tuần thi", TWO_MAIN_TERMS: "Sai số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
-  YEAR_PLAN_LATE: "Trình kế hoạch năm học muộn", TIMETABLE_LATE: "Công bố thời khóa biểu muộn", NOT_SPREAD: "Lịch không trải đều",
-  CONCENTRATED_LOAD: "Quá giờ học tập trung", SPECIAL_NEEDS_DECISION: "Lịch đặc thù chưa có quyết định", ONLINE_SHARE: "Tỷ lệ học trực tuyến cao",
-  ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng thiếu chỗ", ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Trùng ngày nghỉ",
-  LECTURER_CLASH: "Trùng giờ giảng viên", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên ngoài bộ môn", SECTION_UNASSIGNED: "Chưa có giảng viên",
-  SECTION_FULL: "Lớp đã đầy", STUDENT_CLASH: "Trùng giờ sinh viên", DUPLICATE_COURSE: "Đăng ký trùng học phần",
-  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký",
-  ROUND_CLOSED: "Đợt đăng ký không mở", COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành",
-  PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước", FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi",
-  EXAM_STUDENT_CLASH: "Trùng lịch thi", EXAM_SEATS: "Thiếu chỗ thi", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", CREDITS_CHANGED: "Đổi số tín chỉ",
-  COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", RELATION_ORDER: "Sai thứ tự học phần", NO_RULE: "Chưa có quy định",
-  WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
-};
 
 /** A problem from the training API; `findings` is set when a confirmation was refused by the rules. */
 export class TrainingApiError extends ApiClientError {
@@ -62,7 +45,7 @@ export async function trainingRequest<T>(method: Method, path: string, body?: un
   try {
     response = await fetch(`${CAMPUS_API_BASE_URL}${path}`, init);
   } catch {
-    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Không thể kết nối đến máy chủ.", code: "NETWORK_ERROR", retryable: true });
+    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.", code: "NETWORK_ERROR", retryable: true });
   }
   if (!response.ok) {
     let json: Record<string, unknown> = {};
@@ -82,10 +65,9 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
   return Array.isArray(value) ? value : value?.items ?? [];
 }
 
-/** The Vietnamese sentence of a problem; the machine code stays on the error and is not shown to people. */
-export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Vui lòng thử lại."): string {
+/** The Vietnamese sentence of a problem. The rule code stays out of it: `FindingList` names the rule in words. */
+export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
-  if (error.status === 429) return RATE_LIMITED;
   return error.message || fallback;
 }
 
@@ -163,6 +145,7 @@ export interface TrainingRound {
 }
 export interface TrainingTerm {
   id: string; year_id: string; code: TermCode | string; name: string; kind: TermKind; starts_on: string; ends_on?: string;
+  year_code?: string;
   teaching_weeks: number; exam_weeks: number; period_set: string; status: TermStatus; published_at?: string | null;
   /** Year week number of the term's first week (week 1 = the week of the year's first Monday). */
   first_week?: number;
@@ -175,6 +158,8 @@ export interface TrainingYear {
   id: string; code: string; name: string; starts_on: string; week1_monday: string; status: YearStatus;
   submitted_by?: string | null; submitted_at?: string | null; decided_by?: string | null; decided_at?: string | null; decision_note?: string | null;
   terms?: TrainingTerm[]; revision?: number;
+  /** The approved version this draft adjusts; `decision_note` holds the reason until the board decides again. */
+  amends_id?: string | null;
   // approvals only
   findings?: TrainingFinding[]; can_decide?: boolean; self_submitted?: boolean; decisions?: Decision[];
 }
@@ -242,6 +227,7 @@ export type WithdrawalStatus = "PENDING" | "APPROVED" | "REJECTED";
 export interface Withdrawal {
   id: string; enrolment_id: string; reason: string; status: WithdrawalStatus; note?: string | null; decided_at?: string | null;
   created_at?: string; course_code: string; student_code?: string; term_id?: string; section_code?: string;
+  display_name?: string; class_code?: string;
 }
 export interface WishSummary { course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; n: number }
 export type ReportKind = "BELOW_MIN" | "NOT_REGISTERED";
@@ -268,7 +254,9 @@ export interface Lecturer {
   sections?: number; teaching_hours?: number; busy?: LecturerBusy[];
 }
 export interface Assignments {
-  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[]; sections: TrainingSection[]; lecturers: Lecturer[];
+  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[];
+  /** The first week that is not over, in a term that is final (1 otherwise): only from there a class can change hands. */
+  from_week?: number; sections: TrainingSection[]; lecturers: Lecturer[];
 }
 
 // ------------------------------------------------------------------------------------------------------ calls
@@ -296,12 +284,21 @@ export const trainingApi = {
   createYear: (body: YearBody) => writeAction("POST", `${T}/years`, { ...body }),
   updateYear: (yearId: string, body: Partial<Omit<YearBody, "code">>) => writeAction("PUT", `${T}/years/${id(yearId)}`, body),
   submitYear: (yearId: string) => writeAction("POST", `${T}/years/${id(yearId)}:submit`),
+  /** Takes an approved plan back to a draft, to be corrected and approved again. */
+  amendYear: (yearId: string, reason: string) => writeAction("POST", `${T}/years/${id(yearId)}:amend`, { reason }),
+  /** A draft that was never approved and has no terms left. */
+  deleteYear: (yearId: string) => writeAction("DELETE", `${T}/years/${id(yearId)}`),
   terms: (yearId: string) => list<TrainingTerm>(`${T}/years/${id(yearId)}/terms`),
   createTerm: (yearId: string, body: TermBody) => writeAction("POST", `${T}/years/${id(yearId)}/terms`, { ...body }),
   updateTerm: (termId: string, body: Partial<Omit<TermBody, "code">>) => writeAction("PUT", `${T}/terms/${id(termId)}`, body),
+  /** A term of a draft plan without classes or an opened round. */
+  deleteTerm: (termId: string) => writeAction("DELETE", `${T}/terms/${id(termId)}`),
   rounds: (termId: string) => list<TrainingRound>(`${T}/terms/${id(termId)}/rounds`),
   createRound: (termId: string, body: { kind: RoundKind; planned_from: string; planned_to: string; notice?: RoundNotice }) =>
     writeAction("POST", `${T}/terms/${id(termId)}/rounds`, { ...body }),
+  /** Both need a draft year plan and a round that was never opened. */
+  updateRound: (roundId: string, body: { planned_from?: string; planned_to?: string; notice?: RoundNotice }) => writeAction("PUT", `${T}/rounds/${id(roundId)}`, body),
+  deleteRound: (roundId: string) => writeAction("DELETE", `${T}/rounds/${id(roundId)}`),
   openRound: (roundId: string, notice?: RoundNotice) => writeAction("POST", `${T}/rounds/${id(roundId)}:open`, notice ? { notice } : {}),
   closeRound: (roundId: string) => writeAction("POST", `${T}/rounds/${id(roundId)}:close`),
   // catalog
@@ -332,8 +329,8 @@ export const trainingApi = {
   deleteMeeting: (meetingId: string) => writeAction("DELETE", `${T}/meetings/${id(meetingId)}`),
   /** One week (year week number) of the term, grouped by room, lecturer, class or course. */
   grid: (termId: string, by: GridBy, week: number) => get<TrainingGrid>(`${T}/terms/${id(termId)}/grid${qs({ by, week })}`),
-  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern. */
-  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[] }) =>
+  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern; `moving` is the meeting to be moved, which does not hold its room against itself. */
+  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[]; moving?: string }) =>
     list<FreeRoom>(`${T}/rooms/free${qs({ ...q, weeks: weeks?.length ? weeks.join(",") : undefined })}`),
   daysOff: (termId: string) => get<TermDaysOff>(`${T}/terms/${id(termId)}/days-off`),
   createExam: (sectionId: string, body: ExamBody) => writeAction("POST", `${T}/sections/${id(sectionId)}/exams`, { ...body }),
@@ -351,19 +348,22 @@ export const trainingApi = {
   decideWithdrawal: (withdrawalId: string, decision: "APPROVED" | "REJECTED", note: string) =>
     writeAction("POST", `${T}/withdrawals/${id(withdrawalId)}:decide`, { decision, note }),
   wishes: (termId: string) => list<WishSummary>(`${T}/terms/${id(termId)}/wishes`),
+  declineWishes: (termId: string, courseCode: string, reason: string) =>
+    writeAction("POST", `${T}/terms/${id(termId)}/wishes:decline`, { course_code: courseCode, reason }),
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
-  // Ban giám hiệu
+  // Ban Giám hiệu
   approvals: () => list<TrainingYear>(`${T}/approvals`),
   approveYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:approve`, { note }),
   returnYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:return`, { note }),
-  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_id?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
+  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_code?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
   // trưởng bộ môn
   /** Without `termId` the API picks the current or next term of an approved year and says which in `term_id`, `term_status`. */
   assignments: (termId?: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),
-  assign: (sectionId: string, lecturerSubjectId: string) =>
-    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId }),
+  /** `reason` is needed once the term is final: the class is running and people are told why it changes hands. */
+  assign: (sectionId: string, lecturerSubjectId: string, reason?: string) =>
+    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId, ...(reason ? { reason } : {}) }),
   // everyone
   publishedTerm: (termId: string) => get<TrainingTerm & { sections: TrainingSection[] }>(`${T}/published/terms/${id(termId)}`),
 };
@@ -372,8 +372,8 @@ export const trainingApi = {
 // The periods of a term come from the API (`periods` of the grid); the client keeps no copy of the period tables. Only the
 // labels of the sets the year form offers live here.
 export const PERIOD_SET_LABEL: Record<string, string> = {
-  HUCE_15: "15 tiết/ngày (Sổ tay sinh viên HUCE 2026–2027, tr. 30)",
-  DEMO_CA4: "4 ca/ngày (dữ liệu demo đang chạy, mô phỏng)",
+  HUCE_15: "15 tiết mỗi ngày",
+  DEMO_CA4: "4 ca mỗi ngày (mô phỏng)",
 };
 
 /** "HH:MM" in Vietnam time of an ISO datetime. */
@@ -390,21 +390,45 @@ export function spanPeriods(periods: Period[], starts: string, ends: string): [n
 }
 
 // ------------------------------------------------------------------------------------------------------ labels
+/** "2027-2028" as people write it; the code itself keeps the hyphen. */
+export const yearText = (code: string) => code.replace(/^(\d{4})-(\d{4})$/, "$1–$2");
+/** A term's name with its year. Names typed by hand can leave the year out, and two years then read alike. */
+export const termName = (term: Pick<TrainingTerm, "name" | "year_code">) =>
+  /\d{4}/.test(term.name) || !term.year_code ? term.name : `${term.name} năm học ${yearText(term.year_code)}`;
 export const YEAR_STATUS_LABEL: Record<YearStatus, string> = { DRAFT: "Bản nháp", SUBMITTED: "Đã trình, chờ duyệt", APPROVED: "Đã duyệt" };
 export const TERM_STATUS_LABEL: Record<TermStatus, string> = { PLANNING: "Đang lập", PUBLISHED: "Đã công bố", FINALIZED: "Đã chốt" };
-export const TERM_CODE_LABEL: Record<TermCode, string> = { HK1: "Học kỳ I", HK2: "Học kỳ II", HK3: "Học kỳ III (phụ)" };
+export const TERM_CODE_LABEL: Record<TermCode, string> = { HK1: "Học kỳ 1", HK2: "Học kỳ 2", HK3: "Học kỳ phụ" };
 export const ROUND_KIND_LABEL: Record<RoundKind, string> = {
-  ENROL: "Đăng ký môn học (ĐKMH)", WISH_COLLECT: "Lấy nguyện vọng", WISH_ENROL: "Đăng ký lớp nguyện vọng (LOPNV)", WITHDRAW: "Rút bớt học phần",
+  ENROL: "Đăng ký học phần", WISH_COLLECT: "Lấy nguyện vọng mở lớp", WISH_ENROL: "Đăng ký lớp nguyện vọng", WITHDRAW: "Rút bớt học phần",
 };
-export const SECTION_STATUS_LABEL: Record<SectionStatus, string> = { DRAFT: "Nháp", OPEN: "Mở", CANCELLED: "Đã hủy" };
+export const SECTION_STATUS_LABEL: Record<SectionStatus, string> = { DRAFT: "Bản nháp", OPEN: "Mở", CANCELLED: "Đã hủy" };
 export const MEETING_KIND_LABEL: Record<MeetingKind, string> = { LT: "Lý thuyết", TH: "Thực hành", TN: "Thí nghiệm" };
 export const EXAM_KIND_LABEL: Record<ExamKind, string> = { MIDTERM: "Giữa kỳ", FINAL: "Cuối kỳ" };
 export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatus, string> = { PENDING: "Chờ xử lý", APPROVED: "Đã chấp nhận", REJECTED: "Không chấp nhận" };
 export const WISH_STATUS_LABEL = { OPEN: "Đang chờ", FULFILLED: "Đã mở lớp", DECLINED: "Không mở" } as const;
 /** Teaching room kinds of ops_rooms (access_matrix.TEACHING_ROOM_KINDS). */
 export const ROOM_KIND_LABEL: Record<string, string> = { lecture: "Phòng học", lab: "Phòng thí nghiệm", hall: "Hội trường", studio: "Xưởng, studio" };
-export const WEEKDAY_LABEL = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
+export const WEEKDAY_LABEL = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
 export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer: "Giảng viên", class: "Lớp", course: "Học phần" };
+
+/** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
+export const FINDING_LABEL: Record<string, string> = {
+  TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
+  ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
+  SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
+  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
+  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
+  FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
+  MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
+  COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
+  RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
+};
+/** A rule without a name here (a newer server) is still said by its message; the heading stays general. */
+/** A finding without a clause behind it carries a dash; the screens then leave the "Căn cứ" line out. */
+export const hasBasis = (basis?: string) => !!basis && !/^[\s—–-]*$/.test(basis);
+export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng quy định";
 
 export function roundState(round: Pick<TrainingRound, "opened_at" | "closed_at">): "PLANNED" | "OPEN" | "CLOSED" {
   return round.closed_at ? "CLOSED" : round.opened_at ? "OPEN" : "PLANNED";
@@ -428,6 +452,13 @@ export function viDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** The year week today falls in, kept inside `weeks`: the first before they start, the last once they are over. */
+export function weekOfToday(weeks: number[], week1Monday: string | undefined, now: number = Date.now()): number {
+  if (!week1Monday) return weeks[0] ?? 1;
+  const today = Math.floor((now - Date.parse(`${week1Monday.slice(0, 10)}T00:00:00+07:00`)) / (7 * 86_400_000)) + 1;
+  return weeks.includes(today) ? today : today > weeks[weeks.length - 1] ? weeks[weeks.length - 1] : weeks[0] ?? 1;
 }
 
 /** Year week numbers of the term (teaching weeks, then exam weeks). */

@@ -68,24 +68,35 @@ class SQLitePrivacyRequestRepository(ActorRepository):
     def read(self, actor, identifier):
         try:
             state = self.store.get(self.scope(actor), "privacy_request", identifier)
-            return None if state is None else self._record(actor, identifier, state)
+            return None if state is None else self._record(actor.subject_id, identifier, state)
         except FAILURES:
             raise ServiceUnavailableError("PRIVACY_STORAGE_UNAVAILABLE") from None
 
     def list_mine(self, actor, limit=50):
         try:
             states = self.store.list_current(self.scope(actor), "privacy_request", limit=limit)
-            return sorted((self._record(actor, state.key, state) for state in states), key=lambda r: r.received_at, reverse=True)
+            return sorted((self._record(actor.subject_id, state.key, state) for state in states), key=lambda r: r.received_at, reverse=True)
+        except FAILURES:
+            raise ServiceUnavailableError("PRIVACY_STORAGE_UNAVAILABLE") from None
+
+    def every_request(self):
+        """All requests on file, oldest first within an account: the system's own read, to hand them to the desk."""
+        try:
+            for owner in self.store.owners(self.tenant, "privacy_request"):
+                scope, after = StateScope(self.tenant, owner), ""
+                while states := self.store.list_current(scope, "privacy_request", after_key=after, limit=50):
+                    yield from (self._record(owner, state.key, state) for state in states)
+                    after = states[-1].key
         except FAILURES:
             raise ServiceUnavailableError("PRIVACY_STORAGE_UNAVAILABLE") from None
 
     @staticmethod
-    def _record(actor, identifier, state):
+    def _record(owner, identifier, state):
         value = state.payload
         if value["request_id"] != identifier:
             raise StorageCorrupt("PRIVACY_REQUEST_BINDING_INVALID")
         timestamp = datetime.fromisoformat(state.committed_at)
-        return PrivacyRequestRecord(id=identifier, requester_user_id=actor.subject_id,
+        return PrivacyRequestRecord(id=identifier, requester_user_id=owner,
             request_type=value["request_type"], status=value["status"],
             tracking_reference="PRIV-" + hashlib.sha256(identifier.encode()).hexdigest()[:12].upper(),
             received_at=timestamp, updated_at=timestamp, correction_summary=value["correction_summary"],
