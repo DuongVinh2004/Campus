@@ -120,3 +120,98 @@ def test_import_command_backs_up_and_writes_a_receipt(demo_ops, tmp_path):
     copy = sqlite3.connect(backups[0])
     assert copy.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='trn_years'").fetchone()[0] == 0  # taken before the write
     copy.close()
+
+
+@pytest.fixture()
+def align(demo_ops, days_off, tmp_path, monkeypatch, capsys):
+    """(store, run): the imported school year, and `seed_demo_campus.py align` on it; run() returns the printed summary."""
+    import json
+
+    import seed_demo_campus as seed
+    store, members, subjects, _ = demo_ops
+    importer.run(store, members, days_off)
+    (tmp_path / "identity.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(seed, "LEARNING", tmp_path)
+    monkeypatch.setattr(seed, "lecturer_accounts", lambda: {name: {"subject_id": s} for name, s in subjects.items()})
+    monkeypatch.setattr(seed, "OPS_DB", store.path)
+    monkeypatch.setattr(seed, "backup", lambda *paths: None)
+    monkeypatch.setattr(seed, "RECEIPTS", tmp_path)
+    monkeypatch.setattr(seed, "write_new", lambda path, value: None)
+
+    def run(dry_run=False):
+        capsys.readouterr()
+        seed.align(argparse.Namespace(dry_run=dry_run))
+        return json.loads(capsys.readouterr().out)
+    return store, run
+
+
+def _exam(store):
+    return store.one("""SELECT x.* FROM trn_exams x JOIN trn_sections s ON s.id = x.section_id
+                        WHERE s.section_code = 'KX3030-66KX1' AND x.kind = 'MIDTERM'""")
+
+
+def _set_exam_room(store, exam_id, room, *, published=True):
+    with store.tx() as c:
+        c.execute("UPDATE trn_exams SET rooms=? WHERE id=?", (f'[{{"room_code": "{room}", "seats": 80}}]', exam_id))
+        if published:
+            c.execute("UPDATE ops_schedule SET location=? WHERE exam_id=?", (room, exam_id))
+
+
+def _agree(store):
+    source = SqliteTimetableSource(store)
+    verdict = compare(store, source, source.term_ids(importer.YEAR_CODE))
+    return verdict["equal"] and not verdict["content_drift"]
+
+
+@pytest.mark.parametrize("published", [True, False])  # False: the server on 2026-12-23, the students' rows already moved
+def test_align_moves_the_training_office_with_the_timetables(align, published):
+    store, run = align
+    clean, exam = content(store), _exam(store)
+    lesson = store.one("SELECT * FROM trn_meetings WHERE kind='LT' ORDER BY id LIMIT 1")
+    _set_exam_room(store, exam["id"], "H3-301", published=published)
+    with store.tx() as c:
+        c.execute("UPDATE trn_meetings SET room_code='A2-401' WHERE id=?", (lesson["id"],))
+        if published:
+            c.execute("UPDATE ops_schedule SET location='A2-401' WHERE meeting_key LIKE ?", (lesson["id"] + ":%",))
+    dry = run(dry_run=True)
+    assert dry["training_rows_to_align"] == 2 and (dry["rows_to_align"] > 0) is published
+    assert store.one("SELECT rooms FROM trn_exams WHERE id=?", (exam["id"],))["rooms"] != exam["rooms"]  # a dry run writes nothing
+
+    run()
+    after = _exam(store)
+    assert after["rooms"] == exam["rooms"] and after["revision"] == exam["revision"] + 1
+    assert store.one("SELECT room_code, kind FROM trn_meetings WHERE id=?", (lesson["id"],)) == {k: lesson[k] for k in ("room_code", "kind")}
+    assert _agree(store)
+    assert [{**r, "updated_at": ""} for r in content(store)] == [{**r, "updated_at": ""} for r in clean]
+    rerun = run()
+    assert (rerun["rows_to_align"], rerun["training_rows_to_align"], rerun["left_to_training_office"]) == (0, 0, 0)
+
+
+def test_align_leaves_what_the_office_changed(align):
+    store, run = align
+    exam = _exam(store)
+    _set_exam_room(store, exam["id"], "H3-301")
+    with store.tx() as c:
+        store.audit(c, "officer-1", "training.exam.update", exam["id"])
+        c.execute("UPDATE trn_sections SET lecturer_name='Người dạy thay' WHERE id=?", (exam["section_id"],))
+        c.execute("UPDATE ops_schedule SET instructor='Người dạy thay' WHERE section_id=?", (exam["section_id"],))
+    before = content(store)
+    summary = run()
+    assert (summary["rows_to_align"], summary["training_rows_to_align"]) == (0, 0) and summary["left_to_training_office"] > 0
+    assert content(store) == before and _agree(store)
+
+
+def test_align_writes_nothing_when_the_office_edits_meanwhile(align, monkeypatch):
+    import seed_demo_campus as seed
+    store, run = align
+    exam = _exam(store)
+    _set_exam_room(store, exam["id"], "H3-301")
+    before = content(store)
+
+    def edit_during_backup(*paths):
+        with store.tx() as c:
+            c.execute("UPDATE trn_exams SET revision=revision+1 WHERE id=?", (exam["id"],))
+    monkeypatch.setattr(seed, "backup", edit_during_backup)
+    with pytest.raises(RuntimeError, match="KX3030-66KX1"):
+        run()
+    assert content(store) == before

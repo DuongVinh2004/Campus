@@ -47,7 +47,7 @@ Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì t
 | D1, D2 | CHANGELOG ghi #116 và các thay đổi ngày 22/12; README nói đúng về phiên bản và máy chủ |
 | D3 | Sửa các liên kết có đích đã đổi chỗ. Phần còn lại trỏ tới bằng chứng chỉ có trên máy chủ dự án, có ghi chú ở [docs/README.md](README.md) |
 
-Khi deploy đợt này cần thêm một bước dữ liệu: `seed_demo_campus.py align` để 4 lịch thi trên VM nhận phòng mới. Bước này sửa dữ liệu production nên phải được chủ dự án đồng ý.
+Bước dữ liệu của đợt này đã chạy trên VM ngày 23/12, được chủ dự án đồng ý: 4 lịch thi nhận phòng mới, cả ở lịch cá nhân (`seed_demo_campus.py align`) lẫn bảng của phòng đào tạo; `training_import_demo.py verify` báo hai nơi khớp nhau.
 
 **Việc còn lại.** Đây là danh sách duy nhất. Số mục giữ như lần rà sáng 22/12 để dễ đối chiếu; mục đã xong được bỏ khỏi danh sách (A2, A3, A5, B1, B2 xong ở #122).
 
