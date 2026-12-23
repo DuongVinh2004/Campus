@@ -152,3 +152,21 @@ def test_not_found_page_text_is_readable_in_light_and_dark():
         for text in ("--text", "--muted", "--brand-text"):
             assert _contrast(v[text], v["--card"]) >= 4.5, (scheme, text)
     assert ".code{margin:1rem 0 0;color:var(--brand-text)" in rr.NOT_FOUND_HTML
+
+
+def test_the_page_list_is_not_walked_again_for_every_request(monkeypatch):
+    calls = []
+    real = Path.rglob
+    monkeypatch.setattr(Path, "rglob", lambda self, pattern: calls.append(pattern) or real(self, pattern))
+    monkeypatch.setattr(rr.time, "monotonic", lambda: 6_000_000.0)
+    for _ in range(50):
+        assert rr.is_served_path("chat")
+    assert len(calls) == 1
+    monkeypatch.setattr(rr.time, "monotonic", lambda: 6_000_061.0)
+    assert rr.is_served_path("chat") and len(calls) == 2, "a page added later is still found within a minute"
+
+
+def test_only_the_built_files_of_next_are_served_not_its_image_resizer():
+    assert rr.is_served_path("_next/static/chunks/a.js")
+    for path in ("_next/image", "_next/image/x", "_next/data/x.json"):
+        assert not rr.is_served_path(path), path

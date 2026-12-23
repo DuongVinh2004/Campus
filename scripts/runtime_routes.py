@@ -7,13 +7,16 @@ Pages are now read from the app folder, so a new page is served without editing 
 """
 from __future__ import annotations
 
+import time
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "apps/web/src/app"
 
 # Static files and folders the frontend serves at the site root, besides pages.
-STATIC_PREFIXES = ("_next/", "images/", "fonts/", "icons/")
+# Only the built files of Next: its image resizer (/_next/image) is not used by the web and would work for anyone who asks.
+STATIC_PREFIXES = ("_next/static/", "images/", "fonts/", "icons/")
 STATIC_FILES = frozenset({"sw.js", "manifest.webmanifest", "favicon.ico", "robots.txt"})
 
 # /v1 prefixes the operational boundary lets through to the application.
@@ -37,10 +40,16 @@ BLOCKED_LEGACY_API_PREFIXES = (
 
 
 def page_routes() -> frozenset[str]:
-    """Every page under the app folder as a URL path without the leading slash ('' is the home page)."""
+    """Every page under the app folder as a URL path without the leading slash ('' is the home page). Read again once a
+    minute: walking the folder took about 4 ms of the event loop on every page and static file the API serves."""
+    return _page_routes(APP_DIR, int(time.monotonic() // 60))
+
+
+@lru_cache(maxsize=1)
+def _page_routes(app_dir: Path, _minute: int) -> frozenset[str]:
     routes = set()
-    for page in APP_DIR.rglob("page.tsx"):
-        relative = page.parent.relative_to(APP_DIR).as_posix()
+    for page in app_dir.rglob("page.tsx"):
+        relative = page.parent.relative_to(app_dir).as_posix()
         routes.add("" if relative == "." else relative)
     return frozenset(routes)
 

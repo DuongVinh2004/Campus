@@ -27,6 +27,12 @@ def _paragraph(node) -> str:
     return re.sub(r"[ \t]+", " ", "".join(parts)).strip()
 
 
+def declares_entities(xml: bytes) -> bool:
+    """A document type or entity in the raw bytes, also when the file is UTF-16 (a zero byte beside every letter)."""
+    plain = xml.replace(b"\0", b"")
+    return b"<!DOCTYPE" in plain or b"<!ENTITY" in plain
+
+
 def docx_to_text(data: bytes) -> str:
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -42,8 +48,12 @@ def docx_to_text(data: bytes) -> str:
             raise DocxError("DOCX_WITHOUT_DOCUMENT") from None
         if info.file_size > MAX_XML_BYTES:
             raise DocxError("DOCX_DOCUMENT_TOO_LARGE")
+        xml = archive.read(info)
+        # Word never writes a document type; one here only serves to expand entities far past the size checked above.
+        if declares_entities(xml):
+            raise DocxError("DOCX_XML_ENTITY_REJECTED")
         try:
-            root = ET.fromstring(archive.read(info))
+            root = ET.fromstring(xml)
         except ET.ParseError:
             raise DocxError("DOCX_XML_INVALID") from None
     body = root.find(W + "body")

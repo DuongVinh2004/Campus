@@ -62,7 +62,7 @@ class LocalLearningIdentityAdapter:
             raise ValueError("Login rate limited")
         self._attempts.append((now, username))
         directory = self.directory()
-        account = next((a for a in directory["accounts"] if hmac.compare_digest(a["username"], username)), None)
+        account = next((a for a in directory["accounts"] if hmac.compare_digest(a["username"].encode(), username.encode())), None)
         salt = bytes.fromhex(account["salt"]) if account else bytes(16)
         actual = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1).hex()
         if account is None or not hmac.compare_digest(actual, account["password_hash"]):

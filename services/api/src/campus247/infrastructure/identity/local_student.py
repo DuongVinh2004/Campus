@@ -42,7 +42,7 @@ class LocalStudentIdentityAdapter:
         attempts.append(now)
         value = self.directory()
         actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(value["salt"]), n=16384, r=8, p=1).hex()
-        if not (hmac.compare_digest(username, value["username"]) and hmac.compare_digest(actual, value["password_hash"])):
+        if not (hmac.compare_digest(username.encode(), value["username"].encode()) and hmac.compare_digest(actual, value["password_hash"])):
             raise ValueError("Invalid credentials")
         self._attempts.pop(username, None)
         now = int(datetime.now(UTC).timestamp())

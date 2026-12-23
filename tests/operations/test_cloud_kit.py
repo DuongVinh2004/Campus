@@ -104,6 +104,9 @@ def test_caddy_exposes_only_https_and_install_opens_only_22_and_443():
     assert caddy.count("reverse_proxy 127.0.0.1:3015") == 1
     assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015\n\t}" in caddy
     assert "auto_https disable_redirects" in caddy
+    # The proxy's wall stands just above the largest upload the API itself accepts.
+    from campus247.presentation.middleware.body_limits import MIB, UPLOAD_ROUTES
+    assert "request_body {\n\t\tmax_size 52MiB\n\t}" in caddy and 52 * MIB > max(limit for _, limit in UPLOAD_ROUTES)
     # The API sends nosniff and the referrer policy too: Caddy replaces them after the upstream answers, so each is sent once.
     assert "header {\n\t\tdefer\n\t\t-Server\n" in caddy
     install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")

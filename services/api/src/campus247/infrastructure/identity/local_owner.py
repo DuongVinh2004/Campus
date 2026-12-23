@@ -38,18 +38,17 @@ class LocalOwnerIdentityAdapter:
         attempts.append(now)
         value = self.directory()
 
-        def matches(entry):
-            actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
-            return hmac.compare_digest(username, entry["username"]) and hmac.compare_digest(actual, entry["password_hash"])
-        if matches(value):
-            self._attempts.pop(username, None)
-            return self.mint_token(value["owner_id"])
         # Contributors are provisioned by the owner in the same identity file (scripts/provision_knowledge_contributor.py).
-        for entry in value.get("contributors", []):
-            if matches(entry):
-                self._attempts.pop(username, None)
-                return self.mint_token(entry["id"])
-        raise ValueError("Invalid credentials")
+        # Exactly one password hash per attempt, whether the name exists or not (unknown names end here too): one hash per
+        # stored account made the answer to an unknown name slower with every contributor, which told real names apart.
+        principals = [(value["owner_id"], value), *((entry["id"], entry) for entry in value.get("contributors", []))]
+        subject, entry = next(((who, entry) for who, entry in principals
+                               if hmac.compare_digest(username.encode(), entry["username"].encode())), (None, value))
+        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
+        if subject is None or not hmac.compare_digest(actual, entry["password_hash"]):
+            raise ValueError("Invalid credentials")
+        self._attempts.pop(username, None)
+        return self.mint_token(subject)
 
     def _principals(self, value):
         return {value["owner_id"], value["agent_id"], *(entry["id"] for entry in value.get("contributors", []))}

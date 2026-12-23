@@ -1116,6 +1116,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         password: str
     # The app builds endpoint annotations at registration time under postponed annotations.
     globals().update(Request=Request, LoginBody=LoginBody)
+    # Password hashing is slow on purpose (50-160 ms); on the event loop each sign-in froze every other request of this
+    # process. One thread: the adapters' attempt counters are not thread safe, and a flood of guesses gets one core at most.
+    from concurrent.futures import ThreadPoolExecutor
+    sign_in = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in")
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1128,7 +1132,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if len(body.username)>100 or len(body.password)>200:
             raise HTTPException(401)
         try:
-            token = campus_adapter.authenticate(body.username, body.password)
+            token = await asyncio.get_running_loop().run_in_executor(sign_in, campus_adapter.authenticate, body.username, body.password)
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
         actor = campus_adapter.resolve_token(token)

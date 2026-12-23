@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -72,11 +73,16 @@ from campus247.presentation.capabilities import CapabilityManager
 from campus247.presentation.identity import IdentityMiddleware
 
 
+REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 class RequestIdMiddleware(BaseHTTPMiddleware):
     """Assign X-Request-Id header and state attribute to every incoming request."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        request_id = request.headers.get("x-request-id") or generate_uuid7()
+        # The caller's own id is kept only when it is short and plain: it is repeated in the answer and in error records.
+        given = request.headers.get("x-request-id", "")
+        request_id = given if REQUEST_ID.fullmatch(given) else generate_uuid7()
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-Id"] = request_id
@@ -222,6 +228,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
 
     # 1. Request ID Middleware
     app.add_middleware(RequestIdMiddleware)
+
+    # Body size, inside the identity and rate limit middleware added below: it knows who asks, and a refused call reads nothing.
+    from campus247.presentation.middleware.body_limits import BodyLimitMiddleware
+    app.add_middleware(BodyLimitMiddleware)
 
     # Register RFC 9457 Problem Details Exception Handlers
     app.add_exception_handler(HTTPException, http_exception_handler)

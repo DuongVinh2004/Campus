@@ -9,6 +9,11 @@
 
 {$CAMPUS247_DOMAIN} {
 	encode zstd gzip
+	# The outer wall: a little above the largest upload the API takes (50 MiB, presentation/middleware/body_limits.py), which
+	# applies the exact limit of each route.
+	request_body {
+		max_size 52MiB
+	}
 	# Built scripts and styles (content-hashed, public, cached for a year by Next) go straight to the frontend: through the
 	# API each one cost a Python request, and a class signing in at once asks for thousands of them.
 	@static path /_next/static/*
