@@ -34,12 +34,14 @@ def refused(svc, actor, ann):
 
 @pytest.mark.parametrize("sender", [ADMIN, AUTHOR])
 def test_whoever_rewrote_the_draft_does_not_approve_it(tmp_path, sender):
-    svc, _, _ = make_service(tmp_path, enabled=lambda key: True)
+    svc, store, _ = make_service(tmp_path, enabled=lambda key: True)
     ann = svc.create_draft(AUTHOR, draft(audience=EVERYONE))["id"]
     svc.update_draft(ADMIN, ann, REWRITTEN, svc._row(ann)["row_version"])
     submit(svc, sender, ann, "a")
     refused(svc, ADMIN, ann)
     refused(svc, AUTHOR, ann)
+    told = store.query("SELECT recipient_subject_id who FROM ops_notifications WHERE title LIKE 'Thông báo chờ duyệt%'")
+    assert not {ADMIN.subject_id, AUTHOR.subject_id} & {t["who"] for t in told}  # nothing they could decide
     assert [x["id"] for x in svc.approvals(OFFICER)["items"]] == [ann]
     assert svc.approve(OFFICER, ann, "", svc._row(ann)["row_version"])["status"] == "PUBLISHED"
 
