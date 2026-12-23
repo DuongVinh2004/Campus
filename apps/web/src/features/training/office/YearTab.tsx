@@ -160,8 +160,9 @@ function YearForm({ year, write, onDone, onClose }: { year: TrainingYear | null;
   return (
     <CheckedForm label="Năm học" title={year ? "Sửa kế hoạch năm học" : undefined} submit={year ? "Lưu kế hoạch" : "Tạo năm học"} busy={write.busy} onSubmit={save} onClose={onClose}>
       <Field label="Mã năm học" hint={year ? "Mã không đổi được." : "Hai năm liền nhau, ví dụ 2027-2028."}>
-        <input required pattern="\d{4}-\d{4}" value={form.code} disabled={!!year} inputMode="numeric" onChange={e => {
-          const code = e.target.value, named = !form.name || form.name === yearName(form.code);
+        <input required pattern="\d{4}-\d{4}" data-hint="viết 2027-2028" value={form.code} disabled={!!year} inputMode="numeric" onChange={e => {
+          // The page writes a year as 2027–2028, so a code typed or pasted that way is the same code.
+          const code = e.target.value.replace(/[–—]/g, "-"), named = !form.name || form.name === yearName(form.code);
           setForm({ ...form, code, name: named ? yearName(code) : form.name });
         }} /></Field>
       <Field label="Tên"><input required value={form.name} placeholder="Kế hoạch năm học 2027–2028" onChange={e => setForm({ ...form, name: e.target.value })} /></Field>

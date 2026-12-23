@@ -127,7 +127,7 @@ export function ExamsTab({ term, year, onOpenTab }: OfficeContext) {
                       <Field label="Phòng và số chỗ" wide hint={rooms.length
                         ? `${rooms.map(r => `${r.room_code} ${r.seats} chỗ`).join(", ")}. Tổng ${seatsOf(rooms)} chỗ cho ${s.active ?? 0} sinh viên.`
                         : "Ghi mã phòng, dấu hai chấm, số chỗ. Nhiều phòng thì cách nhau bằng dấu phẩy."}>
-                        <input required pattern=".*[0-9A-Za-z._\-]+\s*[: ]\s*\d+.*" value={form.rooms} placeholder="H3-204:60, H3-301:45" onChange={e => setForm({ ...form, rooms: e.target.value })} /></Field>
+                        <input required pattern=".*[0-9A-Za-z._\-]+\s*[: ]\s*\d+.*" value={form.rooms} data-hint="ví dụ H3-204:60, H3-301:45" placeholder="H3-204:60, H3-301:45" onChange={e => setForm({ ...form, rooms: e.target.value })} /></Field>
                       <Field label={<>Ghi chú <small>(không bắt buộc)</small></>} wide><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
                     </CheckedForm>
                   </td></tr>

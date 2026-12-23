@@ -56,18 +56,36 @@ export function FilePick({ label, name, accept, hint, required, file, onFile }: 
   );
 }
 
-/** The controls that still need an answer, marked for the screen reader, and what to say about each. */
-function unanswered(form: HTMLFormElement): { control: Control; text: string }[] {
+/** What is wrong with a control's answer: nothing typed, something in the wrong shape, or a value outside its limits. */
+type Problem = "missing" | "format" | "range";
+const SAYS: Record<Problem, string> = { missing: "Cần điền", format: "Chưa đúng dạng", range: "Ngoài khoảng cho phép" };
+
+/** The controls that still need an answer, marked for the screen reader and tied to the line that says what about each. */
+function unanswered(form: HTMLFormElement, messageId: string): { control: Control; text: string; problem: Problem }[] {
   return Array.from(form.elements).filter(isControl).flatMap(control => {
     const min = Number(control.dataset.min ?? 0);
     const short = min > 0 && control.value.trim().length < min;
-    const empty = control instanceof HTMLInputElement && control.type === "file" ? control.required && !control.files?.length : !control.checkValidity();
-    const bad = short || empty;
+    const file = control instanceof HTMLInputElement && control.type === "file";
+    const invalid = file ? control.required && !control.files?.length : !control.checkValidity();
+    const bad = short || invalid;
     if (bad) control.setAttribute("aria-invalid", "true"); else control.removeAttribute("aria-invalid");
+    const described = (control.getAttribute("aria-describedby") ?? "").split(" ").filter(id => id && id !== messageId);
+    if (bad) described.push(messageId);
+    if (described.length) control.setAttribute("aria-describedby", described.join(" ")); else control.removeAttribute("aria-describedby");
+    if (!bad) return [];
+    const { valueMissing, rangeUnderflow, rangeOverflow } = control.validity;
+    const problem: Problem = short || file || valueMissing ? "missing" : rangeUnderflow || rangeOverflow ? "range" : "format";
     const name = control.dataset.need ?? control.labels?.[0]?.textContent?.trim() ?? "ô còn trống";
-    return bad ? [{ control, text: name }] : [];
+    const hint = problem === "missing" ? undefined : control.dataset.hint;
+    return [{ control, problem, text: hint ? `${name} (${hint})` : name }];
   });
 }
+
+/** "Cần điền: A, B. Chưa đúng dạng: C." */
+const sentence = (list: { text: string; problem: Problem }[]) => (Object.keys(SAYS) as Problem[]).flatMap(problem => {
+  const names = list.filter(item => item.problem === problem).map(item => item.text);
+  return names.length ? [`${SAYS[problem]}: ${names.join(", ")}.`] : [];
+}).join(" ");
 
 /**
  * A form that checks itself. The button always works: what is missing is named in Vietnamese in one line above it and
@@ -79,7 +97,8 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
   onSubmit: (data: FormData, form: HTMLFormElement) => void; onEdit?: () => void; onClose?: () => void; closeLabel?: string; children: ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [missing, setMissing] = useState<string[]>([]);
+  const [message, setMessage] = useState("");
+  const messageId = useId();
   const opened = !!onClose;
   useEffect(() => {
     if (opened) form.current?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus();
@@ -87,17 +106,17 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
   const send = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    const list = unanswered(event.currentTarget);
-    setMissing(list.map(item => item.text));
+    const list = unanswered(event.currentTarget, messageId);
+    setMessage(sentence(list));
     if (list.length) { list[0].control.closest("details")?.setAttribute("open", ""); list[0].control.focus(); } else onSubmit(new FormData(event.currentTarget), event.currentTarget);
   };
   return (
     <form ref={form} className={`campus-checked-form ${className}`} aria-label={label} noValidate onSubmit={send}
-      onChange={event => { onEdit?.(); if (missing.length) setMissing(unanswered(event.currentTarget).map(item => item.text)); }}>
+      onChange={event => { onEdit?.(); if (message) setMessage(sentence(unanswered(event.currentTarget, messageId))); }}>
       {title && <h3>{title}</h3>}
       {note && <p className="campus-note">{note}</p>}
       <div className="campus-fields">{children}</div>
-      {missing.length > 0 && <p role="alert" className="campus-field-error">Cần điền: {missing.join(", ")}.</p>}
+      {message && <p id={messageId} role="alert" className="campus-field-error">{message}</p>}
       <div className="campus-form-foot">
         <button type="submit" className={danger ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{submit}</button>
         {onClose && <button type="button" className="fluent-btn-secondary" onClick={onClose}>{closeLabel}</button>}

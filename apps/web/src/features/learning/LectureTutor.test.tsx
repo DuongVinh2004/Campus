@@ -115,3 +115,18 @@ describe("LectureTutorSettings", () => {
       "study-assistant-settings", "Cài đặt trợ giảng AI", "PUT");
   });
 });
+
+describe("LectureTutor while an answer is on its way", () => {
+  it("keeps what is typed when Enter is pressed, and sends nothing", async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    setup();
+    const box = screen.getByLabelText("Câu hỏi cho trợ giảng");
+    fireEvent.change(box, { target: { value: "Câu 1" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(box).toHaveValue(""));
+    fireEvent.change(box, { target: { value: "Câu hỏi tiếp theo" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("Câu hỏi tiếp theo");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

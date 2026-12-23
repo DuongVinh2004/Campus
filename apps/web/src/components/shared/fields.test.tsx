@@ -57,3 +57,24 @@ describe("CheckedForm", () => {
     expect(sent).toHaveBeenCalledExactlyOnceWith("Quy chế");
   });
 });
+
+describe("CheckedForm and a filled field", () => {
+  it("says it is in the wrong shape or out of range, not missing, and ties the line to the field", () => {
+    const sent = vi.fn();
+    render(
+      <CheckedForm label="Năm" submit="Lưu" onSubmit={sent}>
+        <Field label="Mã năm học" hint="Hai năm liền nhau."><input name="code" required pattern={"\\d{4}-\\d{4}"} data-hint="viết 2027-2028" defaultValue="2027/2028" /></Field>
+        <Field label="Số tuần"><input name="weeks" type="number" max={20} defaultValue={30} /></Field>
+        <Field label="Tên"><input name="title" required /></Field>
+      </CheckedForm>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Cần điền: Tên. Chưa đúng dạng: Mã năm học (viết 2027-2028). Ngoài khoảng cho phép: Số tuần.");
+    const code = screen.getByLabelText("Mã năm học");
+    expect(code.getAttribute("aria-describedby")!.split(" ")).toEqual([expect.stringMatching(/-hint$/), alert.id]);
+    fireEvent.change(code, { target: { value: "2027-2028" } });
+    expect(code.getAttribute("aria-describedby")).toMatch(/^\S+-hint$/);
+    expect(sent).not.toHaveBeenCalled();
+  });
+});
