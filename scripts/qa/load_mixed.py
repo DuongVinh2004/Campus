@@ -89,8 +89,10 @@ class Recorder:
 class Person:
     def __init__(self, account: dict, group: str, base: str, recorder: Recorder, rng: random.Random, args):
         self.account, self.group, self.base, self.rec, self.rng, self.args = account, group, base, recorder, rng, args
+        address = account.get("source_address")  # set by --source-addresses
         self.client = httpx.AsyncClient(base_url=base, trust_env=False, timeout=httpx.Timeout(60, connect=15),
-                                        headers={"Origin": base}, http2=False)
+                                        headers={"Origin": base}, http2=False,
+                                        **({"transport": httpx.AsyncHTTPTransport(local_address=address)} if address else {}))
         self.learning: dict = {}
         self.features: dict = {}
         self.rooms: list[str] = []
@@ -340,6 +342,8 @@ async def main() -> None:
     parser.add_argument("--seed", type=int, default=16)
     parser.add_argument("--part", default="1/1", help="K/N: use every N-th account starting at the K-th, so N load "
                         "machines (each its own address for the per-address login limit) never share an account")
+    parser.add_argument("--source-addresses", default="", help="comma-separated addresses of this machine: people are spread over "
+                        "them, like buildings that each reach the site through an address of their own (the sign-in limit is per address)")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
@@ -350,6 +354,8 @@ async def main() -> None:
     accounts = accounts[part - 1::parts]
     rng = random.Random(args.seed)
     people = assign(accounts, args.users, rng)
+    if addresses := [a.strip() for a in args.source_addresses.split(",") if a.strip()]:
+        people = [({**account, "source_address": addresses[i % len(addresses)]}, group) for i, (account, group) in enumerate(people)]
     started = time.perf_counter()
     recorder = Recorder(started)
     settings = {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()}
