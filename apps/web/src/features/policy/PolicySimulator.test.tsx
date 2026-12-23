@@ -54,6 +54,13 @@ describe("PolicySimulator", () => {
     const input = await screen.findByLabelText(/Điểm trung bình/);
     fireEvent.change(input, { target: { value: "39" } });
     expect(screen.getByRole("alert").textContent).toContain("từ 0 đến 4");
+    // Not evaluated as if it were left empty: the field with the mistake is shown instead.
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "1,99999" } });
+    expect(screen.getByRole("alert").textContent).toContain("2 chữ số sau dấu phẩy");
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    expect(api.evaluate).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "3,9" } });
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));

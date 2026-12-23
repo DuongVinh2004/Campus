@@ -125,6 +125,9 @@ function NumberField({ id, field, unit, value, onChange, note }: {
     if (n === null) return { problem: field.type === "integer" ? "Nhập một số nguyên." : "Nhập một số, ví dụ 3,9." };
     if (field.min != null && n < field.min) return { problem: `Nhập số từ ${decimal(field.min)} trở lên.` };
     if (field.max != null && n > field.max) return { problem: `Nhập số từ ${decimal(field.min ?? 0)} đến ${decimal(field.max)}.` };
+    // The answer shows rounded numbers: 3,99999 would read "4 — yêu cầu tối thiểu 4: Không đúng".
+    const places = field.step && field.step < 1 ? Math.round(-Math.log10(field.step)) : 2;
+    if (Math.abs(n - Number(n.toFixed(places))) > 1e-9) return { problem: `Nhập nhiều nhất ${places} chữ số sau dấu phẩy.` };
     return { problem: "", n };
   };
   const { problem } = read(text);
@@ -246,7 +249,12 @@ export function PolicySimulator() {
       {!form && error && <AsyncState status="error" errorMessage={error} onRetry={() => open(topic, values)} />}
       {form && (
         <div className="rule-board">
-          <form ref={formRef} className="campus-panel campus-form" onSubmit={e => { e.preventDefault(); void run(values); }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
+          <form ref={formRef} className="campus-panel campus-form" onSubmit={e => {
+            e.preventDefault();
+            // A number that cannot be right is not "missing": its field says why, and nothing is concluded without it.
+            const wrong = e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]');
+            if (wrong) wrong.focus(); else void run(values);
+          }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
             <div>
               <h2 className="rule-ask">{sentence(who)} có thuộc diện “{form.conclusion}” không?</h2>
               <p>Điền những gì {who === "bạn" ? "bạn biết" : "có trong hồ sơ"}. Ô để trống được hiểu là chưa biết, hệ thống không đoán thay.</p>

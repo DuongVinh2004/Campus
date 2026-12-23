@@ -1924,6 +1924,8 @@ export const en: Record<MessageKey, string> = {
   "annw.previewTitle": "Announcement title",
   "annw.previewBody": "The text appears here as you write.",
   "annw.noAudience": "No recipients chosen yet.",
+  "annw.countFailed": "The recipients could not be counted.",
+  "annw.countAgain": "Count again",
   "annw.counting": "Counting recipients…",
   "annw.unknown": "Nobody has the code: {codes}. Check it before sending.",
   "annw.zero": "Nobody matches this choice.",

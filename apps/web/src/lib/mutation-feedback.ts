@@ -12,7 +12,7 @@ export type MutationOutcome =
   | { kind: "success"; message: string }
   | { kind: "error"; message: string };
 
-type Rule = { test: RegExp; message: string | null; method?: "DELETE" };
+type Rule = { test: RegExp; message: string | null; method?: "DELETE" | "POST" };
 
 // First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
 const RULES: Rule[] = [
@@ -100,6 +100,7 @@ const RULES: Rule[] = [
   { test: /\/offerings\/[^/]+\/archive$/, message: "Đã lưu trữ lớp học phần." },
   { test: /\/offerings\/[^/]+\/restore$/, message: "Đã mở lại lớp học phần." },
   { test: /\/learning\/offerings\/[^/]+$/, message: "Đã lưu cài đặt lớp." },
+  { method: "POST", test: /\/offerings\/[^/]+\/sessions$/, message: "Đã thêm buổi học." },
   { test: /\/offerings\/[^/]+\/sessions|\/sessions\/[^/]+$|session-order/, message: "Đã cập nhật buổi học." },
   { test: /material-links/, message: "Đã gắn học liệu vào buổi." },
   { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },

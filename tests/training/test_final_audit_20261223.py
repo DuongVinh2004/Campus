@@ -90,3 +90,18 @@ def test_plan_dates_that_cannot_be_right_are_refused(world):
     made = w.do("qldt", "term.create", **term, starts_on="2028-07-31")["id"]
     refused(lambda: w.preview("qldt", "round.create", term_id=made, kind="WISH_ENROL", planned_from="2030-06-01", planned_to="2030-06-07"), 422, "INVALID_INPUT")
     assert w.preview("qldt", "round.create", term_id=made, kind="WISH_ENROL", planned_from="2028-06-01", planned_to="2028-06-07")["can_confirm"]
+
+
+def test_a_code_nobody_has_is_pointed_out_before_it_is_saved(world):
+    w = published(world)
+    known = w["sv001"].student_code and next(s["class_code"] for s in w.students if s["student_code"] == w["sv001"].student_code)
+    section = {"term_id": w.hk1, "course_code": "608825", "capacity": 40, "delivery": "ONSITE", "concentrated": False}
+    wrong = w.preview("qldt", "section.create", **section, section_code="AI-91", target_classes=[known, "99ZZ9"])
+    assert "CLASS_UNKNOWN" in codes(wrong) and wrong["can_confirm"] and "99ZZ9" in str(wrong["findings"]) and known not in str(wrong["findings"])
+    assert "CLASS_UNKNOWN" not in codes(w.preview("qldt", "section.create", **section, section_code="AI-91", target_classes=[known]))
+    name = w.store.one("SELECT name FROM trn_departments LIMIT 1")["name"]
+    assert "DEPARTMENT_NAME_TAKEN" in codes(w.preview("qldt", "department.create", code="MOI", name=name.upper()))
+    assert not codes(w.preview("qldt", "department.create", code="MOI", name="Bộ môn hoàn toàn mới"))
+    from tests.training.test_khgd_pdf import KHMT_K71
+    assert "PROGRAM_UNKNOWN" in codes(w.preview("qldt", "curriculum.import", catalog_id=KHMT_K71, program_code="ZZZ", cohort="K71"))
+    assert "PROGRAM_UNKNOWN" not in codes(w.preview("qldt", "curriculum.import", catalog_id=KHMT_K71, program_code="KHMT", cohort="K72"))

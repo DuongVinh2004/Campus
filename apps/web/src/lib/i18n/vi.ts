@@ -1923,6 +1923,8 @@ export const vi = {
   "annw.previewTitle": "Tiêu đề thông báo",
   "annw.previewBody": "Nội dung sẽ hiện ở đây khi bạn viết.",
   "annw.noAudience": "Chưa chọn người nhận.",
+  "annw.countFailed": "Chưa tính được số người nhận.",
+  "annw.countAgain": "Tính lại",
   "annw.counting": "Đang tính số người nhận…",
   "annw.unknown": "Không có ai thuộc mã: {codes}. Kiểm tra lại trước khi gửi.",
   "annw.zero": "Không có ai khớp với lựa chọn này.",

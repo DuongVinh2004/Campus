@@ -1154,7 +1154,9 @@ class TrainingService:
         faculty = _text(p, "faculty_code", required=False, max_len=20)
         if r.one("SELECT 1 FROM trn_departments WHERE code=? AND deleted_at IS NULL", (code,)):
             raise _conflict("DUPLICATE", f"Đã có bộ môn {code}.")
-        return Plan([], [f"Thêm bộ môn {name} ({code})."], extra={"code": code, "name": name, "faculty_code": faculty})
+        same = next((d for d in r.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL") if d["name"].casefold() == name.casefold()), None)
+        findings = [rules.finding("DEPARTMENT_NAME_TAKEN", f"Bộ môn {same['code']} đã mang tên này. Kiểm tra lại trước khi thêm.", same["code"])] if same else []
+        return Plan(findings, [f"Thêm bộ môn {name} ({code})."], extra={"code": code, "name": name, "faculty_code": faculty})
 
     def _apply_department_create(self, c, r, identity, p, plan) -> dict:
         dep_id = self._insert(c, "trn_departments", {**plan.extra, "simulated": 0})
@@ -1266,6 +1268,11 @@ class TrainingService:
         if r.one("SELECT 1 FROM trn_curricula WHERE program_code=? AND cohort=? AND deleted_at IS NULL", (program, cohort)):
             raise _conflict("DUPLICATE", f"Đã có chương trình {program} khóa {cohort}.")
         findings, new_courses = [], []
+        used = {x["program_code"] for x in r.query("SELECT program_code FROM trn_curricula WHERE deleted_at IS NULL")} | {
+            s["program_code"] for s in self._student_rows() if s.get("program_code")}
+        if used and program not in used:  # nothing deletes a programme once it is in, so a slip is asked about before
+            findings.append(rules.finding("PROGRAM_UNKNOWN", f"Chưa có sinh viên hay chương trình nào mang mã ngành {program}. "
+                                          f"Tài liệu này là của ngành {meta.get('major') or plan.title}. Kiểm tra lại mã ngành trước khi nhập.", program))
         for item in plan.items:
             existing = r.one("SELECT * FROM trn_courses WHERE code=? AND deleted_at IS NULL", (item.code,))
             if existing is None:
@@ -1374,6 +1381,12 @@ class TrainingService:
             out["target_classes"] = _codes(p, "target_classes", max_items=20)
         return out
 
+    def _unknown_classes(self, codes: Collection[str]) -> list[Finding]:
+        """Student classes nobody is in: most often a typing mistake, so the office is told; a class not enrolled yet is allowed."""
+        known = {s["class_code"] for s in self._student_rows() if s.get("class_code")}
+        missing = [c for c in codes if c not in known] if known else []
+        return [rules.finding("CLASS_UNKNOWN", f"Không có sinh viên nào thuộc lớp {', '.join(missing)}. Kiểm tra lại mã lớp.")] if missing else []
+
     def _plan_section_create(self, r, identity, p, *, from_wishes: bool = False) -> Plan:
         _only(p, ("term_id", "course_code", "section_code", "capacity", "delivery", "concentrated", "target_classes"))
         row, _, term = self._term(r, p.get("term_id"))
@@ -1391,6 +1404,7 @@ class TrainingService:
         findings = self._diff(r, term.id, lambda s: replace(s, sections=(*s.sections, section)))
         if status == "DRAFT":  # lessons and a lecturer come next; the check before publication asks for them
             findings = [f for f in findings if f.code not in ("NOT_SPREAD", "SECTION_UNASSIGNED")]
+        findings += self._unknown_classes(fields["target_classes"])
         return Plan(findings, [f"Mở lớp {code}, học phần {course['name']}, {fields['capacity']} chỗ ({'nháp đến khi công bố' if status == 'DRAFT' else 'mở ngay'})."],
                     extra={"course_id": course["id"], "section_code": code, "status": status, **fields})
 
@@ -1415,6 +1429,7 @@ class TrainingService:
         current = self._section_obj(row)
         changed = replace(current, **{k: (tuple(v) if k == "target_classes" else v) for k, v in fields.items()})
         findings = self._diff(r, row["term_id"], lambda s: replace(s, sections=tuple(changed if x.id == row["id"] else x for x in s.sections)))
+        findings += self._unknown_classes(fields.get("target_classes", ()))
         plan = Plan(findings, [f"Sửa lớp {row['section_code']}: " + _changed(fields)], _rev("trn_sections", row), fields)
         if changed.delivery == current.delivery:
             return plan
