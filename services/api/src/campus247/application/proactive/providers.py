@@ -46,7 +46,7 @@ class ExamProvider:
                 local = _dt(r["starts_at"]).astimezone(VN)
                 # An exam that moves is a new thing to be ready for, whatever was sent or ticked off for the old time.
                 yield ActionItem(f"exam:{r['id']}:{local:%Y%m%d%H%M}", subject, "EXAM", f"Sắp đến giờ thi: {r['course_name']}",
-                                 f"Vì bạn có lịch thi môn {r['course_name']} lúc {local:%H:%M} ngày {local:%d/%m/%Y}.", _dt(r["starts_at"]), "/schedule")
+                                 f"Bạn có lịch thi môn {r['course_name']} lúc {local:%H:%M} ngày {local:%d/%m/%Y}.", _dt(r["starts_at"]), "/schedule")
 
 
 class AnnouncementProvider:
@@ -64,8 +64,9 @@ class AnnouncementProvider:
             f"WHERE d.recipient_subject_id IN ({_in(subject_ids)}) AND a.status='PUBLISHED' AND a.requires_ack=1 AND a.ack_deadline>? AND NOT {ACKED}", (*subject_ids, iso))
         for r in ack:
             key = f"ann-ack:{r['id']}" + (f":r{r['changed']}" if r["changed"] else "")  # an important change asks again
+            due = _dt(r["ack_deadline"]).astimezone(VN)
             yield ActionItem(key, r["s"], "ANNOUNCEMENT_ACK", f"Cần xác nhận đã đọc: {r['title']}",
-                             "Vì thông báo này yêu cầu bạn xác nhận đã đọc và hiểu.", _dt(r["ack_deadline"]), f"/announcements?id={r['id']}")
+                             f"Thông báo này yêu cầu bạn xác nhận đã đọc và hiểu trước {due:%H:%M} ngày {due:%d/%m/%Y}.", _dt(r["ack_deadline"]), f"/announcements?id={r['id']}")
         cutoff = (now - timedelta(hours=2)).astimezone(timezone.utc).isoformat(timespec="seconds")
         urgent = self.store.query(
             f"SELECT a.id, a.title, d.recipient_subject_id s FROM ann_deliveries d JOIN ann_announcements a ON a.id=d.announcement_id "
@@ -73,7 +74,7 @@ class AnnouncementProvider:
             (*subject_ids, iso, cutoff))
         for r in urgent:
             yield ActionItem(f"ann-urgent:{r['id']}", r["s"], "ANNOUNCEMENT_URGENT_UNREAD", f"Thông báo khẩn chưa đọc: {r['title']}",
-                             "Vì đây là thông báo khẩn gửi cho bạn và bạn chưa mở.", None, f"/announcements?id={r['id']}")
+                             "Đây là thông báo khẩn gửi cho bạn và bạn chưa mở.", None, f"/announcements?id={r['id']}")
 
 
 class TicketProvider:
@@ -97,7 +98,7 @@ class TicketProvider:
                 asked = _dt(r["asked_at"])
                 key += f":{asked:%Y%m%d%H%M%S}" + (f":w{weeks}" if (weeks := (now - asked) // WAITING_REPEAT) > 0 else "")
             yield ActionItem(key, r["owner_subject_id"], "TICKET_NEED_INFO", f"Hồ sơ {r['code']} cần bạn bổ sung thông tin",
-                             f"Vì cán bộ đã yêu cầu bổ sung thông tin cho hồ sơ “{r['title']}”.", None, f"/tickets?id={r['id']}")
+                             f"Cán bộ đã yêu cầu bổ sung thông tin cho hồ sơ “{r['title']}”. Mở hồ sơ để trả lời.", None, f"/tickets?id={r['id']}")
 
 
 class ProcedureDraftProvider:
@@ -122,7 +123,7 @@ class ProcedureDraftProvider:
         for r in rows:
             name = self.title(r["procedure_id"]) or r["procedure_id"]
             yield ActionItem(f"procedure:{r['id']}", r["owner_subject_id"], "PROCEDURE_DRAFT", f"Thủ tục đang làm dở: {name}",
-                             "Vì bạn đã bắt đầu thủ tục này và chưa gửi. Quá hạn, bạn sẽ phải làm lại từ đầu.", _dt(r["expires_at"]),
+                             "Bạn đã bắt đầu thủ tục này và chưa gửi. Quá hạn, bạn sẽ phải làm lại từ đầu.", _dt(r["expires_at"]),
                              f"/services/procedures?run={r['id']}")
 
 
@@ -216,7 +217,7 @@ class ExitTicketProvider:
                     continue
                 local = closes.astimezone(VN)
                 yield ActionItem(f"exit:{ticket['id']}", student, "EXIT_TICKET_CLOSING", "Phiếu ra lớp sắp đóng",
-                                 f"Vì phiếu ra lớp của buổi học đang mở và đóng lúc {local:%H:%M} ngày {local:%d/%m}; bạn chưa trả lời.",
+                                 f"Phiếu ra lớp của buổi học đang mở và đóng lúc {local:%H:%M} ngày {local:%d/%m}; bạn chưa trả lời.",
                                  closes, learning_link(ticket, exit_ticket_id=ticket["id"]))
 
 
@@ -249,4 +250,4 @@ class PracticeDueProvider:
             first = min(moments)
             yield ActionItem(f"practice:{set_id}:{first.astimezone(VN):%Y-%m-%d}", student, "PRACTICE_DUE",
                              f"{len(moments)} câu ôn tập đến hạn: {sets[set_id].get('title', 'bộ câu hỏi')}",
-                             "Vì theo lịch ôn ngắt quãng, đây là lúc nên ôn lại để nhớ lâu.", None, learning_link(sets[set_id]), urgency_hint="LOW")
+                             "Theo lịch ôn ngắt quãng, đây là lúc nên ôn lại để nhớ lâu.", None, learning_link(sets[set_id]), urgency_hint="LOW")

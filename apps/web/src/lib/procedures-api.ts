@@ -1,7 +1,7 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
 
-export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; value_labels?: Record<string, string> }
+export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; hint?: string | null; value_labels?: Record<string, string> }
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
 export interface ProcedureRun {
   id: string; procedure_id: string; title: string; service_kind?: string; state: string; fields: Record<string, unknown>; field_origin: Record<string, string>;

@@ -174,7 +174,10 @@ def _contrast(fg: str, bg: str) -> float:
 def test_not_found_page_text_is_readable_in_light_and_dark():
     """Audit 2026-12-17: the 'LỖI 404' line used the brand blue on the dark card (2.6:1). Every text colour must reach 4.5:1."""
     light, dark = re.search(r":root\{color-scheme:light dark;([^}]*)\}", rr.NOT_FOUND_HTML).group(1), \
-        re.search(r"prefers-color-scheme:dark\)\{:root\{([^}]*)\}", rr.NOT_FOUND_HTML).group(1)
+        re.search(r"prefers-color-scheme:dark\)\{:root:not\(\[data-theme=light\]\)\{([^}]*)\}", rr.NOT_FOUND_HTML).group(1)
+    # The dark chosen in the account menu is the same dark as the system's, and it is applied before the page is drawn.
+    assert ":root[data-theme=dark]{" + dark + "}" in rr.NOT_FOUND_HTML
+    assert rr.NOT_FOUND_HTML.index("campus247_theme_v2") < rr.NOT_FOUND_HTML.index("<body>")
     tokens = {"light": dict(t.split(":") for t in light.split(";"))}
     tokens["dark"] = {**tokens["light"], **dict(t.split(":") for t in dark.split(";"))}
     for scheme, v in tokens.items():

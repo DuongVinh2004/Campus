@@ -38,6 +38,8 @@ export interface ChatMessage {
   responseClass?: string;
   citations?: ChatCitation[];
   agentProgress?: AgentProgress;
+  /** The reader's own stored rating of this answer. */
+  rated?: FeedbackRating;
   blocks?: AssistantBlock[];
 }
 
@@ -401,6 +403,7 @@ export function ChatPanel({
               <textarea
                 ref={textareaRef}
                 id="chat-input"
+                maxLength={10000}
                 value={composerValue ?? input}
                 disabled={!composerReady}
                 onChange={handleInputChange}
@@ -415,7 +418,9 @@ export function ChatPanel({
               {!disabled && <FeatureGate feature="input.voice"><VoiceInput compact panelHost={toolPanel} onSend={(text) => onSendMessage?.(text)} /></FeatureGate>}
               {onComposerSettings && <button type="button" className="campus-composer-settings" aria-label={t("chat.45")} title={t("chat.45")} onClick={onComposerSettings}><span>{t("chat.22")}</span><ChevronDown size={14} aria-hidden="true" /></button>}
                   {isStreaming ? (
+                    // Two buttons, not one that changes: a click on "stop" must not end as a submit of what is being typed.
                     <button
+                      key="stop"
                       type="button"
                       onClick={onStopStreaming}
                       aria-label={t("chat.46")}
@@ -426,6 +431,7 @@ export function ChatPanel({
                     </button>
                   ) : (
                     <button
+                      key="send"
                       type="submit"
                       disabled={disabled || !(composerValue ?? input).trim()}
                       aria-label={t("chat.29")}

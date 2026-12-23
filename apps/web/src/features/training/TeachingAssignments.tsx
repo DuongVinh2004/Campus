@@ -80,7 +80,9 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
   const fromWeek = data.from_week ?? 1;
   // A running class whose lessons are all over has nothing left to hand over.
   const over = (s: TrainingSection) => running && (s.meetings ?? []).every(m => m.weeks.every(w => w < fromWeek));
-  const scope = data.scope === "MEMBER" ? `bộ môn ${(data.departments ?? []).map(code => code.replace(/^BM-/, "")).join(", ")}` : "mọi bộ môn";
+  // The name as people say it ("bộ môn Ngoại ngữ"); a department with no name on record keeps its code.
+  const department = (code: string) => (data.department_names?.[code] ?? "").replace(/^Bộ môn\s+/i, "").replace(/\s*\(mô phỏng\)$/i, "") || code.replace(/^BM-/, "");
+  const scope = data.scope === "MEMBER" ? `bộ môn ${(data.departments ?? []).map(department).join(", ")}` : "mọi bộ môn";
 
   return (
     <>
@@ -118,7 +120,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
           <div className="campus-folds">{[...data.lecturers].sort((a, b) => (b.teaching_hours ?? 0) - (a.teaching_hours ?? 0)).map(l => (
             <details key={l.subject_id}>
               <summary><span><strong>{l.display_name}</strong><small>{load(l)}</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
-              {l.busy?.length ? <ul className="campus-lines">{l.busy.map(b => <li key={`${b.meeting_id}-${b.section_id}`}><strong>{slot(b, unit)}</strong><span>{sectionName(b)}{b.department_code ? `, bộ môn ${b.department_code.replace(/^BM-/, "")}` : ""}</span></li>)}</ul>
+              {l.busy?.length ? <ul className="campus-lines">{l.busy.map(b => <li key={`${b.meeting_id}-${b.section_id}`}><strong>{slot(b, unit)}</strong><span>{sectionName(b)}{b.department_code ? `, bộ môn ${department(b.department_code)}` : ""}</span></li>)}</ul>
                 : <p className="campus-note">Chưa có lịch dạy trong kỳ.</p>}
             </details>
           ))}</div>

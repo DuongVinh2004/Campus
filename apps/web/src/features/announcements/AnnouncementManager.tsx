@@ -124,7 +124,7 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
         title: "Lưu bản sửa này?",
         description: preview.summary.needs_approval
           ? `Bản sửa cần người thứ hai duyệt. Người nhận vẫn thấy bản hiện tại cho tới khi được duyệt${preview.summary.material ? ", sau đó được báo lại" : ""}.`
-          : `Lưu thành lần cập nhật ${preview.summary.revision}${preview.summary.material ? "; người đã nhận sẽ được báo lại" : ""}.`,
+          : `Lưu thành lần cập nhật ${preview.summary.revision - 1}${preview.summary.material ? "; người đã nhận sẽ được báo lại" : ""}.`,
         details: [{ label: "Mã", value: item.code }, { label: "Ghi chú thay đổi", value: note.trim() }],
         confirmLabel: "Lưu bản sửa",
       });
@@ -197,7 +197,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
       title: approve ? `Duyệt ${what}?` : `Từ chối ${what}?`,
       description: !approve ? "Người soạn sẽ thấy ghi chú từ chối của bạn."
         : revision ? "Bản sửa sẽ thay bản đang phát ngay sau khi duyệt." : "Thông báo sẽ được gửi tới người nhận ngay sau khi duyệt.",
-      details: [{ label: "Tiêu đề", value: item.title }, { label: "Đơn vị", value: item.issuer_unit }, ...(note.trim() ? [{ label: "Ghi chú", value: note.trim() }] : [])],
+      details: [{ label: "Tiêu đề", value: item.proposed?.title ?? item.title }, { label: "Đơn vị", value: item.issuer_unit }, ...(note.trim() ? [{ label: "Ghi chú", value: note.trim() }] : [])],
       confirmLabel: approve ? "Duyệt" : "Từ chối", destructive: !approve,
     });
     if (!ok) return;
@@ -277,6 +277,13 @@ function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => vo
       </div>
       <Stats id={item.id} />
       {item.requires_ack && item.status === "PUBLISHED" && <PendingAcks item={item} />}
+      {item.pending_revision && (
+        <>
+          <p className="campus-alert" data-tone="warning">Bản sửa này đang chờ người thứ hai duyệt. Người nhận vẫn thấy bản hiện tại.</p>
+          <p className="case-none">Ghi chú thay đổi: {item.pending_revision.change_note}</p>
+          <Content label="Bản sửa chờ duyệt" version={item.pending_revision} />
+        </>
+      )}
       {item.status === "PUBLISHED" && <Revise item={item} onDone={onDone} />}
       {item.status === "PUBLISHED" && <Withdraw item={item} onDone={onDone} />}
     </AccessibleDialog>
@@ -363,7 +370,7 @@ export function AnnouncementManager({ show, approver = true, onApprovals, onEdit
                   {item.revision_pending && <span className="campus-pill" data-tone="warning">Bản sửa chờ duyệt</span>}
                   <span>{item.code}</span>
                 </span>
-                <small>{item.published_at ? `Gửi ${whenIn(item.published_at, t)} · ` : item.publish_at ? `Hẹn gửi ${whenText(item.publish_at, t)} · ` : ""}Hết hạn {whenIn(item.expires_at, t)}</small>
+                <small>{item.published_at ? `Gửi ${whenIn(item.published_at, t)} · ` : item.publish_at && item.status !== "DRAFT" ? `Hẹn gửi ${whenText(item.publish_at, t)} · ` : ""}Hết hạn {whenIn(item.expires_at, t)}</small>
                 {item.review_note && <small className="ann-returned">Bị trả lại: {item.review_note}</small>}
               </div>
               {["PUBLISHED", "WITHDRAWN", "EXPIRED"].includes(item.status) && (

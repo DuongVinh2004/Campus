@@ -44,7 +44,7 @@ export function LearningUploadForm({actorId,draftId,existing,accept,pptxEnabled,
   }}>
     <fieldset className={styles.stack} style={{minWidth:0}} disabled={locked}>
       {!existing&&<label>Tiêu đề bài giảng<input name="title" required maxLength={200} disabled={!!draft?.targetId} value={draft?.title??''} onChange={event=>{const title=event.target.value;setDraft(current=>({...current??fresh(),title}));}}/></label>}
-      <div className="campus-upload"><input id={fieldId} key={inputKey} ref={fileInput} type="file" name="file" accept={accept} required={!draft?.file} disabled={locked} onChange={event=>{
+      <div className="campus-upload"><input id={fieldId} className="sr-only" key={inputKey} ref={fileInput} type="file" name="file" accept={accept} required={!draft?.file} disabled={locked} onChange={event=>{
         const file=event.target.files?.[0];if(file)setDraft(current=>({...current??fresh(),file}));
       }}/><label htmlFor={fieldId} data-disabled={locked||undefined}><FileUp size={18} aria-hidden="true"/> {pptxEnabled?'Chọn tệp PDF hoặc PPTX':'Chọn tệp PDF'}</label>
         <small>{draft?.file?`Đã chọn ${draft.file.name} · ${fileSize(draft.file.size)}`:'Chưa chọn tệp'}{maxBytes>0?` (tối đa ${fileSize(maxBytes)})`:''}</small></div>

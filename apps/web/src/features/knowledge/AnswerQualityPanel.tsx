@@ -32,7 +32,7 @@ function Cluster({ cluster, onSaved }: { cluster: GapCluster; onSaved: () => voi
       <div className="campus-entry-what">
         <strong>{reason.label}</strong>
         <span>{names ? `Nguồn liên quan: ${names}` : "Không gắn với nguồn nào"}</span>
-        <span>{cluster.count} lần trong 30 ngày, {cluster.count_7d} lần trong 7 ngày qua. Gần nhất {whenIn(cluster.last_at, t)}.</span>
+        <span>{cluster.count.toLocaleString("vi-VN")} lần trong 30 ngày, {cluster.count_7d.toLocaleString("vi-VN")} lần trong 7 ngày qua. Gần nhất {whenIn(cluster.last_at, t)}.</span>
         <small>{reason.hint}</small>
       </div>
       {cluster.is_new_trend && <span className="campus-pill" data-tone="warning">Mới tăng</span>}

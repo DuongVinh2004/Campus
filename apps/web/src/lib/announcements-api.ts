@@ -10,6 +10,8 @@ export interface AnnouncementSummary {
   /** Approval queue: a first send, or an edit of a notice already sent. */
   kind?: "PUBLISH" | "REVISION";
   revision_pending?: boolean;
+  /** The edit that waits for a second person, as its author wrote it. */
+  pending_revision?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string } | null;
 }
 export type AnnouncementLink = { label: string; url?: string };
 /** What an author sees of their own: the whole text, so a draft can be taken up again. `review_note` says why it came back. */
@@ -29,7 +31,7 @@ export interface AudienceGroup { roles?: string[]; faculty_codes?: string[]; coh
 /** A class section the signed-in lecturer teaches and may write to. */
 export interface TaughtSection { id: string; label: string; term: string; students: number }
 export interface Audience { groups: AudienceGroup[]; include_guests?: boolean }
-export interface AudienceCount { total: number; by_role: { key: string; n: number }[]; by_faculty: { key: string; n: number }[]; by_cohort: { key: string; n: number }[]; warnings: string[] }
+export interface AudienceCount { total: number; by_role: { key: string; n: number }[]; by_faculty: { key: string; n: number }[]; by_cohort: { key: string; n: number }[]; warnings: string[]; /** Class or faculty codes nobody has. */ unknown_codes?: string[] }
 export interface DraftInput {
   title: string; body: string; category: string; priority: AnnouncementPriority; audience: Audience; expires_at: string;
   publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null; links?: AnnouncementLink[]; source_ref?: { document_no?: string };

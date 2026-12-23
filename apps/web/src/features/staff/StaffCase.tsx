@@ -223,7 +223,11 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
   const [error, setError] = useState<string | null>(null);
   const option = OUTCOMES.find((item) => item.value === outcome)!;
   /** A template or a suggestion joins what is already written; it never replaces it. */
-  const add = (text: string) => { onDraft((draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text).slice(0, MAX_TEXT)); setError(null); };
+  const add = (text: string) => {
+    const joined = draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text;
+    if (joined.length > MAX_TEXT) { setError(`Chưa chèn: ô trả lời chỉ nhận ${MAX_TEXT.toLocaleString("vi-VN")} ký tự, chèn thêm sẽ thành ${joined.length.toLocaleString("vi-VN")}. Rút bớt nội dung rồi chèn lại.`); return; }
+    onDraft(joined); setError(null);
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -233,7 +237,8 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     const ok = await confirm({
       title: outcome === "REJECTED" ? "Từ chối hồ sơ này?" : closing ? "Đóng hồ sơ?" : "Gửi trả lời cho sinh viên?",
       description: closing
-        ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên vẫn có thể mở lại nếu chưa hài lòng."
+        ? outcome === "REJECTED" ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên không mở lại được hồ sơ này, chỉ gửi được hồ sơ mới."
+          : "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên vẫn có thể mở lại nếu chưa hài lòng."
         : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
       details: [
         { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },

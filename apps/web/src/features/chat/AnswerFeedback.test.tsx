@@ -49,6 +49,15 @@ describe("AnswerFeedback Component (TASK-WEB-CHAT-002)", () => {
     expect(retryBtn).toBeDefined();
   });
 
+  it("shows the rating stored earlier, and lets it be changed", () => {
+    const { rerender } = render(<AnswerFeedback answerId="a1" onFeedbackSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toHaveAttribute("aria-pressed", "false");
+    rerender(<AnswerFeedback answerId="a1" rated="helpful" onFeedbackSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("displays success confirmation after successful submission", async () => {
     const handleFeedback = vi.fn().mockResolvedValue(undefined);
     render(

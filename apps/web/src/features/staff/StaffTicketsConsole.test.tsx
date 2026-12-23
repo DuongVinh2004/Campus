@@ -1,4 +1,4 @@
-import { ApiClientError } from "@/lib/api/client";
+import { ApiClientError, SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -157,6 +157,21 @@ describe("StaffTicketsConsole", () => {
     await waitFor(() => {
       expect(screen.getByTestId("staff-ticket-t-1")).toBeDefined();
     });
+  });
+
+  it("leads to signing in when the session is over, and finds a name typed without tone marks", async () => {
+    vi.mocked(staffApi.queue).mockRejectedValueOnce(new ApiClientError({ type: "x", title: "Unauthorized", status: 401, detail: "A valid Bearer token is required.", code: "UNAUTHENTICATED" }))
+      .mockResolvedValue(sampleQueue);
+    const { unmount } = render(<StaffTicketsConsole />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(SESSION_EXPIRED_MESSAGE);
+    expect(screen.getByRole("link", { name: "Đăng nhập lại" }).getAttribute("href")).toContain("login");
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    unmount();
+    render(<StaffTicketsConsole />);
+    await screen.findByTestId("staff-ticket-t-1");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nguyen van a" } });
+    expect(screen.getByTestId("staff-ticket-t-1")).toBeDefined();
   });
 
   it("offers no retry and stops asking when the account may not work the queue", async () => {

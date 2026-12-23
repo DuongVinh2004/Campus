@@ -6,12 +6,14 @@ export type FeedbackRating = "helpful" | "not_helpful";
 
 export interface AnswerFeedbackProps {
   answerId: string;
+  /** The reader's stored rating of this answer: shown again after the page is reloaded. */
+  rated?: FeedbackRating;
   onFeedbackSubmit?: (answerId: string, rating: FeedbackRating, comment?: string) => Promise<void> | void;
 }
 
 const REASON_KEYS = ["c3AnswerFeedback.r1", "c3AnswerFeedback.r2", "c3AnswerFeedback.r3", "c3AnswerFeedback.r4"] as const;
 
-export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackProps) {
+export function AnswerFeedback({ answerId, rated, onFeedbackSubmit }: AnswerFeedbackProps) {
   const t = useT();
   const [selectedRating, setSelectedRating] = useState<FeedbackRating | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -40,15 +42,16 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
 
   if (submitted) return <p aria-live="polite" className="chat-thanks"><Check size={18} aria-hidden="true" />{t("c3AnswerFeedback.2")}</p>;
 
+  const shown = selectedRating ?? rated ?? null;
   const comment = [reason, detail.trim()].filter(Boolean).join(" — ") || undefined;
   return (
     // `contents`: the two thumbs sit in the answer's action row; the reason form and errors wrap to a line of their own.
     <div className="contents">
       <div role="group" aria-label={t("c3AnswerFeedback.3")} className="chat-rate">
         <button type="button" className="chat-act" onClick={() => void handleVote("helpful")} disabled={isSubmitting}
-          aria-label={t("c3AnswerFeedback.4")} aria-pressed={selectedRating === "helpful"} title={t("c3AnswerFeedback.4")}><ThumbsUp size={18} aria-hidden="true" /></button>
+          aria-label={t("c3AnswerFeedback.4")} aria-pressed={shown === "helpful"} title={t("c3AnswerFeedback.4")}><ThumbsUp size={18} aria-hidden="true" /></button>
         <button type="button" className="chat-act" onClick={() => { setSelectedRating("not_helpful"); setAskingWhy(true); setErrorMessage(null); }} disabled={isSubmitting}
-          aria-label={t("c3AnswerFeedback.5")} aria-pressed={selectedRating === "not_helpful"} title={t("c3AnswerFeedback.5")}><ThumbsDown size={18} aria-hidden="true" /></button>
+          aria-label={t("c3AnswerFeedback.5")} aria-pressed={shown === "not_helpful"} title={t("c3AnswerFeedback.5")}><ThumbsDown size={18} aria-hidden="true" /></button>
       </div>
 
       {askingWhy && (

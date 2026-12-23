@@ -69,8 +69,16 @@ def test_an_officer_who_cancels_for_someone_else_says_why_and_the_person_reads_i
     svc.cancel_booking(OFFICER, booking["id"], "Phòng hỏng điều hòa")
     note = svc.list_notifications(STUDENT, False, 5)["items"][0]
     assert "Người hủy: Cán bộ B. Lý do: Phòng hỏng điều hòa" in note["body"]
+    when = datetime.fromisoformat(booking["starts_at"].replace("Z", "+00:00")).astimezone(ICT)
+    assert note["body"].startswith(f"Phòng {booking['room_code']}, {when:%H:%M %d/%m/%Y} (mã {booking['code']}) đã được hủy.")
     assert svc.my_bookings(STUDENT)["items"][0]["cancel_reason"] == "Phòng hỏng điều hòa"
     assert svc.room_requests(OFFICER, "CONFIRMED")["items"] == []
+
+
+def test_rooms_are_found_without_tone_marks(svc):
+    def found(q):
+        return {r["id"] for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=q)["items"]}
+    assert found("giảng đường") and found("giang duong") == found("giảng đường") == found("GIẢNG ĐƯỜNG")
 
 
 def test_one_cancels_ones_own_booking_without_a_reason(svc):

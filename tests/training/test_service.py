@@ -104,7 +104,7 @@ def test_office_board_head_office_student_flow(world):
     refused(lambda: w.do("sv001", "withdrawal.create", enrolment_id=done["id"]), 422, "NOTE_TOO_SHORT")  # reason required
     request = w.do("sv001", "withdrawal.create", enrolment_id=done["id"], reason="Trùng lịch thực tập tại công ty")
     assert [x["status"] for x in w.service.list_withdrawals(w["qldt"], hk1)] == ["PENDING"]
-    w.do("qldt", "withdrawal.decide", id=request["id"], decision="APPROVED")
+    w.do("qldt", "withdrawal.decide", id=request["id"], decision="APPROVED", note="")  # the page sends the empty box
     assert w.store.one("SELECT status FROM trn_enrolments WHERE id=?", (done["id"],))["status"] == "WITHDRAWN"
     assert w.notices("sv001")[-1]["title"] == "Yêu cầu rút Nhập môn trí tuệ nhân tạo được chấp nhận"
     # Every confirmed write is in the audit log under its actor.

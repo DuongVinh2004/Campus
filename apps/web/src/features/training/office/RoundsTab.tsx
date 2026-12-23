@@ -103,7 +103,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
               {kinds.map(k => <option key={k} value={k}>{ROUND_KIND_LABEL[k]}</option>)}</select></Field>
             <Field label="Từ ngày"><DateInput required value={form.planned_from} onChange={e => setForm({ ...form, planned_from: e.target.value })} /></Field>
             <Field label="Đến ngày"><DateInput required min={form.planned_from || undefined} value={form.planned_to} onChange={e => setForm({ ...form, planned_to: e.target.value })} /></Field>
-            <Field label={<>Lời nhắn cho sinh viên <small>(không bắt buộc)</small></>} wide><input value={form.text} onChange={e => setForm({ ...form, text: e.target.value })} /></Field>
+            <Field label={<>Lời nhắn cho sinh viên <small>(không bắt buộc)</small></>} wide><input maxLength={2000} value={form.text} onChange={e => setForm({ ...form, text: e.target.value })} /></Field>
           </CheckedForm>
         )}
         {rounds.loading && !rounds.data ? <Loading label="Đang tải các đợt…" /> : rounds.error ? <LoadError message={rounds.error} onRetry={rounds.reload} /> :

@@ -140,3 +140,24 @@ def test_a_worker_that_meets_a_lock_while_setting_up_tries_again(tmp_path, monke
     monkeypatch.setattr(sqlite3, "connect", real)
     assert len(calls) == 2 and len(throttle._salt) == 32
     throttle.record("sv.demo39")
+
+
+def test_a_phone_keyboards_spelling_of_the_name_signs_in_and_counts_as_the_same_name(tmp_path):
+    clock = Clock()
+    worker = process(tmp_path / "t.sqlite3", clock)
+    assert worker.authenticate(" Sv.demo39 ", "dung") == "token-sv.demo39"
+    with pytest.raises(ValueError, match="Invalid credentials"):
+        worker.authenticate("sv.demo39", "Dung")  # the password is never forgiven
+    for typed in ("SV.DEMO39", "Sv.demo39", "sv.Demo39", "sv.demo39 "):
+        with pytest.raises(ValueError, match="Invalid credentials"):
+            worker.authenticate(typed, "sai")
+    with pytest.raises(ValueError, match="rate limited"):
+        worker.authenticate("sv.demo39", "dung")  # five guesses in all, whatever the capitals
+
+
+def test_two_accounts_that_differ_only_in_capitals_are_never_mixed_up(tmp_path):
+    worker = process(tmp_path / "t.sqlite3", Clock())
+    worker.directory.usernames = lambda: {"an", "An"}
+    assert worker.authenticate("An", "dung") == "token-An"
+    with pytest.raises(ValueError):
+        worker.authenticate("AN", "dung")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobStageLabel, jobStateLabel, knowledgeErrorLabel, knowledgeStateLabel } from "./knowledge-errors";
+import { jobStageLabel, jobStateLabel, knowledgeErrorLabel, knowledgeErrorText, knowledgeStateLabel } from "./knowledge-errors";
 
 describe("knowledgeErrorLabel", () => {
   it("puts words before the code, by family, for codes seen on the admin pages", () => {
@@ -9,6 +9,11 @@ describe("knowledgeErrorLabel", () => {
     expect(knowledgeErrorLabel("FORMAT_INVALID")).toBe("Định dạng tệp không đọc được (mã FORMAT_INVALID)");
     expect(knowledgeErrorLabel("SOMETHING_ELSE")).toBe("Xử lý gặp lỗi (mã SOMETHING_ELSE)");
     expect(knowledgeErrorLabel(null)).toBe("");
+  });
+  it("does not show a bare code the server repeated as its explanation", () => {
+    expect(knowledgeErrorText("PROCESSOR_DEPENDENCY_FAILURE", "PROCESSOR_DEPENDENCY_FAILURE")).toBe(knowledgeErrorLabel("PROCESSOR_DEPENDENCY_FAILURE"));
+    expect(knowledgeErrorText("Tệp có mật khẩu.", "FORMAT_INVALID")).toBe("Tệp có mật khẩu.");
+    expect(knowledgeErrorText(null, "FORMAT_INVALID")).toBe(knowledgeErrorLabel("FORMAT_INVALID"));
   });
   it("names job states", () => {
     expect(jobStateLabel("RUNNING")).toBe("Đang chạy");

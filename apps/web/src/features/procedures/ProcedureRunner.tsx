@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { caseFacts } from "../tickets/TicketDetailView";
 import { proceduresApi, type ProcedureField, type ProcedureInfo, type ProcedurePreview, type ProcedureRun } from "../../lib/procedures-api";
+import { ApiClientError } from "../../lib/api/client";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
@@ -33,17 +34,29 @@ function claimPending(procedureId: string, runId: string) {
   } catch { /* storage is optional */ }
 }
 
+/** The fields a refused save names (`errors: [{ field, code }]`). */
+function wrongFields(e: unknown): string[] {
+  const errors: unknown[] = e instanceof ApiClientError ? e.problem.errors ?? [] : [];
+  return errors.flatMap(x => typeof (x as { field?: unknown })?.field === "string" ? [(x as { field: string }).field] : []);
+}
+
+/** A run of this procedure that was opened and left empty: it is taken up again, so that looking in twice does not list two. */
+async function untouchedRun(procedureId: string): Promise<ProcedureRun | null> {
+  try { return (await proceduresApi.list()).items.find(r => r.procedure_id === procedureId && r.state === "STARTED" && Object.keys(r.fields).length === 0) ?? null; }
+  catch { return null; }
+}
+
 function announce() {
   try { window.dispatchEvent(new Event(PROCEDURES_CHANGED)); } catch { /* no window in some tests */ }
 }
 
-function FieldInput({ field, value, assistant, onChange }: { field: ProcedureField; value: unknown; assistant: boolean; onChange: (v: unknown) => void }) {
+function FieldInput({ field, value, assistant, wrong, onChange }: { field: ProcedureField; value: unknown; assistant: boolean; wrong: boolean; onChange: (v: unknown) => void }) {
   const t = useT();
   const id = `proc-${field.key}`;
   const numeric = field.type === "integer" || field.type === "number";
   const text = value === undefined ? "" : String(value);
-  const range = numeric && field.min != null && field.max != null ? t("proc.range", { min: field.min, max: field.max }) : null;
-  const common = { id, required: field.required, "aria-describedby": assistant || range ? `${id}-hint` : undefined };
+  const range = numeric && field.min != null && field.max != null ? t("proc.range", { min: field.min, max: field.max }) : field.hint || null;
+  const common = { id, required: field.required, "aria-invalid": wrong || undefined, "aria-describedby": assistant || range ? `${id}-hint` : undefined };
   return (
     <div className="campus-field">
       <label htmlFor={id}>{field.label}{!field.required && <small> {t("proc.optional")}</small>}</label>
@@ -97,6 +110,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const [preview, setPreview] = useState<ProcedurePreview | null>(null);
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
+  const [wrong, setWrong] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const idempotency = useRef<string>("");
 
@@ -117,7 +131,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
         if (!alive) return;
         setCatalog(listed.items);
         if (!runId && !procedureId) return;
-        const current = runId ? await proceduresApi.get(runId) : await proceduresApi.start(procedureId as string);
+        const current = runId ? await proceduresApi.get(runId) : await untouchedRun(procedureId as string) ?? await proceduresApi.start(procedureId as string);
         if (!alive) return;
         if (!runId) {
           claimPending(procedureId as string, current.id);
@@ -133,8 +147,8 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   }, [runId, procedureId, adopt]);  // eslint-disable-line react-hooks/exhaustive-deps -- onRun is a navigation callback
 
   const act = async (action: () => Promise<void>) => {
-    setBusy(true); setError(null);
-    try { await action(); announce(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+    setBusy(true); setError(null); setWrong([]);
+    try { await action(); announce(); } catch (e) { setError(message(e)); setWrong(wrongFields(e)); } finally { setBusy(false); }
   };
 
   // One button carries the student on: it saves what was typed and, once nothing is missing, opens the preview.
@@ -214,7 +228,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
       <div className="campus-panel">
         {!preview && <OpenRequestNotice kind={run.service_kind} />}
         <form hidden={!!preview} onSubmit={e => { e.preventDefault(); void next(); }} className="campus-form">
-          {info.fields.map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)}
+          {info.fields.map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)} wrong={wrong.includes(f.key)}
             onChange={v => { setValues(prev => ({ ...prev, [f.key]: v })); }} />)}
           {run.state !== "STARTED" && run.missing.length > 0 && <p className="draft-note">{t("proc.missing", { fields: run.missing.map(labelOf).join(", ") })}</p>}
           <div className="draft-foot">

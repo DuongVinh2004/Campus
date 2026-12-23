@@ -115,6 +115,13 @@ def test_change_after_finalize_keeps_ids_and_past_rows(world):
     cancelled = w.do("qldt", "meeting.change", id=mid, weeks=[6], cancel=True, reason="Giảng viên đi công tác theo quyết định")
     assert cancelled["meeting"]["changes"] == {"5": {"room_code": "H3-202", "reason": "Phòng HT-A2 sửa điều hòa"},
                                                "6": {"cancelled": True, "reason": "Giảng viên đi công tác theo quyết định"}}
+    # A change that changes nothing is refused, and nobody is told of it (final audit 23/12/2026).
+    for no_change in ({"weeks": [6], "cancel": True}, {"weeks": [7], "cancel": False}, {"weeks": [5], "room_code": "H3-202"}, {"weeks": [6, 7], "cancel": False}):
+        refused(lambda: w.preview("qldt", "meeting.change", id=mid, reason="Giảng viên đi công tác", **no_change), 409, "NOTHING_CHANGED")
+    # The cancelled session stays on the week's grid, marked, so that it can be found and restored.
+    held = {week: [(i["cancelled"], i["cancel_reason"]) if i.get("cancelled") else "held" for g in w.service.grid(w["qldt"], w.hk1, "course", week)["groups"]
+                   for i in g["items"] if i["meeting_id"] == mid] for week in (6, 7)}
+    assert held == {6: [(True, "Giảng viên đi công tác theo quyết định")], 7: ["held"]}
     after = {r["materialized_key"]: r for r in rows(w)}
     live = {k: r for k, r in after.items() if r["deleted_at"] is None}
     week5 = [r for r in after.values() if r["meeting_key"] == f"{mid}:W05"]

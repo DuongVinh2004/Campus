@@ -34,7 +34,7 @@ BASIS = {
     "NOT_REGISTERED": "QĐ 1486 Điều 7.5", "ROUND_CLOSED": "QĐ 1486 Điều 7.1; ST tr. 27", "COREQUISITE_MISSING": "QĐ 1486 Điều 3.2b",
     "COREQUISITE_DROP": "QĐ 1486 Điều 3.2b", "PREREQUISITE_MISSING": "QĐ 1486 Điều 3.2b", "PRIOR_MISSING": "QĐ 1486 Điều 3.2b",
     "FINAL_OUTSIDE_EXAM_WEEKS": "QĐ 1486 Điều 6.2", "MIDTERM_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "MEETING_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "EXAM_STUDENT_CLASH": "—",
-    "EXAM_SEATS": "—", "EXAM_CLASS_CLASH": "—", "ROOM_OUT_OF_SERVICE": "—",
+    "EXAM_SEATS": "—", "EXAM_CLASS_CLASH": "—", "ROOM_OUT_OF_SERVICE": "—", "SECTION_NOT_OFFERED": "—", "CLASS_UNKNOWN": "—", "DEPARTMENT_NAME_TAKEN": "—", "PROGRAM_UNKNOWN": "—", "CURRICULUM_IN_USE": "—",
 }
 HUCE = period_map(HUCE_15_PERIODS)
 MONDAY = date(2026, 9, 7)
@@ -192,6 +192,8 @@ def test_lecturer_clash_but_not_a_joint_lesson():
 
 def test_lecturer_outside_department():
     assert rules.lecturer_outside_department(section(), "BM-CNPM", "BM-CNPM", "BM-CNPM") == []
+    (unset,) = rules.lecturer_outside_department(section(), "", "BM-CNPM", "BM-CNPM")
+    assert "chưa thuộc bộ môn nào" in unset.message and unset.level == BLOCK
     other = rules.lecturer_outside_department(section(), "BM-TOAN", "BM-CNPM")
     only(other, "LECTURER_OUTSIDE_DEPARTMENT", BLOCK)
     assert "BM-" not in other[0].message  # said in words, not by the codes of the departments
@@ -216,6 +218,7 @@ def test_student_clash():
     same = sessions(term(), Meeting("m8", "s8", "x", 1, 2, 4, "H3-205", (2,)), HUCE)
     assert rules.student_clash(later, mine, "SV1") == []
     only(rules.student_clash(same, mine, "SV1"), "STUDENT_CLASH", BLOCK)
+    assert "Kết cấu thép (XD3070-66XD1)" in rules.student_clash(same, mine, "SV1", {"s1": "Kết cấu thép (XD3070-66XD1)"})[0].message
 
 
 def test_duplicate_course():

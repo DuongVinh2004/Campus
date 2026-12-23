@@ -130,6 +130,15 @@ describe("WeekSchedule", () => {
     expect(emptySlots.length).toBeGreaterThanOrEqual(7);
   });
 
+  it("hết phiên thì dẫn tới trang đăng nhập, không mời thử lại", async () => {
+    mockList.mockRejectedValueOnce(new ApiClientError({ type: "x", title: "Unauthorized", status: 401, detail: "A valid Bearer token is required.", code: "AUTHENTICATION_REQUIRED" }));
+    render(<WeekSchedule />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent("Bearer");
+    expect(within(alert).getByRole("link")).toHaveAttribute("href", expect.stringContaining("/login?redirect="));
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+  });
+
   it("hiển thị trạng thái lỗi và cho phép thử lại", async () => {
     mockList.mockRejectedValueOnce(new ApiClientError({ type: "x", title: "Lỗi", status: 503, detail: "Không thể kết nối máy chủ đào tạo", code: "UNAVAILABLE" }));
 

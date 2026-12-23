@@ -155,6 +155,7 @@ def test_member_scope_department_head_and_foreign_department(setup):
     seen = w.client.get(f"/v1/training/assignments?term={w.hk1}", headers={"X-Test-User": "head_cnpm"}).json()
     assert [s["section_code"] for s in seen["sections"]] == ["WEB-01"] and seen["scope"] == "MEMBER"
     assert {x["department_code"] for x in seen["lecturers"]} == {"CNPM"}
+    assert seen["department_names"]["CNPM"]
     office = w.client.get(f"/v1/training/assignments?term={w.hk1}", headers={"X-Test-User": "qldt"}).json()
     assert {s["section_code"] for s in office["sections"]} == {"AI-01", "WEB-01"} and office["scope"] == "ALL"
 

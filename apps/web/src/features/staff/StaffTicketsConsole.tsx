@@ -5,6 +5,9 @@ import { AlertCircle, Inbox, Lock, MessageSquareText, RefreshCw, Search } from "
 import { IconButton } from "@/components/shared/IconButton";
 import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { ApiClientError, problemMessage, staffApi, type StaffQueue, type Ticket, type TicketDetail, type TicketStatus } from "@/lib/campus-ops-api";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { sessionLoginHref } from "@/features/chat/local-session";
+import { searchKey } from "@/features/knowledge/platform-model";
 import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { StaffCase, focusReply } from "./StaffCase";
 import { dueText } from "./due-text";
@@ -93,9 +96,9 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   useEffect(() => { if (selectedId) void loadDetail(selectedId); }, [selectedId, loadDetail]);
 
   const found = useMemo(() => {
-    const needle = search.trim().toLowerCase();
+    const needle = searchKey(search.trim());
     const items = queue?.items ?? [];
-    return needle ? items.filter((it) => [it.code, it.title, it.owner_display, it.owner_code].some((text) => text.toLowerCase().includes(needle))) : items;
+    return needle ? items.filter((it) => [it.code, it.title, it.owner_display, it.owner_code].some((text) => searchKey(text).includes(needle))) : items;
   }, [queue, search]);
   const items = useMemo(() => found.filter((it) => FILTERS.find((option) => option.key === filter)!.has(it.status)), [found, filter]);
 
@@ -155,7 +158,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
           <AlertCircle aria-hidden="true" />
           <h2>Chưa tải được hàng đợi</h2>
           <p>{queueError}</p>
-          <button type="button" className="fluent-btn-secondary" onClick={() => void loadQueue()}>Thử lại</button>
+          {queueError === SESSION_EXPIRED_MESSAGE ? <a className="fluent-btn-primary" href={sessionLoginHref()}>Đăng nhập lại</a>
+            : <button type="button" className="fluent-btn-secondary" onClick={() => void loadQueue()}>Thử lại</button>}
         </div>
       ) : (
         <div className="desk" data-open={(chosen && selectedId) || undefined}>
@@ -185,7 +189,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   <label className="desk-mine"><input type="checkbox" checked={mineOnly} onChange={(event) => setMineOnly(event.target.checked)} />Của tôi</label>
                 </div>
               </div>
-              {queueError && <p role="alert" className="campus-field-error">{queueError}</p>}
+              {queueError && <p role="alert" className="campus-field-error">{queueError}{queueError === SESSION_EXPIRED_MESSAGE && <> <a href={sessionLoginHref()}>Đăng nhập lại</a></>}</p>}
               {!queue ? (
                 <div role="status">
                   <span className="sr-only">Đang tải hàng đợi…</span>
@@ -217,7 +221,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   <AlertCircle aria-hidden="true" />
                   <h2>Chưa mở được hồ sơ này</h2>
                   <p>{detailError}</p>
-                  <button type="button" className="fluent-btn-secondary" onClick={() => void loadDetail(selectedId)}>Thử lại</button>
+                  {detailError === SESSION_EXPIRED_MESSAGE ? <a className="fluent-btn-primary" href={sessionLoginHref()}>Đăng nhập lại</a>
+                    : <button type="button" className="fluent-btn-secondary" onClick={() => void loadDetail(selectedId)}>Thử lại</button>}
                 </div>
               ) : (
                 <div role="status" className="campus-panel case-placeholder"><span className="sr-only">Đang tải hồ sơ…</span><span className="campus-skeleton case-skeleton" aria-hidden="true" /><span className="campus-skeleton case-skeleton" data-tall aria-hidden="true" /></div>

@@ -261,7 +261,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         role = member["role"] if member else None
         timezone = s["terms"].get(offering["term_id"], {}).get("timezone") or "Asia/Bangkok"
         return copy.deepcopy(offering) | {
-            "timezone": timezone, "member_role": role,
+            "timezone": timezone, "term_name": s["terms"].get(offering["term_id"], {}).get("name"), "member_role": role,
             "capabilities": {"read": member is not None, "manage": role == "INSTRUCTOR",
                 "exit_tickets": member is not None and offering["id"] in self.exit_ticket_offerings,
                 "practice": member is not None and offering["id"] in self.practice_offerings,

@@ -57,7 +57,7 @@ export function OwnerLogin() {
             const data = new FormData(event.currentTarget);
             try {
               const response = await fetch("/v1/knowledge/platform/session", { method: "POST", credentials: "include",
-                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: data.get("username"), password: data.get("password") }) });
+                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: String(data.get("username") ?? "").trim(), password: data.get("password") }) });
               if (!response.ok) throw new Error(response.status === 401 || response.status === 403
                 ? t("login.badCredentials")
                 : response.status === 429 ? t("login.rateLimited")
@@ -68,7 +68,7 @@ export function OwnerLogin() {
               window.location.assign(asked ?? (result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN", "STUDENT"].includes(role)) ? "/" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources"));
             } catch (e) { setError(e instanceof Error ? e.message : t("login.unavailable")); } finally { setBusy(false); }
           }}>
-            <label className="campus-login-label">{t("login.account")}<input className="fluent-input campus-login-input" name="username" autoComplete="username" required maxLength={100} /></label>
+            <label className="campus-login-label">{t("login.account")}<input className="fluent-input campus-login-input" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={100} /></label>
             <label className="campus-login-label">{t("login.password")}
               <span className="campus-login-password">
                 <input className="fluent-input campus-login-input" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required maxLength={200} />

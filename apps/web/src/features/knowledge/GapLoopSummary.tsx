@@ -22,7 +22,7 @@ export function loopNumbers(quality: AnswerQualityReport | null, reports: Studen
   return {
     open: openClusters + openGroups,
     closedWeek: clusters.filter((c) => closedWithin(c.decision, since)).length + groups.filter((g) => closedWithin(g.decision, since)).length,
-    reportsWeek: (reports?.samples ?? []).filter((s) => new Date(s.at).getTime() >= since).length,
+    reportsWeek: reports?.recent ?? (reports?.samples ?? []).filter((s) => new Date(s.at).getTime() >= since).length,
     refusalsWeek: clusters.reduce((sum, c) => sum + c.count_7d, 0),
   };
 }
@@ -60,7 +60,7 @@ export function GapLoopSummary() {
       <h2 id="gap-loop-heading">Bổ sung điều trợ lý còn thiếu</h2>
       <div className="campus-figures">
         {tiles.map(([label, value, testId]) => (
-          <div key={testId} className="campus-figure"><span>{label}</span><strong data-testid={loaded ? testId : undefined}>{value}</strong></div>
+          <div key={testId} className="campus-figure"><span>{label}</span><strong data-testid={loaded ? testId : undefined}>{value.toLocaleString("vi-VN")}</strong></div>
         ))}
       </div>
       <ol className="campus-steps" aria-label="Các bước bổ sung một câu trả lời">

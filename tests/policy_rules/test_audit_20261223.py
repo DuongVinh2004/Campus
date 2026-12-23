@@ -198,3 +198,13 @@ def test_a_store_from_before_gains_the_columns_and_keeps_its_drafts(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute("UPDATE rule_reviews SET at=?", ((NOW + timedelta(hours=1)).isoformat(),))
     assert service._approved(store.get_draft("d"))
+
+
+@pytest.mark.parametrize("op, value, asked", [("=", True, "có"), ("=", False, "không"), ("!=", True, "không")])
+def test_a_yes_or_no_condition_reads_as_an_answer(op, value, asked):
+    from campus247.domain.policy_rules.engine import eval_node
+
+    vocab = load_vocabulary(Path(__file__).resolve().parents[2] / "config/policy/variables.toml")
+    node = {"id": "c1", "pred": {"var": "semester.is_first", "op": op, "value": value}}
+    assert eval_node(vocab, node, {})[1]["text"].endswith(f"(yêu cầu: {asked})")
+    assert eval_node(vocab, node, {"semester.is_first": True})[1]["text"].endswith(f": có — yêu cầu: {asked}")

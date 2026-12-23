@@ -93,7 +93,7 @@ class LocalPreparationService:
         if identifier:
             record = self.read(actor, identifier)
             if record["version"] != expected_version or record["form"]["kind"] != form.kind:
-                raise PlatformError(409, "STALE_VERSION", "Nháp đã thay đổi; giữ nội dung và mở lại phiên bản hiện tại")
+                raise PlatformError(409, "STALE_VERSION", "Bản nháp này đã được sửa ở tab hoặc thiết bị khác. Hãy sao chép phần bạn vừa gõ, rồi tải lại trang để mở bản mới nhất.")
         elif expected_version != 0:
             raise PlatformError(409, "STALE_VERSION", "Nháp mới phải có phiên bản 0")
         identifier = identifier or generate_uuid7()

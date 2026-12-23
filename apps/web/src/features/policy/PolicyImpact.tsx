@@ -14,7 +14,7 @@ interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM"
 interface Report { old_release: string | null; new_release: string; status: "ANALYZED" | "BASELINE_ONLY"; summary: { by_status?: Record<string, number>; by_severity?: Record<string, number> };
   truncated?: boolean; items: Change[]; dependencies: { rules?: { rule_id: string; version?: number }[]; eval_cases?: unknown[] } }
 interface Side { value: string; quote: string; doc_title?: string | null; path?: string | null }
-interface Conflict { code: string; kind: string; subject: string; a: Side; b: Side }
+interface Conflict { code: string; kind: string; subject: string; name?: string; a: Side; b: Side }
 interface ConflictList { count: number; facts?: number; items: Conflict[] }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
@@ -126,7 +126,7 @@ function Conflicts() {
         : data.count === 0 ? <div className="campus-empty-state"><Scale aria-hidden="true" /><h2>Các nguồn thống nhất với nhau</h2><p>Không thấy hai nguồn nào ghi khác nhau cho cùng một dữ kiện.</p></div> : (
         <ul className="campus-entries">{data.items.map((c, i) => (
           <li key={i} className="campus-entry">
-            <div className="campus-entry-what"><strong>{c.subject}</strong><span>Một nguồn ghi <b>{c.a.value}</b>, nguồn khác ghi <b>{c.b.value}</b>.</span></div>
+            <div className="campus-entry-what"><strong>{c.name ?? c.subject}</strong><span>Một nguồn ghi <b>{c.a.value}</b>, nguồn khác ghi <b>{c.b.value}</b>.</span></div>
             <details className="campus-more"><summary>Xem hai đoạn</summary><div className="kb-pair">{[c.a, c.b].map((side, n) => <figure key={n}><figcaption>{side.value}{side.doc_title && <small>{[side.doc_title, side.path && place(side.path)].filter(Boolean).join(", ")}</small>}</figcaption><blockquote className="kb-quote">{side.quote}</blockquote></figure>)}</div></details>
           </li>
         ))}</ul>

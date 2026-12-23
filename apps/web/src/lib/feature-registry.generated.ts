@@ -124,7 +124,7 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "ops.alerts": true,
   "identity.oidc": false,
   "web.pwa": true,
-  "web.i18n_en": true,
+  "web.i18n_en": false,
   "announcements.publish": false,
   "announcements.inbox": false,
   "announcements.knowledge_sync": false,

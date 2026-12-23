@@ -244,7 +244,7 @@ describe("TeachingAssignments without a term", () => {
   it("asks the API for the default term, shows which term it chose and lets the head pick another one", async () => {
     const api = fakeApi({
       "GET /v1/training/assignments": () => ({ term_id: "t1", term: "Học kỳ II", term_status: "PLANNING", scope: "MEMBER", departments: ["CNPM"], sections: [], lecturers: [] }),
-      "GET /v1/training/assignments\\?term=t3": () => ({ term_id: "t3", term: "Học kỳ III", term_status: "PLANNING", scope: "MEMBER", departments: ["CNPM"], sections: [], lecturers: [] }),
+      "GET /v1/training/assignments\\?term=t3": () => ({ term_id: "t3", term: "Học kỳ III", term_status: "PLANNING", scope: "MEMBER", departments: ["CNPM"], department_names: { CNPM: "Bộ môn Công nghệ phần mềm (mô phỏng)" }, sections: [], lecturers: [] }),
       "GET /v1/training/years": () => ({ items: [year({ status: "APPROVED", terms: [term(), term({ id: "t3", code: "HK3", name: "Học kỳ III" })] })] }),
     });
     wrap(<TeachingAssignments />);
@@ -253,7 +253,7 @@ describe("TeachingAssignments without a term", () => {
     const picker = await screen.findByRole("combobox", { name: "Học kỳ" });
     expect(picker).toHaveValue("t1");
     fireEvent.change(picker, { target: { value: "t3" } });
-    expect(await screen.findByText("0 lớp học phần của bộ môn CNPM trong học kỳ III.")).toBeInTheDocument();
+    expect(await screen.findByText("0 lớp học phần của bộ môn Công nghệ phần mềm trong học kỳ III.")).toBeInTheDocument();
     expect(api.calls.filter(c => c.path.startsWith("/v1/training/assignments")).map(c => c.path)).toEqual(["/v1/training/assignments", "/v1/training/assignments?term=t3"]);
   });
 

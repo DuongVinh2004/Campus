@@ -165,7 +165,7 @@ function YearForm({ year, write, onDone, onClose }: { year: TrainingYear | null;
           const code = e.target.value.replace(/[–—]/g, "-"), named = !form.name || form.name === yearName(form.code);
           setForm({ ...form, code, name: named ? yearName(code) : form.name });
         }} /></Field>
-      <Field label="Tên"><input required value={form.name} placeholder="Kế hoạch năm học 2027–2028" onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
+      <Field label="Tên"><input required maxLength={200} value={form.name} placeholder="Kế hoạch năm học 2027–2028" onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
       <Field label="Thứ Hai của tuần 1"><DateInput required value={form.week1_monday} onChange={e => setForm({ ...form, week1_monday: e.target.value,
         starts_on: !form.starts_on || form.starts_on === form.week1_monday ? e.target.value : form.starts_on })} /></Field>
       <Field label="Ngày bắt đầu năm học" hint="Một ngày trong tuần 1."><DateInput required value={form.starts_on} onChange={e => setForm({ ...form, starts_on: e.target.value })} /></Field>
@@ -195,7 +195,7 @@ function TermForm({ yearId, yearCode, term: saved, write, onDone, onClose }: { y
         const code = e.target.value as TermCode;
         setTerm({ ...term, code, name: nameOf(code), teaching_weeks: TERM_WEEKS[code].teaching, exam_weeks: TERM_WEEKS[code].exam });
       }}>{(Object.keys(TERM_CODE_LABEL) as TermCode[]).map(c => <option key={c} value={c}>{TERM_CODE_LABEL[c]}</option>)}</select></Field>
-      <Field label="Tên"><input required value={term.name} onChange={e => setTerm({ ...term, name: e.target.value })} /></Field>
+      <Field label="Tên"><input required maxLength={120} value={term.name} onChange={e => setTerm({ ...term, name: e.target.value })} /></Field>
       <Field label="Ngày bắt đầu" hint="Phải là thứ Hai."><DateInput required value={term.starts_on} onChange={e => setTerm({ ...term, starts_on: e.target.value })} /></Field>
       <Field label="Giờ học" hint={term.period_set === "HUCE_15" ? "Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút, các tiết khác 50 phút (Sổ tay sinh viên 2026–2027, tr. 30)." : undefined}>
         <select value={term.period_set} onChange={e => setTerm({ ...term, period_set: e.target.value })}>

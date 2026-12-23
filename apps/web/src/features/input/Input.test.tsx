@@ -35,6 +35,14 @@ describe("image input", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("chưa sẵn sàng"));
   });
 
+  it("says in Vietnamese that a file is not a picture, not in the browser's own words", async () => {
+    const recognize = vi.fn();
+    render(<ImageInput onSend={vi.fn()} convert={async () => { throw new Error("The source image could not be decoded."); }} recognize={recognize} />);
+    fireEvent.change(screen.getByLabelText(/Chọn hoặc chụp ảnh/), { target: { files: [new File([new Uint8Array([1])], "a.png")] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Không đọc được ảnh này"));
+    expect(recognize).not.toHaveBeenCalled();
+  });
+
   it("compact: only a named camera icon in the bar, the check card opens in the host above it", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);

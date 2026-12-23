@@ -21,6 +21,8 @@ export interface ProblemDetails {
 /** Shown for every 401: the API's own English detail ("A valid Bearer token…") never reaches the screen. */
 export { SESSION_EXPIRED_MESSAGE };
 
+const VIETNAMESE = /[à-ỹđ]/i;
+
 export class ApiClientError extends Error {
   readonly problem: ProblemDetails;
 
@@ -28,6 +30,8 @@ export class ApiClientError extends Error {
     super(problem.status === 401 || problem.code === "AUTHENTICATION_REQUIRED"
       ? SESSION_EXPIRED_MESSAGE
       : problem.status === 429 ? limitMessage(problem.detail)
+      // A server fault explained in English is for the log, not for the reader.
+      : problem.status >= 500 && !VIETNAMESE.test(`${problem.detail ?? ""} ${problem.title ?? ""}`) ? plainStatusDetail(problem.status)
       : problem.detail || problem.title || "API Error");
     this.name = "ApiClientError";
     this.problem = problem;
@@ -49,7 +53,7 @@ export const RATE_LIMITED = "Bạn thao tác quá nhanh. Hãy chờ một phút 
 
 /** A 429 in words: a daily limit explains itself in Vietnamese and is kept; the shared rate limiter answers in English for every route. */
 export function limitMessage(detail: unknown): string {
-  return typeof detail === "string" && /[à-ỹđ]/i.test(detail) ? detail : RATE_LIMITED;
+  return typeof detail === "string" && VIETNAMESE.test(detail) ? detail : RATE_LIMITED;
 }
 
 /** What to show when an error response carries no problem body (a proxy page, a plain-text error). */

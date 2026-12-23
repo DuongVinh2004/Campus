@@ -25,6 +25,7 @@ import { buildingText, busyDuring, featureText, KIND_KEYS, placeText } from "./r
 
 export { featureLabel, viDate } from "./room-format";
 
+const MAX_SEATS = 1000;
 const OPEN_MIN = 7 * 60;
 const CLOSE_MIN = 21 * 60;
 const STEP = 15;
@@ -101,12 +102,14 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     setDayClosed(closed);
   }, []);
 
+  // The server takes 1 to MAX_SEATS; a number outside that is brought to the nearest one instead of failing the whole list.
+  const seats = minCapacity && Number(minCapacity) ? Math.min(MAX_SEATS, Math.max(1, Math.trunc(Number(minCapacity)))) : undefined;
   const fetchRooms = useCallback(async () => {
     const request = ++roomsRequest.current;
     setRoomsLoading(true);
     setRoomsError(null);
     try {
-      const res = await roomsApi.list({ building: building || undefined, kind: kind || undefined, min_capacity: minCapacity ? Number(minCapacity) : undefined, q: query.trim() || undefined });
+      const res = await roomsApi.list({ building: building || undefined, kind: kind || undefined, min_capacity: seats, q: query.trim() || undefined });
       if (request !== roomsRequest.current) return;
       setRoomList(res);
       // The choice of buildings is the campus, not what the current filters happen to leave.
@@ -117,7 +120,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     } finally {
       if (request === roomsRequest.current) setRoomsLoading(false);
     }
-  }, [building, kind, minCapacity, query, slot.date, loadAvailability]);
+  }, [building, kind, seats, query, slot.date, loadAvailability]);
 
   const fetchMine = useCallback(async () => {
     setMineLoading(true);
@@ -161,7 +164,10 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   };
   // A room the person may not take at all (a student and a lecture hall) is shown apart, with who can take it said once.
   const allowed = rooms.filter((room) => room.booking_mode !== null);
-  const free = dayClosed ? [] : allowed.filter((room) => reasonFor(room) === null);
+  // A date can be typed past the limits of the calendar.
+  const outside = slot.date < today || (!!limits && slot.date > addDays(today, limits.horizon_days));
+  const closedText = outside ? t("rooms6.outside", { n: limits?.horizon_days ?? 14 }) : dayClosed;
+  const free = closedText ? [] : allowed.filter((room) => reasonFor(room) === null);
   const taken = allowed.filter((room) => !free.includes(room));
   const others = rooms.filter((room) => room.booking_mode === null);
   const when = `${dayName(slot.date, t)}, ${slot.start} – ${slot.end}`;
@@ -246,7 +252,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           <div id="room-more-filters" className="rooms-extra" data-open={filtersOpen || undefined}>
             <div className="campus-field">
               <label htmlFor="min-capacity-input">{t("rooms2.4")}</label>
-              <input id="min-capacity-input" type="number" inputMode="numeric" min="1" value={minCapacity} onChange={(e) => setMinCapacity(e.target.value)} placeholder={t("rooms5.capacityHint")} />
+              <input id="min-capacity-input" type="number" inputMode="numeric" min={1} max={MAX_SEATS} value={minCapacity} onChange={(e) => setMinCapacity(e.target.value)} placeholder={t("rooms5.capacityHint")} />
             </div>
             <div className="campus-field">
               <label htmlFor="building-select">{t("rooms2.2")}</label>
@@ -290,8 +296,8 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           </div>
         ) : (
           <div className="rooms-results" aria-busy={roomsLoading || undefined}>
-            {dayClosed && (
-              <div role="status" data-testid="rooms-day-closed" className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{dayClosed}</span></div>
+            {closedText && (
+              <div role="status" data-testid="rooms-day-closed" className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{closedText}</span></div>
             )}
             {(allowed.length > 0 || extraFilters === 0) && (
               <section className="campus-panel rooms-group">
@@ -307,7 +313,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
                     <li data-type="BOOKING">{t("rooms2.14")}</li>
                   </ul>
                 </header>
-                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{dayClosed ? t("rooms5.closedDay") : t("rooms5.noneFree")}</p>}
+                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{closedText ? t("rooms5.closedDay") : t("rooms5.noneFree")}</p>}
               </section>
             )}
             {taken.length > 0 && (
@@ -332,7 +338,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
       </div>}
 
       {booking && (
-        <RoomBookingDialog room={booking} slot={slot} people={minCapacity ? Number(minCapacity) : undefined} onClose={() => setBooking(null)}
+        <RoomBookingDialog room={booking} slot={slot} people={seats} onClose={() => setBooking(null)}
           onPick={(roomId, next) => { const other = rooms.find((r) => r.id === roomId); if (other) setBooking(other); setSlot(next); }}
           onBooked={() => { void fetchRooms(); void fetchMine(); }}
           onCheckMine={() => { void fetchMine(); setBooking(null); setPicked("mine"); }} />

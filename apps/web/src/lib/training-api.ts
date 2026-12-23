@@ -177,6 +177,8 @@ export interface Curriculum {
   id: string; program_code: string; cohort: string; name?: string; degree: string; semesters: number; total_credits: number;
   simulated?: Flag; source_catalog_id?: string | null; items?: CurriculumItem[];
 }
+/** A teaching plan of the document store that can be imported. */
+export interface PlanDocument { id: string; major: string; cohort: string }
 /** One line read from the KHGD PDF (`rows` of the import preview); `new_course` = not yet in the course catalog. */
 export interface ImportRow {
   semester_no: number; course_code: string; course_name: string; credits: number; source_page: number | string;
@@ -213,6 +215,8 @@ export interface GridItem {
   section_id: string; section_code: string; course_code: string; course_name: string; day: string; weekday: number;
   starts_at: string; ends_at: string; room_code: string; lecturer_name?: string | null; kind: MeetingKind; classes?: string[];
   meeting_id?: string; meeting_key?: string; period_from?: number | null; period_to?: number | null; findings?: TrainingFinding[];
+  /** Cancelled for the shown week after the term was finalized; it can be restored. */
+  cancelled?: boolean; cancel_reason?: string | null;
 }
 export interface TrainingGrid {
   term_id: string; term?: string; by: GridBy; week: number; period_set?: string;
@@ -254,7 +258,7 @@ export interface Lecturer {
   sections?: number; teaching_hours?: number; busy?: LecturerBusy[];
 }
 export interface Assignments {
-  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[];
+  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[]; department_names?: Record<string, string>;
   /** The first week that is not over, in a term that is final (1 otherwise): only from there a class can change hands. */
   from_week?: number; sections: TrainingSection[]; lecturers: Lecturer[];
 }
@@ -310,13 +314,17 @@ export const trainingApi = {
   deleteCourse: (courseId: string) => writeAction("DELETE", `${T}/courses/${id(courseId)}`),
   departments: () => list<Department>(`${T}/departments`),
   createDepartment: (body: { code: string; name: string; faculty_code?: string }) => writeAction("POST", `${T}/departments`, { ...body }),
-  curricula: () => list<Curriculum>(`${T}/curricula`),
+  curricula: async () => {
+    const answer = await trainingRequest<List<Curriculum> & { documents?: PlanDocument[] }>("GET", `${T}/curricula`);
+    return { items: items(answer), documents: answer.documents ?? [] };
+  },
   /** Reads a KHGD PDF of the document catalog; nothing is saved until `importCurriculum`. */
   importCurriculumPreview: (body: { catalog_id: string; program_code: string; cohort: string; name?: string; degree?: string }) =>
     trainingRequest<ImportPreview>("POST", `${T}/curricula:import-preview`, body),
   importCurriculum: (previewId: string, idempotencyKey = newIdempotencyKey()) =>
     trainingRequest<WriteResult>("POST", `${T}/curricula:import`, { preview_id: previewId }, { "Idempotency-Key": idempotencyKey }),
-  updateCurriculumItem: (curriculumId: string, itemId: string, body: { prerequisites: string[]; priors: string[]; corequisites: string[]; source_page: number | null }) =>
+  deleteCurriculum: (curriculumId: string) => writeAction("DELETE", `${T}/curricula/${id(curriculumId)}`),
+  updateCurriculumItem: (curriculumId: string, itemId: string, body: { prerequisites: string[]; priors: string[]; corequisites: string[]; source_page: string }) =>
     writeAction("PUT", `${T}/curricula/${id(curriculumId)}/items/${id(itemId)}`, { ...body }),
   // sections, meetings, exams
   sections: (termId: string) => list<TrainingSection>(`${T}/terms/${id(termId)}/sections`),
@@ -417,7 +425,7 @@ export const FINDING_LABEL: Record<string, string> = {
   YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
   SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
-  SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
+  SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", SECTION_NOT_OFFERED: "Lớp không mở cho bạn", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",

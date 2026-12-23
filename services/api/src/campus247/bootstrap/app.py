@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -393,7 +393,8 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     notice = PrivacyNoticeConfig(
         notice_id=generate_uuid7(),
         version="1.0.0",
-        effective_at=datetime.now(timezone.utc),
+        # The day this text was last changed. Shown to people: change it together with the version, never "now".
+        effective_at=datetime(2026, 12, 14, tzinfo=timezone(timedelta(hours=7))),
         status="ACTIVE",
         disclaimer={"statement": ("Trợ lý chỉ trả lời từ tài liệu công khai của HUCE đã được kiểm tra trước khi đưa vào. "
                                   "Hệ thống chưa kết nối tài khoản trường (SSO) hay hồ sơ sinh viên của HUCE."

@@ -32,6 +32,11 @@ describe("ServiceKpiSection", () => {
     expect(screen.getByTestId("kpi-calendar").textContent).toContain("01/01/2027Tết Dương lịch");
   });
 
+  it("says how many open cases are already late next to the figure about closed ones", () => {
+    render(<ServiceKpiSection kpis={{ ...base, open_past_due: 7 }} />);
+    expect(screen.getByTestId("kpi-sla").textContent).toContain("3/4 hồ sơ đã đóng đúng hạn; 7 hồ sơ chưa đóng đã quá hạn");
+  });
+
   it("says when there is nothing to measure yet", () => {
     render(<ServiceKpiSection kpis={{ ...base, sla_on_time: { numerator: 0, denominator: 0, rate: null },
       csat: { count: 0, average: null, distribution: {} }, first_response_hours_median: { value: null, cases: 0 }, calendar: null }} />);

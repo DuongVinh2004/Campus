@@ -56,6 +56,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   const [base, setBase] = useState(draft);
   const [kept, setKept] = useState(!sections && beyondForm(draft?.audience) ? draft!.audience : null);
   const [count, setCount] = useState<AudienceCount | null>(null);
+  const [countFailed, setCountFailed] = useState(false), [countTry, setCountTry] = useState(0);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
@@ -70,11 +71,13 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
 
   useEffect(() => {
     if (!chosen) return;  // nobody chosen yet: nothing to count
-    const handle = window.setTimeout(() => {
-      announcementsApi.audienceCount(audience).then(setCount).catch(() => setCount(null));
-    }, 400);
-    return () => window.clearTimeout(handle);
-  }, [audience, chosen]);
+    let live = true;
+    const count = () => announcementsApi.audienceCount(audience).then(next => { if (live) { setCount(next); setCountFailed(false); } })
+      .catch(() => { if (live) { setCount(null); setCountFailed(true); } });
+    const handle = window.setTimeout(count, 400);
+    window.addEventListener("online", count);
+    return () => { live = false; window.clearTimeout(handle); window.removeEventListener("online", count); };
+  }, [audience, chosen, countTry]);
 
   const togglePicked = (id: string) => setPicked(current => current.includes(id) ? current.filter(s => s !== id) : [...current, id]);
   const toggleRole = (role: string) => setRoles(current => current.includes(role) ? current.filter(r => r !== role) : [...current, role]);
@@ -223,8 +226,9 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
         </section>
         <div className="campus-panel compose-send">
           <p role="status" aria-live="polite"><Users size={20} aria-hidden="true" />
-            <span>{!chosen ? t("annw.noAudience") : !count ? t("annw.counting") : count.total === 0 ? t("annw.zero") : <>{t("annw.count", { n: count.total })}{count.warnings.includes("LARGE_AUDIENCE") ? ` ${t("annw.large")}` : ""}</>}</span>
+            <span>{!chosen ? t("annw.noAudience") : !count ? countFailed ? <>{t("annw.countFailed")} <button type="button" className="campus-text-button" onClick={() => { setCountFailed(false); setCountTry(n => n + 1); }}>{t("annw.countAgain")}</button></> : t("annw.counting") : count.total === 0 ? t("annw.zero") : <>{t("annw.count", { n: count.total })}{count.warnings.includes("LARGE_AUDIENCE") ? ` ${t("annw.large")}` : ""}</>}</span>
           </p>
+          {chosen && !!count?.unknown_codes?.length && <p role="alert" className="campus-alert" data-tone="warning">{t("annw.unknown", { codes: count.unknown_codes.join(", ") })}</p>}
           {error && <p role="alert" className="campus-field-error">{error}</p>}
           {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
           <button type="button" className="fluent-btn-primary" disabled={busy || missing.length > 0 || late} onClick={() => void send()}>{busy ? t("annw.preparing") : t(starts ? "annw.sendLater" : "annw.review")}</button>

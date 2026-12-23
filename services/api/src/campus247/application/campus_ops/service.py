@@ -14,6 +14,7 @@ from typing import Any
 from campus247.application.campus_ops.audit_names import TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
+from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
 from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -43,6 +44,8 @@ def service_label(kind: str) -> str:
 TICKET_OPEN = ("SUBMITTED", "IN_REVIEW", "NEED_INFO")
 TICKET_STATUSES = TICKET_OPEN + ("RESOLVED", "REJECTED", "CANCELLED")
 STAFF_TARGETS = {"IN_REVIEW", "NEED_INFO", "RESOLVED", "REJECTED"}
+# What the student reads first: an answer that asks for something or closes the case says so in its title.
+REPLY_TITLES = {"NEED_INFO": "Hồ sơ {code} cần bạn bổ sung thông tin", "RESOLVED": "Hồ sơ {code} đã được giải quyết", "REJECTED": "Hồ sơ {code} bị từ chối"}
 STATUS_LABELS = {"SUBMITTED": "Đã gửi, chờ tiếp nhận", "IN_REVIEW": "Đang xử lý", "NEED_INFO": "Cần bổ sung thông tin",
                  "RESOLVED": "Đã giải quyết", "REJECTED": "Từ chối", "CANCELLED": "Đã hủy"}
 ROLE_LABELS = {"STUDENT": "Sinh viên", "SUPPORT_OFFICER": "Cán bộ Một cửa", "SYSTEM_ADMIN": "Quản trị hệ thống",
@@ -187,7 +190,7 @@ class CampusOpsService:
                 continue
             if min_capacity and r["capacity"] < min_capacity:
                 continue
-            if q and q.casefold() not in f"{r['code']} {r['name']} {r['building']}".casefold():
+            if q and fold(q) not in fold(f"{r['code']} {r['name']} {r['building']}"):
                 continue
             items.append({**self._room_view(r), "booking_mode": booking_mode(identity, r["kind"])})
         buildings = sorted({r["building"] for r in rows})
@@ -466,9 +469,9 @@ class CampusOpsService:
         return {**self._booking_view(row), "replayed": False}
 
     def _booking_view(self, b: dict[str, Any]) -> dict[str, Any]:
-        room = self.store.one("SELECT code,name,building FROM ops_rooms WHERE id=?", (b["room_id"],)) or {}
+        room = self.store.one("SELECT code,name,building,status FROM ops_rooms WHERE id=?", (b["room_id"],)) or {}
         return {"id": b["id"], "booking_id": b["id"], "code": b["code"], "room_id": b["room_id"], "room_code": room.get("code", ""),
-                "room_name": room.get("name", ""), "building": room.get("building", ""), "starts_at": b["starts_at"],
+                "room_name": room.get("name", ""), "building": room.get("building", ""), "room_status": room.get("status"), "starts_at": b["starts_at"],
                 "ends_at": b["ends_at"], "purpose": b["purpose"], "attendees": b["attendees"],
                 # A request nobody answered in time says so at once; the job that stores it and tells the person runs later.
                 "status": "EXPIRED" if b["status"] == "PENDING" and b["starts_at"] <= now_iso() else b["status"],
@@ -509,9 +512,11 @@ class CampusOpsService:
             others = row["owner_subject_id"] != identity.subject_id
             if others and len(reason) < MIN_REASON:  # UAM room.cancel: an officer who cancels for someone else says why
                 raise OpsError(422, "REASON_REQUIRED", f"Hủy lượt đặt của người khác cần ghi lý do (ít nhất {MIN_REASON} ký tự).")
+            room_code = self._booking_view(dict(row))["room_code"]
+            when = _parse(row["starts_at"], "starts_at").astimezone(ICT).strftime("%H:%M %d/%m/%Y")
             c.execute("UPDATE ops_room_bookings SET status='CANCELLED', cancelled_at=?, cancel_reason=? WHERE id=?",
                       (now_iso(), reason, booking_id))
-            body = f"Mã {row['code']} đã được hủy."
+            body = f"Phòng {room_code}, {when} (mã {row['code']}) đã được hủy."
             if others:  # an officer cancelled it: say who and why, not just that it is gone
                 body += f" Người hủy: {identity.display_name}. Lý do: {reason}"
             self.store.notify(c, row["owner_subject_id"], "ROOM_BOOKING", "Đã hủy đặt phòng", body, "/rooms#my-bookings")
@@ -1044,18 +1049,20 @@ class CampusOpsService:
             where.append("assignee_subject_id = ?")
             args.append(identity.subject_id)
         if q:
-            # casefold() is Python's, registered by the store: SQLite's lower() leaves Vietnamese capitals as they are.
-            where.append("instr(casefold(code || ' ' || title || ' ' || COALESCE(owner_display, '') || ' ' || "
+            # fold() is registered by the store: capitals and tone marks do not matter ("khanh ngan" finds "Khánh Ngân").
+            where.append("instr(fold(code || ' ' || title || ' ' || COALESCE(owner_display, '') || ' ' || "
                          "COALESCE(owner_code, '')), ?) > 0")
-            args.append(q.casefold())
+            args.append(fold(q))
         matching = " AND ".join(where)
         running = tuple(s for s in TICKET_OPEN if s not in CLOCK_STOPPED)
         overdue = self.store.one(
             f"SELECT COUNT(*) AS n FROM ops_tickets_live WHERE {matching} AND status IN ({marks(running)}) "
             "AND due_at <> '' AND due_at < ?", (*args, *running, now_iso()))["n"]
         rows = self.store.query(
-            f"SELECT * FROM ops_tickets_live WHERE {matching} ORDER BY (status IN ({marks(TICKET_OPEN)})) DESC, "
-            "(priority='HIGH') DESC, due_at, created_at LIMIT ?", (*args, *TICKET_OPEN, STAFF_QUEUE_LIMIT))
+            f"SELECT *, (status IN ({marks(TICKET_OPEN)})) AS is_open FROM ops_tickets_live WHERE {matching} ORDER BY is_open DESC, "
+            # Work to do by priority and deadline; closed cases by when they were closed, the latest first.
+            "CASE WHEN is_open THEN (priority='HIGH') END DESC, CASE WHEN is_open THEN due_at END, "
+            "CASE WHEN NOT is_open THEN COALESCE(resolved_at, updated_at) END DESC, created_at LIMIT ?", (*TICKET_OPEN, *args, STAFF_QUEUE_LIMIT))
         return {"items": [self._ticket_view(r) for r in rows], "counts": counts, "overdue": overdue,
                 "units": [{"key": k, "label": v, "open": unit_counts.get(k, 0)} for k, v in UNITS.items()]}
 
@@ -1089,7 +1096,8 @@ class CampusOpsService:
             self._set_status(c, t, status, assignee=assignee)
             if status != t["status"]:
                 self._add_event(c, ticket_id, identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS[status]}")
-            self.store.notify(c, t["owner_subject_id"], "TICKET", f"Phản hồi mới cho hồ sơ {t['code']}", text[:140], f"/tickets?id={ticket_id}")
+            title = REPLY_TITLES.get(set_status or "", "Phản hồi mới cho hồ sơ {code}").format(code=t["code"])
+            self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
             self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
         return self.ticket_detail(identity, ticket_id)
 
@@ -1283,8 +1291,9 @@ class CampusOpsService:
             current = t.get("unit") or DEFAULT_UNIT
             if unit == current:
                 raise OpsError(409, "SAME_UNIT", "Hồ sơ đã ở đơn vị này.")
-            c.execute("UPDATE ops_tickets SET unit=?, assignee_subject_id=NULL, assignee_display=NULL, updated_at=? WHERE id=?",
-                      (unit, now_iso(), ticket_id))
+            c.execute("UPDATE ops_tickets SET unit=? WHERE id=?", (unit, ticket_id))
+            # Nobody at the new unit has it yet, so it waits to be taken again.
+            self._set_status(c, t, "SUBMITTED" if t["status"] == "IN_REVIEW" else t["status"], assignee=(None, None))
             self._add_event(c, ticket_id, identity, "TRANSFER", f"Hồ sơ được chuyển từ {UNITS.get(current, current)} đến {UNITS[unit]}.")
             self._add_event(c, ticket_id, identity, "NOTE", f"Lý do chuyển đơn vị: {reason}", "INTERNAL")
             self.store.notify(c, t["owner_subject_id"], "TICKET", f"Hồ sơ {t['code']} được chuyển đến {UNITS[unit]}",
@@ -1361,6 +1370,9 @@ class CampusOpsService:
         closed = self.store.query("""SELECT id, due_at, resolved_at, created_at FROM ops_tickets_live
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
+        # The figure above is about closed cases only; a case still open past its due time is said next to it, not hidden by it.
+        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status NOT IN ('RESOLVED','REJECTED','CANCELLED')
+                                      AND due_at IS NOT NULL AND due_at < ?""", (now_iso(),))["n"]
         # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
         ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets_live t ON t.id=r.ticket_id
                                       WHERE t.status IN ('RESOLVED','REJECTED')""")
@@ -1379,6 +1391,7 @@ class CampusOpsService:
         return {
             "sla_on_time": {"numerator": on_time, "denominator": len(closed),
                             "rate": round(on_time / len(closed), 3) if closed else None},
+            "open_past_due": late_open,
             "csat": {"count": len(ratings), "average": round(sum(r["score"] for r in ratings) / len(ratings), 2) if ratings else None,
                      "distribution": distribution},
             "first_response_hours_median": {"value": median, "cases": len(hours)},

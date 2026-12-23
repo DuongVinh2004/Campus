@@ -29,7 +29,8 @@ export interface GapDecision { at: string; action: GapAction; note: string; rele
 export interface StudentGapGroup { question: string; count: number; ids: number[]; last_at: string; decision?: GapDecision | null; open?: boolean }
 
 export interface StudentGapReports {
-  total: number; samples: { id: number; at: string; expires_at: string; question: string; decision?: GapDecision | null }[];
+  /** `recent`: of the last seven days, reports kept without their words included. */
+  total: number; recent?: number; samples: { id: number; at: string; expires_at: string; question: string; decision?: GapDecision | null }[];
   groups?: StudentGapGroup[];
 }
 

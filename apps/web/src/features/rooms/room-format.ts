@@ -7,7 +7,7 @@ const FEATURE_KEYS: Record<string, MessageKey> = {
   MAY_CHIEU: "rooms.22", DIEU_HOA: "rooms.23", SAN_KHAU: "rooms.24", MAY_TINH: "rooms.25", MAN_HINH: "rooms.26", BANG_TRANG: "rooms.27",
 };
 const FEATURE_PLAIN: Record<string, string> = {
-  WIFI: "Wi‑Fi", MICRO: "Micro", MAY_THI_NGHIEM: "Máy thí nghiệm", LOA: "Loa", TIVI: "Tivi", BAN_VE: "Bàn vẽ",
+  WIFI: "Wi‑Fi", MICRO: "Micro", MAY_THI_NGHIEM: "Máy thí nghiệm", LOA: "Loa", TIVI: "Tivi", BAN_VE: "Bàn vẽ", MAY_CAT_LASER: "Máy cắt laser",
 };
 /** A feature code with no label ("MAY_THI_NGHIEM" before it was added) is shown as words, never as the raw code. */
 export function featureLabel(code: string): string {

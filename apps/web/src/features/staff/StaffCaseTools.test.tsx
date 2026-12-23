@@ -55,6 +55,14 @@ describe("staff case tools", () => {
     fireEvent.change(select, { target: { value: "tpl-1" } });
     expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value)
       .toBe("Chào Nguyễn Văn A, hồ sơ HS-2026-000005 (Hỗ trợ thủ tục học vụ) đã được tiếp nhận.");
+    // A template that does not fit is not cut in the middle: nothing is put in, and the officer is told.
+    const reply = screen.getByTestId("staff-reply-input") as HTMLTextAreaElement;
+    fireEvent.change(reply, { target: { value: "x".repeat(1950) } });
+    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.change(select, { target: { value: "tpl-1" } });
+    expect(reply.value).toBe("x".repeat(1950));
+    expect(screen.getByText(/^Chưa chèn: ô trả lời chỉ nhận 2\.000 ký tự/)).toBeTruthy();
+    fireEvent.change(reply, { target: { value: "" } });
 
     const form = screen.getByTestId("staff-transfer-form");
     const unitSelect = within(form).getByLabelText("Đơn vị nhận");

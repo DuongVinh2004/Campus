@@ -176,7 +176,7 @@ class AnnouncementService:
             errors.extend(error.errors)
             spec = None
         if errors:
-            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Nội dung thông báo chưa hợp lệ.", errors)
+            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", dom.error_text(errors), errors)
         assert spec is not None and spec_error is None
         return {"title": data["title"].strip(), "body": data["body"].strip(), "category": category, "priority": priority, "publish_at": publish_at,
                 "expires_at": expires_at, "requires_ack": requires_ack, "ack_deadline": ack_deadline, "links": links, "spec": spec,
@@ -333,9 +333,15 @@ class AnnouncementService:
             warnings.append("EMPTY_AUDIENCE")
         if len(people) > dom.LARGE_AUDIENCE:
             warnings.append("LARGE_AUDIENCE")
+        # A code nobody has is a typing mistake; the author is told which one instead of sending to fewer people unawares.
+        unknown: list[str] = []
+        if any(g.faculty_codes or g.class_codes for g in spec.groups):
+            everybody = list(self.directory.recipients(AudienceSpec((dom.Group(),))))
+            faculties, classes = {w.faculty_code for w in everybody}, {w.class_code for w in everybody}
+            unknown = [c for g in spec.groups for c in (*(c for c in g.faculty_codes if c not in faculties), *(c for c in g.class_codes if c not in classes))]
         fmt = lambda d: [{"key": k, "n": n} for k, n in sorted(dom.group_small_counts(d).items())]  # noqa: E731
         return {"total": len(people), "by_role": fmt(by_role), "by_faculty": fmt(by_faculty), "by_cohort": fmt(by_cohort),
-                "guests_included": spec.include_guests, "warnings": warnings}
+                "guests_included": spec.include_guests, "warnings": warnings, "unknown_codes": list(dict.fromkeys(unknown))}
 
     # ------------------------------------------------------------------ publish flow
     def _payload_hash(self, row: dict, action: str, extra: dict | None = None) -> str:
@@ -371,7 +377,7 @@ class AnnouncementService:
                               requires_ack=bool(data["requires_ack"]), ack_deadline=_parse(data["ack_deadline"], "ack_deadline"),
                               links=json.loads(row["links"]), now=now) + self._link_checks(row)
         if errors:
-            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Nội dung thông báo chưa hợp lệ.", errors)
+            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", dom.error_text(errors), errors)
         stats = self._audience_stats(spec)
         if stats["total"] == 0 and not spec.include_guests:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Đối tượng không có người nhận.", [{"field": "audience", "code": "AUDIENCE_EMPTY"}])
@@ -798,8 +804,9 @@ class AnnouncementService:
             sql += " AND status=?"
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
-        waiting = {r["announcement_id"] for r in self.store.query("SELECT announcement_id FROM ann_pending_revisions WHERE status='PENDING'")}
+        waiting = {r["announcement_id"]: r["payload"] for r in self.store.query("SELECT announcement_id, payload FROM ann_pending_revisions WHERE status='PENDING'")}
         return {"items": [{**self._public(r), **self._audience_view(r), "revision_pending": r["id"] in waiting,
+                           "pending_revision": json.loads(waiting[r["id"]]) if r["id"] in waiting else None,
                            "review_note": self._rejection(r)} for r in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 

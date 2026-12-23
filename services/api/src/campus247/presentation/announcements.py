@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from campus247.application.announcements.service import AnnouncementError, AnnouncementService
-from campus247.domain.announcements import AnnouncementInvalid
+from campus247.domain.announcements import AnnouncementInvalid, error_text
 from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
@@ -26,7 +26,7 @@ def register_announcement_errors(app: FastAPI) -> None:
 
     @app.exception_handler(AnnouncementInvalid)
     async def invalid(request: Request, exc: AnnouncementInvalid):
-        return JSONResponse(status_code=422, headers=NO_STORE, content={"title": "Nội dung chưa hợp lệ.", "status": 422, "detail": "Nội dung chưa hợp lệ.",
+        return JSONResponse(status_code=422, headers=NO_STORE, content={"title": "Nội dung chưa hợp lệ.", "status": 422, "detail": error_text(exc.errors),
                                                                        "code": "ANNOUNCEMENT_INVALID", "errors": exc.errors})
 
 

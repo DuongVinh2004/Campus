@@ -75,6 +75,11 @@ def _exam_weeks(term: sem.Term) -> int:
     return weeks
 
 
+def _exam_seats(capacity: int | None, students: int) -> int:
+    """The seats one section takes: its students, not the whole room (several sections of a course sit there together)."""
+    return min(students or capacity or 1, capacity or students or 1)
+
+
 def _meeting_kind(room: Any) -> str:
     """Simulated: a laboratory (TN-*) hosts experiments, a computer lab or a studio hosts practice, the rest lectures."""
     if room is None:
@@ -143,7 +148,7 @@ def import_demo(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], 
                         continue
                     kind = EXAM_KINDS[row["course_name"].split(" — ")[0]]
                     room = rooms.get(row["location"])
-                    seats = room.capacity if room else len(members.get(class_code, []))
+                    seats = _exam_seats(room.capacity if room else None, len(members.get(class_code, [])))
                     _get_or_insert(c, "trn_exams", {"section_id": section_id, "kind": kind}, {
                         "starts_at": row["starts_at"], "ends_at": row["ends_at"], "note": row["note"],
                         "rooms": json.dumps([{"room_code": row["location"], "seats": seats}])}, counts, stamp)
@@ -193,13 +198,15 @@ def catalog_changes(store: CampusOpsStorePort) -> tuple[list[dict[str, Any]], se
         if room is not None and ("meeting", r["id"]) not in by_office:
             moved = r["room_code"] != room.code
             follow("trn_meetings", r, {"room_code": room.code, "kind": _meeting_kind(room)} if moved else {})
+    taking = {r["section_id"]: r["n"] for r in store.query(
+        "SELECT section_id, COUNT(*) AS n FROM trn_enrolments WHERE status='ACTIVE' AND deleted_at IS NULL GROUP BY section_id")}
     for r in store.query(ours.format("trn_exams"), (SOURCE, YEAR_CODE)):
         row = sittings.get((r["term_code"], r["section_code"], r["kind"]))
         room = rooms.get(row["location"]) if row else None
         if room is not None and ("exam", r["id"]) not in by_office:
-            moved = [x["room_code"] for x in json.loads(r["rooms"])] != [room.code]
+            seats = _exam_seats(room.capacity, taking.get(r["section_id"], 0))
             follow("trn_exams", r, {"starts_at": row["starts_at"], "ends_at": row["ends_at"],
-                                    **({"rooms": json.dumps([{"room_code": room.code, "seats": room.capacity}])} if moved else {})})
+                                    "rooms": json.dumps([{"room_code": room.code, "seats": seats}])})
     return changes, follows
 
 

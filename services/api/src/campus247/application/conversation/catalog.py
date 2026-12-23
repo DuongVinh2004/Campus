@@ -7,6 +7,7 @@ from campus247.application.assistance.durable_services import ConfirmedStateServ
 from campus247.application.assistance.state_storage import ConversationMetadata
 from campus247.application.document_request.certificates import CertificateError
 from campus247.application.conversation.messages import SenderType
+from campus247.domain.policy_rules.match import fold
 from campus247.ports.identity import IdentityRole
 
 
@@ -51,7 +52,8 @@ class ConversationCatalogService(ConfirmedStateService):
                               and message.conversation_id == conversation.id
                               and message.sender_user_id == actor.subject_id), None)
                 if first is not None and first.redacted_at is None:
-                    title = "".join(char for char in " ".join(first.content_redacted.split()) if ord(char) >= 32)[:120] or title
+                    # Cut, then trimmed: a cut right after a space is not a valid title, and one bad row fails the whole list.
+                    title = "".join(char for char in " ".join(first.content_redacted.split()) if ord(char) >= 32)[:120].strip() or title
             value = value.model_copy(update={"title": title})
         self.revalidate(actor, "conversation_metadata", conversation.id, value.model_dump(mode="json"))
         return {**value.model_dump(mode="json"), "id": conversation.id, "version": record.version if record else 0,
@@ -69,13 +71,13 @@ class ConversationCatalogService(ConfirmedStateService):
         self.student(actor)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("bounded catalog page required")
-        title = title.strip().casefold()
+        title = fold(title.strip())
         binding = hashlib.sha256(json.dumps([actor.tenant_id, actor.subject_id, title, archived]).encode()).hexdigest()[:24]
         rows = [await self.project(actor, row) for row in await self.conversations.list_owned_conversations(actor.subject_id)
                 if row.mode != "temporary"]
         # Newest first (ids are UUIDv7, so time-ordered), pinned ones on top. Oldest first put a student's latest chat at
         # the end of the list and, past one page, behind "load more".
-        rows = sorted((row for row in rows if row["archived"] == archived and title in row["title"].casefold()),
+        rows = sorted((row for row in rows if row["archived"] == archived and title in fold(row["title"])),
                       key=lambda row: row["id"], reverse=True)
         rows.sort(key=lambda row: not row.get("pinned"))
         offset = 0

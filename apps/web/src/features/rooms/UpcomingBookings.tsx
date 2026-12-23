@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { problemMessage, roomsApi, type RoomRequest } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
@@ -9,8 +9,8 @@ import { clock, dayMonth, shortWeekday, slotText } from "@/lib/vn-date";
 const MIN_REASON = 5;
 
 /** Bookings that are still to come, for the officers who manage rooms (UAM room.cancel): a room that breaks down or is
- *  needed for something else is taken back here, with the reason the person who booked it reads. Loaded when opened. */
-export function UpcomingBookings() {
+ *  needed for something else is taken back here, with the reason the person who booked it reads. Loaded when opened, and again when `version` changes (a request was just decided). */
+export function UpcomingBookings({ version = 0 }: { version?: number }) {
   const t = useT();
   const confirm = useConfirm();
   const [items, setItems] = useState<RoomRequest[] | null>(null);
@@ -27,6 +27,9 @@ export function UpcomingBookings() {
       setError(problemMessage(err));
     }
   }, []);
+
+  const opened = items !== null;
+  useEffect(() => { if (version > 0 && opened) void load(); }, [version, opened, load]);
 
   const cancel = async (event: React.FormEvent, b: RoomRequest) => {
     event.preventDefault();

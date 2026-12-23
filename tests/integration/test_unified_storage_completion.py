@@ -103,6 +103,9 @@ def test_feedback_restart_replay_reference_readback_and_no_history_mutation(main
         assert result.status_code == 200 and result.json() == response.json()
         assert "comment" not in result.json()
         assert restarted.get(response.headers["location"],headers=other).status_code == 404
+        listed = f"/v1/conversations/{conversation.id}/feedback"
+        assert restarted.get(listed,headers=headers).json() == {"items":[{"message_id":message.id,"rating":"HELPFUL"}]}
+        assert restarted.get(listed,headers=other).status_code == 404
     assert client.post(path,headers=headers,json={**body,"rating":"NOT_HELPFUL"}).status_code == 409
     assert tables(history) == before
     assert len(tables(state)["unified_state_receipt"]) == 1

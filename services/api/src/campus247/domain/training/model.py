@@ -24,6 +24,8 @@ class Finding:
     message: str
     basis: str
     ref: str = ""
+    # (what is overfull, how much is in it): lets a change that only eases an overfull place through. Not shown.
+    load: tuple[str, int] | None = None
 
     def as_dict(self) -> dict[str, str]:
         return {"code": self.code, "level": self.level, "message": self.message, "basis": self.basis, "ref": self.ref}

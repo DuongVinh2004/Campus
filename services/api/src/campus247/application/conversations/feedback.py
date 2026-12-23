@@ -95,6 +95,15 @@ class FeedbackService:
         self._feedbacks[receipt_id] = receipt
         return receipt
 
+    async def list_ratings(self, actor_id: str, conversation_id: str) -> dict[str, str]:
+        """The reader's own last rating of each answer of one of their conversations (message id -> rating)."""
+        conv = await self._conv_service.get_conversation(conversation_id)
+        if not conv or conv.owner_user_id != actor_id:
+            raise KeyError("Conversation not found")
+        if self._repository is not None:
+            return self._repository.ratings(actor_id, conversation_id)
+        return {f.answer_reference.answer_id: f.rating.value for f in self._feedbacks.values() if f.conversation_id == conversation_id}
+
     async def read_feedback(self, actor_id, conversation_id, message_id, feedback_id):
         conv = await self._conv_service.get_conversation(conversation_id)
         if not conv or conv.owner_user_id != actor_id:

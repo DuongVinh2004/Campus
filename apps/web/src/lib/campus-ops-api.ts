@@ -40,7 +40,7 @@ export interface Booking {
   id: string; booking_id: string; code: string; room_id: string; room_code: string; room_name: string; building: string;
   starts_at: string; ends_at: string; purpose: string; attendees: number; status: "CONFIRMED" | "CANCELLED" | "PENDING" | "REJECTED" | "EXPIRED";
   created_at: string; cancelled_at: string | null; can_cancel: boolean; replayed?: boolean;
-  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null;
+  owner_display?: string; decided_by_display?: string | null; decided_at?: string | null; decision_note?: string | null; cancel_reason?: string | null; room_status?: string | null;
 }
 /** What a change of a room's status leaves to do: bookings to come, and classes or exams of the booking window, still in it. */
 export interface RoomStatusChange { room: Room; changed: boolean; bookings: number; lessons: number }
@@ -229,6 +229,8 @@ export interface BusinessCalendarView {
 }
 export interface ServiceKpis {
   sla_on_time: { numerator: number; denominator: number; rate: number | null };
+  /** Cases still open past their due time: not part of the figure above, which is about closed cases. */
+  open_past_due?: number;
   csat: { count: number; average: number | null; distribution: Record<string, number> };
   first_response_hours_median: { value: number | null; cases: number };
   reopened_cases: number; calendar: BusinessCalendarView | null; note: string;
@@ -278,7 +280,8 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.term.update": "Sửa học kỳ", "training.term.delete": "Bỏ học kỳ khỏi kế hoạch", "training.round.create": "Thêm đợt đăng ký", "training.round.update": "Sửa đợt đăng ký", "training.round.delete": "Bỏ đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
   "training.round.close": "Đóng đợt đăng ký", "training.department.create": "Thêm bộ môn", "training.course.create": "Thêm học phần",
   "training.course.update": "Sửa học phần", "training.course.delete": "Xóa học phần",
-  "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.item_update": "Sửa học phần trong chương trình",
+  "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.delete": "Xóa chương trình đào tạo", "training.curriculum.restore": "Khôi phục chương trình đào tạo",
+  "training.curriculum.item_update": "Sửa học phần trong chương trình",
   "training.section.create": "Mở lớp học phần", "training.section.update": "Sửa lớp học phần",
   "training.section.cancel": "Hủy lớp học phần", "training.section.enrol_class": "Ghi danh theo lớp hành chính",
   "training.section.assign": "Phân công giảng viên", "training.meeting.create": "Thêm buổi học", "training.meeting.update": "Sửa buổi học",

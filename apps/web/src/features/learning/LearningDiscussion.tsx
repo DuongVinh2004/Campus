@@ -7,7 +7,7 @@ import { LearningGateway, type LearningPreview } from "../../lib/data/api/learni
 import type { ReaderAnchor, ReaderAnnotation, ReaderSelection } from "./reader/LearningPdfReader";
 import styles from "./learning.module.css";
 import { IconButton } from "../../components/shared/IconButton";
-import { Pencil, Archive, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send, Trash2 } from "lucide-react";
+import { Pencil, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send, Trash2 } from "lucide-react";
 import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { useFeatureSwitch } from "@/lib/features";
 
@@ -17,7 +17,7 @@ type Reply = { id: string; body: string; author_name: string; author_id?: string
 type Question = { id: string; page_no: number; body: string; author_name: string; author_id: string; visibility: Scope; replies: Reply[]; revision: number };
 type ScopeChange = { to: Scope; body: string; page_no: number; version_id: string; anchor: ReaderAnchor };
 /** A question or a reply about to go: `own` when the reader wrote it, else a lecturer is taking it down and may say why. */
-type Removal = { path: string; kind: "question" | "reply"; revision: number; body: string; own: boolean };
+type Removal = { path: string; kind: "question" | "reply" | "note"; revision: number; body: string; own: boolean };
 type SharingPreview = LearningPreview & { sharing: ScopeChange };
 const message = (e: unknown, t: (key: MessageKey) => string) => e instanceof Error ? e.message : t("ldx.1");
 type TextDraft = { text: string };
@@ -133,7 +133,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     const { path, kind, revision, own } = removal, why = reason.trim();
     setRemoval(null);
     await api.write(path, { status: "ARCHIVED", revision, ...(!own && why ? { reason: why } : {}) }, "PATCH");
-    setNotice(t(own ? kind === "question" ? "ldx.withdrawnQuestion" : "ldx.withdrawnReply" : kind === "question" ? "ldx.removedQuestion" : "ldx.removedReply"));
+    setNotice(t(kind === "note" ? "ldx.deletedNote" : own ? kind === "question" ? "ldx.withdrawnQuestion" : "ldx.withdrawnReply" : kind === "question" ? "ldx.removedQuestion" : "ldx.removedReply"));
   }
   /** The person who wrote it, or a lecturer of the class. */
   const mayRemove = (author?: string) => canManage || (!!actorId && actorId === author);
@@ -157,7 +157,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
       <form className={styles.stack} key={editing?.id||"new-note"} onSubmit={saveNote}><label>{editing?t("ldx.15"):t("ldx.16")}<textarea name="body" placeholder={t("ldx.60")} value={editor.drafts[noteKey]?.text??editing?.body??""} onChange={event=>{const text=event.target.value;setEditor(current=>({...current,drafts:{...current.drafts,[noteKey]:{text}}}));}} required maxLength={5000}/></label>
         <p className={styles.muted}>{t("ldx.14")}</p>
         <div className={styles.row}><button disabled={busy||(!selection&&!editing)}>{t("ldx.17")}</button>{editing&&<button type="button" onClick={()=>setEditing(null)}>{t("ldx.18")}</button>}</div></form>
-      {liveNotes.length>0&&<ul className={styles.list}>{liveNotes.map(note=><li key={note.id} className={styles.material}><div className={styles.row}><strong>{t("ldx.53", { p: note.page_no })}</strong></div><p style={{whiteSpace:"pre-wrap"}}>{note.body}</p><div className="campus-icon-actions"><IconButton label={t("ldx.15")} icon={<Pencil size={16} />} disabled={busy} onClick={()=>setEditing(note)} /><IconButton label={t("ldx.20")} icon={<Archive size={16} />} disabled={busy} onClick={()=>void run(async()=>{await api.write(`/me/annotations/${note.id}`,{status:"ARCHIVED",revision:note.revision},"PATCH");})} />{canShareNotes && !closed && <IconButton label={t("ldx.21")} icon={<Share2 size={16} />} disabled={busy} onClick={()=>void run(()=>previewNoteSharing(note))} />}</div></li>)}</ul>}
+      {liveNotes.length>0&&<ul className={styles.list}>{liveNotes.map(note=><li key={note.id} className={styles.material}><div className={styles.row}><strong>{t("ldx.53", { p: note.page_no })}</strong></div><p style={{whiteSpace:"pre-wrap"}}>{note.body}</p><div className="campus-icon-actions"><IconButton label={t("ldx.15")} icon={<Pencil size={16} />} disabled={busy} onClick={()=>setEditing(note)} /><IconButton label={t("ldx.20")} icon={<Trash2 size={16} />} disabled={busy} onClick={()=>askRemoval({path:`/me/annotations/${note.id}`,kind:"note",revision:note.revision,body:note.body,own:true})} />{canShareNotes && !closed && <IconButton label={t("ldx.21")} icon={<Share2 size={16} />} disabled={busy} onClick={()=>void run(()=>previewNoteSharing(note))} />}</div></li>)}</ul>}
     </section>
     <section className={styles.stack} hidden={tab!=="questions"} aria-label={t("ldx.57")}>
     {closed?<p className={styles.muted}>{t("ldx.closed")}</p>:<details open={!questions.length||!!questionDraft.text||undefined}><summary>{t("ldx.22")}</summary><form className={styles.stack} onSubmit={ask}><label>{t("ldx.23")}<textarea name="body" value={questionDraft.text} onChange={event=>{const text=event.target.value;setQuestionDraft(current=>({...current,text}));}} required maxLength={5000}/></label><label>{t("ldx.24")}<select aria-label={t("ldx.24")} name="visibility" value={questionDraft.visibility} onChange={event=>{const visibility=event.target.value as Scope;setQuestionDraft(current=>({...current,visibility}));}}><option value="PRIVATE_TO_INSTRUCTORS">{t("ldx.25")}</option><option value="CLASS">{t("ldx.26")}</option></select></label><div className={styles.row}><button disabled={busy||!selection}>{t("ldx.27")}</button></div></form></details>}
@@ -204,12 +204,12 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
       </>}
     </AccessibleDialog>
     <AccessibleDialog open={!!removal} onClose={()=>setRemoval(null)} preventClose={busy} closeOnBackdrop={!reason.trim()} labelledBy="learning-removal-title" className={`campus-sheet ${styles.dialog}`}>
-      <h2 id="learning-removal-title">{removal&&t(removal.own?removal.kind==="question"?"ldx.withdrawQuestion":"ldx.withdrawReply":removal.kind==="question"?"ldx.removeQuestion":"ldx.removeReply")}</h2>
+      <h2 id="learning-removal-title">{removal&&t(removal.kind==="note"?"ldx.20":removal.own?removal.kind==="question"?"ldx.withdrawQuestion":"ldx.withdrawReply":removal.kind==="question"?"ldx.removeQuestion":"ldx.removeReply")}</h2>
       {removal&&<>
-        <p>{t(removal.kind==="question"?"ldx.removalQuestion":"ldx.removalReply")}</p>
+        <p>{t(removal.kind==="note"?"ldx.removalNote":removal.kind==="question"?"ldx.removalQuestion":"ldx.removalReply")}</p>
         <blockquote style={{whiteSpace:"pre-wrap"}}>{removal.body}</blockquote>
         {!removal.own&&<label>{t("ldx.removalReason")}<textarea value={reason} maxLength={500} onChange={event=>setReason(event.target.value)}/></label>}
-        <div className="campus-sheet-foot"><button className="fluent-btn-secondary" disabled={busy} onClick={()=>setRemoval(null)}>{t("ldx.45")}</button><button className="fluent-btn-primary" disabled={busy} onClick={()=>void run(remove)}>{t(removal.own?"ldx.withdraw":"ldx.remove")}</button></div>
+        <div className="campus-sheet-foot"><button className="fluent-btn-secondary" disabled={busy} onClick={()=>setRemoval(null)}>{t("ldx.45")}</button><button className="fluent-btn-primary" disabled={busy} onClick={()=>void run(remove)}>{t(removal.kind==="note"?"ldx.delete":removal.own?"ldx.withdraw":"ldx.remove")}</button></div>
       </>}
     </AccessibleDialog>
   </section>;

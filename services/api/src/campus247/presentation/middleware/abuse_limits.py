@@ -113,7 +113,7 @@ class AbuseLimiterMiddleware(BaseHTTPMiddleware):
                         "type": "urn:problem-type:service-unavailable",
                         "title": "Service Unavailable",
                         "status": 503,
-                        "detail": "Rate limiter backend unavailable; request rejected to protect resources.",
+                        "detail": "Máy chủ đang quá tải. Hãy thử lại sau ít giây.",
                     },
                     headers={"Retry-After": "30"},
                 )

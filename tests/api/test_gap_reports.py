@@ -87,6 +87,12 @@ class TestStore:
         assert store.delete(receipt.delete_code) is False
         assert store.samples(now=NOW) == []
 
+    def test_the_reports_of_the_week_include_those_kept_without_words(self, store):
+        store.submit("Câu hỏi về lịch thi", at=NOW - 1 * D)
+        store.submit("Mã sinh viên 2021603456 của em chưa có điểm", at=NOW - 2 * D)
+        store.submit("Câu hỏi tuần trước", at=NOW - 8 * D)
+        assert store.recent(now=NOW) == 2 and store.total(now=NOW) == 3
+
     def test_an_unsafe_text_is_counted_but_not_kept(self, store):
         receipt = store.submit("Mã của em là SV2021123 thì tra ở đâu", at=NOW)
         assert receipt.text_kept is False and store.samples(now=NOW) == [] and store.total(now=NOW) == 1

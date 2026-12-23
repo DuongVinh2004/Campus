@@ -33,7 +33,7 @@ const browser = await chromium.launch({ headless: true, executablePath: "C:/Prog
 const wall = minutes => new Date(Date.now() + 7 * 3600e3 + minutes * 60e3).toISOString().slice(0, 16); // class time, Asia/Bangkok
 const confirmDialog = async page => {
   await page.getByLabel(/Tôi đã kiểm tra/).check();
-  await page.getByRole("button", { name: /^Xác nhận/ }).click();
+  await page.getByRole("dialog").locator(".campus-sheet-foot .fluent-btn-primary").click(); // the button names the action
 };
 async function login(role, ordinal = 0, width = 1280) {
   const account = accounts.filter(item => item.role === role)[ordinal];
@@ -62,53 +62,52 @@ try {
   if (!process.env.LEARNING_RESUME_AT_VERSION) {
   // 1. Exit tickets: create, publish, submit, resubmit, close, review, publish the shared answer.
   const ticketPanel = teacher.locator('[aria-label="Phiếu ra lớp theo buổi"]');
-  const openTicket = page => page.getByLabel("Câu trả lời riêng").waitFor();
+  const openTicket = page => page.getByLabel("Câu trả lời của bạn").waitFor();
   const createTicket = async (question, pageNo, closeIn) => {
     await teacher.getByRole("button", { name: "Tạo phiếu ra lớp", exact: true }).click();
-    await ticketPanel.getByLabel("Phiên bản nguồn").selectOption({ index: 1 });
-    await ticketPanel.getByLabel("Trang nguồn").fill(String(pageNo));
+    await ticketPanel.getByLabel("Bài giảng").selectOption({ index: 1 });
+    await ticketPanel.getByLabel("Trang", { exact: true }).fill(String(pageNo));
     await ticketPanel.getByLabel("Câu hỏi vận dụng").fill(question);
     await ticketPanel.getByLabel(/Giờ mở/).fill(wall(-5));
     await ticketPanel.getByLabel(/Giờ đóng/).fill(wall(closeIn));
-    await ticketPanel.getByRole("button", { name: "Lưu bản nháp" }).click();
-    await teacher.getByRole("button", { name: question }).click();
-    await teacher.getByRole("button", { name: "Xem trước công bố", exact: true }).click();
+    await ticketPanel.getByRole("button", { name: "Lưu bản nháp" }).click(); // saving opens the new ticket
+    await teacher.getByRole("button", { name: "Công bố phiếu", exact: true }).click();
     await confirmDialog(teacher);
-    await expect(teacher.getByText("Đang nhận bài").first()).toBeVisible();
+    await expect(teacher.getByText("Đang nhận bài", { exact: true }).first()).toBeVisible();
   };
   const first = "Nêu một ví dụ dùng LEFT JOIN?", second = "Phiếu hai: INNER JOIN khác LEFT JOIN thế nào?";
   await createTicket(first, 1, 120);
   await ready(student);
   await student.getByRole("button", { name: /Nêu một ví dụ dùng LEFT JOIN/ }).first().click();
   await openTicket(student);
-  await student.getByLabel("Câu trả lời riêng").fill("LEFT JOIN giữ lại mọi khách hàng dù chưa có đơn hàng.");
+  await student.getByLabel("Câu trả lời của bạn").fill("LEFT JOIN giữ lại mọi khách hàng dù chưa có đơn hàng.");
   await student.getByRole("button", { name: "Nộp câu trả lời" }).click();
-  await expect(student.getByLabel("Biên nhận bài nộp")).toContainText("Lần 1");
-  await student.getByLabel("Câu trả lời riêng").fill("LEFT JOIN giữ lại mọi khách hàng, đơn thiếu thì NULL.");
+  await expect(student.getByLabel("Biên nhận bài nộp")).toContainText("lần 1");
+  await student.getByLabel("Câu trả lời của bạn").fill("LEFT JOIN giữ lại mọi khách hàng, đơn thiếu thì NULL.");
   await student.getByRole("button", { name: /Nộp bản sửa/ }).click();
-  await expect(student.getByLabel("Biên nhận bài nộp")).toContainText("Lần 2");
+  await expect(student.getByLabel("Biên nhận bài nộp")).toContainText("lần 2");
   checks.push("exit ticket: lecturer publishes, student submits and resubmits with receipts");
-  await teacher.getByRole("button", { name: "Quay lại danh sách phiếu" }).click().catch(() => {});
-  await createTicket(second, 2, 1);
+  await teacher.getByRole("button", { name: "Về buổi học" }).click().catch(() => {});
+  await createTicket(second, 2, 2);
   await ready(student);
   await student.getByRole("button", { name: new RegExp(second.slice(0, 20)) }).click();
   await openTicket(student);
-  await student.getByLabel("Câu trả lời riêng").fill("INNER JOIN chỉ giữ hàng khớp.");
+  await student.getByLabel("Câu trả lời của bạn").fill("INNER JOIN chỉ giữ hàng khớp.");
   await student.getByRole("button", { name: "Nộp câu trả lời" }).click();
   await expect(student.getByLabel("Biên nhận bài nộp")).toBeVisible();
-  await teacher.waitForTimeout(75000);
+  await teacher.waitForTimeout(122000); // past the closing minute
   await ready(teacher);
   await teacher.getByRole("button", { name: second }).click();
-  await expect(teacher.getByText("Đã đóng").first()).toBeVisible();
-  await teacher.getByRole("button", { name: "Soạn bản rà bài" }).click();
-  const review = teacher.locator('[aria-label="Rà bài ra lớp"]');
+  await expect(teacher.getByText("Đã đóng", { exact: true }).first()).toBeVisible();
+  await teacher.getByRole("button", { name: "Soạn nhận xét" }).click();
+  const review = teacher.locator('[aria-label="Bài nộp và nhận xét"]');
   await review.getByRole("button", { name: "Xem bài nộp" }).click();
   await expect(review).toContainText("INNER JOIN chỉ giữ hàng khớp.");
   await review.getByLabel("Chủ đề lỗi thường gặp").fill("Nhầm INNER JOIN với LEFT JOIN.");
   await review.getByLabel("Kế hoạch buổi sau").fill("Ôn phép nối ngoài.");
   await review.getByRole("textbox", { name: "Lời giải chung" }).fill("INNER JOIN chỉ giữ hàng khớp ở cả hai bảng.");
-  await review.getByRole("button", { name: "Lưu bản rà bài" }).click();
-  await teacher.getByRole("button", { name: "Xem trước công bố lời giải" }).click();
+  await review.getByRole("button", { name: "Lưu nhận xét" }).click();
+  await teacher.getByRole("button", { name: "Công bố lời giải" }).click();
   await confirmDialog(teacher);
   await ready(student);
   await student.getByRole("button", { name: new RegExp(second.slice(0, 20)) }).click();
@@ -119,8 +118,8 @@ try {
   // 2. Page feedback: window, keyboard report, saved choice, focus returns to the opener.
   await ready(teacher);
   await teacher.getByLabel(/Giờ chốt/).fill(wall(240));
-  await teacher.getByRole("button", { name: "Xem trước và mở báo vướng" }).click();
-  await expect(teacher.getByRole("dialog")).toContainText(/Giờ chốt\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(Asia\/Bangkok\)/);
+  await teacher.getByRole("button", { name: "Mở báo vướng" }).click();
+  await expect(teacher.getByRole("dialog")).toContainText(/Giờ chốt\s*\d{2}:\d{2}, .*\d{2}\/\d{2}\/\d{4}/);
   await expect(teacher.getByRole("dialog")).not.toContainText("T0");
   await confirmDialog(teacher);
   await ready(student);
@@ -141,12 +140,13 @@ try {
   // 3. Shared explanation for the session.
   const explanations = teacher.locator('[aria-label="Lời giải chung theo buổi"]');
   await ready(teacher);
-  await explanations.getByLabel("Phiên bản nguồn").selectOption({ index: 1 });
-  await explanations.getByLabel("Trang nguồn").fill("1");
-  await explanations.getByLabel("Hành động").selectOption({ label: "Bổ sung ví dụ" });
+  await explanations.getByText("Soạn lời giải chung", { exact: true }).click();
+  await explanations.getByLabel("Bài giảng").selectOption({ index: 1 });
+  await explanations.getByLabel("Trang", { exact: true }).fill("1");
+  await explanations.getByLabel("Loại lời giải").selectOption({ label: "Bổ sung ví dụ" });
   await explanations.getByLabel("Nội dung lời giải").fill("Khách chưa có đơn vẫn xuất hiện với giá trị NULL.");
   await explanations.getByRole("button", { name: "Lưu bản nháp lời giải" }).click();
-  await explanations.getByRole("button", { name: "Xem trước công bố" }).click();
+  await explanations.getByRole("button", { name: "Công bố cho lớp" }).click();
   await confirmDialog(teacher);
   await ready(student);
   await expect(student.locator('[aria-label="Lời giải chung theo buổi"]')).toContainText("Khách chưa có đơn vẫn xuất hiện với giá trị NULL.");
@@ -161,11 +161,11 @@ try {
   await ideas.getByLabel("Ý tưởng", { exact: true }).fill("Khi muốn giữ mọi hàng bảng trái.");
   await ideas.getByLabel("Cách kiểm chứng").fill("Chạy hai truy vấn trên dữ liệu có khách chưa có đơn.");
   await ideas.getByLabel(/^Ghi chú về nguồn/).fill("Trang 1.");
-  await ideas.getByRole("button", { name: "Lưu phiếu ý tưởng" }).click();
+  await ideas.getByRole("button", { name: "Lưu phiếu" }).click();
   await expect(ideas).toContainText("Đã lưu phiếu. Chỉ mình bạn xem được.");
-  await ideas.getByRole("button", { name: "Chọn người nhận" }).click();
+  await ideas.getByRole("button", { name: "Chia sẻ", exact: true }).click();
   await ideas.getByLabel(/Bạn cùng lớp/).check();
-  await ideas.getByRole("button", { name: "Xem trước chia sẻ" }).click();
+  await ideas.getByRole("group", { name: "Chia sẻ với người trong lớp" }).getByRole("button", { name: "Chia sẻ", exact: true }).click();
   await confirmDialog(student);
   const received = classmate.locator("#learning-idea-cards");
   await received.getByRole("button", { name: "Tải lại phiếu ý tưởng" }).click();
@@ -173,7 +173,7 @@ try {
   await ideas.getByRole("button", { name: "Rút chia sẻ" }).click();
   if (await student.getByRole("dialog").count()) await confirmDialog(student);
   await received.getByRole("button", { name: "Tải lại phiếu ý tưởng" }).click();
-  await expect(received).toContainText("Chưa có phiếu được chia sẻ.");
+  await expect(received).not.toContainText("Khi nào cần LEFT JOIN?");
   checks.push("idea card: saved with a page source, shared as a frozen copy, hidden again after withdrawal");
 
   // 5. Accessible text: request, review each page, verify the risky block, publish one page, search as a student.
@@ -181,9 +181,9 @@ try {
   await openReader(teacher);
   await teacher.getByRole("button", { name: "Quản lý bản chữ" }).click();
   const manage = teacher.locator('[aria-label="Quản lý bản chữ hỗ trợ"]');
-  await manage.getByLabel(/Trang cần tạo bản chữ/).fill("1-3");
-  await manage.getByRole("button", { name: "Yêu cầu OCR" }).click();
-  await expect(manage).toContainText("3/3 trang đã xử lý", { timeout: 30000 });
+  await manage.getByLabel(/Trang cần nhận dạng chữ/).fill("1-3");
+  await manage.getByRole("button", { name: "Nhận dạng chữ" }).click();
+  await expect(manage).toContainText("Đã xử lý 3/3 trang", { timeout: 30000 });
   await manage.getByLabel("Trang cần đối chiếu").selectOption({ index: 1 });
   // Real OCR can return several blocks per page; the review edits the first and keeps the others as read.
   const firstBlock = manage.getByRole("group", { name: "Khối 1" });
@@ -197,16 +197,16 @@ try {
   await manage.getByRole("button", { name: /^Lưu duyệt trang 2/ }).click();
   await expect(manage).toContainText("Đã lưu duyệt trang");
   await manage.getByRole("checkbox", { name: "Trang 2" }).check();
-  await manage.getByRole("button", { name: "Xem trước công bố bản chữ" }).click();
+  await manage.getByRole("button", { name: "Công bố bản chữ" }).click();
   await confirmDialog(teacher);
   await expect(manage).toContainText("Đã công bố bản chữ hỗ trợ");
   await ready(student);
   await openReader(student);
-  await student.getByRole("button", { name: "Bản chữ hỗ trợ" }).click();
+  await student.getByRole("button", { name: "Bản chữ", exact: true }).click();
   const reading = student.locator('[aria-label="Đọc bản chữ hỗ trợ"]');
   await reading.getByLabel("Tìm trong bản chữ").fill("bảng trái");
-  await reading.getByRole("button", { name: "Tìm bản chữ" }).click();
-  await expect(student.locator('[aria-label="Kết quả tìm bản chữ"]')).toContainText("Trang 2");
+  await reading.getByRole("button", { name: "Tìm", exact: true }).click();
+  await expect(student.locator('[aria-label="Kết quả tìm bản chữ"]')).toContainText("trang 2");
   checks.push("accessible text: only the verified page is published and searchable; other pages stay on the source image");
 
   }
@@ -217,31 +217,31 @@ try {
     await ready(teacher);
     await teacher.getByText("Tải phiên bản mới", { exact: true }).click();
     const box = teacher.getByText("Tải phiên bản mới", { exact: true }).locator("..");
-    await box.getByLabel(/^File PDF/).setInputFiles(secondPdf);
+    await box.getByLabel("Chọn tệp PDF").setInputFiles(secondPdf);
     await box.getByRole("button", { name: "Tải phiên bản", exact: true }).click();
     const next = teacher.getByText(/^Phiên bản 2 ·/).locator("..");
     await expect(teacher.getByText(/Phiên bản 2 đã sẵn sàng/)).toBeVisible({ timeout: 60000 });
-    if (!(await next.isVisible().catch(() => false))) await teacher.getByText("Lịch sử phiên bản", { exact: true }).click();
+    if (!(await next.isVisible().catch(() => false))) await teacher.getByText("Các phiên bản", { exact: true }).click();
     await expect(next.getByRole("button", { name: "Công bố", exact: true })).toBeVisible({ timeout: 60000 });
     await next.getByText("Mô tả thay đổi giữa hai bản", { exact: true }).click();
     await next.getByLabel("Bản trước").selectOption({ index: 1 });
-    await next.getByLabel("Phạm vi thay đổi").selectOption({ label: "Thay đổi toàn tài liệu" });
+    await next.getByLabel("Phạm vi thay đổi").selectOption({ label: "Thay đổi toàn bộ tài liệu" });
     await next.getByLabel("Lý do cập nhật").fill("Thêm liên kết đọc thêm ở trang 1.");
     await next.getByRole("button", { name: "Lưu mô tả thay đổi" }).click();
-    await expect(next).toContainText("Máy chủ đã xác nhận lần lưu mô tả.");
+    await expect(next).toContainText("Đã lưu mô tả thay đổi.");
     await next.getByRole("button", { name: "Công bố", exact: true }).click();
     await expect(teacher.getByRole("dialog")).toContainText("Thêm liên kết đọc thêm ở trang 1.");
     await confirmDialog(teacher);
     await expect(next).toContainText("Đã công bố");
     await student.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(student.getByText("Bạn đang đọc một phiên bản khác với bản hiện hành.")).toBeVisible({ timeout: 10000 });
+    await expect(student.getByText("Đây không phải bản lớp đang dùng.")).toBeVisible({ timeout: 10000 });
     checks.push("version change: note shown in the publish confirmation; a student on the old version is told within seconds of regaining focus");
   }
 
   // 7. The periodic account check must not take the caret out of a field being typed in.
   await ready(classmate);
   await classmate.getByRole("button", { name: /Nêu một ví dụ dùng LEFT JOIN/ }).first().click();
-  const answer = classmate.getByLabel("Câu trả lời riêng");
+  const answer = classmate.getByLabel("Câu trả lời của bạn");
   await answer.click();
   await classmate.keyboard.type("Bắt đầu gõ ");
   await classmate.waitForTimeout(34000);
@@ -254,6 +254,7 @@ try {
   fs.writeFileSync(path.join(output, "report.json"), JSON.stringify({ status: "passed", base_url: base, checks, page_errors: errors }, null, 2));
   console.log(JSON.stringify({ status: "passed", checks: checks.length, output }));
 } catch (error) {
+  for (const [i, context] of browser.contexts().entries()) await context.pages()[0]?.screenshot({ path: path.join(output, `failed-${i}.png`), fullPage: true }).catch(() => {});
   fs.writeFileSync(path.join(output, "report.json"), JSON.stringify({ status: "failed", checks, error: safe(error.message).slice(0, 1500), page_errors: errors }, null, 2));
   console.log(JSON.stringify({ status: "failed", checks: checks.length, error: safe(error.message).slice(0, 800), output }));
   process.exitCode = 1;

@@ -181,6 +181,14 @@ class CatalogKhgdReader:
         data = json.loads(path.read_text(encoding="utf-8"))
         return [e for e in data.get("entries", []) if e.get("category") == "curriculum" and e.get("file_type") == "application/pdf"]
 
+    def documents(self) -> list[dict]:
+        """What the office can import, by the names people know: {id, major, cohort}."""
+        try:
+            entries = self.entries()
+        except KhgdError:
+            return []
+        return [{"id": e["id"], "major": e.get("major") or "", "cohort": e.get("cohort") or ""} for e in entries if e.get("id")]
+
     def __call__(self, catalog_id: str) -> tuple[KhgdPlan, dict]:
         entry = next((e for e in self.entries() if e.get("id") == catalog_id), None)
         if entry is None:

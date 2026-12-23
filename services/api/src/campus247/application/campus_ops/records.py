@@ -17,6 +17,7 @@ from typing import Any
 
 from campus247.application.campus_ops.service import TEMPLATE_LIMIT, CampusOpsService
 from campus247.domain.access_matrix import allows
+from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.periods import period_text
 from campus247.ports.campus_ops import ICT, OpsError, now_iso
 from campus247.ports.identity import IdentityContext
@@ -60,6 +61,9 @@ KINDS: dict[str, Kind] = {
                      lambda r: "Người tạo: " + r["created_by_display"], ("template.archive",), stamp="archived_at"),
     "course": Kind("Học phần", "x.code, x.name AS title, x.credits", "trn_courses x", ("x.code", "x.name"),
                    lambda r: f"{r['credits']} tín chỉ", ("training.course.delete",), permission="training.catalog", training=True),
+    "curriculum": Kind("Chương trình đào tạo", "x.program_code || ' ' || x.cohort AS code, x.name AS title, x.total_credits", "trn_curricula x",
+                       ("x.program_code", "x.cohort", "x.name"), lambda r: f"{r['total_credits']} tín chỉ", ("training.curriculum.delete",),
+                       permission="training.catalog", training=True),
     "meeting": Kind("Buổi học", "s.section_code || ' · ' || x.code AS code, k.name AS title, x.weekday, x.period_from, x.period_to, x.room_code, t.period_set",
                     "trn_meetings x JOIN trn_sections s ON s.id = x.section_id JOIN trn_terms t ON t.id = s.term_id JOIN trn_courses k ON k.id = s.course_id",
                     ("s.section_code", "k.name", "x.room_code"),
@@ -122,8 +126,8 @@ class RecordsService:
     def _rows(self, key: str, k: Kind, deleted: bool, q: str) -> list[dict[str, Any]]:
         where, args = [f"x.{k.stamp} IS {'NOT ' if deleted else ''}NULL"], []
         if q:
-            where.append("(" + " OR ".join(f"instr(casefold({column}), ?) > 0" for column in k.search) + ")")
-            args += [q.casefold()] * len(k.search)
+            where.append("(" + " OR ".join(f"instr(fold({column}), ?) > 0" for column in k.search) + ")")
+            args += [fold(q)] * len(k.search)
         order = f"x.{k.stamp} DESC" if deleted else "x.id DESC"
         rows = self.store.query(f"SELECT x.id, x.{k.stamp} AS hidden_at, {k.columns} FROM {k.source} WHERE {' AND '.join(where)} "
                                 f"ORDER BY {order} LIMIT ?", [*args, PAGE + 1])

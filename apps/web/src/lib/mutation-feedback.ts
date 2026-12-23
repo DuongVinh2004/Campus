@@ -12,7 +12,7 @@ export type MutationOutcome =
   | { kind: "success"; message: string }
   | { kind: "error"; message: string };
 
-type Rule = { test: RegExp; message: string | null; method?: "DELETE" };
+type Rule = { test: RegExp; message: string | null; method?: "DELETE" | "POST" };
 
 // First match wins. `null` = silent: the request reads, previews or keeps a session, so nothing was saved yet.
 const RULES: Rule[] = [
@@ -92,6 +92,7 @@ const RULES: Rule[] = [
   { test: /\/questions$/, message: "Đã gửi câu hỏi." },
   { test: /\/questions\/[^/]+$/, message: "Đã cập nhật câu hỏi." },
   { test: /\/annotations\/[^/]+\/share$/, message: "Đã chia sẻ ghi chú." },
+  { test: /\/annotations\/[^/]+$/, message: "Đã cập nhật ghi chú." }, // changed or deleted; the notes panel says which
   { test: /\/annotations/, message: "Đã lưu ghi chú." },
   { test: /\/bookmarks/, message: "Đã cập nhật đánh dấu trang." },
   { test: /reading-instructions/, message: "Đã lưu chỉ dẫn đọc." },
@@ -99,6 +100,7 @@ const RULES: Rule[] = [
   { test: /\/offerings\/[^/]+\/archive$/, message: "Đã lưu trữ lớp học phần." },
   { test: /\/offerings\/[^/]+\/restore$/, message: "Đã mở lại lớp học phần." },
   { test: /\/learning\/offerings\/[^/]+$/, message: "Đã lưu cài đặt lớp." },
+  { method: "POST", test: /\/offerings\/[^/]+\/sessions$/, message: "Đã thêm buổi học." },
   { test: /\/offerings\/[^/]+\/sessions|\/sessions\/[^/]+$|session-order/, message: "Đã cập nhật buổi học." },
   { test: /material-links/, message: "Đã gắn học liệu vào buổi." },
   { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },
@@ -141,7 +143,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "term.delete": "Đã bỏ học kỳ khỏi kế hoạch.", "round.create": "Đã thêm đợt.", "round.update": "Đã sửa đợt.", "round.delete": "Đã bỏ đợt khỏi kế hoạch.",
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
-  "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
+  "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.delete": "Đã xóa chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
   "section.create": "Đã thêm lớp học phần.", "section.update": "Đã lưu lớp học phần.", "section.cancel": "Đã hủy lớp học phần.",
   "section.enrol_class": "Đã ghi danh lớp hành chính.", "section.assign": "Đã phân công giảng viên.",
   "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",

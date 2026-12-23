@@ -140,3 +140,19 @@ async def test_feedback_storage_failure_does_not_mutate_conversation(setup_env):
     msgs = await conv_service.list_messages(conv.id)
     assert len(msgs) == 1
     assert msgs[0].id == msg.id
+
+
+@pytest.mark.asyncio
+async def test_the_reader_gets_their_own_last_rating_back_and_nobody_elses(setup_env):
+    client, identity_adapter, conv_service, _ = setup_env
+    owner, other = "4b419a1b-6d41-7dfb-8943-2edd9f071385", "97c5ab40-6399-7ad3-9838-eab50f267b2d"
+    conv = await conv_service.create_conversation(owner_user_id=owner)
+    msg = await conv_service.append_message(conversation_id=conv.id, sender_type=SenderType.ASSISTANT, content="Trả lời")
+    mine = {"Authorization": f"Bearer {identity_adapter.mint_token(owner)}"}
+    path = f"/v1/conversations/{conv.id}/feedback"
+    assert client.get(path, headers=mine).json() == {"items": []}
+    for rating in ("NOT_HELPFUL", "HELPFUL"):
+        assert client.post(f"/v1/conversations/{conv.id}/messages/{msg.id}/feedback", headers=mine, json={"rating": rating}).status_code == 201
+    assert client.get(path, headers=mine).json() == {"items": [{"message_id": msg.id, "rating": "HELPFUL"}]}
+    assert client.get(path, headers={"Authorization": f"Bearer {identity_adapter.mint_token(other)}"}).status_code == 404
+    assert client.get(path).status_code == 401

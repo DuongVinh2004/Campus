@@ -225,7 +225,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                       <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>
                         <div className="campus-field">
                           <label htmlFor={`why-${e.id}`}>Lý do rút {e.course_name}</label>
-                          <textarea id={`why-${e.id}`} rows={2} autoFocus value={withdrawing.reason} aria-invalid={withdrawing.error ? true : undefined} aria-describedby={`why-${e.id}-note`}
+                          <textarea id={`why-${e.id}`} rows={2} autoFocus maxLength={1000} value={withdrawing.reason} aria-invalid={withdrawing.error ? true : undefined} aria-describedby={`why-${e.id}-note`}
                             onChange={ev => setWithdrawing({ id: e.id, reason: ev.target.value })} />
                           {withdrawing.error ? <p id={`why-${e.id}-note`} role="alert" className="campus-field-error">{withdrawing.error}</p>
                             : <small id={`why-${e.id}-note`}>Phòng Đào tạo đọc lý do này để xét yêu cầu.</small>}
@@ -316,7 +316,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                 <form className="reg-wish" onSubmit={wish} aria-label="Gửi nguyện vọng">
                   <div className="campus-field">
                     <label htmlFor="reg-wish">Mã học phần muốn học</label>
-                    <input id="reg-wish" required autoCapitalize="characters" autoComplete="off" value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Ví dụ: IT3090" />
+                    <input id="reg-wish" required maxLength={20} autoCapitalize="characters" autoComplete="off" value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Ví dụ: IT3090" />
                   </div>
                   <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi nguyện vọng</button>
                 </form>

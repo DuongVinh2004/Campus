@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, ChevronRight, CircleCheck, CircleHelp, CircleMinus, HelpCircle, ListChecks, X } from "lucide-react";
+import { ApiClientError } from "@/lib/api/client";
 import { AsyncState } from "../../components/AsyncState";
 import { DateInput } from "../../components/shared/DateInput";
 import { useShellRole } from "../../lib/shell-actor";
@@ -18,6 +19,8 @@ const OUTCOME_ICON = { SATISFIED: CircleCheck, NOT_SATISFIED: CircleMinus, UNDET
 const UNIT_LABEL: Record<string, string> = {
   credit: "tín chỉ", point4: "thang điểm 4", point10: "thang điểm 10", period: "tiết", percent: "%", year: "năm", semester: "học kỳ", day: "ngày", vnd: "đồng",
 };
+/** "Điểm trung bình học kỳ (thang 4)" already says its unit. */
+const labelWithUnit = (label: string, unit: string) => (unit && !label.endsWith(")") ? `${label} (${unit})` : label);
 const VALUE_MARK: Record<string, { icon: typeof Check; word: string }> = {
   T: { icon: Check, word: "Đúng" }, F: { icon: X, word: "Không đúng" }, U: { icon: HelpCircle, word: "Chưa biết" },
 };
@@ -86,7 +89,7 @@ function FieldInput({ field, value, onChange }: { field: PolicyField; value: unk
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange(e.target.value || undefined);
   return (
     <div className="campus-field">
-      <label htmlFor={id}>{field.label}{unit ? ` (${unit})` : ""}</label>
+      <label htmlFor={id}>{labelWithUnit(field.label, unit)}</label>
       {field.type === "enum" ? (
         <select {...props} value={text} onChange={change}>
           <option value="">Chưa biết</option>
@@ -122,12 +125,15 @@ function NumberField({ id, field, unit, value, onChange, note }: {
     if (n === null) return { problem: field.type === "integer" ? "Nhập một số nguyên." : "Nhập một số, ví dụ 3,9." };
     if (field.min != null && n < field.min) return { problem: `Nhập số từ ${decimal(field.min)} trở lên.` };
     if (field.max != null && n > field.max) return { problem: `Nhập số từ ${decimal(field.min ?? 0)} đến ${decimal(field.max)}.` };
+    // The answer shows rounded numbers: 3,99999 would read "4 — yêu cầu tối thiểu 4: Không đúng".
+    const places = field.step && field.step < 1 ? Math.round(-Math.log10(field.step)) : 2;
+    if (Math.abs(n - Number(n.toFixed(places))) > 1e-9) return { problem: `Nhập nhiều nhất ${places} chữ số sau dấu phẩy.` };
     return { problem: "", n };
   };
   const { problem } = read(text);
   return (
     <div className="campus-field">
-      <label htmlFor={id}>{field.label}{unit ? ` (${unit})` : ""}</label>
+      <label htmlFor={id}>{labelWithUnit(field.label, unit)}</label>
       <input id={id} type="text" inputMode="decimal" autoComplete="off" value={text} placeholder="Để trống nếu chưa biết"
         aria-invalid={problem ? true : undefined} aria-describedby={[problem && `${id}-problem`, note && `${id}-hint`].filter(Boolean).join(" ") || undefined}
         onChange={e => { setText(e.target.value); onChange(read(e.target.value).n); }} />
@@ -143,6 +149,7 @@ export function PolicySimulator() {
   const who = !role || role === "student" ? "bạn" : "sinh viên";
   const [topics, setTopics] = useState<PolicyTopic[] | null>(null);
   const [topicsError, setTopicsError] = useState("");
+  const [topicsDenied, setTopicsDenied] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [form, setForm] = useState<PolicyForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -162,7 +169,7 @@ export function PolicySimulator() {
 
   const loadTopics = useCallback(() => {
     setTopicsError("");
-    policyApi.topics().then(r => setTopics(r.topics)).catch(e => setTopicsError(message(e)));
+    policyApi.topics().then(r => setTopics(r.topics)).catch(e => { setTopicsError(message(e)); setTopicsDenied(e instanceof ApiClientError && e.problem?.status === 403); });
   }, []);
   useEffect(loadTopics, [loadTopics]);
 
@@ -202,7 +209,7 @@ export function PolicySimulator() {
   };
 
   if (!topic) {
-    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={loadTopics} />;
+    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={topicsDenied ? undefined : loadTopics} />;
     if (!topics) return <AsyncState status="loading" loadingMessage="Đang tải các điều kiện…" />;
     if (!topics.length) return (
       <div className="campus-empty-state">
@@ -242,7 +249,12 @@ export function PolicySimulator() {
       {!form && error && <AsyncState status="error" errorMessage={error} onRetry={() => open(topic, values)} />}
       {form && (
         <div className="rule-board">
-          <form ref={formRef} className="campus-panel campus-form" onSubmit={e => { e.preventDefault(); void run(values); }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
+          <form ref={formRef} className="campus-panel campus-form" onSubmit={e => {
+            e.preventDefault();
+            // A number that cannot be right is not "missing": its field says why, and nothing is concluded without it.
+            const wrong = e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]');
+            if (wrong) wrong.focus(); else void run(values);
+          }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
             <div>
               <h2 className="rule-ask">{sentence(who)} có thuộc diện “{form.conclusion}” không?</h2>
               <p>Điền những gì {who === "bạn" ? "bạn biết" : "có trong hồ sơ"}. Ô để trống được hiểu là chưa biết, hệ thống không đoán thay.</p>

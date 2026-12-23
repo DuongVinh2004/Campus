@@ -65,7 +65,7 @@ export function AnnouncementDetailView({ id, onBack, beside = false, onSeen }: {
             {item.source_ref?.document_no && <span>{t("annc.document", { no: item.source_ref.document_no })}</span>}
           </p>
         </header>
-        {item.revision > 1 && <p className="campus-alert" data-tone="info"><span>{t("annc.revision", { n: item.revision })}{item.revisions?.length ? `: ${item.revisions[item.revisions.length - 1].change_note}` : ""}</span></p>}
+        {item.revision > 1 && <p className="campus-alert" data-tone="info"><span>{t("annc.revision", { n: item.revision - 1 })}{item.revisions?.length ? `: ${item.revisions[item.revisions.length - 1].change_note}` : ""}</span></p>}
         <div className="news-body">{item.body}</div>
         {item.links.length > 0 && (
           <ul className="news-links">{item.links.map((link, i) => <li key={i}>{link.url
