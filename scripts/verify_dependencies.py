@@ -27,8 +27,10 @@ RUNTIME = ">=3.12,<3.14"
 # Owner approval in chat on 2026-12-22: the Python minor/patch group of pull request #117 and the OpenTelemetry family
 # (1.45.2->1.46.1, approved prerelease 0.66b2->0.67b1), no package added or removed. Earlier reference:
 # DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001 (sha256 35f5f3bd...c0ca). See SECURITY_UPDATE_20261222_PYTHON.md.
-APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-22-PYTHON-UPDATES-001"
-APPROVED_CANDIDATE_SHA256 = "53e0048663e8e8664521f90a7fc2243edfa0f50e304a578174322fac452f1cec"
+# Owner approval in chat on 2026-12-23: pypdf 6.21.4->7.2.0 (pull request #127), no package added or removed. Earlier
+# reference: DIRECT-HUMAN-2026-12-22-PYTHON-UPDATES-001 (sha256 53e00486...1cec). See SECURITY_UPDATE_20261223_PYPDF.md.
+APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-23-PYPDF-001"
+APPROVED_CANDIDATE_SHA256 = "1004ab897084306279f960bad35fe0bd769f8d74504397aa5da98240582c64c5"
 APPROVED_ADDITIONAL_PACKAGE_COUNT = 134
 # Owner approval in chat on 2026-11-21 ("Duyệt nâng cấp"): security updates only, the 2026-11-16 candidate with these
 # exact version changes and no added or removed package: pypdf 6.19.0->6.21.4, langgraph 1.2.12->1.2.14 (direct pins);
