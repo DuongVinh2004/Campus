@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { act, configure, getConfig } from "@testing-library/react";
+import { registerEnglish } from "../lib/i18n/messages";
+import { en } from "../lib/i18n/en";
+
+// The page downloads the English text when it is needed; tests have it from the start.
+registerEnglish(en);
+
 // The default 1000 ms wait for findBy*/waitFor is too short for a loaded CI runner: several async tests failed there at random
 // (and passed on re-run) although they pass locally. A longer ceiling does not slow passing tests; it only stops false failures.
 // findBy*/waitFor can return after React has painted but before it has run the passive effects that attach listeners and

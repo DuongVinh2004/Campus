@@ -9,8 +9,8 @@ import { useRouter } from "next/navigation";
 import { AssistantTrackingClient, type Notification, type Subscription, type TrackingTrigger } from "@/lib/assistant-tracking";
 import { AssistantStateService, assistantClientId, type AssistantGrant } from "@/lib/assistant-state-service";
 import type { PersonalPreview } from "@/lib/assistant-memory";
-import { useUnifiedAssistant, useOptionalUnifiedAssistant } from "@/lib/unified-assistant-runtime";
-import { useStore } from "@/lib/store";
+import { useUnifiedAssistant, useOptionalUnifiedAssistant } from "@/lib/assistant-runtime-context";
+import { useStore } from "@/lib/store-context";
 
 const client = new AssistantTrackingClient(), grantsClient = new AssistantStateService();
 export function NotificationCenter() {

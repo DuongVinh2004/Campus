@@ -5,7 +5,7 @@ import { QueueBackLink } from "./QueueBackLink";
 import { formatDate } from "@/lib/format-date";
 import { Send, CheckCircle2, Sparkles, FileText } from "lucide-react";
 import type { Ticket } from "@/lib/types";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { actionBlock, officerDraftFor, ticketSnapshot, ticketTypeLabels } from "@/lib/staff-policy";
 import { hasIssuedDocument } from "@/lib/my-requests";
 import { downloadCertificateFile } from "@/lib/certificate-service";

@@ -1,7 +1,7 @@
 "use client";
 
 import {LearningGateway,type LearningMaterial,type LearningVisibleExitTicket,type LearningExitTicket} from '../../lib/data/api/learning-gateway';
-import {useActorRouteState,useTabDraftOwner} from '../chat/route-drafts';
+import {useActorRouteState,useTabDraftOwner} from '../chat/draft-store';
 import {LearningMetadataForm} from './LearningMetadataForm';
 import {ExitTicketDraftForm,exitDraftPayload,initialExitFormValues,type ExitFormValues,type ExitPinnedInstruction} from './ExitTickets';
 import {wallTimeText,zoneNote} from './learning-time';

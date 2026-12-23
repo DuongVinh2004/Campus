@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import Link from "next/link";
-import { useUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useUnifiedAssistant } from "@/lib/assistant-runtime-context";
 import { assistantClientId, type AssistantPreferences, type ActorStatePreview, type AssistantGrant, type ConsentState, type GrantSpec } from "@/lib/assistant-state-service";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { AssistantContent } from "@/features/chat/ChatPanel";

@@ -2,6 +2,7 @@
 
 import { clearPwaCaches } from "@/components/PwaRegister";
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Lock,
@@ -15,12 +16,14 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { CERTIFICATE_DEMO } from "@/lib/data/api/certificate-gateway";
-import { CertificateLogin } from "@/features/documents/CertificateWorkspace";
 import { OwnerLogin } from "@/features/knowledge/OwnerLogin";
 import { UniversitySignIn } from "@/features/auth/UniversitySignIn";
+
+// Only the demo builds draw this; the running platform must not send its code.
+const CertificateLogin = dynamic(() => import("@/features/documents/CertificateWorkspace").then(module => module.CertificateLogin));
 
 function LoginForm() {
   const router = useRouter();

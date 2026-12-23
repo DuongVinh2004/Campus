@@ -6,7 +6,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial, type LearningPageExplanation } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
-import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState,useTabDraftOwner } from "../chat/draft-store";
 import {LearningMetadataForm} from './LearningMetadataForm';
 
 const gateway = new LearningGateway();

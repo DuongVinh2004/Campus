@@ -37,9 +37,15 @@ export async function refreshFeatures(): Promise<void> {
   }
 }
 
+// Every part of a page that reads a flag calls start() when it mounts, a dozen of them on "Hôm nay": one request answers them all.
+let starting = false;
+
 function start() {
   if (typeof window === "undefined" || !autoFetch) return;
-  if (!current.loaded) void refreshFeatures();
+  if (!current.loaded && !starting) {
+    starting = true;
+    void refreshFeatures().finally(() => { starting = false; });
+  }
   if (started) return;
   started = true;
   window.setInterval(() => void refreshFeatures(), REFRESH_MS);
@@ -49,6 +55,7 @@ function start() {
 /** Test helper: back to registry defaults, nothing fetched yet. */
 export function resetFeaturesForTests() {
   current = INITIAL;
+  starting = false;
   emit();
 }
 

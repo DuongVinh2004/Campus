@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useUnifiedAssistant } from "@/lib/assistant-runtime-context";
 import { assistantClientId } from "@/lib/assistant-state-service";
 import { prepareStudent, saveStudentDraft, type StudentPreparationState, type StudentWorkflow } from "@/lib/student-preparation";
 import type { ResourceRef } from "@/lib/unified-ai-contracts";

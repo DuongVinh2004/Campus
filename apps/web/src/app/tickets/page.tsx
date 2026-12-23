@@ -2,6 +2,7 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
 import React, { useEffect, useState, useCallback, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AppShell } from "../../components/AppShell";
 import { TicketList, type StudentTicket } from "../../features/tickets/TicketList";
@@ -16,8 +17,10 @@ import {
 } from "lucide-react";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
 import { CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
-import { CertificateWorkspace } from "../../features/documents/CertificateWorkspace";
 import { OperationalServiceWorkspace } from "../../features/documents/OperationalServiceWorkspace";
+
+// Only the demo builds draw this; the running platform must not send its code.
+const CertificateWorkspace = dynamic(() => import("../../features/documents/CertificateWorkspace").then(module => module.CertificateWorkspace));
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 

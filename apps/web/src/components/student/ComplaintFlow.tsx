@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { useStudentWorkspace, type ComplaintData } from "@/lib/student-workspace";
 import { fieldClass, FlowHeader, primaryButton, secondaryButton, SubmissionSuccess, SummaryRow, surfaceClass } from "./StudentFlowUI";
 

@@ -2,6 +2,7 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
 import React, { useEffect, useState, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle2, FileCheck2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import {
@@ -10,11 +11,13 @@ import {
 } from "../../features/staff/StaffTicketQueue";
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
-import { staffSurface } from "../../components/staff/StaffShell";
 import { CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
-import { CertificateWorkspace } from "../../features/documents/CertificateWorkspace";
 import { StaffTicketsConsole } from "../../features/staff/StaffTicketsConsole";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
+
+// Only the demo builds draw this; the running platform must not send its code.
+const CertificateWorkspace = dynamic(() => import("../../features/documents/CertificateWorkspace").then(module => module.CertificateWorkspace));
+const staffSurface = "fluent-card"; // the same card as components/staff/StaffShell.tsx, which brings the whole assistant with it
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 

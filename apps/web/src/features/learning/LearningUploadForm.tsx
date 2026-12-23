@@ -1,7 +1,7 @@
 "use client";
 
 import { LearningApiError, type LearningUploadAttempt, type LearningVersion } from "../../lib/data/api/learning-gateway";
-import {useActorRouteState,useTabDraftOwner} from "../chat/route-drafts";
+import {useActorRouteState,useTabDraftOwner} from "../chat/draft-store";
 import {useId,useRef} from 'react';
 import {FileUp} from 'lucide-react';
 import styles from './learning.module.css';

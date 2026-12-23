@@ -1,5 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
+import { takeFirst } from "./first-request";
 
 export interface FeatureSnapshot {
   version: number;
@@ -59,7 +60,10 @@ export interface FeatureAuditRow {
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 
 export const featuresApi = {
-  snapshot: () => client().get<FeatureSnapshot>("/v1/features"),
+  snapshot: async (): Promise<FeatureSnapshot> => {
+    const first = await takeFirst("features")?.catch(() => null);
+    return first?.ok ? first.json() : client().get<FeatureSnapshot>("/v1/features");
+  },
   adminList: () => client().get<FeatureAdminList>("/v1/admin/features"),
   audit: (cursor?: number | null) => client().get<{ items: FeatureAuditRow[]; next_cursor: number | null }>(
     "/v1/admin/features/audit" + (cursor ? `?cursor=${cursor}` : "")),

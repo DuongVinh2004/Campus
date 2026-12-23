@@ -1,7 +1,7 @@
 "use client";
 
 import {useRef,type ReactNode} from "react";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import styles from "./learning.module.css";
 import {LearningMetadataComparison,MetadataDraftHistory,type MetadataDraft,type MetadataSnapshot,type MetadataValueRenderer} from './LearningMetadataComparison';
 

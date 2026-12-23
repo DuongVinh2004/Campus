@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { StudentWorkspaceProvider } from "@/lib/student-workspace";
 import { VinUniFormsProvider } from "@/lib/vinuni-workspace";
 import { AssistantProvider, useAssistant } from "@/lib/assistant-context";

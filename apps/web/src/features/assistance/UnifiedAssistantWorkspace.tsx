@@ -8,7 +8,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { useChatMenu } from "@/components/AppShell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PanelResizeHandle } from "@/components/shared/PanelResizeHandle";
-import { useUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useUnifiedAssistant } from "@/lib/assistant-runtime-context";
 import { assistantClientId, type ActorStatePreview, type ConversationSummary } from "@/lib/assistant-state-service";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { CitationDrawer, type CitationItem } from "@/features/chat/CitationDrawer";

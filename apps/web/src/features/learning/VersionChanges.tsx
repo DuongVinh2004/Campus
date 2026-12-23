@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { LearningGateway, type LearningChangeItem, type LearningChangeMode, type LearningMaterial, type LearningVersion, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
 import { Field } from "@/components/shared/fields";
 import styles from "./learning.module.css";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import {LearningMetadataComparison,MetadataDraftHistory,type MetadataDraft} from './LearningMetadataComparison';
 
 const api = new LearningGateway();

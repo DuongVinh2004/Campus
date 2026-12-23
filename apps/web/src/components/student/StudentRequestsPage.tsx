@@ -5,7 +5,7 @@ import { useEffect, useRef, useSyncExternalStore, type FormEvent } from "react";
 import { ArrowRight, FileText, Plus, Search } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DataAccessState } from "@/components/shared/DataAccessState";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { collectRequests, filterRequests, normalizeFilter, type RequestState } from "@/lib/my-requests";
 import { formatDate } from "@/lib/format-date";
 import { RequestDetail, RequestStatus } from "./RequestDetail";

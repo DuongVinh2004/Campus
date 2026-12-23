@@ -33,6 +33,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Pages send far less before they work. The prototype's sample data, the English text, the chat's Markdown renderer, the sources workspace, the PDF viewer and the demo screens are no longer part of every page; each is downloaded where it is used. "Hôm nay" went from 389 KB of compressed script to 229 KB, sign-in from 416 KB to 193 KB, and `apps/web/src/test/page-weight.test.ts` fails if one of them comes back.
+- Browsers keep the fonts (30 days) and the icons (a day) between visits, and ask whether other static files changed instead of downloading them again. A new version of a font needs a new file name.
+- The document itself asks who is signed in and which features are on, before the page's code has arrived. "Yêu cầu của tôi" and "Dịch vụ học vụ" read the account, the drafts and the cases together instead of one after the other.
+- The service worker lets the browser ask for a page while the worker starts, and keeps the files its offline page needs: without them an error stood in place of "Bạn đang ngoại tuyến".
+- A page asks `/v1/features` once; "Hôm nay" asked nine times. The extended-Latin fonts are downloaded only for text that needs them.
+
 - Every decision about a document names the state it was taken in. A document somebody else has just handled answers 409 `DOCUMENT_STATE_CHANGED` instead of being overwritten.
 - A scanned page read with little confidence is named and left out; the average of the document no longer hides it. Texts typed in fonts from before Unicode (TCVN3, VNI) are refused with advice.
 - A release waits until the index of the one before it is built and loaded. Before, approving in several batches kept restarting the build and nothing reached the assistant until the last one.

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Navbar } from "@/components/Navbar";
 import { DataAccessState } from "@/components/shared/DataAccessState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { useStudentWorkspace } from "@/lib/student-workspace";
 
 function PortalContents({ children }: { children: ReactNode }) {

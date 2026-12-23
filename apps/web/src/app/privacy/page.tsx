@@ -11,9 +11,12 @@ import {
 } from "../../features/privacy/PrivacyCenter";
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
 import { ApiClient } from "../../lib/api/client";
-import { AssistantSettingsCenter } from "@/features/assistance/AssistantSettingsCenter";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { OperationalPrivacy } from "@/features/privacy/OperationalPrivacy";
+
+// Only the demo builds draw this; the running platform must not send its code.
+const AssistantSettingsCenter = dynamic(() => import("@/features/assistance/AssistantSettingsCenter").then(module => module.AssistantSettingsCenter));
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 
