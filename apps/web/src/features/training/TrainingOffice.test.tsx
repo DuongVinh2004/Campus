@@ -353,6 +353,16 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(await screen.findByRole("heading", { name: "Kế hoạch 2027–2028" })).toBeInTheDocument();
   });
 
+  it("takes a year code typed with the dash the page itself writes", async () => {
+    fakeApi(base({ "GET /v1/training/years": () => [] }));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Tạo năm học" }));
+    const form = await screen.findByRole("form", { name: "Năm học" });
+    fireEvent.change(within(form).getByLabelText("Mã năm học"), { target: { value: "2027–2028" } });
+    expect(within(form).getByLabelText("Mã năm học")).toHaveValue("2027-2028");
+    expect(within(form).getByLabelText("Tên")).toHaveValue("Kế hoạch năm học 2027–2028");
+  });
+
   it("names the period set instead of its code in the term table", async () => {
     fakeApi(base());
     show("year");

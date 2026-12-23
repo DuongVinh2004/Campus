@@ -1,7 +1,8 @@
 """Web Push for in-app notifications: a person opts in per device; the job sends a short alert after each notification.
 
 What leaves the server is the notification title and the in-app link, encrypted for the subscriber. The body stays in the
-inbox. A subscription the push service reports as gone (404/410) is removed; one that keeps failing stops being tried.
+inbox. A subscription the push service reports as gone (404/410) is removed. One the service keeps refusing stops being
+tried until its browser checks in again; a network error, 429 or 5xx says nothing about the device and is not counted.
 """
 from __future__ import annotations
 
@@ -70,8 +71,10 @@ class WebPushService:
         ended without a sign-out) is dropped here, and `mine: False` tells the browser to drop its side too."""
         key = _hash(endpoint)
         with self.store.tx() as c:
-            row = c.execute("SELECT subject_id FROM ops_push_subscriptions WHERE endpoint_hash=?", (key,)).fetchone()
+            row = c.execute("SELECT subject_id, failures FROM ops_push_subscriptions WHERE endpoint_hash=?", (key,)).fetchone()
             mine = row is not None and row["subject_id"] == identity.subject_id
+            if mine and row["failures"]:  # the browser still holds it: a device that was given up on is tried again
+                c.execute("UPDATE ops_push_subscriptions SET failures=0 WHERE endpoint_hash=?", (key,))
             if row is not None and not mine:
                 c.execute("DELETE FROM ops_push_subscriptions WHERE endpoint_hash=?", (key,))
                 self.store.audit(c, identity.subject_id, "push.release", key[:16], {})
@@ -91,6 +94,7 @@ class PushDispatcher:
         rows = self.store.query("SELECT * FROM ops_push_outbox WHERE sent_at IS NULL AND attempts<? ORDER BY id LIMIT ?",
                                 (MAX_ATTEMPTS, self.batch))
         delivered = 0
+        refused: set[str] = set()  # one failure per device per run, however many alerts were waiting
         for row in rows:
             subs = self.store.query("SELECT * FROM ops_push_subscriptions WHERE subject_id=? AND failures<?", (row["subject_id"], MAX_FAILURES))
             payload = json.dumps({"title": row["title"], "link": row["link"] or "/notifications", "tag": f"campus247-{row['id']}"},
@@ -99,7 +103,7 @@ class PushDispatcher:
             for sub in subs:
                 try:
                     status = await self.sender.send(sub["endpoint"], sub["p256dh"], sub["auth"], payload)
-                except Exception:  # network failure: counted, retried next run
+                except Exception:  # network failure: the alert is retried next run
                     status = 0
                 with self.store.tx() as c:
                     if status in (200, 201, 202):
@@ -107,7 +111,8 @@ class PushDispatcher:
                         c.execute("UPDATE ops_push_subscriptions SET last_success_at=?, failures=0 WHERE endpoint_hash=?", (now_iso(), sub["endpoint_hash"]))
                     elif status in (404, 410):
                         c.execute("DELETE FROM ops_push_subscriptions WHERE endpoint_hash=?", (sub["endpoint_hash"],))
-                    else:
+                    elif status and status != 429 and status < 500 and sub["endpoint_hash"] not in refused:
+                        refused.add(sub["endpoint_hash"])
                         c.execute("UPDATE ops_push_subscriptions SET failures=failures+1 WHERE endpoint_hash=?", (sub["endpoint_hash"],))
             with self.store.tx() as c:
                 if ok or not subs:

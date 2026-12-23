@@ -84,19 +84,16 @@ def test_booking_conflict_and_rules(svc, student):
 
 def test_class_occupancy_blocks_booking(svc, student):
     student = identity(IdentityRole.LECTURER, "Giảng viên D")  # lecture halls are requested by lecturers (UAM)
-    # The next seeded lesson in any bookable room (the semester ends in December: a fixed room may have none left).
-    rooms = {r["room_code"] for r in svc.list_rooms(building=None, kind=None, min_capacity=None, q=None)["items"]}
-    rows = svc.store.query("SELECT starts_at, location FROM ops_schedule WHERE kind='CLASS' AND starts_at > ? ORDER BY starts_at",
-                           ((datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),))
-    future = next((r for r in rows if r["location"] in rooms), None)
-    if future is None:
-        pytest.skip("no seeded lesson left after tomorrow")
-    lesson = datetime.fromisoformat(future["starts_at"]).astimezone(ICT)
-    start = lesson.replace(minute=lesson.minute - lesson.minute % 15)  # bookings sit on the 15-minute grid; lessons need not (09:35)
-    if start > datetime.now(ICT) + timedelta(days=13):
-        pytest.skip("timetable seed ends before the booking horizon")
-    preview = svc.preview_booking(student, {"room_id": room(svc, future["location"])["id"], "date": start.date().isoformat(),
-                                            "start": start.strftime("%H:%M"), "end": (start + timedelta(minutes=60)).strftime("%H:%M"),
+    # The test makes its own lesson: the seeded semester covers only some of the dates this can be run on.
+    hall, day = room(svc, "H3-205"), future_day(2)
+    lesson = datetime.fromisoformat(f"{day}T10:00:00+07:00").astimezone(timezone.utc)
+    with svc.store.tx() as c:
+        c.execute("UPDATE ops_schedule SET deleted_at=? WHERE location=?", (lesson.isoformat(), hall["room_code"]))
+        c.execute("""INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at)
+                     VALUES(?,'TEST','CLASS','THU001','Buổi học thử',?,?,?,'','','test',?,?)""",
+                  (generate_uuid7(), lesson.isoformat(timespec="seconds"), (lesson + timedelta(minutes=90)).isoformat(timespec="seconds"),
+                   hall["room_code"], lesson.isoformat(), lesson.isoformat()))
+    preview = svc.preview_booking(student, {"room_id": hall["id"], "date": day, "start": "10:00", "end": "11:00",
                                             "purpose": "Thử trùng lịch lớp", "attendees": 3})
     assert preview["conflicts"][0]["type"] == "CLASS" and not preview["can_confirm"]
 

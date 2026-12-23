@@ -422,18 +422,18 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,submitted_by=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), actor.subject_id, row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SUBMITTED", row["id"], {"status": new})
             if new == "PENDING_APPROVAL":
-                self._tell_approvers(c, actor, row, "Thông báo chờ duyệt: ")
+                self._tell_approvers(c, {actor.subject_id, row["author_subject_id"], row["edited_by"]}, row, "Thông báo chờ duyệt: ")
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": new}, c)
         if new == "PUBLISHING":
             self.publish_step(row["id"])
             result["status"] = self._row(row["id"])["status"]
         return result
 
-    def _tell_approvers(self, c, asker: IdentityContext, row: dict, title: str) -> None:
-        """Something waits for a second person: everyone who may decide it hears of it, but not the one who asked."""
+    def _tell_approvers(self, c, own: set[str | None], row: dict, title: str) -> None:
+        """Something waits for a second person: everyone who may decide it hears of it, but not those whose own it is."""
         names = {role.value for role in STAFF}
         for who in self.directory.all_recipients():
-            if who.subject_id != asker.subject_id and names.intersection(who.roles):
+            if who.subject_id not in own and names.intersection(who.roles):
                 self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title + row["title"], f"{row['code']} · {row['issuer_unit']}", _QUEUE)
 
     def approve(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, *, approve: bool = True) -> dict:
@@ -739,7 +739,7 @@ class AnnouncementService:
                           (uuid7(), row["id"], actor.subject_id, preview["payload"], now))
                 c.execute("UPDATE ann_announcements SET updated_at=?,row_version=row_version+1 WHERE id=?", (now, row["id"]))
                 self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISION_SUBMITTED", row["id"], {"material": bool(m["material"])})
-                self._tell_approvers(c, actor, row, "Bản sửa chờ duyệt: ")
+                self._tell_approvers(c, {actor.subject_id}, row, "Bản sửa chờ duyệt: ")
                 return self._remember(actor, idempotency_key, {"id": row["id"], "revision": row["revision"], "pending_approval": True}, c)
             self._discard_pending(c, row["id"], actor.subject_id, "superseded")  # left over from when the rule applied
             revision = self._apply_revision(c, row, m, actor.subject_id, actor.subject_id, {})
