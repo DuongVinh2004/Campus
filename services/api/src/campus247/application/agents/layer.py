@@ -343,8 +343,8 @@ class AgentLayer:
         for pattern, text in _PAGES:
             if re.search(pattern, folded):
                 return ["**Việc bạn nhờ làm:** " + text]
-        return ["**Việc bạn nhờ làm:** chưa có thủ tục trực tuyến cho việc này; bạn có thể gửi yêu cầu hỗ trợ ở "
-                "[Dịch vụ](/services)."]
+        return [("**Việc bạn nhờ làm:** Campus 24/7 chưa có biểu mẫu cho việc này nên mình chưa làm giúp được; bạn làm theo hướng "
+                 "dẫn của trường, hoặc gửi yêu cầu hỗ trợ ở [Dịch vụ](/services).")]
 
     def _planned_procedure(self, identity, turn_text: str, plan):
         """The procedure the model chose, kept when the turn has at least one word that sets that procedure apart."""

@@ -147,12 +147,27 @@ async def test_no_second_pass_when_retrieval_never_reaches_an_old_year_unit():
     s = _two_row_stack(Outcome("refuse", "x", reason="no_source"))
     probes = []
 
-    async def probe(*args):
-        probes.append(args)
+    async def probe(*args, **near):
+        probes.append(near)
         return False
     s.node.service.reaches_other_year = probe
     await s.node(s.state, context=s.ctx)
-    assert len(probes) == 1 and len(s.seen) == 1
+    assert len(probes) == 2 and len(s.seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_old_notice_far_down_the_list_is_read_only_when_the_current_sources_have_nothing():
+    """On 1,731 questions such a notice stood first to third in 22 of 23 that needed it, and lower in 202 of 235 that did not."""
+    from campus247.rag_v2.types import Outcome
+
+    async def probe(*args, near=12):
+        return near >= 5     # it stands fifth
+    for outcome, passes in ((Outcome("answer", "x"), 1), (Outcome("refuse", "x", reason="no_source"), 2)):
+        s = _two_row_stack(outcome)
+        s.node.service.reaches_other_year = probe
+        await s.node(s.state, context=s.ctx)
+        assert len(s.seen) == passes and s.units[1].unit_id not in s.seen[0]
+        assert passes == 1 or s.units[1].unit_id in s.seen[1]
 
 
 @pytest.mark.asyncio
@@ -174,7 +189,7 @@ async def test_question_without_any_year_reads_both_years_when_an_old_one_is_rea
     from campus247.rag_v2.types import Outcome
     s = _two_row_stack(Outcome("answer", "x"))
 
-    async def probe(*args):
+    async def probe(*args, near=12):
         return True
     s.node.service.reaches_other_year = probe
     state = replace(s.state, request=replace(s.state.request, query=question))

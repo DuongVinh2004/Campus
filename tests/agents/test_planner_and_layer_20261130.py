@@ -78,6 +78,16 @@ def test_question_marks_ending_words_requests_by_name_and_reports_of_past_action
     assert planner.parts("Phòng nhỏ còn trống không?")[1] == []          # "nhỏ" (small) is not "nhờ" (ask someone)
 
 
+@pytest.mark.parametrize("question", [
+    "Gửi đơn giấy hay làm trên mạng ạ", "nộp đơn trực tiếp hay gửi online vậy ạ", "Làm đơn ở phòng đào tạo hay nộp qua mạng"])
+def test_which_of_two_ways_something_is_done_is_a_question(question):
+    assert planner.parts(question)[1] == []
+
+
+def test_a_request_that_offers_a_choice_is_still_a_request():
+    assert planner.parts("làm đơn bảo lưu giúp em, nộp online hay trực tiếp đều được")[1] == ["làm đơn bảo lưu giúp em"]
+
+
 def test_the_question_part_borrows_its_subject_from_the_action_part():
     plan = planner.code_plan("Giúp em làm đơn xin bảo lưu và cho em hỏi điều kiện là gì")
     assert "bảo lưu" in plan.steps[0].arguments["question"]

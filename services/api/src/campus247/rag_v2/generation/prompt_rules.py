@@ -30,7 +30,15 @@ RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "tests/rag_v2/verification/test_polarity_shared_phrase_20261114.py::test_punctuation_between_a_negator_and_its_object_changes_nothing",
         "eval:real-style-20261114.jsonl#RS-04")),
     ("G08-RUMOUR", "Câu hỏi có thể nêu một điều nghe đồn", (
-        "eval:real-style-20261114.jsonl#RS-02",)),
+        "eval:real-style-20261114.jsonl#RS-02",
+        "eval:broad-20261222/cases.jsonl#BR-004")),
+    ("G37-EVERYDAY-WORDS", "Người hỏi dùng từ đời thường", (
+        "eval:people-20261222/cases.jsonl#PQ-092",)),
+    ("G38-TWO-FIGURES", "Hai nguồn ghi hai con số khác nhau", (
+        "eval:broad-20261222/cases.jsonl#BR-164",)),
+    ("G39-AS-TYPED", "Nếu dữ liệu có \"as_typed\"", (
+        "tests/rag_v2/test_typed_question_20261222.py::test_the_writer_and_the_check_see_the_question_as_typed",
+        "eval:broad-20261222/cases.jsonl#BR-197")),
     ("G09-CONTACT-LABELS", "PUBLIC_CONTACT_*", (
         "tests/rag_v2/generation/test_generate.py::test_contacts_do_not_reach_egress_and_unknown_markers_are_dropped",
         "tests/rag_v2/generation/test_generate.py::test_contact_pipeline_generates_checks_restores_or_refuses")),
@@ -41,6 +49,9 @@ RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "tests/rag_v2/test_heading_evidence.py::test_a_semester_stated_only_in_the_heading_is_supported",)),
     ("G12-PARTIAL-ANSWER", "Đọc tất cả nguồn.", (
         "tests/rag_v2/test_service.py::test_partial_keeps_only_verified_statement_without_regenerating",)),
+    ("G36-CREDITS-IN-WORDS", "Trong kế hoạch giảng dạy", (
+        "tests/rag_v2/verification/test_credits_in_words_20261222.py::test_the_number_after_the_code_may_be_written_as_credits",
+        "eval:broad-20261222/cases.jsonl#BR-276")),
     ("G13-TITLE-CONTEXT", "Tên tài liệu nằm trước dấu", (
         "tests/rag_v2/test_heading_evidence.py::test_a_cohort_inside_the_sources_range_is_not_an_unstated_code",
         "tests/rag_v2/test_scope_ranges_20261114.py::test_verification_accepts_the_cohort_a_stated_range_contains_and_rejects_others")),
@@ -96,7 +107,7 @@ RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("G34-SCOPE-RELAXED", "Nếu dữ liệu có \"scope_relaxed\"", (
         "tests/rag_v2/test_guided_answers_20261114.py::test_year_with_no_source_is_relaxed_and_the_difference_is_stated_before_the_answer",)),
     ("G35-JSON-ONLY", "Chỉ trả JSON", (
-        "tests/rag_v2/generation/test_generate.py::test_only_twelve_units_and_structured_output",
+        "tests/rag_v2/generation/test_generate.py::test_sources_beyond_the_limit_are_not_sent_and_cannot_be_cited",
         "tests/rag_v2/generation/test_generate.py::test_malformed_drafts_are_empty")),
 )
 

@@ -28,14 +28,14 @@ def test_oversized_parent_falls_back_to_the_fine_unit_and_flags_it():
 
 
 def test_budget_is_never_exceeded_without_any_parent():
-    units = [make(f"u{i}", "z" * 3_000, f"c{i}") for i in range(12)]
+    units = [make(f"u{i}", f"{i} " + "z" * 3_000, f"c{i}") for i in range(12)]
     packed, truncated = pack_context(units, None, budget=19_000)
     assert sum(payload_bytes(unit) for unit in packed.values()) <= 19_000
     assert len(packed) <= MAX_SOURCES and truncated
 
 
-def test_source_count_is_bounded_for_the_semantic_verifier():
-    units = [make(f"u{i}", "ngắn", f"c{i}") for i in range(12)]
+def test_source_count_is_bounded():
+    units = [make(f"u{i}", f"ngắn {i}", f"c{i}") for i in range(MAX_SOURCES + 4)]
     packed, truncated = pack_context(units, None, budget=19_000)
     assert len(packed) == MAX_SOURCES and truncated
 
@@ -112,3 +112,16 @@ async def test_running_out_of_time_says_so_and_a_real_outage_still_says_connecti
     assert "lỗi kết nối" not in slow.text
     outage = await answer(index=Down(), gateway=FakeGateway())
     assert outage.kind == "transient_error" and outage.text == TRANSIENT_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_the_writer_is_given_every_packed_source_and_the_rows_of_a_table_fill_the_space():
+    from campus247.rag_v2.generation.generate import generate_draft
+    from campus247.rag_v2.understanding.analyze import analyze
+    rows = [make(f"u{i}", f"Học phần {i}: 3 tín chỉ.", f"c{i}") for i in range(MAX_SOURCES + 4)]
+    packed, _ = pack_context(rows, None, budget=14_000)
+    gateway = FakeGateway()
+    question = "Chương trình gồm những học phần nào?"
+    await generate_draft(gateway, question, analyze(question, ()), list(packed.values()), deadline_ms=1000, max_output_tokens=900)
+    sent = json.loads("".join(item["content"] for item in gateway.requests[0].input_items))
+    assert len(sent["sources"]) == len(packed) == MAX_SOURCES > 12

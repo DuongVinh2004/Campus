@@ -6,21 +6,25 @@ import math
 import os
 import re
 import time
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from weakref import WeakKeyDictionary
 
 from campus247.rag_v2.observability.vector_stats import VECTOR_STATS
 from campus247.rag_v2.ports import Reranker, UnitIndex
-from campus247.rag_v2.scope_ranges import covers
+from campus247.rag_v2.scope_ranges import excludes, unit_covers
 from campus247.rag_v2.types import Candidate, Understanding, Unit
 from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TOPICS, _TRACKS, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 
 
 RRF_K = 60
-# Without a reranker, lexical hits at this rank or better stay inside the packed rows (0 disables).
+# Without a reranker, lexical and vector hits at these ranks or better stay inside the packed rows (0 disables).
 LEXICAL_PIN = 4
+VECTOR_PIN = 1
+# The rows that are sure to be read; more pages are, while their bytes fit (see rag_v2.service.CONTEXT_CHUNKS). Pinning inside a
+# window of eight was tried and lost more pages than it found.
 PACK_WINDOW = 6
 # Topic-titled documents kept in the packed rows (see _topic_titled); an environment switch to measure both ways.
 TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
@@ -28,6 +32,10 @@ TOPIC_TITLED = os.environ.get("CAMPUS247_TOPIC_TITLED", "1") != "0"
 TOPIC_PIN = 2
 # A topic whose words appear in the titles of more than this share of documents adds no list ("chương trình", "ngành").
 TOPIC_TITLE_SHARE = 0.1
+# A page that is first for this many of the router's phrases is read, at most this many such pages (see pin_agreed; 0 pages: off).
+PHRASE_AGREE = 2
+PHRASE_PINS = 1
+WHOLE_WEIGHT = 2.0   # of the question itself against each of its other wordings (see fuse_wordings)
 
 
 def label_only_page(unit: Unit) -> bool:
@@ -91,7 +99,12 @@ class RetrievalResult:
 def scope_allows(u: Understanding, unit: Unit) -> bool:
     scope = unit.scope
     if (u.cohort and scope.cohorts and fold(u.cohort) not in {fold(c) for c in scope.cohorts}
-            and not covers(unit.text, u.cohort)):  # "K70 trở về trước" contains K69
+            and not unit_covers(unit, u.cohort)):  # "K70 trở về trước" contains K69
+        return False
+    # An annex of a regulation "từ khóa 70" is for those cohorts too, though only its first article says so. That article stays: it tells
+    # an older cohort which rules it has instead.
+    if (u.cohort and unit.applies_to and excludes(unit.applies_to, u.cohort)
+            and not any(sentence in unit.text for sentence in unit.applies_to.split(" ; "))):
         return False
     if u.academic_year and scope.academic_years and u.academic_year not in scope.academic_years:
         return False
@@ -166,6 +179,32 @@ def _diverse(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Cand
             articles.add(article)
             if len(chosen) == count:
                 return chosen
+    return chosen
+
+
+def _page(uid: str, index: UnitIndex) -> str:
+    unit = index.get(uid)
+    if unit is None or not unit.chunk_ids:
+        return uid
+    page_key = getattr(index, "page_key", None)
+    return page_key(unit) if page_key is not None else unit.chunk_ids[0]
+
+
+def _one_per_page(ranked: list[Candidate], index: UnitIndex, count: int) -> list[Candidate]:
+    """The first ``count`` hits without a second piece of the same page.
+
+    The writer reads the whole page of a hit, so another piece of it brings nothing new and only takes the place of the next page (a
+    page cut into many small pieces took all twelve). A curriculum row stays: it is read beside its page, with its own headings.
+    """
+    chosen, pages = [], set()
+    for candidate in ranked:
+        page, unit = _page(candidate.unit_id, index), index.get(candidate.unit_id)
+        if page in pages and (unit is None or unit.kind != "curriculum_row"):
+            continue
+        pages.add(page)
+        chosen.append(candidate)
+        if len(chosen) == count:
+            break
     return chosen
 
 
@@ -306,7 +345,7 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     # Diversity is a shortlist for the reranker, not a relevance filter. When
     # reranking is disabled, keep the fused top-k directly: otherwise sibling
     # clauses lose their slots to lower-ranked documents before context packing.
-    chosen = ranked[:final_limit] if rerank_deadline_s == 0 else _diverse(ranked, index, max(10, preselect))
+    chosen = _one_per_page(ranked, index, final_limit) if rerank_deadline_s == 0 else _diverse(ranked, index, max(10, preselect))
     trace = {"status": "EMPTY", "eligible": len(allowed), "lexical": len(lexical), "vector": len(vector),
              "vector_failed": vector_failed, "fused": len(ranked), "preselected": len(chosen),
              "documents": len({index.get(c.unit_id).document_id for c in chosen}),
@@ -334,13 +373,16 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
             trace["status"] = ("RRF_ONLY" if rerank_deadline_s == 0
                                else "RRF_TIMEOUT" if isinstance(error, TimeoutError) else "RRF_ERROR")
     if LEXICAL_PIN and chosen and rerank_deadline_s == 0:
-        # Context packing reads only the first PACK_WINDOW rows, so the strongest lexical hits
-        # (exact codes and names that vectors miss) must sit inside that window.
+        # Only the first PACK_WINDOW rows are sure to be read, and fusion puts what one branch alone finds below everything both find.
+        # The strongest lexical hits (exact codes and names that vectors miss) and the page nearest by meaning (asked for in words
+        # that no document uses: "lam online truoc hay mang giay to len phong") must sit inside that window.
         pinned = sorted((c for c in ranked if c.lexical_rank is not None and c.lexical_rank <= LEXICAL_PIN
                          and c.unit_id not in labels),
                         key=lambda c: c.lexical_rank)
+        pinned += [c for c in ranked if c.vector_rank is not None and c.vector_rank <= VECTOR_PIN and c.unit_id not in labels]
         head = chosen[:PACK_WINDOW]
-        missing = [c for c in pinned if all(c.unit_id != h.unit_id for h in head)]
+        read = {_page(h.unit_id, index) for h in head}
+        missing = [c for c in _one_per_page(pinned, index, LEXICAL_PIN + VECTOR_PIN) if _page(c.unit_id, index) not in read]
         if missing:
             head = head[:max(0, PACK_WINDOW - len(missing))] + missing
             kept = {c.unit_id for c in head}
@@ -373,6 +415,73 @@ async def retrieve(u: Understanding, index: UnitIndex, reranker: Reranker, *,
     final = tuple(replace(c, final_rank=i) for i, c in enumerate(chosen[:final_limit], 1))
     trace["returned"] = len(final)
     return RetrievalResult(final, fallback, trace)
+
+
+def fuse_wordings(whole: RetrievalResult, others: list[RetrievalResult], index: UnitIndex, *, limit: int) -> RetrievalResult:
+    """The question's own ranking fused with those of its other wordings (as typed, in the words official documents use).
+
+    The question counts twice: another wording adds a page or moves one up, it does not decide the order. A page counts once whichever
+    of its pieces a wording found. Only the ranking changes: the units and their authorization are those the searches returned.
+    """
+    scores, first = Counter(), {}
+    for weight, result in ((WHOLE_WEIGHT, whole), *((1.0, other) for other in others)):
+        seen = set()
+        for rank, candidate in enumerate(result.candidates, 1):
+            unit = index.get(candidate.unit_id)
+            key = candidate.unit_id if unit is None or unit.kind == "curriculum_row" else _page(candidate.unit_id, index)
+            if key not in seen:
+                seen.add(key)
+                scores[key] += weight / (RRF_K + rank)
+                first.setdefault(key, candidate)
+    ranked = sorted(first, key=lambda key: -scores[key])[:limit]   # stable: ties keep the order in which they were found
+    candidates = tuple(replace(first[key], fused_score=scores[key], final_rank=i) for i, key in enumerate(ranked, 1))
+    failed = bool(whole.trace.get("vector_failed")) or any(other.trace.get("vector_failed") for other in others)
+    return RetrievalResult(candidates, whole.fallback_used, {**dict(whole.trace), "vector_failed": failed,
+                                                             "wordings": 1 + len(others), "returned": len(candidates)})
+
+
+def keep_first(result: RetrievalResult, whole: RetrievalResult, index: UnitIndex) -> RetrievalResult:
+    """Keep the page nearest to the question by meaning inside the rows that are sure to be read.
+
+    `retrieve` put it there (see its pins), and fused with the other wordings of the question it falls out again: a page that both branches
+    find for two wordings stands above it. Nothing else moves.
+    """
+    read = {_page(c.unit_id, index) for c in result.candidates[:PACK_WINDOW]}
+    pins = [c for c in whole.candidates if c.vector_rank is not None and c.vector_rank <= VECTOR_PIN and _page(c.unit_id, index) not in read]
+    if not pins:
+        return result
+    head = list(result.candidates[:PACK_WINDOW - len(pins)]) + pins
+    kept = {c.unit_id for c in head}
+    rows = head + [c for c in result.candidates if c.unit_id not in kept]
+    return replace(result, candidates=tuple(replace(c, final_rank=i) for i, c in enumerate(rows[:max(len(result.candidates), len(head))], 1)))
+
+
+def pin_agreed(result: RetrievalResult, phrases: list[str], u: Understanding, index: UnitIndex) -> RetrievalResult:
+    """Keep the page that several of the router's phrases find first inside the rows that are sure to be read.
+
+    Searched as one query the phrases find what holds a little of each: the clause that is first for "vi phạm quy chế thi" and for
+    "xử lý vi phạm thi" was lost in "quay cóp, vi phạm quy chế thi, xử lý vi phạm thi, kỷ luật sinh viên". A page that is first for one
+    phrase alone says little; first for PHRASE_AGREE of them, it is about what they have in common. The keyword branch costs a few
+    milliseconds a phrase. Nothing else moves.
+    """
+    allowed = {uid for uid in index.all_ids() if (unit := index.get(uid)) is not None and scope_allows(u, unit)}
+    votes, first = Counter(), {}
+    for phrase in phrases:
+        for uid, _ in index.lexical(phrase, 1, allowed=allowed) if allowed else ():
+            key = _page(uid, index)
+            votes[key] += 1
+            first.setdefault(key, uid)
+    read = {_page(c.unit_id, index) for c in result.candidates[:PACK_WINDOW]}
+    pins = [first[key] for key, count in votes.most_common(PHRASE_PINS) if count >= PHRASE_AGREE and key not in read]
+    if not pins:
+        return result
+    by_id = {c.unit_id: c for c in result.candidates}
+    pinned = [by_id.get(uid) or Candidate(uid, 1, None, 0.0) for uid in pins]
+    head = list(result.candidates[:PACK_WINDOW - len(pinned)]) + pinned
+    kept = {c.unit_id for c in head}
+    rows = head + [c for c in result.candidates if c.unit_id not in kept]
+    return replace(result, candidates=tuple(replace(c, final_rank=i) for i, c in enumerate(rows[:max(len(result.candidates), len(head))], 1)),
+                   trace={**dict(result.trace), "phrases_pinned": len(pinned)})
 
 
 def fuse_retrievals(primary: RetrievalResult, secondary: RetrievalResult, *, limit: int = 12, k: int = 60) -> RetrievalResult:
