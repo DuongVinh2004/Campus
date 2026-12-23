@@ -479,7 +479,14 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
-    crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher())
+    from campus247.infrastructure.knowledge.google_drive import GoogleDriveFiles, read_key
+    file_host = None  # without the key, a file that a school page shows from Google Drive is named in the report for a person
+    if os.environ.get("CAMPUS247_GOOGLE_DRIVE_KEY_FILE"):
+        try:
+            file_host = GoogleDriveFiles(read_key(os.environ["CAMPUS247_GOOGLE_DRIVE_KEY_FILE"]))
+        except (OSError, ValueError) as error:
+            logging.getLogger("campus247.ingestion").warning("google_drive_key_unavailable kind=%s; files on Google Drive are left to a person", type(error).__name__)
+    crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher(), file_host=file_host)
     features = worker_feature_service()
     failed = ErrorLog()
 

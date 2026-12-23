@@ -98,6 +98,19 @@ shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit is not th
   `/etc/campus247/campus247.env`: then the newest n finished builds (at least 2), the index the API was started with and every build an API
   process still uses are kept. A build that might fill the disk does not start and says so in the journal.
 - **Network:** the crawler reads `https://*.huce.edu.vn` only, about one request every 3 seconds, and follows `robots.txt`.
+- **Files on Google Drive:** most notices of the student affairs office are one file shown from Google Drive. Google closes the download addresses
+  to programs, so the crawler asks the Drive API, which needs a key of the owner (free). Without a key each file is named in the report of the run for a
+  person. To set it up: in the Google Cloud console enable "Google Drive API", create an API key, restrict it to that API and to the address of
+  this server, then put it in a file and name the file in `/etc/campus247/campus247.env`:
+
+  ```sh
+  sudo install -m 0600 -o campus247 -g campus247 /dev/null /etc/campus247/google-drive.key
+  sudoedit /etc/campus247/google-drive.key      # the key alone, on one line
+  # CAMPUS247_GOOGLE_DRIVE_KEY_FILE=/etc/campus247/google-drive.key
+  sudo systemctl restart campus247-worker
+  ```
+
+  The key opens only what anybody with the link can open. `google_drive_key_unavailable` in the journal means that the file cannot be read.
 - **Check:** `journalctl -u campus247-worker -n 50`; add a small text file on the page Tài liệu and wait until it says "Chatbot đã dùng được".
 
 ## Ledgers and logs

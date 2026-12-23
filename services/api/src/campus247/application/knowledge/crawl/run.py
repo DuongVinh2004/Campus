@@ -22,7 +22,7 @@ from campus247.application.knowledge.crawl.docx_text import DocxError, docx_to_t
 from campus247.application.knowledge.crawl.html_text import FACT, PageTooLarge, extract_page
 from campus247.application.knowledge.crawl.picture_pdf import pictures_to_pdf, read_picture
 from campus247.application.knowledge.crawl.pii import scan_personal_data
-from campus247.application.knowledge.crawl.rules import RobotsPolicy, classify, excluded, file_name, identity, normalize_link, normalize_url, parse_sitemap, url_variants, wanted
+from campus247.application.knowledge.crawl.rules import RobotsPolicy, classify, excluded, file_name, identity, normalize_link, normalize_url, page_number, parse_sitemap, url_variants, wanted
 from campus247.application.knowledge.platform_models import DOCX_MEDIA, PlatformError
 
 LOGGER = logging.getLogger("campus247.crawl")
@@ -35,7 +35,9 @@ HOST_ERRORS = 5            # answers a host may fail in a row before the run lea
 MAX_SITEMAPS = 20
 MAX_PICTURES = 30          # pages of a notice published as pictures
 LIST_LEAD = 7 * 86400      # seconds: a page that lists others is read again before pages seen up to a week earlier, because new ones show there
-FIRST, ATTACHED, FRESH, KNOWN = range(4)  # the order in which addresses are read
+NEW_PARTS = 3              # parts of a list ("trang 1, 2, 3") that new pages show on; the ones behind them hold what was there before
+HEADLINE_CHARS = 20        # what a link says when it leads to an article; the words of a menu are shorter
+FIRST, ATTACHED, FRESH, MENU, KNOWN = range(5)  # the order in which addresses are read
 # The date of a document that a notice refers to is not what the notice tells: "Thực hiện Quyết định số 12/QĐ-ĐHXD ngày 10/12/2026 của Hiệu trưởng".
 _DOCUMENT = r"(?:quyết định|công văn|kế hoạch|thông báo|nghị quyết|nghị định|thông tư|tờ trình|quy chế|quy định|hướng dẫn|công điện|văn bản)"
 CITED = re.compile(rf"\b(?:{_DOCUMENT}\s+(?:liên tịch\s+)?số\b|(?:căn cứ|thực hiện|theo)\s+(?:nội dung\s+)?{_DOCUMENT}\b)[^.;]{{0,120}}?(?:ngày\s+)?"
@@ -71,6 +73,7 @@ class Pictures:
     sheets: list = field(default_factory=list)
     failed: int = 0
     unread: int = 0
+    closed: str = ""  # a host that keeps them from crawlers
 
 
 def safe_filename(name: str, extension: str) -> str:
@@ -80,7 +83,7 @@ def safe_filename(name: str, extension: str) -> str:
 
 def attachment_title(item: Address, final: str) -> str:
     """What people call the file: the words of its link, or else its name together with the article it belongs to."""
-    text = re.sub(r"\s*[(\[]?\.?(?:pdf|docx?|txt)[)\]]?\s*$", "", item.text, flags=re.I).strip(" .:-")
+    text = re.sub(r"\s*[(\[]?\.?(?:pdf|docx?|txt)[)\]]?\s*$", "", item.text, flags=re.I).strip(" .:-()[]")
     if len(text) >= 3 and not EMPTY_LINK_TEXT.fullmatch(text):
         return text[:300] if len(text) >= 10 or not item.parent_title else f"{text} ({item.parent_title[:200]})"
     name = re.sub(r"[-_+\s]+", " ", unicodedata.normalize("NFC", item.file_name or file_name(final))).strip()
@@ -193,7 +196,8 @@ class CrawlRun:
             if page["version_id"]:
                 self._push(item, KNOWN, page["last_seen_at"].timestamp())
             else:  # only when something links to it: it is no document
-                item.origin, item.seen_at = "", page["last_seen_at"].timestamp() - (LIST_LEAD if page["status"] == "LISTING" else 0)
+                newest = page["status"] == "LISTING" and (page_number(page["url"], page["url"]) or 0) <= NEW_PARTS
+                item.origin, item.seen_at = "", page["last_seen_at"].timestamp() - (LIST_LEAD if newest else 0)
         for url in self._sitemap_pages:
             self._line_up(Address(url, 1, "sitemap"), FRESH, 1)
 
@@ -393,14 +397,14 @@ class CrawlRun:
         if listing:
             self._lists.add(identity(item.url))
         title = (page.title or next((line for line in page.text.splitlines() if 10 <= len(line) <= 200), "") or attachment_title(item, final))[:300]
-        attached = self._follow(item, page, listing, title)
+        attached = self._follow(item, page, final, listing, title)
         findings = await asyncio.to_thread(scan_personal_data, title + "\n" + page.text)
         if findings:
             return self._decide(item.url, "page", "BLOCKED_PII", findings_text(findings), title=title)
-        hosted = [] if listing else list(dict.fromkeys(map(hosted_address, page.file_hosts)))
+        hosted = [] if _front(final) else list(dict.fromkeys(map(hosted_address, page.file_hosts)))
         attached += len(hosted)
         for address in hosted:
-            await self._hosted_file(Address(address, item.depth + 1, "attachment", _words(page, address), title, page.published_at), final)
+            await self._hosted_file(Address(address, item.depth + 1, "attachment", _words(page, address), "" if listing else title, None if listing else page.published_at), final)
         lines = page.text.split("\n")
         if _same(lines[0], title):
             lines = lines[1:]
@@ -427,8 +431,10 @@ class CrawlRun:
         await self._accept(item=item, key=key, final=final, resource=resource, known=known, label="page", published=page.published_at, title=title,
                            filename=safe_filename(file_name(final), ".txt"), media="text/plain", body="\n".join([*head, "", *lines]).encode("utf-8"), sha=_sha(page.text.encode("utf-8")))
 
-    def _follow(self, item, page, listing, title) -> int:
-        """Puts the links of a page in line: the files of an article first, then pages not read before. Returns the number of files."""
+    def _follow(self, item, page, final, listing, title) -> int:
+        """Puts the links of a page in line: the files of an article first, then pages not read before. Of those, what the page itself
+        lists goes before the next part of the list, and the menus of the site, which stand on every page, come last. Returns the
+        number of files."""
         attached = 0
         nearby = set(page.content_links)
         for link in page.links:
@@ -440,7 +446,12 @@ class CrawlRun:
                 attached += 1
                 self._line_up(Address(url, item.depth + 1, "attachment", text, "" if listing else title, None if listing else page.published_at), ATTACHED)
             elif self.source["kind"] != "PAGE" and item.depth < self.source["max_depth"]:
-                self._line_up(Address(url, item.depth + 1, "link", text), FRESH, item.depth)
+                part = page_number(url, final)
+                if part is not None:  # the same list goes on there: it is no step deeper, and older pages come after newer ones
+                    self._line_up(Address(url, item.depth, "link", text), FRESH, item.depth + 0.5 + part / 1e10)
+                else:
+                    self._line_up(Address(url, item.depth + 1, "link", text), MENU if link in page.menu_links else FRESH,
+                                  item.depth + (0 if len(text) >= HEADLINE_CHARS else 0.25))
         return attached
 
     async def _hosted_file(self, item, final):
@@ -448,16 +459,25 @@ class CrawlRun:
         if item.url in self._seen:
             return
         self._seen.add(item.url)
-        title = attachment_title(item, final) if item.text else f"{item.parent_title[:200]} (tệp đính kèm)"
-        if self.service.file_host is None or not self.service.file_host.handles(item.url):  # no key for it was configured
-            return self._decide(item.url, "document", "NEEDS_PERSON", f"tệp nằm ngoài trang của Trường, hiện ở bài {unquote(final)}: mở, tải về rồi thêm ở trang Thêm tài liệu", title=title)
-        self._fetched += 1
+        title = attachment_title(item, final) if item.text or not item.parent_title else f"{item.parent_title[:200]} (tệp đính kèm)"
         async with self.repo.pool.acquire() as conn:
             known = _document(await self.store.page(conn, self.source["id"], [item.url]))
+            added = None if known else await self.store.added_by_a_person(conn, file[1] if (file := re.search(r"/d/([\w-]{10,})", item.url)) else item.url)
+        if added:
+            return self._decide(item.url, "document", "EXISTS", f"đã có trong kho («{added}»)", title=title)
+        if self.service.file_host is None or not self.service.file_host.handles(item.url):  # no key for it was configured
+            convert = ", lưu lại dạng .docx hoặc PDF" if classify(item.url) == "unsupported_document" else ""
+            return self._decide(item.url, "document", "NEEDS_PERSON", f"tệp nằm ngoài trang của Trường, hiện ở bài {unquote(final)}: mở, tải về{convert} rồi thêm ở trang Thêm tài liệu, "
+                                "với nguồn là địa chỉ của tệp", title=title)
+        self._fetched += 1
         try:
-            resource = await self.service.file_host.get(item.url, max_bytes=FILE_BYTES)
+            resource = await self.service.file_host.get(item.url, max_bytes=FILE_BYTES, validators={"If-None-Match": known["etag"]} if known and known["etag"] else {})
         except PlatformError as error:
+            if known and error.status == 404:
+                return await self._missing(item, "document", known)
             return self._decide(item.url, "document", "NEEDS_PERSON", f"{error.detail} Tệp hiện ở bài {unquote(final)}.", title=title)
+        if resource.status == 304:
+            return await self._unchanged(item.url, "document", known, "tệp trên Google Drive không đổi")
         item.file_name = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", resource.headers.get("file-name", "")) or "tai-lieu"
         await self._read(item, "document", item.url, item.url, resource, known)
 
@@ -472,6 +492,7 @@ class CrawlRun:
             policy = await self._policy(urlsplit(url).hostname) if url else None
             if policy is None or not policy.can_fetch(url):
                 found.unread += 1
+                found.closed = found.closed or (urlsplit(url).hostname if policy is not None and policy.mode == "rules" else "")
                 continue
             self._fetched += 1
             try:
@@ -508,7 +529,8 @@ class CrawlRun:
                                filename=safe_filename(file_name(final), ".pdf"), media="application/pdf", body=body, sha=_sha(body))
             return True
         if pages.sheets or not article and page.published_at is not None:
-            self._decide(item.url, "page", "NEEDS_PERSON", "nội dung nằm trong ảnh mà hệ thống chưa đọc được đủ: xem trang và thêm văn bản ở trang Thêm tài liệu", title=title)
+            self._decide(item.url, "page", "NEEDS_PERSON", ("nội dung nằm trong ảnh mà hệ thống chưa đọc được đủ" if not pages.closed else
+                         f"nội dung nằm trong ảnh ở {pages.closed}, nơi robots.txt không cho bộ cào tải") + ": xem trang và thêm văn bản ở trang Thêm tài liệu", title=title)
             return True
         return False
 
@@ -600,7 +622,8 @@ def hosted_address(url: str) -> str:
     if not found or not re.match(r"(?:drive|docs)\.google\.com$", urlsplit(url).hostname or ""):
         return url
     file, kind, other, parameter = found.groups()
-    return f"https://docs.google.com/{kind}/d/{other}/edit" if kind else f"https://drive.google.com/file/d/{file or parameter}/view"
+    key = re.search(r"[?&]resourcekey=([\w-]+)", url)  # a file shared before 2021 opens only with it
+    return (f"https://docs.google.com/{kind}/d/{other}/edit" if kind else f"https://drive.google.com/file/d/{file or parameter}/view") + (f"?resourcekey={key[1]}" if key else "")
 
 
 def _words(page, address) -> str:

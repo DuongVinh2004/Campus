@@ -228,7 +228,10 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Trang chỉ liệt kê văn bản kèm số thứ tự và ngày thì lấy các tệp, không tạo tài liệu từ chính danh sách đó.
 - Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau. Tệp không đọc được chỉ được báo một lần.
 - robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng, kể cả khi trang đích không đọc được robots.txt. Nguồn không trả lời hoặc chỉ trả lỗi máy chủ thì lượt chạy ghi là lỗi, không ghi là xong.
-- Báo cáo mỗi lượt nêu từng địa chỉ và lý do. Tệp nằm trên Google Drive, `.doc`, `.xls`, `.xlsx`, `.ppt` không được tự tải: chúng hiện là việc cần người làm.
+- Báo cáo mỗi lượt nêu từng địa chỉ và lý do. `.doc`, `.xls`, `.xlsx`, `.ppt`, `.rar` không được tự đọc: chúng hiện là việc cần người làm.
+- Thứ tự đọc trong một lượt: địa chỉ gốc và ba trang đầu của danh mục, tệp đính kèm, bài mới, trang danh mục tiếp theo, liên kết trong menu, rồi trang đã biết. Trang 2, 3… của một danh mục không tính là sâu hơn.
+- Tệp trên Google Drive: robots.txt của `drive.google.com` và `drive.usercontent.google.com` cấm tải tự động, nên bộ cào chỉ đọc chúng qua Drive API (`infrastructure/knowledge/google_drive.py`) khi có khóa ở `CAMPUS247_GOOGLE_DRIVE_KEY_FILE`. Không có khóa thì báo cáo nêu tên từng tệp kèm bài đăng; tệp đã có người thêm bằng tay (nguồn chứa mã tệp) thì báo "đã có trong kho".
+- Ảnh trên `media.huce.edu.vn`: robots.txt của máy này cấm mọi bot, nên thông báo dạng ảnh của `sinhvien.huce.edu.vn` cần người xử lý. Trường mở được bằng một nhóm riêng cho `Campus247-KnowledgeBot`.
 
 ### 9.4 Đã kiểm và chưa kiểm
 

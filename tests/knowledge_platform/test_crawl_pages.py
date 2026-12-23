@@ -12,7 +12,7 @@ from campus247.application.knowledge.crawl.html_text import PageTooLarge, extrac
 from campus247.application.knowledge.crawl.picture_pdf import PictureError, pictures_to_pdf, read_picture
 from campus247.application.knowledge.crawl.pii import scan_personal_data
 from campus247.application.knowledge.crawl.rules import (
-    RobotsPolicy, classify, extension, file_name, identity, is_page_number, normalize_link, normalize_url, parse_sitemap, url_variants,
+    RobotsPolicy, classify, extension, file_name, identity, page_number, normalize_link, normalize_url, parse_sitemap, url_variants,
 )
 
 HOST = "https://huce.edu.vn"
@@ -330,8 +330,8 @@ def test_addresses_typed_by_hand_and_file_servers_are_understood():
     for refused in (HOST + "/x?token=abc", "https://huce.edu.vn\\@evil.example/", "https://huce.edu.vn.evil.example/", "https://u:p@huce.edu.vn/", "https://huce.edu.vn:8443/"):
         assert normalize_link(refused) is None, refused
     assert identity("https://www.huce.edu.vn/thong-bao/") == identity(HOST + "/thong-bao") and url_variants(HOST + "/a.pdf")[0] == HOST + "/a.pdf"
-    assert is_page_number(HOST + "/thong-bao?pageIndex=3", HOST + "/thong-bao") and is_page_number(HOST + "/tin/page/2/", HOST + "/tin/")
-    assert not is_page_number(HOST + "/tin?id=2", HOST + "/tin")
+    assert page_number(HOST + "/thong-bao?pageIndex=3", HOST + "/thong-bao") == 3 and page_number(HOST + "/tin/page/2/", HOST + "/tin/") == 2
+    assert not page_number(HOST + "/tin?id=2", HOST + "/tin")
 
 
 def test_robots_rules_follow_the_standard():

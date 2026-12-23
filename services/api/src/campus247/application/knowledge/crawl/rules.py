@@ -21,6 +21,10 @@ SKIP_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico", ".m
 PAGE_EXTENSIONS = {".html", ".htm", ".aspx", ".php", ".jsp"}
 NOISE_PATH = re.compile(r"(?:^|/)(?:login|logout|dang-?nhap|dang-?ky|register|search|tim-?kiem|cart|wp-admin|wp-login|feed|tag|calendar|lich)(?:/|$|\?)", re.I)
 # File servers name the file in a parameter: /ckfinder/connector?command=Proxy&…&fileName=Quy-dinh.pdf
+# Editors copy that address from the file manager (CKFinder) with 900 letters about their own session in it. It opens without them, and
+# with them one file would have as many addresses as there are links to it.
+FILE_MANAGER = re.compile(r"/ckfinder/connector\?", re.I)
+FILE_MANAGER_SESSION = re.compile(r"(?<=[?&])(?:hash|encrypt)=[^&#]*(?:&|$)", re.I)
 FILE_PARAMETER = re.compile(r"^(?:file|filename|name|url|src|path)$", re.I)
 PAGE_NUMBER = re.compile(r"^(?:page|pageindex|paged|pagenumber|trang|p|start|offset)$", re.I)
 PAGE_PATH = re.compile(r"/(?:page|trang)[/-]\d+/?$", re.I)
@@ -33,6 +37,8 @@ def normalize_url(url: str) -> str | None:
         raw = re.sub(r"[\t\r\n]", "", urldefrag(url.strip())[0])
         # Editors type links by hand: a space or a Vietnamese letter is encoded the way a browser does before it asks for the page.
         raw = quote(raw, safe="%/:?#[]@!$&'()*+,;=~\\")
+        if FILE_MANAGER.search(raw):
+            raw = FILE_MANAGER_SESSION.sub("", raw)
         public_document_url(raw)   # strict check on what was actually given: credentials, ports, other hosts are refused here
         parts = urlsplit(raw)
         if parts.scheme != "https":
@@ -47,8 +53,10 @@ def normalize_url(url: str) -> str | None:
 
 
 def normalize_link(url: str) -> str | None:
-    """A link found on a page. Older school pages still write http:// links to their own site: they are asked for over https."""
-    return normalize_url(re.sub(r"^http://", "https://", url.strip(), count=1, flags=re.I))
+    """A link found on a page. Older school pages still write http:// links to their own site: they are asked for over https. In the path,
+    behind a host that a slash ends, "\\" means "/", as in a browser: https://media.huce.edu.vn/Media\\2026\\thong-bao.jpg."""
+    url = re.sub(r"^https?://[^/\\?#]+/[^?#]*", lambda path: path.group().replace("\\", "/"), url.strip(), count=1, flags=re.I)
+    return normalize_url(re.sub(r"^http://", "https://", url, count=1, flags=re.I))
 
 
 def url_variants(url: str) -> list[str]:
@@ -103,14 +111,17 @@ def classify(url: str) -> str:
     return "page"
 
 
-def is_page_number(url: str, current: str) -> bool:
-    """A link to another page of the same list: /thong-bao?pageIndex=2, /tin-tuc/page/3/."""
+def page_number(url: str, current: str) -> int | None:
+    """Which part of the list `current` is a part of the link leads to: 2 for /thong-bao?pageIndex=2, 3 for /tin-tuc/page/3/; None for other links."""
     there, here = urlsplit(url), urlsplit(current)
     if (there.hostname or "").removeprefix("www.") != (here.hostname or "").removeprefix("www."):
-        return False
+        return None
     if PAGE_PATH.search(there.path):
-        return PAGE_PATH.sub("", there.path).rstrip("/") == PAGE_PATH.sub("", here.path).rstrip("/")
-    return there.path.rstrip("/") == here.path.rstrip("/") and any(PAGE_NUMBER.match(k) and v.isdigit() for k, v in parse_qsl(there.query))
+        same = PAGE_PATH.sub("", there.path).rstrip("/") == PAGE_PATH.sub("", here.path).rstrip("/")
+        return int(re.search(r"\d+", PAGE_PATH.search(there.path).group())[0][:9]) if same else None
+    if there.path.rstrip("/") != here.path.rstrip("/"):
+        return None
+    return next((int(v[:9]) for k, v in parse_qsl(there.query) if PAGE_NUMBER.match(k) and v.isdecimal()), None)
 
 
 def excluded(url: str, exclude: list[str]) -> bool:

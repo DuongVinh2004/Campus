@@ -154,12 +154,20 @@ def test_a_page_already_in_the_knowledge_base_is_reported_not_overwritten_or_dup
         manual = IntakeMetadata(title="Học phí (nhập tay)", owner_unit="Phòng thử nghiệm", canonical_uri=existing_uri, programs=["PUBLIC"], audiences=["STUDENT"])
         await platform.upload(admin, manual, UploadFile(io.BytesIO("Học phí do quản trị nhập tay.\n".encode()), filename="hp.txt",
                                                         headers=Headers({"content-type": "text/plain"})), "manual-1")
+        # a file of Google Drive that somebody added with the address of its share button is the one the page shows
+        drive, other = (f"https://drive.google.com/file/d/1{uuid4().hex}/view" for _ in range(2))
+        shown = IntakeMetadata(title="Lịch thi (tải từ Drive)", owner_unit="Phòng thử nghiệm", canonical_uri=drive + "?usp=sharing", programs=["PUBLIC"], audiences=["STUDENT"])
+        await platform.upload(admin, shown, UploadFile(io.BytesIO("Lịch thi do quản trị tải từ Drive.\n".encode()), filename="lt.txt",
+                                                       headers=Headers({"content-type": "text/plain"})), "manual-2")
+        frames = "".join(f'<iframe src="{address.replace("/view", "/preview")}"></iframe>' for address in (drive, other))
+        fake.pages[existing_uri] = ("text/html", ARTICLE.replace("</article>", frames + "</article>").encode("utf-8"))
         crawler = CrawlService(platform, auto, CrawlStore(repo), fake, sleep=lambda s: asyncio.sleep(0))
         source_id = UUID((await crawler.create_source(admin, source))["id"])
         await crawler.update_source(admin, source_id, {"ingest_enabled": True})
         await crawler.run_source(source_id)
         report = decisions((await crawler.runs(admin, source_id))["items"][0], fake.host)
         assert report["/thong-bao/hoc-phi"]["decision"] == "EXISTS" and "Học phí (nhập tay)" in report["/thong-bao/hoc-phi"]["reason"]
+        assert report[drive]["decision"] == "EXISTS" and "Lịch thi (tải từ Drive)" in report[drive]["reason"] and report[other]["decision"] == "NEEDS_PERSON"
         assert report["/files/quy-dinh.txt"]["decision"] == "CREATED"             # the other pages are still ingested
         async with pool.acquire() as conn:
             assert await conn.fetchval("SELECT count(*) FROM knowledge_source WHERE canonical_uri=$1", existing_uri) == 1

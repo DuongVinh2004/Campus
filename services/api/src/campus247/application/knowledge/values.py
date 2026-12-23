@@ -47,8 +47,8 @@ def checked_path(path: Path, workspace: Path) -> Path:
     return path.resolve()
 
 
-# The file server behind the public school pages names the site in `token=portal-1`: it is in every public link, and is no secret.
-PORTAL_NUMBER = re.compile(r"portal-\d{1,3}")
+# The file server behind the public school pages names the site in `token=portal-1` or `token=portal-1029`: it is in every public link, and is no secret.
+PORTAL_NUMBER = re.compile(r"portal-\d{1,6}")
 
 
 def public_document_url(value: str) -> str:
