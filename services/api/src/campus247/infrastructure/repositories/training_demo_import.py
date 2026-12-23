@@ -156,6 +156,53 @@ def import_demo(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], 
             "lecturers_without_account": [n for n in lecturers if n not in lecturer_subjects]}
 
 
+def catalog_changes(store: CampusOpsStorePort) -> tuple[list[dict[str, Any]], set[str]]:
+    """For `seed_demo_campus.py align`: what the imported lessons and exams need to match the catalog again, and the ids of
+    those that match it once these changes are written. Reads only.
+
+    An exam follows in its room and hours, a weekly lesson in its room. One that the office made, changed or removed is the
+    office's own: it is in neither result, and neither is one whose new room is not in the room list."""
+    if store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trn_exams'") is None:
+        return [], set()
+    rooms = load_rooms(store)
+    by_office = {(r["action"].split(".")[1], r["resource"]) for r in store.query(
+        "SELECT DISTINCT action, resource FROM ops_audit WHERE action LIKE 'training.exam.%' OR action LIKE 'training.meeting.%'")}
+    ours = """SELECT x.*, s.section_code, t.code AS term_code FROM {} x JOIN trn_sections s ON s.id = x.section_id
+              JOIN trn_terms t ON t.id = s.term_id JOIN trn_years y ON y.id = t.year_id
+              WHERE x.source = ? AND y.code = ? AND x.deleted_at IS NULL AND s.deleted_at IS NULL"""
+    lessons, sittings = {}, {}
+    for term in sem.TERMS:
+        for class_code, slots in term.slots.items():
+            for weekday, period, course, room in slots:
+                lessons[term.code, f"{course}-{class_code}", f"{WEEKDAY_CODES[weekday]}-CA{period}"] = room
+            for row in sem.timetable(class_code, term):
+                if row["kind"] == "EXAM":
+                    sittings[term.code, f"{row['course_code']}-{class_code}", EXAM_KINDS[row["course_name"].split(" — ")[0]]] = row
+    changes: list[dict[str, Any]] = []
+    follows: set[str] = set()
+
+    def follow(table: str, r: Mapping[str, Any], want: Mapping[str, Any]) -> None:
+        follows.add(r["id"])
+        after = {k: v for k, v in want.items() if r[k] != v}
+        if after:
+            changes.append({"table": table, "id": r["id"], "revision": r["revision"], "section_code": r["section_code"],
+                            "before": {k: r[k] for k in after}, "after": after})
+
+    for r in store.query(ours.format("trn_meetings"), (SOURCE, YEAR_CODE)):
+        room = rooms.get(lessons.get((r["term_code"], r["section_code"], r["code"])))
+        if room is not None and ("meeting", r["id"]) not in by_office:
+            moved = r["room_code"] != room.code
+            follow("trn_meetings", r, {"room_code": room.code, "kind": _meeting_kind(room)} if moved else {})
+    for r in store.query(ours.format("trn_exams"), (SOURCE, YEAR_CODE)):
+        row = sittings.get((r["term_code"], r["section_code"], r["kind"]))
+        room = rooms.get(row["location"]) if row else None
+        if room is not None and ("exam", r["id"]) not in by_office:
+            moved = [x["room_code"] for x in json.loads(r["rooms"])] != [room.code]
+            follow("trn_exams", r, {"starts_at": row["starts_at"], "ends_at": row["ends_at"],
+                                    **({"rooms": json.dumps([{"room_code": room.code, "seats": room.capacity}])} if moved else {})})
+    return changes, follows
+
+
 def report_context(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], days_off: Mapping[date, str]) -> report.ReportContext:
     """What the report rules need besides the snapshot: rooms, days off, other room holders over the year, departments
     and the simulated curriculum of each student's faculty."""

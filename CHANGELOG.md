@@ -69,6 +69,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- `seed_demo_campus.py align` also moves the training office's imported exams and lessons when the simulated semester changes. It moved only the people's timetables, so the two showed different rooms and the next publication would have put the old rooms back. What the office changed itself is left alone.
 - Every request body has a size limit: small before sign-in, 4 MB after it, and the upload routes keep their own. A student may attach 200 MB of files a day, and a file refused after its scan is not kept. A sign-in name with accents is refused like any other wrong name, not with a server error.
 - An announcement that needs a second person is not approved by whoever changed its draft last or sent it for approval; before, only its author was refused. Those people are no longer told that it waits for them.
 - Device notifications: an outage of the network or of the push service no longer switches a device off for good, and a device that was given up on is tried again when its browser checks in.
