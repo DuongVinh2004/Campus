@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 import pytest
 from campus247.rag_v2.retrieval.hybrid import rerank_excerpt, retrieve
@@ -303,3 +304,30 @@ def test_titled_matching_runs_once_per_title_and_keeps_the_same_rows(monkeypatch
     rows = hybrid._titled(analyze("học phí", ()), index, {u.unit_id for u in units}, ("hoc phi",), 40)
     assert len(calls) == 3
     assert {uid for uid, _ in rows} == {u.unit_id for u in units if u.document_id in {"d0", "d2"}}
+
+
+@pytest.mark.asyncio
+async def test_a_page_cut_into_many_pieces_takes_one_place():
+    """The writer reads the whole page of a hit; its other pieces took the places of the next pages (22/12/2026)."""
+    pieces = [replace(unit(i, document="handbook"), chunk_ids=("page-a",)) for i in range(12)]
+    others = [unit(i, document="handbook") for i in range(20, 26)]
+    result = await retrieve(analyze("Điều kiện bảo lưu học tập", ()), Index([*pieces, *others], vector=[]), Reranker(), rerank_deadline_s=0)
+    assert [c.unit_id for c in result.candidates] == ["0", "20", "21", "22", "23", "24", "25"]
+
+
+@pytest.mark.asyncio
+async def test_a_curriculum_row_keeps_its_place_beside_its_page():
+    """A row is read with its own headings (semester, group), which the page alone does not repeat."""
+    rows = [replace(unit(i, document="plan"), chunk_ids=("plan-page",), kind="curriculum_row") for i in range(3)]
+    result = await retrieve(analyze("Điều kiện bảo lưu học tập", ()), Index([*rows, unit(9)], vector=[]), Reranker(), rerank_deadline_s=0)
+    assert [c.unit_id for c in result.candidates] == ["0", "1", "2", "9"]
+
+
+@pytest.mark.asyncio
+async def test_a_strong_word_match_is_not_pinned_when_its_page_is_read_already():
+    pages = [replace(unit(i), chunk_ids=(f"page-{i}",)) for i in range(8)]
+    twin = replace(unit(50), chunk_ids=("page-1",))        # first by its words; the page is already read through another piece of it
+    ranked = [(u.unit_id, 100 - i) for i, u in enumerate(pages)]
+    index = Index([*pages, twin], lexical=[("50", 101), *ranked[:1], *ranked[2:], ranked[1]], vector=ranked)
+    result = await retrieve(analyze("Điều kiện bảo lưu học tập", ()), index, Reranker(), rerank_deadline_s=0)
+    assert [c.unit_id for c in result.candidates] == ["0", "2", "3", "4", "1", "5", "6", "7"]

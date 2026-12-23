@@ -125,7 +125,7 @@ def collect(index: str, extra_indexes=()) -> tuple[dict[str, list[Path]], list[s
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     # Must match CAMPUS247_RAG_V2_INDEX in infra/cloud/render_units.py (the unit reads only this one index).
-    parser.add_argument("--index", default="data/rag_v2_index/embedded-ctx-20261130")
+    parser.add_argument("--index", default="data/rag_v2_index/embedded-layout-20261223f")
     # The API loads --index at start, then swaps to the index snapshot the knowledge registry names READY for the current
     # release (rag_v2_index_registry.path). Pass that snapshot here too, or the server keeps serving a stale index and
     # logs rag_v2_reload_failed (README step 7 shows the query).

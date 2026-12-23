@@ -199,3 +199,25 @@ duyệt, xuất bản hay ghi dữ liệu thay người. Bằng chứng: ca do m
 - **Áp quyết định cho cán bộ đọc nguồn công khai của sinh viên:** siêu dữ liệu nguồn bất biến (trigger "immutable platform source metadata" chặn sửa, đúng thiết kế), nên quyết định được áp ở bước xác định phạm vi: `reading_audiences()` trong `application/retrieval/context.py` thêm đối tượng STUDENT cho SUPPORT_OFFICER; phạm vi PUBLIC và mọi kiểm tra khác giữ nguyên; vai trò khác không đổi (test `test_officer_reading_audience_20261130.py`). API thật: cán bộ hỏi học phí K68 → có câu trả lời có nguồn; AG5 trên 12 hồ sơ đầu hàng đợi: 10 có quy định và bản nháp đã kiểm, 2 không có nguồn, 12/12 hồ sơ không đổi.
 - **AG3, mở rộng nhận diện:** bộ holdout v2 mới (20 dương tính + 10 âm tính, viết mới, chạy một lần trước khi sửa) đạt **16/20, 0/10 nhận nhầm** — con số giữ lại. Bốn câu hụt chỉ ra lỗi chung: bộ tách câu nuốt mất dấu "?" (đã sửa: tách sau dấu, dấu ở lại với vế hỏi), câu kết bằng "gì"/"mấy tháng", lời nhờ dạng "nhờ trợ lý …", và cần loại lời kể "đã nhờ/đã nộp …". Sau sửa: dev 48/48 + 0/24, holdout v1 20/20, holdout v2 20/20 (hai holdout giờ đã nhìn thấy, không còn là số giữ lại).
 - **Triển khai GCP:** mẫu `infra/cloud/campus247.env.example` mang các cờ RAG đã qua gate và các cờ agent (MCP để off trên máy chủ Internet). Gói phát hành mới `infra/local/release-20261130-02` (commit `356bdf1`, 150 286 file, 11,4 GB, không có thay đổi chưa commit; phần tăng so với gói -01 là 4,4 MB bản ghi của model server). Bản sửa AG3 sau đó chưa nằm trong gói: dựng lại gói ngay trước khi tải lên.
+
+### 10.2 Rà soát và nâng cấp (22–23/12/2026, nhánh `feat/agents-hardening-20261222`)
+
+Lý do: hỏi thử bằng câu mới trên bản local cho thấy các agent nhận ra quá ít cách nói (quy tắc 3/11, lập kế hoạch 7/14, "lịch của em" 0/4) và câu thời khóa biểu mất trung vị 12 giây. Nguyên tắc giữ nguyên: mô hình đề xuất, mã quyết định; không agent nào tự ghi, gửi hay công bố.
+
+- **Cách nhận ra câu hỏi (quy tắc, lập kế hoạch, thời khóa biểu):** ba tầng. Mã hiểu hết câu thì trả lời luôn; có dấu hiệu nhưng mã chưa hiểu thì mới hỏi mô hình (`rule_reader.py`, `planner.py`, `schedule_reader.py`); mã kiểm lại từng phần mô hình trả về với đúng chữ trong câu. Trên 300 câu hỏi thường, cổng mở 6, 20 và 8 lần.
+- **Thời khóa biểu:** thêm lịch học, lịch thi, học phần của chính người hỏi (`my_schedule.py`), câu nối tiếp ("còn thi thì hôm nào?") và từ chối lịch của sinh viên khác. Mô hình không được biết người hỏi là ai và không thấy lịch; câu trả lời có lịch cá nhân bị bỏ khỏi phần hội thoại gửi mô hình.
+- **Quy tắc:** nhận nhiều số liệu trong một câu, kết luận viết một chiều, nêu điều kiện quyết định kèm điều khoản; thiếu số liệu thì nói còn cần gì.
+- **Lập kế hoạch:** câu chỉ nhờ làm ("làm hộ em đơn phúc khảo") cũng được chuẩn bị thủ tục. Bộ `ask-do-20261130` và hai bộ holdout cũ ghi các câu này là "không lập kế hoạch", nên nay hiện 5, 2 và 1 "false_plans"; đáp án cũ được giữ nguyên.
+- **MCP:** nhận thêm các phiên bản giao thức 2025 (`initialize`), trả `WWW-Authenticate` khi chưa đăng nhập.
+- **Vận hành:** một danh sách cờ chung `infra/profiles/agents.toml` cho local và cloud (có test so hai bên); trang vận hành đếm số lần chạy, số lần có ích, lỗi và số lần phải dùng mã thay mô hình. Bỏ cờ `TUTOR_DIALOGUE` vì không mã nào đọc; trợ giảng theo tính năng `learning.tutor`.
+- **Đo:** câu do mô hình viết, đáp án tính bằng quy tắc hoặc bằng dữ liệu. `counting_gateway.py` đếm số lần mô hình thật sự trả lời và báo lỗi khi quá 5 % lần gọi thất bại.
+
+| Bộ câu | Kết quả |
+|---|---|
+| Quy tắc, giữ kín, lần đầu | 25/28, không kết luận sai (sau khi sửa: 27/28) |
+| Nhờ làm, giữ kín, lần đầu | 25/26 (sau khi sửa: 26/26) |
+| Nhận ra lịch của mình, giữ kín, lần đầu | 20/20, không hiện nhầm lịch |
+| Hỏi qua API, 12 câu mới, lần đầu | 7/12; sau khi thêm `schedule_reader.py`: 12/12, thêm 10 câu khác: 10/10 |
+| Trợ giảng, hội thoại hai lượt | 8/8, không lộ đáp án |
+
+Chưa đo: người dùng thật; AG4 (chạy ngoài giờ) không đo lại trong lần này.

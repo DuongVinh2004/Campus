@@ -90,13 +90,18 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         code = "RESOURCE_NOT_FOUND"
         title = "Tài nguyên không tồn tại"
 
-    return create_problem_details(
+    response = create_problem_details(
         status=status,
         code=code,
         title=title,
         detail=detail_str,
         request=request,
     )
+    # Headers the route set belong to the answer (WWW-Authenticate on 401, Retry-After on 429); the body type stays ours.
+    for name, value in (exc.headers or {}).items():
+        if name.lower() not in ("content-type", "content-length"):
+            response.headers[name] = value
+    return response
 
 
 async def validation_exception_handler(

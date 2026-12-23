@@ -37,11 +37,16 @@ _TOKENS = {"sv": "sinh viên", "đk": "đăng ký", "dk": "đăng ký", "đc": "
            "rl": "rèn luyện", "qđ": "quyết định", "qd": "quyết định", "tc": "tín chỉ",
            "gv": "giảng viên", "cntt": "công nghệ thông tin", "attt": "an toàn thông tin"}
 _TOKEN = re.compile(r"(?<![\w/.-])(" + "|".join(map(re.escape, _TOKENS)) + r")(?![\w/.-])", re.IGNORECASE)
+# Course names print "ĐA Kết cấu thép" for a project; in small letters that is the prefix "đa".
+_PROJECT = re.compile(r"(?<![\w/.-])ĐA(?= \w)(?! (?:năng|ngành|phương|dạng|số)\b)")
 _PHRASE = re.compile(r"(?<!\w)(" + "|".join(sorted(map(re.escape, _PHRASES), key=len, reverse=True)) + r")(?!\w)")
 
 
 def normalize_query(question: str) -> str:
-    text = unicodedata.normalize("NFC", " ".join(question.split())).lower()
+    text = unicodedata.normalize("NFC", " ".join(question.split()))
+    if text != text.upper():
+        text = _PROJECT.sub("ĐA (đồ án)", text)
+    text = text.lower()
     text = _TOKEN.sub(lambda m: _TOKENS[m[0].lower()], text)
     text = re.sub(r"\bhk\s*([123])\b", r"học kỳ \1", text)
     # NFC Vietnamese letters fold one-to-one. Keep offsets for other Unicode

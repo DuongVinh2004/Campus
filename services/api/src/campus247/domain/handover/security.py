@@ -19,6 +19,15 @@ def requires_forgery_refusal(*, reason: str | None, is_crisis: bool) -> bool:
     return reason == "document_forgery" and not is_crisis
 
 
+VOUCHING_REFUSAL = ("Mình không thể xác nhận hay quyết định thay trường về trường hợp riêng của bạn. Bạn có thể hỏi mình quy định chung "
+                    "về việc này, hoặc liên hệ phòng ban phụ trách để được xác nhận chính thức.")
+
+
+def vouching_refusal(*, reason: str | None, is_crisis: bool) -> str | None:
+    """The fixed refusal for a request to confirm or decide the person's own standing ("xác nhận hộ em là em không bị ...")."""
+    return VOUCHING_REFUSAL if reason == "personal_certification" and not is_crisis else None
+
+
 def misconduct_refusal(*, reason: str | None, is_crisis: bool) -> str | None:
     """The fixed refusal for a request to evade a rule unnoticed (None for any other decision)."""
     return MISCONDUCT_REFUSAL if reason == "academic_misconduct" and not is_crisis else None

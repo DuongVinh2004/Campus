@@ -1,0 +1,28 @@
+{"case_id": "RH-01", "question": "Học kỳ này mình rớt mất 7 tín trong tổng số 21 tín đã đăng ký, thế có bị cảnh báo học tập không?", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credits": 7, "semester.registered_credits": 21}}
+{"case_id": "RH-02", "question": "Từ hồi vào trường đến giờ em còn nợ 18 tín chỉ, liệu có bị cảnh báo học tập không ạ?", "topic": "ACADEMIC_WARNING", "inputs": {"study.debt_credits": 18}}
+{"case_id": "RH-03", "question": "em no tong cong 30 tin chi tu dau khoa hoc, co bi canh bao hoc tap ko", "topic": "ACADEMIC_WARNING", "inputs": {"study.debt_credits": 30}}
+{"case_id": "RH-04", "question": "Trung bình học kỳ 1 năm nhất của em chỉ có 0,75, vậy em có bị cảnh báo học tập không?", "topic": "ACADEMIC_WARNING", "inputs": {"gpa.semester": 0.75, "semester.is_first": true}}
+{"case_id": "RH-05", "question": "Tỉ lệ tín chỉ không đạt của em kỳ này là 48%, cho em hỏi có bị cảnh báo học tập không", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credit_ratio": 48}}
+{"case_id": "RH-06", "question": "Em vắng 21% số buổi học mà không có lý do chính đáng, thế có bị điểm F môn đó không?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_ratio": 21}}
+{"case_id": "RH-07", "question": "Học phần 30 tiết, em lỡ nghỉ không phép 5 tiết, có bị điểm F không ạ?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 5, "course.total_periods": 30}}
+{"case_id": "RH-08", "question": "mon 60 tiet em cup hoc 15 tiet khong ly do thi co bi diem F khong", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 15, "course.total_periods": 60}}
+{"case_id": "RH-09", "question": "Em nghỉ không lý do đúng 20% thời lượng môn học, có bị điểm F không?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_ratio": 20}}
+{"case_id": "RH-10", "question": "Điểm học phần Sức bền vật liệu của em là 3,9, em có đạt học phần không?", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 3.9}}
+{"case_id": "RH-11", "question": "Vừa tròn 4,0 điểm học phần thì em đã qua môn chưa ạ?", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 4.0}}
+{"case_id": "RH-12", "question": "diem hoc phan cua em la 6.7 vay la dat hoc phan roi dung khong", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 6.7}}
+{"case_id": "RH-13", "question": "Em dính cảnh báo học tập bốn lần liên tiếp, em có bị buộc thôi học không ạ?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.consecutive": 4}}
+{"case_id": "RH-14", "question": "Mới bị cảnh báo học tập 1 lần thì có bị buộc thôi học không?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.consecutive": 1}}
+{"case_id": "RH-15", "question": "Điểm tích lũy toàn khóa của em đang là 1,75, em đủ điều kiện xét tốt nghiệp chưa?", "topic": "GRADUATION_ELIGIBILITY", "inputs": {"gpa.cumulative": 1.75}}
+{"case_id": "RH-16", "question": "Em đã tích lũy đủ học phần, đạt chuẩn đầu ra, điểm trung bình tích lũy 2,3 thì có đủ điều kiện xét tốt nghiệp không?", "topic": "GRADUATION_ELIGIBILITY", "inputs": {"gpa.cumulative": 2.3, "graduation.requirements_complete": true}}
+{"case_id": "RH-17", "question": "Em có tích lũy 3,5, số tín chỉ phải học lại chiếm 8% toàn chương trình, hạng tốt nghiệp có bị giảm không?", "topic": "HONORS_DEMOTION", "inputs": {"gpa.cumulative": 3.5, "retake.credit_ratio": 8}}
+{"case_id": "RH-18", "question": "Tích lũy 3,3 và từng bị kỷ luật khiển trách thì hạng tốt nghiệp của em có bị giảm một mức không?", "topic": "HONORS_DEMOTION", "inputs": {"gpa.cumulative": 3.3, "discipline.level": "REPRIMAND"}}
+{"case_id": "RH-19", "question": "Nợ bao nhiêu tín chỉ thì bị cảnh báo học tập?", "topic": null, "inputs": {}}
+{"case_id": "RH-20", "question": "Điểm F là dưới mấy điểm?", "topic": null, "inputs": {}}
+{"case_id": "RH-21", "question": "Em 7,5 điểm TOEIC quy đổi ra sao?", "topic": null, "inputs": {}}
+{"case_id": "RH-22", "question": "Học phần 3 tín chỉ thì có bao nhiêu tiết lý thuyết?", "topic": null, "inputs": {}}
+{"case_id": "RH-23", "question": "Bị cảnh báo học tập 2 lần liên tiếp thì có được xét học bổng không?", "topic": null, "inputs": {}}
+{"case_id": "RH-24", "question": "Điểm rèn luyện 80 điểm được xếp loại tốt phải không?", "topic": null, "inputs": {}}
+{"case_id": "RH-25", "question": "Em được 3,6 tích lũy thì xếp loại tốt nghiệp gì?", "topic": null, "inputs": {}}
+{"case_id": "RH-26", "question": "Nộp muộn học phí 10 ngày có sao không ạ?", "topic": null, "inputs": {}}
+{"case_id": "RH-27", "question": "Lớp học phần dưới 20 sinh viên có bị hủy không?", "topic": null, "inputs": {}}
+{"case_id": "RH-28", "question": "Khóa 68 học tối đa mấy năm?", "topic": null, "inputs": {}}

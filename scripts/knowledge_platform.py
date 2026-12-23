@@ -814,7 +814,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     training = getattr(app.state, "training", None)
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
-                                       timetable=TimetableAnswers(training) if training is not None else None)
+                                       timetable=(TimetableAnswers(training, ops_service.list_schedule)
+                                                  if training is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
@@ -827,7 +828,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if name == "answer_question":
             return await agent_tools.answer_question(run_answer_turn, identity, arguments["question"])
         if name == "rule_check":
-            return agent_tools.rule_check(app.state.agent_layer, arguments["question"])
+            return await agent_tools.rule_check(app.state.agent_layer, arguments["question"])
         return agent_tools.procedure_catalog(procedure_service)
     app.include_router(create_agents_router(
         staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
@@ -873,12 +874,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.nudges import create_nudges_router
 
     # Who is reminded: every student account of the directory files, without the locked ones.
-    from campus247.application.campus_ops.student_accounts import active_students, student_resolver
+    from campus247.application.campus_ops.student_accounts import active_students, cohort_resolver, student_resolver
 
     def reminded_students():
         accounts = list(directory_adapter.directory()["accounts"]) if directory_adapter.path.is_file() else []
         if campus_adapter.student.path.is_file():
-            accounts.append({**campus_adapter.student.directory(), "role": "STUDENT"})
+            from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS
+            accounts.append({"class_code": LOCAL_STUDENT_CLASS, **campus_adapter.student.directory(), "role": "STUDENT"})
         return active_students(accounts, ops_service.account_locks())
 
     def student_subjects():
@@ -898,6 +900,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.agents.policy_explainer import PolicyChangeProvider, SummaryStore
     policy_change_summaries = SummaryStore(checked_path(STATE / "policy-change-summaries.json", ROOT))
     policy_change_provider = PolicyChangeProvider(impact_service, summaries=policy_change_summaries.get,
+                                                  cohorts=lambda: cohort_resolver(reminded_students()),
                                                   mode=lambda: agent_mode("policy_explainer"))
     nudge_providers.append(policy_change_provider)
     proactive_engine = ProactiveEngine(ops_service.store, nudge_providers, enabled=feature_service.enabled, subjects=nudge_subjects)

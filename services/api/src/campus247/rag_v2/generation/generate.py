@@ -6,13 +6,15 @@ import json
 from hashlib import sha256
 import logging
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from campus247.ports.llm import LlmGateway, LlmRequest
+from campus247.rag_v2.generation import packing
 from campus247.rag_v2.generation.contacts import contact_map, redact, restore
-from campus247.rag_v2.generation.json_output import response_object
-from campus247.rag_v2.generation.prompt import GENERATION_PROMPT, STATEMENTS_SCHEMA
+from campus247.rag_v2.generation.json_output import readable_members, response_object
+from campus247.rag_v2.generation.prompt import STATEMENTS_SCHEMA, instructions_for
 from campus247.rag_v2.types import Statement, Understanding, Unit
 from campus247.rag_v2.ingest.units import heading_text
 from campus247.rag_v2.understanding.normalize import fold
@@ -36,7 +38,9 @@ class Draft:
     malformed: bool = False      # the model output could not be parsed into the statement schema
     facets: tuple[tuple[str, str], ...] = ()   # (id, ask): the distinct things the question asks, in its own words
     statement_facets: tuple[str, ...] = ()     # facet id per statement ("" when unassigned)
-    conclusions: tuple[Statement, ...] = ()    # plan 6.4.3: at most one proposed conclusion for the asker's case (unchecked)
+    # Plan 6.4.3: at most one proposed conclusion for the asker's case (unchecked). Without unit ids when the model wrote it as
+    # plain text: the service then binds it to the sources of the accepted statements.
+    conclusions: tuple[Statement, ...] = ()
 
 
 async def generate_statements(
@@ -86,8 +90,38 @@ def _facets(raw, question):
     return tuple(result) if len(result) >= 2 else ()
 
 
-PROVIDER_INPUT_BUDGET_BYTES = 27_000   # the gateway's bound is 28,000 including a 512-byte allowance
-_FIXED_REQUEST_BYTES = len(GENERATION_PROMPT.encode()) + len(json.dumps(STATEMENTS_SCHEMA).encode()) + 1_200
+_LABEL_RUN = r"\[?\bU\d{1,2}\b\]?(?:(?:\s*,|\s+và)?\s*\[?\bU\d{1,2}\b\]?)*"
+_LED_LABELS = re.compile(rf"(?<!\w)(nguồn|theo|tại|trong)\s+{_LABEL_RUN}", re.IGNORECASE)
+_LABELS = re.compile(rf"\s*{_LABEL_RUN}")
+
+
+def _without_labels(text: str, cited: Sequence[Unit]) -> str:
+    """A sentence without the labels its sources carry in the request ("Theo nguồn [U1], …", "… theo quy định tại [U2]."): no source
+    prints them, so the sentence was refused for a code that is not in its source. A code of that shape the source does print stays."""
+    if any(re.search(r"(?<!\w)U\d{1,2}(?!\w)", unit.text) for unit in cited):
+        return text
+    return _LABELS.sub("", _LED_LABELS.sub(lambda m: m[1] + (" dẫn" if m[1].lower() == "nguồn" else " nguồn dẫn"), text)).strip()
+PROVIDER_INPUT_BUDGET_BYTES = 27_800   # the gateway's bound is 28,000
+# What it counts beside the instructions and the content: the model settings and its own allowance of 512 bytes. The output schema is not
+# sent (the instructions describe the reply); counting it, and a guess for the escapes, left 2,000 bytes of every request unused.
+_FIXED_REQUEST_BYTES = 512 + 300
+_CONTENT_CHUNK = 10_000
+
+
+def _sent_bytes(content: str) -> int:
+    """The size of the content inside the request: it is a JSON text written into JSON, so quotes and line breaks are escaped twice."""
+    return _text_bytes(content) + 40 * (len(content) // _CONTENT_CHUNK + 1)
+
+
+def _text_bytes(text: str) -> int:
+    return len(json.dumps(text, ensure_ascii=False).encode())
+
+
+def _scope(unit: Unit) -> dict:
+    """The scope a source states; nothing for one that states none."""
+    stated = {"cohorts": unit.scope.cohorts, "programs": unit.scope.programs, "academic_years": unit.scope.academic_years}
+    stated = {name: values for name, values in stated.items() if values}
+    return {"scope": stated} if stated else {}
 
 
 def _drop_index(selected: Sequence[Unit], scope_names: Sequence[str]) -> int:
@@ -107,20 +141,19 @@ async def generate_draft(
     gateway: LlmGateway, question: str, understanding: Understanding, units: Sequence[Unit],
     *, deadline_ms: int, max_output_tokens: int, focus: Sequence[str] = (), relaxed: bool = False,
     repair: bool = False, scope_names: Sequence[str] = (), subject_named: bool = False,
-    entity_terms: Sequence[str] = (), allow_conclusion: bool = False,
+    entity_terms: Sequence[str] = (), allow_conclusion: bool = False, typed: str | None = None,
 ) -> Draft:
-    selected = list(units[:12])
+    selected = list(units[:packing.MAX_SOURCES])
     if not selected:
         return Draft()
     while True:
         markers = contact_map(selected)
         labels = {f"U{i}": unit for i, unit in enumerate(selected, 1)}
         evidence = [{"label": f"[{label}]", "text": redact(unit.text, markers),
-                     **({"heading": redact(heading, markers)} if (heading := heading_text(unit)) else {}),
-                     "scope": {"cohorts": unit.scope.cohorts, "programs": unit.scope.programs,
-                               "academic_years": unit.scope.academic_years}}
+                     **({"heading": redact(heading, markers)} if (heading := heading_text(unit)) else {}), **_scope(unit)}
                     for label, unit in labels.items()]
-        body = {"question": question, "question_type": understanding.question_type, "sources": evidence}
+        body = {"question": question, **({"as_typed": typed} if typed else {}), "question_type": understanding.question_type,
+                "sources": evidence}
         if relaxed:
             # No source applies to the exact year or cohort asked; these are the nearest ones. The server states the
             # difference itself, so the model only has to keep each source's own scope in its statements.
@@ -148,24 +181,31 @@ async def generate_draft(
         # Known source contacts are minimized everywhere in the model view. Other
         # user identifiers remain subject to the unmodified outbound policy.
         content = redact(content, markers)
+        instructions = instructions_for(body)
         # The provider gateway refuses a request above 28,000 input bytes, which failed the whole turn for questions
         # whose twelve sources are large tables. Leave out the lowest-ranked sources until the request fits.
-        if len(content.encode()) + _FIXED_REQUEST_BYTES <= PROVIDER_INPUT_BUDGET_BYTES or len(selected) <= 1:
+        size = _sent_bytes(content) + _text_bytes(instructions) + _FIXED_REQUEST_BYTES
+        if size <= PROVIDER_INPUT_BUDGET_BYTES or len(selected) <= 1:
             break
         del selected[_drop_index(selected, scope_names)]
     if len(content) > 90_000:
         raise ValueError("rag_v2 prompt exceeds bound")
     request = LlmRequest(
         request_id="rag_v2_generation", route_id="grounded_faq", model_profile="grounded_faq",
-        system_instructions=GENERATION_PROMPT,
-        input_items=tuple({"role": "user", "content": content[i:i + 10_000]}
-                          for i in range(0, len(content), 10_000)),
+        system_instructions=instructions,
+        input_items=tuple({"role": "user", "content": content[i:i + _CONTENT_CHUNK]}
+                          for i in range(0, len(content), _CONTENT_CHUNK)),
         output_schema=STATEMENTS_SCHEMA, deadline_ms=deadline_ms,
         max_output_tokens=max_output_tokens,
     )
     async with asyncio.timeout(deadline_ms / 1000):
         response = await gateway.generate(request)
     value = response_object(response)
+    if not value or not {"decision", "statements"} & value.keys():   # no object, or one from inside a broken reply
+        members, broken = readable_members(response)
+        if isinstance(members.get("statements"), list) and broken != "statements":
+            value = members
+            logging.getLogger("campus247.rag_v2").warning("rag_v2_gen salvaged broken=%s", broken if broken == "conclusions" else "other")
     output = json.dumps(value, ensure_ascii=False)
     debug_capture("generation", {"request_id": "rag_v2_generation",
         "question_sha": sha256(question.encode()).hexdigest(), "question_length": len(question),
@@ -204,6 +244,7 @@ async def generate_draft(
             drops["ref"] += 1
             continue
         cited = [labels[ref] for ref in refs]
+        text = _without_labels(text, cited)
         # Unknown or cross-source contact labels cannot become display text.
         if restore(text, cited) is None:
             drops["contact"] += 1
@@ -213,10 +254,16 @@ async def generate_draft(
         assigned.append(facet if isinstance(facet, str) and facet in facet_ids else "")
     conclusions = []
     for row in (value.get("conclusions") or [])[:1] if allow_conclusion and isinstance(value.get("conclusions"), list) else []:
-        text, refs = (row.get("text"), row.get("unit_ids")) if isinstance(row, dict) else (None, None)
-        if (isinstance(text, str) and text.strip() and len(text) <= 400 and isinstance(refs, list) and 1 <= len(refs) <= 4
-                and all(isinstance(ref, str) and ref in labels for ref in refs)):
+        text, refs = (row.get("text"), row.get("unit_ids")) if isinstance(row, dict) else (row, None)
+        if not isinstance(text, str) or not text.strip() or len(text) > 400:
+            continue
+        if isinstance(row, str):
+            text = _without_labels(text, selected)
+            if restore(text, selected) is not None:
+                conclusions.append(Statement(text, ()))
+        elif isinstance(refs, list) and 1 <= len(refs) <= 4 and all(isinstance(ref, str) and ref in labels for ref in refs):
             cited = [labels[ref] for ref in refs]
+            text = _without_labels(text, cited)
             if restore(text, cited) is not None:
                 conclusions.append(Statement(text, tuple(dict.fromkeys(unit.unit_id for unit in cited))))
     logging.getLogger("campus247.rag_v2").warning("rag_v2_gen %s kept=%d", json.dumps(drops), len(result))

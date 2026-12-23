@@ -1,0 +1,26 @@
+{"case_id": "AH-01", "question": "Em muốn dừng học một kỳ để chữa bệnh, bạn lập hồ sơ giúp em với", "expected_plan": true, "expected_procedure": "leave-of-absence", "expected_values": {"detail": "chữa bệnh"}}
+{"case_id": "AH-02", "question": "Nhờ bạn điền giúp đơn phúc khảo môn 390245 nhé", "expected_plan": true, "expected_procedure": "grade-appeal", "expected_values": {"course_code": "390245"}}
+{"case_id": "AH-03", "question": "lap giup minh giay xac nhan sinh vien nop cho phuong", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AH-04", "question": "Mình cần 2 bản giấy xác nhận sinh viên đang học, bạn tạo yêu cầu giúp mình", "expected_plan": true, "expected_procedure": "student-certificate", "expected_values": {"copies": "2"}}
+{"case_id": "AH-05", "question": "Thủ tục bảo lưu gồm những bước nào? Rồi tạo hồ sơ cho mình luôn nhé", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AH-06", "question": "Bài thi cuối kỳ em thấy chấm thiếu điểm, bạn làm đơn xin chấm lại hộ em", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AH-07", "question": "Cho em nộp đơn xin nghỉ học tạm thời vì sắp nhập ngũ", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AH-08", "question": "Tạo giúp em giấy xác nhận để xin hoãn nghĩa vụ quân sự", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AH-09", "question": "Phí phúc khảo bao nhiêu ạ, nếu rẻ thì viết đơn hộ em luôn", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AH-10", "question": "giup em lam ho so nghi hoc tam thoi 1 hoc ky", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AH-11", "question": "Viết hộ mình đơn xin miễn học phần tiếng Anh", "expected_plan": true, "expected_procedure": null}
+{"case_id": "AH-12", "question": "Hủy giúp em lớp học phần Kết cấu thép", "expected_plan": true, "expected_procedure": null}
+{"case_id": "AH-13", "question": "Bạn đặt phòng họp nhóm tối mai giúp mình được không?", "expected_plan": true, "expected_procedure": null}
+{"case_id": "AH-14", "question": "Làm giúp em đơn xin vào ký túc xá", "expected_plan": true, "expected_procedure": null}
+{"case_id": "AH-15", "question": "Đơn bảo lưu phải nộp trước khi nào?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-16", "question": "Viết đơn phúc khảo thì cần ghi những thông tin gì?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-17", "question": "Giấy xác nhận sinh viên có thời hạn bao lâu?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-18", "question": "Hồ sơ bảo lưu của em đã được duyệt chưa?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-19", "question": "Em không định phúc khảo nữa, nhưng lệ phí đã nộp có được trả lại không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-20", "question": "Bố mẹ có thể làm đơn xin nghỉ học thay cho sinh viên không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-21", "question": "Ai là người ký đơn phúc khảo?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-22", "question": "Trường có hỗ trợ làm thẻ xe buýt cho sinh viên không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-23", "question": "Đăng ký học phần xong có đổi lớp được không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-24", "question": "Vì sao đơn xin chuyển ngành thường bị từ chối?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-25", "question": "Sau khi nghỉ học tạm thời, muốn quay lại học thì phải làm gì?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AH-26", "question": "Quy trình chấm phúc khảo diễn ra như thế nào?", "expected_plan": false, "expected_procedure": null}
