@@ -158,6 +158,15 @@ class KnowledgeRepository:
                 raise LeaseLost("Job ownership is no longer current")
             yield conn
 
+    async def give_back(self, job):
+        """The worker stops while this job runs: the next one takes it up at once from its last finished step, instead of waiting for
+        the lease to run out, and the attempt does not count. False when the job is no longer this owner's."""
+        async with self.transaction() as conn:
+            return await conn.fetchval("""UPDATE knowledge_ingestion_job SET state='QUEUED',attempts=greatest(0,attempts-1),lease_owner=NULL,
+                lease_until=NULL,next_attempt_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1 AND tenant_id=$2 AND lease_owner=$3
+                AND fencing_token=$4 AND state='RUNNING' AND NOT cancel_requested RETURNING true""",
+                job["id"], self.tenant, job["lease_owner"], job["fencing_token"]) is not None
+
     async def checkpoint(self, job, stage, input_hash, config_hash):
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow("""SELECT step.* FROM knowledge_job_step step

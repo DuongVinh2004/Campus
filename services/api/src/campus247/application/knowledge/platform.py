@@ -8,7 +8,7 @@ from pathlib import PurePath
 
 from campus247.application.document_request.certificates import preview_entity, serial
 from campus247.application.knowledge.platform_models import (
-    EMBED_ARTIFACT, IntakeMetadata, PROCESSOR, PlatformError, digest, metadata_binding,
+    EMBED_ARTIFACT, IntakeMetadata, PROCESSOR, PlatformError, digest, metadata_binding, upload_media,
 )
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.application.knowledge.release_members import canonical_members, member_reads, merge_members, split_members
@@ -66,13 +66,11 @@ class KnowledgePlatform:
         filename = upload.filename or ""
         if filename != PurePath(filename).name or any(c in filename for c in "\\/\r\n\x00") or len(filename) > 200:
             raise PlatformError(422, "INVALID_FILENAME", "Tên tệp không hợp lệ.")
-        media = {".pdf": "application/pdf", ".txt": "text/plain"}.get(PurePath(filename.lower()).suffix)
-        if not media or upload.content_type not in {media, "application/octet-stream"}:
-            raise PlatformError(415, "UNSUPPORTED_MEDIA", "Hỗ trợ PDF và TXT UTF-8 với MIME phù hợp.")
+        media = upload_media(filename, upload.content_type)
         artifact = artifact or await self.storage.receive(upload, media)
         content = metadata.model_dump(mode="json", exclude={"source_id"})
         sent = (requested or metadata).model_dump(mode="json", exclude={"source_id"})
-        fingerprint = digest({"metadata": sent, "source_id": metadata.source_id,
+        fingerprint = digest({"metadata": sent, "source_id": (requested or metadata).source_id,
                               "sha256": artifact.sha256, "filename": filename, "processor": PROCESSOR})
         async with self.repo.transaction(_connection) as conn:
             replay = await self.repo.replay(conn, actor.subject_id, "upload:" + key, fingerprint)

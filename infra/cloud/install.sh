@@ -132,7 +132,7 @@ install -m 0755 "$ROOT/infra/cloud/restore.sh" /usr/local/sbin/campus247-restore
 install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehearse
 if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
-  systemctl enable campus247-models campus247-gateway campus247-api campus247-frontend campus247-asr >/dev/null
+  systemctl enable campus247-models campus247-gateway campus247-api campus247-worker campus247-frontend campus247-asr >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
   systemctl enable --now campus247-backup.timer >/dev/null
@@ -151,7 +151,7 @@ if [ "$SKIP_SERVICES" != 1 ]; then
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.timer" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-alert@.service" /etc/systemd/system/
-  for unit in campus247-api campus247-gateway campus247-models campus247-frontend; do
+  for unit in campus247-api campus247-gateway campus247-models campus247-worker campus247-frontend; do
     install -d "/etc/systemd/system/$unit.service.d"
     install -m 0644 "$ROOT/infra/cloud/campus247-onfailure.conf" "/etc/systemd/system/$unit.service.d/onfailure.conf"
   done

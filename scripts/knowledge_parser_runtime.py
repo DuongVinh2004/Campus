@@ -8,11 +8,24 @@ import subprocess
 import sys
 
 
+def parser_candidate() -> Path:
+    """The one interpreter that may run the parser; never a PATH search, never a fallback to another one.
+
+    Windows: the base installation, because the project venv there can omit layout dependencies the base has.
+    Elsewhere: the interpreter running this process, whose environment comes from uv.lock. Its path is kept as it is:
+    a venv's python is a symlink, and the file it points to is the bare interpreter without the locked packages.
+    """
+    if os.name == "nt":
+        return (Path(sys.base_prefix) / "python.exe").resolve(strict=True)
+    candidate = Path(os.path.abspath(sys.executable))
+    if not candidate.is_file():
+        raise FileNotFoundError(candidate)
+    return candidate
+
+
 def resolve_parser_python(workspace: Path) -> Path:
-    # A venv can omit layout dependencies already present in its base install.
-    # Use that exact installation, never a PATH search or an alternate fallback.
     try:
-        candidate = (Path(sys.base_prefix) / "python.exe").resolve(strict=True)
+        candidate = parser_candidate()
         workspace = workspace.resolve(strict=True)
         environment = {key: value for key, value in os.environ.items() if key.upper() in {
             "PATH", "SYSTEMROOT", "WINDIR", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE"}}

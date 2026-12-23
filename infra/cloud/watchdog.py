@@ -11,9 +11,10 @@ the application itself.
 
 /health/ready stays 200 while a newer release is being loaded (up to ten minutes), so its status code alone missed the
 19/12/2026 incident: the knowledge runtime could not prepare the release and the RAG v2 warm-up had failed, and nothing was
-sent. The watchdog therefore also reads two fields of its body: rag_v2.warm (must be "ready") and the informational
-dependency "knowledge-release" (must be "ready"). When the body cannot be read (API down, an older API without the field)
-those two rules cannot judge and keep their state; the API probe speaks for that case.
+sent. The watchdog therefore also reads fields of its body: rag_v2.warm (must be "ready") and the informational dependencies
+"knowledge-release" and "knowledge-worker" (must be "ready"). When the body cannot be read (API down, an older API without the
+field) those rules cannot judge and keep their state; the API probe speaks for that case. A worker that is off is a warning,
+not a critical alert: the chat answers, but uploads and crawls stand still.
 """
 from __future__ import annotations
 
@@ -41,8 +42,9 @@ PROBES = {
     "reranker": ("Model rerank không trả lời", "http://127.0.0.1:18082/info"),
 }
 KNOWLEDGE = {
-    "rag_warm": ("Trợ lý không nạp được kho tri thức (RAG v2 warm-up chưa đạt)", "rag_v2.warm khác ready 3 phút liên tiếp"),
-    "knowledge_release": ("Runtime tri thức không chuẩn bị được bản phát hành", "knowledge-release không sẵn sàng 3 phút liên tiếp"),
+    "rag_warm": ("Trợ lý không nạp được kho tri thức (RAG v2 warm-up chưa đạt)", "rag_v2.warm khác ready 3 phút liên tiếp", Severity.CRITICAL),
+    "knowledge_release": ("Runtime tri thức không chuẩn bị được bản phát hành", "knowledge-release không sẵn sàng 3 phút liên tiếp", Severity.CRITICAL),
+    "knowledge_worker": ("Bộ xử lý nền không chạy: tài liệu mới và lượt cào đứng yên", "knowledge-worker không báo hoạt động 3 phút liên tiếp", Severity.WARNING),
 }
 DEFAULT_STATE = Path(os.environ.get("CAMPUS247_WATCHDOG_STATE", "/var/lib/campus247/watchdog"))
 DISK_CRITICAL_PCT = 5.0
@@ -75,10 +77,10 @@ def knowledge_state(body: dict | None) -> dict:
     if body is None:
         return dict.fromkeys(KNOWLEDGE)
     v2 = body.get("rag_v2") if isinstance(body.get("rag_v2"), dict) else {}
-    release = next((item.get("status") for item in body.get("dependencies") or ()
-                    if isinstance(item, dict) and item.get("name") == "knowledge-release"), None)
+    listed = {item.get("name"): item.get("status") for item in body.get("dependencies") or () if isinstance(item, dict)}
     return {"rag_warm": v2.get("warm") == "ready" if v2.get("enabled") is True else None,
-            "knowledge_release": None if release is None else release == "ready"}
+            **{name: None if listed.get(item) is None else listed[item] == "ready"
+               for name, item in (("knowledge_release", "knowledge-release"), ("knowledge_worker", "knowledge-worker"))}}
 
 
 def probe_all(client: httpx.Client, disk_path: Path, usage=shutil.disk_usage) -> dict:
@@ -94,9 +96,9 @@ def probe_all(client: httpx.Client, disk_path: Path, usage=shutil.disk_usage) ->
 def rules() -> list[Rule]:
     built = [Rule(f"watchdog_{name}", title, (lambda status, name=name: Reading(not status["probes"][name], "3 phút liên tiếp không đạt", Severity.CRITICAL)), for_s=120)
              for name, (title, _) in PROBES.items()]
-    built += [Rule(f"watchdog_{name}", title, (lambda status, name=name, value=value: None if status["probes"][name] is None
-                   else Reading(not status["probes"][name], value, Severity.CRITICAL)), for_s=120)
-              for name, (title, value) in KNOWLEDGE.items()]
+    built += [Rule(f"watchdog_{name}", title, (lambda status, name=name, value=value, severity=severity: None if status["probes"][name] is None
+                   else Reading(not status["probes"][name], value, severity)), for_s=120)
+              for name, (title, value, severity) in KNOWLEDGE.items()]
     built.append(Rule("watchdog_disk", "Sắp hết dung lượng đĩa", lambda status: Reading(not status["probes"]["disk"], f"còn dưới {DISK_CRITICAL_PCT:g}%", Severity.CRITICAL)))
     return built
 

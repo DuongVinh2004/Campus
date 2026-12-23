@@ -96,6 +96,19 @@ async def check_knowledge_release(request: Request) -> Literal["ready", "unavail
     return "ready" if runtime.current is not None else "unavailable"
 
 
+async def check_knowledge_worker(request: Request) -> Literal["ready", "unavailable"] | None:
+    """Whether the background worker (documents, crawl sources, index builds) still reports. None: no upload service is
+    bound, or none has ever run beside this database."""
+    service = getattr(request.app.state, "auto_publication", None)
+    if service is None:
+        return None
+    try:
+        worker = await asyncio.wait_for(service.worker(), timeout=2.0)
+    except Exception:
+        return None  # the database item of the same answer speaks for this case
+    return None if worker["running"] is None else "ready" if worker["running"] else "unavailable"
+
+
 router = APIRouter(tags=["System"])
 
 
@@ -161,10 +174,11 @@ async def get_readiness(request: Request) -> Response:
     ]
     # Informational: chat does not depend on the upload scanners, so a stale or stopped one never fails readiness;
     # it blocks only new uploads (they fail closed) and shows up here and in the metrics. The knowledge release is
-    # informational too (a prepare can fail for a few seconds while a model server restarts); the out-of-process
-    # watchdog alerts when it stays unavailable.
+    # informational too (a prepare can fail for a few seconds while a model server restarts), and so is the worker: without
+    # it the chat answers, but new documents and crawls stand still. The out-of-process watchdog alerts when one of the
+    # two stays unavailable.
     for name, check in (("learning-scanner", check_learning_scanner), ("upload-scanner", check_upload_scanner),
-                        ("knowledge-release", check_knowledge_release)):
+                        ("knowledge-release", check_knowledge_release), ("knowledge-worker", check_knowledge_worker)):
         scanner_status = await check(request)
         if scanner_status is not None:
             dependencies.append(DependencyItem(name=name, status=scanner_status))

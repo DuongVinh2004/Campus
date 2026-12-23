@@ -186,8 +186,57 @@ Chủ hệ thống đã duyệt thiết kế và các đề xuất (vai trò, n�
 | Vai trò `KNOWLEDGE_CONTRIBUTOR`, cổng quyền `contributor()`/`admin()`, cấp tài khoản | `ports/identity.py`, `application/knowledge/platform.py`, `infrastructure/identity/local_owner.py`, `scripts/provision_knowledge_contributor.py` | `test_contributor_identity.py` |
 | Bộ điều phối phát hành tự động, kiểm tra tự động, duyệt một lần bấm | `application/knowledge/auto_publication.py`, `infrastructure/knowledge/auto_publication_store.py` | `test_auto_publication_postgres.py` (Postgres thật, BGE thật, truy xuất sau phát hành tự động) |
 | API và giao diện "Thêm tài liệu" | `presentation/knowledge_platform.py` (`/documents`), `KnowledgeDocuments.tsx`, trang `/knowledge/documents` | `test_document_routes_postgres.py`, `KnowledgeDocuments.test.tsx` |
-| Dựng chỉ mục tự động + sổ đăng ký | `infrastructure/knowledge/index_builder.py`, `scripts/refresh_rag_v2_index.py --tag --json` | chạy thật (xem mục 9) |
+| Dựng chỉ mục tự động + sổ đăng ký | `infrastructure/knowledge/index_builder.py`, `scripts/refresh_rag_v2_index.py --tag --json` | `test_index_builder.py`, `test_index_registry_postgres.py`; chạy thật (mục 9.4) |
 | Nạp nóng chỉ mục trong API | `bootstrap/rag_v2.py` (`SwappableRagNode`, `RagV2IndexReloader`), `presentation/health.py` (`refreshing`) | `tests/rag_v2/test_hot_reload_20261116.py` |
 | Bộ cào trang HUCE (chạy thử chỉ đọc → nạp qua hàng chờ duyệt) | `application/knowledge/crawl/*`, `infrastructure/knowledge/crawl_fetch.py`, `crawl_store.py`, trang `/knowledge/crawl` | `test_crawl_pure.py`, `test_crawl_postgres.py`, `KnowledgeCrawl.test.tsx` |
 
 Khác biệt so với thiết kế: (1) bảng trạng thái được tạo bằng `CREATE TABLE IF NOT EXISTS` thay vì migration Alembic, vì runtime chỉ chấp nhận một số revision schema cố định và guard băm migration cần người duyệt; (2) lệnh `activate_rag_v2_index.py` không còn cần: API tự nạp nóng; (3) URL đã có trong kho mà bộ cào chưa theo dõi được báo `EXISTS`, không ghi đè hay tạo bản trùng (URL nguồn là duy nhất toàn nền tảng).
+
+## 9. Cập nhật 2026-12-22: kiểm định lại từ đầu đến cuối
+
+Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → duyệt → dựng chỉ mục → chatbot trả lời) trên Linux với Postgres, BGE-M3 và Tesseract thật. Các mục dưới đây thay phần tương ứng ở trên khi hai bên khác nhau.
+
+### 9.1 Đọc tài liệu
+
+- **Máy chủ Linux chạy được bộ xử lý tài liệu.** `campus247-worker` là một dịch vụ riêng (`infra/cloud/render_units.py`), có mục `knowledge-worker` trong `/health/ready` và cảnh báo của watchdog. Trước đó bản cài trên máy chủ không có dịch vụ này: tài liệu thêm vào nằm mãi ở hàng chờ.
+- **PDF quét** đọc bằng Tesseract (`knowledge_ocr_tesseract.py`) khi không có bộ nhận dạng của Windows. Độ tin cậy từng trang được ghi lại; trang dưới 0,70 bị bỏ khỏi văn bản và nêu tên trang, không để trung bình cả tài liệu che đi. PDF quét đã có lớp chữ sẵn giữ nguyên lớp chữ đó và được đánh dấu để người duyệt đối chiếu; độ tin cậy của lần nhận dạng lại không dùng để chấm lớp chữ này.
+- **DOCX:** số thứ tự tự động (chương, điều, khoản, kể cả đánh số chạy suốt các chương), bảng gộp ô, công thức, ký hiệu, hộp chữ. Điều đã xóa bằng "theo dõi sửa đổi" không giữ số thứ tự. Phần nhúng không đọc được thì nêu ra cho người duyệt.
+- **PDF có bảng lớn:** việc dò bảng của một trang 800 ô mất khoảng 0,03 giây thay vì khoảng 10 giây. Việc dò bảng có tối đa 5 phút cho cả tệp; các trang còn lại vẫn giữ đủ chữ và có dòng nhắc đối chiếu bảng.
+- **Phông chữ cũ** (TCVN3/.VnTime, VNI) bị từ chối kèm hướng dẫn chuyển sang Unicode, vì chữ đọc ra sai nhưng trông vẫn như có nội dung.
+- Mỗi điều đọc chưa chắc (trang quét, bảng, trang trống, dữ liệu cá nhân) hiện thành một dòng trong phần kiểm tra. Dòng có dấu "!" không chặn phát hành, người duyệt cần xem.
+
+### 9.2 Phát hành
+
+- Mọi quyết định (duyệt, từ chối, thu hồi, thử lại, chạy bước tiếp theo) nêu trạng thái mà nó dựa vào; tài liệu đã sang trạng thái khác thì trả 409 `DOCUMENT_STATE_CHANGED`, không ghi đè.
+- Bản mới của cùng một nguồn đóng bản cũ khi nó có hiệu lực. Người duyệt thấy phần khác giữa hai bản, và thấy cảnh báo khi bản đang duyệt cũ hơn bản đang phát hành.
+- Một tài liệu mà hệ thống xử lý lỗi ba lần chuyển sang CẦN XỬ LÝ, không giữ chân các tài liệu khác.
+- Duyệt hàng loạt: người duyệt tự chọn (không có gì được chọn sẵn), mỗi tài liệu kèm điều cần lưu ý. Tài liệu cần đối chiếu chữ hoặc có phần giống dữ liệu cá nhân không chọn được trong lô, phải duyệt riêng.
+- Quyết định ở trang quản trị tri thức cũ được theo: văn bản bị thu hồi, từ chối hoặc đưa vào bản phát hành ở đó thì quy trình này chuyển trạng thái tương ứng, không bị kẹt.
+- Một bản phát hành mới chờ chỉ mục của bản trước dựng xong và nạp xong (tối đa 10 phút cho việc nạp). Nhờ vậy khi duyệt liên tiếp nhiều đợt, tài liệu của đợt đầu vẫn tới được chatbot.
+- Nhận xét tham khảo của mô hình: văn bản mà mô hình không trả lời được thử lại thưa dần (15 phút tới 6 giờ), các văn bản khác vẫn được đọc.
+- Danh sách tìm được theo tên không cần gõ dấu (`GET /documents?q=`), và luôn dành chỗ cho việc cần người xử lý dù có hàng trăm tài liệu mới.
+- Bản dựng chỉ mục bị mất hoặc bị dừng giữa chừng được dựng lại, không tính là lỗi. Bản dựng chỉ bị xóa khi đặt `CAMPUS247_RAG_V2_KEEP_BUILDS` (mặc định 0: không xóa gì), và không bao giờ xóa bản API đang dùng hoặc bản khởi động.
+
+### 9.3 Bộ cào
+
+- Mã một lượt chạy nằm ở `application/knowledge/crawl/run.py` (`CrawlRun`); `service.py` giữ nguồn, lịch và báo cáo.
+- Nguồn có nhiều trang hơn giới hạn một lượt được đọc hết qua nhiều lượt: trang chưa đọc đi trước, trang đọc lâu nhất đi tiếp theo, trang danh sách đọc lại mỗi lượt.
+- Văn bản của trang không đổi theo ngày, số lượt xem hay khối tin bên cạnh, nên cào lại trang cũ cho kết quả "không đổi".
+- Ngày đăng lấy ở phần tử gần tiêu đề nhất, không lấy đồng hồ của trang hay ngày của tin bên cạnh. Phần tóm tắt, bảng và các điều nằm cạnh đoạn dài nhất vẫn thuộc về bài. Bài chỉ có một câu hoặc một ảnh vẫn được nhận ra khi cột bên cạnh có nhiều chữ hơn.
+- Thông báo đăng dưới dạng ảnh được ghép thành một PDF khi có đủ mọi trang; thiếu một trang thì báo cáo nêu tên để người xử lý. Bài ngắn có ngày, giờ hoặc số tiền của riêng nó thì lấy phần chữ và nêu tên các ảnh; câu dẫn như "như sau" thì lấy ảnh.
+- Cột hẹp bên cạnh bài (thống kê truy cập, liên hệ, thời tiết, đăng nhập) không vào văn bản; hạn viết như "3 ngày trước" trong bảng hoặc trong ngoặc thì giữ nguyên.
+- Trang chỉ liệt kê văn bản kèm số thứ tự và ngày thì lấy các tệp, không tạo tài liệu từ chính danh sách đó.
+- Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau. Tệp không đọc được chỉ được báo một lần.
+- robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng, kể cả khi trang đích không đọc được robots.txt. Nguồn không trả lời hoặc chỉ trả lỗi máy chủ thì lượt chạy ghi là lỗi, không ghi là xong.
+- Báo cáo mỗi lượt nêu từng địa chỉ và lý do. Tệp nằm trên Google Drive, `.doc`, `.xls`, `.xlsx`, `.ppt` không được tự tải: chúng hiện là việc cần người làm.
+
+### 9.4 Đã kiểm và chưa kiểm
+
+| Việc | Kết quả |
+|---|---|
+| Cào 250 trang trên trang mô phỏng, duyệt hàng loạt | cả 250 tài liệu dùng được trong chatbot; đọc ~2,4 giây/tài liệu; một lần dựng chỉ mục cho 200 tài liệu mất 18 phút trên 4 nhân CPU, không có GPU |
+| Cào lại chính 250 trang đó, cả sau khi sửa cách đọc trang | 250 "không đổi", 0 tài liệu mới |
+| Mục mới: bài ngắn kèm ảnh, bài chỉ có ảnh, bài có tóm tắt và bảng, Word có sửa đổi theo dõi, PDF bảng 800 ô mỗi trang | 5 tài liệu, đọc đúng nội dung, dùng được trong chatbot kèm trích dẫn |
+| Trang huce.edu.vn thật | **chưa chạy**: môi trường kiểm thử không có đường ra tới trang trường. Lượt đầu nên để "chạy thử" rồi đọc báo cáo |
+| Máy chủ đám mây | **chưa cài**: dịch vụ và cấu hình có kiểm thử của bộ cài, chưa chạy trên máy thật |
+| Câu trả lời của chatbot | truy xuất, trích dẫn và kiểm nguồn thật; mô hình ngôn ngữ là bản giả lập, không gọi API trả phí |

@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -397,11 +398,49 @@ def worker_feature_service(state=None):
         profile_values=load_feature_profile(profile, ROOT / "infra/profiles"), env=dict(os.environ), profile=profile)
 
 
+def ocr_adapter(storage):
+    """The Vietnamese text recognition installed on this machine: the bundled Node.js engine on Windows, the `tesseract` program
+    elsewhere. None when there is none: the worker still handles every file that carries its own text."""
+    log = logging.getLogger("campus247.worker")
+    try:
+        if os.name == "nt":
+            from campus247_worker.knowledge_ocr import LocalOcrAdapter
+            from advanced_rag_frontend import NODE
+            return LocalOcrAdapter(storage, node=NODE, package_root=NODE.parents[1] / "package.json")
+        from campus247_worker.knowledge_ocr_tesseract import TesseractOcr, find_tesseract
+        program = find_tesseract()
+        if program is not None:
+            return TesseractOcr(storage, executable=program)
+        log.warning("ocr_unavailable reason=NOT_INSTALLED scanned documents will ask for a file with text")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        log.warning("ocr_unavailable reason=%s scanned documents will ask for a file with text", type(error).__name__)
+    return None
+
+
+def models_probe(url="http://127.0.0.1:18081/info", *, keep_seconds=15.0):
+    """Whether the embedding server answers. A yes is kept for a while, a no is asked again every time."""
+    import httpx
+    last_yes = [float("-inf")]
+
+    async def ready():
+        if time.monotonic() - last_yes[0] < keep_seconds:
+            return True
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=3, verify=False) as client:  # loopback, plain HTTP
+                answered = (await client.get(url)).status_code == 200
+        except httpx.HTTPError:
+            answered = False
+        if answered:
+            last_yes[0] = time.monotonic()
+        return answered
+    return ready
+
+
 async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247_worker.knowledge import KnowledgeIngestionWorker
-    from campus247_worker.knowledge_ocr import LocalOcrAdapter
-    from advanced_rag_frontend import NODE
-    from knowledge_worker_loop import serve_worker
+    from knowledge_worker_loop import ErrorLog, serve_worker
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stderr)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per embedded passage otherwise
     if heartbeat_file:
         heartbeat_file = checked_path(Path(heartbeat_file).absolute(), ROOT)
         if heartbeat_file.parent.parent != STATE or not heartbeat_file.parent.name.startswith("resume-") or heartbeat_file.name != "worker-health.jsonl":
@@ -409,8 +448,8 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     parser_python = resolve_parser_python(ROOT)
     pool, _, platform, runtime = await components(rehearsal=rehearsal)
     worker = KnowledgeIngestionWorker(platform.repo, platform.storage, runtime.embedding, owner="worker-" + str(uuid4()),
-        parser_python=parser_python, platform=platform,
-        ocr_adapter=LocalOcrAdapter(platform.storage,node=NODE,package_root=NODE.parents[1] / "package.json"))
+        parser_python=parser_python, platform=platform, ocr_adapter=ocr_adapter(platform.storage))
+    worker.clear_scratch()
     from campus247.agent.guardrails.prompt_injection import PromptInjectionDetector
     from campus247.agent.prompts.composer import TrustDomain
     from campus247.application.knowledge.auto_publication import AutoPublicationService
@@ -425,18 +464,29 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
         from campus247.application.agents.knowledge_ops import KnowledgeOpsAgent
         from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
         from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
-        agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
-        review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        try:
+            agent_review = KnowledgeOpsAgent(RemoteGateway(os.environ["CAMPUS247_GATEWAY_URL"], read_token(os.environ["CAMPUS247_GATEWAY_TOKEN_FILE"])))
+            review_store = AgentReviewStore(checked_path(STATE / "agent-reviews", ROOT))
+        except (OSError, ValueError) as error:  # the gateway has not been started yet: documents are read without its remarks
+            agent_review = review_store = None
+            logging.getLogger("campus247.ingestion").warning("knowledge_ops_agent_unavailable kind=%s; restart the worker once the gateway runs", type(error).__name__)
     auto = AutoPublicationService(platform, AutoPublicationStore(platform.repo),
         scan_text=lambda text: detector.scan(text, TrustDomain.RETRIEVED_EVIDENCE).is_injection,
         index_builder=SubprocessIndexBuilder(ROOT),
         baseline_index=ROOT / os.environ.get("CAMPUS247_RAG_V2_INDEX", "data/rag_v2_index/embedded2"),
-        agent_review=agent_review, review_store=review_store)
+        agent_review=agent_review, review_store=review_store,
+        keep_builds=int(os.environ.get("CAMPUS247_RAG_V2_KEEP_BUILDS", "0") or 0))
     from campus247.application.knowledge.crawl.service import CrawlService
     from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
     from campus247.infrastructure.knowledge.crawl_store import CrawlStore
     crawl = CrawlService(platform, auto, CrawlStore(platform.repo), PublicPageFetcher())
     features = worker_feature_service()
+    failed = ErrorLog()
+
+    async def publish_status(state):
+        await auto.store.ensure()
+        async with platform.repo.pool.acquire() as conn:
+            await auto.store.worker_beat(conn, worker.owner, state)
 
     class Ticks:
         """One entry for everything the ingestion loop does between jobs; a failing part never stops the others.
@@ -447,12 +497,15 @@ async def work(once=False, *, rehearsal=None, heartbeat_file=None):
                 try:
                     if features.job_enabled(job):
                         await part.tick()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as error:  # noqa: BLE001 -- logged; the other part still runs and the next tick retries
+                    failed(job, error)
     try:
         await serve_worker(worker, rehearsal_connection(rehearsal)["database"] if rehearsal else DB_NAME,
-            heartbeat_file, once=once, auto=None if rehearsal else Ticks())
+            heartbeat_file, once=once, auto=None if rehearsal else Ticks(), models_ready=models_probe(),
+            publish_status=None if rehearsal else publish_status)
     finally:
+        await crawl.stop()  # it holds a connection: the pool would wait for the end of the whole run, and so does an index build
+        await auto.stop()
         await pool.close()
 
 
@@ -1425,6 +1478,16 @@ def serve_workers(port, workers, generation=False, frontend_port=None):
                 access_log=False, log_config=_log_config(), lifespan="on")
 
 
+async def until_stopped(work):
+    """Run a coroutine; `systemctl stop` (SIGTERM) cancels it, so that it can say it stopped, instead of ending the process at once."""
+    task = asyncio.ensure_future(work)
+    if os.name != "nt":
+        import signal
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+    with contextlib.suppress(asyncio.CancelledError):
+        return await task
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1448,7 +1511,7 @@ def main():
     elif args.command == "migrate":
         migrate(args.revision)
     elif args.command in {"worker", "worker-once"}:
-        asyncio.run(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat))
+        asyncio.run(until_stopped(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat)))
     elif args.workers > 1:
         if args.rehearsal or args.learning_rehearsal:
             parser.error("--workers above 1 is only for the retained runtime, not rehearsals")

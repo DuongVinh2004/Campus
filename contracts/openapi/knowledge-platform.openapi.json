@@ -167,6 +167,16 @@
               "format": "uuid",
               "title": "Version Id"
             }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Part"
+            }
           }
         ],
         "responses": {

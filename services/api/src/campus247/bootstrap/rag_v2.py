@@ -140,6 +140,7 @@ class RagV2IndexReloader:
     node is complete and warm before any question sees it. Failure leaves the serving node untouched.
     """
     REFRESH_WINDOW_S = 600.0
+    BUILD_WINDOW_S = 7200.0   # a build of several hundred new documents takes long without a graphics card; nothing is wrong meanwhile
 
     def __init__(self, proxy, *, settings, gateway, knowledge_runtime, inventory_reader, context_factory, store,
                  instance_id, poll_seconds=5.0, warm_timeout_s=240.0):
@@ -158,9 +159,9 @@ class RagV2IndexReloader:
 
     async def run(self):
         import logging
-        await self.store.ensure()
         while True:
             try:
+                await self.store.ensure()  # does nothing after the first time; a database that is busy then must not end this loop
                 await self.step()
             except asyncio.CancelledError:
                 raise
@@ -175,14 +176,19 @@ class RagV2IndexReloader:
             pointer = await repo.pointer(conn)
             ready = (await self.store.registry_for(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"])
                      if pointer["release_id"] else None)
-        matches = self._matches(pointer)
+            matches = self._matches(pointer)
+            building = not matches and ready is None and await self.store.registry_building(conn, within_seconds=self.BUILD_WINDOW_S)
         if matches:
             self._stale_since = None
-        else:
-            self._stale_since = self._stale_since or time.monotonic()
+        elif building or self._stale_since is None:
+            self._stale_since = time.monotonic()  # the time to load the index counts from the end of its build
         self.proxy.refreshing = (not matches) and time.monotonic() - self._stale_since < self.REFRESH_WINDOW_S
         if not matches and ready is not None and time.monotonic() - self._failed.get(str(ready["id"]), -1e9) > 60:
             try:
+                # Loading takes longer than an acknowledgement lasts. Until it is done this process answers from the index it has, and
+                # the documents that are only in the new one must not be called usable.
+                async with repo.pool.acquire() as conn:
+                    await self.store.ack_instance(conn, self.instance_id, None, self.proxy.loaded_path, ttl_seconds=self.warm_timeout + 120)
                 await self.swap(ready)
                 matches = self._matches(pointer)
                 if matches:

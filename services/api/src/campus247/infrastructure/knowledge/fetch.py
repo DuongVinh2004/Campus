@@ -22,7 +22,10 @@ from campus247.application.knowledge.values import public_document_url  # noqa: 
 
 
 async def public_addresses(host: str) -> tuple[str, ...]:
-    rows = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    try:
+        rows = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):  # an old link to a site that no longer exists
+        raise PlatformError(503, "SOURCE_HOST_UNKNOWN", f"Không tìm thấy máy chủ {host} trên mạng.") from None
     addresses = tuple(sorted({row[4][0] for row in rows}))
     if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
         raise PlatformError(422, "URL_ADDRESS_DENIED", "Địa chỉ nguồn không thuộc mạng công khai được phép.")
@@ -37,7 +40,12 @@ class PublicPinnedBackend(httpcore.AsyncNetworkBackend):
         addresses = await public_addresses(host)
         # The connection uses this validated IP. TLS still receives the original
         # origin hostname from httpcore, so certificate/SNI validation remains on.
-        return await httpcore.AnyIOBackend().connect_tcp(addresses[0], port, timeout=timeout, socket_options=socket_options)
+        for address in (ordered := sorted(addresses, key=lambda value: ":" in value)):  # IPv4 first: many servers have no IPv6 route
+            try:
+                return await httpcore.AnyIOBackend().connect_tcp(address, port, timeout=timeout, socket_options=socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                if address == ordered[-1]:
+                    raise
 
 
 class ResponseUpload:

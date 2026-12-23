@@ -86,3 +86,59 @@ def test_existing_pulse_evidence_is_never_overwritten():
     with pytest.raises(FileExistsError):
         asyncio.run(serve_worker(worker(process), "isolated-worker-loop", path, once=True))
     assert path.read_text() == "retained evidence\n"
+
+
+def loop(outcomes, **options):
+    """Runs the loop over the given outcomes, then stops it like a shutdown. Returns what it told the pages and when each job began."""
+    async def run():
+        said, began, over = [], [], asyncio.Event()
+
+        async def process():
+            began.append(asyncio.get_running_loop().time())
+            if len(began) > len(outcomes):
+                over.set()
+                await asyncio.Event().wait()
+            return outcomes[len(began) - 1]
+
+        async def publish(state):
+            said.append(state)
+        task = asyncio.create_task(serve_worker(worker(process), "isolated-worker-loop", publish_status=publish, pulse_interval=.005, **options))
+        if options.get("models_ready"):
+            await asyncio.sleep(.05)
+        else:
+            await asyncio.wait_for(over.wait(), 10)
+        await asyncio.sleep(.02)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return said, began
+    return asyncio.run(run())
+
+
+def test_a_queue_is_worked_off_without_the_pause_of_an_empty_one():
+    said, began = loop(["PROCESSED"] * 3 + ["IDLE"], interval=.4)
+    gaps = [after - before for before, after in zip(began, began[1:], strict=False)]
+    assert max(gaps[:3]) < .3 <= gaps[3]
+    assert "PROCESSING" in said and said[-1] == "STOPPED"
+
+
+def test_without_the_model_server_no_document_loses_an_attempt_and_the_pages_know():
+    async def away():
+        return False
+    ticks = []
+
+    class Others:
+        async def tick(self):
+            ticks.append(True)
+    said, began = loop([], interval=.005, models_ready=away, auto=Others())
+    assert began == [] and "MODEL_WAIT" in said and len(ticks) > 1  # crawling and publishing go on
+
+
+def test_a_failing_part_is_logged_once_without_its_text(caplog):
+    class Broken:
+        async def tick(self):
+            raise ValueError("nội dung của một tài liệu")
+    with caplog.at_level("WARNING", logger="campus247.worker"):
+        loop(["IDLE"] * 5, interval=.001, auto=Broken())
+    [record] = [item for item in caplog.records if "worker_part_failed" in item.getMessage()]
+    assert "part=tick" in record.getMessage() and "ValueError" in record.getMessage() and "tài liệu" not in record.getMessage()

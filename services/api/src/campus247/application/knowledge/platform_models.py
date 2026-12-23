@@ -15,6 +15,21 @@ RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
 RERANK_REVISION = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
 EMBED_ARTIFACT = "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4"
 MAX_UPLOAD = 50 * 1024 * 1024
+DOCX_MEDIA = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# What a person may add and the crawler may bring in: extension -> stored media type.
+UPLOAD_MEDIA = {".pdf": "application/pdf", ".txt": "text/plain", ".docx": DOCX_MEDIA}
+
+
+def upload_media(filename: str, declared: str | None) -> str:
+    """The media type of an added file, from its name; the type the browser states must agree (or say nothing)."""
+    suffix = "." + filename.lower().rsplit(".", 1)[-1]
+    media = UPLOAD_MEDIA.get(suffix)
+    if not media:
+        advice = {".doc": " Mở tệp .doc bằng Word rồi lưu lại dạng .docx hoặc PDF."}.get(suffix, "")
+        raise PlatformError(415, "UNSUPPORTED_MEDIA", "Hỗ trợ tệp PDF, Word (.docx) và TXT UTF-8." + advice)
+    if (declared or "application/octet-stream") not in {media, "application/octet-stream"}:
+        raise PlatformError(415, "UNSUPPORTED_MEDIA", "Loại nội dung của tệp không khớp với phần đuôi tên tệp.")
+    return media
 
 
 def json_value(value):

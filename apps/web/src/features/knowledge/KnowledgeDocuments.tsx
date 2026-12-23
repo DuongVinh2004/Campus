@@ -6,8 +6,10 @@ import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { DateInput } from "@/components/shared/DateInput";
 import { IconButton } from "@/components/shared/IconButton";
-import { CheckedForm, Field, FilePick } from "@/components/shared/fields";
+import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
 import { AgentReview } from "./AgentReview";
+import { BulkApproval } from "./BulkApproval";
+import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
 import { MAX_UPLOAD } from "./UploadForm";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
@@ -25,25 +27,29 @@ const STATES: Record<string, { text: string; tone: string }> = {
   READY_TO_PUBLISH: { text: "Đang phát hành", tone: "info" }, WAITING_EFFECTIVE: { text: "Chờ tới ngày hiệu lực", tone: "warning" },
   INDEXING: { text: "Đang cập nhật trợ lý", tone: "info" }, ACTIVE: { text: "Trợ lý đang dùng", tone: "success" },
   NEEDS_ATTENTION: { text: "Cần xử lý", tone: "danger" }, REJECTED: { text: "Đã từ chối", tone: "neutral" }, REVOKED: { text: "Đã thu hồi", tone: "neutral" },
+  SUPERSEDED: { text: "Không còn dùng", tone: "neutral" },
 };
-const ENDED = ["REJECTED", "REVOKED"];
+const ENDED = ["REJECTED", "REVOKED", "SUPERSEDED"];
 const EMPTY = { title: "", owner_unit: "", canonical_uri: "", effective_from: "" };
 
-type Check = { name: string; label: string; ok: boolean; detail: string };
+type Check = { name: string; label: string; ok: boolean; look?: boolean; detail: string };
 export type PipelineItem = {
   version_id: string; title: string; filename: string; canonical_uri: string; mode: "DIRECT" | "REVIEW"; origin: string; state: string; label: string;
   flags: string[]; checks: Check[]; error_code: string | null; error_detail: string | null; created_at: string; state_changed_at: string;
-  usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean;
+  usable_at: string | null; effective_from: string | null; review_note: string | null; can_approve: boolean; can_retry: boolean; can_reject: boolean; can_revoke?: boolean; replaces_newer?: boolean;
+  can_read_text?: boolean; can_compare?: boolean; progress?: { percent: number | null; label: string } | null;
 };
-type Listing = { items: PipelineItem[]; generation: number; can_publish_directly: boolean };
+type Listing = { items: PipelineItem[]; totals?: Record<string, number>; generation: number; can_publish_directly: boolean; worker?: WorkerState };
 type Action = "approve" | "reject" | "retry" | "revoke";
+
+class CallError extends Error { constructor(message: string, readonly code: string | null) { super(message); } }
 
 async function call(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail
-      : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này." : `Không thể thực hiện (${response.status}).`);
+    throw new CallError(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof body.detail === "string" ? body.detail
+      : response.status === 403 ? "Tài khoản không có quyền thực hiện thao tác này." : `Không thể thực hiện (${response.status}).`, typeof body.code === "string" ? body.code : null);
   }
   return response;
 }
@@ -51,10 +57,22 @@ async function call(path: string, init: RequestInit = {}) {
 /** What needs this person first, then what is under way, then what is finished. */
 const urgency = (item: PipelineItem) => item.can_approve || item.state === "NEEDS_ATTENTION" ? 0 : item.state === "ACTIVE" ? 2 : 1;
 
+/** What a person has to compare or read before saying yes; such a document cannot be approved together with others. */
+const toLookAt = (item: PipelineItem) => item.checks.filter(check => check.ok && check.detail && (check.look || check.name === "reading"))
+  .map(check => `${check.name === "personal_data" ? "Có phần giống dữ liệu cá nhân" : "Cần đối chiếu"}: ${check.detail}`).join(". ");
+
+/** What else changes with the approval, in a few words for the list where several are approved at once. */
+const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVED") && "thay bản đang dùng", item.flags.includes("EFFECTIVE_FROM_ASSUMED") && "chưa nhập ngày hiệu lực, lấy lúc thêm"].filter(Boolean).join("; ");
+
+// A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.
+const stepsOf = (item: PipelineItem): readonly string[] => item.mode === "DIRECT" && item.state !== "AWAITING_REVIEW" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
+
 export function KnowledgeDocuments() {
   const t = useT();
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState("");
+  // Kept apart from `error`: the list reloads every 5 seconds, and a successful reload must not wipe the reason an action was refused.
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
@@ -65,11 +83,21 @@ export function KnowledgeDocuments() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const key = useRef<string | null>(null);
   const messages = useRef<HTMLDivElement>(null);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    try { setListing(await (await call(base)).json()); setError(""); }
-    catch (failure) { setError((failure as Error).message); }
-  }, []);
+    const turn = ++latest.current;  // the answer to an earlier search can come after the one to the present search
+    try {
+      const next = await (await call(query ? `${base}?q=${encodeURIComponent(query)}` : base)).json();
+      if (turn === latest.current) { setListing(next); setLoadError(""); }
+    } catch (failure) { if (turn === latest.current) setLoadError((failure as Error).message); }
+  }, [query]);
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5000);
@@ -79,7 +107,7 @@ export function KnowledgeDocuments() {
   const directByRole = shellAllows(useShellActor(), DIRECT_ROLES);
   const canDirect = listing ? listing.can_publish_directly : directByRole === true;
   // Until the listing says whether this account may publish directly, the form cannot know which way it would send.
-  const modeKnown = listing !== null || error !== "";
+  const modeKnown = listing !== null || loadError !== "";
   // Whether the publishing choice is shown is known once the app shell has the roles (or the listing came). Until then the
   // page holds one loading card, so the choice cannot appear later and push what is below it down (audit N7: CLS 0.22).
   const layoutKnown = modeKnown || directByRole !== undefined;
@@ -94,15 +122,26 @@ export function KnowledgeDocuments() {
     if (!file) return;
     if (!file.size) return say("error", "Tệp này trống. Hãy chọn tệp khác.");
     if (file.size > MAX_UPLOAD) return say("error", "Tệp lớn hơn 50 MB. Hãy chọn tệp nhỏ hơn.");
+    if (/\.doc$/i.test(file.name)) return say("error", "Hệ thống chưa đọc được tệp .doc cũ. Hãy mở bằng Word rồi lưu lại dạng .docx hoặc PDF.");
     setBusy(true); setError(""); setNotice("");
     try {
       const metadata = { title: draft.title, owner_unit: draft.owner_unit, canonical_uri: draft.canonical_uri,
         programs: ["PUBLIC"], audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"],
         effective_from: draft.effective_from ? new Date(draft.effective_from).toISOString() : null,
         ...(publishDirectly ? { publish_directly: true, attested: true } : {}) };
-      const payload = new FormData(); payload.append("metadata", JSON.stringify(metadata)); payload.append("file", file);
       key.current ||= crypto.randomUUID();
-      const result = await (await call(base, { method: "POST", body: payload, headers: { "Idempotency-Key": key.current } })).json();
+      const post = async (extra: object = {}) => {
+        const payload = new FormData(); payload.append("metadata", JSON.stringify({ ...metadata, ...extra })); payload.append("file", file);
+        return (await call(base, { method: "POST", body: payload, headers: { "Idempotency-Key": key.current! } })).json();
+      };
+      let result;
+      try { result = await post(); }
+      catch (failure) {
+        if (!(failure instanceof CallError) || failure.code !== "SOURCE_ALREADY_SERVED") throw failure;
+        if (!await confirm({ title: "Thêm bản mới cho tài liệu đang dùng?", description: failure.message, details: [{ label: "Tệp mới", value: file.name }],
+          confirmLabel: "Thay bằng bản mới", destructive: false })) return;
+        result = await post({ replace_existing: true });
+      }
       key.current = null; setDraft(EMPTY); setFile(null); setAttested(false);
       await load();
       say("notice", result.mode === "DIRECT" ? "Đã nhận tài liệu. Hệ thống tự kiểm tra, phát hành và cập nhật trợ lý."
@@ -133,12 +172,15 @@ export function KnowledgeDocuments() {
       say("notice", action === "approve" ? "Đã duyệt. Hệ thống tự phát hành và cập nhật trợ lý." : action === "reject" ? "Đã từ chối tài liệu."
         : action === "revoke" ? "Đã thu hồi. Trợ lý không dùng tài liệu này nữa." : "Đang thử lại.");
       await load();
-    } catch (failure) { say("error", (failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { say("error", (failure as Error).message); void load(); } finally { setBusy(false); }
   }
+
+  const approveOne = (versionId: string) =>
+    call(`${base}/${versionId}/approve`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ note: null }) });
 
   const row = (item: PipelineItem) => {
     const status = STATES[item.state] ?? { text: item.label, tone: "neutral" };
-    const steps: readonly string[] = item.mode === "DIRECT" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
+    const steps = stepsOf(item);
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
     const open = asking?.id === item.version_id ? asking.action : null;
@@ -150,8 +192,14 @@ export function KnowledgeDocuments() {
           <span>{item.filename}, gửi {whenIn(item.created_at, t)}</span>
           {item.state === "ACTIVE" && item.usable_at && <span>Trợ lý dùng được từ {whenIn(item.usable_at, t)}.</span>}
           {item.state === "WAITING_EFFECTIVE" && item.effective_from && <span>Tự phát hành khi tới ngày hiệu lực: {whenIn(item.effective_from, t)}.</span>}
-          {item.state === "INDEXING" && <span>Đã phát hành, thường mất dưới 2 phút để trợ lý trả lời được.</span>}
-          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && <span className="campus-warn">Chưa nhập ngày hiệu lực nên hệ thống lấy lúc thêm tài liệu. Người duyệt cần xác nhận.</span>}
+          {item.state === "INDEXING" && <span>Đã phát hành. Trợ lý trả lời được sau vài phút, lâu hơn khi vừa duyệt nhiều tài liệu.</span>}
+          {item.state === "READY_TO_PUBLISH" && <span>Đã duyệt. Các tài liệu duyệt gần nhau được phát hành cùng lúc, sau khi lượt cập nhật trợ lý đang chạy (nếu có) kết thúc.</span>}
+          {item.state === "SUPERSEDED" && <span>Trợ lý không dùng bản này: tài liệu đã có bản khác, hoặc hệ thống đã quay về bản phát hành trước đó.</span>}
+          {item.progress && <span>{item.progress.label}{item.progress.percent ? ` (${item.progress.percent}%)` : ""}</span>}
+          {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && !ENDED.includes(item.state) && <span>Đây là bản mới của tài liệu trợ lý đang dùng. Khi phát hành, bản này thay bản cũ.</span>}
+          {item.state === "WAITING_EFFECTIVE" && item.replaces_newer && <span className="campus-warn">Trợ lý đang dùng một bản thêm sau bản này. Tới ngày trên, bản này sẽ thay bản đó; nếu không đúng ý, hãy từ chối bản này.</span>}
+          {item.state === "AWAITING_REVIEW" && toLookAt(item) && <span className="campus-warn">{toLookAt(item)}.</span>}
+          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && item.state === "AWAITING_REVIEW" && <span className="campus-warn">Chưa nhập ngày hiệu lực nên hệ thống lấy lúc thêm tài liệu. Người duyệt cần xác nhận.</span>}
           {item.review_note && <span>Ghi chú khi duyệt: {item.review_note}</span>}
         </div>
         <span className="campus-pill" data-tone={status.tone}>{status.text}</span>
@@ -181,7 +229,9 @@ export function KnowledgeDocuments() {
         <div className="kb-extra">
           {/^https?:/.test(item.canonical_uri) && <a href={item.canonical_uri} target="_blank" rel="noreferrer" className="campus-text-button">Mở trang gốc<ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (mở thẻ mới)</span></a>}
           {!!item.checks.length && <details className="campus-more"><summary>Kết quả kiểm tra tự động{item.checks.some(check => !check.ok) ? ` (${item.checks.filter(check => !check.ok).length} chưa đạt)` : ""}</summary>
-            <ul className="kb-checks">{item.checks.map(check => <li key={check.name} data-ok={check.ok}><span>{check.label}</span><strong>{check.ok ? "Đạt" : "Chưa đạt"}</strong>{check.detail && <small>{check.detail}</small>}</li>)}</ul></details>}
+            <ul className="kb-checks">{item.checks.map(check => <li key={check.name} data-ok={check.ok}><span>{check.label}</span><strong>{!check.ok ? "Chưa đạt" : check.look ? "Cần xem" : "Đạt"}</strong>{check.detail && <small>{check.detail}</small>}</li>)}</ul></details>}
+          {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
+          {item.can_compare && <DocumentChanges versionId={item.version_id} title={item.title} />}
           {listing?.can_publish_directly && item.state !== "PROCESSING" && <AgentReview versionId={item.version_id} />}
         </div>
       </li>
@@ -202,7 +252,7 @@ export function KnowledgeDocuments() {
           <Field label="Đơn vị ban hành"><input name="owner_unit" value={draft.owner_unit} onChange={set("owner_unit")} required data-min={2} maxLength={160} /></Field>
           <Field label="Địa chỉ trang gốc"><input name="canonical_uri" type="url" value={draft.canonical_uri} onChange={set("canonical_uri")} required pattern="https://.*" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" placeholder="https://…huce.edu.vn/…" /></Field>
           <Field label="Bắt đầu hiệu lực" hint="Để trống thì tính từ lúc gửi."><DateInput type="datetime-local" name="effective_from" value={draft.effective_from} onChange={set("effective_from")} /></Field>
-          <FilePick label="Tệp PDF hoặc TXT" name="file" accept=".pdf,.txt" hint="Tối đa 50 MB. Tệp chữ dùng bảng mã UTF-8." required file={file} onFile={setFile} />
+          <FilePick label="Tệp PDF, Word (.docx) hoặc TXT" name="file" accept=".pdf,.docx,.txt" hint="Tối đa 50 MB. Tệp chữ dùng bảng mã UTF-8." required file={file} onFile={setFile} />
           {canDirect && (
             <div className="campus-field" data-wide role="group" aria-label="Cách đưa tài liệu vào hệ thống">
               <span className="campus-field-name" aria-hidden="true">Ai duyệt tài liệu này?</span>
@@ -215,24 +265,40 @@ export function KnowledgeDocuments() {
           {publishDirectly && <label className="campus-check" data-wide><input type="checkbox" required data-need="ô xác nhận văn bản chính thức" checked={attested} onChange={event => setAttested(event.target.checked)} />
             <span>Tôi xác nhận đây là văn bản chính thức, đúng nguồn và đúng phạm vi áp dụng.</span></label>}
           <p className="campus-note" data-wide>{publishDirectly
-            ? "Hệ thống tự kiểm tra, phát hành và cập nhật trợ lý trong khoảng 1 đến 2 phút. Bạn có thể thu hồi bất cứ lúc nào."
+            ? "Hệ thống tự kiểm tra, phát hành và cập nhật trợ lý, thường trong vài phút. Bạn có thể thu hồi bất cứ lúc nào."
             : "Tài liệu cần một người khác duyệt. Sau khi họ đồng ý, các bước còn lại tự chạy."}</p>
         </CheckedForm>
       </section>
       <div ref={messages} className="kb-answer">
-        {error && listing && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+        {[error, listing ? loadError : ""].filter((message, index, all) => message && all.indexOf(message) === index).map(message =>
+          <p key={message} role="alert" className="campus-alert" data-tone="danger">{message}</p>)}
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </div>
       <section className="campus-panel" aria-label="Tiến độ tài liệu">
         <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
           <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
-        {!listing ? <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải…" onRetry={() => void load()} />
+        <WorkerNotice worker={listing?.worker} />
+        {listing?.totals && <Totals totals={listing.totals} shown={listing.items.length} searching={!!query} />}
+        {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}
+        {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item), facts: facts(item) }))} />}
+        {!listing ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
+          : !items.length && query ? <p role="status" className="campus-note">Không có tài liệu nào khớp “{query}”.</p>
           : !items.length ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa có tài liệu nào</h2><p>Tài liệu bạn gửi sẽ hiện ở đây cùng từng bước xử lý.</p></div>
           : <>
             {current.length > 0 && <ul className="campus-entries">{current.map(row)}</ul>}
-            {ended.length > 0 && <details className="campus-more"><summary>Đã từ chối hoặc thu hồi ({ended.length})</summary><ul className="campus-entries">{ended.map(row)}</ul></details>}
+            {ended.length > 0 && <details className="campus-more"><summary>Không còn dùng, đã từ chối hoặc thu hồi ({ended.length})</summary><ul className="campus-entries">{ended.map(row)}</ul></details>}
           </>}
       </section>
     </div>
   );
+}
+
+/** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
+function Totals({ totals, shown, searching }: { totals: Record<string, number>; shown: number; searching: boolean }) {
+  const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
+  if (!all) return null;
+  const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
+    [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), "đang chạy"]] as const;
+  return <p className="campus-note">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
+    {all > shown && (searching ? ` Danh sách hiện ${shown} tài liệu khớp ô tìm kiếm.` : ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước. Dùng ô tìm kiếm để thấy các tài liệu khác.`)}</p>;
 }
