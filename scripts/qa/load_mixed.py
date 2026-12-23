@@ -52,6 +52,18 @@ def percentile(values: list[float], p: float) -> float | None:
     return round(ordered[min(len(ordered) - 1, int(round(p / 100 * (len(ordered) - 1))))], 3)
 
 
+def final_status(stream: str) -> str | None:
+    """How the assistant ended the turn ("answered", "refused"...), from the stream's last event; None when it never came."""
+    event = stream.rfind("event: message.completed")
+    data = stream.find("data:", event) if event >= 0 else -1
+    if data < 0:
+        return None
+    try:
+        return json.loads(stream[data + 5:].split("\n", 1)[0]).get("status")
+    except ValueError:
+        return None
+
+
 class Recorder:
     def __init__(self, started: float):
         self.started, self.rows = started, []
@@ -80,6 +92,10 @@ class Recorder:
                 "chat": {"outcomes": dict(Counter(r.get("outcome") for r in chat)),
                          "ttfb_p50": percentile([r["ttfb"] for r in chat if r.get("ttfb") is not None], 50),
                          "ttfb_p95": percentile([r["ttfb"] for r in chat if r.get("ttfb") is not None], 95),
+                         # The stream opens at once; the first words come after the sources are checked. A person waits for these.
+                         "first_text_p50": percentile([r["first_text"] for r in chat if r.get("first_text") is not None], 50),
+                         "first_text_p95": percentile([r["first_text"] for r in chat if r.get("first_text") is not None], 95),
+                         "final_status": dict(Counter(str(r.get("final")) for r in chat)),
                          "over_22s": sum(r["s"] > 22 for r in chat)} if chat else None,
                 "timeline": [{"t": t, "requests": len(v), "errors": sum(not r["ok"] for r in v),
                               "p95": percentile([r["s"] for r in v], 95)} for t, v in sorted(buckets.items())],
@@ -235,7 +251,7 @@ class Person:
     async def chat(self) -> None:
         if not self.args.chat:
             return await self.browse()
-        started, rec = time.perf_counter(), {"outcome": "error", "ttfb": None}
+        started, rec = time.perf_counter(), {"outcome": "error", "ttfb": None, "first_text": None, "final": None}
         status: int | str = "error"
         try:
             conversation = await self.client.post("/v1/conversations", json={"mode": "temporary"})
@@ -255,11 +271,14 @@ class Person:
                             if rec["ttfb"] is None:
                                 rec["ttfb"] = round(time.perf_counter() - started, 3)
                             text += decoder.decode(raw)
+                            if rec["first_text"] is None and "event: message.delta" in text:
+                                rec["first_text"] = round(time.perf_counter() - started, 3)
+                        rec["final"] = final_status(text)
                         rec["outcome"] = "system_error" if '"system_error"' in text else ("answered" if text else "empty")
         except Exception as error:  # noqa: BLE001
             status = type(error).__name__
         self.rec.add(self.group, "chat.turn", time.perf_counter() - started, status,
-                     rec["outcome"] in {"answered"}, outcome=rec["outcome"], ttfb=rec["ttfb"])
+                     rec["outcome"] in {"answered"}, outcome=rec["outcome"], ttfb=rec["ttfb"], first_text=rec["first_text"], final=rec["final"])
 
     async def staff(self) -> None:
         role = self.account.get("role")

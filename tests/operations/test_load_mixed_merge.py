@@ -55,3 +55,33 @@ def test_chat_signs_in_again_when_the_one_hour_session_has_run_out():
     asyncio.run(person.chat())
     assert seen == ["/v1/conversations", "/v1/knowledge/platform/session", "/v1/conversations", "/v1/conversations/c1/messages:stream"]
     assert recorder.rows[-1]["status"] == 200 and recorder.rows[-1]["outcome"] == "answered"
+
+
+def test_a_chat_turn_records_when_the_first_words_came_and_how_it_ended():
+    """The stream opens at once (message.started); the plan's threshold is about the first words of the answer."""
+    import asyncio
+    import random
+    from types import SimpleNamespace
+
+    import httpx
+
+    async def events():
+        yield b'event: message.started\ndata: {"message_id": "m"}\n\n'
+        await asyncio.sleep(0.05)
+        yield 'event: message.delta\ndata: {"seq": 1, "delta": "Học"}\n\n'.encode()
+        yield b'event: message.completed\ndata: {"status": "answered", "content": "x"}\n\n'
+
+    def answer(request):
+        return httpx.Response(200, content=events()) if request.url.path.endswith(":stream") else httpx.Response(201, json={"id": "c"})
+
+    recorder = load_mixed.Recorder(0.0)
+    person = load_mixed.Person({"username": "lt.sv0001", "password": "x"}, "chat", "http://test", recorder, random.Random(1),
+                               SimpleNamespace(chat=True, writes=False, think_scale=0))
+    person.client = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://test")
+    asyncio.run(person.chat())
+    row = recorder.rows[0]
+    assert row["ok"] and row["final"] == "answered"
+    assert row["ttfb"] < 0.05 <= row["first_text"] <= row["s"]
+    chat = recorder.summary()["chat"]
+    assert chat["first_text_p95"] == row["first_text"] and chat["final_status"] == {"answered": 1}
+    assert load_mixed.final_status('event: message.started\ndata: {}\n\n') is None
