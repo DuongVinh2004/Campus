@@ -1725,6 +1725,7 @@ html [data-campus-ui] .kb-extra :is(.campus-text-button, .campus-more > summary)
 .kb-steps li[aria-current]::before { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 .kb-doc > .campus-alert { flex: 1 0 100%; margin: 0; }
 .campus-entry > .campus-entry-actions:empty { display: none; }
+.campus-entry-actions:has(> .campus-entry-form) { justify-content: flex-start; } /* the buttons stay where they were when the form opens below them */
 .kb-checks { display: grid; gap: 8px; margin: 0 0 6px; padding: 0; list-style: none; }
 .kb-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
 .kb-checks strong { font-size: 14.5px; font-weight: 600; color: var(--color-success); }
