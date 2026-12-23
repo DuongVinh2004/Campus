@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Every page carries its own content security policy and runs only its own scripts. CodeQL scans the Python, TypeScript and workflow code on every pull request and on `main`.
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+- RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
 
 ### Changed
 
@@ -36,6 +37,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Simulated semester: no exam shares a room with a class or another exam at the same hour (six did).
 - The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+- The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
+- Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
+- Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.
 
 ## [0.1.0] - 2026-12-19
 

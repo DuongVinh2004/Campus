@@ -149,6 +149,9 @@ class ToolFlowState:
     # The router's restatement of a messy question (typos, slang, filler removed). Accepted only after the code check
     # that every number, code, name and negation of the original survived; never source facts or scope.
     clean_question: str | None = None
+    # The words official documents would use for what is asked, proposed by the router. They only add a search wording: never shown,
+    # never part of the question, of its scope or of an answer.
+    search_terms: str | None = None
 
 
 @dataclass(frozen=True)

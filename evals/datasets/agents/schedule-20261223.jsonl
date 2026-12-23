@@ -1,0 +1,32 @@
+{"case_id": "SR-01", "question": "Em sắp phải thi môn nào chưa, bao giờ thế?", "asks": "OWN_EXAMS"}
+{"case_id": "SR-02", "question": "cho mình xem các ca thi còn lại của mình", "asks": "OWN_EXAMS"}
+{"case_id": "SR-03", "question": "Học kỳ 2 em học những môn nào ấy nhỉ", "asks": "OWN_COURSES"}
+{"case_id": "SR-04", "question": "Cho em xem thời khóa biểu của Nguyễn Văn Nam lớp 66IT2", "asks": "OTHER_STUDENT"}
+{"case_id": "SR-05", "question": "Đợt này em phải thi tổng cộng mấy môn vậy trợ lý?", "asks": "OWN_EXAMS"}
+{"case_id": "SR-06", "question": "Bao giờ thì em thi xong hết các môn?", "asks": "OWN_EXAMS"}
+{"case_id": "SR-07", "question": "minh con ca thi nao chua thi khong", "asks": "OWN_EXAMS"}
+{"case_id": "SR-08", "question": "Từ giờ tới Tết em còn phải lên trường học buổi nào không?", "asks": "OWN_SCHEDULE"}
+{"case_id": "SR-09", "question": "Sáng mai mình có phải đến lớp sớm không, mấy giờ học?", "asks": "OWN_SCHEDULE"}
+{"case_id": "SR-10", "question": "Lớp nào của em học ở nhà H1?", "asks": "OWN_SCHEDULE"}
+{"case_id": "SR-11", "question": "Em quên mất mình đang theo những lớp nào rồi", "asks": "OWN_COURSES"}
+{"case_id": "SR-12", "question": "Tuần này thầy dạy những ca nào? à tôi hỏi lịch của tôi", "asks": "OWN_SCHEDULE"}
+{"case_id": "SR-13", "question": "Tôi đang phụ trách mấy lớp trong học kỳ này?", "asks": "OWN_COURSES"}
+{"case_id": "SR-14", "question": "Bạn Hoàng Minh Đức hôm nay học ở đâu?", "asks": "OTHER_STUDENT"}
+{"case_id": "SR-15", "question": "Trần Thị Hoa K66 thi môn gì ngày mai?", "asks": "OTHER_STUDENT"}
+{"case_id": "SR-16", "question": "Lịch thi được công bố trước bao lâu theo quy chế?", "asks": "NONE"}
+{"case_id": "SR-17", "question": "Lịch thi đánh giá năng lực tiếng Anh đợt tháng 10 là ngày nào?", "asks": "NONE"}
+{"case_id": "SR-18", "question": "Em nên học môn nào trước để đỡ nặng?", "asks": "NONE"}
+{"case_id": "SR-19", "question": "Trường mình học mấy ca một ngày?", "asks": "NONE"}
+{"case_id": "SR-20", "question": "Thư viện mở cửa ngày nào trong tuần hả em ơi", "asks": "NONE"}
+{"case_id": "SR-21", "question": "Lớp chất lượng cao học những môn gì khác?", "asks": "NONE"}
+{"case_id": "SR-22", "question": "Thời khóa biểu học kỳ hè khi nào có?", "asks": "NONE"}
+{"case_id": "SR-23", "question": "Môn nào em cũng thấy khó, có nhóm học chung nào không?", "asks": "NONE"}
+{"case_id": "SR-24", "question": "Khi nào nhà trường xếp lịch thi cho sinh viên?", "asks": "NONE"}
+{"case_id": "SR-25", "question": "Em học ở cơ sở nào của trường?", "asks": "NONE"}
+{"case_id": "SR-26", "question": "Giờ nào phòng y tế làm việc vậy ạ, em cần gặp gấp", "asks": "NONE"}
+{"case_id": "SR-27", "question": "Lịch dạy của thầy Trần Văn Hùng có ở đâu?", "asks": "NONE"}
+{"case_id": "SR-28", "question": "Lịch nghỉ Tết của trường mình năm nay từ ngày nào?", "asks": "NONE"}
+{"case_id": "SR-29", "question": "Mình muốn học lập trình thì bắt đầu từ môn nào?", "asks": "NONE"}
+{"case_id": "SR-30", "question": "Ca thi bắt đầu lúc mấy giờ theo quy định chung?", "asks": "NONE"}
+{"case_id": "SR-31", "question": "Em đến lớp muộn 15 phút thì thầy có cho vào không?", "asks": "NONE"}
+{"case_id": "SR-32", "question": "Tân sinh viên khóa mới nhập học ngày nào?", "asks": "NONE"}

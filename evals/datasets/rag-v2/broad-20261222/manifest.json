@@ -1,0 +1,36 @@
+{
+ "cases": 300,
+ "by_kind": {
+  "answer": 225,
+  "premise": 25,
+  "scope": 24,
+  "absent": 26
+ },
+ "by_stratum": {
+  "sotay": 50,
+  "thongbao": 12,
+  "quyche1486": 39,
+  "ngoaingu94": 23,
+  "curriculum": 99,
+  "scope": 24,
+  "phongmay": 2,
+  "absent": 26,
+  "hocphi": 15,
+  "jaxtina": 1,
+  "hoinghi": 2,
+  "attt2114": 4,
+  "khac": 2,
+  "stem": 1
+ },
+ "by_style": {
+  "formal": 62,
+  "casual": 184,
+  "keyword": 32,
+  "no_diacritics": 22
+ },
+ "documents": 87,
+ "other_cohort": 21,
+ "index": "embedded-ctx-20261130",
+ "sha256": "c12136592b6cd9173664e3d12b935a30b2fa91bd40856f04bad498dba98db78c",
+ "provenance": "Questions written by Claude, curriculum questions made by code; every required fact is in its passage word for word, every absent subject and out-of-scope year or cohort was searched for in the served text."
+}

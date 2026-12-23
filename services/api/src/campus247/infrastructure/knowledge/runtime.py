@@ -724,11 +724,11 @@ class KnowledgeReleaseRuntime:
                 "hit" if entry["at"] != now else "miss", len(rows), (time.monotonic() - entry["at"]) * 1000)
         else:
             rows = await read_rows()
-        from campus247.application.knowledge.source_snapshot import other_year_scope, scope_allows
+        from campus247.application.knowledge.source_snapshot import layout_unproven, other_year_scope, scope_allows
         output = {}
         for row in rows:
             if row.get("snapshot_scope") and not scope_allows(query, row["snapshot_scope"], any_requested=True,
-                                                               year_unstated=True, split_facets=True):
+                                                               year_unstated=True, split_facets=True, drawn=True):
                 continue
             until = row["effective_until"]
             if until is not None:
@@ -754,6 +754,8 @@ class KnowledgeReleaseRuntime:
                     "simulation_label": False}
                 if row.get("applicability_note"):
                     template["applicability_note"] = row["applicability_note"]
+                if layout_unproven(row.get("snapshot_scope"), row["content_text"]):
+                    template["layout_unproven"] = True
                 if bulk:
                     row["_v2_item"] = template
             output[str(row["id"])] = dict(template)

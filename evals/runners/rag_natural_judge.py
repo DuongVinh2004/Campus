@@ -16,14 +16,18 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
 from concurrent import futures
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / ".claude/skills/ninerouter-workers/scripts"))
+sys.path.insert(0, str(Path(__file__).parent))
+from local_root import local_root  # noqa: E402
+
+# The router's address and key come from the .env next to these scripts, which only the main checkout has.
+sys.path.insert(0, str(local_root() / ".claude/skills/ninerouter-workers/scripts"))
 from common import load_config  # noqa: E402
 from worker import call_router  # noqa: E402
 
@@ -48,6 +52,11 @@ Câu trả lời:
 Ý chuẩn:
 %(facts)s
 """
+
+
+def judge_model(cfg: dict) -> str:
+    """The model that judges. Another one may stand in (EVAL_JUDGE_MODEL) once rag_judge_check.py has measured it."""
+    return os.environ.get("EVAL_JUDGE_MODEL") or cfg.get("NINEROUTER_MODEL")
 
 
 def clean_answer(text: str) -> str:
@@ -166,7 +175,7 @@ def main():
                 if r.get("judged") is not None or r.get("no_judge"):
                     cache[r["case_id"]] = r
     cfg = load_config()
-    model = cfg.get("NINEROUTER_MODEL")
+    model = judge_model(cfg)
 
     def need(row):
         case = cases[row["case_id"]]
