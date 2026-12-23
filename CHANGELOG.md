@@ -63,6 +63,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- After a publication the retrieval index is rebuilt from the one that is answering. Before, an older build of the same release in the registry was taken, and the new index lost the page layouts and context sentences of the configured one.
 - Dependencies (23 Dec 2026): pypdf 7.2.0, a new major version, closes GHSA-vxwm-8m4v-3m2w (a crafted PDF could use a very large amount of memory). The text read from PDF files is unchanged.
 - Crawling, after the first runs on the real pages of huce.edu.vn, ctsv.huce.edu.vn and sinhvien.huce.edu.vn (23 Dec 2026): a run reads new notices before the menu of the site and before older parts of a list; the footer, the columns beside an article, the visit counter and the banner of a section stay out of its text and title; an article with three columns is no longer taken for a list; the forms and decisions kept in the school's file manager are read; a notice whose pictures the school closes to crawlers says so in the report.
 - Adding documents: automatic numbering, merged cells, formulas and text boxes of Word files; one document the system fails on no longer holds up the others; an index build that was stopped or lost is made again.

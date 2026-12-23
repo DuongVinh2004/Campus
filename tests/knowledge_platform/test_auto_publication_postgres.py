@@ -4,6 +4,7 @@ Opt in like the other live-DB tests: KNOWLEDGE_PLATFORM_LIVE_TESTS=1. Only the i
 """
 import asyncio
 import io
+import json
 import os
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -219,6 +220,26 @@ def test_two_documents_ready_together_make_one_release_and_one_index_build(retai
         items = await states(service, admin)
         assert {items["Tài liệu một"]["state"], items["Tài liệu hai"]["state"]} == {"ACTIVE"}
         assert (await service.listing(admin))["generation"] == generation + 1 and len(builder.calls) == 1
+    run(scenario, retained_directory)
+
+
+def test_a_rebuild_starts_from_the_index_the_runtime_was_started_with_not_from_an_older_build(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)
+        await service.submit(admin, upload("a.txt", TEXT_A), meta("Tài liệu một"), "b1", publish_directly=True, attested=True)
+        await drain(worker, service)
+        async with pool.acquire() as conn:  # an operator builds a better index for this release and starts the runtime with it
+            serving, registered = await repo.pointer(conn), await service.store.registry_latest_ready(conn)
+        assert registered["generation"] == serving["generation"]
+        service.baseline_index = retained_directory / "configured"
+        service.baseline_index.mkdir()
+        (service.baseline_index / "manifest.json").write_text(json.dumps(serving, default=str), encoding="utf-8")
+        for name, text, title in (("b.txt", TEXT_B, "Tài liệu hai"), ("c.txt", TEXT_A.replace("AL-6612", "AL-7723"), "Tài liệu ba")):
+            await service.submit(admin, upload(name, text), meta(title), name, publish_directly=True, attested=True)
+            await drain(worker, service)
+        assert {item["state"] for item in (await states(service, admin)).values()} == {"ACTIVE"}
+        bases = [base for base, _ in builder.calls[1:]]
+        assert bases == [str(service.baseline_index), "data/rag_v2_index/embedded-" + builder.calls[1][1]]
     run(scenario, retained_directory)
 
 
