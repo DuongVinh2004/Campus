@@ -113,6 +113,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
+    if (busy) return; // Enter while an answer is on its way keeps what was typed
     const text = question.trim();
     if (!text && !selected && mode === "ask") return;
     const page = selected?.page ?? pageNo;
