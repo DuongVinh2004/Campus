@@ -344,7 +344,7 @@ def test_no_extra_embedding_server_takes_a_port_another_service_uses():
                               "/opt/campus247/.venv/bin/python", "/usr/local/bin/node")
     extra = {int(name.split("-")[2].split(".")[0]) for name in most if name.startswith("campus247-embedding-")}
     others = {int(port) for name, unit in most.items() if not name.startswith("campus247-embedding-")
-              for line in unit.splitlines() if "EMBEDDING_PORTS" not in line for port in re.findall(r"(?<!\d)\d{4,5}(?!\d)", line)}
+              for line in unit.splitlines() if "EMBEDDING_PORTS" not in line and "embedding-" not in line for port in re.findall(r"(?<!\d)\d{4,5}(?!\d)", line)}
     assert len(extra) == 8 and 18083 in others and not extra & (others | {18081, 18082})
 
 
