@@ -351,7 +351,7 @@ class AutoPublicationService:
             worker = worker_view(await self.store.worker_status(conn))
             failures, _ = await self.store.registry_failures(conn, pointer["release_id"], pointer["generation"], pointer["policy_generation"]) \
                 if any(row["state"] == "INDEXING" for row in rows) else (0, None)
-        sole = admin and self.platform.sole_approver(actor)  # may then approve their own document, as approve() allows
+        sole = admin and self.platform.sole_approver(actor)  # may then decide their own document, as approve() and reject() allow
         items = []
         for row in rows:
             items.append({

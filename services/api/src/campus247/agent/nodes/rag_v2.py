@@ -15,8 +15,9 @@ from campus247.agent.nodes.definitions import _validate_retrieval_context, histo
 from campus247.agent.prompts.composer import TrustDomain
 from campus247.agent.state import DraftResponse, RetrievalState, Route, Terminal, ToolFlowState
 from campus247.application.retrieval.evidence_gate import GroundedClaim
+from campus247.domain.title_spacing import spaced_title
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
-from campus247.rag_v2.discipline import discipline_failure
+from campus247.rag_v2.discipline import discipline_failure, only_verified_rules
 from campus247.rag_v2.ingest.units import source_text
 from campus247.rag_v2.outcome.compose import RETRY_HINT, TIMEOUT_HINT, TIMEOUT_MESSAGE, TRANSIENT_MESSAGE
 from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
@@ -60,6 +61,8 @@ from campus247.rag_v2.service import vague_reference
 # check) and the workflow budget is 30 s, so a longer ceiling only rescues the slow tail; no verification step changes.
 TURN_BUDGET_S = 22.0
 OTHER_YEAR_RETRY_MIN_S = 8.0  # a second pass needs room for one generation and one verification
+# An old notice that a question naming no year needs stands among the first three; lower ones only took the place of current pages.
+OTHER_YEAR_NEAR = 3
 
 GUARD_BLOCKED_MESSAGE = ("Nội dung này liên quan đến quy định cần được xác nhận trực tiếp. "
     "Bạn vui lòng mở tài liệu chính thức được trích dẫn hoặc liên hệ Phòng Đào tạo.")
@@ -70,8 +73,8 @@ _CHAR_SPAN = re.compile(r"^chars \d+:\d+$")
 
 def readable_locator(path: str, title: str = "") -> str:
     """A citation path as a reader sees it: no internal character span ("chars 0:2437") and no repeat of the title."""
-    title = " ".join(title.split())
-    parts = [" ".join(part.split()) for part in path.split("·")]
+    title = spaced_title(" ".join(title.split()))
+    parts = [spaced_title(" ".join(part.split())) for part in path.split("·")]
     return " · ".join(part for part in parts if part and part != title and not _CHAR_SPAN.match(part))
 
 
@@ -80,7 +83,7 @@ def source_pointers(outcome, limit=2) -> str:
     labels = []
     for citation in outcome.citations:
         locator = readable_locator(citation.path or "", citation.doc_title)
-        label = " ".join(citation.doc_title.split()) + (f" — {locator}" if locator else "")
+        label = spaced_title(" ".join(citation.doc_title.split())) + (f" — {locator}" if locator else "")
         if citation.doc_title and label not in labels:
             labels.append(label[:160])
     return ("\n\nVăn bản liên quan: " + "; ".join(labels[:limit]) + ".") if labels else ""
@@ -173,7 +176,7 @@ def _binding_failure(unit, rows):
 
 
 _FINGERPRINT_FIELDS = ("chunk_id", "evidence_sha256", "source_id", "document_version_id", "title", "section_path",
-                       "effective_from", "effective_until", "other_year")
+                       "effective_from", "effective_until", "other_year", "layout_unproven")
 # One digest per (text object, chunk), remembered while the text is the same object and the other fields are equal.
 # The bulk read of the authorized rows is cached for minutes and every turn builds its per-turn row dicts from the same
 # cached templates, so the text string objects are the same on every turn. A string cannot change in place, so
@@ -306,7 +309,7 @@ class RagV2Node:
             if not self._scan(uid, unit.text, detector):
                 units[uid] = unit
         # Parent-row injection checks also scan the corpus, so keep them off the loop.
-        return AuthorizedIndex(self.index, units, rows=rows,
+        return AuthorizedIndex(self.index, units, rows=rows, layouts=(getattr(self.index, "manifest", None) or {}).get("layouts"),
             injection_check=self._chunk_injection(detector)), len(units), drops
 
     async def __call__(self, state, *, context=None):
@@ -408,7 +411,7 @@ class RagV2Node:
                         ((f"{kind}:{reason}", count) for (kind, reason), count in drops.items()), key=lambda item: -item[1])[:8])
                 import logging
                 logging.getLogger("campus247.rag_v2").warning("rag_v2_node_stage auth_ms=%d units_ms=%d units=%d", t_auth, t_units, unit_count)
-                cache_key = (self._answers.key(_rows_fingerprint(rows), resolved.resolved)
+                cache_key = (self._answers.key(_rows_fingerprint(rows), f"{resolved.resolved} | {resolved.original}")
                              if self._answers is not None and not history else None)
                 outcome = self._answers.get(cache_key) if cache_key else None
                 if outcome is not None:
@@ -427,14 +430,16 @@ class RagV2Node:
                             resolved.original, state.tool_flow.search_question if state.tool_flow else None)
                         if restored:
                             extra["restored"] = restored
+                    # A restatement can drop the word the source uses or the thing that is asked, so the wording as typed is searched
+                    # beside it and shown to the writer and the check. The router's official words only add to the search.
+                    if not history and not rewrote and resolved.resolved != resolved.original:
+                        extra["typed"] = resolved.original
+                    if state.tool_flow and state.tool_flow.search_terms:
+                        extra["terms"] = state.tool_flow.search_terms
                     probe = getattr(self.service, "reaches_other_year", None)
-                    reached = None   # whether local retrieval over all sources reaches an older year's unit (asked once)
 
-                    async def reaches():
-                        nonlocal reached
-                        if reached is None:
-                            reached = probe is None or await probe(resolved.resolved, history, index, self.reranker)
-                        return reached
+                    async def reaches(**near):   # whether local retrieval over all sources reaches an older year's unit
+                        return probe is None or await probe(resolved.resolved, history, index, self.reranker, **near)
                     versioned = False
                     if current is not None and probe is not None:
                         from campus247.rag_v2.service import names_current_period
@@ -442,7 +447,7 @@ class RagV2Node:
                             # Plan 6.4.4: a question that names no year at all ("hạn nộp học kỳ 1?") and reaches an older
                             # year's notice is answered from both, each statement with its own year, under the server's
                             # note on which one applies now. "năm nay / kỳ này" asks for the current one only.
-                            versioned = await reaches()
+                            versioned = await reaches(near=OTHER_YEAR_NEAR)
                             if versioned:
                                 import logging
                                 logging.getLogger("campus247.rag_v2").warning("rag_v2_versioned_sources")
@@ -467,6 +472,8 @@ class RagV2Node:
                     if chunk in rows and isinstance(fresh, dict):
                         rows[chunk] = {**rows[chunk], **{key: fresh[key] for key in (
                             "_verified_publication", "_verified_curriculum", "applicability_note") if key in fresh}}
+                if state.route == Route.GROUNDED_FAQ:
+                    outcome = only_verified_rules(outcome, rows)
                 mapped = self.map_outcome(state, outcome, rows)
                 if mapped.terminal == Terminal.ANSWERED:
                     discipline = re.search(r"kỷ luật", mapped.draft.text, re.IGNORECASE)

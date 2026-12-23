@@ -44,6 +44,33 @@ def _canonical(state):
             for name, records in state.items()}
 
 
+async def _in_thread(function, *args):
+    """Run blocking work in a worker thread and, when the caller is cancelled, still wait for it: the connection it uses is
+    closed right after, which must not happen under a running statement."""
+    work = asyncio.ensure_future(asyncio.to_thread(function, *args))
+    try:
+        return await asyncio.shield(work)
+    except asyncio.CancelledError:
+        while not work.done():
+            try:
+                await asyncio.wait([work])
+            except asyncio.CancelledError:
+                pass
+        raise
+
+
+class ReadState(dict):
+    """The collections one read asked for. A read that uses another one fails here instead of seeing it as empty."""
+
+    def get(self, name, default=None):
+        return self[name]
+
+
+# Rows of these belong to one class; a read takes those of the classes the caller is an active member of.
+CLASS_ROWS = {"members", "sessions", "materials", "versions", "links", "feedback_windows", "page_feedback", "page_explanations",
+              "practice_sets", "practice_items", "practice_attempts", "concepts", "concept_mastery"}
+
+
 class SQLiteLearningRepository:
     def __init__(self, path: Path, *, workspace: Path, tenant_id: str, create=False):
         root = workspace.resolve(strict=True)
@@ -65,26 +92,48 @@ class SQLiteLearningRepository:
             require(db.execute("SELECT 1 FROM learning_state WHERE tenant_id=?", (tenant_id,)).fetchone() is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu không đúng phạm vi.")
 
     def _connect(self):
-        db = sqlite3.connect(str(self.path), timeout=15, isolation_level=None)
+        # One user at a time (the lock in transaction()), but not always the same thread: see _in_thread.
+        db = sqlite3.connect(str(self.path), timeout=15, isolation_level=None, check_same_thread=False)
         db.execute("PRAGMA busy_timeout=15000")
         db.execute("PRAGMA synchronous=FULL")
         return db
+
+    def _load(self, db):
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT revision,payload FROM learning_state WHERE tenant_id=?", (self.tenant_id,)).fetchone()
+        require(row is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu không khả dụng.")
+        state = json.loads(row[1])
+        return row[0], state, json.dumps(state, sort_keys=True, separators=(",", ":"))
+
+    def _store(self, db, revision, state, before):
+        after = json.dumps(state, sort_keys=True, separators=(",", ":"))
+        if before != after:
+            db.execute("UPDATE learning_state SET payload=?,revision=revision+1 WHERE tenant_id=? AND revision=?", (after, self.tenant_id, revision))
+        db.commit()
+
+    def _read(self):
+        db = self._connect()
+        try:
+            row = db.execute("SELECT payload FROM learning_state WHERE tenant_id=?", (self.tenant_id,)).fetchone()
+        finally:
+            db.close()
+        require(row is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu không khả dụng.")
+        return json.loads(row[0])
+
+    @asynccontextmanager
+    async def read_snapshot(self, actor, collections):
+        """These collections as last committed, without the write lock. Changes made to them are not saved."""
+        state = await _in_thread(self._read)
+        yield ReadState({name: state.get(name, {}) for name in collections})
 
     @asynccontextmanager
     async def transaction(self):
         async with self.lock:
             db = self._connect()
             try:
-                db.execute("BEGIN IMMEDIATE")
-                row = db.execute("SELECT revision,payload FROM learning_state WHERE tenant_id=?", (self.tenant_id,)).fetchone()
-                require(row is not None, 503, "STORAGE_UNAVAILABLE", "Kho học liệu không khả dụng.")
-                state = json.loads(row[1])
-                before = json.dumps(state, sort_keys=True, separators=(",", ":"))
+                revision, state, before = await _in_thread(self._load, db)
                 yield state
-                after = json.dumps(state, sort_keys=True, separators=(",", ":"))
-                if before != after:
-                    db.execute("UPDATE learning_state SET payload=?,revision=revision+1 WHERE tenant_id=? AND revision=?", (after, self.tenant_id, row[0]))
-                db.commit()
+                await _in_thread(self._store, db, revision, state, before)
             except Exception:
                 db.rollback()
                 raise
@@ -132,6 +181,34 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                 records = await db.fetch(f"SELECT record_key,payload FROM learning.{collection} WHERE tenant_id=$1", self.tenant_id)
                 state[collection] = await _decode(records)
         return state
+
+    @asynccontextmanager
+    async def read_snapshot(self, actor, collections):
+        """These collections as one consistent read, for the classes the caller belongs to. No tenant lock and no comparison
+        afterwards: a page that only reads neither loads the whole school nor waits for its writers. Changes are not saved."""
+        state = ReadState({name: {} for name in collections})
+        try:
+            async with self.pool.acquire() as db, db.transaction(readonly=True, isolation="repeatable_read"):
+                exists = await db.fetchval("SELECT 1 FROM learning.tenant_state WHERE tenant_id=$1", self.tenant_id)
+                require(exists == 1, 503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa được cấp phát.")
+                classes = [r["offering_id"] for r in await db.fetch(
+                    "SELECT offering_id FROM learning.members WHERE tenant_id=$1 AND actor_subject_id=$2 AND payload->>'status'='ACTIVE'",
+                    self.tenant_id, actor.subject_id)]
+                for name in collections:
+                    if name not in self.collections:
+                        continue  # the feature's migration is not applied: nothing is stored for it
+                    condition, values = "", ()
+                    if name == "offerings":
+                        condition, values = " AND record_key=ANY($2::text[])", (classes,)
+                    elif name in CLASS_ROWS:
+                        condition, values = " AND payload->>'offering_id'=ANY($2::text[])", (classes,)
+                    elif name == "practice_reviews":  # "<question>:<student>"
+                        condition, values = " AND split_part(record_key,':',2)=$2", (actor.subject_id,)
+                    state[name] = await _decode(await db.fetch(
+                        f"SELECT record_key,payload FROM learning.{name} WHERE tenant_id=$1{condition}", self.tenant_id, *values))
+        except (asyncpg.PostgresError, ConnectionError, TimeoutError):
+            raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
+        yield state
 
     async def provision_tenant(self):
         async with self.pool.acquire() as db:

@@ -149,7 +149,7 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
       </select></label>
       <label>Phạm vi thay đổi <select required value={mode} disabled={saving} onChange={event => setMode(event.target.value as LearningChangeMode | "")}>
         <option value="">Chọn phạm vi</option>
-        {Object.entries(modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(modes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
       </select></label>
       </div>
       <label>Lý do cập nhật <textarea rows={4} required maxLength={2000} value={reason} disabled={saving} onChange={event => setReason(event.target.value)} /></label>
@@ -160,7 +160,7 @@ export function VersionChangeEditor({ version, material, actorId, onSave }: {
             const kind = event.target.value as keyof typeof kinds;
             updateItem(index, { kind, old_page: kind === "ADDED" ? null : item.old_page, new_page: kind === "REMOVED" ? null : item.new_page,
               guidance: kind === "REMOVED" ? "" : item.guidance });
-          }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          }}>{Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
           {item.kind !== "ADDED" && <label>Bản trước · {t(pageLabel(base?.source_media_type))}
             <input required type="number" min={1} max={base?.page_count} value={item.old_page ?? ""}
               onChange={event => updateItem(index, { old_page: event.target.value ? Number(event.target.value) : null })} /></label>}

@@ -4,7 +4,7 @@
 [![Security & Supply Chain](https://github.com/DuongVinh2004/Campus/actions/workflows/security.yaml/badge.svg?branch=main)](https://github.com/DuongVinh2004/Campus/actions/workflows/security.yaml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue)
-![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange)
+![Version: 0.1.0](https://img.shields.io/badge/version-0.1.0-orange)
 
 **A source-grounded academic assistant and campus-services platform** built around the public information of Hanoi University of Civil Engineering (HUCE): chat with citations, academic service requests, timetable and exams, room booking, learning materials, and a knowledge-management console that keeps the assistant's sources current.
 
@@ -19,6 +19,7 @@
 | **Assistant (RAG)** | Answers only from approved sources and shows the citations; refuses or asks to clarify when evidence is missing; guards against prompt injection and stale sources. |
 | **Academic services** | Students prepare, preview and confirm requests (certificate, grade appeal, general support); a staff queue handles them with replies, notes and status changes; every write action needs permission, preview, confirmation, idempotency and an audit record. |
 | **Timetable and rooms** | Weekly timetable, exams, personal events, calendar export; room search, availability and booking with conflict checks. |
+| **Training office** | Academic-year plans with approval, course sections, lecturer assignment, timetabling with room and lecturer clash checks, course registration, and changes after a term is final. |
 | **Learning materials** | Lecturers publish PDF/PPTX lectures per class session after a malware scan; students read, bookmark, annotate and ask questions on a page. |
 | **Knowledge management** | Document intake with automatic checks, review and publication; a polite crawler for public HUCE pages; index rebuild and hot reload; freshness reminders and answer-gap reports. |
 | **Operations** | Admin overview, metrics, alerts, backups and restore drills, rate limiting and admission control, installable web app (PWA). |
@@ -94,7 +95,7 @@ The last command is the portable regression subset that CI runs. The **full loca
 
 Current state, open owner decisions and the roadmap: [PROJECT_STATUS_AND_ROADMAP_20261218.md](docs/PROJECT_STATUS_AND_ROADMAP_20261218.md) (Vietnamese).
 
-Pre-release: there is no tagged version yet and only `main` is supported. It is developed by a single maintainer and has been run on one machine, with a cloud deployment kit prepared in `infra/cloud` but not operated in production. Answer quality and safety are measured on evaluation sets with machine-verified gold answers; behaviour with real users is **not measured**. Personal data in the demo (accounts, timetables, requests) is simulated.
+Version 0.1.0 was tagged on 19 December 2026; only `main` is supported. It is developed by a single maintainer and runs as a demonstration on one cloud server (deployment kit in `infra/cloud`). Answer quality and safety are measured on evaluation sets with machine-verified gold answers; behaviour with real users is **not measured**. Personal data in the demo (accounts, timetables, requests) is simulated.
 
 ## Contributing, security, license
 

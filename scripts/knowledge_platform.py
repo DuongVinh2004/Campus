@@ -708,6 +708,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
     app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
+    from campus247.application.campus_ops.records import RecordsService
+    from campus247.presentation.admin_records import create_admin_records_router
+    records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
+    app.include_router(create_admin_records_router(records_service))
     ops_branches = app.router.routes[ops_count:]
     app.router.routes[ops_count:] = []
     app.router.routes[0:0] = ops_branches
@@ -731,7 +735,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                                                signing_key=settings.CONFIRMATION_SIGNING_KEY)
     app.include_router(create_announcements_router(announcement_service))
     register_announcement_errors(app)
-    app.state.announcements = announcement_service
+    app.state.announcements = records_service.announcements = announcement_service
 
     # Training office and course registration (plan TIMETABLE_BUSINESS_PLAN_20261221 §5-§6; features training.office and
     # training.registration, off by default). Wired only when the API starts with training.office on: the trn_* tables
@@ -792,7 +796,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         for router in build_training_routers(service):
             app.include_router(router)
         register_training_errors(app)
-        app.state.training = service
+        app.state.training = records_service.training = service
         if learning_service is not None:
             from campus247.application.training.learning_sync import (
                 TRAINING_SYNC_SUBJECT,
@@ -863,7 +867,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     training = getattr(app.state, "training", None)
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
-                                       timetable=TimetableAnswers(training) if training is not None else None)
+                                       timetable=(TimetableAnswers(training, ops_service.list_schedule)
+                                                  if training is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
@@ -876,7 +881,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if name == "answer_question":
             return await agent_tools.answer_question(run_answer_turn, identity, arguments["question"])
         if name == "rule_check":
-            return agent_tools.rule_check(app.state.agent_layer, arguments["question"])
+            return await agent_tools.rule_check(app.state.agent_layer, arguments["question"])
         return agent_tools.procedure_catalog(procedure_service)
     app.include_router(create_agents_router(
         staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
@@ -922,12 +927,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.presentation.nudges import create_nudges_router
 
     # Who is reminded: every student account of the directory files, without the locked ones.
-    from campus247.application.campus_ops.student_accounts import active_students, student_resolver
+    from campus247.application.campus_ops.student_accounts import active_students, cohort_resolver, student_resolver
 
     def reminded_students():
         accounts = list(directory_adapter.directory()["accounts"]) if directory_adapter.path.is_file() else []
         if campus_adapter.student.path.is_file():
-            accounts.append({**campus_adapter.student.directory(), "role": "STUDENT"})
+            from campus247.infrastructure.repositories.campus_ops_seed import LOCAL_STUDENT_CLASS
+            accounts.append({"class_code": LOCAL_STUDENT_CLASS, **campus_adapter.student.directory(), "role": "STUDENT"})
         return active_students(accounts, ops_service.account_locks())
 
     def student_subjects():
@@ -947,6 +953,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.agents.policy_explainer import PolicyChangeProvider, SummaryStore
     policy_change_summaries = SummaryStore(checked_path(STATE / "policy-change-summaries.json", ROOT))
     policy_change_provider = PolicyChangeProvider(impact_service, summaries=policy_change_summaries.get,
+                                                  cohorts=lambda: cohort_resolver(reminded_students()),
                                                   mode=lambda: agent_mode("policy_explainer"))
     nudge_providers.append(policy_change_provider)
     proactive_engine = ProactiveEngine(ops_service.store, nudge_providers, enabled=feature_service.enabled, subjects=nudge_subjects)
@@ -993,7 +1000,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3"), release_time=freshness_service.release_served_at))
+    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3",
+        sender_key=settings.CONFIRMATION_SIGNING_KEY.encode()), release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):

@@ -32,11 +32,21 @@ def _load_programmes() -> tuple[tuple[str, tuple[str, ...]], ...]:
 _PROGRAMS = _load_programmes()
 _TRACKS = ("chat luong cao", "tien tien", "vua lam vua hoc", "lien thong", "dai tra", "chinh quy")
 _TRACK_LABELS = ("chất lượng cao", "tiên tiến", "vừa làm vừa học", "liên thông", "đại trà", "chính quy")
-_NO_SUBJECT_WORDS = ("la gi nao the sao ai dau o bao nhieu may khi luc co khong duoc chua nhe a da di voi oi "
-                   "vay thi va cua ve cho toi em minh ban anh chi thay xin hoi biet giup can muon hay nay do "
-                   "kia cai viec chuyen lam nhu mot nhung cac rat qua chut nua roi se phai nen tu den vi tai "
-                   "bi ma neu thu tuc quy dinh thong tin van de huong dan noi dung truong huce sinh vien nha")
-_NO_SUBJECT = set(_NO_SUBJECT_WORDS.split())
+# Words that name no subject. A word typed with its marks is compared with its marks: "muộn" (late) is not "muốn" (want), "máy" is not
+# "mấy", "khí" is not "khi". Typed without them it can be either and counts as the empty one, as before.
+_NO_SUBJECT = frozenset(("là gì nào thế sao ai đâu ở bao nhiêu mấy khi lúc có không được chưa nhé ạ đã dạ đi với ơi "
+                         "vậy thì và của về cho tôi em mình bạn anh chị thầy xin hỏi biết giúp cần muốn hay này đó do "
+                         "kia cái việc chuyện làm như một những các rất quá chút nữa rồi sẽ phải nên từ đến vì tại "
+                         "bị mà nếu thủ tục quy định thông tin vấn đề hướng dẫn nội dung trường huce sinh viên nhà "
+                         "chỗ nơi nói để vẫn hãy thấy nhưng lắm đúng dùng hồi").split())
+_CHAT_SHORTHAND = frozenset("bn mn mng e c b z v vs k kh r t ak nha hen nhen ne ha oi".split())      # "bao nhiêu", "mọi người", "em", "vậy", ...
+_NO_SUBJECT_FOLDED = frozenset(map(fold, _NO_SUBJECT)) | _CHAT_SHORTHAND
+# Words that say something about a subject and need one: "Em phải nộp ở đâu?", "Hạn là khi nào?", "Mẫu nào em cần dùng?".
+_NEEDS_SUBJECT = frozenset(("nộp hạn thời trễ muộn sớm mẫu đủ thiếu nhóm thuộc loại mục đợt lần khoản phần bên người họ ad bảo hợp cách "
+                            "lịch kết quả giải quyết áp dụng tính bước xong tiếp chấp nhận bắt buộc gồm hoãn đổi giữ lâu ký vụ kiểu giờ ngày tháng").split())
+_NEEDS_SUBJECT_FOLDED = frozenset(map(fold, _NEEDS_SUBJECT))
+_CREDIT_TOTAL = frozenset("tong so tin chi cong toan khoa ra tot nghiep hoc tich luy nganh chuong trinh dao tao ca".split())
+_POINTERS = frozenset({"đó", "này", "kia", "nó"})
 SLOT_PHRASES = {"cohort|academic_year": "khóa hoặc năm học", "program": "ngành, hệ hoặc chương trình đào tạo",
                 "semester|academic_year": "học kỳ hoặc năm học"}
 _SUGGEST = "Bạn muốn hỏi về học phí, học bổng, đăng ký học phần, bảo lưu, tốt nghiệp hay ký túc xá?"
@@ -46,6 +56,19 @@ _EXEMPTION_OBJECTS = ("hoc phi", "thi", "hoc phan", "mon hoc", "ngoai ngu", "gdt
 
 def contains(text: str, phrase: str) -> bool:
     return bool(re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text))
+
+
+def _without(words: list[str], known: frozenset[str], folded: frozenset[str]) -> list[str]:
+    return [w for w in words if w not in (known if fold(w) != w else folded)]
+
+
+def _points_back(words: list[str]) -> bool:
+    """Whether a pointer ("cái đó", "điểm này", "nó") stands in the question. In a text typed with marks "do" (because) and "nay" are
+    not pointers, and "độ", "nợ" never are; "kỳ này", "hôm nay" name a time."""
+    marked = any(fold(w) != w for w in words)
+    known = _POINTERS if marked else frozenset(map(fold, _POINTERS))
+    return any(w in known and not (fold(w) == "nay" and i and fold(words[i - 1]) in {"hom", "nam", "ky", "thang", "tuan", "hien"})
+               and not (fold(w) == "do" and i and fold(words[i - 1]) == "tu") for i, w in enumerate(words))
 
 
 def _exemption_object(query: str) -> bool:
@@ -153,7 +176,9 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
     # Ask what is exempted only when "miễn" is nearly the whole question ("em được miễn không?"). A question that
     # carries its own subject ("hồ sơ miễn giảm kỳ này nộp ở đâu", "tín chỉ tích lũy có tính môn được miễn không")
     # is answerable from the sources even though no exemption kind is named.
-    others = [w for w in re.findall(r"\w+", text) if w not in _NO_SUBJECT and w not in {"mien", "giam"}]
+    typed = re.findall(r"\w+", query)
+    words = _without(typed, _NO_SUBJECT, _NO_SUBJECT_FOLDED)
+    others = [w for w in words if fold(w) not in {"mien", "giam"}]
     unnamed_exemption = exemption and not _exemption_object(query) and len(others) <= 2
 
     foreign_school = bool(re.search(
@@ -211,21 +236,21 @@ def analyze(question: str, history_turns: Sequence[str] = (), vocabulary=None) -
             required = ["semester|academic_year"]
             missing = [] if semester or year else required.copy()
     prompt = None
-    subject = [w for w in re.findall(r"\w+", text) if w not in _NO_SUBJECT]
+    subject = _without(words, _NEEDS_SUBJECT, _NEEDS_SUBJECT_FOLDED)
     # "Cách tính điểm đó?" with no earlier turn: the pronoun points at nothing we can see.
-    dangling = (not topics and not history_turns and len(subject) <= 4 and not re.search(r"\d", text)
-                # "tự do" (freedom) is not the pointer "đó"; any other "cái này / điểm đó / nó" is.
-                and bool(re.search(r"\b(?:do|nay|kia|no)\b", re.sub(r"\btu do\b", " ", text))))
+    dangling = (not topics and not history_turns and len(words) <= 4 and not re.search(r"\d", text) and _points_back(typed))
     # A letter grade ("điểm B+ là từ bao nhiêu", "điểm C là mấy") is a complete subject: the grading scale.
     letter_grade = bool(re.search(r"\bdiem\s+(?:chu\s+)?[a-f]\b", text))
+    # One named thing is a subject, however short the question ("Phúc khảo là gì?", "Canvas là gì?"): the sources decide.
     unclear = not letter_grade and (dangling or not topics and (
-        not subject or (len(subject) == 1 and subject[0] in {"diem", "thi", "hoc", "phi", "lop", "mon"})
-        or (len(subject) <= 2 and not re.search(r"\d", text))))
+        not subject or (len(words) == 1 and fold(words[0]) in {"diem", "thi", "hoc", "phi", "lop", "mon"})))
     # The total credits of a programme differ by major and degree (kỹ sư / cử nhân): with neither named there is no one
-    # answer, so ask instead of searching. A per-semester load or a debt count is a different, answerable question.
+    # answer, so ask instead of searching. A per-semester load or a debt count is a different, answerable question, and so is one
+    # that names something else: a class code ("K71QD"), a major in short, a group of courses ("các học phần tiếng Anh").
     total_credits = (contains(text, "tin chi") and any(contains(text, p) for p in ("tong", "toan khoa", "ra truong"))
                      and not any(contains(text, p) for p in ("hoc ky", "ky nay", "dang ky", "toi da", "toi thieu", "no",
-                                                             "hoc phi", "tien", "mien")))
+                                                             "hoc phi", "tien", "mien"))
+                     and all(fold(w) in _CREDIT_TOTAL or re.fullmatch(r"k?\d+", fold(w)) for w in subject))
     if not out and not prompt and total_credits and not (program or degree or many_program):
         qtype, prompt = "unclear", ("Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn học ngành nào, "
                                     "hệ kỹ sư, kiến trúc sư hay cử nhân, khóa nào? Bạn cho biết để mình tra đúng chương trình.")

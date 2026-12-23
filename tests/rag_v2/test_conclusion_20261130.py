@@ -71,3 +71,15 @@ async def test_flag_off_never_asks_for_or_shows_a_conclusion(monkeypatch):
     assert all(not s.text.startswith(LABEL) for s in result.statements)
     assert "allow_conclusion" not in gateway.requests[0].input_items[0]["content"]
     assert not any(r.request_id == "rag_v2_conclusion" for r in gateway.requests)
+
+
+@pytest.mark.parametrize(("text", "allowed"), [
+    ("JLPT N4 là Bậc 3 nhưng cử nhân yêu cầu tối thiểu bậc 3.2, nên không đủ chuẩn.", False),
+    ("JLPT N4 là Bậc 3, đáp ứng mức tối thiểu bậc 3.2 của cử nhân.", False),     # neither way: the table does not say which step N4 is
+    ("JLPT N4 là Bậc 3, thấp hơn bậc 4 của kỹ sư.", True),
+    ("IELTS 5.0 là bậc 3.3, đạt mức tối thiểu bậc 3.2 của cử nhân.", True),
+])
+def test_a_level_without_its_step_is_not_compared_with_a_step(text, allowed):
+    unit = Unit("a" * 16, ("c",), "d", "v", "Quy định", "f", "page", "p", None,
+                "JLPT N4: Bậc 3. IELTS 5.0: bậc 3.3. Cử nhân tối thiểu bậc 3.2. Kỹ sư: bậc 4.")
+    assert code_check(Statement(text, (unit.unit_id,)), {unit.unit_id: unit}, "JLPT N4 đủ chuẩn ra cử nhân không?", {unit.unit_id}) is allowed

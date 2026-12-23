@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 from pathlib import Path
 import sys
 
@@ -77,3 +79,42 @@ def test_pages_share_one_client_instead_of_building_one_per_request(monkeypatch)
         return [await proxy.proxy_frontend(page, request(), 3015) for page in ("services", "chat", "schedule")]
     assert [r.body for r in asyncio.run(three_pages())] == [b"ok"] * 3
     assert len(made) == 1 and made[0]["trust_env"] is False
+
+
+def refused(incoming):
+    raise httpx.ConnectError("connection refused", request=incoming)
+
+
+def test_a_restarting_frontend_is_a_503_that_reloads_itself_not_a_traceback(monkeypatch):
+    upstream(monkeypatch, refused)
+    page = asyncio.run(proxy.proxy_frontend("chat", request([(b"accept", b"text/html,application/xhtml+xml")]), 3015))
+    assert page.status_code == 503 and page.headers["retry-after"] == "5" and page.headers["cache-control"] == "no-store"
+    assert 'http-equiv="refresh"' in page.body.decode() and "404" not in page.body.decode() and "Không tìm thấy" not in page.body.decode()
+    data = asyncio.run(proxy.proxy_frontend("chat", request([(b"rsc", b"1")]), 3015))
+    assert data.status_code == 503 and data.headers["content-type"].startswith("application/json")
+
+
+def test_a_page_runs_only_its_own_files_and_the_inline_scripts_it_was_built_with(monkeypatch):
+    theme, data = b"\n  (function(){ document.title })();\n", b'self.__next_f.push([1,"a<b"])'
+    html = (b'<!doctype html><head><script>' + theme + b'</script><script src="/_next/static/a.js" async=""></script></head><body><script id="x">'
+            + data + b'</script><SCRIPT>1</SCRIPT></body>')
+    upstream(monkeypatch, lambda incoming: httpx.Response(200, content=html, headers={
+        "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "script-src *"}))
+    policy = asyncio.run(proxy.proxy_frontend("chat", request(), 3015)).headers["content-security-policy"]
+    rules = dict(part.split(" ", 1) for part in policy.split("; "))
+    expected = {"'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'" for body in (theme, data, b"1")}
+    assert set(rules["script-src"].split()) == {"'self'"} | expected
+    assert rules["object-src"] == rules["frame-ancestors"] == "'none'" and "unsafe-eval" not in policy
+    assert "'unsafe-inline'" not in rules["script-src"] and rules["default-src"] == "'self'"
+
+
+@pytest.mark.parametrize("end", [b"</script>", b"</script >", b"</SCRIPT\t\n>", b"</script/>", b'</script data-x="1">'])
+def test_an_inline_script_ends_where_a_browser_ends_it(end):
+    policy = proxy.page_policy(b"<script>one</script-x>" + end + b"<p>text</p><script>two</script>")
+    expected = {"'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'" for body in (b"one</script-x>", b"two")}
+    assert set(policy.split("script-src ")[1].split(";")[0].split()) == {"'self'"} | expected
+
+
+def test_only_pages_carry_the_page_policy(monkeypatch):
+    upstream(monkeypatch, lambda incoming: httpx.Response(200, content=b"<script>1</script>", headers={"Content-Type": "text/x-component"}))
+    assert "content-security-policy" not in asyncio.run(proxy.proxy_frontend("chat", request(), 3015)).headers

@@ -1,6 +1,6 @@
 # Trợ giảng AI trên bài giảng — thiết kế và trạng thái (2026-12-15)
 
-Tính năng cốt lõi số 4 trong [PROJECT_STATUS_AND_ROADMAP_20261215.md](../PROJECT_STATUS_AND_ROADMAP_20261215.md): sinh viên vừa đọc bài giảng vừa hỏi AI chỗ chưa hiểu. Câu trả lời lấy từ **toàn bộ bài giảng** (không chỉ trang đang mở), có trích dẫn trang đã đối chiếu nguồn, và có các chế độ học tập.
+Tính năng cốt lõi số 4 trong bản trạng thái 15/12 (nay là [PROJECT_STATUS_AND_ROADMAP_20261218.md](../PROJECT_STATUS_AND_ROADMAP_20261218.md)): sinh viên vừa đọc bài giảng vừa hỏi AI chỗ chưa hiểu. Câu trả lời lấy từ **toàn bộ bài giảng** (không chỉ trang đang mở), có trích dẫn trang đã đối chiếu nguồn, và có các chế độ học tập.
 
 Chủ dự án duyệt toàn bộ 5 đợt ngày 2026-12-15 ("ok duyệt tất cả, làm tất cả các đợt cho đến khi xong"; "tôi duyệt tất cả đề xuất tốt nhất nên ko cần hỏi lại"). Duyệt kèm theo:
 - quyết định Q10;

@@ -323,10 +323,17 @@ def create_chat_router(
                 # Apply the existing persistence policy before any content
                 # delta, including legacy callers without a client turn ID.
                 if not conv_service.can_persist_content(result.content, result.citations):
-                    from campus247.application.conversation.history_presentation import history_policy_alternative
-                    result = history_policy_alternative(state, result)
-                    if not conv_service.can_persist_content(result.content):
-                        raise StreamFailure()
+                    from campus247.application.conversation.history_presentation import (
+                        history_policy_alternative,
+                        without_staff_mailboxes,
+                    )
+                    pointed = without_staff_mailboxes(result)
+                    if conv_service.can_persist_content(pointed.content, pointed.citations):
+                        result = pointed
+                    else:
+                        result = history_policy_alternative(state, result)
+                        if not conv_service.can_persist_content(result.content):
+                            raise StreamFailure()
                 # The current runner returns a whole draft, not provider token events.
                 # Validate that draft before publishing any part of it. Keep the guard unchanged.
                 guardrail.push_provisional(seq=1, delta=result.content)

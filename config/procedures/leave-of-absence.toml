@@ -34,7 +34,7 @@ min = 1
 max = 4
 required = true
 extract = true
-extract_pattern = 'nghi (\d+) (?:hoc )?ky'
+extract_pattern = '(?:nghi|bao luu)(?: hoc| tam thoi)* (\d+) (?:hoc )?ky'
 
 [[fields]]
 key = "detail"

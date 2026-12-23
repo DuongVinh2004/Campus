@@ -33,9 +33,10 @@ LimitNOFILE=65536
 """
 
 
-# The contextual index that passed the final gate (20261130-024347) and is the one infra/gcp/make_bundle.py packs. The API loads
-# it at start, then swaps to the snapshot the knowledge registry names READY for the current release.
-INDEX = "data/rag_v2_index/embedded-ctx-20261130"
+# The index that passed the gate of 23 December 2026 (20261223-last) and is the one infra/gcp/make_bundle.py packs. It belongs to the
+# release served since November: the API keeps it for that release and, after a newer publication, swaps to the snapshot the
+# knowledge registry names READY.
+INDEX = "data/rag_v2_index/embedded-layout-20261223f"
 
 
 def units(profile: Profile, root: str, user: str, python: str, node: str) -> dict[str, str]:

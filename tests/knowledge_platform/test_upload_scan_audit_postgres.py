@@ -37,13 +37,8 @@ import test_scan_real_daemon as real  # noqa: E402
 def daemon():
     if not real.AVAILABLE:
         pytest.skip("needs the retained ClamAV bundle and a refreshed database")
-    base = ROOT / ".tooling" / f"clamd-test-{uuid4().hex[:8]}"
-    base.mkdir()
-    running = real.Daemon(base)
-    try:
+    with real.running_daemon() as running:
         yield running
-    finally:
-        running.stop()
 
 
 def upload(name, data):

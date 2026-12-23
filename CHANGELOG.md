@@ -11,8 +11,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
 - The list of added documents can be searched by title, with or without Vietnamese accents (`GET /documents?q=`).
 - `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` lets the worker remove older index builds. Off by default: nothing is deleted.
+- Training office (features `training.office` and `training.registration`, on in the cloud profile): academic-year plans with approval, course sections, lecturer assignment, timetabling with room, lecturer and student clash checks, exams, course registration rounds, and changes after a term is final. Published timetables reach the students' own timetable and the learning classes. Scope and what is not done: `docs/TIMETABLE_BUSINESS_PLAN_20261221.md`.
+- A card asks for confirmation before an important action (send, publish, approve, reject, cancel, delete), and every write shows a short message with its outcome. Each role sees exactly the pages the access matrix gives it.
+- The system administrator can delete tickets, room bookings, rooms, announcements and reply templates, and restore them and deleted courses, class meetings and exams. A deleted record is hidden everywhere and kept; the audit log says who, when and why, and cannot be deleted itself. A record comes back only if it still fits: the room is free and the timetable rules hold.
+- Every page carries its own content security policy and runs only its own scripts. CodeQL scans the Python, TypeScript and workflow code on every pull request and on `main`.
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+- RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
 
 ### Changed
 
@@ -21,6 +26,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - A release waits until the index of the one before it is built and loaded. Before, approving in several batches kept restarting the build and nothing reached the assistant until the last one.
 - A decision taken on the older knowledge page (withdrawn, refused, published) moves the document here as well.
 - `GET /v1/knowledge/platform/versions/{id}/rendition` takes `part=text`: the words of each page and how they were read, without the geometry.
+- Answer-gap reports: each person may send 10 a day, besides the limit for everyone, and full names in the text are hidden before it is stored. The consent text says so and asks again.
+- While the web frontend restarts, visitors see a waiting page (503) that reloads by itself, not an error. The site has a `robots.txt` that keeps search engines out.
 - Exam reminders go to every student account with an upcoming exam, and reminders for exit tickets and practice also work when the learning store is PostgreSQL. Before, a cloud deployment sent them to one account or not at all.
 - A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
 - The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
@@ -40,9 +47,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - Sign-out ends exactly the session that authenticated the request, and removes this browser's push subscription. A session token is accepted only in the form it was issued.
 - Backups include every file of the configured learning folder, and the restore rehearsal checks them. API and scheduled-job alerts reach the outside channel.
 - The staff queue counts and searches every ticket, not the newest 500.
-- Automatic content checks read the whole document, and sending the same document again without an effective date is recognised as the same request.
+- Automatic content checks read the whole document, and sending the same document again without an effective date is recognised as the same request. So is a page the crawler sends again.
+- A person who is the only approver may also reject their own document, not only approve it.
+- Learning: the idea, practice and study pages no longer wait for someone else's write to finish; the SQLite store no longer holds the event loop. The form describing a new version of a material shows its choices in words (it showed `vcx.1`).
+- Simulated semester: no exam shares a room with a class or another exam at the same hour (six did).
 - The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+- The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
+- Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
+- Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.
 
 ## [0.1.0] - 2026-12-19
 

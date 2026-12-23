@@ -32,7 +32,7 @@ from knowledge_platform import (
     connection,
     retain,
 )
-from runtime_profile import ProfileError, check_memory, load_profile
+from runtime_profile import ProfileError, agent_switches, check_memory, load_profile
 
 FRONTEND = None
 # API processes sharing port 8015 (uvicorn workers started from an app factory, rollout step 1.8).
@@ -404,6 +404,8 @@ def start(frontend=FRONTEND, *, defer_worker=False, engine="v2", rag_v2_index=RA
                     environment = os.environ.copy()
                     if scanner_wanted() and kind in {"api", "worker"}:
                         environment.update(CAMPUS247_SCANNER_PORT=str(SCANNER_PORT))
+                    if kind in {"api", "worker"}:
+                        environment.update({k: v for k, v in agent_switches().items() if k not in os.environ})
                     if kind == "worker":
                         # The automatic publication step needs to know which index the runtime started with.
                         environment.update(CAMPUS247_RAG_V2_INDEX=str(index))

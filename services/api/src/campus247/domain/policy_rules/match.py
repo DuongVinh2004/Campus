@@ -14,6 +14,9 @@ _UNIT_WORDS = {"percent": r"(?:%|phần trăm|phan tram)", "period": r"(?:tiết
                "point10": r"(?:điểm|diem)", "point4": r"(?:điểm|diem)"}
 
 
+_AVERAGE = re.compile(r"\b(?:trung binh|tich luy|gpa|cpa|dtb\w*|tbc\w*|tbtl)\b")
+
+
 def fold(text: str) -> str:
     text = unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
     return "".join(c for c in text if unicodedata.category(c) != "Mn")
@@ -82,6 +85,9 @@ def extract_values(text: str, fields: list[dict]) -> tuple[dict, list[dict]]:
         f = pool[0]
         m = re.search(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*" + _UNIT_WORDS[unit], text, re.IGNORECASE)
         if not m:
+            continue
+        # "Thi hộ chỉ bị 0 điểm môn đó" is the mark of one course, not the person's average.
+        if _AVERAGE.search(fold(f.get("label", ""))) and not _AVERAGE.search(fold(text)):
             continue
         number = float(m.group(1).replace(",", "."))
         if f["type"] == "integer":

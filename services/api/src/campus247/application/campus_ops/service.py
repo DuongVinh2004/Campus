@@ -176,7 +176,7 @@ class CampusOpsService:
     # ------------------------------------------------------------------ rooms
     def list_rooms(self, *, building: str | None, kind: str | None, min_capacity: int | None, q: str | None,
                    identity: IdentityContext | None = None) -> dict[str, Any]:
-        rows = self.store.query("SELECT * FROM ops_rooms ORDER BY building, code")
+        rows = self.store.query("SELECT * FROM ops_rooms_live ORDER BY building, code")
         items = []
         for r in rows:
             if building and r["building"] != building:
@@ -205,7 +205,7 @@ class CampusOpsService:
                 "status": r["status"], "source": r["source"]}
 
     def _room(self, room_id: str) -> dict[str, Any]:
-        room = self.store.one("SELECT * FROM ops_rooms WHERE id=?", (room_id,))
+        room = self.store.one("SELECT * FROM ops_rooms_live WHERE id=?", (room_id,))
         if room is None:
             raise OpsError(404, "ROOM_NOT_FOUND", "Không tìm thấy phòng.")
         return room
@@ -213,7 +213,7 @@ class CampusOpsService:
     def _busy(self, room: dict[str, Any], start_utc: datetime, end_utc: datetime, *, conn=None,
               exclude: str = "") -> list[dict[str, Any]]:
         # A pending teaching-room request holds its slot, so two requests for one slot cannot both be approved.
-        sql_b = """SELECT id, starts_at, ends_at, purpose, status FROM ops_room_bookings
+        sql_b = """SELECT id, starts_at, ends_at, purpose, status FROM ops_room_bookings_live
                    WHERE room_id=? AND status IN ('CONFIRMED','PENDING') AND starts_at<? AND ends_at>? AND id<>?"""
         # One room, or one of the rooms of an exam listed as "A, B" (whole codes only). UNION keeps one entry per slot.
         held = "SELECT starts_at, ends_at, course_code, course_name, kind FROM ops_schedule WHERE {} AND " \
@@ -257,14 +257,14 @@ class CampusOpsService:
         start = datetime.combine(d, OPEN_TIME, tzinfo=ICT).astimezone(timezone.utc)
         end = datetime.combine(d, CLOSE_TIME, tzinfo=ICT).astimezone(timezone.utc)
         marks = ",".join("?" * len(room_ids))
-        rooms = {r["id"]: r for r in self.store.query(f"SELECT * FROM ops_rooms WHERE id IN ({marks})", room_ids)}
+        rooms = {r["id"]: r for r in self.store.query(f"SELECT * FROM ops_rooms_live WHERE id IN ({marks})", room_ids)}
         found = [rooms[i] for i in room_ids if i in rooms]
         busy: dict[str, list[dict[str, Any]]] = {r["id"]: [] for r in found}
         if found:
             by_code = {r["code"]: r["id"] for r in found}
             id_marks, code_marks = ",".join("?" * len(found)), ",".join("?" * len(by_code))
             bookings = self.store.query(
-                f"""SELECT room_id, starts_at, ends_at, status FROM ops_room_bookings
+                f"""SELECT room_id, starts_at, ends_at, status FROM ops_room_bookings_live
                     WHERE room_id IN ({id_marks}) AND status IN ('CONFIRMED','PENDING') AND starts_at<? AND ends_at>?""",
                 [r["id"] for r in found] + [_iso(end), _iso(start)])
             held = "SELECT location, starts_at, ends_at, course_code, course_name, kind FROM ops_schedule WHERE {} AND " \
@@ -333,7 +333,7 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_ATTENDEES", "Số người tham gia không hợp lệ.") from None
         starts, ends = self._validate_slot(room, str(body.get("date", "")), str(body.get("start", "")), str(body.get("end", "")), attendees)
         conflicts = self._busy(room, starts, ends)
-        active = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings WHERE owner_subject_id=? AND status IN ('CONFIRMED','PENDING') AND ends_at>?",
+        active = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE owner_subject_id=? AND status IN ('CONFIRMED','PENDING') AND ends_at>?",
                                 (identity.subject_id, now_iso()))["n"]
         problems = []
         if conflicts:
@@ -365,7 +365,7 @@ class CampusOpsService:
         out: list[dict[str, Any]] = []
         # Only rooms taken the same way: a study room is never answered with a lecture hall the student cannot book.
         self_service = room["kind"] in SELF_SERVICE_ROOM_KINDS
-        others = [r for r in self.store.query("SELECT * FROM ops_rooms WHERE status='ACTIVE' AND id<>? AND capacity>=?",
+        others = [r for r in self.store.query("SELECT * FROM ops_rooms_live WHERE status='ACTIVE' AND id<>? AND capacity>=?",
                                               (room["id"], attendees))
                   if (r["kind"] in SELF_SERVICE_ROOM_KINDS) == self_service]
         others.sort(key=lambda r: (r["building"] != room["building"], r["capacity"], r["code"]))
@@ -407,7 +407,10 @@ class CampusOpsService:
             payload = json.loads(preview["payload"])
             if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest() != preview["payload_hash"]:
                 raise OpsError(409, "PREVIEW_TAMPERED", "Nội dung xem trước không khớp.")
-            room = dict(c.execute("SELECT * FROM ops_rooms WHERE id=?", (payload["room_id"],)).fetchone())
+            room = c.execute("SELECT * FROM ops_rooms_live WHERE id=?", (payload["room_id"],)).fetchone()
+            if room is None:  # deleted since the preview
+                raise OpsError(404, "ROOM_NOT_FOUND", "Không tìm thấy phòng.")
+            room = dict(room)
             mode = booking_mode(identity, room["kind"])
             if mode is None:  # the account's roles changed since the preview
                 raise OpsError(403, "ROOM_KIND_FORBIDDEN", "Tài khoản này không đặt được loại phòng này.")
@@ -416,7 +419,7 @@ class CampusOpsService:
                                 ends.astimezone(ICT).strftime("%H:%M"), payload["attendees"])
             if self._busy(room, starts, ends, conn=c):
                 raise OpsError(409, "SLOT_TAKEN", "Khung giờ vừa có người đặt trước; hãy chọn khung khác.")
-            active = c.execute("SELECT COUNT(*) n FROM ops_room_bookings WHERE owner_subject_id=? AND status IN ('CONFIRMED','PENDING') AND ends_at>?",
+            active = c.execute("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE owner_subject_id=? AND status IN ('CONFIRMED','PENDING') AND ends_at>?",
                                (identity.subject_id, now_iso())).fetchone()["n"]
             if active >= MAX_ACTIVE_BOOKINGS:
                 raise OpsError(409, "BOOKING_LIMIT", f"Bạn đã có {MAX_ACTIVE_BOOKINGS} lượt đặt phòng còn hiệu lực.")
@@ -450,13 +453,13 @@ class CampusOpsService:
                 "can_cancel": b["status"] in ("CONFIRMED", "PENDING") and b["starts_at"] > now_iso()}
 
     def my_bookings(self, identity: IdentityContext) -> dict[str, Any]:
-        rows = self.store.query("SELECT * FROM ops_room_bookings WHERE owner_subject_id=? ORDER BY starts_at DESC LIMIT 100",
+        rows = self.store.query("SELECT * FROM ops_room_bookings_live WHERE owner_subject_id=? ORDER BY starts_at DESC LIMIT 100",
                                 (identity.subject_id,))
         return {"items": [self._booking_view(r) for r in rows]}
 
     def cancel_booking(self, identity: IdentityContext, booking_id: str, reason: str) -> dict[str, Any]:
         with self.store.tx() as c:
-            row = c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone()
+            row = c.execute("SELECT * FROM ops_room_bookings_live WHERE id=?", (booking_id,)).fetchone()
             if row is None or (row["owner_subject_id"] != identity.subject_id and not is_staff(identity)):
                 raise OpsError(404, "BOOKING_NOT_FOUND", "Không tìm thấy lượt đặt phòng.")
             if row["status"] not in ("CONFIRMED", "PENDING"):
@@ -481,7 +484,7 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_STATUS", "Trạng thái không hợp lệ.")
         where = "b.status='PENDING' AND b.ends_at>?" if status == "PENDING" else "b.status=? AND b.decided_at IS NOT NULL"
         args = (now_iso(),) if status == "PENDING" else (status,)
-        rows = self.store.query(f"""SELECT b.* FROM ops_room_bookings b WHERE {where}
+        rows = self.store.query(f"""SELECT b.* FROM ops_room_bookings_live b WHERE {where}
                                     ORDER BY b.starts_at {'ASC' if status == 'PENDING' else 'DESC'} LIMIT 200""", args)
         items = []
         for r in rows:
@@ -507,7 +510,7 @@ class CampusOpsService:
             raise OpsError(422, "REASON_REQUIRED", "Từ chối cần ghi lý do để người gửi biết.")
         sole = self.sole_approver("room.approve", identity)
         with self.store.tx() as c:
-            row = c.execute("SELECT * FROM ops_room_bookings WHERE id=?", (booking_id,)).fetchone()
+            row = c.execute("SELECT * FROM ops_room_bookings_live WHERE id=?", (booking_id,)).fetchone()
             if row is None:
                 raise OpsError(404, "BOOKING_NOT_FOUND", "Không tìm thấy yêu cầu phòng.")
             row = dict(row)
@@ -767,7 +770,7 @@ class CampusOpsService:
                 if (replay["service_kind"], replay["title"], replay["summary"], json.loads(replay["fields"] or "{}")) != (kind, title, summary, fields):
                     raise OpsError(422, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một hồ sơ khác. Hãy tải lại trang rồi gửi lại.")
                 return {**self._ticket_view(dict(replay)), "replayed": True}
-            open_count = c.execute("SELECT COUNT(*) n FROM ops_tickets WHERE owner_subject_id=? AND status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')",
+            open_count = c.execute("SELECT COUNT(*) n FROM ops_tickets_live WHERE owner_subject_id=? AND status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')",
                                    (identity.subject_id,)).fetchone()["n"]
             if open_count >= 10:
                 raise OpsError(409, "TICKET_LIMIT", "Bạn đang có 10 hồ sơ chưa xử lý xong; đợi xử lý bớt trước khi gửi thêm.")
@@ -787,11 +790,11 @@ class CampusOpsService:
         return {**self._ticket_view(row), "replayed": False}
 
     def my_tickets(self, identity: IdentityContext) -> dict[str, Any]:
-        rows = self.store.query("SELECT * FROM ops_tickets WHERE owner_subject_id=? ORDER BY created_at DESC LIMIT 200", (identity.subject_id,))
+        rows = self.store.query("SELECT * FROM ops_tickets_live WHERE owner_subject_id=? ORDER BY created_at DESC LIMIT 200", (identity.subject_id,))
         return {"items": [self._ticket_view(r) for r in rows]}
 
     def ticket_detail(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
-        row = self.store.one("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,))
+        row = self.store.one("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,))
         staff = is_staff(identity)
         if row is None or (row["owner_subject_id"] != identity.subject_id and not staff):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
@@ -853,7 +856,7 @@ class CampusOpsService:
         if not 1 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Nội dung phản hồi cần từ 1 đến 2000 ký tự.")
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if t["status"] not in TICKET_OPEN:
@@ -868,7 +871,7 @@ class CampusOpsService:
 
     def cancel_ticket(self, identity: IdentityContext, ticket_id: str, reason: str) -> dict[str, Any]:
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if t["status"] not in TICKET_OPEN:
@@ -887,7 +890,7 @@ class CampusOpsService:
         if not 5 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Hãy ghi điều còn chưa được giải quyết (5 đến 2000 ký tự).")
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
@@ -922,14 +925,14 @@ class CampusOpsService:
 
         unit_of = "COALESCE(NULLIF(unit, ''), ?)"
         unit_counts = {r["u"]: r["n"] for r in self.store.query(
-            f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets WHERE status IN ({marks(TICKET_OPEN)}) GROUP BY u",
+            f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets_live WHERE status IN ({marks(TICKET_OPEN)}) GROUP BY u",
             (DEFAULT_UNIT, *TICKET_OPEN))}
         where, args = ["1"], []
         if unit:
             where.append(f"{unit_of} = ?")
             args += [DEFAULT_UNIT, unit]
         counts = {s: 0 for s in TICKET_STATUSES}
-        for r in self.store.query(f"SELECT status, COUNT(*) AS n FROM ops_tickets WHERE {' AND '.join(where)} GROUP BY status", args):
+        for r in self.store.query(f"SELECT status, COUNT(*) AS n FROM ops_tickets_live WHERE {' AND '.join(where)} GROUP BY status", args):
             counts[r["status"]] = r["n"]
         if status == "OPEN":
             where.append(f"status IN ({marks(TICKET_OPEN)})")
@@ -948,10 +951,10 @@ class CampusOpsService:
         matching = " AND ".join(where)
         running = tuple(s for s in TICKET_OPEN if s not in CLOCK_STOPPED)
         overdue = self.store.one(
-            f"SELECT COUNT(*) AS n FROM ops_tickets WHERE {matching} AND status IN ({marks(running)}) "
+            f"SELECT COUNT(*) AS n FROM ops_tickets_live WHERE {matching} AND status IN ({marks(running)}) "
             "AND due_at <> '' AND due_at < ?", (*args, *running, now_iso()))["n"]
         rows = self.store.query(
-            f"SELECT * FROM ops_tickets WHERE {matching} ORDER BY (status IN ({marks(TICKET_OPEN)})) DESC, "
+            f"SELECT * FROM ops_tickets_live WHERE {matching} ORDER BY (status IN ({marks(TICKET_OPEN)})) DESC, "
             "(priority='HIGH') DESC, due_at, created_at LIMIT ?", (*args, *TICKET_OPEN, STAFF_QUEUE_LIMIT))
         return {"items": [self._ticket_view(r) for r in rows], "counts": counts, "overdue": overdue,
                 "units": [{"key": k, "label": v, "open": unit_counts.get(k, 0)} for k, v in UNITS.items()]}
@@ -959,7 +962,7 @@ class CampusOpsService:
     def staff_claim(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         require_staff(identity)
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if t["status"] not in TICKET_OPEN:
@@ -984,7 +987,7 @@ class CampusOpsService:
         if set_status is not None and set_status not in STAFF_TARGETS:
             raise OpsError(422, "INVALID_STATUS", "Trạng thái đích không hợp lệ.")
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if t["status"] not in TICKET_OPEN:
@@ -1009,7 +1012,7 @@ class CampusOpsService:
         if not 5 <= len(reason) <= 300:
             raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do nhận chuyển hồ sơ (5 đến 300 ký tự).")
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
@@ -1039,7 +1042,7 @@ class CampusOpsService:
         if not 1 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Ghi chú cần từ 1 đến 2000 ký tự.")
         with self.store.tx() as c:
-            if c.execute("SELECT 1 FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone() is None:
+            if c.execute("SELECT 1 FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone() is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL")
             self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
@@ -1054,7 +1057,9 @@ class CampusOpsService:
                 names.setdefault(r["i"], r["n"])
         codes = {r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_tickets")}
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_room_bookings")})
-        kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"))
+        codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_rooms")})
+        kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
+                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"))
 
         def resource(row: dict[str, Any]) -> str:
             value = row["resource"]
@@ -1070,12 +1075,12 @@ class CampusOpsService:
     # ------------------------------------------------------------------ admin
     def admin_overview(self, identity: IdentityContext) -> dict[str, Any]:
         require_admin(identity)
-        statuses = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_tickets GROUP BY status")}
+        statuses = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_tickets_live GROUP BY status")}
         now = now_iso()
-        overdue = self.store.one("SELECT COUNT(*) n FROM ops_tickets WHERE status IN ('SUBMITTED','IN_REVIEW') AND due_at<?", (now,))["n"]
-        bookings = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_room_bookings GROUP BY status")}
-        upcoming = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings WHERE status='CONFIRMED' AND starts_at>?", (now,))["n"]
-        rooms = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_rooms GROUP BY status")}
+        overdue = self.store.one("SELECT COUNT(*) n FROM ops_tickets_live WHERE status IN ('SUBMITTED','IN_REVIEW') AND due_at<?", (now,))["n"]
+        bookings = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_room_bookings_live GROUP BY status")}
+        upcoming = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE status='CONFIRMED' AND starts_at>?", (now,))["n"]
+        rooms = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_rooms_live GROUP BY status")}
         audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit ORDER BY id DESC LIMIT 20")
         audit = self._readable_audit(audit)
         return {"tickets": {"by_status": statuses, "overdue": overdue, "total": sum(statuses.values())},
@@ -1091,7 +1096,7 @@ class CampusOpsService:
     def student_nudge(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         """Ask to hurry an overdue case: recorded on the case, raises it in the queue, tells the officer who holds it."""
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
@@ -1109,7 +1114,7 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_SCORE", "Điểm đánh giá từ 1 đến 5.")
         comment = comment.strip()[:500]
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if t["status"] not in RATING_KINDS:
@@ -1133,7 +1138,7 @@ class CampusOpsService:
         if not 5 <= len(reason) <= 300:
             raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do chuyển đơn vị (5 đến 300 ký tự).")
         with self.store.tx() as c:
-            t = c.execute("SELECT * FROM ops_tickets WHERE id=?", (ticket_id,)).fetchone()
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
@@ -1219,17 +1224,17 @@ class CampusOpsService:
     # ------------------------------------------------------- admin: service KPIs
     def service_kpis(self) -> dict[str, Any]:
         """KPI figures computed from the stored cases, each with its numerator and denominator (SLA_CATALOG §7)."""
-        closed = self.store.query("""SELECT id, due_at, resolved_at, created_at FROM ops_tickets
+        closed = self.store.query("""SELECT id, due_at, resolved_at, created_at FROM ops_tickets_live
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
         # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
-        ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets t ON t.id=r.ticket_id
+        ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets_live t ON t.id=r.ticket_id
                                       WHERE t.status IN ('RESOLVED','REJECTED')""")
         distribution = {str(n): 0 for n in range(1, 6)}
         for r in ratings:
             distribution[str(r["score"])] += 1
         # First human response (SLA-CAL-002): the first officer reply with content, not a claim or an internal note.
-        firsts = self.store.query("""SELECT t.created_at AS opened, MIN(e.created_at) AS answered FROM ops_tickets t
+        firsts = self.store.query("""SELECT t.created_at AS opened, MIN(e.created_at) AS answered FROM ops_tickets_live t
                                      JOIN ops_ticket_events e ON e.ticket_id=t.id AND e.kind='STAFF_REPLY' GROUP BY t.id""")
         hours = sorted((_parse(r["answered"], "answered") - _parse(r["opened"], "opened")).total_seconds() / 3600 for r in firsts)
         median = None

@@ -35,6 +35,15 @@ it('keeps source, reason, guidance and page-map prose through route unmount',asy
   expect(screen.getByLabelText('Chỉ dẫn đọc độc lập của bản mới')).toHaveValue('Unsent guidance');
   expect(screen.getByLabelText('Mô tả so sánh')).toHaveValue('Unsent page comparison');
 });
+it('names every scope and kind of change in words, never by its message key',async()=>{
+  render(<Root/>);await openEditor();
+  const words=(label:string)=>[...screen.getAllByLabelText<HTMLSelectElement>(label)[0].options].map(option=>option.text);
+  expect(words('Phạm vi thay đổi')).toEqual(['Chọn phạm vi','Có đánh dấu trang','Thay đổi toàn tài liệu','Chưa có bản mô tả trang']);
+  fireEvent.change(screen.getByLabelText('Phạm vi thay đổi'),{target:{value:'PAGE_MAP'}});
+  if(!screen.queryAllByLabelText('Loại').length)fireEvent.click(screen.getByRole('button',{name:/Thêm/}));
+  expect(words('Loại')).toEqual(['Sửa','Chuyển vị trí','Thêm','Bỏ']);
+});
+
 it('separates accounts and restores the original account draft',async()=>{
   const view=render(<Root/>);await openEditor();
   fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Teacher A private'}});

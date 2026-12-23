@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, CircleHelp, RefreshCw, ShieldAlert, XOctag
 import { ApiClientError } from "../../lib/api/client";
 import { IconButton } from "@/components/shared/IconButton";
 import { assessStatus, overallLevel, type Finding, type Level } from "../../lib/ops-assess";
-import { opsStatusApi, type OpsStatus } from "../../lib/ops-status-api";
+import { opsStatusApi, type OpsAgent, type OpsStatus } from "../../lib/ops-status-api";
 
 const REFRESH_MS = 30_000;
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -69,6 +69,42 @@ function Tile({ finding }: { finding: Finding }) {
       </p>
       {finding.detail ? <p className="mt-1 break-words text-xs text-[var(--text-secondary)]">{finding.detail}</p> : null}
     </li>
+  );
+}
+
+const AGENT_LABEL: Record<string, string> = {
+  planner: "Hỏi kèm nhờ làm thủ tục", rules: "Kiểm điều kiện theo quy tắc", timetable: "Lịch học, lịch thi", staff_brief: "Tóm tắt hồ sơ cho cán bộ",
+  knowledge_ops: "Rà soát tài liệu mới", policy_explainer: "Nhắc quy định thay đổi",
+};
+
+/** What each assistant agent did in the last hour. "Dự phòng" rises when the model does not answer: replies still look normal then. */
+function AgentTable({ agents }: { agents: Record<string, OpsAgent> }) {
+  const rows = Object.entries(agents);
+  return (
+    <section data-testid="ops-agents" aria-labelledby="ops-agents-heading" className="campus-panel min-w-0 p-4">
+      <h3 id="ops-agents-heading" className="text-sm font-semibold text-[var(--text-primary)]">Trợ lý tự động (60 phút)</h3>
+      {rows.length === 0 ? <p className="mt-1 text-xs text-[var(--text-secondary)]">Chưa có lượt nào trong 60 phút gần nhất.</p> : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[30rem] text-left text-xs">
+            <thead className="text-[var(--text-secondary)]">
+              <tr><th scope="col" className="py-1 pr-3 font-medium">Trợ lý</th><th scope="col" className="py-1 pr-3 font-medium">Lượt xem xét</th>
+                <th scope="col" className="py-1 pr-3 font-medium">Có đóng góp</th><th scope="col" className="py-1 pr-3 font-medium">Dự phòng</th>
+                <th scope="col" className="py-1 pr-3 font-medium">Lỗi</th><th scope="col" className="py-1 font-medium">95% xong trong</th></tr>
+            </thead>
+            <tbody>
+              {rows.map(([name, agent]) => (
+                <tr key={name} className="border-t border-[var(--border-color)] text-[var(--text-primary)]">
+                  <th scope="row" className="py-1.5 pr-3 font-medium">{AGENT_LABEL[name] ?? name}</th>
+                  <td className="py-1.5 pr-3">{agent.runs}</td><td className="py-1.5 pr-3">{agent.used}</td>
+                  <td className="py-1.5 pr-3">{agent.fallback}</td><td className="py-1.5 pr-3">{agent.errors}</td>
+                  <td className="py-1.5">{agent.p95_s_le === null ? "—" : `${agent.p95_s_le} giây`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -165,6 +201,7 @@ export function OperationsPanel({ refreshMs = REFRESH_MS }: { refreshMs?: number
           <Sparkline values={series.errors} label="Số lượt lỗi mỗi phút trong 60 phút gần nhất" />
         </figure>
       </div>
+      {status.turns.last_60m.agents ? <AgentTable agents={status.turns.last_60m.agents} /> : null}
     </section>
   );
 }

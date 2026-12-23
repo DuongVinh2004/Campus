@@ -26,6 +26,26 @@ def test_nobody_and_no_room_is_in_two_places_at_once():
         assert max(rooms.values()) == 1, term.code
 
 
+def test_an_exam_never_shares_its_room_with_a_lesson_or_another_exam():
+    """Six pairs did until 2026-12-22, for example the KX3030 midterm in H3-301 during the lesson of 66IT1."""
+    rows = [row for class_code in sem.CLASSES for row in sem.timetable(class_code)]
+    held = {}
+    for row in rows:
+        held.setdefault((row["location"], local_day(row)), []).append(row)
+    for sharing in held.values():
+        for n, one in enumerate(sharing):
+            for other in sharing[n + 1:]:
+                if one["starts_at"] < other["ends_at"] and other["starts_at"] < one["ends_at"]:
+                    assert one["kind"] == other["kind"] == "EXAM" and one["course_name"] == other["course_name"], (one, other)
+
+
+def test_the_room_check_reports_an_exam_put_beside_a_lesson(monkeypatch):
+    rooms = {key: "H3-301" for key in sem._exam_rooms(sem.HK1)}
+    monkeypatch.setattr(sem, "_exam_rooms", lambda term: rooms)
+    with pytest.raises(ValueError, match="exam room clash"):
+        sem.check_room_clashes()
+
+
 def test_hk2_follows_hk1_and_tet_and_both_terms_teach_the_same_classes():
     tet = [day for day, name in HOLIDAYS.items() if name.startswith("Tết Nguyên đán")]
     assert sem.TERMS == (sem.HK1, sem.HK2)
