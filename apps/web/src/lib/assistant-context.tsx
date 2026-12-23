@@ -2,13 +2,13 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useStore } from "./store";
+import { useStore } from "./store-context";
 import { useVinUniForms } from "./vinuni-workspace";
 import { createStudentChatStore, type StudentChatExchange } from "./student-chat";
 import { guidanceAdapter, isAssistantResult, type AssistantAdapter, type AssistantRequest } from "./assistant-adapter";
 import { collectRequests, latestOfficerReply, requestStatusLabel } from "./my-requests";
 import type { VinUniTask } from "./vinuni-forms";
-import { useOptionalUnifiedAssistant } from "./unified-assistant-runtime";
+import { useOptionalUnifiedAssistant } from "./assistant-runtime-context";
 
 function subscribeURL(notify: () => void) {
   window.addEventListener("popstate", notify); window.addEventListener("campus-requests-navigation", notify);

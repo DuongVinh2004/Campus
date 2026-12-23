@@ -9,7 +9,7 @@ import { LearningApiError, LearningGateway, type LearningSessionContext } from "
 import { DateInput } from "../../components/shared/DateInput";
 import { classDateTime, classDateTimeText, classDateTimeToUtc, zoneNote } from "./learning-time";
 import styles from "./learning.module.css";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 
 const gateway = new LearningGateway();
 const reasons = {

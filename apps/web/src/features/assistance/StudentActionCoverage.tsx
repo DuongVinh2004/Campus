@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ApiClient } from "@/lib/api/client";
-import { useUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useUnifiedAssistant } from "@/lib/assistant-runtime-context";
 
 export function StudentActionCoverage() {
   const runtime = useUnifiedAssistant(), path = usePathname();

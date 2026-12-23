@@ -8,7 +8,7 @@ import type { ReaderAnchor, ReaderAnnotation, ReaderSelection } from "./reader/L
 import styles from "./learning.module.css";
 import { IconButton } from "../../components/shared/IconButton";
 import { Pencil, Archive, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send, Trash2 } from "lucide-react";
-import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { useFeatureSwitch } from "@/lib/features";
 
 type Note = ReaderAnnotation & { body: string; revision: number; status: string };

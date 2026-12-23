@@ -1,8 +1,11 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Building2, CalendarDays, LifeBuoy, Search, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { UnifiedAssistantWorkspace } from "./UnifiedAssistantWorkspace";
+
+// Only the demo builds draw this; the running platform must not send its code.
+const UnifiedAssistantWorkspace = dynamic(() => import("./UnifiedAssistantWorkspace").then(module => module.UnifiedAssistantWorkspace));
 
 export function UnavailableStudentSurface({ kind }: { kind: "rooms" | "schedule" }) {
   const isRooms = kind === "rooms";

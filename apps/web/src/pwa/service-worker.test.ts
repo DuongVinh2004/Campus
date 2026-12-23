@@ -21,17 +21,22 @@ class FakeResponse {
 }
 Object.assign(FakeResponse.prototype, { headers: undefined });
 
+const offlineHtml = '<link href="/_next/static/css/a.css"/><script src="/_next/static/chunks/b.js"></script><script>push("static/chunks/b.js")</script>';
+
 /** Loads sw.js into an isolated context with a fake Cache Storage and a fake network, then returns the listeners it registered. */
 function load(network: (url: string, request: FakeRequest) => FakeResponse | Promise<FakeResponse>) {
   const stores = new Map<string, Map<string, FakeResponse>>();
   const listeners: Record<string, (event: any) => void> = {};
   const fetched: string[] = [];
+  const preload = { enabled: false };
   const caches = {
     open: async (name: string) => {
       if (!stores.has(name)) stores.set(name, new Map());
       const store = stores.get(name)!;
       return {
         addAll: async (urls: string[]) => urls.forEach((u) => store.set(ORIGIN + u, new FakeResponse("precached " + u))),
+        add: async (url: string) => { store.set(ORIGIN + url, new FakeResponse("precached " + url)); },
+        match: async (url: string) => { const page = store.get(ORIGIN + url); return page && { text: async () => page.body + offlineHtml }; },
         put: async (request: FakeRequest | string, response: FakeResponse) => store.set(typeof request === "string" ? request : request.url, response),
       };
     },
@@ -44,7 +49,7 @@ function load(network: (url: string, request: FakeRequest) => FakeResponse | Pro
     delete: async (name: string) => stores.delete(name),
   };
   const context = {
-    self: { location: { origin: ORIGIN }, addEventListener: (type: string, fn: (e: any) => void) => (listeners[type] = fn), skipWaiting: async () => undefined, clients: { claim: async () => undefined } },
+    self: { location: { origin: ORIGIN }, addEventListener: (type: string, fn: (e: any) => void) => (listeners[type] = fn), skipWaiting: async () => undefined, clients: { claim: async () => undefined }, registration: { navigationPreload: { enable: async () => { preload.enabled = true; } } } },
     caches,
     fetch: async (request: FakeRequest) => {
       fetched.push(request.url);
@@ -54,7 +59,7 @@ function load(network: (url: string, request: FakeRequest) => FakeResponse | Pro
     URL,
   };
   vm.runInNewContext(SOURCE, context);
-  return { listeners, stores, fetched };
+  return { listeners, stores, fetched, preload };
 }
 
 interface FakeRequest {
@@ -68,9 +73,9 @@ const request = (pathname: string, over: Partial<FakeRequest> & { range?: boolea
 });
 
 /** Fires a fetch event; returns the response if the worker answered, or "passthrough" if it left the request to the browser. */
-async function dispatch(listeners: Record<string, (e: any) => void>, req: FakeRequest) {
+async function dispatch(listeners: Record<string, (e: any) => void>, req: FakeRequest, preloadResponse?: Promise<FakeResponse | undefined>) {
   let answer: Promise<FakeResponse> | undefined;
-  listeners.fetch({ request: req, respondWith: (promise: Promise<FakeResponse>) => (answer = promise) });
+  listeners.fetch({ request: req, preloadResponse, respondWith: (promise: Promise<FakeResponse>) => (answer = promise) });
   return answer ? await answer : "passthrough";
 }
 
@@ -86,9 +91,23 @@ describe("service worker", () => {
     sw = load((url) => new FakeResponse("network " + url));
   });
 
-  it("precaches the offline page and the icons on install", async () => {
+  it("precaches the offline page, the files it needs and the icons on install", async () => {
     await lifecycle(sw.listeners, "install");
-    expect([...sw.stores.get("campus247-sw-v1-static")!.keys()].sort()).toEqual([ORIGIN + "/icons/icon-192.png", ORIGIN + "/icons/icon-512.png", ORIGIN + "/offline"]);
+    expect([...sw.stores.get("campus247-sw-v1-static")!.keys()].sort()).toEqual([
+      "/_next/static/chunks/b.js", "/_next/static/css/a.css", "/icons/icon-192.png", "/icons/icon-512.png", "/offline",
+    ].map((path) => ORIGIN + path));
+  });
+
+  it("uses the page the browser asked for while the worker was starting, and the offline page when that failed", async () => {
+    const sw = load(() => new FakeResponse("second request"));
+    await lifecycle(sw.listeners, "install");
+    await lifecycle(sw.listeners, "activate");
+    expect(sw.preload.enabled).toBe(true);
+    const page = request("/chat", { mode: "navigate" });
+    expect(((await dispatch(sw.listeners, page, Promise.resolve(new FakeResponse("preloaded")))) as FakeResponse).body).toBe("preloaded");
+    expect(sw.fetched).not.toContain(ORIGIN + "/chat");
+    expect(((await dispatch(sw.listeners, page, Promise.reject(new Error("offline")))) as FakeResponse).body).toBe("precached /offline");
+    expect(((await dispatch(sw.listeners, page, Promise.resolve(undefined))) as FakeResponse).body).toBe("second request");
   });
 
   it("on activate deletes caches of older versions and keeps its own", async () => {

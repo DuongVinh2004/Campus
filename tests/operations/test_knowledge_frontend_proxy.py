@@ -118,3 +118,32 @@ def test_an_inline_script_ends_where_a_browser_ends_it(end):
 def test_only_pages_carry_the_page_policy(monkeypatch):
     upstream(monkeypatch, lambda incoming: httpx.Response(200, content=b"<script>1</script>", headers={"Content-Type": "text/x-component"}))
     assert "content-security-policy" not in asyncio.run(proxy.proxy_frontend("chat", request(), 3015)).headers
+
+
+@pytest.mark.parametrize("path,lifetime", [
+    ("fonts/a.woff2", "public, max-age=2592000, immutable"), ("icons/icon-192.png", "public, max-age=86400"),
+    ("sw.js", "public, max-age=0"),   # the service worker is asked for every time, or an old one would stay
+])
+def test_a_browser_can_keep_static_files_and_ask_whether_they_changed(monkeypatch, path, lifetime):
+    def handler(incoming):
+        known = incoming.headers.get("if-none-match") == 'W/"1"'
+        return httpx.Response(304 if known else 200, content=b"" if known else b"file",
+            headers={"ETag": 'W/"1"', "Cache-Control": "public, max-age=0"})
+    upstream(monkeypatch, handler)
+    first = asyncio.run(proxy.proxy_frontend(path, request(), 3015))
+    assert (first.status_code, first.body, first.headers["cache-control"]) == (200, b"file", lifetime)
+    again = asyncio.run(proxy.proxy_frontend(path, request([(b"if-none-match", first.headers["etag"].encode())]), 3015))
+    assert (again.status_code, again.body, again.headers["cache-control"]) == (304, b"", lifetime)
+
+
+def test_a_missing_font_is_not_kept(monkeypatch):
+    upstream(monkeypatch, lambda incoming: httpx.Response(404, content=b"no", headers={"Cache-Control": "no-store"}))
+    assert asyncio.run(proxy.proxy_frontend("fonts/none.woff2", request(), 3015)).headers["cache-control"] == "no-store"
+
+
+def test_a_page_is_never_answered_unchanged(monkeypatch):
+    def page(incoming):
+        assert "if-none-match" not in incoming.headers
+        return httpx.Response(200, content=b"<p>page</p>", headers={"Content-Type": "text/html", "ETag": '"1"'})
+    upstream(monkeypatch, page)
+    assert "etag" not in asyncio.run(proxy.proxy_frontend("chat", request([(b"if-none-match", b'"1"')]), 3015)).headers

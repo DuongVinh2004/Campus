@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { StudentPortal } from "./student/StudentPortal";
 import { StaffShell } from "./staff/StaffShell";
-import * as storeModule from "@/lib/store";
+import * as storeModule from "@/lib/store-context";
 import * as studentWorkspaceModule from "@/lib/student-workspace";
 
 vi.mock("next/navigation", () => ({

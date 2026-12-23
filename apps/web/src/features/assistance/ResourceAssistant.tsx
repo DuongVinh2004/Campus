@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useUnifiedAssistant } from "@/lib/unified-assistant-runtime";
+import { useUnifiedAssistant } from "@/lib/assistant-runtime-context";
 import type { SurfaceContext } from "@/lib/assistant-state-service";
 import { UnifiedAssistantWorkspace } from "./UnifiedAssistantWorkspace";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";

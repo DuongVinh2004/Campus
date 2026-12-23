@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 
 export function DataAccessState({ requiredRole }: { requiredRole?: "student" | "officer" }) {
   const { currentUser, dataError } = useStore();

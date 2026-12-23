@@ -2,10 +2,10 @@
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { ApiCertificateGateway, CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
-import { CertificateWorkspace } from "../../features/documents/CertificateWorkspace";
 import { ApiServiceGateway, SERVICE_DEMO, type ServiceKind } from "../../lib/data/api/service-gateway";
 import { caseIntent, leaveHandover, type CaseKind } from "../../features/chat/case-intent";
 import { readableLocator } from "../../features/chat/locator";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
@@ -24,9 +24,11 @@ import { takeAsk } from "@/lib/ask-handoff";
 import { clearLegacyLocalToken, sessionLoginHref } from "../../features/chat/local-session";
 import { ConversationHistory } from "../../features/chat/ConversationHistory";
 import { assistantClientId } from "../../lib/assistant-state-service";
-import { useOptionalUnifiedAssistant } from "@/lib/unified-assistant-runtime";
-import { UnifiedAssistantWorkspace } from "@/features/assistance/UnifiedAssistantWorkspace";
+import { useOptionalUnifiedAssistant } from "@/lib/assistant-runtime-context";
 
+// Only the demo builds draw these; the running platform must not send their code.
+const CertificateWorkspace = dynamic(() => import("../../features/documents/CertificateWorkspace").then(module => module.CertificateWorkspace));
+const UnifiedAssistantWorkspace = dynamic(() => import("@/features/assistance/UnifiedAssistantWorkspace").then(module => module.UnifiedAssistantWorkspace));
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 const MULTI_AGENT = process.env.NEXT_PUBLIC_MULTI_AGENT === "true";

@@ -1,15 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Inbox, FileSearch, ChevronLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Navbar } from "@/components/Navbar";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { DataAccessState } from "@/components/shared/DataAccessState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { UnifiedAssistantWorkspace } from "@/features/assistance/UnifiedAssistantWorkspace";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+
+// The assistant is drawn when a member of staff opens it, not with the page.
+const UnifiedAssistantWorkspace = dynamic(() => import("@/features/assistance/UnifiedAssistantWorkspace").then(module => module.UnifiedAssistantWorkspace));
 
 export const staffButton = "fluent-btn-secondary text-sm";
 export const staffPrimary = "fluent-btn-primary text-sm font-semibold";

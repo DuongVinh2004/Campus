@@ -1,17 +1,12 @@
 import type { ReactNode } from "react";
 import "./globals.css";
-import { StoreProvider } from "@/lib/store";
-import { DraftSessionProvider } from "@/lib/draft-context";
-import { DataSourceError } from "@/components/shared/DataSourceError";
-import { UnifiedAssistantProvider } from "@/lib/unified-assistant-runtime";
-import { ChatDraftSessionProvider } from "@/features/chat/route-drafts";
-import { KnowledgeWorkspaceSession } from "@/features/knowledge/KnowledgeWorkspaceSession";
 import { PwaRegister } from "@/components/PwaRegister";
 import { ThemeProvider } from "@/lib/theme";
 import { LanguageProvider } from "@/lib/i18n";
 import { ToastProvider } from "@/components/Toast";
 import { MutationToaster } from "@/components/MutationToaster";
 import { FormValidationVi } from "@/components/FormValidationVi";
+import { FIRST_REQUEST_SCRIPT } from "@/lib/first-request";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
 // No title here: AppShell and the sign-in page each name their own page, and a title from this list would replace theirs.
@@ -25,10 +20,18 @@ export const metadata = {
   keywords: ["campus", "HUCE", "AI", "trợ lý", "một cửa", "thời khóa biểu"],
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+// Every client component a layout imports is sent with every page, drawn or not. Only the branch this build uses is imported,
+// so the running platform does not send the prototype's store and sample data.
+const loadShell = async () => process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true"
+  ? (await import("@/components/shells/PlatformShell")).PlatformShell
+  : (await import("@/components/shells/PrototypeShell")).PrototypeShell;
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const Shell = await loadShell();
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
+        {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && <script dangerouslySetInnerHTML={{ __html: FIRST_REQUEST_SCRIPT }} />}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -54,14 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ConfirmProvider>
         <MutationToaster />
         <FormValidationVi />
-        {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? <ChatDraftSessionProvider><div className="knowledge-operational"><div className="knowledge-operational-content"><KnowledgeWorkspaceSession>{children}</KnowledgeWorkspaceSession></div></div></ChatDraftSessionProvider> : <StoreProvider>
-          <DraftSessionProvider>
-            <DataSourceError />
-            <div className="flex-1 flex flex-col min-h-0">
-              {process.env.NEXT_PUBLIC_UNIFIED_AI === "true" ? <UnifiedAssistantProvider>{children}</UnifiedAssistantProvider> : children}
-            </div>
-          </DraftSessionProvider>
-        </StoreProvider>}
+        <Shell>{children}</Shell>
         </ConfirmProvider>
         </ToastProvider>
         </ThemeProvider>

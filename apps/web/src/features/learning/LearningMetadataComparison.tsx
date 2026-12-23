@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {useActorRouteState,useTabDraftOwner} from '../chat/route-drafts';
+import {useActorRouteState,useTabDraftOwner} from '../chat/draft-store';
 import styles from './learning.module.css';
 
 export type MetadataSnapshot={values:Record<string,string>;basis:Record<string,unknown>};

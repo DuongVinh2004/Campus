@@ -2,7 +2,7 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { clearLegacyLocalToken, sessionLoginHref } from "../features/chat/local-session";
 import { LearningSessionNotice, PreservedActivity, useLearningSession } from "../features/learning/learning-session";
-import { ChatDraftActor, chatDraftActorScope } from "../features/chat/route-drafts";
+import { ChatDraftActor, chatDraftActorScope } from "../features/chat/draft-store";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useFeatureCheck, useNavEnabled } from "../lib/features";
 import { useRegistrationOpen } from "../lib/registration-api";
@@ -10,6 +10,7 @@ import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { ALSO_CALLED, innerPages } from "../lib/inner-pages";
 import { BellMenu } from "./BellMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { takeFirst } from "@/lib/first-request";
 import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
 import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
@@ -55,7 +56,7 @@ import { useT, type MessageKey } from "../lib/i18n";
 import { CERTIFICATE_DEMO } from "../lib/data/api/certificate-gateway";
 import { SERVICE_DEMO } from "../lib/data/api/service-gateway";
 import { AccessibleDialog } from "./shared/AccessibleDialog";
-import { useOptionalUnifiedAssistant } from "../lib/unified-assistant-runtime";
+import { useOptionalUnifiedAssistant } from "../lib/assistant-runtime-context";
 import { PanelResizeHandle } from "./shared/PanelResizeHandle";
 
 // "training" = Phòng Đào tạo (TRAINING_OFFICER), "board" = Ban Giám hiệu (ACADEMIC_BOARD). A department head is a
@@ -280,7 +281,8 @@ export function AppShell({
   useEffect(() => {
     if (!operational) return;
     let active = true;
-    void fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" })
+    const ask = () => fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" });
+    void (takeFirst("me")?.catch(ask) ?? ask())
       .then(response => {
         if (active) setSignedOut(response.status !== 401 ? null : lastActor ? "ended" : "visitor");
         return response.ok ? response.json() : null;

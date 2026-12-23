@@ -20,7 +20,7 @@ import {
 import { ExitTicketDraftForm, ExitTicketStatus, ExitTicketTimes, ExitWallField, exitWallInstant, exitWallPayload } from "./ExitTickets";
 import type { ReadingInstruction } from "./ReadingInstructions";
 import styles from "./learning.module.css";
-import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
+import { useActorRouteState,useTabDraftOwner } from "../chat/draft-store";
 import { CAMPUS_TIMEZONE, classDateTimeText, classTimeZone, wallTimeText, zoneNote } from "./learning-time";
 import {LearningMetadataForm} from './LearningMetadataForm';
 import {ExitTicketEditForm} from './ExitTicketEditForm';

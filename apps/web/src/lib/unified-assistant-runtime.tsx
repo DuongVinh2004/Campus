@@ -1,9 +1,10 @@
 "use client";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useStore } from "./store";
+import { useStore } from "./store-context";
+import { AssistantRuntimeContext, useOptionalUnifiedAssistant, useUnifiedAssistant } from "./assistant-runtime-context";
 import { AssistantStateService, assistantClientId, type AssistantCapabilities, type ConversationSummary, type SurfaceContext, type ResourceRunMetadata } from "./assistant-state-service";
 import { ApiClient, ApiClientError } from "./api/client";
 import { ChatStream, SseParser, type StreamCitation, type StreamSnapshot } from "@/features/chat/sse";
@@ -332,11 +333,10 @@ function useRuntime() {
     setStudentPreparation: (value: StudentPreparationState) => active && update(active.localId, item => ({ ...item, studentPreparation: value })),
     stop: () => work.current?.abort(), service };
 }
-const Context = createContext<ReturnType<typeof useRuntime> | null>(null);
-function ScopedRuntime({ children }: { children: ReactNode }) { const value = useRuntime(); return <Context.Provider value={value}>{children}</Context.Provider>; }
+export type AssistantRuntime = ReturnType<typeof useRuntime>;
+function ScopedRuntime({ children }: { children: ReactNode }) { const value = useRuntime(); return <AssistantRuntimeContext.Provider value={value}>{children}</AssistantRuntimeContext.Provider>; }
 export function UnifiedAssistantProvider({ children }: { children: ReactNode }) {
   const { currentUser, dataConfig } = useStore();
   return <ScopedRuntime key={`${dataConfig?.mode}:${currentUser?.id}:${currentUser?.role}`}>{children}</ScopedRuntime>;
 }
-export function useUnifiedAssistant() { const value = useContext(Context); if (!value) throw new Error("UnifiedAssistantProvider required"); return value; }
-export function useOptionalUnifiedAssistant() { return useContext(Context); }
+export { useOptionalUnifiedAssistant, useUnifiedAssistant };

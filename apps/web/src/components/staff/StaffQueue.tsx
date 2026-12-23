@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RefreshCw, Search } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
-import { useStore } from "@/lib/store";
+import { useStore } from "@/lib/store-context";
 import { filterTickets, ticketTypeLabels } from "@/lib/staff-policy";
 import { formatDate } from "@/lib/format-date";
 import { StatusBadge } from "@/components/shared/StatusBadge";

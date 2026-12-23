@@ -3,19 +3,19 @@
 import { useLanguage } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "../../components/shared/IconButton";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, FileText, Link2, RefreshCw } from "lucide-react";
 import { AppShell, type Role } from "../../components/AppShell";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { DateInput } from "../../components/shared/DateInput";
 import { LearningGateway, LearningApiError, type LearningCapabilities, type LearningExitTicket, type LearningMaterial, type LearningOcrAnchor, type LearningOffering, type LearningPreview, type LearningReaderMetadata, type LearningSession, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
-import { LearningPdfReader, type ReaderState, type ReaderSelection, type ReaderAnnotation } from "./reader/LearningPdfReader";
+import type { ReaderState, ReaderSelection, ReaderAnnotation } from "./reader/LearningPdfReader";
 import { LearningDiscussion } from "./LearningDiscussion";
 import { ReadingInstructions, type ReadingInstruction } from "./ReadingInstructions";
 import { LearningPresentation,type PresentationPosition } from "./LearningPresentation";
 import { LearningNotifications,type LearningUpdate } from "./LearningNotifications";
 import { LearningExplanation } from "./LearningExplanation";
-import { LectureTutor } from "./LectureTutor";
 import { LectureTutorSettings, StudySettingsPreview } from "./LectureTutorSettings";
 import { SessionPageFeedback, StudentPageFeedback } from "./PageFeedback";
 import { PageExplanations, explanationLabels } from "./PageExplanations";
@@ -34,6 +34,10 @@ import { LearningSessionNotice, PreservedActivity, useLearningSession } from "./
 import { LearningMetadataForm } from "./LearningMetadataForm";
 import {LearningUploadForm,type UploadDraft} from './LearningUploadForm';
 import type {LearningVersion} from '../../lib/data/api/learning-gateway';
+
+// Opening a document brings the PDF viewer, and the tutor brings Markdown and formulas: the list of classes needs neither.
+const LearningPdfReader = dynamic(() => import("./reader/LearningPdfReader").then(module => module.LearningPdfReader));
+const LectureTutor = dynamic(() => import("./LectureTutor").then(module => module.LectureTutor));
 
 type Catalog = { id: string; name?: string; code?: string; title?: string; display_name?: string; subject_id?: string; user_id?: string; role?: string; status?: string; revision?: number };
 type Bookmark = { id: string; page_no: number; label: string };
