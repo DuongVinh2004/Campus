@@ -99,7 +99,7 @@ Bất biến:
 - `EXPIRED` và `WITHDRAWN` là trạng thái cuối.
 - Đã rời `DRAFT` thì không đổi `audience`. Muốn đổi đối tượng thì thu hồi rồi gửi thông báo mới; điều này giữ đúng "ai đã được gửi" cho audit.
 - Sửa sau khi gửi chỉ được đổi `title`, `body`, `links`, `expires_at` (chỉ kéo dài hoặc rút ngắn, không về quá khứ) và `ack_deadline`. Mỗi lần sửa lưu một dòng trong `ann_revisions`.
-- Duyệt yêu cầu người duyệt khác người soạn (`approver != author`). Cùng một người thì `409 SAME_PERSON_APPROVAL`.
+- Duyệt yêu cầu người duyệt khác người soạn (`approver != author`), khác người sửa bản nháp sau cùng và khác người gửi duyệt. Cùng một người thì `409 SAME_PERSON_APPROVAL`.
 
 Khi nào cần duyệt: cờ `announcements.second_approval` bật **và** thỏa ít nhất một điều kiện: (a) có nhóm toàn trường; (b) số người nhận ước tính > 500; (c) `priority = URGENT`.
 
@@ -223,7 +223,7 @@ Mọi route thuộc tiền tố `/v1/announcements`, được thêm vào `ALLOWE
 | 404 | `ANNOUNCEMENT_NOT_FOUND` | Không tồn tại hoặc không phải người nhận |
 | 409 | `ANNOUNCEMENT_CONFLICT` | `row_version` cũ |
 | 409 | `ANNOUNCEMENT_STATE` | Hành động không hợp lệ ở trạng thái hiện tại |
-| 409 | `SAME_PERSON_APPROVAL` | Người soạn tự duyệt |
+| 409 | `SAME_PERSON_APPROVAL` | Người soạn, người sửa sau cùng hoặc người gửi duyệt tự duyệt |
 | 410 | `PREVIEW_EXPIRED` | Preview hết hạn hoặc đã dùng |
 | 422 | `ANNOUNCEMENT_INVALID` | Kèm `errors: [{field, code}]`: `TITLE_LENGTH`, `EXPIRY_RANGE`, `ACK_DEADLINE`, `LINK_SCHEME`, `LINK_VERSION_NOT_PUBLISHED`, `AUDIENCE_EMPTY`, `AUDIENCE_TOO_MANY_SUBJECTS`… |
 | 429 | `ANNOUNCEMENT_RATE` | > 20 thông báo/ngày/người soạn, hoặc > 3 thông báo URGENT/ngày/đơn vị |
