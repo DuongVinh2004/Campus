@@ -1,5 +1,6 @@
 """Several load machines (one login address each) run at once; their results are summarized together."""
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -50,7 +51,7 @@ def test_chat_signs_in_again_when_the_one_hour_session_has_run_out():
 
     recorder = load_mixed.Recorder(0.0)
     person = load_mixed.Person({"username": "lt.sv0001", "password": "x"}, "chat", "http://test", recorder,
-                               random.Random(1), SimpleNamespace(chat=True))
+                               random.Random(1), SimpleNamespace(chat=True, distinct_questions=False))
     person.client = httpx.AsyncClient(base_url="http://test", transport=httpx.MockTransport(handler))
     asyncio.run(person.chat())
     assert seen == ["/v1/conversations", "/v1/knowledge/platform/session", "/v1/conversations", "/v1/conversations/c1/messages:stream"]
@@ -76,12 +77,20 @@ def test_a_chat_turn_records_when_the_first_words_came_and_how_it_ended():
 
     recorder = load_mixed.Recorder(0.0)
     person = load_mixed.Person({"username": "lt.sv0001", "password": "x"}, "chat", "http://test", recorder, random.Random(1),
-                               SimpleNamespace(chat=True, writes=False, think_scale=0))
+                               SimpleNamespace(chat=True, writes=False, think_scale=0, distinct_questions=True))
     person.client = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="http://test")
     asyncio.run(person.chat())
     row = recorder.rows[0]
     assert row["ok"] and row["final"] == "answered"
-    assert row["ttfb"] < 0.05 <= row["first_text"] <= row["s"]
+    assert row["ttfb"] + 0.03 < row["first_text"] <= row["s"]  # the pause in between; a timer may fire a little early
     chat = recorder.summary()["chat"]
     assert chat["first_text_p95"] == row["first_text"] and chat["final_status"] == {"answered": 1}
     assert load_mixed.final_status('event: message.started\ndata: {}\n\n') is None
+
+
+def test_distinct_questions_hardly_repeat_and_keep_the_question_itself():
+    rng = random.Random(1)
+    texts = [load_mixed.ask(rng, True) for _ in range(3000)]
+    assert len(set(texts)) > 2300
+    assert all(any(q in text for q in load_mixed.QUESTIONS) for text in texts)
+    assert {load_mixed.ask(rng, False) for _ in range(300)} == set(load_mixed.QUESTIONS)
