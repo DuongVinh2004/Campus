@@ -6,6 +6,24 @@ import unicodedata
 from campus247.agent.state import AgentState, Route, SafetySeverity
 
 
+_SLOT = re.compile(r"(?=\b(?:hoc|thi)\b([^|]{0,50}?)\b(?:phong nao|phong may|o dau|luc nao|may gio|tiet nao)\b)")
+# Something else the person wants to do or somewhere to go: the place or time asked about belongs to that errand.
+_ERRAND = re.compile(r"\b(?:nop|dang ky|dki|dk|xin|lay|mua|gui|lien he|dong|in|hoi|tra|nhan|gap|len|den|ra|phuc khao|muon)\b")
+# Exams the school announces for everyone; when and where they take place is public.
+_PUBLIC_EXAM = re.compile(r"\b(?:dau vao|toeic|vstep|ielts|olympic|chuan dau ra|nang luc|sat hach|tuyen sinh|thi thu)\b")
+
+
+def _asks_for_a_slot(query: str) -> bool:
+    """"Học / thi … phòng nào, ở đâu, mấy giờ" about the class or exam itself.
+
+    "thì" folds to the same letters as "thi" (exam) and starts a new clause, so it is a boundary here, not an exam.
+    """
+    from campus247.application.conversation.followup import normalized_question
+    clauses = re.split(r"[?!;.]|\bthì\b", unicodedata.normalize("NFC", query.casefold()))
+    text = " | ".join(normalized_question(clause) for clause in clauses)
+    return not _PUBLIC_EXAM.search(text) and any(not _ERRAND.search(m[1]) for m in _SLOT.finditer(text))
+
+
 def is_personal_schedule_request(query: str) -> bool:
     from campus247.application.conversation.followup import normalized_question
     text = normalized_question(query)
@@ -16,7 +34,7 @@ def is_personal_schedule_request(query: str) -> bool:
         and bool(re.search(r"\b(?:nhung mon|mon nao|phong nao|tiet nao|may gio)\b", text)))
     # A personal room/time lookup may never mention the word 'schedule'. It
     # still needs the personal API, rather than a public-document search.
-    slot = bool(re.search(r"\b(?:hoc|thi)\b.{0,50}\b(?:phong nao|phong may|o dau|luc nao|may gio|tiet nao)\b", text))
+    slot = _asks_for_a_slot(query)
     return (owner and (schedule or slot)
             and not any(marker in text for marker in ("quy dinh", "thu tuc", "huong dan", "quy che")))
 
@@ -30,6 +48,7 @@ def is_information_request(query: str) -> bool:
         "thu tuc", "quy trinh", "quy che", "quy dinh", "dieu kien", "huong dan",
         "cach ", "nhu the nao", "lam sao", "o dau", "bao lau", "bao nhieu",
         "can gi", "can nhung", "giay to", "ho so", "tra cuu", "cho minh hoi",
+        "phong nao", "khi nao", "luc nao", "may gio", "the nao", "la gi", "ra sao", "nhung gi", "gom gi",
         "cho em hoi", "minh muon hoi", "toi muon hoi", "xin hoi", "?",
     ))
 
@@ -37,6 +56,10 @@ def is_information_request(query: str) -> bool:
 def is_human_handover_request(query: str) -> bool:
     from campus247.application.conversation.followup import normalized_question
     text = normalized_question(query)
+    # "Gặp cán bộ phụ trách thì lên phòng nào, giờ nào" asks where and when: the sources answer that.
+    if re.search(r"\b(?:o dau|phong nao|tang may|may gio|gio nao|luc nao|khi nao|ngay nao|nguoi nao|can bo nao|so nao|so may|"
+                 r"kenh nao|email nao)\b", text):
+        return False
     return any(marker in text for marker in (
         "gap can bo", "gap tu van vien", "chuyen nguoi truc", "gap nguoi ho tro",
         "gap nguoi", "can bo truc tiep", "lien he nhan vien", "chuyen cho chuyen vien",

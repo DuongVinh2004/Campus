@@ -154,6 +154,22 @@ class PolicyRulesService:
                 "needs_cohort": any(((r["body"].get("applies") or {}).get("cohorts") or {}).get("from") or
                     ((r["body"].get("applies") or {}).get("cohorts") or {}).get("to") for r in chosen)}
 
+    def reading_catalog(self) -> tuple[list[dict], list[dict]]:
+        """What a reader of a question may choose from: (published rules, each with the variables its conditions use, named
+        directly or as the parts of a derived one; every variable of the vocabulary)."""
+        def shown(v):
+            return {"var": v.key, "label": v.label, "type": v.type, "unit": v.unit, "min": v.min, "max": v.max, "values": list(v.values),
+                    "value_labels": dict(v.value_labels)}
+        rules = []
+        for topic in self.topics():
+            chosen, _ = engine.select_rules(self.records(), topic["topic"], None, None, None)
+            keys = []
+            for rec in chosen:
+                for node in _walk_preds(rec["body"]["when"]):
+                    keys += [k for k in (node["pred"]["var"], *self.vocab.base_variables(node["pred"]["var"])) if k not in keys]
+            rules.append({**topic, "fields": [shown(self.vocab.get(k)) for k in keys if self.vocab.get(k)]})
+        return rules, [shown(v) for v in self.vocab.variables.values()]
+
     def _input_error(self, errors: list[dict]) -> PolicyInputInvalid:
         """Says which number is wrong, and for two that contradict each other names both."""
         told = []

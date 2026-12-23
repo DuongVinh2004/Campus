@@ -34,7 +34,11 @@ ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("rag_v2_scoring", Path(__file__).with_name("rag_v2_scoring.py"))
 scoring = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(scoring)
-CRED = ROOT / "infra/local/knowledge-platform-20261023/student-credentials.json"
+sys.path.insert(0, str(Path(__file__).parent))
+from local_root import local_root  # noqa: E402
+
+CRED = local_root() / "infra/local/knowledge-platform-20261023/student-credentials.json"
+DIRECTORY = CRED.with_name("campus-directory-credentials.json")  # the demo semester's accounts, for --accounts
 ANSWERED = {"answer", "partial"}
 
 
@@ -61,6 +65,18 @@ def outcome(final) -> str:
     return "answer" if final.get("status") == "answered" else "refuse"
 
 
+def cited_sources(final) -> list[dict]:
+    """What each [CIT-nnn] marker of the answer points at. The full passage is looked up by unit id (rag_strict_judge.py)."""
+    sources = []
+    for item in (final or {}).get("citations") or []:
+        citation = item.get("citation") or {}
+        locator = citation.get("locator") or {}
+        sources.append({"marker": item.get("turn_citation_id"), "unit_id": citation.get("unit_id"),
+                        "chunk_id": citation.get("chunk_id"), "title": citation.get("source_title"),
+                        "section": locator.get("section_path"), "page": locator.get("page_start"), "quote": citation.get("quote")})
+    return sources
+
+
 class Runner:
     # The API allows 30 requests a minute per account on /v1/conversations. A client that goes faster is told to wait
     # (429, Retry-After up to 60 s) and that waiting is not the system's latency. Stay under the limit and do not count
@@ -70,24 +86,28 @@ class Runner:
     def __init__(self, base, concurrency):
         self.base, self.lock = base, threading.Lock()
         self.pool = futures.ThreadPoolExecutor(max_workers=concurrency)
-        self._sent, self._pace_lock = [], threading.Lock()
+        self._sent, self._pace_lock = defaultdict(list), threading.Lock()
 
-    def pace(self) -> float:
-        """Block until one more request fits in the window; return the seconds waited."""
+    def pace(self, client) -> float:
+        """Block until one more request of this account fits in the window; return the seconds waited."""
         waited = 0.0
         while True:
             with self._pace_lock:
                 now = time.monotonic()
-                self._sent = [t for t in self._sent if now - t < self.PACE_WINDOW_S]
-                if len(self._sent) < self.PACE_LIMIT:
-                    self._sent.append(now)
+                sent = self._sent[id(client)] = [t for t in self._sent[id(client)] if now - t < self.PACE_WINDOW_S]
+                if len(sent) < self.PACE_LIMIT:
+                    sent.append(now)
                     return waited
-                delay = self.PACE_WINDOW_S - (now - self._sent[0]) + 0.05
+                delay = self.PACE_WINDOW_S - (now - sent[0]) + 0.05
             time.sleep(delay)
             waited += delay
 
-    def client(self):
+    def client(self, account=0):
+        """Signed in as the local test student, or (account > 0) as one of the demo semester's students."""
         cred = json.loads(CRED.read_text(encoding="utf-8"))
+        if account:
+            directory = json.loads(DIRECTORY.read_text(encoding="utf-8"))
+            cred = [a for a in (directory if isinstance(directory, list) else directory["accounts"]) if a["role"] == "STUDENT"][account - 1]
         # EVAL_CA_BUNDLE: trust this CA file (for a TLS-terminating proxy with a private CA, such as the cloud kit rehearsal).
         client = httpx.Client(base_url=self.base, trust_env=False, timeout=120, verify=os.environ.get("EVAL_CA_BUNDLE") or True)
         r = client.post("/v1/knowledge/platform/session", json={"username": cred["username"], "password": cred["password"]})
@@ -101,7 +121,7 @@ class Runner:
         try:
             conversation = None
             for _ in range(6):
-                paced += self.pace()
+                paced += self.pace(client)
                 conversation = client.post("/v1/conversations", json={"mode": "temporary"})
                 if conversation.status_code != 429:
                     break
@@ -114,7 +134,7 @@ class Runner:
             for turn in (*history, question):
                 final = None
                 for _ in range(6):
-                    paced += self.pace()
+                    paced += self.pace(client)
                     with client.stream("POST", path, json={"content": turn}) as response:
                         if response.status_code == 429:
                             wait = int(response.headers.get("Retry-After", "5")) + 0.3
@@ -128,7 +148,7 @@ class Runner:
                         final = final_of(buffer)
                         break
             record.update(outcome=outcome(final), content=(final or {}).get("content", ""),
-                          citations=len((final or {}).get("citations") or []),
+                          citations=len((final or {}).get("citations") or []), cited=cited_sources(final),
                           response_class=(final or {}).get("response_class"))
         except Exception as exc:  # noqa: BLE001 -- recorded, never raised
             record["error"] = type(exc).__name__
@@ -143,18 +163,25 @@ def run(args):
     if args.limit:
         cases = cases[:args.limit]
     out = Path(args.out)
-    done = set()
+    done, failed = set(), set()
     if out.exists():
-        done = {json.loads(l)["case_id"] for l in out.read_text(encoding="utf-8").splitlines() if l.strip()}
+        rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+        failed = {row["case_id"] for row in rows if row["outcome"] == "error"}  # a rerun asks these again and says so in the row
+        done = {row["case_id"] for row in rows} - failed
+        if failed:
+            out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows if row["case_id"] in done), encoding="utf-8")
     todo = [c for c in cases if c["case_id"] not in done]
     runner = Runner(args.base_url, args.concurrency)
-    clients = [runner.client() for _ in range(args.concurrency)]
+    # Questions go round the accounts, so more accounts than workers raise the speed without two questions running at once.
+    clients = [runner.client(account % args.accounts) for account in range(max(args.concurrency, args.accounts))]
     lock = threading.Lock()
 
     def work(index_case):
         index, case = index_case
         record = runner.ask(clients[index % len(clients)], case["question"], case.get("history", ()))
         record.update(case_id=case["case_id"], style=case.get("style"), expected=case["expected"], question=case["question"])
+        if case["case_id"] in failed:
+            record["asked_again_after_error"] = True
         with lock:
             with out.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -223,6 +250,7 @@ def main():
     r.add_argument("--limit", type=int)
     r.add_argument("--style")
     r.add_argument("--concurrency", type=int, default=2)
+    r.add_argument("--accounts", type=int, default=1, help="share the questions among this many test accounts (each has its own rate limit)")
     s = sub.add_parser("score")
     s.add_argument("--results", required=True)
     s.add_argument("--cases", required=True)

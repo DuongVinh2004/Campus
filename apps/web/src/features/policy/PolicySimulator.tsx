@@ -90,7 +90,7 @@ function FieldInput({ field, value, onChange }: { field: PolicyField; value: unk
       {field.type === "enum" ? (
         <select {...props} value={text} onChange={change}>
           <option value="">Chưa biết</option>
-          {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
+          {field.values.map(v => <option key={v} value={v}>{sentence(field.value_labels?.[v] ?? v)}</option>)}
         </select>
       ) : field.type === "date" ? <DateInput {...props} value={text} onChange={change} />
         : <input {...props} type="text" value={text} placeholder="Để trống nếu chưa biết" onChange={change} />}

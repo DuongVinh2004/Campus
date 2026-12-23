@@ -7,7 +7,7 @@ import { FeatureGate } from "../../lib/features";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyMatch } from "../../lib/policy-api";
 import { useShellRole } from "../../lib/shell-actor";
 import { proceduresApi, type ProcedureText } from "../../lib/procedures-api";
-import { EXTRACTED_KEY } from "../procedures/ProcedureRunner";
+import { EXTRACTED_KEY, PENDING_KEY } from "../procedures/ProcedureRunner";
 
 function PolicyCard({ text }: { text: string }) {
   const [match, setMatch] = useState<PolicyMatch | null>(null);
@@ -42,6 +42,9 @@ function ProcedureCard({ text }: { text: string }) {
     proceduresApi.fromText(text).then(r => {
       if (!alive) return;
       setFound(r);
+      if (r.procedure_id && r.extracted.length > 0) {
+        try { window.sessionStorage.setItem(PENDING_KEY(r.procedure_id), JSON.stringify(Object.fromEntries(r.extracted.map(e => [e.field, e.value])))); } catch { /* optional */ }
+      }
       setTitle(r.suggestions.find(s => s.procedure_id === r.procedure_id)?.title ?? null);
     }).catch(() => { if (alive) setFound(null); });
     return () => { alive = false; };

@@ -565,7 +565,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             return await run_graph_turn(current_turn, identity, progress=progress, current_identity=current_identity)
         if layer is None:
             return await base(turn)
-        return await layer.run(turn, identity, base)
+        return await layer.run(turn, identity, base, screen=getattr(agent_workflow, "screen", None))
 
     async def run_graph_turn(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
         if turn.history is not None:

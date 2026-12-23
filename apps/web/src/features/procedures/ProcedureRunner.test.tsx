@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ProcedureRunner, EXTRACTED_KEY } from "./ProcedureRunner";
+import { ProcedureRunner, EXTRACTED_KEY, PENDING_KEY } from "./ProcedureRunner";
 import { proceduresApi, type ProcedureRun } from "../../lib/procedures-api";
 
 vi.mock("../../lib/procedures-api", () => ({ proceduresApi: { catalog: vi.fn(), get: vi.fn(), start: vi.fn(), putFields: vi.fn(), preview: vi.fn(), confirm: vi.fn(), cancel: vi.fn() } }));
@@ -44,6 +44,16 @@ describe("ProcedureRunner", () => {
     fireEvent.change(screen.getByLabelText(/Ngày cần/), { target: { value: "2027-01-05" } });
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
     await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn", note: null, day: "2027-01-05" }, 3, []));
+  });
+
+  it("starts from the assistant's link with what the student already said, once", async () => {
+    window.sessionStorage.setItem(PENDING_KEY("student-certificate"), JSON.stringify({ purpose: "vay vốn" }));
+    api.start.mockResolvedValue(run());
+    render(<ProcedureRunner procedureId="student-certificate" onRun={() => {}} />);
+    expect(await screen.findByText(/Trợ lý điền từ câu hỏi của bạn/)).toBeTruthy();
+    expect((screen.getByLabelText(/Mục đích/) as HTMLInputElement).value).toBe("vay vốn");
+    expect(window.sessionStorage.getItem(PENDING_KEY("student-certificate"))).toBeNull();   // the next form of this kind starts empty
+    expect(api.putFields).not.toHaveBeenCalled();                                            // nothing is saved until the student saves
   });
 
   it("shows why a blocked run cannot continue and surfaces API failures", async () => {

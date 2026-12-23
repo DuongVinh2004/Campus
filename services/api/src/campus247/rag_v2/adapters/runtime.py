@@ -1,21 +1,46 @@
 """Per-turn view: authorization precedes ranking and every evidence limit."""
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import cached_property
 from hashlib import sha256
 
-from campus247.rag_v2.ingest.units import CONTEXT_START, SOURCE_SEPARATOR, extract_scope
+from campus247.rag_v2.ingest.layout import layout_of, read_in_order
+from campus247.rag_v2.ingest.units import (
+    CONTEXT_START,
+    SOURCE_SEPARATOR,
+    scope_of,
+    source_text,
+)
+from campus247.rag_v2.scope_ranges import document_applicability
 from campus247.rag_v2.types import Unit
 
 
 class AuthorizedIndex:
-    def __init__(self, index, units, *, rows=None, injection_check=None):
+    def __init__(self, index, units, *, rows=None, injection_check=None, layouts=None):
         self.index, self.units = index, dict(units)
-        self._rows, self._injection_check = rows or {}, injection_check
+        self._rows, self._injection_check, self._layouts = rows or {}, injection_check, layouts
         self._chunk_units: dict[str, Unit | None] = {}
         # A blocked/unreadable parent invalidates every dependent slice, including facts.
         if rows is not None:
             self.units = {uid: unit for uid, unit in self.units.items()
                           if unit.chunk_ids and all(self.chunk_unit(chunk) is not None for chunk in unit.chunk_ids)}
+            drawn = {chunk for chunk, row in self._rows.items() if (row or {}).get("layout_unproven")}
+            if drawn:
+                self.units = {uid: replace(unit, layout_unproven=True) if drawn.intersection(unit.chunk_ids) else unit
+                              for uid, unit in self.units.items()}
+            if applies := self._applies_to:
+                self.units = {uid: replace(unit, applies_to=applies[unit.document_id]) if unit.document_id in applies else unit
+                              for uid, unit in self.units.items()}
+
+    @cached_property
+    def _applies_to(self) -> dict[str, str]:
+        """Per document, the sentence in which it says whom all of it applies to (few documents have one)."""
+        found: dict[str, dict[str, None]] = {}
+        for row in self._rows.values():
+            if sentence := document_applicability((row or {}).get("content_text") or ""):
+                found.setdefault(row["source_id"], {})[sentence] = None
+        return {document: " ; ".join(sentences) for document, sentences in found.items()}
 
     def get(self, unit_id):
         return self.units.get(unit_id)
@@ -51,7 +76,8 @@ class AuthorizedIndex:
         """The whole authorized source row as one unit (text comes from the database row, not the index file).
 
         Fine-grained units rank well but strip the sibling rows, footnotes and headers that complete
-        an answer; the generator therefore reads the parent rows of the best units.
+        an answer; the generator therefore reads the parent rows of the best units. A page with a known
+        layout is given in the order it is read on paper: the same characters, other line breaks.
         """
         if chunk_id in self._chunk_units:
             return self._chunk_units[chunk_id]
@@ -60,16 +86,42 @@ class AuthorizedIndex:
         if row is not None and isinstance(row.get("content_text"), str) and row["content_text"]:
             title = row.get("title") or ""
             path = row.get("section_path") or title
-            if not (self._injection_check and self._injection_check(chunk_id, title + "\n" + str(path) + "\n" + row["content_text"])):
+            stored = row["content_text"]
+            parts = layout_of(stored, self._layouts)
+            body = read_in_order(stored, parts) if parts else stored
+            scanned = title + "\n" + str(path) + "\n" + stored + ("\n" + body if body is not stored else "")
+            if not (self._injection_check and self._injection_check(chunk_id, scanned)):
                 unit = Unit(
                     unit_id=sha256(("chunk:" + chunk_id).encode()).hexdigest()[:16], chunk_ids=(chunk_id,), document_id=row["source_id"],
                     version_id=row["document_version_id"], doc_title=title, doc_family="chunk", kind="page",
                     path=str(path), page=row.get("page_start"),
-                    text=CONTEXT_START + title + SOURCE_SEPARATOR + row["content_text"],
+                    text=CONTEXT_START + title + SOURCE_SEPARATOR + body,
                     effective_from=row.get("effective_from"), effective_until=row.get("effective_until"),
-                    scope=extract_scope(title + " " + str(path)))
+                    scope=scope_of(title, str(path), str(path)), layout_unproven=bool(row.get("layout_unproven")),
+                    applies_to=self._applies_to.get(row["source_id"], ""))
         self._chunk_units[chunk_id] = unit
         return unit
+
+    def page_key(self, unit) -> str:
+        """What page a unit is read from. A page stored as several rows (one per search piece, or in two versions of a document,
+        with the same text) is one page."""
+        row = (self._rows.get(unit.chunk_ids[0]) or {}) if unit.chunk_ids else {}
+        text = row.get("content_text")
+        return f"{unit.doc_title}:{hash(text)}" if text else (unit.chunk_ids or (unit.unit_id,))[0]
+
+    def mentions(self, phrase) -> bool:
+        """Whether an authorized source holds these words. An index that cannot tell is taken to hold them: nothing is claimed."""
+        units_with = getattr(self.index, "units_with", None)
+        return units_with is None or any(uid in self.units for uid in units_with(phrase))
+
+    def quotable(self, unit) -> str:
+        """The words a citation of this unit may quote: a page is quoted from its source row, in whatever order the writer read it."""
+        row = self._rows.get(unit.chunk_ids[0]) if unit.doc_family == "chunk" and unit.chunk_ids else None
+        return row["content_text"] if row else source_text(unit)
+
+    def table_rows(self, unit_id):
+        rows_of = getattr(self.index, "table_rows", lambda _: ())
+        return tuple(row for row in rows_of(unit_id) if row[0] in self.units)
 
     def _allowed(self, allowed):
         return set(self.units) if allowed is None else set(self.units).intersection(allowed)

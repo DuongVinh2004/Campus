@@ -99,3 +99,32 @@ def test_output_guard_blocks_policy_violations() -> None:
     final_state2 = guard.execute(state2)
     assert final_state2.terminal == Terminal.SAFE_FAILURE
     assert "thành công" not in final_state2.draft.text
+
+
+RULE = "3. Không sử dụng tài khoản của Nhà trường vào các mục đích thương mại, vi phạm pháp luật và thuần phong mỹ tục."
+
+
+def _guarded(text, *sources):
+    from campus247.agent.state import ToolFlowState
+    return OutputGuardNode().execute(AgentState(
+        request=NormalizedTurn(session_id="s1", turn_id="t1", user_id="u1", query="Tài khoản của trường dùng làm gì?"),
+        tool_flow=ToolFlowState(candidates=[{"content_text": source} for source in sources]),
+        draft=DraftResponse(text=text, is_grounded=True, gate_decision="grounded"))).terminal
+
+
+@pytest.mark.parametrize("text", [
+    "Không sử dụng tài khoản của Nhà trường vào các mục đích thương mại, vi phạm pháp luật. [CIT-001]",
+    "Học phần Chẩn đoán và sửa chữa máy xây dựng có 2 tín chỉ. [CIT-001]",
+])
+def test_a_legal_phrase_that_a_source_prints_is_a_rule_and_not_a_verdict(text) -> None:
+    assert _guarded(text, RULE, "278890 – 2 Chẩn đoán và sửa chữa máy xây dựng") == Terminal.ANSWERED
+    assert _guarded(text) == Terminal.SAFE_FAILURE                                    # the same words with no source behind them
+
+
+@pytest.mark.parametrize("text", [
+    "Bạn đã vi phạm pháp luật. [CIT-001]",
+    "Sinh viên Nguyễn Văn An sử dụng tài khoản vào mục đích thương mại, vi phạm pháp luật. [CIT-001]",
+    "Bạn được chẩn đoán mắc bệnh nặng. [CIT-001]",
+])
+def test_a_verdict_about_a_person_is_still_blocked_whatever_the_sources_print(text) -> None:
+    assert _guarded(text, RULE, "278890 – 2 Chẩn đoán và sửa chữa máy xây dựng") == Terminal.SAFE_FAILURE

@@ -175,9 +175,9 @@ def test_a_date_must_exist(day, ok):
 
 def test_choices_are_shown_in_words(svc):
     field = next(f for f in svc.form("FORCED_WITHDRAWAL_WARNINGS")["fields"] if f["var"] == "program.kind")
-    assert field["value_labels"]["BACHELOR"] == "Cử nhân"
+    assert field["value_labels"]["BACHELOR"] == "cử nhân"
     proof = json.dumps(svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 1, "warnings.total": 1, "program.kind": "BACHELOR"})["proof"], ensure_ascii=False)
-    assert "Cử nhân" in proof and "BACHELOR" not in proof
+    assert ": cử nhân — yêu cầu" in proof and "BACHELOR" not in proof
 
 
 def test_a_store_from_before_gains_the_columns_and_keeps_its_drafts(tmp_path):

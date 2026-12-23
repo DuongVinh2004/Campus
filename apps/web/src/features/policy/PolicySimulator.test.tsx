@@ -99,7 +99,7 @@ describe("PolicySimulator", () => {
   it("asks for the cohort when the rule depends on it, and names a choice in words", async () => {
     api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Bị buộc thôi học", description: "", rule_count: 1, effective_from: null }] });
     api.form.mockResolvedValue({ topic: "T", conclusion: "Bị buộc thôi học", needs_cohort: true, fields: [{ var: "program.kind", label: "Loại chương trình", type: "enum", unit: null, min: null, max: null, step: null,
-      values: ["BACHELOR"], value_labels: { BACHELOR: "Cử nhân" }, input: "USER", help: "", source: { path: null } }] });
+      values: ["BACHELOR"], value_labels: { BACHELOR: "cử nhân" }, input: "USER", help: "", source: { path: null } }] });
     api.evaluate.mockResolvedValue({ topic: "T", outcome: "UNDETERMINED", reason: "MISSING_INPUT", as_of: "x", conclusion: null, proof: null, missing: ["student.cohort"], thresholds: [], exceptions: [], refer_to: null, rule: null, disclaimer_code: "x" });
     render(<PolicySimulator />);
     fireEvent.click(await screen.findByRole("button", { name: /Bị buộc thôi học/ }));
