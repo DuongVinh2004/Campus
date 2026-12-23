@@ -34,6 +34,18 @@ describe("ProcedureRunner", () => {
     expect(await screen.findByRole("heading", { name: "Đã gửi hồ sơ TK-1" })).toBeTruthy();
   });
 
+  it("says that an optional value was cleared, and sends the day that was picked", async () => {
+    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [...info.fields, { key: "note", label: "Ghi chú", type: "text", required: false, values: [], min: null, max: null },
+      { key: "day", label: "Ngày cần", type: "date", required: false, values: [], min: null, max: null }] }] });
+    api.get.mockResolvedValue(run({ fields: { purpose: "vay vốn", note: "gửi email" }, row_version: 3 }));
+    api.putFields.mockResolvedValue(run({ row_version: 4 }));
+    render(<ProcedureRunner runId="r1" />);
+    fireEvent.change(await screen.findByLabelText(/Ghi chú/), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/Ngày cần/), { target: { value: "2027-01-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    await waitFor(() => expect(api.putFields).toHaveBeenCalledWith("r1", { purpose: "vay vốn", note: null, day: "2027-01-05" }, 3, []));
+  });
+
   it("starts from the assistant's link with what the student already said, once", async () => {
     window.sessionStorage.setItem(PENDING_KEY("student-certificate"), JSON.stringify({ purpose: "vay vốn" }));
     api.start.mockResolvedValue(run());

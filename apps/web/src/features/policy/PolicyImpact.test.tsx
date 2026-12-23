@@ -34,6 +34,21 @@ describe("PolicyImpact", () => {
     expect(await screen.findByText(/Không thấy hai nguồn nào ghi khác nhau/)).toBeTruthy();
   });
 
+  it("does not claim that the sources agree when there was nothing to compare, and says which documents differ", async () => {
+    const report = { old_release: null, new_release: "r1", status: "BASELINE_ONLY", summary: {}, items: [], dependencies: {} };
+    http.get.mockImplementation((path: string) => Promise.resolve(path === "/v1/policy-conflicts" ? { count: 0, facts: 0, items: [] } : report));
+    render(<PolicyImpact />);
+    expect(await screen.findByText("Chưa có dữ kiện để đối chiếu")).toBeTruthy();
+    expect(screen.queryByText("Các nguồn thống nhất với nhau")).toBeNull();
+    cleanup();
+    http.get.mockImplementation((path: string) => Promise.resolve(path === "/v1/policy-conflicts" ? { count: 240, facts: 900, items: [{ code: "FACT_VALUE_CONFLICT", kind: "fee", subject: "Lệ phí thi",
+      a: { value: "10.000", quote: "A", doc_title: "Quy chế 2025", path: "Điều 3 > Khoản 1" }, b: { value: "20.000", quote: "B", doc_title: "Thông báo 12", path: null } }] } : report));
+    render(<PolicyImpact />);
+    expect(await screen.findByText("Quy chế 2025, Điều 3, Khoản 1")).toBeTruthy();
+    expect(screen.getByText("Thông báo 12")).toBeTruthy();
+    expect(screen.getByText(/Có 240 chỗ khác nhau; danh sách hiện 1 chỗ đầu/)).toBeTruthy();
+  });
+
   it("drafts an announcement from the chosen changes only when that feature is on", async () => {
     const report = { old_release: "r1", new_release: "r2", status: "ANALYZED", summary: { by_severity: { HIGH: 1 } },
       items: [{ status: "MODIFIED", labels: ["NUMERIC"], severity: "HIGH", renumbered: false, family: "quy_che", path: "Điều 9 > Khoản 3", similarity: 0.9,

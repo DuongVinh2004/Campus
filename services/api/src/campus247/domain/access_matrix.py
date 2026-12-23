@@ -87,6 +87,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("room.approve", "Phòng", "Duyệt hoặc từ chối yêu cầu phòng", SUPPORT_OFFICER=OTHERS, SYSTEM_ADMIN=OTHERS),
     _p("room.cancel", "Phòng", "Hủy lượt đặt hoặc yêu cầu phòng", STUDENT=OWN, LECTURER=OWN,
        SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL, note="Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo."),
+    _p("room.maintain", "Phòng", "Báo phòng bảo trì, mở lại phòng", SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL,
+       note="Phòng bảo trì không nhận lượt đặt mới. Người đã đặt và Phòng Đào tạo (khi phòng có lớp hoặc lịch thi) được báo; "
+            "lượt đã đặt chỉ mất khi cán bộ hủy kèm lý do."),
     # ---- Học liệu
     _p("learning.catalog", "Học liệu", "Tạo học kỳ, học phần, lớp học phần; xếp giảng viên và sinh viên vào lớp",
        TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
@@ -135,7 +138,9 @@ MATRIX: tuple[Permission, ...] = (
        KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS),
     _p("policy.author", "Tri thức", "Soạn luật chính sách (bản nháp)",
        KNOWLEDGE_CONTRIBUTOR=OWN, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
-    _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
+    _p("policy.review", "Tri thức", "Duyệt luật chính sách", KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS,
+       note="Không tự duyệt luật mình soạn hoặc sửa sau cùng khi còn người khác có quyền duyệt; nếu chỉ còn một người thì "
+            "được tự duyệt và nhật ký ghi rõ là tự duyệt."),
     # ---- Quy chế
     _p("policy.simulate", "Quy chế", "Kiểm tra điều kiện theo quy chế (nhập số liệu, xem điều khoản căn cứ)",
        STUDENT=OWN, LECTURER=OWN, SUPPORT_OFFICER=OWN, KNOWLEDGE_ADMIN=OWN, SYSTEM_ADMIN=OWN,
@@ -144,6 +149,9 @@ MATRIX: tuple[Permission, ...] = (
     # ---- Dữ liệu cá nhân
     _p("privacy.own_data", "Dữ liệu cá nhân", "Xem thông báo quyền riêng tư, đồng ý, yêu cầu tải hoặc xóa dữ liệu của mình",
        **_EVERYONE_OWN),
+    _p("privacy.process", "Dữ liệu cá nhân", "Xử lý yêu cầu nhận, sửa hoặc xóa dữ liệu cá nhân", SYSTEM_ADMIN=OTHERS,
+       note="Không xử lý yêu cầu của chính mình khi còn một quản trị hệ thống khác. Hệ thống không tự xóa gì: người xử lý làm "
+            "rồi trả lời người gửi. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này."),
     # ---- Quản trị
     _p("admin.features", "Quản trị", "Bật, tắt tính năng", KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     _p("admin.overview", "Quản trị", "Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản",

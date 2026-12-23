@@ -28,7 +28,7 @@ const RULES: Rule[] = [
   // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
   { test: /\/procedures\/runs(:from-text)?$|\/policy-simulator\/|\/explain$|\/drafts\/[^/]+\/validate$|\/answer-gap-reports\/status$|\/assistant\/(context|baseline\/)|\/upload-intents\/[^/]+\/content$|\/crawl-sources\/[^/]+\/run$/, message: null },
   // Saving a draft is said on the form with its receipt; when the draft goes out at once, "Đã gửi hồ sơ." is the news.
-  { test: /\/student-preparations\/save$/, message: null },
+  { test: /\/student-preparations\/(save|[^/]+\/discard)$/, message: null },
   // ---- one-stop service desk
   { test: /\/staff\/tickets\/[^/]+\/claim$/, message: "Đã nhận xử lý hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/takeover$/, message: "Đã nhận thay hồ sơ." },
@@ -60,9 +60,7 @@ const RULES: Rule[] = [
   // ---- schedule
   { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
   // ---- today's tasks
-  { test: /\/nudges\/[^/]+\/done$/, message: "Đã đánh dấu xong." },
-  { test: /\/nudges\/[^/]+\/snooze$/, message: "Ngày mai sẽ nhắc lại việc này." },
-  { test: /\/nudges\/[^/]+\/restore$/, message: "Đã đưa việc trở lại danh sách." },
+  { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
   { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
   { method: "DELETE", test: /announcements\/[^/]+\/draft$/, message: "Đã xóa bản nháp thông báo." },
@@ -81,12 +79,15 @@ const RULES: Rule[] = [
   { test: /\/practice-sets\/[^/]+\/items$/, message: "Đã lưu câu hỏi." },
   { test: /\/practice-sets\/[^/]+\/publication$/, message: "Đã công bố bộ câu hỏi." },
   { test: /\/mastery\/(offerings\/[^/]+\/)?concepts/, message: "Đã lưu khái niệm." },
+  { test: /\/practice-sets\/[^/]+\/retirement$/, message: "Đã thu hồi bộ câu hỏi." },
+  { test: /\/practice-items\/[^/]+\/removal$/, message: "Đã gỡ câu hỏi khỏi bản nháp." },
   { test: /\/practice-items\/[^/]+\/(attempts|hints)$/, message: null }, // the answer itself is shown under the question
   { test: /\/versions\/[^/]+\/publish$/, message: "Đã công bố học liệu." },
   { test: /\/versions\/[^/]+\/(withdraw|unpublish|revoke)$/, message: "Đã thu hồi học liệu." },
   { test: /\/upload-intents\/[^/]+\/complete$/, message: "Đã tải học liệu lên." },
   { test: /\/upload-intents\/[^/]+\/abort$/, message: "Đã hủy tải lên." },
   { test: /\/replies\/[^/]+\/endorse$/, message: "Đã xác nhận câu trả lời." },
+  { test: /\/replies\/[^/]+$/, message: null }, // the discussion says whether it was withdrawn or taken down
   { test: /\/questions\/[^/]+\/replies$/, message: "Đã gửi trả lời." },
   { test: /\/questions$/, message: "Đã gửi câu hỏi." },
   { test: /\/questions\/[^/]+$/, message: "Đã cập nhật câu hỏi." },
@@ -95,6 +96,9 @@ const RULES: Rule[] = [
   { test: /\/bookmarks/, message: "Đã cập nhật đánh dấu trang." },
   { test: /reading-instructions/, message: "Đã lưu chỉ dẫn đọc." },
   { test: /\/offerings\/[^/]+\/members/, message: "Đã cập nhật thành viên lớp." },
+  { test: /\/offerings\/[^/]+\/archive$/, message: "Đã lưu trữ lớp học phần." },
+  { test: /\/offerings\/[^/]+\/restore$/, message: "Đã mở lại lớp học phần." },
+  { test: /\/learning\/offerings\/[^/]+$/, message: "Đã lưu cài đặt lớp." },
   { test: /\/offerings\/[^/]+\/sessions|\/sessions\/[^/]+$|session-order/, message: "Đã cập nhật buổi học." },
   { test: /material-links/, message: "Đã gắn học liệu vào buổi." },
   { test: /idea-(cards|topics|shares)/, message: "Đã lưu phiếu ý tưởng." },
@@ -122,16 +126,19 @@ const RULES: Rule[] = [
   { test: /\/admin\/features\//, message: "Đã cập nhật tính năng." },
   { test: /\/admin\/records\/.+:delete$/, message: "Đã xóa bản ghi." },
   { test: /\/admin\/records\/.+:restore$/, message: "Đã khôi phục bản ghi." },
+  { test: /\/privacy\/requests\/[^/]+:cancel$/, message: "Đã hủy yêu cầu." },
+  { test: /\/privacy\/requests$/, message: "Đã gửi yêu cầu." },
+  { test: /\/privacy\/desk\//, message: "Đã cập nhật yêu cầu." },
   { test: /\/privacy\//, message: "Đã ghi nhận lựa chọn quyền riêng tư." },
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];
 
 /** Toast of a confirmed training/registration write, by the `action` its confirmation returns. */
 export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
-  "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.",
+  "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.", "year.delete": "Đã bỏ kế hoạch năm học.",
   "year.submit": "Đã trình kế hoạch năm học lên Ban Giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
   "year.approve": "Đã duyệt kế hoạch năm học.", "year.return": "Đã trả lại kế hoạch năm học.", "decision.create": "Đã ghi quyết định.",
-  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "round.create": "Đã thêm đợt.",
+  "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "term.delete": "Đã bỏ học kỳ khỏi kế hoạch.", "round.create": "Đã thêm đợt.", "round.update": "Đã sửa đợt.", "round.delete": "Đã bỏ đợt khỏi kế hoạch.",
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
   "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
@@ -140,6 +147,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",
   "exam.create": "Đã xếp lịch thi.", "exam.update": "Đã sửa lịch thi.", "exam.delete": "Đã xóa lịch thi.",
   "term.publish": "Đã công bố thời khóa biểu.", "term.finalize": "Đã chốt danh sách lớp.", "meeting.change": "Đã điều chỉnh buổi học.", "wishes.open_section": "Đã mở lớp theo nguyện vọng.",
+  "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
 };

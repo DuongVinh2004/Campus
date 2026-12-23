@@ -4,6 +4,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial } from "../../lib/data/api/learning-gateway";
 import { CheckCircle2, Plus, X } from "lucide-react";
+import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { IconButton } from "../../components/shared/IconButton";
 import styles from "./learning.module.css";
 import { ClassMastery, MyMastery, TutorBox, type TutorState } from "./TutorPanels";
@@ -109,7 +110,7 @@ function StudentSession({ set, onDone }: { set: SetRow; onDone: () => void }) {
           {item.kind === "short_answer" ? <p>{t("psx.7", { a: (result.accepted ?? []).join("; ") })}</p>
             : <p>{t("psx.8", { a: item.options.filter((o) => (result.answer ?? []).includes(o.id)).map((o) => o.text).join("; ") })}</p>}
           {result.explanation && <p>{result.explanation}</p>}
-          {(result.citations ?? []).map((citation) => <blockquote key={`${citation.page_no}:${citation.quote}`}>Trang {citation.page_no}: {citation.quote}</blockquote>)}
+          {(result.citations ?? []).map((citation) => <blockquote key={`${citation.page_no}:${citation.quote}`}>{t("ldx.53", { p: citation.page_no })}: {citation.quote}</blockquote>)}
           <button type="button" className={styles.primary} onClick={next}>{index + 1 < items.length ? t("psx.20") : t("psx.21")}</button>
         </div>
       )}
@@ -195,6 +196,7 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
   const t = useT();
   const [set, setSet] = useState<SetRow>(summary);
   const [editing, setEditing] = useState<string>();
+  const [retiring, setRetiring] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -204,11 +206,12 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
   }, [summary.id]);
   useEffect(() => { void reload(); }, [reload]);
 
-  async function publish() {
+  async function act(path: string) {
     setBusy(true);
     setError(null);
     try {
-      await gateway.write(`/practice-sets/${set.id}/publication`, { revision: set.revision });
+      await gateway.write(path, { revision: set.revision });
+      setRetiring(false);
       await reload();
       onChanged();
     } catch (caught) {
@@ -227,6 +230,7 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
           <span>{item.prompt}</span>
           <small>{t("psx.55", { a: item.kind === "short_answer" ? item.accepted.join("; ") : item.options.filter((option) => item.answer.includes(option.id)).map((option) => option.text).join("; "), p: item.citations.map((c) => c.page_no).join(", ") })}</small>
           {set.status === "DRAFT" && <button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>}
+          {set.status === "DRAFT" && <button type="button" className="campus-text-button" disabled={busy} aria-label={t("psx.removeItem", { q: item.prompt })} onClick={() => void act(`/practice-items/${item.id}/removal`)}>{t("psx.remove")}</button>}
         </>}
       </li>)}</ol>}
       {error && <p role="alert">{error}</p>}
@@ -235,9 +239,17 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
           <details open={items.length === 0 || undefined}><summary>{t("psx.22")}</summary>
             <ItemForm set={set} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); void reload(); }} />
           </details>
-          {items.length > 0 ? <button type="button" className={styles.primary} disabled={busy} onClick={() => void publish()}>{t("psx.35")}</button> : <p className={styles.muted}>{t("psx.44")}</p>}
+          {items.length > 0 ? <button type="button" className={styles.primary} disabled={busy} onClick={() => void act(`/practice-sets/${set.id}/publication`)}>{t("psx.35")}</button> : <p className={styles.muted}>{t("psx.44")}</p>}
         </>
       )}
+      {set.status === "PUBLISHED" && <div className={styles.row}><button type="button" disabled={busy} onClick={() => setRetiring(true)}>{t("psx.retire")}</button></div>}
+      <AccessibleDialog open={retiring} onClose={() => setRetiring(false)} preventClose={busy} labelledBy={`retire-${set.id}`} className={`campus-sheet ${styles.dialog}`}>
+        <h2 id={`retire-${set.id}`}>{t("psx.retireTitle", { s: set.title })}</h2>
+        <p>{t("psx.retireHelp")}</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="campus-sheet-foot"><button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => setRetiring(false)}>{t("psx.54")}</button>
+          <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(`/practice-sets/${set.id}/retirement`)}>{t("psx.retire")}</button></div>
+      </AccessibleDialog>
     </li>
   );
 }

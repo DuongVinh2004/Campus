@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from campus247.application.announcements.service import AnnouncementError, AnnouncementService
 from campus247.domain.announcements import AnnouncementInvalid
+from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -42,7 +43,7 @@ class DraftBody(BaseModel):
     source_ref: dict = Field(default_factory=dict)
     links: list = Field(default_factory=list)
     issuer_unit: str = ""
-    row_version: Optional[int] = None
+    row_version: Optional[StoredInt] = None
 
 
 class AudienceBody(BaseModel):
@@ -56,7 +57,7 @@ class ConfirmBody(BaseModel):
 
 class NoteBody(BaseModel):
     note: str = ""
-    row_version: int
+    row_version: StoredInt
 
 
 class ReasonBody(BaseModel):
@@ -129,6 +130,10 @@ def create_announcements_router(service: AnnouncementService) -> APIRouter:
     @r.post("/v1/announcements:withdraw-confirm")
     def withdraw_confirm(body: ConfirmBody, request: Request, idempotency_key: Optional[str] = Header(None)):
         return out(service.withdraw_confirm(get_current_identity(request), body.preview_id, body.confirmation_token, key(idempotency_key)))
+
+    @r.get("/v1/announcements/sections")
+    def sections(request: Request):
+        return out(service.sections(get_current_identity(request)))
 
     @r.get("/v1/announcements/authored")
     def authored(request: Request, status: Optional[str] = None, offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):

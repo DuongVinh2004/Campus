@@ -88,12 +88,16 @@ paths:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1sessions~1{session_id}~1exit-tickets"
   /v1/learning/practice-items/{item_id}/attempts:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-items~1{item_id}~1attempts"
+  /v1/learning/practice-items/{item_id}/removal:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-items~1{item_id}~1removal"
   /v1/learning/practice-sets/{set_id}:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}"
   /v1/learning/practice-sets/{set_id}/items:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}~1items"
   /v1/learning/practice-sets/{set_id}/publication:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}~1publication"
+  /v1/learning/practice-sets/{set_id}/retirement:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}~1retirement"
   /v1/learning/practice-sets/{set_id}/session:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}~1session"
   /v1/learning/practice-sets/{set_id}/stats:
@@ -184,6 +188,8 @@ paths:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1offerings~1{offering_id}~1members~1{member_id}"
   /v1/learning/offerings/{offering_id}/archive:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1offerings~1{offering_id}~1archive"
+  /v1/learning/offerings/{offering_id}/restore:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1offerings~1{offering_id}~1restore"
   /v1/learning/sessions/{session_id}:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1sessions~1{session_id}"
   /v1/learning/offerings/{offering_id}/session-order:
@@ -212,6 +218,8 @@ paths:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1questions~1{question_id}"
   /v1/learning/questions/{question_id}/replies:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1questions~1{question_id}~1replies"
+  /v1/learning/replies/{reply_id}:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1replies~1{reply_id}"
   /v1/learning/replies/{reply_id}/endorse:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1replies~1{reply_id}~1endorse"
   /v1/learning/reading-instructions/{instruction_id}:

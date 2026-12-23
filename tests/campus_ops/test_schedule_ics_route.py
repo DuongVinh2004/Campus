@@ -83,6 +83,19 @@ def test_exams_are_marked_and_nobody_else_s_events_leak(env):
     assert not any(f"UID:{identifier}@" in other for identifier in theirs)
 
 
+def test_the_file_speaks_to_a_reader(env):
+    client, store = env
+    headers = {"Authorization": "Bearer student", "Idempotency-Key": "ics-own-event-1"}
+    made = client.post("/v1/students/me/schedule/events", headers=headers, json={
+        "title": "Họp nhóm đồ án", "starts_at": "2031-05-05T08:00:00+07:00", "ends_at": "2031-05-05T09:00:00+07:00", "location": "Thư viện", "note": "Mang bản vẽ"})
+    assert made.status_code == 201, made.text
+    own = client.get("/v1/students/me/schedule.ics", params={"from": "2031-05-01T00:00:00Z", "to": "2031-06-01T00:00:00Z"}, headers=headers).text
+    assert "SUMMARY:Họp nhóm đồ án\r\n" in own and "DESCRIPTION:Mang bản vẽ\r\n" in own  # no made-up course code or lecturer
+    start, end = around(rows(store, "LOCAL-STUDENT-001")[:1])
+    seeded = client.get("/v1/students/me/schedule.ics", params={"from": start, "to": end}, headers=headers).text.replace("\r\n ", "")
+    assert "Dữ liệu mô phỏng\\, không phải lịch chính thức của trường." in seeded and "LOCAL_SYNTHETIC" not in seeded
+
+
 def test_a_range_without_events_is_an_empty_but_valid_calendar(env):
     client, _ = env
     text = client.get("/v1/students/me/schedule.ics", params={"from": "2001-01-01T00:00:00Z", "to": "2001-02-01T00:00:00Z"},

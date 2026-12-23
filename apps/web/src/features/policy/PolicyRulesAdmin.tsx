@@ -5,11 +5,12 @@ import { FileCheck2, Scale } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { Forbidden } from "@/components/Forbidden";
 import { useT } from "@/lib/i18n";
-import { roleGate, useShellActor } from "@/lib/shell-actor";
+import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { clock, fullDate, whenIn, whenText } from "@/lib/vn-date";
-import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
+import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleSource, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
 
 const STATUS: Record<RuleStatus, { text: string; tone: string }> = {
   PUBLISHED: { text: "Đang áp dụng", tone: "success" }, STALE: { text: "Cần rà lại", tone: "warning" }, RETIRED: { text: "Đã ngừng", tone: "neutral" },
@@ -24,7 +25,7 @@ const ISSUES: Record<string, string> = {
   TOO_MANY_PREDICATES: "Quá nhiều điều kiện", NO_PREDICATES: "Chưa có điều kiện nào", BAD_EXCEPTION: "Trường hợp ngoại lệ chưa đúng", MISSING_AUDIENCES: "Chưa ghi luật áp dụng cho ai",
   UNIT_NOT_FOUND: "Không tìm thấy đoạn quy chế được trích", QUOTE_NOT_VERBATIM: "Đoạn trích không khớp nguyên văn quy chế", VALUE_NOT_IN_QUOTE: "Con số không có trong đoạn trích",
 };
-type RuleBody = { conclusion?: { label?: string }; sources?: { quote?: string; path?: string }[] };
+type RuleBody = { conclusion?: { label?: string } };
 
 function message(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Không thực hiện được. Hãy thử lại.";
@@ -64,9 +65,17 @@ function ConfirmChange({ preview, name, onDone, onCancel }: { preview: Preview; 
   );
 }
 
-function Quotes({ sources }: { sources: RuleBody["sources"] }) {
-  if (!Array.isArray(sources) || sources.length === 0) return null;
-  return <ul aria-label="Căn cứ nguyên văn" className="kb-quotes">{sources.map((s, i) => <li key={i}><blockquote className="kb-quote">{s.quote}</blockquote>{s.path && <small>{s.path}</small>}</li>)}</ul>;
+/** The words of the regulation a rule rests on: what a reviewer compares, and where the text has changed since. */
+function Quotes({ sources }: { sources: RuleSource[] }) {
+  if (sources.length === 0) return null;
+  return (
+    <ul aria-label="Căn cứ nguyên văn" className="kb-quotes">{sources.map((s, i) => (
+      <li key={i}>
+        <blockquote className="kb-quote">{s.quote}</blockquote>
+        <small>{s.target === "conclusion" ? "Căn cứ của kết luận" : `Điều kiện ${s.target}`}, {s.path.replace(/\s*>\s*/g, ", ")}</small>
+        {!s.verbatim && <div className="campus-alert" data-tone="warning"><div><strong>{s.now ? "Đoạn này không còn đúng nguyên văn. Quy chế hiện ghi:" : "Đoạn này không còn trong bản quy chế đang dùng."}</strong>{s.now && <p>{s.now}</p>}</div></div>}
+      </li>))}</ul>
+  );
 }
 
 function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: string; onChanged: () => void }) {
@@ -79,6 +88,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
 
   const load = useCallback(async () => {
     try { const value = await policyRulesApi.draft(draftId); setDraft(value); setText(JSON.stringify(value.body, null, 2)); setError(null); }
@@ -93,28 +103,33 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
 
   if (!draft) return <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải bản nháp…" onRetry={() => void load()} />;
   const ready = draft.issues.length === 0 && draft.mismatches.length === 0;
-  const approved = draft.reviews.some(r => r.verdict === "approved");
+  const discard = async () => {
+    if (!await confirm({ title: "Bỏ bản nháp này?", description: <p>Bản nháp <strong>{name}</strong> sẽ rời danh sách chờ duyệt. Luật đang áp dụng không thay đổi.</p>, confirmLabel: "Bỏ bản nháp", destructive: true })) return;
+    setError(null); setBusy(true);
+    try { await policyRulesApi.discardDraft(draft.id); onChanged(); } catch (e) { setError(message(e)); setBusy(false); }
+  };
   return (
     <section aria-label={`Bản nháp ${name}`} className="kb-rule">
       {draft.issues.length > 0
         ? <div role="status" className="campus-alert" data-tone="danger"><div><strong>Còn {draft.issues.length} chỗ phải sửa trước khi duyệt</strong><ul>{draft.issues.map((issue, i) => <li key={i}>{issueText(issue)}</li>)}</ul></div></div>
         : <p role="status" className="campus-alert" data-tone={ready ? "success" : "warning"}>{ready ? `Đã khớp nguyên văn quy chế, ${draft.vector_count} trường hợp thử đều đúng.` : `Đã khớp nguyên văn quy chế, nhưng ${draft.mismatches.length} trong ${draft.vector_count} trường hợp thử cho kết quả lệch.`}</p>}
-      <Quotes sources={(draft.body as RuleBody).sources} />
-      {draft.reviews.length > 0 && <ul className="campus-lines" aria-label="Các lần duyệt">{draft.reviews.map((r, i) => <li key={i}><strong>{r.note}</strong><span>{whenText(r.at, t)}</span><span className="campus-pill" data-tone={r.verdict === "approved" ? "success" : r.verdict === "rejected" ? "danger" : "warning"}>{VERDICT[r.verdict]}</span></li>)}</ul>}
-      <CheckedForm label="Kết luận của người duyệt" title="Kết luận của người duyệt" submit="Lưu kết luận" busy={busy} onSubmit={() => void run(() => policyRulesApi.review(draft.id, verdict, note.trim()).then(() => setNote("")), "Đã lưu kết luận.")}>
+      <Quotes sources={draft.sources} />
+      {draft.reviews.length > 0 && <ul className="campus-lines" aria-label="Các lần duyệt">{draft.reviews.map((r, i) => <li key={i}><strong>{r.note}</strong><span>{whenText(r.at, t)}{r.current ? "" : ", về bản trước khi sửa"}</span><span className="campus-pill" data-tone={r.verdict === "approved" ? "success" : r.verdict === "rejected" ? "danger" : "warning"}>{VERDICT[r.verdict]}</span></li>)}</ul>}
+      {!draft.can_review ? <p className="campus-note">{draft.can_publish ? "Bạn đã soạn hoặc sửa bản nháp này, nên cần người khác duyệt." : "Bản nháp đang chờ quản trị tri thức duyệt."}</p> : <CheckedForm label="Kết luận của người duyệt" title="Kết luận của người duyệt" submit="Lưu kết luận" busy={busy} onSubmit={() => void run(() => policyRulesApi.review(draft.id, verdict, note.trim()).then(() => setNote("")), "Đã lưu kết luận.")}>
         <div className="campus-options" data-wide role="group" aria-label="Kết luận">{(Object.keys(VERDICT) as Review["verdict"][]).map(v => (
           <label key={v}><input type="radio" name={`verdict-${draft.id}`} checked={verdict === v} onChange={() => setVerdict(v)} />{VERDICT[v]}</label>))}</div>
         <Field label="Bạn đã đối chiếu những gì" wide><textarea rows={2} required data-min={8} data-need="Bạn đã đối chiếu những gì (ít nhất 8 ký tự)" value={note} onChange={e => setNote(e.target.value)} /></Field>
-      </CheckedForm>
+      </CheckedForm>}
       <div className="campus-form-foot">
-        <button className={ready && approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy} onClick={async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>Công bố luật</button>
+        {draft.can_publish && <button className={ready && draft.approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy || !draft.approved} onClick={async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>Công bố luật</button>}
         <button className="campus-text-button" type="button" disabled={busy} onClick={() => void run(() => policyRulesApi.validate(draft.id), "Đã kiểm tra lại.")}>Kiểm tra lại</button>
+        <button className="campus-text-button" data-tone="danger" type="button" disabled={busy} onClick={() => void discard()}>Bỏ bản nháp</button>
       </div>
       {preview && <ConfirmChange preview={preview} name={name} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); setStatus("Đã công bố."); onChanged(); }} />}
       {status && <p role="status" className="campus-alert" data-tone="success">{status}</p>}
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       <details className="campus-more"><summary>Sửa nội dung luật</summary>
-        <CheckedForm label="Sửa nội dung luật" submit="Lưu bản nháp" busy={busy} note="Nội dung được viết theo cấu trúc JSON. Sau khi lưu, hệ thống kiểm tra lại từ đầu."
+        <CheckedForm label="Sửa nội dung luật" submit="Lưu bản nháp" busy={busy} note="Nội dung được viết theo cấu trúc JSON. Sau khi lưu, hệ thống kiểm tra lại từ đầu và bản nháp cần được duyệt lại."
           onSubmit={() => {
             let body: Record<string, unknown>;
             try { body = JSON.parse(text); } catch { setStatus(null); setError("Nội dung không phải JSON hợp lệ."); return; }
@@ -126,7 +141,9 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
   );
 }
 
-function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => void }) {
+function RulePanel({ ruleId, onChanged, onDraft }: { ruleId: string; onChanged: () => void; onDraft: (draftId: string) => void }) {
+  const canReview = shellAllows(useShellActor(), REVIEW_ROLES) !== false;
+  const [busy, setBusy] = useState(false);
   const [rule, setRule] = useState<RuleView | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,13 +152,19 @@ function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => voi
   if (!rule) return <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải luật…" onRetry={() => void load()} />;
   const body = rule.current.body as RuleBody;
   const name = body.conclusion?.label ?? rule.rule_id;
+  // The rule in force stays as it is until the new draft is approved and published.
+  const revise = async () => {
+    setError(null); setBusy(true);
+    try { onDraft((await policyRulesApi.createDraft(rule.current.body)).id); } catch (e) { setError(message(e)); setBusy(false); }
+  };
   return (
     <section aria-label={`Luật ${name}`} className="kb-rule">
-      <Quotes sources={body.sources} />
+      <Quotes sources={rule.sources} />
       <ul className="campus-lines" aria-label="Các phiên bản">{rule.versions.map(v => <li key={v.version}><strong>Phiên bản {v.version}</strong>{v.published_at && <span>Công bố {fullDate(v.published_at)}</span>}<span className="campus-pill" data-tone={STATUS[v.status].tone}>{STATUS[v.status].text}</span></li>)}</ul>
-      {rule.current.status !== "RETIRED" && (
-        <div className="campus-form-foot"><button className="fluent-btn-secondary" type="button" onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>Ngừng áp dụng</button></div>
-      )}
+      <div className="campus-form-foot">
+        <button className={rule.current.status === "STALE" ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy} onClick={() => void revise()}>Soạn bản sửa</button>
+        {rule.current.status !== "RETIRED" && canReview && <button className="fluent-btn-secondary" type="button" disabled={busy} onClick={async () => { setError(null); try { setPreview(await policyRulesApi.retirePreview(rule.rule_id)); } catch (e) { setError(message(e)); } }}>Ngừng áp dụng</button>}
+      </div>
       {preview && <ConfirmChange preview={preview} name={name} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); void load(); onChanged(); }} />}
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       <p className="campus-note">Mã luật: {rule.rule_id}</p>
@@ -151,6 +174,7 @@ function RulePanel({ ruleId, onChanged }: { ruleId: string; onChanged: () => voi
 
 /** The server's AUTHOR_ROLES (application/policy_rules/service.py): who may list, read and draft rules. */
 const AUTHOR_ROLES = ["KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN"];
+const REVIEW_ROLES = ["KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"];
 
 /** Rules authored from the regulation: what applies now, drafts waiting for review, and publish/retire with a confirm step. */
 export function PolicyRulesAdmin() {
@@ -164,7 +188,8 @@ export function PolicyRulesAdmin() {
   if (gate === "deny") return <Forbidden who="quản trị tri thức" />;
   if (!list) return <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải danh sách luật…" onRetry={() => void load()} /></div>;
   const toggle = (kind: "draft" | "rule", id: string) => setOpen(old => old?.kind === kind && old.id === id ? null : { kind, id });
-  const nameOf = (ruleId: string) => list.rules.find(r => r.rule_id === ruleId)?.label ?? ruleId;
+  const nameOf = (d: RuleList["drafts"][number]) => d.label || (list.rules.find(r => r.rule_id === d.rule_id)?.label ?? d.rule_id);
+  const openDraft = (id: string) => { setOpen({ kind: "draft", id }); void load(); };
   return (
     <>
       {list.stale > 0 && <p role="status" className="campus-alert" data-tone="warning">{list.stale} luật cần rà lại vì đoạn quy chế được trích đã thay đổi.</p>}
@@ -176,9 +201,10 @@ export function PolicyRulesAdmin() {
             const shown = open?.kind === "draft" && open.id === d.id;
             return (
               <li key={d.id} className="campus-entry">
-                <div className="campus-entry-what"><strong>{nameOf(d.rule_id)}</strong><span>{d.origin === "MODEL_CANDIDATE" ? "Trợ lý AI soạn từ quy chế" : "Cán bộ soạn"}, cập nhật {whenIn(d.updated_at, t)}</span></div>
+                <div className="campus-entry-what"><strong>{nameOf(d)}</strong><span>{d.origin === "MODEL_CANDIDATE" ? "Trợ lý AI soạn từ quy chế" : "Cán bộ soạn"}, cập nhật {whenIn(d.updated_at, t)}</span></div>
+                {d.approved && <span className="campus-pill" data-tone="success">Đã duyệt, chờ công bố</span>}
                 <div className="campus-entry-actions"><button className={shown ? "fluent-btn-secondary" : "fluent-btn-primary"} type="button" aria-expanded={shown} onClick={() => toggle("draft", d.id)}>{shown ? "Đóng" : "Mở để duyệt"}</button></div>
-                {shown && <div className="campus-entry-form"><DraftPanel draftId={d.id} name={nameOf(d.rule_id)} onChanged={() => void load()} /></div>}
+                {shown && <div className="campus-entry-form"><DraftPanel draftId={d.id} name={nameOf(d)} onChanged={() => void load()} /></div>}
               </li>); })}</ul>
         </section>
       )}
@@ -192,7 +218,7 @@ export function PolicyRulesAdmin() {
                 <div className="campus-entry-what"><strong>{r.label}</strong><span>Phiên bản {r.version}{r.published_at ? `, công bố ${fullDate(r.published_at)}` : ""}</span></div>
                 <span className="campus-pill" data-tone={STATUS[r.status].tone}>{STATUS[r.status].text}</span>
                 <div className="campus-entry-actions"><button className="fluent-btn-secondary" type="button" aria-expanded={shown} onClick={() => toggle("rule", r.rule_id)}>{shown ? "Đóng" : "Xem"}<span className="sr-only"> {r.label}</span></button></div>
-                {shown && <div className="campus-entry-form"><RulePanel ruleId={r.rule_id} onChanged={() => void load()} /></div>}
+                {shown && <div className="campus-entry-form"><RulePanel ruleId={r.rule_id} onChanged={() => void load()} onDraft={openDraft} /></div>}
               </li>); })}</ul>
         )}
       </section>

@@ -107,10 +107,6 @@ export function ScheduleView({
             <span>
               Múi giờ: <strong className="font-semibold text-[var(--text-primary)]">ICT (UTC+7)</strong>
             </span>
-            <span>•</span>
-            <span>
-              Nguồn: <strong className="font-semibold text-[var(--text-primary)]">Cổng thông tin đào tạo Đại học Xây dựng Hà Nội (HUCE)</strong>
-            </span>
           </div>
         </div>
 

@@ -68,6 +68,7 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
         label = var.label if var else p["var"]
         sym = UNIT_SYMBOL.get(p.get("unit") or "", "")
         const = p["value"]
+
         def said(value):
             return (var.shown(value) if var else None) or _fmt(value)
         const_txt = (f"{_fmt(const[0])}–{_fmt(const[1])}" if isinstance(const, list) and p["op"] == "between"
@@ -350,6 +351,11 @@ def what_if(vocab: Vocabulary, records: list[dict], topic: str, inputs: dict, va
         raise ValueError("vary needs a numeric variable")
     lo = var.min if var.min is not None else 0
     hi = var.max if var.max is not None else lo + 100
+    # Only values that can go with the other inputs: nobody misses 60 periods of a course that has 30.
+    grid = [_grid(var, lo + i * var.grid_step) for i in range(int(round((hi - lo) / var.grid_step)) + 1)]
+    possible = [x for x in grid if not any(e["code"] == "OUT_OF_RANGE" for e in vocab.resolve({**inputs, vary: x})[2])]
+    if possible:
+        lo, hi = possible[0], possible[-1]
     n = max(2, min(points, 41))
     xs = sorted({_grid(var, lo + (hi - lo) * i / (n - 1)) for i in range(n)})
     samples = []

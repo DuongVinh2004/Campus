@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuditLogPanel } from "./AuditLogPanel";
+import { auditDetail } from "./audit-details";
 import { adminApi, auditActionLabel } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async () => {
@@ -48,4 +49,12 @@ describe("AuditLogPanel", () => {
 it("words the training office's actions instead of showing their codes", () => {
   expect(auditActionLabel("training.round.open")).toBe("Mở đợt đăng ký");
   expect(auditActionLabel("training.term.publish")).toBe("Công bố thời khóa biểu");
+});
+
+it("reads what the server noted beside a write in words, and leaves its own numbers out", () => {
+  expect(auditDetail({ preview_id: "01a2", warnings: ["CREDITS_BELOW_MIN"], sections: ["01a3", "01a4"], self_approval: false }))
+    .toEqual({ "Cảnh báo": ["Dưới số tín chỉ tối thiểu"], "Số phần": 2, "Tự duyệt": false });
+  expect(auditDetail({ trn_exams: { created: 138, existing: 0 }, type: "CORRECTION", reason: "Sai tên", warnings: [] }))
+    .toEqual({ "Lịch thi": { "Thêm mới": 138, "Đã có": 0 }, "Loại": "Sửa dữ liệu", reason: "Sai tên" });
+  expect(auditDetail(null)).toEqual({});
 });

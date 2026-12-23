@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, FolderOpen, GraduationCap, LifeBuoy, MessageCircleQuestion } from "lucide-react";
+import { ArrowRight, BadgeCheck, FolderOpen, GraduationCap, LifeBuoy, ListChecks, MessageCircleQuestion } from "lucide-react";
+import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { ServiceKind } from "../../lib/data/api/service-gateway";
 
@@ -16,6 +17,7 @@ const services = [
  * sign-in prompts for someone already signed in). */
 export function ServiceCatalog({ onChoose, authenticated, signedIn = false, loading = false, onCertificate }: { onChoose: (kind: ServiceKind) => void; authenticated: boolean; signedIn?: boolean; loading?: boolean; onCertificate?: () => void }) {
   const t = useT();
+  const guided = useFeature("agent.procedures");
   const action = (item: typeof services[number]) => {
     // One name per service: a screen reader listed three identical buttons.
     const look = (key: MessageKey, tone: "primary" | "secondary") => ({ className: `fluent-btn-${tone}`, "aria-label": `${t(key)}: ${t(item.title)}`, children: <>{t(key)}<ArrowRight size={17} aria-hidden="true" /></> });
@@ -40,6 +42,11 @@ export function ServiceCatalog({ onChoose, authenticated, signedIn = false, load
         ))}
       </ul>
       <div className="services-more">
+        {authenticated && guided && (
+          <Link href="/services/procedures">
+            <ListChecks size={20} aria-hidden="true" /><span><strong>{t("svc.guided")}</strong><small>{t("svc.guidedHelp")}</small></span><ArrowRight size={18} aria-hidden="true" />
+          </Link>
+        )}
         {(authenticated || !(signedIn || loading)) && (
           <Link href={authenticated ? "/tickets" : "/login?redirect=%2Ftickets"}>
             <FolderOpen size={20} aria-hidden="true" /><span><strong>{t("svc.history")}</strong><small>{t("svc.historyHelp")}</small></span><ArrowRight size={18} aria-hidden="true" />

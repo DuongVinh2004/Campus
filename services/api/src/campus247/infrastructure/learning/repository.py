@@ -16,9 +16,11 @@ from campus247.application.learning.exit_tickets import (
     EXIT_TICKET_NOTICE,
     EXIT_TICKET_READS,
 )
+from campus247.application.learning.own_records import OWN_COLLECTIONS, OWNERS, POINTED_AT, pointed_ids
 from campus247.application.learning.practice_sets import PRACTICE_COLLECTIONS
 from campus247.application.learning.tutor import TUTOR_COLLECTIONS
 from campus247.application.learning.study_assistant import STUDY_COLLECTIONS
+from campus247.domain.access_matrix import roles_with
 from campus247.domain.learning import LearningError, require
 from campus247.ports.learning_repository import COLLECTIONS, empty_state
 
@@ -127,6 +129,12 @@ class SQLiteLearningRepository:
         yield ReadState({name: state.get(name, {}) for name in collections})
 
     @asynccontextmanager
+    async def own_rows(self, subject):
+        """What `LearningOwnRecords` picks one person's rows from (the whole store is one document here)."""
+        state = await _in_thread(self._read)
+        yield ReadState({name: state.get(name, {}) for name in OWN_COLLECTIONS})
+
+    @asynccontextmanager
     async def transaction(self):
         async with self.lock:
             db = self._connect()
@@ -205,7 +213,26 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                     elif name == "practice_reviews":  # "<question>:<student>"
                         condition, values = " AND split_part(record_key,':',2)=$2", (actor.subject_id,)
                     state[name] = await _decode(await db.fetch(
-                        f"SELECT record_key,payload FROM learning.{name} WHERE tenant_id=$1{condition}", self.tenant_id, *values))
+                        f"SELECT record_key,payload FROM learning.{name} WHERE tenant_id=$1{condition} ORDER BY record_key", self.tenant_id, *values))
+        except (asyncpg.PostgresError, ConnectionError, TimeoutError):
+            raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
+        yield state
+
+    @asynccontextmanager
+    async def own_rows(self, subject):
+        """What one person wrote, in every class they were ever in, and the rows it points at. Read-only, without the tenant lock."""
+        state = ReadState({name: {} for name in OWN_COLLECTIONS})
+        try:
+            async with self.pool.acquire() as db, db.transaction(readonly=True, isolation="repeatable_read"):
+                async def rows(name, condition, value):
+                    if name not in self.collections:
+                        return {}
+                    return await _decode(await db.fetch(
+                        f"SELECT record_key,payload FROM learning.{name} WHERE tenant_id=$1 AND {condition} ORDER BY record_key", self.tenant_id, value))
+                for name, owner in OWNERS.items():
+                    state[name] = await rows(name, f"payload->>'{owner}'=$2", subject)
+                for name, pointers in POINTED_AT:
+                    state[name] = await rows(name, "record_key=ANY($2::text[])", pointed_ids(state, pointers)) | state[name]
         except (asyncpg.PostgresError, ConnectionError, TimeoutError):
             raise LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.") from None
         yield state
@@ -225,9 +252,9 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                 state = empty_state()
                 async def rows(table, condition="TRUE", *values, projection="payload"):
                     require(table in self.collections, 503, "INVALID_COLLECTION", "Kho học liệu không hợp lệ.")
-                    data = await db.fetch(f"SELECT record_key,{projection} AS payload FROM learning.{table} WHERE tenant_id=$1 AND ({condition})", self.tenant_id, *values)
+                    data = await db.fetch(f"SELECT record_key,{projection} AS payload FROM learning.{table} WHERE tenant_id=$1 AND ({condition}) ORDER BY record_key", self.tenant_id, *values)
                     return await _decode(data)
-                admin = actor.has_role("SYSTEM_ADMIN")
+                admin = any(actor.has_role(role) for role in roles_with("learning.catalog"))  # as LearningService.admin decides it
                 roles = (["INSTRUCTOR"] if actor.has_role("LECTURER") else []) + (["STUDENT"] if actor.has_role("STUDENT") else [])
                 state["members"] = await rows("members", "actor_subject_id=$2 AND payload->>'status'='ACTIVE' AND role=ANY($3::text[])", actor.subject_id, roles)
                 allowed = sorted({r["offering_id"] for r in state["members"].values()})
@@ -252,6 +279,12 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                     return
                 if kind == "members" and admin:
                     state["members"] = await rows("members", "offering_id=$2", target)
+                    yield state
+                    return
+                if kind == "sessions" and admin and target not in allowed:
+                    # The timetable sync reads the sessions of classes it is no member of; the service refuses anyone else.
+                    state["offerings"] = await rows("offerings", "record_key=$2", target)
+                    state["sessions"] = await rows("sessions", "offering_id=$2", target)
                     yield state
                     return
                 if kind == "session_contexts":

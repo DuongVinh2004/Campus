@@ -6,6 +6,7 @@ import { OperationsPanel } from "../../features/admin/OperationsPanel";
 import { AuditLogPanel } from "../../features/admin/AuditLogPanel";
 import { AccountsPanel } from "../../features/admin/AccountsPanel";
 import { RecordsPanel } from "../../features/admin/RecordsPanel";
+import { PrivacyDeskPanel } from "../../features/admin/PrivacyDeskPanel";
 import { RoleGate } from "../../components/Forbidden";
 import { AdminOnly, AdminTabs, adminTabOf, type AdminTab } from "../../features/admin/AdminTabs";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
@@ -36,6 +37,7 @@ export default function AdminDashboardPage() {
           {tab === "log" && <AuditLogPanel key={actor?.id} person={actor} />}
           {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => { setActor({ id, name }); go("log"); }} />}
           {tab === "records" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><RecordsPanel /></RoleGate>}
+          {tab === "privacy" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><PrivacyDeskPanel /></RoleGate>}
           {tab === "system" && <OperationsPanel />}
         </AdminOnly>
       )}

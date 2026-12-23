@@ -151,8 +151,9 @@ class ProcedureService:
             exc = OpsError(422, "PROCEDURE_FIELD_INVALID", "Một số trường chưa hợp lệ.")
             exc.errors = errors
             raise exc
-        values = {**json.loads(row["fields"]), **clean}
-        origin = json.loads(row["field_origin"])
+        emptied = {key for key in fields if key not in clean}  # an optional field the student cleared
+        values = {k: v for k, v in {**json.loads(row["fields"]), **clean}.items() if k not in emptied}
+        origin = {k: v for k, v in json.loads(row["field_origin"]).items() if k not in emptied}
         confirmed = set(confirm_extracted or ())
         for key in clean:
             origin[key] = "EXTRACTED_CONFIRMED" if key in confirmed else "USER"
@@ -162,18 +163,42 @@ class ProcedureService:
         except StateError:
             raise OpsError(409, "PROCEDURE_STATE", "Không chuyển được trạng thái.") from None
         with self.store.tx() as c:
-            cur = c.execute("UPDATE proc_runs SET fields=?, field_origin=?, blocked=?, state=?, row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?",
-                (json.dumps(values, ensure_ascii=False), json.dumps(origin), json.dumps(blocked, ensure_ascii=False), state, now_iso(), run_id, row_version))
+            cur = c.execute("""UPDATE proc_runs SET fields=?, field_origin=?, blocked=?, state=?, procedure_version=?, row_version=row_version+1, updated_at=?, expires_at=?
+                               WHERE id=? AND row_version=?""",
+                (json.dumps(values, ensure_ascii=False), json.dumps(origin), json.dumps(blocked, ensure_ascii=False), state, proc.version, *self._touched(), run_id, row_version))
             if cur.rowcount != 1:
                 raise OpsError(409, "PROCEDURE_CONFLICT", "Phiên đã được cập nhật ở nơi khác.")
-            self.store.audit(c, identity.subject_id, f"PROCEDURE_{state}", run_id, {"fields": sorted(clean)})
+            self.store.audit(c, identity.subject_id, f"PROCEDURE_{state}", run_id, {"fields": sorted(clean), **({"cleared": sorted(emptied)} if emptied else {})})
         return self._view(self.store.one("SELECT * FROM proc_runs WHERE id=?", (run_id,)))
+
+    def _touched(self) -> tuple[str, str]:
+        """(updated_at, expires_at) of a run the student has just worked on: it is dropped after 30 days untouched, not 30 days
+        after it was started."""
+        now = self.clock()
+        return _iso(now), _iso(now + EXPIRY)
+
+    def _recheck(self, identity: IdentityContext, row: dict, proc) -> dict:
+        """The run judged by the playbook as it is now. One filled in under an earlier version may lack a field that is
+        required since, or break a condition that was added; it goes back to the student instead of on to the office."""
+        values = json.loads(row["fields"])
+        kept, errors = validate_fields(proc, {k: v for k, v in values.items() if proc.field(k)})
+        state, blocked = decide_state(proc, kept)
+        if kept == values and not errors and state == "READY_FOR_PREVIEW" and row["procedure_version"] == proc.version:
+            return row
+        with self.store.tx() as c:
+            changed = c.execute("UPDATE proc_runs SET fields=?, blocked=?, state=?, procedure_version=?, row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?",
+                (json.dumps(kept, ensure_ascii=False), json.dumps(blocked, ensure_ascii=False), state, proc.version, now_iso(), row["id"], row["row_version"])).rowcount
+            if changed:
+                self.store.audit(c, identity.subject_id, "PROCEDURE_RECHECKED", row["id"], {"version": proc.version, "state": state})
+        return self._row(identity, row["id"])
 
     # ------------------------------------------------------------------ preview -> confirm -> ticket
     def submit_preview(self, identity: IdentityContext, run_id: str) -> dict:
         self._student(identity)
         row = self._row(identity, run_id)
         proc = self._proc(row["procedure_id"])
+        if row["state"] in {"READY_FOR_PREVIEW", "PREVIEWED"}:
+            row = self._recheck(identity, row, proc)
         if row["state"] == "BLOCKED":
             exc = OpsError(409, "PROCEDURE_NOT_ELIGIBLE", "Chưa đủ điều kiện theo quy định.")
             exc.errors = json.loads(row["blocked"])
@@ -184,8 +209,11 @@ class ProcedureService:
         payload_hash = hashlib.sha256(json.dumps(ticket, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         preview_id, expires = uuid7(), self.clock() + PREVIEW_TTL
         with self.store.tx() as c:
+            # Cancelled or edited on another tab in between: that stands, this preview is not made.
+            if c.execute("UPDATE proc_runs SET state='PREVIEWED', updated_at=?, expires_at=? WHERE id=? AND row_version=? AND state IN ('READY_FOR_PREVIEW','PREVIEWED')",
+                         (*self._touched(), run_id, row["row_version"])).rowcount != 1:
+                raise OpsError(409, "PROCEDURE_CONFLICT", "Phiên đã được cập nhật ở nơi khác.")
             c.execute("INSERT INTO proc_previews VALUES(?,?,?,?,?,?,NULL)", (preview_id, run_id, identity.subject_id, payload_hash, row["row_version"], _iso(expires)))
-            c.execute("UPDATE proc_runs SET state='PREVIEWED', updated_at=? WHERE id=?", (now_iso(), run_id))
             self.store.audit(c, identity.subject_id, "PROCEDURE_PREVIEWED", run_id)
         return {"preview_id": preview_id, "confirmation_token": self._token(preview_id, identity.subject_id, payload_hash), "expires_at": _iso(expires),
                 "ticket_preview": {"title": ticket["title"], "summary": ticket["summary"], "fields": ticket["fields"]}}
@@ -225,7 +253,9 @@ class ProcedureService:
         except StateError:
             raise OpsError(409, "PROCEDURE_STATE", "Phiên đã gửi hoặc đã kết thúc, không hủy được.") from None
         with self.store.tx() as c:
-            c.execute("UPDATE proc_runs SET state='CANCELLED', fields='{}', row_version=row_version+1, updated_at=? WHERE id=?", (now_iso(), run_id))
+            if c.execute("UPDATE proc_runs SET state='CANCELLED', fields='{}', field_origin='{}', blocked='[]', row_version=row_version+1, updated_at=? WHERE id=? AND row_version=?",
+                         (now_iso(), run_id, row["row_version"])).rowcount != 1:
+                raise OpsError(409, "PROCEDURE_CONFLICT", "Phiên đã được cập nhật ở nơi khác.")
             self.store.audit(c, identity.subject_id, "PROCEDURE_CANCELLED", run_id)
         return self._view(self.store.one("SELECT * FROM proc_runs WHERE id=?", (run_id,)))
 

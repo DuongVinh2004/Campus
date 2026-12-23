@@ -217,7 +217,7 @@ def test_ack_flow_revision_and_reminders(tmp_path):
     assert count(store, "SELECT COUNT(*) n FROM ops_notifications WHERE title LIKE 'Đã cập nhật%'") == 40
     assert code_of(lambda: svc.revision_preview(OFFICER, ann, {"audience": {}, "change_note": "đổi đối tượng"})) == "ANNOUNCEMENT_INVALID"
     clock.now = NOW + timedelta(days=1, hours=1)
-    assert svc.run_ack_reminders_once() == 39
+    assert svc.run_ack_reminders_once() == 40  # the one who had acknowledged is asked again after the important change
     assert svc.run_ack_reminders_once() == 0
 
 

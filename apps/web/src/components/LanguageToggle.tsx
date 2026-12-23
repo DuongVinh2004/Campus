@@ -6,7 +6,8 @@ import { useLanguage } from "@/lib/i18n";
 
 /** Switches the interface between Vietnamese and English. The button names the language it switches to, in that language. */
 export function LanguageToggle({ className = "" }: { className?: string }) {
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, switchable, t } = useLanguage();
+  if (!switchable) return null;
   const label = language === "vi" ? t("lang.switchToEnglish") : t("lang.switchToVietnamese");
   return (
     <button

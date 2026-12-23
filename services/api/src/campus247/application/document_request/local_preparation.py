@@ -68,6 +68,26 @@ class LocalPreparationService:
             raise PlatformError(404, "NOT_FOUND", "Không tìm thấy nháp của tài khoản này")
         return json.loads(row[0])
 
+    def discard(self, actor, identifier, expected_version, current_identity):
+        """The owner throws a draft away: its text goes for good, with every earlier version, preview and receipt that holds it.
+        A case that was sent from it is a record of its own (application/campus_ops) and stays."""
+        scope = self.scope(actor)
+        with self.store.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = current_identity()
+            if self.scope(current) != scope or current.session_id != actor.session_id:
+                raise PlatformError(403, "SESSION_CHANGED", "Phiên đã thay đổi; bản nháp được giữ nguyên")
+            row = conn.execute("SELECT version FROM campus_preparation WHERE tenant=? AND owner=? AND id=?", (*scope, identifier)).fetchone()
+            if row is None:
+                raise PlatformError(404, "NOT_FOUND", "Không tìm thấy nháp của tài khoản này")
+            if row[0] != expected_version:
+                raise PlatformError(409, "STALE_VERSION", "Nháp đã thay đổi; mở lại phiên bản hiện tại trước khi xóa")
+            conn.execute("DELETE FROM campus_preparation_receipt WHERE tenant=? AND owner=? AND json_extract(record,'$.document.id')=?", (*scope, identifier))
+            conn.execute("DELETE FROM campus_preparation_preview WHERE tenant=? AND owner=? AND json_extract(json_extract(record,'$.normalized_payload'),'$.id')=?", (*scope, identifier))
+            conn.execute("DELETE FROM campus_preparation_revision WHERE tenant=? AND owner=? AND id=?", (*scope, identifier))
+            conn.execute("DELETE FROM campus_preparation WHERE tenant=? AND owner=? AND id=?", (*scope, identifier))
+        return {"effect": "draft_discarded", "id": identifier}
+
     def preview(self, actor, form, identifier=None, expected_version=0):
         scope = self.scope(actor)
         if identifier:

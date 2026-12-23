@@ -158,6 +158,8 @@ export interface TrainingYear {
   id: string; code: string; name: string; starts_on: string; week1_monday: string; status: YearStatus;
   submitted_by?: string | null; submitted_at?: string | null; decided_by?: string | null; decided_at?: string | null; decision_note?: string | null;
   terms?: TrainingTerm[]; revision?: number;
+  /** The approved version this draft adjusts; `decision_note` holds the reason until the board decides again. */
+  amends_id?: string | null;
   // approvals only
   findings?: TrainingFinding[]; can_decide?: boolean; self_submitted?: boolean; decisions?: Decision[];
 }
@@ -225,6 +227,7 @@ export type WithdrawalStatus = "PENDING" | "APPROVED" | "REJECTED";
 export interface Withdrawal {
   id: string; enrolment_id: string; reason: string; status: WithdrawalStatus; note?: string | null; decided_at?: string | null;
   created_at?: string; course_code: string; student_code?: string; term_id?: string; section_code?: string;
+  display_name?: string; class_code?: string;
 }
 export interface WishSummary { course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; n: number }
 export type ReportKind = "BELOW_MIN" | "NOT_REGISTERED";
@@ -251,7 +254,9 @@ export interface Lecturer {
   sections?: number; teaching_hours?: number; busy?: LecturerBusy[];
 }
 export interface Assignments {
-  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[]; sections: TrainingSection[]; lecturers: Lecturer[];
+  term_id: string; term?: string; term_status?: TermStatus; scope?: "MEMBER" | "ALL"; departments?: string[];
+  /** The first week that is not over, in a term that is final (1 otherwise): only from there a class can change hands. */
+  from_week?: number; sections: TrainingSection[]; lecturers: Lecturer[];
 }
 
 // ------------------------------------------------------------------------------------------------------ calls
@@ -279,12 +284,21 @@ export const trainingApi = {
   createYear: (body: YearBody) => writeAction("POST", `${T}/years`, { ...body }),
   updateYear: (yearId: string, body: Partial<Omit<YearBody, "code">>) => writeAction("PUT", `${T}/years/${id(yearId)}`, body),
   submitYear: (yearId: string) => writeAction("POST", `${T}/years/${id(yearId)}:submit`),
+  /** Takes an approved plan back to a draft, to be corrected and approved again. */
+  amendYear: (yearId: string, reason: string) => writeAction("POST", `${T}/years/${id(yearId)}:amend`, { reason }),
+  /** A draft that was never approved and has no terms left. */
+  deleteYear: (yearId: string) => writeAction("DELETE", `${T}/years/${id(yearId)}`),
   terms: (yearId: string) => list<TrainingTerm>(`${T}/years/${id(yearId)}/terms`),
   createTerm: (yearId: string, body: TermBody) => writeAction("POST", `${T}/years/${id(yearId)}/terms`, { ...body }),
   updateTerm: (termId: string, body: Partial<Omit<TermBody, "code">>) => writeAction("PUT", `${T}/terms/${id(termId)}`, body),
+  /** A term of a draft plan without classes or an opened round. */
+  deleteTerm: (termId: string) => writeAction("DELETE", `${T}/terms/${id(termId)}`),
   rounds: (termId: string) => list<TrainingRound>(`${T}/terms/${id(termId)}/rounds`),
   createRound: (termId: string, body: { kind: RoundKind; planned_from: string; planned_to: string; notice?: RoundNotice }) =>
     writeAction("POST", `${T}/terms/${id(termId)}/rounds`, { ...body }),
+  /** Both need a draft year plan and a round that was never opened. */
+  updateRound: (roundId: string, body: { planned_from?: string; planned_to?: string; notice?: RoundNotice }) => writeAction("PUT", `${T}/rounds/${id(roundId)}`, body),
+  deleteRound: (roundId: string) => writeAction("DELETE", `${T}/rounds/${id(roundId)}`),
   openRound: (roundId: string, notice?: RoundNotice) => writeAction("POST", `${T}/rounds/${id(roundId)}:open`, notice ? { notice } : {}),
   closeRound: (roundId: string) => writeAction("POST", `${T}/rounds/${id(roundId)}:close`),
   // catalog
@@ -315,8 +329,8 @@ export const trainingApi = {
   deleteMeeting: (meetingId: string) => writeAction("DELETE", `${T}/meetings/${id(meetingId)}`),
   /** One week (year week number) of the term, grouped by room, lecturer, class or course. */
   grid: (termId: string, by: GridBy, week: number) => get<TrainingGrid>(`${T}/terms/${id(termId)}/grid${qs({ by, week })}`),
-  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern. */
-  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[] }) =>
+  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern; `moving` is the meeting to be moved, which does not hold its room against itself. */
+  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[]; moving?: string }) =>
     list<FreeRoom>(`${T}/rooms/free${qs({ ...q, weeks: weeks?.length ? weeks.join(",") : undefined })}`),
   daysOff: (termId: string) => get<TermDaysOff>(`${T}/terms/${id(termId)}/days-off`),
   createExam: (sectionId: string, body: ExamBody) => writeAction("POST", `${T}/sections/${id(sectionId)}/exams`, { ...body }),
@@ -334,6 +348,8 @@ export const trainingApi = {
   decideWithdrawal: (withdrawalId: string, decision: "APPROVED" | "REJECTED", note: string) =>
     writeAction("POST", `${T}/withdrawals/${id(withdrawalId)}:decide`, { decision, note }),
   wishes: (termId: string) => list<WishSummary>(`${T}/terms/${id(termId)}/wishes`),
+  declineWishes: (termId: string, courseCode: string, reason: string) =>
+    writeAction("POST", `${T}/terms/${id(termId)}/wishes:decline`, { course_code: courseCode, reason }),
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
@@ -341,12 +357,13 @@ export const trainingApi = {
   approvals: () => list<TrainingYear>(`${T}/approvals`),
   approveYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:approve`, { note }),
   returnYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:return`, { note }),
-  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_id?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
+  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_code?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
   // trưởng bộ môn
   /** Without `termId` the API picks the current or next term of an approved year and says which in `term_id`, `term_status`. */
   assignments: (termId?: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),
-  assign: (sectionId: string, lecturerSubjectId: string) =>
-    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId }),
+  /** `reason` is needed once the term is final: the class is running and people are told why it changes hands. */
+  assign: (sectionId: string, lecturerSubjectId: string, reason?: string) =>
+    writeAction("POST", `${T}/sections/${id(sectionId)}/assignment`, { lecturer_subject_id: lecturerSubjectId, ...(reason ? { reason } : {}) }),
   // everyone
   publishedTerm: (termId: string) => get<TrainingTerm & { sections: TrainingSection[] }>(`${T}/published/terms/${id(termId)}`),
 };
@@ -397,13 +414,14 @@ export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer:
 /** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
 export const FINDING_LABEL: Record<string, string> = {
   TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
-  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học dồn", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
   SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
+  MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
   COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
   RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };

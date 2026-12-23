@@ -26,7 +26,7 @@ from campus247.domain.shared.values import generate_uuid7
 
 PRACTICE_COLLECTIONS = ("practice_sets", "practice_items", "practice_attempts", "practice_reviews")  # PostgreSQL: migration 0032
 PRACTICE_READS = {"practice_sets", "practice_set", "practice_session", "practice_stats"}
-PRACTICE_WRITES = {"practice-set-create", "practice-item-save", "practice-set-publish", "practice-attempt-save"}
+PRACTICE_WRITES = {"practice-set-create", "practice-item-save", "practice-item-remove", "practice-set-publish", "practice-set-retire", "practice-attempt-save"}
 KINDS = ("single_choice", "multi_choice", "short_answer")
 MIN_CLASS_FOR_STATS = 5
 SESSION_SIZE = 10
@@ -72,8 +72,10 @@ class LearningPractice:
             require(row["status"] == "PUBLISHED")
         return row, session, offering, member
 
-    def practice_items_of(self, state, set_id):
-        return sorted((i for i in state.get("practice_items", {}).values() if i["set_id"] == set_id), key=lambda i: (i["ordinal"], i["id"]))
+    def practice_items_of(self, state, set_id, *, removed=False):
+        """The questions of a set in order. One taken out of a draft stays in the store (nothing is deleted there) and is left out here."""
+        return sorted((i for i in state.get("practice_items", {}).values() if i["set_id"] == set_id and (removed or not i.get("removed"))),
+                      key=lambda i: (i["ordinal"], i["id"]))
 
     # ------------------------------------------------------------------------------------------------ views
     @staticmethod
@@ -143,9 +145,13 @@ class LearningPractice:
             self.practice_session_access(state, actor, target, manage=True)
         elif action == "practice-attempt-save":
             item = state.get("practice_items", {}).get(target)
-            require(item is not None)
+            require(item is not None and not item.get("removed"))
             _, _, _, member = self.practice_set_access(state, actor, item["set_id"])
             require(member["role"] == "STUDENT")
+        elif action == "practice-item-remove":
+            item = state.get("practice_items", {}).get(target)
+            require(item is not None)
+            self.practice_set_access(state, actor, item["set_id"], manage=True)
         else:
             self.practice_set_access(state, actor, target, manage=True)
 
@@ -215,20 +221,32 @@ class LearningPractice:
                     "explanation": item["explanation"], "citations": item["citations"], "next_review_at": _stamp(following.due_at),
                     **({"mastery": mastery} if mastery else {})}
 
-        row, session, offering, _ = self.practice_set_access(state, actor, target, manage=True)
-        require(row["status"] == "DRAFT", 409, "INVALID_SET_STATE", "Chỉ sửa bộ câu hỏi còn là bản nháp.")
+        set_id = state["practice_items"][target]["set_id"] if action == "practice-item-remove" else target
+        row, session, offering, _ = self.practice_set_access(state, actor, set_id, manage=True)
         require(row["revision"] == payload["revision"], 409, "REVISION_CONFLICT", "Bộ câu hỏi đã thay đổi.")
+        if action == "practice-set-retire":
+            # The class stops seeing it; its questions, answers and statistics stay with the lecturer. There is no way back.
+            require(row["status"] == "PUBLISHED", 409, "INVALID_SET_STATE", "Chỉ ngừng dùng bộ câu hỏi đã công bố.")
+            row.update(status="RETIRED", revision=row["revision"] + 1)
+            return self.practice_set_view(row)
+        require(row["status"] == "DRAFT", 409, "INVALID_SET_STATE", "Chỉ sửa bộ câu hỏi còn là bản nháp.")
+        if action == "practice-item-remove":
+            item = state["practice_items"][target]
+            require(not item.get("removed"), 409, "INVALID_STATE", "Câu hỏi đã được gỡ.")
+            item.update(removed=True, revision=item["revision"] + 1)
+            row["revision"] += 1
+            return {"id": target, "removed": True, "set_revision": row["revision"]}
         version = state["versions"][row["version_id"]]
         if action == "practice-item-save":
             fields = self.check_practice_item(payload, version.get("page_count", 0))
-            items = self.practice_items_of(state, target)
+            items = self.practice_items_of(state, target, removed=True)
             if payload.get("item_id"):
                 item = state["practice_items"].get(payload["item_id"])
-                require(item is not None and item["set_id"] == target, 404, "NOT_FOUND", "Không tìm thấy câu hỏi.")
+                require(item is not None and item["set_id"] == target and not item.get("removed"), 404, "NOT_FOUND", "Không tìm thấy câu hỏi.")
                 item.update(fields)
                 item["revision"] += 1
             else:
-                require(len(items) < MAX_ITEMS_PER_SET, 422, "TOO_MANY_ITEMS", f"Mỗi bộ có tối đa {MAX_ITEMS_PER_SET} câu.")
+                require(len(items) < MAX_ITEMS_PER_SET, 422, "TOO_MANY_ITEMS", f"Mỗi bộ có tối đa {MAX_ITEMS_PER_SET} câu, tính cả câu đã gỡ.")
                 identifier = generate_uuid7()
                 item = {"id": identifier, "set_id": target, "offering_id": offering["id"], "ordinal": 1 + max((i["ordinal"] for i in items), default=0), "revision": 1, **fields}
                 state.setdefault("practice_items", {})[identifier] = item

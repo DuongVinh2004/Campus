@@ -7,7 +7,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { useT } from "@/lib/i18n";
 import { whenIn, whenText } from "@/lib/vn-date";
-import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem } from "../../lib/announcements-api";
+import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem, type PendingAck } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
@@ -154,13 +154,14 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
 }
 
 
-export function audienceText(audience: Audience): string {
+/** The audience in words. `labels` names its class sections, which the audience itself holds by id. */
+export function audienceText(audience: Audience, labels: Record<string, string> = {}): string {
   const groups = audience.groups.map(g => [
     g.roles?.length ? g.roles.map(r => ROLE_LABEL[r] ?? r).join(", ") : "",
     g.faculty_codes?.length ? `khoa ${g.faculty_codes.join(", ")}` : "",
     g.cohorts?.length ? `khóa ${g.cohorts.join(", ")}` : "",
     g.class_codes?.length ? `lớp ${g.class_codes.join(", ")}` : "",
-    g.offering_ids?.length ? `lớp học phần ${g.offering_ids.join(", ")}` : "",
+    g.offering_ids?.length ? `lớp học phần ${g.offering_ids.map(id => labels[id] ?? "không còn mở").join(", ")}` : "",
     g.subjects?.length ? `${g.subjects.length} người được chọn đích danh` : "",
   ].filter(Boolean).join(" · ") || "Toàn trường");
   return groups.join("; hoặc ") + (audience.include_guests ? " (gồm cả khách)" : "");
@@ -212,7 +213,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
           <span>{item.issuer_unit}</span>
         </p>
         <h3>{item.title}</h3>
-        <p className="case-none">Đối tượng nhận: {audienceText(item.audience)} ({item.audience_total} người)
+        <p className="case-none">Đối tượng nhận: {audienceText(item.audience, item.section_labels)} ({item.audience_total} người)
           {item.publish_at && !revision ? ` · Hẹn gửi: ${whenText(item.publish_at, t)}` : ""}{item.requires_ack ? " · Yêu cầu xác nhận đã đọc" : ""}</p>
       </header>
       {(item.proposed ?? item).injection_flagged && <p className="campus-alert" data-tone="danger">Nội dung có dấu hiệu chèn lệnh cho trợ lý. Đọc kỹ trước khi duyệt.</p>}
@@ -236,6 +237,36 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
   );
 }
 
+/** Who has not confirmed reading, read only when asked for: the list names people and each reading of it is logged. */
+function PendingAcks({ item }: { item: AuthoredItem }) {
+  const t = useT();
+  const [list, setList] = useState<{ items: PendingAck[]; total: number } | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | string>("idle");
+  const load = async () => {
+    setState("loading");
+    try { setList(await announcementsApi.pendingAcks(item.id)); setState("idle"); }
+    catch (e) { setState(message(e)); }
+  };
+  return (
+    <section className="reach" aria-label="Người chưa xác nhận">
+      {item.ack_deadline && <p className="case-none">Hạn xác nhận: {whenText(item.ack_deadline, t)}</p>}
+      {list === null ? <button type="button" className="fluent-btn-secondary" disabled={state === "loading"} onClick={() => void load()}>{state === "loading" ? "Đang tải…" : "Xem ai chưa xác nhận"}</button>
+        : list.total === 0 ? <p role="status" className="case-none">Mọi người nhận đã xác nhận.</p> : (
+          <>
+            <p role="status">{list.total} người chưa xác nhận{list.items.length < list.total ? `, dưới đây là ${list.items.length} người` : ""}.</p>
+            <div className="ann-pending" tabIndex={0} role="group" aria-label="Danh sách chưa xác nhận">
+              <table className="campus-table">
+                <thead><tr><th scope="col">Người nhận</th><th scope="col">Lớp</th></tr></thead>
+                <tbody>{list.items.map(p => <tr key={p.subject_id}><th scope="row">{p.display_name || "Tài khoản không còn trong danh bạ"}</th><td>{p.class_code || "Không thuộc lớp"}</td></tr>)}</tbody>
+              </table>
+            </div>
+          </>
+        )}
+      {state !== "idle" && state !== "loading" && <p role="alert" className="campus-field-error">{state}</p>}
+    </section>
+  );
+}
+
 /** Reach numbers of one announcement, with editing and withdrawal folded below while it is still out. */
 function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => void; onDone: () => void }) {
   return (
@@ -245,6 +276,7 @@ function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => vo
         <IconButton label="Đóng" icon={<X size={20} />} onClick={onClose} />
       </div>
       <Stats id={item.id} />
+      {item.requires_ack && item.status === "PUBLISHED" && <PendingAcks item={item} />}
       {item.status === "PUBLISHED" && <Revise item={item} onDone={onDone} />}
       {item.status === "PUBLISHED" && <Withdraw item={item} onDone={onDone} />}
     </AccessibleDialog>
@@ -264,6 +296,11 @@ function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?
     if (await confirm({ title: "Hủy lịch gửi?", description: <p>Thông báo <strong>{item.title}</strong> sẽ không tự gửi nữa và trở lại thành bản nháp để bạn sửa.</p>,
       details: [{ label: "Đang hẹn gửi", value: whenText(item.publish_at, t) }], confirmLabel: "Hủy lịch gửi" })) await run(() => announcementsApi.unschedule(item.id));
   };
+  const takeBack = async () => {
+    if (await confirm({ title: "Lấy lại thông báo đang chờ duyệt?", description: <p>Thông báo <strong>{item.title}</strong> sẽ rời hàng chờ duyệt và trở lại thành bản nháp để bạn sửa.</p>,
+      details: [{ label: "Mã", value: item.code }], confirmLabel: "Lấy lại để sửa" })) await run(() => announcementsApi.unschedule(item.id));
+  };
+  if (item.status === "PENDING_APPROVAL") return <button type="button" className="fluent-btn-secondary" onClick={() => void takeBack()}>Lấy lại để sửa</button>;
   if (item.status === "SCHEDULED") return <button type="button" className="fluent-btn-secondary" onClick={() => void hold()}>Hủy lịch gửi</button>;
   if (item.status !== "DRAFT") return null;
   return (
@@ -275,8 +312,8 @@ function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?
 }
 
 /** For announcement authors and approvers: what they sent with reach numbers, withdraw with a confirm step, and the approval queue.
- *  `show` narrows it to one of the two (the page puts them behind tabs); `onApprovals` tells the page how many wait, `onEdit` takes a draft up again. */
-export function AnnouncementManager({ show, onApprovals, onEdit }: { show?: "sent" | "approvals"; onApprovals?: (count: number) => void; onEdit?: (item: AuthoredItem) => void }) {
+ *  `show` narrows it to one of the two (the page puts them behind tabs); `approver` is false for lecturers, who write but do not approve (UAM announcement.approve); `onApprovals` tells the page how many wait, `onEdit` takes a draft up again. */
+export function AnnouncementManager({ show, approver = true, onApprovals, onEdit }: { show?: "sent" | "approvals"; approver?: boolean; onApprovals?: (count: number) => void; onEdit?: (item: AuthoredItem) => void }) {
   const t = useT();
   const secondApproval = useFeature("announcements.second_approval");
   const [authored, setAuthored] = useState<AuthoredItem[] | null>(null);
@@ -287,10 +324,10 @@ export function AnnouncementManager({ show, onApprovals, onEdit }: { show?: "sen
   const load = useCallback(() => {
     setFailed(null);
     announcementsApi.authored().then(r => { setAuthored(r.items); setError(null); }).catch(e => setError(message(e)));
-    // The queue exists only while second approval is on (otherwise the route is closed, 404); 403 for authors who do not approve.
-    if (secondApproval) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
+    // The queue exists only while second approval is on (otherwise the route is closed, 404).
+    if (secondApproval && approver) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
     else setApprovals([]);
-  }, [secondApproval]);
+  }, [secondApproval, approver]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { onApprovals?.(approvals.length); }, [approvals.length, onApprovals]);
   useEffect(() => {

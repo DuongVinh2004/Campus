@@ -5,12 +5,13 @@ import hashlib
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.fields import MAX_STORED_INT, StoredInt
 
 NO_STORE = {"Cache-Control": "no-store"}
 BLOCKED = {"total": 0, "by_key": {}}  # read by the ops metrics (F0.8)
@@ -48,7 +49,7 @@ class ChangeBody(BaseModel):
     audience: dict = Field(default_factory=dict)
     expires_at: Optional[str] = None
     reason: str = ""
-    expected_version: int
+    expected_version: StoredInt
     remove: bool = False
 
 
@@ -83,7 +84,7 @@ def create_features_router(service) -> APIRouter:
         return JSONResponse(service.admin_items(), headers=NO_STORE)
 
     @r.get("/v1/admin/features/audit")
-    def admin_audit(request: Request, key: Optional[str] = None, cursor: Optional[int] = None, limit: int = 50):
+    def admin_audit(request: Request, key: Optional[str] = None, cursor: Optional[int] = Query(None, ge=1, le=MAX_STORED_INT), limit: int = Query(50, ge=1, le=200)):
         return JSONResponse(service.audit(actor(request), key, cursor, limit), headers=NO_STORE)
 
     @r.post("/v1/admin/features/confirm")

@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n";
 import { clock, dayMonth, shortWeekday, slotText } from "@/lib/vn-date";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { UpcomingBookings } from "./UpcomingBookings";
 
 const APPROVER_ROLES = ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] as const;
 
@@ -122,6 +123,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
           })}
         </ul>
       )}
+      <UpcomingBookings />
     </section>
   );
 }

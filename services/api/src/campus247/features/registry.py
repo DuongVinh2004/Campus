@@ -93,11 +93,11 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("tickets.student", "Hồ sơ của sinh viên", "tickets", capability="ticket_create", api_prefixes=("/v1/tickets",), pages=("tickets",), nav_keys=("tickets",)),
     _f("tickets.staff_queue", "Hàng đợi hồ sơ của cán bộ", "tickets", api_prefixes=("/v1/staff/tickets", "/v1/staff/reply-templates"), pages=("staff",), nav_keys=("staff",)),
     # ---- campus
-    _f("rooms.booking", "Đặt phòng", "rooms", capability="room_booking", api_prefixes=("/v1/rooms",), pages=("rooms",), nav_keys=("rooms",)),
+    _f("rooms.booking", "Đặt phòng", "rooms", capability="room_booking", api_prefixes=("/v1/rooms",), pages=("rooms",), nav_keys=("rooms",), jobs=("room_request_expiry",)),
     _f("schedule.personal", "Lịch học và lịch cá nhân", "schedule", api_prefixes=("/v1/students/me/schedule",), pages=("schedule",), nav_keys=("schedule",)),
     _f("schedule.ics", "Tải lịch ra tệp ICS", "schedule", depends_on=("schedule.personal",), api_prefixes=("/v1/students/me/schedule.ics",)),
     _f("notifications.inbox", "Thông báo của tôi", "notifications", api_prefixes=("/v1/notifications",), pages=("notifications",), nav_keys=("notifications",)),
-    _f("notifications.web_push", "Thông báo trên máy (Web Push)", "notifications", default=False, depends_on=("notifications.inbox",),
+    _f("notifications.web_push", "Thông báo trên máy (Web Push)", "notifications", default=False, depends_on=("notifications.inbox", "web.pwa"),
        api_prefixes=("/v1/notifications/push",), jobs=("push_dispatch",), cost="network",
        description="Gửi tiêu đề thông báo (đã mã hóa) qua dịch vụ đẩy của trình duyệt tới thiết bị người dùng đã bật."),
     _f("reminders.exam", "Nhắc lịch thi", "reminders", kind="job", depends_on=("notifications.inbox", "schedule.personal"), jobs=("exam_reminders",)),

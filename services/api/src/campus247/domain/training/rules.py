@@ -44,6 +44,7 @@ RULES: dict[str, tuple[str, str]] = {
     "YEAR_PLAN_LATE": (WARN, "QĐ 1486 Điều 6.5"),
     "TIMETABLE_LATE": (WARN, "QĐ 1486 Điều 6.6; ST 2026–2027 (ĐKMH đóng 4 tuần trước học kỳ)"),
     "NOT_SPREAD": (WARN, "QĐ 1486 Điều 6.4"),
+    "MEETING_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
     "CONCENTRATED_LOAD": (BLOCK, "QĐ 1486 Điều 6.4; Điều 3.2a (1 giờ trên lớp = 50 phút)"),
     "SPECIAL_NEEDS_DECISION": (BLOCK, "QĐ 1486 Điều 6.4"),
     "ONLINE_SHARE": (WARN, "QĐ 1486 Điều 8.2b"),
@@ -66,8 +67,11 @@ RULES: dict[str, tuple[str, str]] = {
     "PREREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "PRIOR_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "FINAL_OUTSIDE_EXAM_WEEKS": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "MIDTERM_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
     "EXAM_STUDENT_CLASH": (BLOCK, NO_BASIS),
     "EXAM_SEATS": (BLOCK, NO_BASIS),
+    "EXAM_CLASS_CLASH": (WARN, NO_BASIS),
+    "ROOM_OUT_OF_SERVICE": (WARN, NO_BASIS),
 }
 ROUND_LABELS = {"ENROL": "đăng ký học phần", "WISH_COLLECT": "lấy nguyện vọng", "WISH_ENROL": "đăng ký lớp nguyện vọng",
                 "WITHDRAW": "rút bớt học phần"}
@@ -156,6 +160,19 @@ def _meeting_hours(meeting: Meeting, periods: Mapping[int, Period]) -> float:
     return minutes / CLASS_HOUR_MINUTES
 
 
+def weeks_text(weeks: Iterable[int]) -> str:
+    """[1, 2, 3, 5, 7, 8] -> "1–3, 5, 7–8"."""
+    ordered = sorted(set(weeks))
+    parts, start = [], None
+    for i, week in enumerate(ordered):
+        if start is None:
+            start = week
+        if i + 1 == len(ordered) or ordered[i + 1] != week + 1:
+            parts.append(str(start) if start == week else f"{start}–{week}")
+            start = None
+    return ", ".join(parts)
+
+
 def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, periods: Mapping[int, Period],
                days_off: Mapping[date, str]) -> list[Finding]:
     """Điều 6.4 câu 2: a normal (not concentrated) section is laid out evenly over the weeks of the term. Every teaching
@@ -163,6 +180,8 @@ def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, period
     and a session outside the teaching weeks breaks the layout."""
     if section.concentrated:
         return []
+    if not meetings:
+        return [finding("NOT_SPREAD", f"Lớp {section.section_code} chưa xếp buổi học nào.", section.id)]
     weekly: dict[int, float] = {}
     outside: set[int] = set()
     for week in term.teaching_week_numbers:
@@ -177,15 +196,26 @@ def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, period
     if not outside and len(values) == 1 and 0.0 not in values:
         return []
     parts = []
-    empty = sorted(w for w, h in weekly.items() if h == 0)
+    empty = [w for w, h in weekly.items() if h == 0]
     if empty:
-        parts.append("không có buổi ở tuần " + ", ".join(map(str, empty)))
+        parts.append("không có buổi ở tuần " + weeks_text(empty))
     if len(values - {0.0}) > 1:
         parts.append("số giờ mỗi tuần không đều (" + ", ".join(credits_text(v) for v in sorted(values - {0.0})) + " giờ)")
     if outside:
-        parts.append("có buổi ngoài các tuần học (tuần " + ", ".join(map(str, sorted(outside))) + ")")
+        parts.append("có buổi ngoài các tuần học (tuần " + weeks_text(outside) + ")")
     return [finding("NOT_SPREAD", f"Lớp {section.section_code} không học tập trung nhưng lịch không trải đều trong học kỳ: "
                     + "; ".join(parts) + ".", section.id)]
+
+
+def meeting_outside_term(section: Section, meetings: Iterable[Meeting], term: Term) -> list[Finding]:
+    """Điều 6.2: a class meets within its term, concentrated or not. The exam weeks are not refused here: a layout that
+    uses them is what ``not_spread`` warns about."""
+    weeks = range(term.first_week, term.first_week + term.teaching_weeks + term.exam_weeks)
+    outside = {w for m in meetings for w in m.weeks if w not in weeks}
+    if not outside:
+        return []
+    return [finding("MEETING_OUTSIDE_TERM", f"Lớp {section.section_code} có buổi ở tuần {weeks_text(outside)}, ngoài {term.code} "
+                    f"(tuần {weeks[0]}–{weeks[-1]}).", section.id)]
 
 
 def concentrated_load(section: Section, sessions: Iterable[Session]) -> list[Finding]:
@@ -213,9 +243,10 @@ def special_needs_decision(section: Section, course: Course, meetings: Iterable[
     kinds = sorted({m.kind for m in meetings if m.kind in ("TH", "TN")})
     if not kinds and not course.special:
         return []
-    what = "học phần đặc thù" if course.special and not kinds else "buổi " + ", ".join(kinds)
-    return [finding("SPECIAL_NEEDS_DECISION", f"Lớp {section.section_code} xếp tập trung có {what} nhưng chưa có quyết định "
-                    "lịch học của Hiệu trưởng.", section.id)]
+    words = {"TH": "thực hành", "TN": "thí nghiệm"}
+    what = "là học phần đặc thù" if not kinds else "có buổi " + ", ".join(words[kind] for kind in kinds)
+    return [finding("SPECIAL_NEEDS_DECISION", f"Lớp {section.section_code} học tập trung và {what} nhưng chưa có quyết định lịch học của "
+                    "Hiệu trưởng. Đề nghị Ban Giám hiệu ra quyết định cho lớp này trước.", section.id)]
 
 
 def online_share(program_code: str, total_credits: float, online_credits: float) -> list[Finding]:
@@ -261,6 +292,15 @@ def room_too_small(section: Section, room: Room) -> list[Finding]:
                     f"{section.section_code}.", section.id)]
 
 
+def room_out_of_service(section: Section, room: Room) -> list[Finding]:
+    """A room taken out of use after the plan was made. A warning: the repair may be over before the lessons start, and
+    choosing such a room for a new lesson or exam is refused where the room is chosen."""
+    if room.status == "ACTIVE":
+        return []
+    return [finding("ROOM_OUT_OF_SERVICE", f"Phòng {room.code} đang tạm ngừng sử dụng mà lớp {section.section_code} vẫn có lịch ở đó; "
+                    "hãy đổi phòng nếu phòng chưa dùng lại được.", f"{section.id}@{room.code}")]
+
+
 def room_kind(meeting: Meeting, room: Room) -> list[Finding]:
     if meeting.kind != "TN" or room.kind == "lab":
         return []
@@ -272,9 +312,11 @@ def on_day_off(sessions: Iterable[Session], days_off: Mapping[date, str]) -> lis
                     "danh sách tuần của buổi này.", s.meeting_key) for s in sessions if s.day in days_off]
 
 
-def lecturer_clashes(occupancies: Iterable[Occupancy]) -> list[Finding]:
-    """Key = lecturer; the same lecturer teaching one course to several classes in one room at once is a joint lesson."""
-    return [finding("LECTURER_CLASH", f"Giảng viên {a.key} có hai buổi trùng giờ: {a.label or a.ref} và {b.label or b.ref} "
+def lecturer_clashes(occupancies: Iterable[Occupancy], names: Mapping[str, str] | None = None) -> list[Finding]:
+    """Key = lecturer (their account; two people may share a name), ``names`` what the message calls them. The same
+    lecturer teaching one course to several classes in one room at once is a joint lesson."""
+    names = names or {}
+    return [finding("LECTURER_CLASH", f"Giảng viên {names.get(a.key, a.key)} có hai buổi trùng giờ: {a.label or a.ref} và {b.label or b.ref} "
                     f"({_local(b.starts_at)}).", f"{a.ref}|{b.ref}") for a, b in _overlaps(occupancies)]
 
 
@@ -284,9 +326,9 @@ def lecturer_outside_department(section: Section, course_department: str, lectur
     Without an assigner (imported data) only the lecturer's department is compared with the course's."""
     problems = []
     if lecturer_department != course_department:
-        problems.append(f"giảng viên thuộc {lecturer_department or 'bộ môn chưa xác định'}, học phần thuộc {course_department}")
+        problems.append("giảng viên thuộc bộ môn khác với bộ môn của học phần" if lecturer_department else "giảng viên chưa được xếp vào bộ môn nào")
     if assigner_department is not None and assigner_department != course_department:
-        problems.append(f"người phân công là trưởng {assigner_department}, không phải bộ môn của học phần")
+        problems.append("người phân công không phải trưởng bộ môn của học phần")
     if not problems:
         return []
     return [finding("LECTURER_OUTSIDE_DEPARTMENT", f"Phân công lớp {section.section_code}: " + "; ".join(problems) + ".", section.id)]
@@ -427,6 +469,49 @@ def final_outside_exam_weeks(exam: Exam, term: Term) -> list[Finding]:
         return []
     return [finding("FINAL_OUTSIDE_EXAM_WEEKS", f"Thi cuối kỳ ngày {day:%d/%m/%Y} nằm ngoài các tuần thi của {term.code} "
                     f"({first:%d/%m/%Y}–{last:%d/%m/%Y}).", exam.id)]
+
+
+def midterm_outside_term(exam: Exam, term: Term) -> list[Finding]:
+    """Điều 6.2: a midterm belongs to its term (normally a teaching week; the exam weeks are not refused)."""
+    if exam.kind != "MIDTERM":
+        return []
+    day = exam.starts_at.astimezone(ICT).date()
+    if term.starts_on <= day <= term.ends_on:
+        return []
+    return [finding("MIDTERM_OUTSIDE_TERM", f"Thi giữa kỳ ngày {day:%d/%m/%Y} nằm ngoài {term.code} "
+                    f"({term.starts_on:%d/%m/%Y}–{term.ends_on:%d/%m/%Y}).", exam.id)]
+
+
+def exam_on_day_off(exam: Exam, days_off: Mapping[date, str]) -> list[Finding]:
+    day = exam.starts_at.astimezone(ICT).date()
+    if day not in days_off:
+        return []
+    return [finding("ON_DAY_OFF", f"Buổi thi ngày {day:%d/%m/%Y} rơi vào ngày nghỉ ({days_off[day]}).", exam.id)]
+
+
+def exam_room_seats(sittings: Iterable[tuple[Exam, str, int]], rooms: Mapping[str, Room]) -> list[Finding]:
+    """(exam, room, seats) of one joint sitting or of several apart: the seats taken in a room at one starting time
+    never exceed what the room holds. Sections of one course examined together share the room, so their seats add up."""
+    taken: dict[tuple[str, datetime], list[tuple[Exam, int]]] = defaultdict(list)
+    for exam, code, seats in sittings:
+        taken[(code, exam.starts_at)].append((exam, seats))
+    out = []
+    for (code, starts_at), parts in sorted(taken.items()):
+        total = sum(n for _, n in parts)
+        room = rooms.get(code)
+        if room is not None and total > room.capacity:
+            out.append(finding("ROOM_TOO_SMALL", f"Phòng {code} có {room.capacity} chỗ, ít hơn {total} chỗ thi xếp lúc {_local(starts_at)}.",
+                               "|".join(sorted({e.id for e, _ in parts}))))
+    return out
+
+
+def exam_class_clash(label: str, ref: str, starts_at: datetime, other: str, students: int) -> list[Finding]:
+    """An exam at the time of another class of the same students: they cannot be in both. A warning, because the office may
+    still move that one lesson."""
+    if not students:
+        return []
+    return [finding("EXAM_CLASS_CLASH", f"{label} ({_local(starts_at)}) trùng giờ buổi học của lớp {other} với {students} sinh viên; "
+                    "hãy đổi giờ thi hoặc cho nghỉ buổi học đó.", ref)]
 
 
 def exam_student_clashes(student_code: str, exams: Iterable[Occupancy]) -> list[Finding]:

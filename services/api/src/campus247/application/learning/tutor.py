@@ -226,7 +226,7 @@ class LearningTutor:
             kind, target, weight = link["kind"], str(link["target"]), float(link.get("weight", 1.0))
             require(0 < weight <= 1, 422, "INVALID_LINK", "Trọng số phải trong (0, 1].")
             if kind == "PRACTICE_ITEM":
-                require(target in items and items[target]["offering_id"] == offering_id, 422, "INVALID_LINK", "Câu hỏi không thuộc lớp này.")
+                require(target in items and items[target]["offering_id"] == offering_id and not items[target].get("removed"), 422, "INVALID_LINK", "Câu hỏi không thuộc lớp này.")
             else:
                 require(kind == "PAGE", 422, "INVALID_LINK", "Loại liên kết không hợp lệ.")
                 version_id, _, page = target.partition(":")
@@ -416,7 +416,7 @@ class LearningTutor:
             require(bool(versions), 403, "LEARNING_AI_SOURCE_NOT_APPROVED", "Tài liệu của lớp chưa được cho phép gửi đến dịch vụ AI.")
             wanted = [(v["id"], v["storage_key"], n) for v in sorted(versions, key=lambda v: v["id"])
                       for n in range(1, (v.get("page_count") or 0) + 1)][:20]
-            items = {i["id"]: i["prompt"] for i in state.get("practice_items", {}).values() if i["offering_id"] == offering_id}
+            items = {i["id"]: i["prompt"] for i in state.get("practice_items", {}).values() if i["offering_id"] == offering_id and not i.get("removed")}
             existing = {c["label"].casefold() for c in state.get("concepts", {}).values() if c["offering_id"] == offering_id}
         pages = {}
         for version_id, storage_key, page_no in wanted:

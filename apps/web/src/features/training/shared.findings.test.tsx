@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import type { TrainingFinding } from "@/lib/training-api";
 import { FindingList, groupFindings } from "./shared";
 
 afterEach(cleanup);
@@ -12,6 +13,13 @@ const clash = (day: string, n: number) => ({
 });
 
 describe("groupFindings", () => {
+  it("puts the same words about several students on one line, and keeps different words apart", () => {
+    const low = (who: string, credits: number): TrainingFinding => ({ code: "CREDITS_BELOW_MIN", level: "WARN", basis: "", ref: who, message: `Sinh viên ${who}: tổng ${credits} tín chỉ thấp hơn mức tối thiểu 11,3 tín chỉ.` });
+    render(<FindingList findings={[low("SV01", 3), low("SV02", 3), low("SV03", 3), low("SV04", 3), low("SV05", 6)]} />);
+    expect(screen.getByText("4 sinh viên (SV01, SV02, SV03, …): tổng 3 tín chỉ thấp hơn mức tối thiểu 11,3 tín chỉ.")).toBeInTheDocument();
+    expect(screen.getByText("Sinh viên SV05: tổng 6 tín chỉ thấp hơn mức tối thiểu 11,3 tín chỉ.")).toBeInTheDocument();
+  });
+
   it("merges one clash over many weeks into one line with its days", () => {
     const groups = groupFindings([clash("05/08", 1), clash("12/08", 2), clash("19/08", 3)]);
     expect(groups).toHaveLength(1);

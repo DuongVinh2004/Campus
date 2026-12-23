@@ -169,9 +169,10 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `SPECIAL_NEEDS_DECISION` | BLOCK | Buổi TH, TN hoặc học phần đặc thù xếp tập trung mà chưa có quyết định | Điều 6.4 câu 4 |
 | `ONLINE_SHARE` | WARN | Tín chỉ học trực tuyến lũy kế của một chương trình vượt 30% tổng khối lượng chương trình | Điều 8.2b |
 | `ROOM_CLASH` | BLOCK | Trùng phòng với buổi học khác, lịch thi hoặc lượt đặt phòng `CONFIRMED` hoặc `PENDING` (dùng lại đúng điều kiện của `_busy()`) | — (điều kiện vật lý) |
-| `ROOM_TOO_SMALL` | BLOCK | Sức chứa phòng < sĩ số tối đa của lớp | — |
+| `ROOM_TOO_SMALL` | BLOCK | Sức chứa phòng < sĩ số tối đa của lớp; số chỗ thi xếp cùng một giờ trong phòng > sức chứa | — |
+| `ROOM_OUT_OF_SERVICE` | WARN | Lớp còn buổi học hoặc lịch thi ở phòng đang tạm ngừng sử dụng. Chọn phòng như vậy cho buổi mới thì bị từ chối ngay | — |
 | `ROOM_KIND` | BLOCK | Buổi TN không ở phòng có `kind=lab` | — |
-| `ON_DAY_OFF` | BLOCK | Buổi rơi vào ngày nghỉ trong `config/ops/business-calendar.json`. Giao diện đề nghị bỏ tuần đó khỏi danh sách tuần | — |
+| `ON_DAY_OFF` | BLOCK | Buổi rơi vào ngày nghỉ trong `config/ops/business-calendar.json`. Giao diện đề nghị bỏ tuần đó khỏi danh sách tuần. Áp dụng cả cho buổi thi | — |
 | `LECTURER_CLASH` | BLOCK | Giảng viên có hai buổi trùng giờ | — |
 | `LECTURER_OUTSIDE_DEPARTMENT` | BLOCK | Trưởng bộ môn phân công người ngoài bộ môn, hoặc cho học phần của bộ môn khác | Điều 8.3 |
 | `SECTION_UNASSIGNED` | WARN khi công bố, BLOCK khi chốt | Lớp chưa có giảng viên | Điều 8.3; ST tr. 26 (thời khóa biểu có tên giảng viên) |
@@ -183,12 +184,15 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `NOT_REGISTERED` | Danh sách khi đóng đợt | Sinh viên không đăng ký. Ứng dụng chỉ lập danh sách; việc cảnh báo học tập không thuộc phạm vi | Điều 7.5 |
 | `ROUND_CLOSED` | BLOCK | Thao tác ngoài đợt đang mở cùng loại | Điều 7.1; ST tr. 27 |
 | `COREQUISITE_MISSING` | BLOCK | Đăng ký học phần B mà không đăng ký học phần song hành A trong cùng kỳ | Điều 3 |
-| `COREQUISITE_DROP` | BLOCK | Hủy A khi còn B, ở lần học đầu | Điều 3 |
+| `COREQUISITE_DROP` | BLOCK | Hủy A khi còn B, ở lần học đầu. Với yêu cầu rút bớt là WARN, vì Phòng QLĐT xét từng yêu cầu | Điều 3 |
 | `PREREQUISITE_MISSING` | BLOCK | Chưa **đạt** học phần tiên quyết | Điều 3. Cần kết quả học tập, làm ở GĐ7 |
 | `PRIOR_MISSING` | BLOCK | Chưa **học** học phần học trước | Điều 3, GĐ7 |
 | `FINAL_OUTSIDE_EXAM_WEEKS` | BLOCK | Thi cuối kỳ nằm ngoài các tuần thi | Điều 6.2. Thi giữa kỳ nằm trong tuần học nên không chịu quy tắc này |
 | `EXAM_STUDENT_CLASH` | BLOCK | Một sinh viên có hai buổi thi trùng giờ | — |
 | `EXAM_SEATS` | BLOCK | Tổng số chỗ thi < số sinh viên của lớp | — |
+| `MEETING_OUTSIDE_TERM` | BLOCK khi xếp buổi, WARN khi dời học kỳ | Buổi học ở tuần không thuộc học kỳ (tuần học và tuần thi). Dời học kỳ hoặc tuần 1 thì bản xem trước nêu các lớp có buổi học, lịch thi không còn khớp | Điều 6.2 |
+| `MIDTERM_OUTSIDE_TERM` | BLOCK | Thi giữa kỳ nằm ngoài học kỳ | Điều 6.2 |
+| `EXAM_CLASS_CLASH` | WARN | Buổi thi trùng giờ buổi học của lớp khác có chung sinh viên; ghi số sinh viên | — |
 
 **Mức trung bình một học kỳ** = tổng tín chỉ tính tích lũy của chương trình ÷ số học kỳ của chương trình (Điều 7.3). Kiểm trên PDF KHGD ngành Khoa học máy tính K71: 9 cột học kỳ, 62 học phần, 180 tín chỉ. Trung bình là 20, nên giới hạn là **13,3 đến 30 tín chỉ** (mỗi học kỳ trong sơ đồ có 16–24 tín chỉ).
 
@@ -221,27 +225,27 @@ Mọi thao tác ghi theo mẫu đặt phòng:
 Lỗi trả theo problem+json: `code` là mã quy tắc ở mục 4, `detail` bằng tiếng Việt. Có giới hạn tần suất như các router hiện có.
 
 **Phòng QLĐT:**
-- Năm học: `GET|POST /v1/training/years`, `PUT /v1/training/years/{id}`, `POST …/years/{id}:submit`
-- Học kỳ và đợt: `GET|POST …/years/{id}/terms`, `PUT …/terms/{id}`, `GET|POST …/terms/{id}/rounds`, `POST …/rounds/{id}:open|close`
+- Năm học: `GET|POST /v1/training/years`, `PUT|DELETE /v1/training/years/{id}`, `POST …/years/{id}:submit|amend`. Điều chỉnh (`amend`) đưa kế hoạch đã duyệt về nháp, có lý do; trong lúc chờ duyệt lại thì chưa công bố hay mở đợt mới được. Chỉ bỏ được năm học chưa từng duyệt và không còn học kỳ
+- Học kỳ và đợt: `GET|POST …/years/{id}/terms`, `PUT|DELETE …/terms/{id}` (bỏ khi chưa có lớp học phần), `GET|POST …/terms/{id}/rounds`, `PUT|DELETE …/rounds/{id}` (khi đợt chưa mở), `POST …/rounds/{id}:open|close`
 - Danh mục: `GET|POST …/courses`, `PUT|DELETE …/courses/{id}`, `GET|POST …/departments`
 - Chương trình đào tạo: `GET …/curricula`, `POST …/curricula:import-preview|import`, `PUT …/curricula/{id}/items/{item}` (sửa tay quan hệ tiên quyết, kèm trang nguồn)
 - Lớp học phần: `GET|POST …/terms/{id}/sections`, `PUT|DELETE …/sections/{id}` (DELETE = hủy lớp có lý do, chỉ trước khi chốt)
 - Buổi học: `POST …/sections/{id}/meetings`, `PUT|DELETE …/meetings/{id}`
 - Lưới tuần: `GET …/terms/{id}/grid?by=room|lecturer|class|course&week=`
 - Gợi ý phòng: `GET …/rooms/free?term=&weekday=&from=&to=&kind=&capacity=`
-- Lịch thi: `POST …/sections/{id}/exams`, `PUT|DELETE …/exams/{id}`
+- Lịch thi: `POST …/sections/{id}/exams`, `PUT|DELETE …/exams/{id}` (đến lúc thi, cả sau khi chốt: lịch cá nhân được cập nhật rồi báo cho lớp)
 - Ghi danh theo lớp hành chính: `POST …/sections/{id}/enrol-class`
 - Công bố, chốt: `POST …/terms/{id}:publish|finalize`
 - Điều chỉnh sau chốt: `POST …/meetings/{id}/changes`
 - Rút bớt: `GET …/withdrawals`, `POST …/withdrawals/{id}:decide`
-- Nguyện vọng: `GET …/terms/{id}/wishes`, `POST …/terms/{id}/wishes:open-section`
+- Nguyện vọng: `GET …/terms/{id}/wishes`, `POST …/terms/{id}/wishes:open-section|decline` (không mở lớp thì gửi lý do cho sinh viên)
 - Danh sách khi đóng đợt (dưới mức tối thiểu, chưa đăng ký): `GET …/terms/{id}/reports/{kind}`
 - Trạng thái đồng bộ: `GET …/terms/{id}/sync`
 
 **Ban giám hiệu:**
 - `GET /v1/training/approvals`
 - `POST …/years/{id}:approve|return` (ghi chú ít nhất 8 ký tự)
-- `POST …/decisions`
+- `POST …/decisions` (lịch đặc thù ghi theo mã lớp học phần, quyết định lúc nào cũng được; Phòng QLĐT nhận thông báo)
 
 **Trưởng bộ môn:**
 - `GET /v1/training/assignments?term=` (chỉ bộ môn của mình)
@@ -250,11 +254,13 @@ Lỗi trả theo problem+json: `code` là mã quy tắc ở mục 4, `detail` b�
 **Sinh viên:**
 - `GET /v1/registration/current`: các đợt, lớp mở cho ngành và khóa của mình, đăng ký của mình, tổng tín chỉ và giới hạn
 - `POST /v1/registration/enrolments`, `DELETE …/enrolments/{id}` (trong đợt)
-- `POST|GET /v1/registration/withdrawals`
-- `POST|GET /v1/registration/wishes`
+- `POST|GET /v1/registration/withdrawals`, `DELETE …/withdrawals/{id}` (rút lại khi chưa được xử lý)
+- `POST|GET /v1/registration/wishes`, `DELETE …/wishes/{id}` (rút lại khi chưa được xử lý)
 
 **Mọi người:**
 - `GET /v1/training/published/terms/{id}`
+
+**Báo cho người học và giảng viên.** Từ lúc thời khóa biểu công bố, mỗi thay đổi về giờ, phòng, tuần học, hình thức học hoặc lịch thi của một lớp được báo cho sinh viên đang đăng ký và giảng viên của lớp, kèm lịch cũ và lịch mới. Khi học kỳ còn ở trạng thái chuẩn bị thì không báo ai. Phòng QLĐT được báo khi hàng đợi rút bớt đang trống và có yêu cầu đầu tiên, không báo từng yêu cầu.
 
 ## 7. Giao diện (Next.js 16: đọc `node_modules/next/dist/docs/` trước khi viết)
 
@@ -262,7 +268,7 @@ Mã nằm ở `apps/web/src/app/training/**`, `apps/web/src/app/registration/**`
 
 **Phòng QLĐT, `/training`:**
 1. **Tổng quan:** tiến độ 14 bước ở mục 1 cho học kỳ đang làm, hạn theo Điều 6.5 và 6.6, các đợt, tình trạng đồng bộ.
-2. **Năm học:** form năm học, học kỳ, đánh số tuần, các đợt. Một dải lịch theo tuần hiện ngày nghỉ, giống bảng kế hoạch năm trong ST. Nút "Trình Ban giám hiệu".
+2. **Năm học:** điều chỉnh kế hoạch đã duyệt (có lý do), sửa và bỏ học kỳ nhập nhầm; form năm học, học kỳ, đánh số tuần, các đợt. Một dải lịch theo tuần hiện ngày nghỉ, giống bảng kế hoạch năm trong ST. Nút "Trình Ban giám hiệu".
 3. **Học phần, bộ môn, chương trình:**
    - "Nhập từ kế hoạch giảng dạy": chọn văn bản, xem từng dòng nhập kèm trang nguồn, xác nhận;
    - sửa tay quan hệ tiên quyết, học trước, song hành, có trang nguồn.
@@ -276,7 +282,7 @@ Mã nằm ở `apps/web/src/app/training/**`, `apps/web/src/app/registration/**`
 8. **Rút bớt, nguyện vọng:** hàng đợi; mở lớp từ nguyện vọng.
 9. **Chốt, điều chỉnh:** xem trước số dòng lịch sẽ sinh và số người được báo.
 
-**Ban giám hiệu, `/training/approvals`:** tóm tắt kế hoạch và dải lịch; Duyệt hoặc Trả lại kèm ghi chú; ra quyết định học kỳ phụ và lịch đặc thù.
+**Ban giám hiệu, `/training/approvals`:** tóm tắt kế hoạch và dải lịch; Duyệt hoặc Trả lại kèm ghi chú; ra quyết định học kỳ phụ và lịch đặc thù (theo mã lớp, không cần chờ kế hoạch được trình).
 
 **Trưởng bộ môn, `/training/assignments`:** lớp học phần của bộ môn; chọn giảng viên trong bộ môn; thấy lịch bận và tổng số giờ dạy trong kỳ của từng người.
 
@@ -419,7 +425,7 @@ Sau các sửa đổi trên, không còn quyết định nào chặn việc bắ
 
 **Chưa làm hoặc cố ý để lại:**
 
-- Đổi giảng viên sau khi chốt học kỳ: chưa có đường đi (mục 14 của quy trình, không có căn cứ). Sau chốt chỉ điều chỉnh được từng buổi.
+- Đổi giảng viên sau khi chốt học kỳ: làm được từ 23/12/2026, từ buổi chưa dạy trở đi, bắt buộc ghi lý do. Quy chế không nói riêng về việc này, nên người phân công vẫn là trưởng bộ môn hoặc Phòng QLĐT (Điều 8.3). Buổi đã dạy giữ tên người đã dạy; lịch, lớp học liệu và thông báo đi theo như khi điều chỉnh buổi. Giờ chuẩn trên trang phân công tính buổi đã dạy cho người đã dạy, buổi còn lại cho người nhận lớp.
 - `target_classes` chỉ dùng để lập kế hoạch, không giới hạn đăng ký; sinh viên lọc theo học phần trong chương trình của mình.
 - Ngày nghỉ chỉ có trong `config/ops/business-calendar.json` cho năm 2026–2027. Năm sau phải bổ sung lịch nghỉ trước khi xếp lịch.
 - Kết quả học tập dùng cho tiên quyết là bản mô phỏng có nhãn: học phần đã đăng ký ở học kỳ đã chốt trước đó được coi là đã học, khoảng 90% là đạt. Chưa nối bảng điểm thật.

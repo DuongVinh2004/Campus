@@ -53,7 +53,7 @@ function FieldInput({ field, value, assistant, onChange }: { field: ProcedureFie
           {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
         </select>
       ) : field.type === "date" ? (
-        <DateInput {...common} value={text} onChange={v => onChange(v || undefined)} />
+        <DateInput {...common} value={text} onChange={e => onChange(e.target.value || undefined)} />
       ) : field.type === "text" ? (
         <textarea {...common} rows={4} minLength={field.min || undefined} maxLength={field.max || undefined} value={text} onChange={e => onChange(e.target.value === "" ? undefined : e.target.value)} />
       ) : (
@@ -141,7 +141,8 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const next = () => act(async () => {
     if (!run || !info) return;
     const clean: Record<string, unknown> = {};
-    for (const f of info.fields) if (values[f.key] !== undefined) clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
+    for (const f of info.fields) if (values[f.key] === undefined) { if (f.key in run.fields) clean[f.key] = null; }  // cleared: say so, or the old value would stay
+      else clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
     const saved = await proceduresApi.putFields(run.id, clean, run.row_version, [...assisted].filter(k => k in clean));
     setRun(saved); setAssisted(new Set()); setPreview(null);
     try { window.sessionStorage.removeItem(EXTRACTED_KEY(run.id)); } catch { /* storage is optional */ }

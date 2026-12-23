@@ -272,7 +272,8 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/tickets", max_requests=20, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/rooms/book", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
-        RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=10, window_seconds=60, fail_closed=True),
+        RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=30, window_seconds=60, fail_closed=True),  # reading them counts too
+        RateLimitRule(path_prefix="/v1/privacy/export", max_requests=5, window_seconds=60, fail_closed=True),
     ]
     # Training office and registration (served only while their features are on; the limits are harmless otherwise).
     from campus247.presentation.training import TRAINING_RATE_LIMITS
@@ -402,6 +403,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         "feedback":actor_profile["durability"],"privacy_requests":actor_profile["durability"],
         "session_revocation":actor_profile["durability"],"consent":consent_profile,"fallback":False}
     app.state.feedback_service, app.state.privacy_request_service = feedback_service, privacy_request_service
+    app.state.privacy_consent_service = consent_service
     assistant_context = None
     if actor_state_store is not None and knowledge_runtime is None:
         from campus247.bootstrap.assistant_features import wire_assistant_features

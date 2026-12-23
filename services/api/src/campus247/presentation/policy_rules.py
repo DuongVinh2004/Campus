@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from campus247.application.policy_rules.service import PolicyInputInvalid
 from campus247.domain.access_matrix import allows
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -42,7 +43,7 @@ class DraftBody(BaseModel):
 
 class DraftUpdate(BaseModel):
     body: dict
-    row_version: int
+    row_version: StoredInt
 
 
 class ValidateBody(BaseModel):
@@ -138,6 +139,10 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
     def update_draft(draft_id: str, body: DraftUpdate, request: Request):
         return out(service.update_draft(get_current_identity(request), draft_id, body.body, body.row_version))
 
+    @r.delete("/v1/policy-rules/drafts/{draft_id}")
+    def discard_draft(draft_id: str, request: Request):
+        return out(service.discard_draft(get_current_identity(request), draft_id))
+
     @r.post("/v1/policy-rules/drafts/{draft_id}/validate")
     def validate(draft_id: str, body: ValidateBody, request: Request):
         return out(service.validate_draft(get_current_identity(request), draft_id, body.gold))
@@ -159,7 +164,7 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
         return out(service.confirm(get_current_identity(request), body.preview_id, body.confirmation_token, idempotency_key or ""))
 
     @r.get("/v1/policy-rules/rules/{rule_id}/versions/{version}/vectors")
-    def vectors(rule_id: str, version: int, request: Request):
+    def vectors(rule_id: str, version: StoredInt, request: Request):
         return out(service.vectors(get_current_identity(request), rule_id, version))
 
     return r

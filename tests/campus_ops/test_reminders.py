@@ -68,6 +68,12 @@ class TestDelivery:
         again = CampusOpsStore(tmp_path / "ops.sqlite3")
         assert deliver(again, [candidate()], now=EXAM - 19 * H) == 0 and len(inbox(again)) == 1
 
+    def test_an_exam_that_moves_is_reminded_about_again(self, store):
+        assert deliver(store, [candidate()], now=EXAM - 20 * H) == 1
+        later = candidate(deadline=EXAM + 72 * H)
+        assert deliver(store, [later], now=EXAM - 19 * H) == 0  # far away again: nothing yet
+        assert deliver(store, [later], now=EXAM + 50 * H) == 1
+
     def test_a_naive_clock_is_refused(self, store):
         with pytest.raises(ValueError):
             deliver(store, [candidate()], now=datetime(2026, 11, 19))

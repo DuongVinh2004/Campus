@@ -21,6 +21,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - Visitors can read the school's public announcements and the privacy notice. Any other page shows one sign-in card in place of parts that fail one by one, and a page for another role says who it is for.
 - Every page has its own browser tab title, and the site has a favicon. The app icons and the 404 page use the graduation-cap logo of the menu.
 - RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
+- Requests about personal data have a desk: `/privacy` sends a request to correct or delete data and shows the answer, the administration page has the queue, and nobody handles their own request while another administrator can. Each person can download a copy of their own data (`GET /v1/privacy/export`).
+- Training office: an approved year plan can be taken back for a correction with a reason; terms, courses, classes and planned lessons can be edited; a term or a draft year entered by mistake can be dropped while nothing depends on it. Exams can be added, moved and cancelled after the class lists are final, and a running class can be handed to another lecturer from its next lesson on; each lesson counts in the hours of the lecturer who held it. Everybody the change concerns is told, with the old and the new schedule.
+- Course registration: a student can take back a withdrawal request or a wish that waits for an answer, the office can decline a wish with a reason, and a planned round can be edited or removed.
+- Learning: lecturers take down a question or a reply with a reason; a published question set can be retired; an archived class can be opened again by the training office; any lecturer of a class ends a presentation left open; new material, questions and answers also reach the bell. Switching off downloads for the students of a class no longer stops its own lecturers.
+- Rooms: a room can be put into maintenance, and the people who booked it or teach in it are told. An officer hears of a new request, and gives a reason for cancelling someone else's booking.
+- Announcements: the author can list who has not confirmed reading.
+- Timetable: a calendar file (`.ics`) from the week on screen. To-do list: a task hidden by mistake can be taken back; the button says "hide", because only the source knows that a notice was confirmed or a case answered. Notification settings: install Campus 24/7 as an app.
+- Drafts of service requests can be deleted by their owner.
 
 ### Changed
 
@@ -46,6 +54,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Training office: a confirmation says what changes in words ("bộ môn", "sĩ số tối đa"), notifications name the course and not its code, and two terms with the same name show their school year.
 - Knowledge releases show only the actions possible in their state. A lecturer can correct a question of an unpublished practice set, and is told which question has a quote that is not on its page.
 - Exit-ticket reminders stop when the reminders on "Hôm nay" are on, as exam reminders already did, so nobody is reminded twice. Reminders open the class session they are about.
+- Policy rules: the approval belongs to one text. It lapses when the text changes, and nobody approves a rule they wrote or changed last unless they are the only reviewer, which the audit log says. A restart no longer publishes the file back over a rule people changed.
+- Announcements: a lecturer writes only to the class sections they teach, nobody signs for another office, an important change asks for the confirmation again, and an expired notice is never sent.
+- Feature switches: a change for some people only is checked in full, shown and counted, and can last 1, 7 or 30 days. The switches for the English interface and the installable app now take effect in the browser. Device notifications depend on the installable app.
+- A procedure in progress is dropped after 30 days without a change, not 30 days after it began, and is judged again when its playbook was updated.
+- The special schedule of a class (weekend or concentrated teaching) is decided by the board by the class code, at any time.
 
 ### Fixed
 
@@ -85,6 +98,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
 - Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
 - Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.
+- The administration page, announcements and the training office read one list of accounts; lecturers and administrators kept in the learning file were missing from some of them.
+- Exams: no exam falls on a day off, in the past, over two days or in a room out of service, and a midterm belongs to its term. Lecturer clashes are judged by account, not by name.
+- Training office: moving a term names the classes whose lessons no longer fit, a term without classes is neither published nor finalized, and refusals name the box on the screen.
+- Reminders: an exam that moved and a case sent back once more are reminded about again. The invented seven-day deadline of such a case is gone.
+- Learning on PostgreSQL: the training office saw an empty catalogue, and the timetable sync made a second session when a meeting moved.
+- A number too large for the database, or an empty value for a field that needs one, is answered as a bad request and not as a server error.
+- The calendar file no longer gives a person's own entry an invented course code and lecturer.
+- The timetable page never shows invented lessons when the server has none or cannot be reached.
+- Policy impact: after a rollback the next release is compared with the one that ran, and conflicts between sources respect the dates each source is in force.
 
 ## [0.1.0] - 2026-12-19
 

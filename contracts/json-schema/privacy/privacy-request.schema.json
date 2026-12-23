@@ -112,6 +112,11 @@
           "type": ["string", "null"],
           "maxLength": 280,
           "description": "Safe requester-facing guidance only; never internal notes, reviewer identity or other users' data."
+        },
+        "answer": {
+          "type": ["string", "null"],
+          "maxLength": 2000,
+          "description": "What was done, or why nothing was done, written for the requester."
         }
       }
     }

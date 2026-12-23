@@ -22,7 +22,9 @@ CLASS_COHORT = re.compile(r"^(\d{2})")
 TRANSITIONS: dict[tuple[str, str], str] = {
     ("DRAFT", "submit_approval"): "PENDING_APPROVAL", ("DRAFT", "schedule"): "SCHEDULED", ("DRAFT", "start_publish"): "PUBLISHING",
     ("PENDING_APPROVAL", "approve_schedule"): "SCHEDULED", ("PENDING_APPROVAL", "approve_publish"): "PUBLISHING", ("PENDING_APPROVAL", "reject"): "DRAFT",
+    ("PENDING_APPROVAL", "unschedule"): "DRAFT",  # the author takes it back before anyone decided
     ("SCHEDULED", "start_publish"): "PUBLISHING", ("SCHEDULED", "unschedule"): "DRAFT", ("SCHEDULED", "withdraw"): "WITHDRAWN",
+    ("SCHEDULED", "expire"): "EXPIRED",  # its whole life passed before it could be sent
     ("PUBLISHING", "finish"): "PUBLISHED", ("PUBLISHING", "withdraw"): "WITHDRAWN",
     ("PUBLISHED", "expire"): "EXPIRED", ("PUBLISHED", "withdraw"): "WITHDRAWN", ("PUBLISHED", "revise"): "PUBLISHED",
 }

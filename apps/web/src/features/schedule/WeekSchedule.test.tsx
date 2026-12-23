@@ -1,8 +1,9 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { ApiClientError } from "@/lib/api/client";
+import { refreshFeatures, resetFeaturesForTests } from "@/lib/features";
 import { WeekSchedule } from "./WeekSchedule";
 import { scheduleApi, ScheduleResponse } from "@/lib/campus-ops-api";
 
@@ -148,6 +149,23 @@ describe("WeekSchedule", () => {
     await waitFor(() => {
       expect(screen.getByTestId("schedule-event-class-1")).toBeInTheDocument();
     });
+  });
+
+  it("downloads the timetable as a calendar file from the week on screen, unless the administrator switched that off", async () => {
+    vi.useRealTimers();
+    render(<WeekSchedule />);
+    const link = await screen.findByRole("link", { name: "Tải lịch" });
+    const address = new URL(link.getAttribute("href")!, "http://campus.test");
+    expect(address.pathname).toBe("/v1/students/me/schedule.ics");
+    const [from, to] = ["from", "to"].map(name => new Date(address.searchParams.get(name)!));
+    expect(from.getTime()).toBe(new Date(mockList.mock.calls[0][0]).getTime());
+    expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(182);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, features: { "schedule.ics": false }, agents: {} }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    await act(async () => { await refreshFeatures(); });
+    expect(screen.queryByRole("link", { name: "Tải lịch" })).toBeNull();
+    expect(screen.getByTestId("add-event-button")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+    act(() => resetFeaturesForTests());
   });
 
   it("an account without a schedule (403) gets the reason, no retry and no add-event button", async () => {

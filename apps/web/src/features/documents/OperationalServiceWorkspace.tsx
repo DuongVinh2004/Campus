@@ -3,7 +3,7 @@
 import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Info, Plus } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Info, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { assistantClientId } from "@/lib/assistant-state-service";
@@ -14,6 +14,7 @@ import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { IconButton } from "@/components/shared/IconButton";
 import { whenIn } from "@/lib/vn-date";
 
 type Kind = "STUDENT_CERTIFICATE" | "GRADE_APPEAL" | "GENERAL_SUPPORT";
@@ -124,7 +125,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   // Notifications (in-app and push) link to /tickets?id=<case>; open that case.
   const [linkedTicketId, setLinkedTicketId] = useState<string | null>(null);
   useEffect(() => { setLinkedTicketId(new URLSearchParams(window.location.search).get("id")); }, []);
-  // A draft stays on file after it is sent (the server has no draft deletion), so remember which version went out.
+  // A draft stays on file after it is sent, until its owner deletes it, so remember which version went out.
   const [sent, setSent] = useState<Record<string, string>>({});
   useEffect(() => { setSent(readSentDrafts()); }, []);
   // On another device that memory is empty: a case with the same words, sent after the draft was last saved, is that draft.
@@ -239,6 +240,24 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       return false;
     } finally { setSubmittingId(null); }
   }
+  async function discard(row: Draft) {
+    const code = sentCode(row);
+    if (!(await confirm({ title: t("oswx.23"), description: code ? t("oswx.25", { code }) : t("oswx.24"), destructive: true,
+      details: [{ label: t("oswx.21"), value: t(titleKeys[row.form.kind]) }, ...(excerpt(row) ? [{ label: t("osw.20"), value: excerpt(row) }] : [])],
+      confirmLabel: t("oswx.23"), cancelLabel: t("osw.13") }))) return;
+    setWorking(true); setError(""); setNotice("");
+    try {
+      await api().post(`${endpoint}/${encodeURIComponent(row.id)}/discard`, { expected_version: row.version });
+      setRows(current => current.filter(r => r.id !== row.id));
+      setEntries(({ [row.id]: _gone, ...others }) => others);
+      if (selected?.id === row.id) {
+        setSelected(null); setForm(blank("GENERAL_SUPPORT")); setHasDraft(false);
+        window.history.replaceState(window.history.state, "", window.location.pathname);
+      }
+      setNotice(t("oswx.26"));
+    } catch (e) { setError(e instanceof Error ? e.message : t("oswx.27")); }
+    finally { setWorking(false); }
+  }
   function edit(patch: Partial<Form>) { setHasDraft(true); setForm(current => ({ ...current, ...patch })); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
   async function prepare() {
     if (busy) return;
@@ -290,6 +309,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         ? <span className="campus-pill" data-tone="success" role="status" data-testid={`draft-sent-${row.id}`}>{t("oswx.11", { code: sentCode(row)! })}</span>
         : <div className="campus-entry-actions"><button type="button" className="fluent-btn-secondary" data-testid={`draft-submit-${row.id}`} disabled={busy || uncertain || !!submittingId}
             onClick={() => { setSubmitResult(null); void submitDraft(row); }}>{submittingId === row.id ? t("osw.28") : t("osw.14")}</button></div>)}
+      <IconButton label={`${t("oswx.23")}: ${excerpt(row) || t(titleKeys[row.form.kind])}`} icon={<Trash2 size={18} aria-hidden="true" />} variant="danger" data-testid={`draft-discard-${row.id}`}
+        disabled={busy || uncertain || !!submittingId} onClick={() => void discard(row)} />
     </li>
   );
   const draftLists = <>

@@ -109,6 +109,64 @@ def test_error_codes(tmp_path):
     assert stale.status_code == 409 and stale.json()["code"] == "FEATURE_VERSION_CONFLICT"
 
 
+def change(c, key, expected, idem, **body):
+    pv = c.post(f"/v1/admin/features/{key}/preview", json={"reason": "Lý do đủ dài", "expected_version": expected, **body}, headers={"x-user": "admin"})
+    assert pv.status_code == 200, pv.text
+    done = c.post("/v1/admin/features/confirm", json={"preview_id": pv.json()["preview_id"], "confirmation_token": pv.json()["confirmation_token"]},
+                  headers={"x-user": "admin", "Idempotency-Key": idem})
+    return pv.json(), done
+
+
+@pytest.mark.parametrize("audience", [{"roles": [{}]}, {"roles": "STUDENT"}, {"roles": ["STUDNET"]}, {"roles": []}, {"subjects": "abc"}, {"subjects": [1]},
+                                      {"subjects": ["x"] * 201}, {"percent": True}, {"percent": 101}, {"percent": "5"}, {"who": ["x"]}])
+def test_an_audience_nobody_or_nothing_can_match_is_refused(tmp_path, audience):
+    # It is read on every request: a value of the wrong shape broke the lookup, and a broken lookup lets everybody in.
+    c, _ = build(tmp_path)
+    r = c.post("/v1/admin/features/rooms.booking/preview", headers={"x-user": "admin"},
+               json={"value": False, "audience": audience, "reason": "Lý do đủ dài", "expected_version": 0})
+    assert r.status_code == 422 and r.json()["code"] == "FEATURE_VALUE_INVALID"
+
+
+def test_a_change_for_some_people_is_in_the_list(tmp_path):
+    c, svc = build(tmp_path)
+    change(c, "rooms.booking", 0, "k1", value=False, audience={"roles": ["STUDENT"]})
+    assert c.get("/v1/rooms/x", headers={"x-user": "student"}).status_code == 404 and c.get("/v1/rooms/x", headers={"x-user": "admin"}).status_code == 200
+    item = next(i for i in c.get("/v1/admin/features", headers={"x-user": "admin"}).json()["items"] if i["key"] == "rooms.booking")
+    assert item["configured"]["source"] == "default" and item["effective_for_all"] is True
+    assert item["limited"]["value"] is False and item["limited"]["audience"] == {"roles": ["STUDENT"]}
+    assert svc.summary()["overrides"] == 1
+    change(c, "rooms.booking", 1, "k2", value=False)
+    item = next(i for i in c.get("/v1/admin/features", headers={"x-user": "admin"}).json()["items"] if i["key"] == "rooms.booking")
+    assert item["limited"] is None and item["configured"]["source"] == "override"
+
+
+def test_taking_a_change_back_says_what_follows(tmp_path):
+    c, _ = build(tmp_path)
+    h = {"x-user": "admin"}
+    nothing = c.post("/v1/admin/features/announcements.inbox/preview", json={"remove": True, "reason": "Lý do đủ dài", "expected_version": 0}, headers=h)
+    assert nothing.status_code == 409 and nothing.json()["code"] == "FEATURE_NOT_CHANGED"
+    change(c, "announcements.publish", 0, "k1", value=True)
+    change(c, "announcements.second_approval", 1, "k2", value=True)
+    preview, done = change(c, "announcements.publish", 2, "k3", remove=True)
+    assert preview["change"]["becomes"] is False and preview["impact"]["also_off"] == ["announcements.second_approval"]
+    assert done.status_code == 200 and done.json()["removed"] is True
+
+
+def test_a_key_belongs_to_one_change_and_the_history_pages_with_names(tmp_path):
+    c, svc = build(tmp_path)
+    h = {"x-user": "admin"}
+    svc.names = lambda actor: {SUBJECTS["admin"][0]: "Trần Quản Trị"}
+    change(c, "rooms.booking", 0, "k1", value=False)
+    _, reused = change(c, "schedule.ics", 1, "k1", value=False)
+    assert reused.status_code == 409 and reused.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
+    change(c, "schedule.ics", 1, "k2", value=False)
+    first = c.get("/v1/admin/features/audit?limit=1", headers=h).json()
+    assert [r["key"] for r in first["items"]] == ["schedule.ics"] and first["items"][0]["by_name"] == "Trần Quản Trị"
+    last = c.get(f"/v1/admin/features/audit?limit=1&cursor={first['next_cursor']}", headers=h).json()
+    assert [r["key"] for r in last["items"]] == ["rooms.booking"] and last["next_cursor"] is None
+    assert c.get("/v1/admin/features/audit?limit=0", headers=h).status_code == 422
+
+
 def test_guests_get_a_public_snapshot_but_no_admin(tmp_path):
     c, _ = build(tmp_path)
     assert c.get("/v1/features").status_code == 200

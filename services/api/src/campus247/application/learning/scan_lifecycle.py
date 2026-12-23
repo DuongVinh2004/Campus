@@ -103,7 +103,7 @@ class LearningScanLifecycle:
                 receipts = [await self.scanner.scan(self.blobs.path(key)) for key in keys]
             except LearningError as failure:
                 if failure.status == 422:
-                    async with self.repository.transaction() as s:
+                    async with self.announcing(self.repository.transaction()) as s:
                         version = s["versions"][version_id]
                         if version["publication_state"] not in EXCLUDED_FROM_RESCAN:
                             self.quarantine_version(s, version, reason_code=failure.code,

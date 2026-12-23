@@ -9,6 +9,8 @@ import re
 import sqlite3
 import time
 from collections import Counter
+from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -18,6 +20,8 @@ from campus247.application.learning.accessible_text import (
     OCR_WRITES,
     LearningAccessibleText,
 )
+from campus247.application.learning.inbox import inbox_messages
+from campus247.application.learning.own_records import LearningOwnRecords
 from campus247.application.learning.practice_sets import PRACTICE_READS, PRACTICE_WRITES, LearningPractice
 from campus247.application.learning.tutor import TUTOR_READS, TUTOR_WRITES, LearningTutor
 from campus247.application.learning.exit_tickets import (
@@ -89,7 +93,7 @@ def reserved_upload_bytes(uploads, offering):
                if row["offering_id"] == offering and not row.get("reservation_released"))
 
 
-class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText, LearningStudyAssistant):
+class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplanation, LearningPageFeedback, LearningVersionChanges, LearningExitTickets, LearningPractice, LearningTutor, LearningIdeaCards, LearningAccessibleText, LearningStudyAssistant, LearningOwnRecords):
     def __init__(self, repository, blob_store, *, tenant_id, signing_key, scanner=None, directory=None, ai_gateway=None, ai_verifier=None, ai_source_hashes=(), optimize_pdf=False, pptx_converter=None, page_feedback_offerings=(), page_explanations_available=True, version_change_offerings=(), exit_ticket_offerings=(), practice_offerings=(), idea_card_offerings=(), accessible_text_offerings=(), accessible_text_ocr_paused_offerings=(), accessible_text_pipeline=None, accessible_text_byte_quota=12 * 1024**3, tutor_available=True):
         require(bool(signing_key) and bool(tenant_id), 503, "LEARNING_UNAVAILABLE", "Chưa cấu hình học liệu.")
         self.repository, self.blobs, self.tenant_id = repository, blob_store, tenant_id
@@ -150,6 +154,22 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
     # offering, which otherwise only its instructors can; no login reaches these ids.
     schedule_sync_subjects: frozenset = frozenset()
 
+    # The bell on every page: given the messages of `inbox.py` once the change that caused them is committed.
+    inbox: Callable[[list[dict]], None] | None = None
+
+    @asynccontextmanager
+    async def announcing(self, transaction):
+        """A storage transaction whose new notifications also reach the bell. The change stands even when the bell cannot be told."""
+        async with transaction as s:
+            known = set(s["notifications"])
+            yield s
+            messages = [] if self.inbox is None else inbox_messages(s, [row for key, row in s["notifications"].items() if key not in known])
+        if messages:
+            try:
+                await asyncio.to_thread(self.inbox, messages)
+            except Exception as error:  # noqa: BLE001 -- the learning page still lists the event
+                record("learning.inbox_failed", count=len(messages), error_type=type(error).__name__)
+
     def schedule_sync(self, actor):
         if actor is not None and actor.subject_id in self.schedule_sync_subjects:
             self.admin(actor)
@@ -200,7 +220,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             current_published_version_id=material["current_published_version_id"],
             content_path=f'/v1/learning/versions/{version["id"]}/content',
             capabilities={"read": version["processing_state"] == "READY", "manage": member["role"] == "INSTRUCTOR",
-                "download": offering["download_allowed"], "explain": self.ai_allowed(actor, version.get("sha256", "")),
+                "download": offering["download_allowed"] or member["role"] == "INSTRUCTOR", "explain": self.ai_allowed(actor, version.get("sha256", "")),
                 "version_changes": offering["id"] in self.version_change_offerings and version["processing_state"] == "READY",
                 "idea_cards": offering["id"] in self.idea_card_offerings and member["role"] == "STUDENT"
                     and version["processing_state"] == "READY" and version["publication_state"] == "PUBLISHED",
@@ -372,7 +392,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     require(version["publication_state"] != QUARANTINED, 423, "FILE_QUARANTINED", "Tệp đang bị cách ly vì chưa vượt qua kiểm tra an toàn.")
                     require(version["processing_state"] == "READY", 409, "FILE_NOT_READY", "Tệp chưa sẵn sàng.")
                     if params.get("download"):
-                        require(offering["download_allowed"], 403, "DOWNLOAD_DISABLED", "Lớp chưa bật tải bản gốc.")
+                        # The switch of the class is about its students; its lecturers keep their own files.
+                        require(offering["download_allowed"] or member["role"] == "INSTRUCTOR", 403, "DOWNLOAD_DISABLED", "Lớp chưa bật tải bản gốc.")
                     content = copy.deepcopy(version) | {"title": material["title"], "original_sha256": version["sha256"]}
                     content['content_type'] = version.get('source_media_type', PDF_MEDIA_TYPE)
                     if not params.get('download') and content['content_type'] == PPTX_MEDIA_TYPE:
@@ -409,6 +430,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     if params.get("version_id") and row["version_id"] != params["version_id"]:
                         continue
                     result.append(copy.deepcopy(row))
+                if kind == "notifications":
+                    result.sort(key=lambda row: (row.get("created_at") or "", row["id"]), reverse=True)  # the newest is what a person opens the list for
                 return result
             return self.query_extension(s, actor, kind, target, params)
 
@@ -448,7 +471,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     changes = self.release_change_set(s, version, material, payload["change_set_revision"])
                     details["change_set"] = self.change_projection(changes, base_visible=True)
                 payload = dict(payload) | {"expected_revision": material["revision"]}
-            elif action in {"archive", "member-update"}:
+            elif action in {"archive", "restore", "member-update"}:
                 self.admin(actor)
             elif action == "material-update":
                 self.material(s, actor, target, write=True)
@@ -467,7 +490,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             elif action in {"exit-ticket-update", "exit-review-save"}:
                 details = self.preview_exit_action(s, actor, action, target, payload)
             elif action in PRACTICE_WRITES | TUTOR_WRITES:
-                raise LearningError(422, "PREVIEW_UNSUPPORTED", "Preview is not needed for this action.")
+                raise LearningError(422, "PREVIEW_UNSUPPORTED", "Thao tác này không cần bản xem trước.")
             elif action in STUDY_WRITES:
                 self.authorize_study_action(s, actor, action, target)
                 details = self.preview_study_action(s, actor, action, target, payload)
@@ -502,7 +525,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             transaction = self.repository.reader_state_transaction(actor.subject_id, target, receipt_key)
         else:
             transaction = self.repository.transaction()
-        async with transaction as s:
+        async with self.announcing(transaction) as s:
             actor = self.recheck(actor, still_valid)
             request_payload = {k: v for k, v in payload.items() if k not in {"_idea_source", "_practice_pages"}}
             stamp = fingerprint({"target": target, "payload": request_payload})
@@ -537,7 +560,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             self.authorize_action(s, actor, action, target)
             mandatory_preview = {"term-create", "course-create", "offering-create", "member-create", "annotation-share", "feedback-window-open",
                                  "study-assistant-settings"}
-            internally_verified = {"publish", "retract", "cancel-publication", "archive", "member-update", "question-update", "page-explanation-update", "version-change-save", "exit-ticket-update", "exit-review-save", "idea-share-create", "ocr-release-update"}
+            internally_verified = {"publish", "retract", "cancel-publication", "archive", "restore", "member-update", "question-update", "page-explanation-update", "version-change-save", "exit-ticket-update", "exit-review-save", "idea-share-create", "ocr-release-update"}
             if action in mandatory_preview or (supplied and action not in internally_verified and not (action == "material-update" and "visibility" in payload)):
                 self.verify_preview(s, actor, action, target, payload, supplied)
             result = self._command(s, actor, action, target, payload, supplied)
@@ -572,7 +595,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             return self.idea_card_receipt(state, actor, existing["result"])
 
     def authorize_action(self, s, actor, action, target):
-        if action in {"term-create", "course-create", "offering-create", "member-create", "member-update", "archive"}:
+        if action in {"term-create", "course-create", "offering-create", "member-create", "member-update", "archive", "restore"}:
             self.admin(actor)
         elif action in {"session-create", "session-order"} and self.schedule_sync(actor):
             require(target in s["offerings"])
@@ -583,7 +606,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         elif action in {"session-update", "material-links"}:
             require(target in s["sessions"])
             self.access(s, actor, s["sessions"][target]["offering_id"], write=True)
-        elif action in {"material-create"}:
+        elif action in {"material-create", "offering-update"}:
             self.access(s, actor, target, write=True)
         elif action in {"material-update", "upload-create"}:
             self.material(s, actor, target, write=True)
@@ -671,12 +694,20 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             row = base | p | {"offering_id": target, "status": "ACTIVE", "display_name": candidate["display_name"]}
             s["members"][identifier] = row
             return row
-        if action in {"member-update", "archive"}:
+        if action in {"member-update", "archive", "restore"}:
             self.verify_preview(s, actor, action, target, p, supplied)
             row = s["members" if action == "member-update" else "offerings"].get(target)
             require(row is not None)
             require(row["revision"] == p["revision"], 409, "REVISION_CONFLICT", "Dữ liệu đã thay đổi.")
-            row.update(status=p.get("status", "ARCHIVED"), revision=row["revision"] + 1)
+            wanted = p["status"] if action == "member-update" else {"archive": "ARCHIVED", "restore": "ACTIVE"}[action]
+            require(action == "member-update" or row["status"] != wanted, 409, "INVALID_STATE",
+                    "Lớp đã được lưu trữ." if action == "archive" else "Lớp đang hoạt động.")
+            row.update(status=wanted, revision=row["revision"] + 1)
+            return row
+        if action == "offering-update":
+            row = s["offerings"][target]
+            require(row["revision"] == p["revision"], 409, "REVISION_CONFLICT", "Dữ liệu đã thay đổi.")
+            row.update(download_allowed=p["download_allowed"], revision=row["revision"] + 1)
             return row
         if action == "session-create":
             sequence = p.get("sequence_no") or 1 + max((r["sequence_no"] for r in s["sessions"].values() if r["offering_id"] == target), default=0)
@@ -776,7 +807,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 else:
                     if change_revision is not None:
                         version["change_set_revision"] = change_revision
-                    self.publish(s, version, material)
+                    self.publish(s, version, material, by=actor.subject_id)
             elif action == "cancel-publication":
                 require(version["publication_state"] == "SCHEDULED", 409, "INVALID_STATE", "Phiên bản chưa hẹn công bố.")
                 version.update(publication_state="DRAFT", scheduled_at=None)
@@ -813,6 +844,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             require(row is not None and row["actor_id"] == actor.subject_id)
             self.version(s, actor, row["version_id"])
             require(p.get("revision", row["revision"]) == row["revision"], 409, "REVISION_CONFLICT", "Dữ liệu đã thay đổi.")
+            if p.get("read_at"):
+                p = p | {"read_at": row.get("read_at") or now()}  # when it was read is for the server's clock to say
             row.update(p, revision=row["revision"] + 1)
             return row
         return self.command_extension(s, actor, action, target, p, supplied)
@@ -837,14 +870,14 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             order = sum(1 for r in s["links"].values() if r["session_id"] == session_id and r.get("active", True))
         s["links"][key] = {"session_id": session_id, "material_id": material_id, "offering_id": s["sessions"][session_id]["offering_id"], "sort_order": order, "kind": "PRIMARY" if order == 0 else "SUPPLEMENT", "active": True}
 
-    def publish(self, s, version, material):
+    def publish(self, s, version, material, *, by):
         version.pop("schedule_error", None)
         version.update(publication_state="PUBLISHED", published_at=now(), scheduled_at=None, revision=version["revision"] + 1)
         material["current_published_version_id"] = version["id"]
         event_id = generate_uuid7()
         s.setdefault("outbox", {})[event_id] = {"id": event_id, "event_type": "MATERIAL_PUBLISHED", "version_id": version["id"], "material_id": material["id"], "revision": version["revision"], "created_at": now(), "delivered_at": now()}
         for member in s["members"].values():
-            if member["offering_id"] == material["offering_id"] and member["status"] == "ACTIVE":
+            if member["offering_id"] == material["offering_id"] and member["status"] == "ACTIVE" and member["actor_subject_id"] != by:
                 key = generate_uuid7()
                 first_link = next((r for r in s["links"].values() if r["material_id"] == material["id"] and r.get("active", True)), None)
                 s["notifications"][key] = {"id": key, "event_id": event_id, "actor_id": member["actor_subject_id"], "offering_id": material["offering_id"], "session_id": first_link["session_id"] if first_link else None, "version_id": version["id"], "material_id": material["id"], "title": material["title"], "read_at": None, "created_at": now(), "revision": 1}
@@ -1084,7 +1117,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         published = 0
         if seen is not None and not any(self._schedule_due(v) for v in seen.get("versions", {}).values()):
             return await self._after_publication(published, seen)
-        async with self.repository.transaction() as s:
+        async with self.announcing(self.repository.transaction()) as s:
             directory = self.directory_items()
             for version in s["versions"].values():
                 if not self._schedule_due(version):
@@ -1109,7 +1142,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                             version.update(publication_state="DRAFT", schedule_error="CHANGE_SET_STALE", scheduled_at=None)
                             continue
                         version["change_set_revision"] = change_revision
-                    self.publish(s, version, material)
+                    self.publish(s, version, material, by=version["scheduled_by"])
                     material["revision"] += 1
                     self.track_feedback_scope_change(s, "publish", version["id"], version)
                     published += 1

@@ -6,6 +6,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { useShellRole } from "@/lib/shell-actor";
+import { MyDataRequests } from "./MyDataRequests";
 import { Check, ChevronRight, ShieldAlert, ShieldCheck } from "lucide-react";
 
 type Notice = { version: string; effective_at: string; data_categories: string[]; purposes: string[]; retention_summary: string | Record<string, unknown>; disclaimer?: { statement?: string } };
@@ -112,7 +113,7 @@ function OwnData() {
   const t = useT();
   const role = useShellRole();
   if (role === "guest") return null;
-  return (
+  return (<>
     <section className="campus-panel">
       <h2>{t("privx.own")}</h2>
       <p>{t("privx.11")}</p>
@@ -121,7 +122,8 @@ function OwnData() {
         <li><Link href="/chat"><span><strong>{t("privx.13")}</strong><small>{t("privx.13s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>
       </ul>
     </section>
-  );
+    {role && <MyDataRequests />}
+  </>);
 }
 
 export function OperationalPrivacy() {

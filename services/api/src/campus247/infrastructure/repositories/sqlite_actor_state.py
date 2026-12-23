@@ -221,6 +221,12 @@ class SQLiteActorStateStore:
             except (ValueError, TypeError):
                 raise StorageCorrupt("STATE_RECEIPT_INVALID") from None
 
+    def owners(self, tenant, namespace):
+        """Every account with a record in this namespace, for a system job that then reads each one in its own scope."""
+        with self.connect() as connection:
+            return [row[0] for row in connection.execute(
+                "SELECT DISTINCT owner FROM unified_actor_state WHERE tenant=? AND namespace=? ORDER BY owner", (tenant, namespace))]
+
     def list_current(self, scope, namespace, *, after_key="", limit=50):
         """Bounded actor-owned management page, including immutable integrity."""
         if type(limit) is not int or not 1 <= limit <= 100 or namespace not in PAYLOAD_MODELS:

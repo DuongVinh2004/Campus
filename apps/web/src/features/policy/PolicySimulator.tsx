@@ -90,7 +90,7 @@ function FieldInput({ field, value, onChange }: { field: PolicyField; value: unk
       {field.type === "enum" ? (
         <select {...props} value={text} onChange={change}>
           <option value="">Chưa biết</option>
-          {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
+          {field.values.map(v => <option key={v} value={v}>{sentence(field.value_labels?.[v] ?? v)}</option>)}
         </select>
       ) : field.type === "date" ? <DateInput {...props} value={text} onChange={change} />
         : <input {...props} type="text" value={text} placeholder="Để trống nếu chưa biết" onChange={change} />}
@@ -146,6 +146,7 @@ export function PolicySimulator() {
   const [topic, setTopic] = useState<string | null>(null);
   const [form, setForm] = useState<PolicyForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const [cohort, setCohort] = useState("");  // asked for only when a rule applies to some cohorts
   const [result, setResult] = useState<PolicyResult | null>(null);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +167,7 @@ export function PolicySimulator() {
   useEffect(loadTopics, [loadTopics]);
 
   const open = useCallback((next: string, prefill: Record<string, unknown> = {}) => {
-    setTopic(next); setForm(null); setResult(null); setValues(prefill); setVary(""); setStale(false); setError("");
+    setTopic(next); setForm(null); setResult(null); setValues(prefill); setVary(""); setCohort(""); setStale(false); setError("");
     policyApi.form(next).then(setForm).catch(e => setError(message(e)));
   }, []);
   const close = () => { setTopic(null); setForm(null); setResult(null); setError(""); };
@@ -186,8 +187,8 @@ export function PolicySimulator() {
     if (!topic) return;
     if (debounce.current) clearTimeout(debounce.current);
     setBusy(true); setError("");
-    try { setResult(await policyApi.evaluate(topic, inputs)); setStale(false); } catch (e) { setError(message(e)); } finally { setBusy(false); }
-  }, [topic]);
+    try { setResult(await (cohort ? policyApi.evaluate(topic, inputs, cohort) : policyApi.evaluate(topic, inputs))); setStale(false); } catch (e) { setStale(true); setError(message(e)); } finally { setBusy(false); }
+  }, [topic, cohort]);
 
   const change = (key: string, value: unknown) => {
     setValues(({ [key]: _old, ...rest }) => (value === undefined ? rest : { ...rest, [key]: value }));
@@ -246,6 +247,14 @@ export function PolicySimulator() {
               <h2 className="rule-ask">{sentence(who)} có thuộc diện “{form.conclusion}” không?</h2>
               <p>Điền những gì {who === "bạn" ? "bạn biết" : "có trong hồ sơ"}. Ô để trống được hiểu là chưa biết, hệ thống không đoán thay.</p>
             </div>
+            {form.needs_cohort && (
+              <div className="campus-field">
+                <label htmlFor="rule-cohort">Khóa</label>
+                <input id="rule-cohort" type="text" inputMode="numeric" maxLength={2} value={cohort} placeholder="Để trống nếu chưa biết" aria-describedby="rule-cohort-hint"
+                  onChange={e => { setCohort(e.target.value.replace(/\D/g, "")); setStale(true); }} />
+                <small id="rule-cohort-hint">Hai số của khóa, ví dụ 66. Quy định này khác nhau theo khóa.</small>
+              </div>
+            )}
             {form.fields.map(f => <FieldInput key={f.var} field={f} value={values[f.var]} onChange={v => change(f.var, v)} />)}
             {error && <div role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
             <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? "Đang kiểm tra…" : result ? "Kiểm tra lại" : "Kiểm tra"}</button>
@@ -265,7 +274,7 @@ export function PolicySimulator() {
               {result.outcome === "UNDETERMINED" && (
                 <div className="rule-part">
                   {result.reason && REASON_TEXT[result.reason] && <p>{REASON_TEXT[result.reason]}</p>}
-                  {result.missing.length > 0 && <p>Còn thiếu: <strong>{result.missing.map(m => form.fields.find(f => f.var === m)?.label ?? m).join("; ")}</strong>.</p>}
+                  {result.missing.length > 0 && <p>Còn thiếu: <strong>{result.missing.map(m => m === "student.cohort" ? "Khóa" : form.fields.find(f => f.var === m)?.label ?? m).join("; ")}</strong>.</p>}
                   {result.refer_to && <p>Bạn có thể hỏi Phòng Đào tạo để được xác nhận.{who === "bạn" && <> <Link href="/tickets?kind=GENERAL_SUPPORT">Gửi câu hỏi cho cán bộ</Link></>}</p>}
                 </div>
               )}

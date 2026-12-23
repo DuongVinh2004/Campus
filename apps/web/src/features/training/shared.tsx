@@ -20,10 +20,12 @@ export function SimulatedNote() {
   );
 }
 
-interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[]; days: string[] }
+interface FindingGroup { finding: TrainingFinding; count: number; weeks: number[]; days: string[]; people: string[] }
 
 const STAMP = /\d{2}:\d{2} \d{2}\/\d{2}\/\d{4}/;
 const DATE = /\d{2}\/\d{2}(?:\/\d{4})?/g;
+/** The office reads whose registration a finding is about ("Sinh viên SV01: tổng 3 tín chỉ …"). */
+const PERSON = /^Sinh viên (\S+): (.+)$/;
 
 /**
  * One line per code + level + what it is about: the same clash in fifteen weeks is one finding with the weeks or days listed.
@@ -32,20 +34,29 @@ const DATE = /\d{2}\/\d{2}(?:\/\d{4})?/g;
 export function groupFindings(findings: TrainingFinding[]): FindingGroup[] {
   const groups = new Map<string, FindingGroup>();
   for (const finding of findings) {
+    const person = PERSON.exec(finding.message);
     // A message that names the date of each occurrence ("… NN1 02/08 (06:30 02/08/2039) và …") is the same finding on
     // another day once its dates are blanked; the per-occurrence ref would keep every week apart.
     const dated = STAMP.test(finding.message);
-    const what = dated ? finding.message.replace(DATE, "#") : finding.ref ?? finding.message.replace(/\d+/g, "#");
+    const what = person ? person[2] : dated ? finding.message.replace(DATE, "#") : finding.ref ?? finding.message.replace(/\d+/g, "#");
     const key = `${finding.code}|${finding.level}|${what}`;
     const week = /tuần\s+(\d+)/i.exec(finding.message);
     const day = dated ? /\d{2}\/\d{2}/.exec(STAMP.exec(finding.message)?.[0].slice(6) ?? "") : null;
-    const group = groups.get(key) ?? { finding, count: 0, weeks: [], days: [] };
+    const group = groups.get(key) ?? { finding, count: 0, weeks: [], days: [], people: [] };
     group.count += 1;
     if (week && !group.weeks.includes(Number(week[1]))) group.weeks.push(Number(week[1]));
+    if (person && !group.people.includes(person[1])) group.people.push(person[1]);
     if (day && !group.days.includes(day[0])) group.days.push(day[0]);
     groups.set(key, group);
   }
   return [...groups.values()].map(group => ({ ...group, weeks: [...group.weeks].sort((a, b) => a - b) }));
+}
+
+/** "3 sinh viên (SV01, SV02, SV03): tổng 3 tín chỉ …": the same words about several people are one line. */
+function wording({ finding, people }: FindingGroup): string {
+  if (people.length < 2) return finding.message;
+  const names = people.slice(0, 3).join(", ") + (people.length > 3 ? ", …" : "");
+  return `${people.length} sinh viên (${names}): ${PERSON.exec(finding.message)?.[2] ?? finding.message}`;
 }
 
 function occurrences({ count, weeks, days }: FindingGroup): string {
@@ -67,14 +78,15 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
     <section aria-label={title} className="findings">
       {!reasonsOnly && <h3>{title}</h3>}
       <ul>
-        {ordered.map(({ finding: f, count, weeks, days }, index) => {
+        {ordered.map((group, index) => {
+          const { finding: f, count, people } = group;
           const Mark = f.level === "BLOCK" ? Ban : AlertTriangle;
           return (
             <li key={`${f.code}-${f.ref ?? ""}-${index}`} data-level={f.level} data-code={f.code}>
               <Mark size={18} aria-hidden="true" />
               <div>
                 <p><strong>{findingLabel(f.code)}</strong>{!reasonsOnly && <span>{f.level === "BLOCK" ? "Phải sửa" : "Nên xem lại"}</span>}</p>
-                <p>{f.message}{count > 1 && <span data-testid="finding-count"> ({occurrences({ finding: f, count, weeks, days })})</span>}</p>
+                <p>{wording(group)}{count > Math.max(1, people.length) && <span data-testid="finding-count"> ({occurrences(group)})</span>}</p>
                 {hasBasis(f.basis) && <small>Căn cứ: {f.basis}</small>}
               </div>
             </li>
@@ -211,6 +223,11 @@ export function sectionName(section: { course_code: string; section_code: string
 
 /** "Học kỳ 1 năm học 2026–2027" next to the year it belongs to is just "Học kỳ 1". */
 export const shortTerm = (name: string) => name.replace(/\s*năm học.*$/i, "") || name;
+
+/** What an edit form changed: only those boxes are sent, so the confirmation and the log name them and nothing else. */
+export function changedOnly<T extends object>(before: T, after: T): Partial<T> {
+  return Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key as keyof T]))) as Partial<T>;
+}
 
 /** Week numbers the short way: 1, 2, 3, 5 -> "1–3, 5". */
 export function weekRanges(weeks: number[]): string {

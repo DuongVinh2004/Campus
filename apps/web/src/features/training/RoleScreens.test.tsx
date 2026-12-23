@@ -83,6 +83,37 @@ describe("TrainingApprovals (Ban Giám hiệu)", () => {
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years/y1:return", "/v1/training/previews/pv-r:confirm"]));
   });
 
+  it("decides the special schedule of a class while no plan is waiting, naming the class by its code", async () => {
+    const api = fakeApi({
+      "GET /v1/training/approvals": () => [],
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [term({ year_code: "2026-2027" }), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "FINALIZED" })] })],
+      "POST /v1/training/decisions": () => preview({ preview_id: "pv-s", effects: ["Ghi quyết định của Hiệu trưởng về lịch học đặc thù của lớp IT3090-01."] }),
+      "POST /v1/training/previews/pv-s:confirm": () => ({ id: "d2" }),
+    });
+    wrap(<TrainingApprovals />);
+    const panel = await screen.findByRole("region", { name: "Lịch học đặc thù" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Ra quyết định cho một lớp" }));
+    const form = within(panel).getByRole("form", { name: "Quyết định lịch học đặc thù" });
+    expect(within(form).getByRole("combobox", { name: "Học kỳ" })).toHaveValue("t1");  // the only term that is not final
+    fireEvent.change(within(form).getByRole("textbox", { name: "Mã lớp học phần" }), { target: { value: " IT3090-01 " } });
+    fireEvent.change(within(form).getByRole("textbox", { name: /Nội dung quyết định/ }), { target: { value: "Cho học tập trung ở phòng thí nghiệm" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Ra quyết định" }));
+    const card = await dialog();
+    expect(within(card).getByText("Học kỳ II năm học 2026–2027")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Ra quyết định" }));
+    expect(await within(panel).findByText("Đã ghi quyết định cho lớp IT3090-01.")).toBeInTheDocument();
+    expect(api.writes()[0].body).toEqual({ kind: "SPECIAL_SCHEDULE", term_id: "t1", section_code: "IT3090-01", note: "Cho học tập trung ở phòng thí nghiệm" });
+  });
+
+  it("tells the board why an approved plan comes back, or why it was returned last time", async () => {
+    fakeApi({ "GET /v1/training/approvals": () => [submitted({ amends_id: "y0", decision_note: "Lùi học kỳ I một tuần", decided_at: null }),
+      submitted({ id: "y2", code: "2027-2028", decision_note: "Thiếu tuần thi", decided_at: "2026-06-02T02:00:00+00:00" })], "GET /v1/training/years": () => [] });
+    wrap(<TrainingApprovals />);
+    const [first, second] = await screen.findAllByRole("article");
+    expect(first).toHaveTextContent("Kế hoạch đã duyệt được điều chỉnh vì: Lùi học kỳ I một tuần");
+    expect(second).toHaveTextContent("Lần trước trả lại vì: Thiếu tuần thi");
+  });
+
   it("shows the empty and the forbidden states", async () => {
     fakeApi({ "GET /v1/training/approvals": () => [], "GET /v1/training/years": () => ({ items: [year({ status: "APPROVED", decision_note: "Đồng ý kế hoạch", terms: [term()] }), year({ id: "y0", code: "2025-2026", status: "DRAFT", terms: [] })] }) });
     wrap(<TrainingApprovals />);
@@ -168,6 +199,44 @@ describe("TeachingAssignments (trưởng bộ môn)", () => {
     expect(within(card).getByText("ThS. Phạm Thu Hà")).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Phân công" }));
     await waitFor(() => expect(api.writes().at(-1)).toMatchObject({ path: "/v1/training/previews/pv-ok:confirm" }));
+  });
+});
+
+describe("TeachingAssignments in a running term", () => {
+  it("offers the office only lecturers of the department of the course", async () => {
+    const lecturer = (subject_id: string, display_name: string, department_code: string | null) => ({ subject_id, display_name, department_code, sections: 0, teaching_hours: 0, busy: [] });
+    fakeApi({ "GET /v1/training/assignments\\?term=t1": () => ({ term_id: "t1", term: "Học kỳ I", term_status: "PLANNING", scope: "ALL", departments: [],
+      sections: [section({ department_code: "CNPM" })], lecturers: [lecturer("gv2", "ThS. Phạm Thu Hà", "CNPM"), lecturer("gv8", "TS. Vũ Đức Toàn", "TOAN"), lecturer("gv9", "Tài khoản thử", null)] }) });
+    wrap(<TeachingAssignments termId="t1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Phân công cho lớp IT3090-01" }));
+    const offered = within(screen.getByRole("form", { name: "Chọn giảng viên cho lớp IT3090-01" })).getAllByRole("radio");
+    expect(offered.map(r => r.closest("label")!.querySelector("strong")!.textContent)).toEqual(["ThS. Phạm Thu Hà"]);
+  });
+
+  it("hands a class over from its next lesson with a reason, and offers nothing for a class that is over", async () => {
+    const lesson = (weeks: number[]) => [{ id: "m1", section_id: "s1", code: "B1", weekday: 0, period_from: 1, period_to: 3, room_code: "H3-301", weeks, kind: "LT" as const }];
+    const taught = { lecturer_subject_id: "gv1", lecturer_name: "TS. Lê Minh Châu" };
+    const api = fakeApi({
+      "GET /v1/training/assignments\\?term=t1": () => ({
+        term_id: "t1", term: "Học kỳ I", term_status: "FINALIZED", from_week: 5, scope: "MEMBER", departments: ["CNPM"],
+        sections: [section({ ...taught, meetings: lesson([4, 5, 6]) }), section({ id: "s3", section_code: "IT3090-03", ...taught, meetings: lesson([1, 2]) })],
+        lecturers: [{ subject_id: "gv2", display_name: "ThS. Phạm Thu Hà", department_code: "CNPM", sections: 1, teaching_hours: 3,
+          busy: [{ section_id: "s9", section_code: "IT1010-01", course_code: "IT1010", department_code: "CNPM", meeting_id: "m9", weekday: 0, period_from: 1, period_to: 3, weeks: [4], room_code: "H1-101", kind: "LT" }] }],
+      }),
+      "POST /v1/training/sections/s1/assignment": () => preview({ preview_id: "pv-run" }),
+    });
+    wrap(<TeachingAssignments termId="t1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Đổi giảng viên cho lớp IT3090-01" }));
+    expect(screen.queryByRole("button", { name: "Đổi giảng viên cho lớp IT3090-03" })).toBeNull();
+    const form = screen.getByRole("form", { name: "Chọn giảng viên cho lớp IT3090-01" });
+    expect(form).toHaveTextContent("Không trùng giờ"); // the clash of week 4 is over
+    fireEvent.click(within(form).getByRole("radio", { name: /ThS\. Phạm Thu Hà/ }));
+    fireEvent.click(within(form).getByRole("button", { name: "Đổi giảng viên" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Ghi lý do, ít nhất 8 ký tự.");
+    fireEvent.change(within(form).getByLabelText(/Lý do/), { target: { value: "Thầy nghỉ ốm dài ngày" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Đổi giảng viên" }));
+    await dialog();
+    expect(api.writes()[0].body).toEqual({ lecturer_subject_id: "gv2", reason: "Thầy nghỉ ốm dài ngày" });
   });
 });
 
@@ -298,6 +367,28 @@ describe("Registration (sinh viên)", () => {
     await waitFor(() => expect(api.writes()).toHaveLength(2));
     expect(api.writes()[1]).toMatchObject({ path: "/v1/registration/previews/pv-en:confirm", body: undefined });
     expect(api.writes()[1].headers["Idempotency-Key"]).toBeTruthy();
+  });
+
+  it("takes back a withdrawal request and a wish the office has not answered", async () => {
+    const api = fakeApi({
+      "GET /v1/registration/current": () => current({}, { rounds: [], enrolments: [{ id: "e1", section_id: "s9", section_code: "MI2020-01", course_code: "MI2020",
+        course_name: "Xác suất thống kê", credits: 3, status: "ACTIVE", counts_toward_credits: 1, withdrawal_status: "PENDING", withdrawal_id: "w1" }] }),
+      "GET /v1/registration/wishes": () => [{ id: "v1", term_id: "t1", course_code: "IT3080", course_name: "Mạng máy tính", status: "OPEN" },
+        { id: "v2", term_id: "t1", course_code: "IT3100", status: "DECLINED" }],
+      "DELETE /v1/registration/withdrawals/w1": () => preview({ preview_id: "pv-r" }),
+      "DELETE /v1/registration/wishes/v1": () => preview({ preview_id: "pv-v" }),
+      "POST /v1/registration/previews/pv-.:confirm": () => ({ retracted: true }),
+    });
+    wrap(<Registration />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rút lại yêu cầu Xác suất thống kê" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Rút lại yêu cầu" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(2));
+    expect(screen.getAllByRole("button", { name: /^Rút lại nguyện vọng/ })).toHaveLength(1); // the declined one is answered
+    fireEvent.click(screen.getByRole("button", { name: "Rút lại nguyện vọng Mạng máy tính (IT3080)" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Rút lại nguyện vọng" }));
+    await waitFor(() => expect(api.writes().map(c => `${c.method} ${c.path}`)).toEqual([
+      "DELETE /v1/registration/withdrawals/w1", "POST /v1/registration/previews/pv-r:confirm",
+      "DELETE /v1/registration/wishes/v1", "POST /v1/registration/previews/pv-v:confirm"]));
   });
 
   it("cancels within the round and asks a reason before a withdrawal in the withdrawal round", async () => {

@@ -138,6 +138,20 @@ it("keeps the selected saved record and expected version after navigation", asyn
     form: { reason: "Unsent edit of saved form" } });
 });
 
+it("deletes a saved draft by its version and forgets it on this page", async () => {
+  const row = (id: string, reason: string) => ({ id, version: 2, form: { kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason }, status: "DRAFT", sent_to_university: false, updated_at: "2026-11-10T00:00:00Z" });
+  calls.get.mockImplementation(async (path: string) => path === "/v1/users/me"
+    ? { user_id: calls.actor, display_name: calls.actor, roles: ["STUDENT"] } : { items: [row("saved-a", "Bản cần xóa"), row("saved-b", "Bản giữ lại")] });
+  render(<View />);
+  await screen.findByText("Bản cần xóa");
+  calls.post.mockResolvedValueOnce({ effect: "draft_discarded", id: "saved-a" });
+  fireEvent.click(screen.getByTestId("draft-discard-saved-a"));
+  await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/v1/student-preparations/saved-a/discard", { expected_version: 2 }));
+  expect(await screen.findByText("Đã xóa bản nháp.")).toBeDefined();
+  expect(screen.queryByText("Bản cần xóa")).toBeNull();
+  expect(screen.getByText("Bản giữ lại")).toBeDefined();
+});
+
 it("opens an explicit different record without losing the earlier unsent edit", async () => {
   const form = (reason: string) => ({ kind: "GENERAL_SUPPORT", purpose: "", recipient: "", course: "", reason });
   const row = (id: string) => ({ id, version: 2, form: form("Saved " + id), status: "DRAFT", sent_to_university: false, updated_at: "2026-11-10T00:00:00Z" });

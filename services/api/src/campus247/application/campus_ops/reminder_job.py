@@ -16,6 +16,23 @@ def run_once(store, resolver_factory: Callable[[], Callable[[str], str | None]],
     return deliver(store, exam_candidates(store, resolver_factory(), now=now), now=now)
 
 
+async def run_room_request_expiry(ops, *, every_s: float = 300.0, passes: int | None = None) -> None:
+    """Close teaching-room requests whose hour came without an answer. A failed pass is logged and retried."""
+    done = 0
+    while passes is None or done < passes:
+        try:
+            closed = await asyncio.to_thread(ops.expire_room_requests)
+            if closed:
+                LOG.info("room_requests_expired count=%d", closed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 -- keep the loop alive; the next pass tries again
+            LOG.warning("room_request_expiry_failed kind=%s", type(error).__name__)
+        done += 1
+        if passes is None or done < passes:
+            await asyncio.sleep(every_s)
+
+
 async def run_reminders(store, resolver_factory: Callable[[], Callable[[str], str | None]], *, every_s: float = 300.0,
                         clock: Callable[[], datetime] = lambda: datetime.now(UTC), passes: int | None = None) -> None:
     """Repeat `run_once` every `every_s` seconds until cancelled (or `passes` times, for tests). A failed pass is logged and retried."""

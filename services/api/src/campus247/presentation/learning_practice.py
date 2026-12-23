@@ -33,6 +33,9 @@ def practice_input_models(model):
             explanation=(Explanation, ""), citations=(list[LearningPracticeCitation], Field(min_length=1, max_length=3)),
         ),
         "practice-set-publish": model("LearningPracticePublish", revision=(int, Field(strict=True, ge=1))),
+        "practice-set-retire": model("LearningPracticeRetire", revision=(int, Field(strict=True, ge=1))),
+        "practice-item-remove": model("LearningPracticeItemRemove", revision=(
+            int, Field(strict=True, ge=1, description="Revision of the question set the lecturer was looking at."))),
         "practice-attempt-save": model(
             "LearningPracticeAttempt", choices=(list[str] | None, Field(default=None, max_length=6)),
             text=(Annotated[str, StringConstraints(max_length=500)] | None, None),
@@ -52,6 +55,8 @@ def register_practice_routes(router, read_endpoint, write_endpoint):
         ("/sessions/{session_id}/practice-sets", "POST", "practice-set-create", "session_id"),
         ("/practice-sets/{set_id}/items", "PUT", "practice-item-save", "set_id"),
         ("/practice-sets/{set_id}/publication", "POST", "practice-set-publish", "set_id"),
+        ("/practice-sets/{set_id}/retirement", "POST", "practice-set-retire", "set_id"),
+        ("/practice-items/{item_id}/removal", "POST", "practice-item-remove", "item_id"),
         ("/practice-items/{item_id}/attempts", "POST", "practice-attempt-save", "item_id"),
     ):
         router.add_api_route(path, write_endpoint(action, target), methods=[method], name=f"learning_{action}")

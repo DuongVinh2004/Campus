@@ -261,18 +261,21 @@ def verbatim_issues(body: dict, text_of_unit: Callable[[str], str | None]) -> li
     return issues
 
 
+def cited_sources(body: dict) -> list[tuple[str, Source]]:
+    """(where, source) for every readable source of a rule: "conclusion", a condition's id, or an exception's rule id."""
+    raw = []
+    if isinstance(body.get("conclusion"), dict):
+        raw.append(("conclusion", body["conclusion"].get("source")))
+    if isinstance(body.get("when"), dict):
+        raw += [(str(n.get("id")), n.get("source")) for n in predicates(body["when"])]
+    raw += [(str(e.get("rule_id")), e.get("source")) for e in body.get("exceptions") or () if isinstance(e, dict)]
+    return [(where, src) for where, value in raw if (src := Source.parse(value)) is not None]
+
+
 def source_hashes(body: dict, text_of_unit: Callable[[str], str | None]) -> dict[str, str]:
     """unit_id -> sha256(text) for every unit the rule cites (used for STALE detection)."""
     out: dict[str, str] = {}
-    srcs = []
-    if isinstance(body.get("conclusion"), dict):
-        srcs.append(body["conclusion"].get("source"))
-    srcs += [n.get("source") for n in predicates(body.get("when") or {})]
-    srcs += [e.get("source") for e in body.get("exceptions") or ()]
-    for raw in srcs:
-        src = Source.parse(raw)
-        if src is None:
-            continue
+    for _, src in cited_sources(body):
         text = text_of_unit(src.unit_id)
         if text is not None:
             out[src.unit_id] = quote_span_hash(text)

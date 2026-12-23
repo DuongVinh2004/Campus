@@ -15,7 +15,6 @@ describe("successMessage", () => {
     ["POST", "/v1/learning/versions/v1/publish", "Đã công bố học liệu."],
     ["DELETE", "/v1/students/me/schedule/events/e1", "Đã cập nhật lịch cá nhân."],
     ["DELETE", "/v1/learning/me/something/1", "Đã xóa."],
-    ["POST", "/v1/nudges/k1/done", "Đã đánh dấu xong."],
     ["POST", "/v1/answer-gap-reports", "Đã gửi báo thiếu thông tin."],
     ["POST", "/v1/knowledge/platform/documents/v1/approve", "Đã duyệt tài liệu."],
     ["POST", "/v1/policy-rules/drafts/d1/review", "Đã ghi kết quả duyệt."],
@@ -27,6 +26,8 @@ describe("successMessage", () => {
   it.each([
     ["POST", "/v1/rooms/book/preview"],
     ["POST", "/v1/rooms/book"],
+    ["POST", "/v1/nudges/k1/done"],
+    ["POST", "/v1/nudges/k1/restore"],
     ["POST", "/v1/announcements:audience-preview"],
     ["POST", "/v1/announcements/drafts"],
     ["PUT", "/v1/announcements/a1/draft"],
@@ -110,12 +111,12 @@ describe("training office and registration toasts", () => {
   });
 
   it("has a message for every action the service can confirm", () => {
-    const actions = ["year.create", "year.update", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
-      "term.create", "term.update", "round.create", "round.open", "round.close", "department.create", "course.create",
+    const actions = ["year.create", "year.update", "year.delete", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
+      "term.create", "term.update", "term.delete", "round.create", "round.update", "round.delete", "round.open", "round.close", "department.create", "course.create",
       "course.update", "course.delete", "curriculum.import", "curriculum.item_update", "section.create", "section.update",
       "section.cancel", "section.enrol_class", "section.assign", "meeting.create", "meeting.update", "meeting.delete",
       "exam.create", "exam.update", "exam.delete", "term.publish", "term.finalize", "meeting.change", "wishes.open_section", "withdrawal.decide",
-      "enrol.create", "enrol.cancel", "withdrawal.create", "wish.create"];
+      "wishes.decline", "enrol.create", "enrol.cancel", "withdrawal.create", "withdrawal.retract", "wish.create", "wish.retract"];
     expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
     expect(TRAINING_ACTION_MESSAGES["term.finalize"]).toBe("Đã chốt danh sách lớp.");
     expect(TRAINING_ACTION_MESSAGES["meeting.change"]).toBe("Đã điều chỉnh buổi học.");

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,11 +39,11 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
                 client_id=body.client_id,
             )
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except StorageConflict:
-            raise HTTPException(status_code=409,detail="Privacy request client ID conflict") from None
+            raise HTTPException(status_code=409,detail="Mã yêu cầu này đã dùng cho một yêu cầu khác. Hãy tải lại trang rồi gửi lại.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 
@@ -68,13 +69,11 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         try:
             views = service.list_my_requests(identity)
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         return JSONResponse(status_code=200, headers={"Cache-Control": "no-store"},
-            content={"items": [{"request_id": v.request_id, "request_type": v.request_type, "status": v.status,
-                                "received_at": v.received_at, "updated_at": v.updated_at, "next_action": v.next_action}
-                               for v in views]})
+            content={"items": [asdict(v) for v in views]})
 
     @router.get("/v1/privacy/requests/{privacy_request_id}")
     async def get_my_privacy_request_status(
@@ -85,23 +84,16 @@ def create_privacy_request_router(service: PrivacyRequestService) -> APIRouter:
         try:
             status_view = service.get_my_request_status(identity, privacy_request_id)
         except ServiceUnavailableError:
-            raise HTTPException(status_code=503,detail="Privacy request storage unavailable") from None
+            raise HTTPException(status_code=503,detail="Chưa đọc được kho yêu cầu dữ liệu cá nhân. Hãy thử lại sau ít phút.") from None
         except PermissionError:
-            raise HTTPException(status_code=403,detail="Privacy request scope forbidden") from None
+            raise HTTPException(status_code=403,detail="Bạn không có quyền với yêu cầu này.") from None
         if not status_view:
-            raise HTTPException(status_code=404, detail="Privacy request not found")
+            raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu này.")
 
-        content = {
-            "request_id": status_view.request_id,
-            "request_type": status_view.request_type,
-            "status": status_view.status,
-            "received_at": status_view.received_at,
-            "updated_at": status_view.updated_at,
-            "next_action": status_view.next_action,
-        }
         return JSONResponse(
             status_code=200,
-            content=content,
+            # Status and answer only (API-PRIV-005); the words the person sent are in their own list.
+            content={key: value for key, value in asdict(status_view).items() if key not in {"correction_summary", "requester_note"}},
             headers={"Cache-Control": "no-store"},
         )
 

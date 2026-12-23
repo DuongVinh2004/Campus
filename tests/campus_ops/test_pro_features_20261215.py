@@ -232,7 +232,9 @@ def test_an_overdue_case_can_be_nudged_once_a_day_and_rises_in_the_queue(svc, st
 
 
 def test_one_rating_per_closed_case_and_the_kpis_show_their_counts(svc, store, student, officer, admin):
-    answered_before = svc.service_kpis()["first_response_hours_median"]["cases"]  # the store seeds a few answered cases
+    seeded = svc.service_kpis()  # the store seeds a few answered cases and one closed on time
+    answered_before, closed_before = seeded["first_response_hours_median"]["cases"], seeded["sla_on_time"]
+    assert closed_before == {"numerator": 1, "denominator": 1, "rate": 1.0}
     t = submit(svc, student)
     with pytest.raises(OpsError):
         svc.rate_ticket(student, t["id"], 5, "")
@@ -248,7 +250,7 @@ def test_one_rating_per_closed_case_and_the_kpis_show_their_counts(svc, store, s
         c.execute("UPDATE ops_tickets SET due_at=? WHERE id=?", ((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), late["id"]))
     svc.staff_set_status(officer, late["id"], "REJECTED", "Không thuộc phạm vi.")
     kpis = svc.admin_overview(admin)["kpis"]
-    assert kpis["sla_on_time"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert kpis["sla_on_time"] == {"numerator": 2, "denominator": 3, "rate": 0.667}  # of the two sent here, one was late
     assert kpis["csat"]["count"] == 1 and kpis["csat"]["average"] == 4 and kpis["csat"]["distribution"]["4"] == 1
     assert kpis["first_response_hours_median"]["cases"] == answered_before + 2
 

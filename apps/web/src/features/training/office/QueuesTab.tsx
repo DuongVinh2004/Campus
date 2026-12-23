@@ -20,6 +20,8 @@ export function QueuesTab({ term, year, onOpenTab }: OfficeContext) {
   );
 }
 
+const who = (w: Withdrawal) => w.display_name ? `${w.display_name} (${w.student_code})` : w.student_code ?? "Chưa rõ";
+
 function Withdrawals({ termId }: { termId: string }) {
   const list = useLoad(`withdrawals:${termId}`, () => trainingApi.withdrawals({ status: "PENDING", term: termId }));
   const write = useTrainingWrite();
@@ -31,7 +33,7 @@ function Withdrawals({ termId }: { termId: string }) {
     const done = await write.run(trainingApi.decideWithdrawal(w.id, decision, note.trim()), {
       title: decision === "APPROVED" ? "Chấp nhận yêu cầu rút bớt?" : "Từ chối yêu cầu rút bớt?",
       confirmLabel: decision === "APPROVED" ? "Chấp nhận" : "Từ chối", destructive: decision === "REJECTED",
-      details: [{ label: "Sinh viên", value: w.student_code ?? "Chưa rõ" }, { label: "Lớp học phần", value: what },
+      details: [{ label: "Sinh viên", value: who(w) }, { label: "Lớp học phần", value: what },
         { label: "Lý do của sinh viên", value: w.reason || "Không ghi" }, ...(note.trim() ? [{ label: "Lời nhắn", value: note.trim() }] : [])],
     });
     if (done) { setActing(null); list.reload(); }
@@ -47,9 +49,9 @@ function Withdrawals({ termId }: { termId: string }) {
             return (
               <li key={w.id} className="campus-entry">
                 <div className="campus-entry-what">
-                  <strong>{w.student_code} xin rút {w.section_code ? sectionName({ course_code: w.course_code, section_code: w.section_code }) : w.course_code}</strong>
+                  <strong>{who(w)} xin rút {w.section_code ? sectionName({ course_code: w.course_code, section_code: w.section_code }) : w.course_code}</strong>
                   <span>{w.reason ? `Lý do: ${w.reason}` : "Sinh viên không ghi lý do."}</span>
-                  <small>Gửi lúc {viDateTime(w.created_at)}</small>
+                  <small>Gửi lúc {viDateTime(w.created_at)}{w.class_code ? `, lớp ${w.class_code}` : ""}</small>
                 </div>
                 {!open && (
                   <div className="campus-entry-actions">
@@ -78,6 +80,7 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
   const list = useLoad(`wishes:${termId}`, () => trainingApi.wishes(termId));
   const write = useTrainingWrite();
   const [opening, setOpening] = useState<{ course: string; section_code: string; capacity: number } | null>(null);
+  const [declining, setDeclining] = useState<{ course: string; reason: string } | null>(null);
   const open = async (wish: WishSummary) => {
     if (!opening) return;
     const done = await write.run(trainingApi.openSectionFromWishes(termId, { course_code: wish.course_code, section_code: opening.section_code.trim(),
@@ -88,6 +91,15 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
     });
     if (done) { setOpening(null); list.reload(); }
   };
+  const decline = async (wish: WishSummary) => {
+    if (!declining) return;
+    const done = await write.run(trainingApi.declineWishes(termId, wish.course_code, declining.reason.trim()), {
+      title: "Không mở lớp theo nguyện vọng?", confirmLabel: "Báo không mở lớp", destructive: true,
+      details: [{ label: "Học phần", value: `${wish.course_code} ${wish.course_name ?? ""}`.trim() }, { label: "Số nguyện vọng", value: String(wish.n) },
+        { label: "Lý do", value: declining.reason.trim() }],
+    });
+    if (done) { setDeclining(null); list.reload(); }
+  };
   const rows = [...(list.data ?? [])].sort((a, b) => b.n - a.n);
   return (
     <section className="campus-panel" aria-label="Nguyện vọng mở lớp">
@@ -96,12 +108,26 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
         rows.length === 0 ? <Empty>Chưa có nguyện vọng nào.</Empty> : (
           <ul className="campus-entries">{rows.map(w => {
             const form = opening?.course === w.course_code && w.status === "OPEN" ? opening : null;
+            const refusal = declining?.course === w.course_code && w.status === "OPEN" ? declining : null;
             return (
               <li key={`${w.course_code}-${w.status}`} className="campus-entry" data-muted={w.status === "OPEN" ? undefined : ""}>
                 <div className="campus-entry-what"><strong>{w.course_name || w.course_code}</strong><span>{w.course_code}, {w.n} sinh viên muốn học</span></div>
                 {w.status !== "OPEN" && <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span>}
-                {editable && w.status === "OPEN" && !form && <button type="button" className="fluent-btn-secondary"
-                  onClick={() => { write.clear(); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); }}>Mở lớp</button>}
+                {w.status === "OPEN" && !form && !refusal && <div className="campus-entry-actions">
+                  <button type="button" className="campus-text-button" disabled={write.busy}
+                    onClick={() => { write.clear(); setOpening(null); setDeclining({ course: w.course_code, reason: "" }); }}>Không mở lớp<span className="sr-only"> {w.course_name || w.course_code}</span></button>
+                  {editable && <button type="button" className="fluent-btn-secondary" disabled={write.busy}
+                    onClick={() => { write.clear(); setDeclining(null); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); }}>Mở lớp</button>}
+                </div>}
+                {refusal && (
+                  <div className="campus-entry-form">
+                    <WriteOutcome error={write.error} findings={write.findings} />
+                    <CheckedForm label={`Không mở lớp ${w.course_code}`} submit="Báo không mở lớp" danger busy={write.busy} onSubmit={() => void decline(w)} onClose={() => setDeclining(null)}>
+                      <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Các sinh viên đã gửi nguyện vọng đọc được lời này." wide>
+                        <textarea required data-min={NOTE_MIN} rows={2} value={refusal.reason} onChange={e => setDeclining({ ...refusal, reason: e.target.value })} /></Field>
+                    </CheckedForm>
+                  </div>
+                )}
                 {form && (
                   <div className="campus-entry-form">
                     <WriteOutcome error={write.error} findings={write.findings} />

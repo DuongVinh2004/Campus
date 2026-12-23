@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, CircleCheck, Clock3 } from "lucide-react";
+import { CircleCheck, Clock3, EyeOff } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { nudgesApi, type NudgeItem } from "../../lib/nudges-api";
 import { useFeature } from "../../lib/features";
@@ -69,31 +69,39 @@ export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?:
   return <details className="today-preferences switches"><summary>{t("remind.options")}</summary>{body}</details>;
 }
 
-/** "Việc cần làm hôm nay": computed live from the person's own signals; done and snooze act on one item at a time.
+/** "Việc cần làm hôm nay": computed live from the person's own signals; hide and snooze act on one item at a time.
+ *  Hiding says "hidden", not "done": only the source knows that a notice was confirmed or a case answered.
  *  `quiet` (roles with few signals): nothing at all while loading, on failure or when there is nothing to do. */
 export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
   const t = useT();
   const roles = useShellActor()?.roles;
   const [items, setItems] = useState<NudgeItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ key: string; title: string; text: MessageKey } | null>(null);  // the last item pressed away, for "undo"
 
   const load = useCallback(() => {
     nudgesApi.today().then(r => { setItems(r.items); setError(null); }).catch(e => setError(problemMessage(e, t("tasks.loadFailed"))));
   }, [t]);
   useEffect(load, [load]);
 
-  const act = async (action: () => Promise<unknown>) => {
-    try { await action(); load(); } catch (e) { setError(problemMessage(e, t("tasks.actFailed"))); }
+  const act = async (action: () => Promise<unknown>, after: typeof removed) => {
+    try { await action(); setRemoved(after); load(); } catch (e) { setError(problemMessage(e, t("tasks.actFailed"))); }
   };
 
-  if (quiet && (error || !items || items.length === 0)) return null;
+  if (quiet && !removed && !items?.length) return null;
   return (
     <section aria-labelledby="today-tasks-title" className="campus-panel today-panel">
       <header><h2 id="today-tasks-title">{t("tasks.title")}</h2></header>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       {!items && !error && <p role="status" className="today-empty">{t("tasks.loading")}</p>}
+      {removed && (
+        <p className="today-undo" role="status">
+          <span>{t(removed.text, { title: removed.title })}</span>
+          <button type="button" className="campus-text-button" onClick={() => void act(() => nudgesApi.restore(removed.key), null)}>{t("tasks.undo")}</button>
+        </p>
+      )}
       {items && items.length === 0 && !error && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t("tasks.empty")}</p>}
-      {items && items.length > 0 && !error && (
+      {items && items.length > 0 && (
         <ul className="today-tasks">
           {items.map(item => (
             <li key={item.key} data-urgency={item.urgency}>
@@ -103,8 +111,8 @@ export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
                 <small>{item.reason}</small>
                 {item.due_at && SHOWS_DUE.includes(item.kind) && <small className="today-task-due">{t("tasks.due", { when: whenIn(item.due_at, t) })}</small>}
                 <div className="today-task-actions">
-                  <button type="button" onClick={() => void act(() => nudgesApi.done(item.key))}><Check size={17} aria-hidden="true" />{t("tasks.done")}<span className="sr-only">: {item.title}</span></button>
-                  <button type="button" onClick={() => void act(() => nudgesApi.snooze(item.key, 24))}><Clock3 size={16} aria-hidden="true" />{t("tasks.snooze")}<span className="sr-only">: {item.title}</span></button>
+                  <button type="button" onClick={() => void act(() => nudgesApi.done(item.key), { key: item.key, title: item.title, text: "tasks.hideNote" })}><EyeOff size={16} aria-hidden="true" />{t("tasks.hide")}<span className="sr-only">: {item.title}</span></button>
+                  <button type="button" onClick={() => void act(() => nudgesApi.snooze(item.key, 24), { key: item.key, title: item.title, text: "tasks.snoozeNote" })}><Clock3 size={16} aria-hidden="true" />{t("tasks.snooze")}<span className="sr-only">: {item.title}</span></button>
                 </div>
               </div>
             </li>
