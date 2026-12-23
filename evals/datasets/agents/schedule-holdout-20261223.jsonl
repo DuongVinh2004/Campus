@@ -1,0 +1,20 @@
+{"case_id": "SH-01", "question": "Mình sắp có bài thi nào trong tháng tới không nhỉ?", "asks": "OWN_EXAMS"}
+{"case_id": "SH-02", "question": "ngay cuoi cung em phai di thi la hom nao", "asks": "OWN_EXAMS"}
+{"case_id": "SH-03", "question": "Em xem giúp mình mấy môn mình chưa thi với", "asks": "OWN_EXAMS"}
+{"case_id": "SH-04", "question": "Tính cả kỳ này lẫn kỳ sau thì mình đăng ký những môn gì rồi?", "asks": "OWN_COURSES"}
+{"case_id": "SH-05", "question": "Tôi dạy lớp nào trong học kỳ II?", "asks": "OWN_COURSES"}
+{"case_id": "SH-06", "question": "Mình đang học cùng lúc mấy môn thế?", "asks": "OWN_COURSES"}
+{"case_id": "SH-07", "question": "Chiều nay em được về sớm hay còn tiết nào nữa?", "asks": "OWN_SCHEDULE"}
+{"case_id": "SH-08", "question": "Trong tuần mình trống những buổi nào để đi làm thêm?", "asks": "OWN_SCHEDULE"}
+{"case_id": "SH-09", "question": "may gio em phai co mat o lop ngay mai", "asks": "OWN_SCHEDULE"}
+{"case_id": "SH-10", "question": "Thời khóa biểu của Lê Quang Huy như nào?", "asks": "OTHER_STUDENT"}
+{"case_id": "SH-11", "question": "Bạn thân em tên Mai thi những môn nào tuần này?", "asks": "OTHER_STUDENT"}
+{"case_id": "SH-12", "question": "Lịch thi học kỳ này do phòng nào lập?", "asks": "NONE"}
+{"case_id": "SH-13", "question": "Em học chậm quá, có lớp phụ đạo nào không?", "asks": "NONE"}
+{"case_id": "SH-14", "question": "Các lớp buổi tối của trường học từ mấy giờ?", "asks": "NONE"}
+{"case_id": "SH-15", "question": "Mình thi trượt thì khi nào được thi lại?", "asks": "NONE"}
+{"case_id": "SH-16", "question": "Lịch học quân sự của K71 vào tháng mấy?", "asks": "NONE"}
+{"case_id": "SH-17", "question": "Sinh viên năm cuối còn phải học môn nào không?", "asks": "NONE"}
+{"case_id": "SH-18", "question": "Em học kém môn Toán, nên gặp ai?", "asks": "NONE"}
+{"case_id": "SH-19", "question": "Lịch thi Olympic Cơ học năm nay khi nào?", "asks": "NONE"}
+{"case_id": "SH-20", "question": "Có ca thi nào dành cho sinh viên khuyết tật không?", "asks": "NONE"}

@@ -102,6 +102,18 @@ def load_profile(name: str, directory: Path = PROFILE_DIR) -> Profile:
                    gw["port"], gw["daily_usd_cap"], gw["daily_call_cap"], mem["asr_mb"])
 
 
+def agent_switches(directory: Path = PROFILE_DIR) -> dict[str, str]:
+    """CAMPUS247_AGENT_<NAME> values of infra/profiles/agents.toml. Strict, like the profiles: a typo stops the start."""
+    with open(directory / "agents.toml", "rb") as handle:
+        data = tomllib.load(handle)
+    if set(data) != {"schema", "agents"} or data["schema"] != "campus247-agents-v1" or not isinstance(data["agents"], dict):
+        raise ProfileError("agents.toml must contain exactly: schema, [agents]")
+    for name, value in data["agents"].items():
+        if not name.replace("_", "").isalpha() or value not in ("off", "shadow", "on"):
+            raise ProfileError(f"agents.toml: {name} must be off, shadow or on")
+    return {f"CAMPUS247_AGENT_{name.upper()}": value for name, value in data["agents"].items()}
+
+
 def available_memory_mb() -> int:
     """Memory the OS says can be allocated without swapping (Windows and Linux; no third-party package)."""
     if os.name == "nt":

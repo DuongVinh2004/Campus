@@ -37,19 +37,24 @@ def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurre
         origin = request.headers.get("origin")
         if origin is not None and origin.rstrip("/") != str(request.base_url).rstrip("/"):
             raise HTTPException(403, "Origin not allowed")
-        identity = get_current_identity(request)
+        try:
+            identity = get_current_identity(request)
+        except HTTPException as refused:
+            if refused.status_code == 401:   # RFC 9110: a 401 names the scheme; MCP clients read it to know what to send
+                raise HTTPException(401, refused.detail, headers={"WWW-Authenticate": 'Bearer realm="campus247-mcp"'}) from None
+            raise
         raw = await request.body()
         if len(raw) > MAX_MCP_BODY:
             raise HTTPException(413)
         header_version, header_method = request.headers.get("mcp-protocol-version"), request.headers.get("mcp-method")
-        if not header_version or not header_method:
-            return JSONResponse(mcp_server._error(None, mcp_server.INVALID_REQUEST,
-                                "MCP-Protocol-Version and Mcp-Method headers are required",
-                                {"supported": [mcp_server.VERSION]}), status_code=400)
         try:
             message = json.loads(raw)
         except ValueError:
             return JSONResponse(mcp_server._error(None, -32700, "Parse error"), status_code=400)
+        if not mcp_server.is_legacy(message, header_version) and (not header_version or not header_method):
+            return JSONResponse(mcp_server._error(None, mcp_server.INVALID_REQUEST,
+                                "MCP-Protocol-Version and Mcp-Method headers are required",
+                                {"supported": [mcp_server.VERSION, *mcp_server.LEGACY]}), status_code=400)
         roles = tuple(str(r) for r in identity.roles)
 
         async def run_tool(name, arguments):

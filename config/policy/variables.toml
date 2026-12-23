@@ -61,6 +61,7 @@ input = "PROFILE"
 [variables."discipline.level"]
 type = "enum"
 values = ["NONE", "REPRIMAND", "WARNING", "SUSPENSION"]
+value_labels = { NONE = "không bị kỷ luật", REPRIMAND = "khiển trách", WARNING = "cảnh cáo", SUSPENSION = "đình chỉ học tập" }
 label = "Mức kỷ luật hiện tại"
 input = "USER"
 
@@ -100,7 +101,7 @@ input = "USER"
 
 [variables."semester.is_first"]
 type = "boolean"
-label = "Đây là học kỳ đầu của khóa học"
+label = "Đây là học kỳ đầu của khóa học (học kỳ 1 năm thứ nhất)"
 input = "USER"
 
 [variables."gpa.semester"]
@@ -145,6 +146,7 @@ input = "USER"
 [variables."program.kind"]
 type = "enum"
 values = ["BACHELOR", "ENGINEER_SPECIAL"]
+value_labels = { BACHELOR = "cử nhân", ENGINEER_SPECIAL = "kỹ sư/kiến trúc sư 1,5 năm" }
 label = "Loại chương trình (cử nhân, hoặc kỹ sư/kiến trúc sư 1,5 năm)"
 input = "USER"
 
