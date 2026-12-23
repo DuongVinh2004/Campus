@@ -35,7 +35,8 @@ export function ServiceKpiSection({ kpis }: { kpis: ServiceKpis }) {
       <p>{kpis.note}</p>
       <div className="campus-figures">
         <Figure testId="kpi-sla" title="Đúng hạn" value={sla.rate === null ? null : `${decimal(sla.rate * 100, 1)}%`}
-          detail={sla.denominator ? `${sla.numerator}/${sla.denominator} hồ sơ đã đóng đúng hạn` : "Chưa có hồ sơ đã đóng"} />
+          detail={(sla.denominator ? `${sla.numerator}/${sla.denominator} hồ sơ đã đóng đúng hạn` : "Chưa có hồ sơ đã đóng")
+            + (kpis.open_past_due ? `; ${kpis.open_past_due} hồ sơ chưa đóng đã quá hạn` : "")} />
         <Figure testId="kpi-first-response" title="Chờ trả lời lần đầu" value={first.value === null ? null : `${decimal(first.value, 1)} giờ`}
           detail={first.cases ? `một nửa trong ${first.cases} hồ sơ được trả lời nhanh hơn mức này` : "Chưa có hồ sơ được phản hồi"} />
         <Figure testId="kpi-csat" title="Mức hài lòng" value={csat.average === null ? null : `${decimal(csat.average, 2)} / 5`}

@@ -534,6 +534,19 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ credits: 4, special: true });
   });
 
+  it("deletes an imported programme after a confirmation", async () => {
+    const programme = { id: "cur1", program_code: "ZZZ", cohort: "K99", name: "Nhập nhầm", degree: "KY_SU", semesters: 9, total_credits: 180, simulated: 0, items: [] };
+    const api = fakeApi(base({
+      "GET /v1/training/curricula": () => [programme], "DELETE /v1/training/curricula/cur1": () => preview({ preview_id: "pv-d" }),
+      "POST /v1/training/previews/pv-d:confirm": () => ({ id: "cur1", action: "curriculum.delete" }),
+    }));
+    show("catalog");
+    fireEvent.click(await screen.findByText("Ngành ZZZ, khóa K99"));
+    fireEvent.click(screen.getByRole("button", { name: "Xóa chương trình" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Xóa" }));
+    await waitFor(() => expect(api.writes().some(w => w.path.endsWith("pv-d:confirm"))).toBe(true));
+  });
+
   it("corrects a class, and never under the number of students it has", async () => {
     const api = fakeApi(base({ "PUT /v1/training/sections/s1": () => preview({ preview_id: "pv-s" }), "POST /v1/training/previews/pv-s:confirm": () => ({ id: "s1" }) }));
     show("sections");

@@ -38,6 +38,8 @@ export interface ChatMessage {
   responseClass?: string;
   citations?: ChatCitation[];
   agentProgress?: AgentProgress;
+  /** The reader's own stored rating of this answer. */
+  rated?: FeedbackRating;
   blocks?: AssistantBlock[];
 }
 

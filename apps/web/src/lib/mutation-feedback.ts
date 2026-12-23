@@ -143,7 +143,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "term.create": "Đã thêm học kỳ.", "term.update": "Đã lưu học kỳ.", "term.delete": "Đã bỏ học kỳ khỏi kế hoạch.", "round.create": "Đã thêm đợt.", "round.update": "Đã sửa đợt.", "round.delete": "Đã bỏ đợt khỏi kế hoạch.",
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
-  "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
+  "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.delete": "Đã xóa chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
   "section.create": "Đã thêm lớp học phần.", "section.update": "Đã lưu lớp học phần.", "section.cancel": "Đã hủy lớp học phần.",
   "section.enrol_class": "Đã ghi danh lớp hành chính.", "section.assign": "Đã phân công giảng viên.",
   "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",

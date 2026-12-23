@@ -124,6 +124,19 @@ class SQLiteFeedbackRepository(ActorRepository):
         except FAILURES:
             raise FeedbackStorageError("FEEDBACK_STORAGE_UNAVAILABLE") from None
 
+    def ratings(self, owner, conversation_id):
+        """Last rating per answer of one conversation; two votes on one answer are ordered by when they were stored."""
+        scope, after, found = StateScope(self.tenant, owner), "", {}
+        try:
+            while states := self.store.list_current(scope, "feedback", after_key=after, limit=100):
+                for state in states:
+                    if state.payload["conversation_id"] == conversation_id:
+                        found.setdefault(state.payload["message_id"], []).append((state.committed_at, state.payload["rating"]))
+                after = states[-1].key
+        except FAILURES:
+            raise FeedbackStorageError("FEEDBACK_STORAGE_UNAVAILABLE") from None
+        return {message: max(votes)[1] for message, votes in found.items()}
+
     def read(self, owner, conversation_id, message_id, identifier):
         try:
             value = self.store.get(StateScope(self.tenant, owner), "feedback", identifier)

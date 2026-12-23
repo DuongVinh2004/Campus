@@ -160,6 +160,8 @@ ACTIONS: dict[str, Action] = {
     "course.delete": Action("training.catalog", "Xóa học phần"),
     "course.restore": Action("training.catalog", "Khôi phục học phần"),
     "curriculum.import": Action("training.catalog", "Nhập kế hoạch giảng dạy (KHGD)"),
+    "curriculum.delete": Action("training.catalog", "Xóa chương trình đào tạo"),
+    "curriculum.restore": Action("training.catalog", "Khôi phục chương trình đào tạo"),
     "curriculum.item_update": Action("training.catalog", "Sửa quan hệ học phần trong chương trình"),
     "section.create": Action("training.schedule", "Mở lớp học phần"),
     "section.update": Action("training.schedule", "Sửa lớp học phần"),
@@ -1224,7 +1226,8 @@ class TrainingService:
         _only(p, ("id",))
         course = self._row(r, "trn_courses", p.get("id"), "học phần")
         used = (r.one("SELECT COUNT(*) n FROM trn_sections WHERE course_id=? AND deleted_at IS NULL", (course["id"],))["n"]
-                + r.one("SELECT COUNT(*) n FROM trn_curriculum_items WHERE course_code=? AND deleted_at IS NULL", (course["code"],))["n"])
+                + r.one("""SELECT COUNT(*) n FROM trn_curriculum_items i JOIN trn_curricula c ON c.id = i.curriculum_id AND c.deleted_at IS NULL
+                           WHERE i.course_code=? AND i.deleted_at IS NULL""", (course["code"],))["n"])
         if used:
             raise _conflict("COURSE_IN_USE", f"Học phần {course['code']} đang có lớp hoặc nằm trong chương trình đào tạo; không xóa được.")
         return Plan([], [f"Xóa {course['name']} ({course['code']}) khỏi danh mục. Khôi phục được khi cần."], _rev("trn_courses", course))
@@ -1270,7 +1273,7 @@ class TrainingService:
         findings, new_courses = [], []
         used = {x["program_code"] for x in r.query("SELECT program_code FROM trn_curricula WHERE deleted_at IS NULL")} | {
             s["program_code"] for s in self._student_rows() if s.get("program_code")}
-        if used and program not in used:  # nothing deletes a programme once it is in, so a slip is asked about before
+        if used and program not in used:
             findings.append(rules.finding("PROGRAM_UNKNOWN", f"Chưa có sinh viên hay chương trình nào mang mã ngành {program}. "
                                           f"Tài liệu này là của ngành {meta.get('major') or plan.title}. Kiểm tra lại mã ngành trước khi nhập.", program))
         for item in plan.items:
@@ -1308,6 +1311,33 @@ class TrainingService:
                                                      "credits": item.credits, "required": 1, "source_page": str(item.page)}, "KHGD_PDF")
         return {"id": curriculum_id, "curriculum": self._curriculum_view(r, curriculum_id),
                 "_audit": {"catalog_id": p["catalog_id"], "sha256": khgd.source_sha256, "items": len(khgd.items)}}
+
+    def _plan_curriculum_delete(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._row(r, "trn_curricula", p.get("id"), "chương trình đào tạo")
+        name = f"ngành {row['program_code']} khóa {row['cohort']}"
+        students = [s["student_code"] for s in self._student_rows() if s.get("program_code") == row["program_code"]]
+        following = sum(1 for code in students if ((self._student_curriculum(r, code) or {}).get("row") or {}).get("id") == row["id"])
+        findings = [rules.finding("CURRICULUM_IN_USE", f"{following} sinh viên đang theo chương trình {name}. Sau khi xóa, điều kiện đăng ký "
+                                  "và giới hạn tín chỉ của họ không còn dựa trên chương trình này.", name)] if following else []
+        return Plan(findings, [f"Xóa chương trình {name} khỏi danh mục. Học phần vẫn giữ trong danh mục.",
+                               "Quản trị hệ thống khôi phục được khi cần."], _rev("trn_curricula", row))
+
+    def _apply_curriculum_delete(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_curricula", p["id"], {"deleted_at": self._stamp()})
+        return {"id": p["id"], "deleted": True}
+
+    def _plan_curriculum_restore(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._deleted_row(r, "trn_curricula", p.get("id"), "chương trình đào tạo")
+        name = f"{row['program_code']} khóa {row['cohort']}"
+        if r.one("SELECT 1 FROM trn_curricula WHERE program_code=? AND cohort=? AND deleted_at IS NULL", (row["program_code"], row["cohort"])):
+            raise _conflict("DUPLICATE", f"Đã có chương trình {name} khác trong danh mục.")
+        return Plan([], [f"Khôi phục chương trình {name}."], _rev("trn_curricula", row))
+
+    def _apply_curriculum_restore(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_curricula", p["id"], {"deleted_at": None})
+        return {"id": p["id"], "restored": True}
 
     def _plan_curriculum_item_update(self, r, identity, p) -> Plan:
         _only(p, ("curriculum_id", "item_id", "prerequisites", "priors", "corequisites", "source_page"))

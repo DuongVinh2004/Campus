@@ -147,6 +147,16 @@ function ExistingChatPage() {
     const current = () => historyControllerRef.current === controller && !controller.signal.aborted;
     const deadline = window.setTimeout(() => controller.abort(), 10000);
     setStatus("loading");
+    /** Marks the answers the reader already rated. Only a mark: a failure here leaves the conversation as it is. */
+    const showRatings = async (id: string, stillHere: () => boolean) => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/v1/conversations/${id}/feedback`, { credentials: "include", cache: "no-store", signal: controller.signal });
+        const items: unknown = response.ok ? (await response.json())?.items : null;
+        if (!stillHere() || !Array.isArray(items) || !items.length) return;
+        const rated = new Map(items.map(item => [item?.message_id, item?.rating === "HELPFUL" ? "helpful" as const : "not_helpful" as const]));
+        setMessages(list => list.map(message => rated.has(message.id) ? { ...message, rated: rated.get(message.id) } : message));
+      } catch { /* the marks are not shown */ }
+    };
     const restore = async () => {
       try {
         if (!UUID7.test(conversationId)) throw new Error("Invalid conversation");
@@ -198,6 +208,8 @@ function ExistingChatPage() {
             setMessages(restored); setCitations(latestAssistant ? sets[latestAssistant.id] || [] : []);
             setStatus("success"); setErrorMessage("");
             historyBlockedRef.current = false;
+            // Only a real answer has rating buttons; a refusal or a question back has none.
+            if (restored.some(message => message.role === "assistant" && message.status === "success")) void showRatings(conversationId, current);
             return;
           }
         }

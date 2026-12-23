@@ -1370,6 +1370,9 @@ class CampusOpsService:
         closed = self.store.query("""SELECT id, due_at, resolved_at, created_at FROM ops_tickets_live
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
+        # The figure above is about closed cases only; a case still open past its due time is said next to it, not hidden by it.
+        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status NOT IN ('RESOLVED','REJECTED','CANCELLED')
+                                      AND due_at IS NOT NULL AND due_at < ?""", (now_iso(),))["n"]
         # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
         ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets_live t ON t.id=r.ticket_id
                                       WHERE t.status IN ('RESOLVED','REJECTED')""")
@@ -1388,6 +1391,7 @@ class CampusOpsService:
         return {
             "sla_on_time": {"numerator": on_time, "denominator": len(closed),
                             "rate": round(on_time / len(closed), 3) if closed else None},
+            "open_past_due": late_open,
             "csat": {"count": len(ratings), "average": round(sum(r["score"] for r in ratings) / len(ratings), 2) if ratings else None,
                      "distribution": distribution},
             "first_response_hours_median": {"value": median, "cases": len(hours)},

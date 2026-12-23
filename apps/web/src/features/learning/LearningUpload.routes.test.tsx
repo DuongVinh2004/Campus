@@ -22,6 +22,8 @@ function Root({show=true}:{show?:boolean}){return <ChatDraftSessionProvider>{sho
 async function ready(){await screen.findByRole('heading',{name:'Synthetic material'});}
 it('uses the same selected File after actual route unmount without another file picker',async()=>{
   const view=render(<Root/>);await ready();screen.getByText('Tải phiên bản mới').closest('details')!.open=true;
+  // the browser's own file control speaks the browser's language, so only our button may show
+  screen.getAllByLabelText('Chọn tệp PDF').forEach(input=>expect(input).toHaveClass('sr-only'));
   const file=new File(['%PDF-synthetic'],'retained.pdf',{type:'application/pdf'});fireEvent.change(screen.getAllByLabelText('Chọn tệp PDF')[0],{target:{files:[file]}});
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await ready();screen.getByText('Tải phiên bản mới').closest('details')!.open=true;
   fireEvent.click(screen.getByRole('button',{name:'Tải phiên bản'}));await waitFor(()=>expect(api.upload).toHaveBeenCalled());expect(api.upload.mock.calls[0][1]).toBe(file);

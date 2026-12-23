@@ -323,6 +323,7 @@ export const trainingApi = {
     trainingRequest<ImportPreview>("POST", `${T}/curricula:import-preview`, body),
   importCurriculum: (previewId: string, idempotencyKey = newIdempotencyKey()) =>
     trainingRequest<WriteResult>("POST", `${T}/curricula:import`, { preview_id: previewId }, { "Idempotency-Key": idempotencyKey }),
+  deleteCurriculum: (curriculumId: string) => writeAction("DELETE", `${T}/curricula/${id(curriculumId)}`),
   updateCurriculumItem: (curriculumId: string, itemId: string, body: { prerequisites: string[]; priors: string[]; corequisites: string[]; source_page: string }) =>
     writeAction("PUT", `${T}/curricula/${id(curriculumId)}/items/${id(itemId)}`, { ...body }),
   // sections, meetings, exams

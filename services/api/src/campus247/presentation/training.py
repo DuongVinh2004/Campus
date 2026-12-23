@@ -75,6 +75,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("POST", _T + "/courses"): _act("course.create"),
     ("PUT", _T + "/courses/{course_id}"): _act("course.update"),
     ("DELETE", _T + "/courses/{course_id}"): _act("course.delete"),
+    ("DELETE", _T + "/curricula/{curriculum_id}"): _act("curriculum.delete"),
     ("GET", _T + "/curricula"): OFFICE_READ,
     ("POST", _T + "/curricula:import-preview"): _act("curriculum.import"),
     ("POST", _T + "/curricula:import"): None,
@@ -481,6 +482,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.post(base + "/curricula:import")
     def import_confirm(body: ConfirmBody, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         return _json(service.confirm(identity(request), body.preview_id, idempotency_key, actions={"curriculum.import"}))
+
+    @router.delete(base + "/curricula/{curriculum_id}")
+    def delete_curriculum(curriculum_id: str, request: Request):
+        return preview(request, "curriculum.delete", id=curriculum_id)
 
     @router.put(base + "/curricula/{curriculum_id}/items/{item_id}")
     def update_item(curriculum_id: str, item_id: str, body: ItemBody, request: Request):

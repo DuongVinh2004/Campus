@@ -105,3 +105,20 @@ def test_a_code_nobody_has_is_pointed_out_before_it_is_saved(world):
     from tests.training.test_khgd_pdf import KHMT_K71
     assert "PROGRAM_UNKNOWN" in codes(w.preview("qldt", "curriculum.import", catalog_id=KHMT_K71, program_code="ZZZ", cohort="K71"))
     assert "PROGRAM_UNKNOWN" not in codes(w.preview("qldt", "curriculum.import", catalog_id=KHMT_K71, program_code="KHMT", cohort="K72"))
+
+
+def test_an_imported_programme_can_be_deleted_and_brought_back(world):
+    w = world
+    w.approved_year()
+    preview = w.preview("qldt", "curriculum.delete", id=w.curriculum)
+    assert codes(preview) == {"CURRICULUM_IN_USE"} and preview["can_confirm"]  # its students are counted, and it can still be done
+    refused(lambda: w.preview("sv001", "curriculum.delete", id=w.curriculum), 403, "FORBIDDEN")
+    w.do("qldt", "curriculum.delete", id=w.curriculum)
+    assert w.service.list_curricula(w["qldt"]) == []
+    # a course that only a deleted programme holds is free again
+    lone = w.store.one("""SELECT c.id FROM trn_courses c JOIN trn_curriculum_items i ON i.course_code = c.code
+                          WHERE c.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM trn_sections s WHERE s.course_id = c.id)""")
+    assert w.preview("qldt", "course.delete", id=lone["id"])["can_confirm"]
+    w.do("qldt", "curriculum.restore", id=w.curriculum)
+    assert len(w.service.list_curricula(w["qldt"])[0]["items"]) == 63
+    refused(lambda: w.preview("qldt", "curriculum.restore", id=w.curriculum), 404, "NOT_FOUND")

@@ -22,6 +22,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); window.history.replaceState(null, "", "/chat"); window.localStorage.removeItem("campus247_token"); vi.restoreAllMocks(); });
 describe("chat refresh recovery", () => {
+  it("marks the answer the reader rated before the page was reloaded", async () => {
+    const saved = response();
+    const answer = { ...saved, items: [{ ...saved.items[0], content: "Câu trả lời đã lưu.",
+      final_result: { ...saved.items[0].final_result!, status: "answered", response_class: "tool_result", content: "Câu trả lời đã lưu." } }] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => ({ ok: true, status: 200,
+      json: async () => String(url).endsWith(`/v1/conversations/${conv}/feedback`) ? { items: [{ message_id: id, rating: "NOT_HELPFUL" }] } : answer }) as Response);
+    render(<ChatPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Chưa hữu ích" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toHaveAttribute("aria-pressed", "false");
+  });
   it("restores the citation summary and opens its verified source after refresh", async () => {
     const page = response();
     const mapping = { turn_citation_id: "CIT-001", citation: {

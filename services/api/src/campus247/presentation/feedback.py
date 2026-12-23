@@ -81,6 +81,18 @@ def create_feedback_router(feedback_service: FeedbackService, authorize=None) ->
             },
         )
 
+    @router.get("/v1/conversations/{conversation_id}/feedback")
+    async def list_own_ratings(conversation_id: str, request: Request):
+        actor = get_current_identity(request)
+        if authorize is not None:authorize(actor)
+        try:
+            ratings = await feedback_service.list_ratings(actor.subject_id, conversation_id)
+        except (KeyError, ValueError):
+            raise HTTPException(404, "Conversation not found") from None
+        except (FeedbackStorageError, ConversationStorageUnavailable):
+            raise HTTPException(503, "Feedback storage unavailable") from None
+        return JSONResponse({"items": [{"message_id": m, "rating": r} for m, r in ratings.items()]}, headers={"Cache-Control": "no-store"})
+
     @router.get("/v1/conversations/{conversation_id}/messages/{message_id}/feedback/{feedback_id}")
     async def read_feedback(conversation_id: str,message_id: str,feedback_id: str,request: Request):
         actor = get_current_identity(request)

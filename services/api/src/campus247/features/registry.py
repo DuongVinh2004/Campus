@@ -62,7 +62,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     # ---- chat and assistant
     _f("chat.assistant", "Trợ lý học vụ", "chat", api_prefixes=("/v1/conversations",), pages=("chat",), nav_keys=("chat",), capability="chat_generation", cost="model_calls"),
     _f("chat.history", "Lịch sử hội thoại", "chat", depends_on=("chat.assistant",), api_prefixes=("/v1/assistant/conversations",)),
-    _f("chat.feedback", "Đánh giá câu trả lời", "chat", depends_on=("chat.assistant",), api_patterns=(r"^/v1/conversations/[^/]+/messages/[^/]+/feedback(/.*)?$",)),
+    _f("chat.feedback", "Đánh giá câu trả lời", "chat", depends_on=("chat.assistant",), api_patterns=(r"^/v1/conversations/[^/]+/messages/[^/]+/feedback(/.*)?$", r"^/v1/conversations/[^/]+/feedback$")),
     _f("chat.gap_report", "Báo thiếu thông tin", "chat", depends_on=("chat.assistant",), api_prefixes=("/v1/answer-gap-reports",)),
     _f("chat.parallel_classify", "Phân loại câu hỏi song song", "chat", depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_PARALLEL_CLASSIFY"),
     _f("chat.answer_cache", "Bộ nhớ đệm câu trả lời", "chat", default=False, depends_on=("chat.assistant",), client_visible=False, env_alias="CAMPUS247_RAG_ANSWER_CACHE"),
@@ -145,7 +145,8 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("ops.alerts", "Cảnh báo vận hành", "ops", kind="ops", jobs=("alerts",)),
     _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers"), limitation="Đường đăng nhập bằng tài khoản trường vẫn bị chặn ở lớp ngoài của máy chủ này theo quyết định có sẵn: bật lên chưa mở được đăng nhập."),
     _f("web.pwa", "Ứng dụng web cài được (PWA)", "web", kind="ui", client_visible=True),
-    _f("web.i18n_en", "Giao diện tiếng Anh", "web", kind="ui"),
+    _f("web.i18n_en", "Giao diện tiếng Anh", "web", kind="ui", default=False,
+       limitation="Mới dịch phần của sinh viên. Đăng ký học phần, quy chế, phòng đào tạo, phần soạn học liệu của giảng viên và phần của cán bộ vẫn là tiếng Việt."),
     # ---- new in this series: all off by default
     _f("announcements.publish", "Soạn và gửi thông báo chính thức", "announcements", default=False, depends_on=("notifications.inbox",), api_prefixes=("/v1/announcements",), pages=("announcements/manage",), nav_keys=("announcementsManage",),
        jobs=("announcement_publisher", "announcement_reconcile", "announcement_expiry", "announcement_ack_reminders")),

@@ -184,6 +184,13 @@ function Curricula() {
   const names = planNames(documents);
   const documentName = (id: string) => { const found = names.get(id); return found ? `${found.name}, ${found.cohort}` : id; };
   const confirm = useConfirm();
+  const write = useTrainingWrite();
+  const remove = async (curriculum: Curriculum) => {
+    const done = await write.run(trainingApi.deleteCurriculum(curriculum.id), {
+      title: `Xóa chương trình ${curriculum.program_code} ${curriculum.cohort}?`, confirmLabel: "Xóa", destructive: true,
+    });
+    if (done) list.reload();
+  };
   const [form, setForm] = useState({ catalog_id: "", program_code: "", cohort: "", degree: "" });
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -263,6 +270,7 @@ function Curricula() {
             <h2>{list.data ? `${rows.length} chương trình đào tạo` : "Chương trình đào tạo"}</h2>
             <button type="button" className="campus-text-button" onClick={() => { setNotice(null); setImporting(true); }}><Plus size={18} aria-hidden="true" />Nhập chương trình</button>
           </div>
+          <WriteOutcome error={write.error} findings={write.findings} />
           <p className="campus-note">Chương trình nhập từ kế hoạch giảng dạy gốc có ghi văn bản và trang nguồn.</p>
           {list.loading && !list.data ? <Loading label="Đang tải chương trình…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
             rows.length === 0 ? <Empty>Chưa có chương trình đào tạo nào.</Empty> : (
@@ -274,6 +282,7 @@ function Curricula() {
                     <ChevronDown size={20} aria-hidden="true" />
                   </summary>
                   <CurriculumItems curriculum={c} onSaved={list.reload} />
+                  <div className="campus-form-foot"><button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => remove(c)}><Trash2 size={18} aria-hidden="true" />Xóa chương trình</button></div>
                 </details>
               ))}</div>
             )}

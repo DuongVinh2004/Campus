@@ -157,7 +157,7 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
           {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
         </button>
         <FeatureGate feature="output.read_aloud"><ReadAloud text={message.content} /></FeatureGate>
-        {onFeedbackSubmit && stored && <AnswerFeedback answerId={message.id} onFeedbackSubmit={onFeedbackSubmit} />}
+        {onFeedbackSubmit && stored && <AnswerFeedback answerId={message.id} rated={message.rated} onFeedbackSubmit={onFeedbackSubmit} />}
         {conversationId && stored && <FeatureGate feature="chat.evidence_ui"><AnswerEvidence conversationId={conversationId} messageId={message.id} /></FeatureGate>}
         {onFeedbackSubmit && stored && asked && <GapReport question={asked} />}
       </div>}
