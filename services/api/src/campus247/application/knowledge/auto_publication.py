@@ -820,14 +820,27 @@ class AutoPublicationService:
                     continue
                 await self.store.registry_removed(conn, identifier)
 
+    def _baseline_manifest(self):
+        try:
+            return json.loads((Path(self.baseline_index) / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
     def _baseline_matches(self, pointer):
         """The index the runtime started with counts as a baseline only if its manifest names the serving release."""
-        try:
-            manifest = json.loads((Path(self.baseline_index) / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
+        manifest = self._baseline_manifest()
         return (str(manifest.get("release_id")) == str(pointer["release_id"]) and manifest.get("generation") == pointer["generation"]
                 and manifest.get("policy_generation") == pointer["policy_generation"])
+
+    def _build_base(self, latest):
+        """The index a build starts from: the one the API answers from, because a build keeps only what its base has (page layouts,
+        context sentences). The API stays on the index it was started with until the registry has one for a later release. An older
+        build of the same release may well be in the registry; it is not the one in use. `latest` is the newest build whose folder
+        is on this machine."""
+        if latest is None or self.baseline_index is None:
+            return latest["path"] if latest else self.baseline_index
+        started_with = self._baseline_manifest().get("generation")
+        return self.baseline_index if started_with is not None and started_with >= latest["generation"] else latest["path"]
 
     async def _maybe_build(self, pointer):
         if self.index_builder is None or (self._build_task is not None and not self._build_task.done()):
@@ -864,10 +877,10 @@ class AutoPublicationService:
             # 2, 4, 8 ... at most 32 minutes between attempts: a build uses every core for half a minute or more.
             if failures and age is not None and age < self.index_retry_seconds * 2 ** min(failures - 1, 4):
                 return False
-            finished = await self.store.registry_ready_paths(conn)
+            finished = await self.store.registry_ready_builds(conn)
             identifier = await self.store.registry_start(conn, release_id=pointer["release_id"], generation=pointer["generation"],
                 policy_generation=pointer["policy_generation"], path="(building)")
-        base = next(filter(self._has_index, finished), self.baseline_index)
+        base = self._build_base(next((build for build in finished if self._has_index(build["path"])), None))
         self._build_task = asyncio.create_task(self._build(identifier, pointer, base, lock), name="auto-publication-index-build")
         return True
 
