@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - "Hôm nay" (`/`) is the page after sign-in. It shows what is on today and what waits for the account: classes, exams and requests for a student; the queue, missing answers, withdrawals or plans for each office. Each figure opens the list behind it.
 - Visitors can read the school's public announcements and the privacy notice. Any other page shows one sign-in card in place of parts that fail one by one, and a page for another role says who it is for.
 - Every page has its own browser tab title, and the site has a favicon. The app icons and the 404 page use the graduation-cap logo of the menu.
+- RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
 
 ### Changed
 
@@ -64,6 +65,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Phone: an open case or announcement starts below the top bar, with its back button in sight.
 - The first set-up of the local knowledge database passes the password through a pipe; no file with it is left behind.
 - A dialog with typed text stays open when the person taps outside it. A request sent from one device is shown as sent on another.
+- The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
+- Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
+- Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.
 
 ## [0.1.0] - 2026-12-19
 

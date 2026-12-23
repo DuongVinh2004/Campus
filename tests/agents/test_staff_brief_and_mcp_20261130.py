@@ -95,12 +95,58 @@ async def test_calls_run_read_tools_only_and_versions_and_headers_are_checked():
         refused = await call({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                               "params": {"_meta": META, "name": name, "arguments": arguments}})
         assert refused["error"]["code"] == mcp_server.INVALID_PARAMS
-    old = await call({"jsonrpc": "2.0", "id": 5, "method": "tools/list",
-                      "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2025-11-25"}}})
-    assert old["error"]["code"] == -32022 and old["error"]["data"]["supported"] == ["2026-07-28"]
-    legacy = await call({"jsonrpc": "2.0", "id": 6, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}})
-    assert legacy["error"]["code"] == -32022
+    unknown = await call({"jsonrpc": "2.0", "id": 5, "method": "tools/list", "params": {}}, header_version="1999-01-01")
+    assert unknown["error"]["code"] == -32022 and unknown["error"]["data"]["supported"][0] == "2026-07-28"
     mismatch = await call({"jsonrpc": "2.0", "id": 7, "method": "tools/list", "params": {"_meta": META}},
                           header_method="tools/call")
     assert mismatch["error"]["code"] == -32020
     assert await call({"jsonrpc": "2.0", "method": "notifications/cancelled"}) is None
+
+
+@pytest.mark.asyncio
+async def test_a_client_that_opens_with_initialize_gets_the_same_read_tools():
+    hello = await call({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}})
+    assert hello["result"]["protocolVersion"] == "2025-06-18" and hello["result"]["capabilities"] == {"tools": {}}
+    assert hello["result"]["serverInfo"]["name"] == "campus247-readonly"
+    newer = await call({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2030-01-01"}})
+    assert newer["result"]["protocolVersion"] == mcp_server.LEGACY[0]
+    assert await call({"jsonrpc": "2.0", "method": "notifications/initialized"}, header_version="2025-06-18") is None
+    assert (await call({"jsonrpc": "2.0", "id": 3, "method": "ping"}, header_version="2025-06-18"))["result"] == {}
+    listed = await call({"jsonrpc": "2.0", "id": 4, "method": "tools/list"}, header_version="2025-06-18")
+    assert [t["name"] for t in listed["result"]["tools"]] == ["answer_question", "procedure_catalog", "rule_check"]
+    refused = await call({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "procedure_submit", "arguments": {"run_id": "r"}}},
+                         header_version="2025-06-18")
+    assert refused["error"]["code"] == mcp_server.INVALID_PARAMS       # a write stays out of reach in this era too
+
+
+def test_the_mcp_route_names_the_sign_in_scheme_and_serves_both_eras(monkeypatch):
+    from fastapi import FastAPI, HTTPException
+    from fastapi.testclient import TestClient
+
+    from campus247.presentation.agents import create_agents_router
+    from campus247.presentation.errors import http_exception_handler
+    monkeypatch.setenv("CAMPUS247_AGENT_MCP", "on")
+    app, ran = FastAPI(), []
+
+    async def runner(identity, name, arguments):
+        ran.append(name)
+        return {"text": "ok", "items": []}
+    app.include_router(create_agents_router(mcp_tool_runner=runner))
+    app.add_exception_handler(HTTPException, http_exception_handler)   # as the API does: the header must survive it
+    client = TestClient(app, base_url="http://testserver")
+    refused = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+    assert refused.status_code == 401 and refused.headers["www-authenticate"].startswith("Bearer") and ran == []
+    assert client.get("/mcp").status_code == 405
+
+
+def test_the_brief_shows_local_time_and_the_catalog_text_lists_the_procedures():
+    from campus247.application.agents.staff_brief import _local_time
+    from campus247.application.agents.tools import procedure_catalog
+    assert _local_time("2026-12-22T18:05:00Z") == "01:05 ngày 23/12/2026"
+
+    class Procedures:
+        def catalog(self):
+            return {"items": [{"id": "grade-appeal", "title": "Phúc khảo", "description": "Xem lại điểm thi"}]}
+    shown = procedure_catalog(Procedures())
+    assert "Phúc khảo: Xem lại điểm thi (/services/procedures?procedure=grade-appeal)" in shown["text"]
+    assert procedure_catalog(None)["items"] == [] and "Chưa có" in procedure_catalog(None)["text"]

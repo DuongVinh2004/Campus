@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, CircleHelp, Lock, RefreshCw, XOctagon } fr
 import { ApiClientError } from "../../lib/api/client";
 import { IconButton } from "@/components/shared/IconButton";
 import { assessStatus, overallLevel, type Finding, type Level } from "../../lib/ops-assess";
-import { opsStatusApi, type OpsStatus } from "../../lib/ops-status-api";
+import { opsStatusApi, type OpsAgent, type OpsStatus } from "../../lib/ops-status-api";
 import { clock } from "../../lib/vn-date";
 
 const REFRESH_MS = 30_000;
@@ -68,6 +68,41 @@ function Check({ finding }: { finding: Finding }) {
       <div><strong>{finding.label}</strong><span className="sr-only">: {LEVEL_WORD[finding.level]}</span>{finding.detail && <small>{finding.detail}</small>}</div>
       <span>{finding.value}</span>
     </li>
+  );
+}
+
+const AGENT_LABEL: Record<string, string> = {
+  planner: "Hỏi kèm nhờ làm thủ tục", rules: "Kiểm điều kiện theo quy tắc", timetable: "Lịch học, lịch thi", staff_brief: "Tóm tắt hồ sơ cho cán bộ",
+  knowledge_ops: "Rà soát tài liệu mới", policy_explainer: "Nhắc quy định thay đổi",
+};
+
+/** What each part of the assistant did in the last hour. "Dự phòng" rises when the model does not answer: replies still look normal then. */
+function AgentTable({ agents }: { agents: Record<string, OpsAgent> }) {
+  const rows = Object.entries(agents);
+  return (
+    <section data-testid="ops-agents" className="campus-panel adm-agents">
+      <h2>Trợ lý trong 60 phút qua</h2>
+      {rows.length === 0 ? <p>Chưa có lượt nào.</p> : (
+        <>
+          <p>Dự phòng là lượt mô hình không trả lời được nên hệ thống làm theo quy tắc có sẵn. Số này tăng thì nên kiểm tra mô hình.</p>
+          <table className="campus-table campus-rows">
+            <thead><tr><th scope="col">Phần việc</th><th scope="col">Đã xem xét</th><th scope="col">Có đóng góp</th><th scope="col">Dự phòng</th><th scope="col">Lỗi</th><th scope="col">95% xong trong</th></tr></thead>
+            <tbody>
+              {rows.map(([name, agent]) => (
+                <tr key={name}>
+                  <th scope="row">{AGENT_LABEL[name] ?? name}</th>
+                  <td data-label="Đã xem xét">{agent.runs}</td>
+                  <td data-label="Có đóng góp">{agent.used}</td>
+                  <td data-label="Dự phòng">{agent.fallback}</td>
+                  <td data-label="Lỗi">{agent.errors}</td>
+                  <td data-label="95% xong trong">{agent.p95_s_le === null ? "Chưa đo được" : `${agent.p95_s_le} giây`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -147,6 +182,7 @@ export function OperationsPanel({ refreshMs = REFRESH_MS }: { refreshMs?: number
         <Hour title="Lượt hỏi trong 60 phút qua" values={status.series.turns} unit="lượt mỗi phút" none="Chưa có lượt hỏi nào." />
         <Hour title="Lượt lỗi trong 60 phút qua" values={status.series.errors} unit="lượt mỗi phút" none="Không có lượt lỗi nào." tone="danger" />
       </div>
+      {status.turns.last_60m.agents && <AgentTable agents={status.turns.last_60m.agents} />}
     </section>
   );
 }

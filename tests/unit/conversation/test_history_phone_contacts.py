@@ -6,12 +6,21 @@ from the school's own page, made the whole answer unsavable.
 import json
 
 import pytest
-
-from campus247.application.conversation.messages import ConversationMessageService, SenderType, history_content_policy
-from campus247.application.conversation.stream_result import FinalChatResult, StreamCitation
+from campus247.application.conversation.messages import (
+    ConversationMessageService,
+    SenderType,
+    history_content_policy,
+)
+from campus247.application.conversation.stream_result import (
+    FinalChatResult,
+    StreamCitation,
+)
 from campus247.domain.contact_values import GROUPED_PHONE_PATTERN, PHONE_PATTERN
 from campus247.domain.shared.values import generate_uuid7
-from campus247.infrastructure.llm.egress_policy import EgressPolicy, EgressViolationError
+from campus247.infrastructure.llm.egress_policy import (
+    EgressPolicy,
+    EgressViolationError,
+)
 
 
 def egress(content):
@@ -81,3 +90,22 @@ async def test_the_stored_answer_keeps_the_cited_number_and_an_uncited_one_is_re
 
     user = await service.append_message(conversation.id, SenderType.USER, "Số em 0912 558 048", sender_user_id=conversation.owner_user_id)
     assert "0912" not in user.content_redacted
+
+
+def test_a_staff_mailbox_becomes_a_pointer_to_the_source_that_prints_it_and_the_rest_of_the_answer_stays():
+    from campus247.application.conversation.history_presentation import (
+        without_staff_mailboxes,
+    )
+    from campus247.application.retrieval.public_notice_contacts import UNIT_MAILBOX
+    # The policy as the app wires it: the shared mailboxes of the offices may be kept.
+    service = ConversationMessageService(minimize_content=history_content_policy(
+        lambda content: content if egress(UNIT_MAILBOX.sub("[unit]", content)) is not None else None))
+    answer = "Thủ tục do văn phòng khoa giải quyết ở phòng 108 nhà A1, e-mail synthetic.staff@huce.edu.vn hoặc cokhi@huce.edu.vn. [CIT-001]"
+    printed = (citation("P.108 nhà A1. Email: synthetic.staff@huce.edu.vn, cokhi@huce.edu.vn"),)
+    result = without_staff_mailboxes(FinalChatResult("answered", "grounded_answer", answer, printed))
+    assert not service.can_persist_content(answer, printed) and service.can_persist_content(result.content, printed)
+    assert "synthetic.staff" not in result.content and "cokhi@huce.edu.vn" in result.content and "phòng 108 nhà A1" in result.content
+
+    # An address no cited source prints is not explained away: the answer stays refused.
+    for citations in ((), (citation("P.108 nhà A1."),), (citation("Email: synthetic.staff@huce.edu.vn", "SYNTHETIC"),)):
+        assert without_staff_mailboxes(FinalChatResult("answered", "grounded_answer", answer, citations)).content == answer

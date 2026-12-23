@@ -1,0 +1,274 @@
+# Written by Claude from sample.jsonl. One question per line; build checks every line by code.
+# A|passage|style|question|facts (;)            answer is in the passage
+# P|passage|style|question|true fact|false claim  the question states something false
+# S|document|style|question|scope asked about (absent from the document)|claim that would be wrong|the document's own scope
+# N|-|style|question|words that occur nowhere in the served documents
+# style: f formal, c casual, k keywords, d casual without diacritics
+A|1|c|Mình tốt nghiệp đại học rồi, giờ muốn học liên thông để lấy thêm một bằng đại học ngành khác thì trường có cho không?|được dự tuyển và học liên thông
+A|2|c|Sinh viên liên thông có chuẩn đầu ra riêng nhẹ hơn sinh viên khác không ạ?|áp dụng chuẩn đầu ra chung
+A|3|f|Sinh viên gian lận khi kiểm tra học phần thì bị xử lý kỷ luật theo quy chế nào?|Quy chế thi tốt nghiệp Trung học phổ thông
+A|5|c|Em hết thời gian học chính quy mà vẫn chưa tốt nghiệp, kết quả đã tích lũy có chuyển sang hệ khác học tiếp được không?|vừa làm vừa học
+A|6|k|quy trình xin thôi học phụ lục mấy|Phụ lục 8
+A|6|c|Em nghỉ học tạm thời xong giờ muốn quay lại học thì xem quy trình ở phụ lục nào của quy chế đào tạo?|Phụ lục 7
+A|7|c|Đủ hết điều kiện tốt nghiệp rồi thì bao lâu trường ra quyết định công nhận và cấp bằng ạ?|45 ngày làm việc
+A|8|f|Người học liên thông có được miễn các học phần đã tích lũy trước đó không?|được miễn trừ các học phần tương ứng
+A|9|k|thủ tục đăng ký học chương trình thứ hai phụ lục nào|Phụ lục 11
+A|10|c|Em học thêm một môn không nằm trong chương trình đào tạo của ngành thì môn đó có tính vào kết quả học tập không?|không được tính vào các tiêu chí đánh giá kết quả học tập
+A|11|c|Trường mình đào tạo theo niên chế hay theo tín chỉ vậy ạ?|theo tín chỉ
+A|12|f|Nếu cơ sở phối hợp đào tạo không bảo đảm chất lượng thì sinh viên lớp liên kết được giải quyết như thế nào?|chuyển sinh viên về Trường
+A|13|c|Em đăng ký học lẻ mấy môn của ngành khác thì có được xét tốt nghiệp chương trình thứ hai luôn không?|đã đăng ký thành công học chương trình thứ hai
+A|14|d|đóng học phí trễ hạn thì kỳ sau có bị sao không ạ|không được đăng ký học tập ở học kỳ tiếp theo
+A|17|f|Khi đăng ký học tập đầu kỳ, ngoài học phần mới thì sinh viên đăng ký thêm những loại học phần nào?|học phần học lại;học phần cải thiện điểm
+A|19|f|Kế hoạch học kỳ của trường bao gồm những nội dung gì?|kế hoạch mở lớp;lịch học;lịch thi
+A|20|k|quy trình cảnh báo học tập buộc thôi học xem phụ lục nào|Phụ lục 3
+A|21|c|Em từng học ở một trường đại học khác, các môn đã học có được chuyển sang tín chỉ của HUCE không?|xem xét công nhận, chuyển đổi sang tín chỉ
+A|24|f|Đơn vị nào lưu trữ, bảo quản hồ sơ sinh viên trong suốt quá trình đào tạo?|Phòng Công tác chính trị - Quản lý sinh viên
+A|25|c|Bị buộc thôi học thì mấy môn em đã qua có được cấp giấy chứng nhận gì không?|được cấp chứng nhận về các học phần đã tích luỹ
+A|26|f|Các đơn vị trong trường phải tổng hợp, báo cáo số liệu đào tạo trước ngày nào hằng năm?|31 tháng 12
+A|28|c|Muốn xin chuyển sang trường khác thì phải được ai đồng ý ạ?|Hiệu trưởng trường xin chuyển đi;Hiệu trưởng trường xin chuyển đến
+A|34|c|Nợ bao nhiêu tín chỉ từ đầu khóa thì bị cảnh báo học tập vậy ạ?|vượt quá 24
+A|34|f|Trong một học kỳ, không đạt quá bao nhiêu phần trăm khối lượng đã đăng ký thì bị cảnh báo học tập?|50%
+A|36|c|Chuyển ngành thì ngoài Hiệu trưởng còn cần ai đồng ý nữa ạ?|thủ trưởng các đơn vị chuyên môn phụ trách chương trình, ngành đào tạo
+A|39|f|Chất lượng lớp học trực tuyến phải đạt mức nào so với lớp học trực tiếp?|không thấp hơn chất lượng lớp học phương thức trực tiếp
+A|40|c|Học lực trung bình thì có được đăng ký học song song chương trình thứ hai không ạ?|đáp ứng điều kiện trúng tuyển của chương trình thứ hai
+A|43|f|Hội đồng đánh giá trực tuyến đồ án, khóa luận phải có tối thiểu bao nhiêu thành viên?|ít nhất 3 thành viên
+A|44|c|Em được cử đi thi đấu quốc tế đại diện Việt Nam thì có được nghỉ học tạm thời và bảo lưu kết quả không?|đại diện quốc gia tham dự các kỳ thi, giải đấu quốc tế
+A|45|k|điểm chữ X trên bảng điểm nghĩa là gì|chưa đủ dữ liệu
+A|45|c|Bảng điểm em có một môn ghi điểm I, vậy là sao ạ?|được phép hoãn thi, kiểm tra
+A|47|c|Em nghỉ thai sản dài ngày thì xin tạm nghỉ học cần giấy tờ gì chứng minh?|chứng nhận của cơ sở khám bệnh, chữa bệnh có thẩm quyền
+A|49|f|Đơn vị nào phân công giảng viên cho các lớp học của chương trình đào tạo cử nhân?|trưởng các đơn vị chuyên môn phân công
+A|50|f|Khi xếp lịch học tập trung, một học phần được dạy tối đa bao nhiêu giờ một tuần?|15 giờ/tuần
+A|50|d|môn học dồn thì một ngày tối đa mấy tiếng ạ|4 giờ/ngày
+A|52|f|Mỗi học kỳ chính có ít nhất bao nhiêu tuần thực học và bao nhiêu tuần thi?|15 tuần thực học;3 tuần thi
+A|53|c|Em đang học hai ngành mà ngành đầu bị cảnh báo học tập thì ngành hai có học tiếp được không?|phải dừng học chương trình thứ hai
+A|57|f|Quy chế đào tạo hiện hành áp dụng cho khóa tuyển sinh từ năm nào?|từ năm 2022
+A|58|c|Đăng ký học vài môn ở trường khác thì cần ai đồng ý ạ?|Hiệu trưởng của hai trường
+A|59|k|số tín chỉ tối đa được đăng ký một kỳ so với kế hoạch chuẩn|3/2
+A|60|d|đầu kỳ thì phòng nào hướng dẫn sinh viên đăng ký học vậy|Phòng Quản lý đào tạo
+P|51|c|Nghe nói năm nhất là được chuyển ngành luôn, vậy em đang học kỳ 2 năm nhất nộp đơn được rồi đúng không?|Không đang là sinh viên trình độ năm thứ nhất|Sinh viên năm thứ nhất được chuyển ngành
+P|54|c|Trường chỉ dạy đến 17h30 nên em nhận ca làm thêm từ 18h tất cả các ngày là không vướng lịch học đúng không ạ?|20 giờ 30 phút|Trường chỉ dạy đến 17 giờ 30
+P|55|c|Thi hộ bạn mà bị bắt lần đầu là bị đuổi học luôn đúng không ạ?|đình chỉ học tập 01 năm|Thi hộ lần đầu bị buộc thôi học
+P|16|c|Em nghe bảo học ở trường khác được công nhận tới một nửa chương trình, vậy em học 50% số tín chỉ ở trường bạn được đúng không?|25%|Được công nhận tới 50% chương trình học ở trường khác
+P|22|c|Thôi học vì hết thời gian mà còn thiếu chứng chỉ ngoại ngữ thì em còn 5 năm để nộp bổ sung đúng không?|03 năm|Có 5 năm để hoàn thiện điều kiện còn thiếu
+P|30|c|Môn chỉ tính đạt thì 4 điểm là được điểm P rồi đúng không ạ?|từ 5,0 trở lên|4 điểm là đạt điểm P
+P|35|c|Học lại tới 10% tổng số tín chỉ thì mới bị hạ hạng bằng giỏi đúng không?|vượt quá 5%|Học lại trên 10% mới bị hạ hạng bằng
+P|41|f|Theo quy chế, khi liên kết đào tạo thì giảng viên cơ hữu của trường chỉ cần dạy 50% chương trình, đúng không?|70%|Giảng viên cơ hữu chỉ cần dạy 50% chương trình
+P|46|c|Hệ vừa làm vừa học chỉ dài hơn chính quy 10% thôi đúng không ạ?|tối thiểu 20%|Hệ vừa làm vừa học chỉ dài hơn chính quy 10%
+P|52|c|Kỳ phụ học 2 tuần là xong đúng không ạ?|ít nhất 5 tuần thực học|Học kỳ phụ chỉ học 2 tuần
+A|61|c|Em học lớp Anh ngữ, có IELTS 5.0 thì TA6 và TA7 được quy đổi mấy điểm?|TA6=9;TA7=8
+A|63|c|Lớp PFIEV có IELTS 4.5 rồi thì còn phải học từ TA mấy trở đi ạ?|TA6=H
+A|66|f|Sinh viên lớp Anh ngữ có VSTEP 6.0 được quy đổi TA9 bao nhiêu điểm?|TA9=8
+A|67|c|Học lớp Anh ngữ mà có IELTS 6.5 thì TA9 được mấy điểm vậy ạ?|TA9=10
+A|68|d|em học lớp anh ngữ, ielts 4.0 thì TA2 quy ra mấy điểm, còn phải học từ TA nào nữa|TA2=9;TA3=H
+A|75|f|Sinh viên lớp Anh ngữ đạt TOEFL iBT 65 được quy đổi học phần TA9 mấy điểm?|TA9=9
+A|77|c|Em có bằng cử nhân ngôn ngữ Anh, giờ học lớp Anh ngữ thì có phải học TA nào không?|TA1=10
+A|78|c|IELTS 3.5 mà học lớp Anh ngữ thì TA1 được quy đổi mấy điểm ạ?|TA1=9
+A|64|c|Em học chương trình chuẩn có IELTS 5.5 thì Anh ngữ 3 với Anh ngữ 4 được mấy điểm?|3=9;4=9
+A|65|c|VSTEP 6.5 chương trình chuẩn thì Anh ngữ 4 quy đổi được bao nhiêu điểm ạ?|4=9
+A|69|f|Sinh viên chương trình chuẩn có TOEIC Nghe - Đọc 650 thì Anh ngữ 3 và Anh ngữ 4 được quy đổi bao nhiêu điểm?|3=8;4=8
+A|70|c|Em có IELTS 3.5, học chương trình chuẩn thì có được miễn Anh ngữ 1 không?|Anh ngữ1=H
+A|72|c|IELTS 4.0 chương trình chuẩn thì có phải học Anh ngữ 4 không ạ?|4=H
+A|73|k|TOEIC 900 chương trình chuẩn quy đổi Anh ngữ 4|4=10
+A|74|f|Người có bằng cử nhân ngôn ngữ Anh được quy đổi điểm các học phần Anh ngữ 1 đến 4 thế nào?|Anh ngữ1=10
+A|76|c|Có IELTS 5.0 học chương trình chuẩn thì Anh ngữ 4 được quy đổi mấy điểm?|4=8
+A|71|f|Chứng chỉ chỉ ghi bậc trình độ mà không ghi điểm thì được quy đổi theo mức nào?|mức điểm cao nhất của bậc trình độ đó
+A|80|c|Không học lớp tiếng Anh tăng cường của trường thì em phải có chứng chỉ A2 trước khi đăng ký Anh ngữ 1 bao lâu?|02 tuần
+A|81|c|Chưa đạt yêu cầu ngoại ngữ thì ngoài thi chứng chỉ bên ngoài, em có thể thi ở trường không ạ?|kỳ thi đánh giá trình độ ngoại ngữ B2
+A|86|c|Thi trượt Anh ngữ 2 thì có được đăng ký Anh ngữ 3 không ạ?|nếu đạt sẽ được phép đăng ký học phần tiếp theo
+A|88|d|tân sinh viên nhập học xong có phải thi xếp lớp tiếng Anh không ạ|thi phân loại trình độ tiếng Anh đầu vào
+A|89|c|Em có DELF B2 thì tương đương bậc mấy khung ngoại ngữ Việt Nam khi xét chuẩn đầu ra ạ?|Bậc4;DELF B2
+A|89|c|JLPT N4 tính là bậc mấy khi xét chuẩn đầu ra ngoại ngữ ạ?|Bậc3;JLPT N4
+A|90|f|Theo tiến trình học tập của chương trình chuẩn thì học phần Anh ngữ 4 được học vào kỳ mấy?|Kỳ 5
+A|90|c|Học hết năm nhất thì em cần đạt tiếng Anh trình độ gì ạ?|A2
+A|91|c|Chứng chỉ Cambridge của em thi 3 năm trước rồi, nộp xét chuẩn đầu ra còn được không?|chứng chỉ Cambridge English không quy định thời hạn
+A|93|c|Em được miễn hết tiếng Anh thì nên học thêm các môn bổ trợ sao cho đủ bao nhiêu tín chỉ?|8TC
+P|92|c|Các học phần tiếng Anh trong chương trình tổng cộng 12 tín chỉ đúng không ạ?|8 tín chỉ|Các học phần tiếng Anh tính 12 tín chỉ
+P|90|c|Học kỹ sư thì ra trường chỉ cần tiếng Anh B1 đúng không ạ?|CEFR B2, chương trình Kỹ sư/Kiến trúc sư|Chuẩn đầu ra của kỹ sư là B1
+P|91|c|IELTS của em thi cách đây 3 năm nhưng điểm cao, nộp xét chuẩn đầu ra vẫn được chứ ạ?|thời hạn02năm|Chứng chỉ IELTS thi cách đây 3 năm vẫn được công nhận
+A|95|f|Khi có vướng mắc trong việc thực hiện quy chế bảo đảm an toàn thông tin thì phản ánh về đơn vị nào?|TT CNTT & CSDL
+A|97|f|Thủ trưởng đơn vị có trách nhiệm gì đối với việc tuân thủ quy chế an toàn thông tin của trường?|Tổ chức phổ biến, chỉ đạo, bảo đảm việc tuân thủ
+A|99|c|Gom thông tin cá nhân của sinh viên khác trên hệ thống của trường rồi đem bán thì có vi phạm quy chế an toàn thông tin không?|Thu thập, sử dụng, phát tán, kinh doanh trái pháp luật thông tin cá nhân
+A|100|f|Trước khi triển khai hệ thống thông tin của trường, hồ sơ thiết kế phải được ai đánh giá?|tổ chuyên gia đánh giá hồ sơ thiết kế hệ thống thông tin
+A|101|f|Hành vi nào được coi là xâm phạm an toàn thông tin?|truy nhập, sử dụng, tiết lộ
+A|102|c|Khoa Kinh tế và Quản lý xây dựng có cuộc thi sinh viên thanh lịch tên là gì ạ?|CEM KING & QUEEN
+A|104|c|Sinh viên Khoa Kiến trúc và Quy hoạch ra trường có việc ngay nhiều không, tỉ lệ bao nhiêu ạ?|trên 70%
+A|104|k|văn phòng khoa Kiến trúc và Quy hoạch ở phòng nào|Phòng 116, nhà A1
+A|106|k|số điện thoại khoa cầu đường|02438693575
+A|108|d|văn phòng khoa Vật liệu xây dựng ở đâu ạ|Phòng 314-315, nhà A1
+A|109|c|Khoa Công nghệ thông tin có những cuộc thi chuyên môn nào cho sinh viên ạ?|FIT Robocon;FIT Talent
+A|109|k|email khoa công nghệ thông tin huce|fit@huce.edu.vn
+A|111|f|Số điện thoại liên hệ của Khoa Công trình biển và Dầu khí là gì?|0917967276
+A|113|c|Ngành logistics và quản lý chuỗi cung ứng thuộc khoa nào vậy ạ?|KHOA CÔNG TRÌNH THỦY
+A|114|k|số điện thoại khoa kỹ thuật môi trường|02438691830
+A|115|f|Chương trình Logistics và Quản lý chuỗi cung ứng cấp bằng kỹ sư hay cử nhân?|Cử nhân
+A|139|c|Khoa Cơ khí có câu lạc bộ học thuật nào ạ?|CLB Tự động hóa
+A|139|k|phòng làm việc khoa cơ khí|Phòng 109, nhà A1
+A|118|c|Em được 8,2 điểm thì quy ra điểm chữ là gì ạ?|B+
+A|118|f|Điểm trung bình tích lũy 3,3 được xếp loại học lực gì?|Giỏi
+A|120|c|Lỡ làm hỏng đồ trong ký túc xá thì em phải làm sao ạ?|phải có trách nhiệm bồi thường
+A|121|f|Khoa gửi danh sách đề cử đề tài nghiên cứu khoa học sinh viên dự thi cấp bộ cho phòng nào?|Phòng KH&CN
+A|122|c|Lên giảng đường thì quy định ăn mặc thế nào ạ?|trang phục gọn gàng, lịch sự
+A|123|c|Hết thời gian bị đình chỉ học tập thì em phải làm gì để đi học lại?|làm thủ tục nhập học trở lại
+A|124|c|Em cần giấy tạm hoãn nghĩa vụ quân sự có xác nhận của trường thì xin ở đâu ạ?|Hệ thống hành chính một cửa
+A|126|c|Có số lạ gọi bảo em chuyển tiền, em nghi lừa đảo thì nên báo cho ai ạ?|báo ngay cho cơ quan chức năng
+A|127|c|Tụi em tự bê bàn ghế giảng đường ra chỗ khác để họp nhóm có được không?|không tự ý di chuyển trang thiết bị giảng đường
+A|128|k|fanpage đoàn thanh niên đại học xây dựng|doanthanhniendhxdhanoi
+A|131|f|Trường xét tuyển bằng kết quả những kỳ thi đánh giá năng lực, đánh giá tư duy nào?|TSA, SPT, V-SAT
+A|132|c|Chơi bài ăn tiền trong giảng đường có bị cấm không ạ?|chơi cờ bạc
+A|133|c|Ở ký túc xá có được uống bia không ạ?|rượu, bia
+A|133|d|phòng ktx có được nấu ăn không ạ|Nấu ăn
+A|134|c|Nhà em thuộc hộ cận nghèo thì có nằm trong đối tượng đăng ký ở ký túc xá không?|con của hộ nghèo, cận nghèo
+A|136|c|Hai bạn bằng điểm trung bình học kỳ thì học bổng khuyến khích ưu tiên ai ạ?|điểm rèn luyện cao hơn
+A|138|c|Bài thi cuối kỳ có trọng số ít nhất bao nhiêu trong điểm học phần ạ?|không nhỏ hơn 0,5
+A|140|f|Đơn vị nào chủ trì, giám sát việc xét học bổng khuyến khích học tập?|Phòng CTCT& QLSV là đơn vị chủ trì
+A|142|c|Người lạ trên mạng kết bạn rồi rủ em vào nhóm kiếm tiền thì có nên tham gia không ạ?|không nên kết bạn
+A|143|c|Em học lực khá, muốn học cùng lúc hai chương trình thì cần thêm điều kiện gì ạ?|ngưỡng bảo đảm chất lượng của chương trình thứ hai
+A|145|c|Đổ nước thải qua ban công ký túc xá có sao không ạ?|không đổ nước ra nền nhà hoặc qua ban công
+A|146|c|Trường mình có xét học bạ không ạ?|học bạ
+A|150|c|Em là đảng viên mới nhập học thì nộp hồ sơ chuyển sinh hoạt Đảng về trường ở phòng nào?|P102 nhà A1
+A|151|c|Muốn trường mở lớp một môn theo nguyện vọng thì em đăng ký ở đâu ạ?|cổng thông tin sinh viên
+A|151|f|Sinh viên muốn rút bớt học phần đã đăng ký thì gửi yêu cầu ở đâu?|hệ thống quản lý đào tạo
+A|152|c|Em đang bị kỷ luật đình chỉ học tập thì có được xét tốt nghiệp không ạ?|không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập
+A|154|k|phòng khảo thí và đảm bảo chất lượng ở đâu|P.322 nhà A1
+A|154|c|Cho em xin email phòng Khảo thí với ạ|ktdb@huce.edu.vn
+A|156|c|Em xin chuyển sang hệ vừa làm vừa học, đóng tiền xong thì bao lâu có quyết định ạ?|01 tuần
+A|157|c|Chuyển sinh hoạt Đoàn thì trước tiên em báo cho ai ạ?|BCH Chi đoàn
+A|158|c|Em thôi học rồi thì lên ô số mấy để rút hồ sơ ạ?|Ô số 4
+A|159|f|Học bổng khuyến khích học tập được trả cho sinh viên bằng hình thức nào?|chuyển khoản
+A|160|c|Em quên mật khẩu email sinh viên thì lấy lại ở trang nào ạ?|ttcntt.huce.edu.vn
+A|161|c|Ký túc xá trường mình chứa được bao nhiêu người ạ?|1.000 giường
+A|161|k|tổng diện tích trụ sở chính đại học xây dựng hà nội|3,9 ha
+A|161|c|Nhà Thí nghiệm của trường có mấy tầng ạ?|Nhà Thí nghiệm: 10 tầng
+A|162|c|Thư viện có chỗ tự mượn trả sách không cần thủ thư không ạ?|Trạm mượn trả sách tự động
+A|163|c|Tiết 13 bắt đầu lúc mấy giờ ạ?|18h15
+A|163|k|tiết 5 học từ mấy giờ đến mấy giờ|10h15 - 11h05
+A|163|d|tiết 9 kết thúc lúc mấy giờ ạ|15h10
+A|164|c|Phân hiệu TP.HCM của trường nằm ở địa chỉ nào ạ?|190 Đường Võ Văn Ngân
+A|164|k|website phân hiệu thành phố hồ chí minh huce|hcm.huce.edu.vn
+A|167|c|Cho em xin số hotline tuyển sinh của trường ạ|0329 076 099
+A|169|c|Điểm rèn luyện thì em tự chấm trên trang nào ạ?|sinhvien.huce.edu.vn
+A|169|f|Đơn vị nào duyệt điểm rèn luyện của các Khoa/Ban trên hệ thống EMS?|Phòng CTCT&QLSV
+A|170|c|Em với bạn muốn tự đổi phòng ký túc xá cho nhau được không ạ?|không được tự ý đổi chỗ ở
+A|171|c|Trường có đội tình nguyện chuyên vận động hiến máu không ạ?|ĐỘI SVTN VẬN ĐỘNG HIẾN MÁU
+P|161|c|Nhà H1 có 9 tầng đúng không ạ?|Nhà H1: 6 tầng|Nhà H1 có 9 tầng
+P|163|c|Tiết 7 đầu giờ chiều bắt đầu lúc 13h30 đúng không ạ?|12h30|Tiết 7 bắt đầu lúc 13h30
+P|118|c|6,8 điểm là được điểm B rồi đúng không ạ?|C+|6,8 điểm là điểm chữ B
+P|159|c|Em nghe nói có quyết định học bổng xong phải chờ 3 tháng mới có tiền đúng không ạ?|15 ngày làm việc|Phải chờ 3 tháng mới nhận được học bổng
+P|158|c|Nộp đơn thôi học thì phải chờ 1 tháng mới có quyết định đúng không ạ?|01 tuần|Phải chờ 1 tháng mới có quyết định thôi học
+P|152|c|Tích lũy toàn khóa 1.8 là đủ điểm xét tốt nghiệp rồi đúng không ạ?|(2.0) trở lên|Điểm tích lũy 1.8 đủ điều kiện tốt nghiệp
+P|114|c|Văn phòng khoa Kỹ thuật môi trường ở nhà H1 đúng không ạ?|Phòng 316, nhà A1|Văn phòng khoa Kỹ thuật môi trường ở nhà H1
+A|176|c|Bố em là thương binh, xin miễn học phí thì nộp bản sao giấy tờ gì ạ?|Bản sao Thẻ thương binh
+A|178|k|mức học phí năm học 2026-2027 theo quyết định số mấy|924/QĐ-ĐHXDHN
+A|179|c|Đơn xin hỗ trợ chi phí học tập căn cứ theo quyết định nào của Chính phủ ạ?|66/2013/QĐ-TTg
+A|181|c|Em 19 tuổi, mồ côi không có người nuôi dưỡng, đang học đại học bằng thứ nhất thì được miễn giảm học phí bao nhiêu?|Miễn học phí 100%
+A|182|c|Em là người Lô Lô, nhà ở vùng đặc biệt khó khăn thì được miễn bao nhiêu phần trăm học phí?|Miễn học phí 100%
+A|188|c|Em dân tộc Tày ở xã khu vực III thì được giảm bao nhiêu học phí ạ?|Giảm 70% học phí
+A|189|f|Sinh viên hệ cử tuyển được xét miễn, giảm học phí theo quy định nào?|quy định của Chính phủ về chế độ cử tuyển
+A|190|c|Mẹ em bị bệnh nghề nghiệp đang hưởng trợ cấp, xin giảm học phí thì ngoài đơn phải nộp thêm giấy gì?|Quyết định hưởng trợ cấp hàng tháng
+A|191|c|Sinh viên phân hiệu TP.HCM có được xét miễn giảm học phí kỳ này không ạ?|Phân hiệu Thành phố Hồ Chí Minh
+A|194|f|Thông báo tiếp nhận hồ sơ miễn, giảm học phí học kỳ I năm học 2025-2026 ban hành ngày nào?|03 tháng 10 năm 2025
+A|195|c|Giấy xác nhận nơi cư trú ở xã đặc biệt khó khăn thì cơ quan nào cấp ạ?|UBND xã cấp
+A|196|c|Em học liên thông, dân tộc thiểu số hộ nghèo thì có được hỗ trợ chi phí học tập không?|đào tạo liên thông
+A|201|f|Khoản hỗ trợ học tập dành cho sinh viên thuộc nhóm nào?|dân tộc thiểu số rất ít người
+A|204|c|Em người Mường, nhà hộ cận nghèo thì được miễn học phí bao nhiêu ạ?|Miễn học phí 100%
+A|205|c|Em ở phân hiệu HCM, hỏi về miễn giảm học phí thì gửi email cho ai ạ?|lantt@huce.edu.vn
+A|205|f|Chuyên viên nào phụ trách hồ sơ miễn, giảm học phí tại Hà Nội?|Mai Thị Thúy
+A|207|c|Sinh viên khuyết tật làm hồ sơ miễn học phí thì nộp giấy gì ạ?|Giấy xác nhận khuyết tật
+P|180|c|Hồ sơ minh chứng miễn giảm học phí thì học kỳ nào cũng phải nộp lại đúng không ạ?|01 lần cho đến khi kết thúc khóa học|Mỗi học kỳ phải nộp lại hồ sơ minh chứng
+P|183|c|Hạn nộp hồ sơ miễn giảm học phí kỳ 1 năm 2026-2027 là cuối tháng 11 đúng không ạ?|20/10/2026|Hạn nộp hồ sơ là cuối tháng 11
+P|185|c|Bố em bị tai nạn lao động đang hưởng trợ cấp thường xuyên thì em được miễn 100% học phí đúng không?|Giảm 50% học phí|Được miễn 100% học phí
+A|209|k|số điện thoại liên hệ học bổng STEM Quỹ Châu Á|0964245028
+A|210|f|Đơn xin học bổng STEM Quỹ Châu Á yêu cầu giới thiệu những thông tin gì về bản thân và gia đình?|GPA;hoàn cảnh gia đình
+A|214|f|Hội nghị khoa học FIT_CMA2026 có chủ đề gì?|Khoa học máy tính, Công nghệ số và Toán học trong kỷ nguyên AI
+A|215|c|Em lỡ hạn đăng ký thi tiếng Anh đợt tháng 10 rồi, xin đăng ký bổ sung được không ạ?|không giải quyết đăng ký bổ sung
+A|216|c|Em K70 muốn thi để biết trình độ tiếng Anh thì có được đăng ký đợt tháng 10/2026 không?|K69, K70 có nhu cầu kiểm tra trình độ tiếng Anh
+A|218|c|Muốn làm thẻ đọc thư viện thì lên tầng mấy ạ?|Đăng ký làm thẻ đọc Tầng 3
+A|218|c|Làm thủ tục ra trường thì xin xác nhận thư viện ở tầng nào ạ?|Xác nhận thủ tục ra trường, thôi học Tầng 5
+A|219|c|Bảng quy đổi điểm tiếng Anh mới áp dụng từ khóa nào ạ?|từ Khóa 70 trở đi
+A|220|f|Tiểu ban Công nghệ số và Chuyển đổi số của hội nghị FIT_CMA2026 họp ở phòng nào?|Phòng 606
+A|220|c|Phiên khai mạc FIT_CMA2026 bắt đầu mấy giờ ạ?|07h30
+A|221|c|Thi đánh giá tiếng Anh tháng 10 thì phải nộp lệ phí chậm nhất khi nào ạ?|15h00 ngày 21/10/2026
+A|221|c|Tài khoản BIDV của em bị lỗi không nộp được lệ phí thi tiếng Anh thì lên phòng nào ạ?|204A1
+A|222|c|Đợt thi đánh giá tiếng Anh tháng 10 dự kiến thi từ ngày nào ạ?|27/10/2026
+A|223|c|Tân sinh viên K71 phải xác nhận nhập học online trước mấy giờ ngày nào ạ?|17h00 ngày 21/8
+A|224|c|Hạn đăng ký học tiếng Anh A2 ở trung tâm JAXTINA là ngày nào ạ?|04/10/2026
+A|226|c|Em có tài khoản Office 365 trường cấp rồi thì tải bộ cài về máy kiểu gì ạ?|Install apps
+P|221|c|Lệ phí thi đánh giá tiếng Anh tháng 10/2026 là 300 nghìn đúng không ạ?|150.000đ|Lệ phí thi là 300.000đ
+A|228|c|Vào phòng máy thực hành em mang laptop riêng ra dùng được không ạ?|sử dụng máy tính xách tay
+A|230|d|em cắm usb vào máy phòng thực hành có cần xin phép không|phải được sự đồng ý của cán bộ phòng máy
+P|231|c|Đến muộn 30 phút vẫn được vào phòng máy thực hành đúng không ạ?|15 phút|Đến muộn 30 phút vẫn được vào phòng máy
+A|232|f|Khóa K71 ngành Công nghệ thông tin dự kiến có bao nhiêu lớp?|Số lớp: 5
+A|235|f|Báo cáo tổng quan về phát hiện và dự báo sạt lở đất tại hội nghị FIT_CMA2026 do ai trình bày?|Trịnh Quỳnh Anh
+A|236|f|Tác giả Trần Thị Liễu báo cáo lúc mấy giờ tại hội nghị FIT_CMA2026?|11h00 – 11h15
+S|Quyết định 924/QĐ|c|Học phí năm học 2024-2025 của chương trình kỹ sư chất lượng cao là bao nhiêu một tín chỉ ạ?|2024-2025|533.000 đồng là mức của năm học 2024-2025|NĂM HỌC 2026-2027
+S|Quyết định 924/QĐ|f|Năm học 2027-2028 mức học phí chương trình cử nhân là bao nhiêu một tín chỉ?|2027-2028|592.500 đồng là mức của năm học 2027-2028|NĂM HỌC 2026-2027
+S|Quyết định 924/QĐ|c|K72 học lớp Anh ngữ thì phụ thu bao nhiêu một năm ạ?|K72|K72 phụ thu 17.000.000 đồng một năm|K71: 17.000.000
+S|Quyết định 924/QĐ|c|Chương trình CDIO khóa K65 thì học phí một tín chỉ bao nhiêu vậy ạ?|CDIO K65|K65 học theo CDIO đóng 649.000 đồng một tín chỉ|CDIO
+S|Quyết định 924/QĐ|c|Học phí thạc sĩ năm 2026-2027 bao nhiêu một tín chỉ ạ?|thạc sĩ|Học phí thạc sĩ là 547.000 đồng một tín chỉ|Kỹ sư chất lượng cao
+S|Thông báo338|c|Hạn nộp hồ sơ miễn giảm học phí học kỳ II năm học 2026-2027 là ngày nào ạ?|học kỳ II|Hạn của học kỳ II là 20/10/2026|HỌC KỲ I NĂM HỌC 2026-2027
+S|Thông báo338|c|Học viên cao học là người dân tộc thiểu số hộ nghèo có được miễn học phí theo Thông báo 338 không ạ?|cao học|Học viên cao học được miễn 100% theo Thông báo 338|đang học đại học
+S|Thông báo tiếp nhận hồ sơ miễn|f|Thời gian tiếp nhận hồ sơ miễn, giảm học phí học kỳ II năm học 2025-2026 là khi nào?|học kỳ II|Thời hạn của học kỳ I là thời hạn của học kỳ II|học kỳ I năm học 2025-2026
+S|CNTT K68|c|Học kỳ 1 năm học 2027-2028 bắt đầu ngày nào ạ?|2027-2028|Học kỳ I năm học 2027-2028 bắt đầu ngày 03/8/2026|NĂM HỌC 2026-2027
+S|CNTT K68|f|Khóa K72 ngành Công nghệ thông tin có mấy lớp?|K72|K72 ngành Công nghệ thông tin có 5 lớp|K71
+S|đợt tháng10năm2026|c|Đợt thi đánh giá tiếng Anh tháng 3 năm 2027 đăng ký từ ngày nào ạ?|tháng 3 năm 2027;3/2027|Đợt tháng 3/2027 đăng ký từ 13/10/2026|13/10/2026
+S|đợt tháng10năm2026|c|Lệ phí thi tiếng Anh đợt tháng 5/2026 là bao nhiêu ạ?|tháng 5;5/2026|Lệ phí đợt tháng 5/2026 là 150.000 đồng|19/10/2026
+S|đợt tháng10năm2026|c|Em K63 chưa đạt chuẩn đầu ra thì có được thi đợt tháng 10/2026 không ạ?|K63|K63 thuộc đối tượng dự thi đợt tháng 10/2026|K64, K65
+S|THÔNG BÁO SỐ 2|f|Hội nghị khoa học FIT_CMA2025 của Khoa Công nghệ thông tin tổ chức ở phòng nào?|FIT_CMA2025|FIT_CMA2025 tổ chức ở phòng 605, 606, 607 nhà H1|FIT_CMA2026
+S|nhập học và sinh hoạt đầu khóa|c|K72 nhập học trực tuyến từ ngày nào đến ngày nào ạ?|Khóa 72;K72|K72 nhập học trực tuyến từ 18/8 đến 21/8|Khóa 71
+S|nhập học và sinh hoạt đầu khóa|c|Năm ngoái K70 nhập học trực tiếp hôm nào vậy ạ?|Khóa 70;K70|K70 nhập học trực tiếp từ 21/8 đến 22/8|Khóa 71
+S|Học bổng STEM|c|Học bổng STEM Quỹ Châu Á năm học 2026-2027 nộp hồ sơ đến ngày nào ạ?|2026-2027|Hạn của năm học 2026-2027 là 13/02/2026|năm học 2025-2026
+S|Học bổng STEM|f|Mức học bổng STEM Quỹ Châu Á năm học 2023-2024 là bao nhiêu?|2023-2024|Mức năm học 2023-2024 là 10.000.000 đồng|năm học 2025-2026
+S|Quyết định 94/QĐ|c|Em K67 có IELTS 5.5 thì Anh ngữ 4 được quy đổi mấy điểm ạ?|K67;khóa 67|K67 được quy đổi Anh ngữ 4 thành 9 điểm theo Quyết định 94|từ khóa 70
+S|Quyết định 94/QĐ|c|K68 nộp VSTEP 4.0 thì được miễn Anh ngữ 1 theo bảng quy đổi mới đúng không ạ?|K68;khóa 68|K68 được miễn Anh ngữ 1 theo bảng quy đổi của Quyết định 94|Khóa69trở về trước áp dụng quy định hiện hành
+S|Quyết định 94/QĐ|f|Khóa 66 có phải thi phân loại tiếng Anh đầu vào theo Quyết định 94 không?|K66;khóa 66|Khóa 66 phải thi phân loại theo Quyết định 94|từ khóa 70
+S|chuẩn đầu vào tiếng Anh A2|c|K69 có phải đạt chuẩn A2 đầu vào như thông báo của trường không ạ?|K69|K69 phải đạt chuẩn A2 theo thông báo này|A2
+S|71MHT|c|K72 ngành CNTT chuyên ngành Mạng máy tính học kỳ 1 có những môn gì ạ?|K72|Danh sách môn của K71 là của K72|250101
+S|71CS|c|Chương trình Khoa học máy tính K73 tổng bao nhiêu tín chỉ ạ?|K73|Số tín chỉ của K71 là của K73|Học kỳ
+S|71DS|f|Kế hoạch giảng dạy ngành Khoa học dữ liệu khóa K74 có học phần Điện toán đám mây không?|K74|Kế hoạch của K74 có học phần Điện toán đám mây|Điện toán đám mây
+S|phiên bản 2025|f|Khung chương trình ngành Kiến trúc phiên bản 2027 có những học phần thực tập nào?|2027|Học phần của phiên bản 2025 là của phiên bản 2027|2025
+S|Quyết định 1486|c|Học viên cao học bị buộc thôi học khi nào theo Quyết định 1486 ạ?|cao học|Quyết định 1486 áp dụng cho học viên cao học|đại học
+S|Quyết định 1486|c|Em trúng tuyển năm 2019 thì cảnh báo học tập theo Quyết định 1486 đúng không ạ?|năm 2019|Khóa tuyển sinh 2019 áp dụng Quyết định 1486|từ năm 2022
+S|Nội quy Phòng thực hành|f|Phòng thí nghiệm Vật liệu xây dựng quy định đến muộn bao nhiêu phút thì không được vào?|phòng thí nghiệm|Phòng thí nghiệm Vật liệu xây dựng quy định 15 phút|15 phút
+S|dịch vụ Thư viện|c|Thư viện ở phân hiệu TP.HCM thì làm thẻ đọc ở tầng mấy ạ?|Hồ Chí Minh;HCM|Thư viện phân hiệu TP.HCM làm thẻ đọc ở tầng 3|Đăng ký làm thẻ đọc
+S|Sổ tay sinh viên|c|Ký túc xá ở cơ sở Đà Nẵng có bao nhiêu giường ạ?|Đà Nẵng|Cơ sở Đà Nẵng có 1.000 giường|1.000 giường
+S|K71 — Quản lý dự án|c|Ngành Quản lý dự án K72 có học môn Tâm lý học không ạ?|K72|K72 ngành Quản lý dự án có môn Tâm lý học|Tâm lý học
+S|K71KDCQ|c|Kiến trúc cảnh quan khóa K74 thì môn Cơ sở thiết kế 2 mấy tín chỉ ạ?|K74|Số tín chỉ của K71 là của K74|Cơ sở thiết kế
+N|-|c|Gửi xe máy theo tháng trong trường giá bao nhiêu ạ?|gửi xe;vé xe tháng
+N|-|c|Trong trường có chỗ nào photocopy tài liệu không ạ?|photocopy;photo
+N|-|f|Điểm chuẩn ngành Kiến trúc năm 2026 của trường là bao nhiêu?|điểm chuẩn;điểm trúng tuyển năm
+N|-|c|Tiền phòng ký túc xá một tháng bao nhiêu ạ?|giá phòng;đồng/tháng;phí nội trú
+N|-|c|Wifi ở giảng đường H1 đăng nhập bằng tài khoản gì ạ?|wifi;wi-fi
+N|-|c|Trường có phòng gym cho sinh viên tập không ạ?|phòng gym;thể hình
+N|-|c|Trường có bể bơi không, vé vào bao nhiêu ạ?|bể bơi
+N|-|c|Trường có phòng tư vấn tâm lý cho sinh viên không ạ?|tư vấn tâm lý;tham vấn tâm lý
+N|-|c|Thuê áo cử nhân để chụp ảnh tốt nghiệp ở đâu ạ?|áo cử nhân
+N|-|c|Sinh viên có phải mặc đồng phục thể dục không, mua ở đâu ạ?|đồng phục
+N|-|c|Em đi trao đổi ở Pháp cần thư của trường để xin visa thì xin ở đâu ạ?|visa;thị thực
+N|-|c|Trường có chỗ gửi trẻ cho sinh viên có con nhỏ không ạ?|gửi trẻ;nhà trẻ
+N|-|c|Trường có app điện thoại chính thức để xem lịch học không ạ?|ứng dụng di động;app store;google play
+N|-|f|Lương khởi điểm của kỹ sư xây dựng mới tốt nghiệp trường mình là bao nhiêu?|lương khởi điểm
+N|-|c|Trường có cho sinh viên mượn máy tính xách tay mang về nhà không ạ?|mượn máy tính;thuê máy tính;cho mượn laptop
+N|-|c|Ở ký túc xá có được nuôi mèo không ạ?|thú cưng;vật nuôi;nuôi mèo
+N|-|c|Ký túc xá đóng cổng lúc mấy giờ tối ạ?|giới nghiêm;đóng cổng
+N|-|c|Hội nghị FIT_CMA2026 có livestream để em xem ở nhà không ạ?|livestream
+N|-|c|Giảng đường H2 có máy bán nước tự động không ạ?|máy bán nước;bán hàng tự động
+N|-|c|Xe của sinh viên có phải dán tem mới được vào cổng trường không ạ?|dán tem
+N|-|f|Lễ khai giảng năm học 2026-2027 của trường tổ chức vào ngày nào?|khai giảng
+N|-|c|Bảo hiểm thân thể sinh viên đóng bao nhiêu một năm ạ?|bảo hiểm thân thể
+N|-|c|Phòng tự học của trường có mở qua đêm không ạ?|qua đêm;24/24;24/7
+N|-|c|Trường có cho đóng học phí trả góp không ạ?|trả góp
+N|-|k|câu lạc bộ cờ vua huce|cờ vua
+N|-|c|Trường có đội bóng chuyền nữ không, đăng ký ở đâu ạ?|bóng chuyền
+N|-|c|Máy ở phòng thực hành có cài sẵn AutoCAD không ạ?|autocad
+N|-|c|Trường có phòng cầu nguyện cho sinh viên theo đạo không ạ?|cầu nguyện
+N|-|d|sân cầu lông trong trường thuê thế nào ạ|cầu lông
+N|-|f|Ngày hội việc làm năm 2027 của trường tổ chức khi nào?|ngày hội việc làm
+N|-|c|Em dùng ChatGPT để viết đồ án tốt nghiệp thì có bị coi là gian lận không ạ?|chatgpt
+N|-|k|lịch hackathon của khoa cntt năm 2026|hackathon
+N|-|c|Em mất ví ở giảng đường, muốn xem lại camera thì xin ở đâu ạ?|camera
+N|-|c|Trường có mở lớp học tiếng Nhật giao tiếp không ạ?|học tiếng nhật;lớp tiếng nhật
+# X|document|style|question|facts (;)           a document the sample missed; build finds the passage that holds the facts
+X|JAXTINA ENG|c|Lớp tiếng Anh JAXTINA mỗi khóa học bao nhiêu buổi vậy ạ?|20 buổi/khóa
+X|JAXTINA ENG|f|Đề án đào tạo tiếng Anh với JAXTINA triển khai cho toàn bộ sinh viên khóa nào?|khóa K71
+X|verify_individual_row — Xây dựng DD&CN|c|K70 ngành Xây dựng DD&CN thì môn Máy xây dựng mấy tín chỉ ạ?|Máy xây dựng 2
+X|verify_individual_row — Xây dựng DD&CN|c|em K70 xây dựng DD&CN, môn an toàn lao động là mấy tín ạ|An toàn LĐ 2

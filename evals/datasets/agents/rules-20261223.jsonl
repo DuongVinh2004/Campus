@@ -1,0 +1,37 @@
+{"case_id": "RU-01", "question": "Kỳ này em rớt 60% số tín chỉ đăng ký, em có bị cảnh báo học tập không?", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credit_ratio": 60}}
+{"case_id": "RU-02", "question": "Em đăng ký 20 tín mà trượt 12 tín, vậy có bị cảnh báo học tập không ạ", "topic": "ACADEMIC_WARNING", "inputs": {"semester.registered_credits": 20, "semester.failed_credits": 12}}
+{"case_id": "RU-03", "question": "Em nợ 26 tín chỉ từ đầu khóa thì có bị cảnh báo học tập không?", "topic": "ACADEMIC_WARNING", "inputs": {"study.debt_credits": 26}}
+{"case_id": "RU-04", "question": "GPA kỳ đầu tiên của em được 0,7, em có dính cảnh báo học tập không", "topic": "ACADEMIC_WARNING", "inputs": {"gpa.semester": 0.7, "semester.is_first": true}}
+{"case_id": "RU-05", "question": "ky nay em truot 55% so tin da dang ky co bi canh bao hoc tap khong a", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credit_ratio": 55}}
+{"case_id": "RU-06", "question": "Học kỳ vừa rồi em không đạt 9 trên 18 tín chỉ đã đăng ký, có bị cảnh báo học tập không?", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credits": 9, "semester.registered_credits": 18}}
+{"case_id": "RU-07", "question": "Em nghỉ không phép 25% số tiết của môn thì có bị điểm F không?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_ratio": 25}}
+{"case_id": "RU-08", "question": "Vắng không lý do 15% thời lượng học phần thì có bị điểm F không", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_ratio": 15}}
+{"case_id": "RU-09", "question": "Môn 45 tiết em nghỉ học không lý do 10 tiết, có bị điểm F vì nghỉ học không ạ?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 10, "course.total_periods": 45}}
+{"case_id": "RU-10", "question": "em nghi hoc khong ly do 6 tiet, mon nay tong 45 tiet, co bi F khong", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 6, "course.total_periods": 45}}
+{"case_id": "RU-11", "question": "Em bùng 12 tiết của học phần 45 tiết không xin phép, liệu có bị điểm F do nghỉ quá mức không?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 12, "course.total_periods": 45}}
+{"case_id": "RU-12", "question": "Điểm học phần của em 3,8 thì qua môn chưa?", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 3.8}}
+{"case_id": "RU-13", "question": "Điểm học phần em được 4.2 thì có đạt học phần không ạ", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 4.2}}
+{"case_id": "RU-14", "question": "tổng kết học phần được 5,5 điểm thì đạt học phần không", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 5.5}}
+{"case_id": "RU-15", "question": "Em bị cảnh báo học tập 3 lần liên tiếp rồi, có bị buộc thôi học không?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.consecutive": 3}}
+{"case_id": "RU-16", "question": "Em học cử nhân, bị cảnh báo học tập tổng cộng 5 lần nhưng không liên tiếp, có bị buộc thôi học không ạ?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.total": 5, "program.kind": "BACHELOR"}}
+{"case_id": "RU-17", "question": "Bị cảnh báo học tập hai lần liên tiếp thì đã thuộc diện buộc thôi học chưa?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.consecutive": 2}}
+{"case_id": "RU-18", "question": "Điểm trung bình tích lũy của em là 1,9 thì có đủ điều kiện xét tốt nghiệp không?", "topic": "GRADUATION_ELIGIBILITY", "inputs": {"gpa.cumulative": 1.9}}
+{"case_id": "RU-19", "question": "Tích lũy toàn khóa 1.8 là đủ điểm xét tốt nghiệp rồi đúng không ạ?", "topic": "GRADUATION_ELIGIBILITY", "inputs": {"gpa.cumulative": 1.8}}
+{"case_id": "RU-20", "question": "Em tích lũy 2,5 thì đã đủ điều kiện xét công nhận tốt nghiệp chưa?", "topic": "GRADUATION_ELIGIBILITY", "inputs": {"gpa.cumulative": 2.5}}
+{"case_id": "RU-21", "question": "GPA tích lũy của em 3,4 nhưng phải học lại 6% số tín chỉ toàn chương trình, có bị hạ hạng tốt nghiệp không?", "topic": "HONORS_DEMOTION", "inputs": {"gpa.cumulative": 3.4, "retake.credit_ratio": 6}}
+{"case_id": "RU-22", "question": "Em tích lũy 3.7, đang bị kỷ luật cảnh cáo thì hạng tốt nghiệp có bị giảm một mức không?", "topic": "HONORS_DEMOTION", "inputs": {"gpa.cumulative": 3.7, "discipline.level": "WARNING"}}
+{"case_id": "RU-23", "question": "Em có điểm trung bình tích lũy 3,65 và học lại 3 tín trong chương trình 150 tín, hạng tốt nghiệp có bị giảm không?", "topic": "HONORS_DEMOTION", "inputs": {"gpa.cumulative": 3.65, "retake.credits": 3, "program.total_credits": 150}}
+{"case_id": "RU-24", "question": "Nghỉ quá bao nhiêu phần trăm số tiết thì bị điểm F?", "topic": null, "inputs": {}}
+{"case_id": "RU-25", "question": "Trượt trên 50% số tín chỉ thì bị xử lý thế nào?", "topic": null, "inputs": {}}
+{"case_id": "RU-26", "question": "Điểm học phần dưới 4,0 thì xếp loại gì?", "topic": null, "inputs": {}}
+{"case_id": "RU-27", "question": "Điểm rèn luyện của em 65 điểm thì xếp loại gì?", "topic": null, "inputs": {}}
+{"case_id": "RU-28", "question": "Được 3,3 điểm trung bình thì có được học bổng khuyến khích không?", "topic": null, "inputs": {}}
+{"case_id": "RU-29", "question": "Học phí 15 tín chỉ là bao nhiêu tiền?", "topic": null, "inputs": {}}
+{"case_id": "RU-30", "question": "Một tuần học 12 tiết thì có quá tải không?", "topic": null, "inputs": {}}
+{"case_id": "RU-31", "question": "Điểm quá trình chiếm 30% thì điểm thi chiếm mấy phần trăm?", "topic": null, "inputs": {}}
+{"case_id": "RU-32", "question": "Em được 6,5 IELTS thì được miễn mấy tín chỉ tiếng Anh?", "topic": null, "inputs": {}}
+{"case_id": "RU-33", "question": "Muốn học 25 tín chỉ một kỳ có được không?", "topic": null, "inputs": {}}
+{"case_id": "RU-34", "question": "Môn Giải tích 1 có 4 tín chỉ thì học bao nhiêu tiết?", "topic": null, "inputs": {}}
+{"case_id": "RU-35", "question": "Bạn cùng phòng em đạt 8,5 điểm thì đổi sang thang 4 là mấy?", "topic": null, "inputs": {}}
+{"case_id": "RU-36", "question": "Chương trình cử nhân có tổng cộng 150 tín chỉ đúng không?", "topic": null, "inputs": {}}
+{"case_id": "RU-37", "question": "Lệ phí phúc khảo 1 môn bao nhiêu tiền?", "topic": null, "inputs": {}}

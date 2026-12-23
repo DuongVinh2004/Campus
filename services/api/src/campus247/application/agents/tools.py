@@ -28,13 +28,14 @@ async def answer_question(run_turn, identity, question: str) -> dict:
     return {"response_class": result.response_class, "text": result.content, "citations": citations}
 
 
-def rule_check(layer, question: str) -> dict:
-    text = layer.rule_result(question) if layer is not None else None
+async def rule_check(layer, question: str) -> dict:
+    text = await layer.rule_answer(question) if layer is not None else None
     return {"text": text or "Chưa có quy tắc đã duyệt khớp với câu hỏi này, hoặc câu hỏi chưa nêu số liệu."}
 
 
 def procedure_catalog(procedures) -> dict:
-    if procedures is None:
-        return {"items": []}
-    return {"items": [{"id": p["id"], "title": p["title"], "description": p.get("description", ""),
-                       "link": f"/services/procedures?procedure={p['id']}"} for p in procedures.catalog()["items"]]}
+    items = [{"id": p["id"], "title": p["title"], "description": p.get("description", ""),
+              "link": f"/services/procedures?procedure={p['id']}"} for p in (procedures.catalog()["items"] if procedures else ())]
+    # Most MCP clients show the model only `text`; "OK" told it nothing.
+    lines = [f"- {i['title']}: {i['description']} ({i['link']})" for i in items]
+    return {"items": items, "text": "\n".join(["Thủ tục trực tuyến đang mở:", *lines]) if items else "Chưa có thủ tục trực tuyến nào."}

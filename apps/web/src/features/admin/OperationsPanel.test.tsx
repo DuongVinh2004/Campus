@@ -49,6 +49,15 @@ describe("OperationsPanel", () => {
     expect(screen.getByRole("img", { name: /lượt hỏi trong 60 phút qua/i })).toBeDefined();
   });
 
+  it("shows what each agent did in the last hour, turns decided without a model answer included", async () => {
+    const agents = { rules: { runs: 40, used: 6, errors: 0, fallback: 5, p95_s_le: 3 } };
+    get.mockResolvedValue({ ...healthy, turns: { ...healthy.turns, last_60m: window5({ minutes: 60, agents }) } });
+    render(<OperationsPanel />);
+    await screen.findByTestId("ops-panel");
+    const row = screen.getByRole("row", { name: /Kiểm điều kiện theo quy tắc/ });
+    expect(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent)).toEqual(["40", "6", "5", "0", "3 giây"]);
+  });
+
   it("marks a down model as critical", async () => {
     get.mockResolvedValue({ ...healthy, models: { embedding: "up", reranker: "down" } });
     render(<OperationsPanel />);

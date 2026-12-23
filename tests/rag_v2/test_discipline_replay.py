@@ -9,8 +9,10 @@ import pytest
 
 from campus247.agent.nodes.rag_v2 import GUARD_BLOCKED_MESSAGE
 from campus247.agent.state import Terminal
-from campus247.rag_v2.discipline import verified_general_discipline_rule
+from campus247.rag_v2.discipline import only_verified_rules, verified_general_discipline_rule
+from campus247.rag_v2.outcome.compose import PARTIAL_NOTE
 from campus247.rag_v2.types import Citation, Outcome, Statement
+from campus247.rag_v2.verification.conclusion import LABEL
 from tests.rag_v2.test_graph_integration import context, setup as build_stack
 from tests.rag_v2.test_service import UnitIndex
 
@@ -93,6 +95,34 @@ async def test_legal_verdict_beside_a_recorded_rule_still_fails_the_shared_guard
     assert state.terminal == Terminal.ABSTAINED
     assert state.draft.text.startswith(GUARD_BLOCKED_MESSAGE)
     assert not state.draft.grounded_claims
+
+
+PERSONAL = "Với CPA 3,7 và đã bị kỷ luật mức cảnh cáo, hạng tốt nghiệp của bạn giảm một mức."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("sentence", "kind"), [(LABEL + PERSONAL, "answer"), (PERSONAL, "partial")])
+async def test_a_sentence_about_the_person_no_longer_hides_the_rule_that_was_asked_for(sentence, kind):
+    outcome, rows = replay_evidence(RECORDS[1])
+    mixed = replace(outcome, kind="answer", statements=(*outcome.statements, Statement(sentence, outcome.statements[0].unit_ids)),
+                    text=outcome.text + "\n" + sentence)
+    assert not verified_general_discipline_rule(mixed, rows)
+    kept = only_verified_rules(mixed, rows)
+    assert kept.statements == outcome.statements and kept.kind == kind and sentence not in kept.text
+    assert kept.partial_note == (PARTIAL_NOTE if kind == "partial" else None)     # a conclusion only repeated the rule: nothing is missing
+    assert verified_general_discipline_rule(kept, rows)
+    state = await guarded_replay(mixed, rows)
+    assert state.terminal == Terminal.ANSWERED and "CPA 3,7" not in state.draft.text
+    assert tuple(c.text for c in state.draft.grounded_claims) == tuple(RECORDS[1]["statements"])
+
+
+@pytest.mark.asyncio
+async def test_a_sentence_about_the_person_alone_is_still_blocked():
+    outcome, rows = replay_evidence(RECORDS[1])
+    alone = replace(outcome, statements=(Statement(PERSONAL, outcome.statements[0].unit_ids),), text=PERSONAL)
+    assert only_verified_rules(alone, rows) is alone
+    state = await guarded_replay(alone, rows)
+    assert state.terminal == Terminal.ABSTAINED and not state.draft.grounded_claims
 
 
 @pytest.mark.parametrize("kind", ["clarify", "refuse", "transient_error"])

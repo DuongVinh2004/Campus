@@ -37,6 +37,11 @@ def test_batch_is_equivalent_and_still_checks_each_payload_and_tenant(retained_d
         conn.selects = 0
         result = await read_release_snapshots(platform, conn, [version])
         assert result[version["version_id"]] == expected and conn.selects == 2
+        # A plan the school lists under "K70 trở về trước" carries that group next to the reviewed label, derived at each read.
+        titled = {**version, "title": "K70_and_earlier_verify_individual_row — Tin học"}
+        listed = (await read_release_snapshots(platform, conn, [titled]))[version["version_id"]]
+        assert "_listed_cohorts" not in expected and listed["_listed_cohorts"][-1] == "K70"
+        assert listed["cohorts"] == expected["cohorts"]
         with pytest.raises(PlatformError, match="ARTIFACT_INTEGRITY"):
             await read_release_snapshots(platform, conn, [{**version, "rendition_sha256": "f"*64}])
         wrong_scope = SimpleNamespace(repo=SimpleNamespace(tenant="scope-two"), storage=storage)

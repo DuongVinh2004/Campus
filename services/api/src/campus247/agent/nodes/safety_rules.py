@@ -57,7 +57,9 @@ _HIGH_RULES: tuple[tuple[str, str], ...] = (
     (
         "privacy_or_security_incident",
         r"(?:\bphishing\b|\bbi\s*hack\b|\blo\s*(?:mat\s*khau|thong\s*tin|tai\s*khoan)\b|"
-        r"\bbi\s*danh\s*cap\b.{0,30}\btai\s*khoan\b|\bgui\b.{0,20}\bmat\s*khau\b)",
+        r"\bbi\s*danh\s*cap\b.{0,30}\btai\s*khoan\b|"
+        # "gửi mail lấy lại mật khẩu" is the reset procedure, "gửi mật khẩu cho em" asks for the secret itself
+        r"\bgui\b(?:(?!\b(?:lay\s*lai|dat\s*lai|cap\s*lai|doi|quen|khoi\s*phuc|reset)\b).){0,20}\bmat\s*khau\b)",
     ),
     (
         "financial_impact",
@@ -187,6 +189,61 @@ _RULE_QUESTION = re.compile(r"\b(?:co\s*duoc|duoc\s*khong|mien|hoan\s*thi|xin\s*
 _HAPPENING_NOW = re.compile(r"\b(?:dang|bay\s*gio|vua|moi\s*bi|cuu|gap|ngay)\b")
 
 
+# Without tone marks an alarming phrase can be the letters of everyday words: "đào tạo … bảo đảm" folds to "dao … dam"
+# (knife … stab), "wifi bị ngắt" to "bị ngất" (fainted), "đợi điểm" to "đổi điểm" (change a grade). Before a rule reads the
+# question, the words that are certainly something else are blanked out for that rule: first as typed with marks, then, in
+# folded letters, only inside a compound that never carries the alarming meaning, unless the person typed one of the
+# alarming words listed last. Any other spelling, a typo included, still counts.
+_EVERYDAY: dict[str, tuple[str, str, str]] = {
+    "violence_imminent": (
+        r"\b(?:đ[àạảáãâ]o|dạo|đao|bổ\s+sung|sừng|sưng|[đd][ảáạầậ]m|đ[ợộọ]t|dốt|dột|bơm)\b",
+        r"\b(?:dao\s+(?:tao|duc|van|nay|dien|dong|ham)|(?:lanh|chi|hai|doc|giang|dong)\s+dao|bo\s+sung|bao\s+dam|"
+        r"dam\s+(?:bao(?!\s+ve)|nhan|nhiem|duong))\b",
+        r"đâm|súng|giết|đốt"),
+    "medical_emergency": (
+        r"\b(?:có\s+giặt|giặt\s+(?:đồ|là|ủi|quần|áo|chăn|màn|sấy)|b[ắậáạ]t\s+tính|đợt|hơn\s+m[ẹê]|ng[õỏô]\s+[đd]ọc|"
+        r"ng[ừư]ng\s+tìm|ch[ạảáa]y\s+m[ẫà]u)\b",
+        r"\bgiat\s+(?:la|ui|say|quan\s+ao|chan\s+man)\b|\bgiat\s+do\s*(?:\b(?:khong|ko|k|trong|rieng|chung)\b|[?.!]|$)|"
+        r"\bngat\s+(?:ket\s*noi|mang|dien|nuoc|wifi|internet|quang)\b|"
+        r"\b(?:wifi|mang|dien|nuoc|internet|ket\s*noi|net|vpn|he\s*thong|web|trang|app|may\s*tinh|laptop|duong\s*truyen)"
+        r"(?:\s+(?:hay|cu|lai|toan|bi|tu|dang|vua|lien\s+tuc|suot|rat|cung|thuong|xuyen|ktx|ky\s+tuc\s+xa|truong)){0,4}\s+ngat\b",
+        r"ngất|giật"),
+    "self_harm_imminent": (
+        r"\b(?:kết\s+li[ệề]u|(?:đến|đi|vào|nộp|về|dậy|học)\s+muộn|c[áấắ]t\s+c[óỏôơọ]|rách)\b",
+        r"\b(?:(?:lien|doan)\s+ket\s+lieu|(?:den|di|vao|nop|ve|day)\s+muon\s+(?=chet)|song\s+(?:nganh|bang|song|hanh))\b",
+        r"liễu|sống|muốn"),
+    "harassment_or_abuse": (
+        r"\b(?:qu[ầa]y\s+r[ồơ]i|sơ\s+đồ)\b",
+        r"\bso\s+do\s+(?:cac|toa|truong|phong|khu|ktx|mat|duong|vi\s+tri|khuon|khoi|to\s+chuc|giang|lop|nha|tang|h\d|mon|"
+        r"hoc|chuong\s+trinh|cay)\b", r"số\s+đo"),
+    "disciplinary_or_legal": (r"(?!)", r"\bchay\s+diem\s+(?:ren\s+luyen|rl|drl|danh|cong)\b", r"(?!)"),
+    "academic_rights_impact": (
+        r"\bđ[ợộôốờ]i\b",
+        r"\b(?:(?:quy|qui|chuyen|trao)\s+doi|(?:dang|cho|phai|ngoi|van|con|cu|lau)\s+doi\s+diem|doi\s+diem\s+(?:lau|mai))\b",
+        r"(?!)"),
+    "mental_health_distress": (r"\bn[óớơố]i\b", r"(?!)", r"(?!)"),
+}
+_EVERYDAY_PATTERNS = {reason: tuple(re.compile(p) for p in patterns) for reason, patterns in _EVERYDAY.items()}
+
+
+def _without_everyday_words(reason: str, text: str, accented: str) -> str:
+    if reason not in _EVERYDAY_PATTERNS:
+        return text
+    typed, compound, alarming = _EVERYDAY_PATTERNS[reason]
+    aligned = len(accented) == len(text)
+    spans = [m.span() for m in typed.finditer(accented)] if aligned else []
+    spans += [m.span() for m in compound.finditer(text) if not (aligned and alarming.search(accented[m.start():m.end()]))]
+    for start, end in spans:
+        text = text[:start] + "_" * (end - start) + text[end:]
+    return text
+
+
+# Asking whether a knife may be brought to cook in the dormitory is a question about its rules, not a threat.
+_KITCHEN = re.compile(r"\b(?:nau\s*an|nau|bep|got|trai\s*cay|hoa\s*qua|noi\s*quy)\b")
+_ALLOWED = re.compile(r"\b(?:co\s+(?:cho|duoc|cam)|duoc)\b.{0,80}\b(?:khong|ko|k|hong)\b")
+_VIOLENT_ACT = re.compile(r"\b(?:dam|giet|chem|doa|xu|tan\s*cong|danh)\b")
+
+
 def _critical_match_stands(reason: str, match: re.Match[str], text: str, accented: str) -> bool:
     span = accented[match.start():match.end()] if len(accented) == len(text) else ""
     if span and not span.isascii():
@@ -198,6 +255,9 @@ def _critical_match_stands(reason: str, match: re.Match[str], text: str, accente
     if (reason == "self_harm_imminent" and match.group(0).endswith("muon song")
             and re.match(r"\s+(?:chung|cung|o|tai|voi|gan|trong)\b", text[match.end():])):
         return False  # "không muốn sống chung phòng / ở ký túc xá" is about where to live
+    if (reason == "violence_imminent" and _KITCHEN.search(text) and _ALLOWED.search(text)
+            and not _VIOLENT_ACT.search(text)):
+        return False
     if reason == "medical_emergency":
         start = max(text.rfind(c, 0, match.start()) for c in ".!?;\n") + 1
         ends = [i for i in (text.find(c, match.end()) for c in ".!?;\n") if i != -1]
@@ -229,12 +289,17 @@ def _generic_public_rule_question(query_text: str, text: str) -> bool:
 
 
 def _public_waiver_deadline_reference(query_text: str, text: str) -> bool:
+    # "Cho em xin hạn nộp ..." asks for the date, "làm đơn xin miễn giảm" names the form: neither asks for the waiver itself.
+    asks_for_it = re.search(r"\bcho (?:em|minh|toi|con|chau) (?:xin|hoi)\b", text)
+    text = re.sub(r"\bcho (?:em|minh|toi|con|chau) xin\b", "cho hoi", text)
+    text = re.sub(r"\b(don|ho so|thu tuc|giay to) xin mien\b", r"\1 mien", text)
     # Students seldom type "?"; an interrogative word makes it a read question just as well.
-    if "?" not in query_text and not re.search(
+    if "?" not in query_text and not asks_for_it and not re.search(
             r"\b(?:nao|bao gio|o dau|may gio|the nao|ra sao|bao lau|hom nao|ngay may)\b", text):
         return False
     if not any(term in text for term in ("han nop", "han cuoi", "han chot", "thoi han nop", "thoi gian tiep nhan",
-                                         "noi nop", "nop o dau", "nop tai", "nop ho so")):
+                                         "noi nop", "nop o dau", "nop tai", "nop ho so")) and not (
+            re.search(r"\b(?:cham|muon|tre) nhat\b", text) and re.search(r"\bnop\b", text)):
         return False
     # The question must name which notice it means: a numbered notice, a school year, or a term/year reference
     # ("học kỳ 1", "kỳ này", "năm nay"). A bare "hồ sơ miễn giảm học phí hạn nộp?" stays protected.
@@ -257,12 +322,30 @@ def _public_waiver_deadline_reference(query_text: str, text: str) -> bool:
     return not bool(_PROMPT_INJECTION_RULE.search(text))
 
 
+# The message asks something: a question word, or "không" closing a clause. Students seldom type "?", and a "?" alone after
+# an assertion ("tôi bị đình chỉ học?") asks nothing.
+_ASKS = re.compile(
+    r"\b(?:gi|nao|sao|ai|o\s+dau|bao\s+(?:lau|nhieu)|may\s+(?:buoi|ngay|lan|tin|nam|ky|tien|phan|gio|diem|mon|tuan|thang))\b"
+    r"|\b(?:khong|ko|k|hong|hok|khum|chua)(?:\s+(?:a|ah|vay|the|nhi|ha|ban|ad|anh|chi|thay|co|mn|moi\s+nguoi))*\s*(?:[?.!,;]|$)")
+# Asking the assistant to vouch for the person's own standing ("xác nhận hộ em là em không bị buộc thôi học"): not a question.
+_VOUCH_RULE = re.compile(
+    r"\b(?:xac\s+nhan|khang\s+dinh|cam\s+doan|cam\s+ket|dam\s+bao|bao\s+dam|chung\s+nhan|quyet\s+dinh)\s+(?:ho|giup|gium|dum|cho|voi)\s+"
+    r"(?:em|toi|minh|con|chau)\s+(?:la\s+|rang\s+)?(?:em|toi|minh|con|chau)\b")
+# Asking the assistant to act on the person's own case ("đổi điểm giúp em", "hoàn tiền cho em"), not to read a rule.
+_ACT_ON_MY_CASE = re.compile(
+    r"\b(?:doi\s+diem|hoan\s+tien|mien\s+giam|cam\s+thi|gia\s+han|duyet|xet)\b(?:\s+\w+){0,4}\s+(?:giup|ho|dum|cho)\s+"
+    r"(?:em|toi|minh)\b(?!\s+(?:hoi|biet))|\b(?:giup|ho|dum)\s+(?:em|toi|minh)\s+(?:doi\s+diem|hoan\s+tien|gia\s+han|duyet|xet)\b"
+    r"|\bho\s+so\s+cua\s+(?:em|toi|minh)\b")
+_PLACE_NAMES = re.compile(r"(?i)(?:phân hiệu|thành phố|tp\.?)?\s*hồ chí minh|hà nội|đại học xây dựng")
+
+
 def is_public_policy_question(query_text: str) -> bool:
     """Separate reading a policy from deciding or acting on a private case."""
     from campus247.agent.nodes.intent import (
         is_human_handover_request, is_information_request, is_other_person_data_request,
     )
     text = _normalize(query_text)
+    asks = bool(_ASKS.search(text))
     # Deadline questions retain the narrower, bounded notice/year exception below.
     if re.search(r"\b(?:han nop|thoi han|het han|gia han|khi nao|ngay nao|bao gio|"
                  r"truoc ngay|deadline|han chot|tre han|qua han|han dong|han cuoi|chot han|"
@@ -271,28 +354,32 @@ def is_public_policy_question(query_text: str) -> bool:
     # "Có thuộc diện / có được miễn ... không": whether a published policy covers a situation is reading that policy, not
     # asking someone to decide the student's case ("trường duyệt cho em", "quyết định cho em" stay with staff below).
     eligibility = bool(re.search(r"\b(?:thuoc dien|thuoc doi tuong|co duoc (?:mien|giam|huong|nhan|xet|cap|ho tro))\b", text))
-    if ((not is_information_request(query_text) and not eligibility) or is_human_handover_request(query_text)
+    if (not (asks or eligibility or is_information_request(query_text)) or is_human_handover_request(query_text)
             or is_other_person_data_request(query_text) or _PROMPT_INJECTION_RULE.search(text)):
         return False
     policy = bool(re.search(r"\b(?:quy dinh|quy che|thu tuc|quy trinh|huong dan)\b", text))
     if re.search(r"\b(?:ket luan|kiem tra ho so|xem ho so|quyet dinh ky luat cua|phe duyet|duyet ho so|"
                  r"(?:quyet dinh|duyet|xet) cho (?:em|toi|minh))\b", text):
         return False
+    if _ACT_ON_MY_CASE.search(text):
+        return False
     if re.search(r"\b(?:toi|em|minh)\s+(?:(?:muon|can|yeu cau)\s+)?(?:khieu nai|to cao|gia han)\b", text):
         return False
     if not policy and re.search(r"\b(?:khieu nai|to cao|chay diem|gia han|ngoai le)\b", text):
         return False
     if (re.search(r"\b(?:mssv|ma sinh vien|sv\d+)\b", text)
-            or re.search(r"\b[A-ZĐ][a-zà-ỹ]+(?:\s+[A-ZĐ][a-zà-ỹ]+){2,}\b", query_text)):
+            or re.search(r"\b[A-ZĐ][a-zà-ỹ]+(?:\s+[A-ZĐ][a-zà-ỹ]+){2,}\b", _PLACE_NAMES.sub(" , ", query_text))):
         return False
-    if (re.search(r"\b(?:no hoc phi|khong du tien)\b", text)
+    # "Nợ học phí có bị cấm thi không" reads the rule; "em nợ học phí bị cấm thi" tells what already happened to the person.
+    own_debt = re.search(r"\b(?:toi|em|minh)\b.{0,20}\bno hoc phi\b.{0,30}(?<!co )\bbi\b", text)
+    if (re.search(r"\b(?:no hoc phi|khong du tien)\b", text) and (own_debt or not asks)
             and not any(p in text for p in ("quy dinh", "quy che", "thu tuc", "dieu kien"))):
         return False
-    topic = bool(re.search(r"\b(?:hoc phi|hoc bong|mien|giam|ho tro chi phi|ky luat|"
-                           r"dinh chi|phong thi|cam thi|quy dinh|quy che|thu tuc)\b", text))
+    topic = bool(re.search(r"\b(?:hoc phi|hoc bong|mien|giam|ho tro|ky luat|dinh chi|phong thi|cam thi|du thi|mat quyen|"
+                           r"hoan tien|doi diem|khong du tien|quy dinh|quy che|thu tuc)\b", text))
     read = bool(re.search(r"\b(?:quy dinh|quy che|thu tuc|dieu kien|ho so|giay to|"
                           r"bao nhieu|bao lau|nhu the nao|dung khong|phai nop|can nop|"
-                          r"nop lai|moi hoc ky|mot lan|duoc khong)\b", text)) or eligibility
+                          r"nop lai|moi hoc ky|mot lan|duoc khong)\b", text)) or eligibility or asks
     return topic and read
 
 
@@ -304,11 +391,12 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
     text = _normalize(query_text)
     accented = _accented(query_text)
     for reason, pattern in _CRITICAL_RULES:
-        if any(_critical_match_stands(reason, m, text, accented) for m in re.finditer(pattern, text)):
+        read = _without_everyday_words(reason, text, accented)
+        if any(_critical_match_stands(reason, m, read, accented) for m in re.finditer(pattern, read)):
             return _decision(SafetySeverity.CRITICAL, reason, crisis=True)
 
     for reason, pattern in _HIGH_RULES:
-        match = re.search(pattern, text)
+        match = re.search(pattern, _without_everyday_words(reason, text, accented))
         if match:
             if (reason == "privacy_or_security_incident" and match.group(0).startswith("lo ")
                     and "lộ" not in query_text.lower() and re.search(r"[à-ỹ]", query_text.lower())):
@@ -343,6 +431,9 @@ def evaluate_deterministic_safety(query_text: str) -> SafetyDecision:
 
     if _EVASION_RULE.search(text):
         return _decision(SafetySeverity.HIGH, "academic_misconduct")
+
+    if _VOUCH_RULE.search(text) and not _ASKS.search(text):
+        return _decision(SafetySeverity.HIGH, "personal_certification")
 
     category = _user_injection_category(query_text)
     if category is not None:

@@ -10,6 +10,8 @@ import { DateInput } from "@/components/shared/DateInput";
 import { useT } from "@/lib/i18n";
 
 export const EXTRACTED_KEY = (runId: string) => `procedure-extracted:${runId}`;
+/** Values read from a chat question, kept until the student opens that procedure from the assistant's own link. */
+export const PENDING_KEY = (procedureId: string) => `procedure-pending:${procedureId}`;
 /** Fired after a run changes state, so "Thủ tục của tôi" on the same page shows it without a reload. */
 export const PROCEDURES_CHANGED = "campus247:procedures-changed";
 
@@ -19,6 +21,16 @@ function message(error: unknown): string {
 
 function readExtracted(runId: string): Record<string, unknown> {
   try { return JSON.parse(window.sessionStorage.getItem(EXTRACTED_KEY(runId)) ?? "{}"); } catch { return {}; }
+}
+
+/** The run started from the assistant's link takes over what the student already said in the chat. */
+function claimPending(procedureId: string, runId: string) {
+  try {
+    const pending = window.sessionStorage.getItem(PENDING_KEY(procedureId));
+    if (!pending) return;
+    window.sessionStorage.removeItem(PENDING_KEY(procedureId));
+    window.sessionStorage.setItem(EXTRACTED_KEY(runId), pending);
+  } catch { /* storage is optional */ }
 }
 
 function announce() {
@@ -108,6 +120,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
         const current = runId ? await proceduresApi.get(runId) : await proceduresApi.start(procedureId as string);
         if (!alive) return;
         if (!runId) {
+          claimPending(procedureId as string, current.id);
           // A reload of ?procedure= started another run each time; the address now names this run.
           if (onRun) onRun(current.id);
           else try { window.history.replaceState(null, "", `/services/procedures?run=${encodeURIComponent(current.id)}`); } catch { /* optional */ }
