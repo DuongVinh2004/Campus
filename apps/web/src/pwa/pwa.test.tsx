@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import manifest from "../app/manifest";
 import OfflinePage from "../app/offline/page";
+import { refreshFeatures, resetFeaturesForTests } from "../lib/features";
 import { clearPwaCaches, PwaRegister } from "../components/PwaRegister";
 import { InstallPrompt, isIos } from "../components/InstallPrompt";
 
@@ -10,6 +11,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  resetFeaturesForTests();
 });
 
 describe("manifest", () => {
@@ -79,19 +81,49 @@ describe("PwaRegister", () => {
   });
 });
 
+describe("the switch web.pwa", () => {
+  const answer = (features: Record<string, boolean>) => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ version: 1, features, agents: {} }), { status: 200, headers: { "Content-Type": "application/json" } })));
+
+  it("takes the service worker and its caches away once the server says it is off, and offers no installation", async () => {
+    const unregister = vi.fn().mockResolvedValue(true);
+    const remove = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("caches", { keys: () => Promise.resolve(["campus247-sw-v1", "someone-else"]), delete: remove });
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      serviceWorker: { register: vi.fn().mockResolvedValue({}), getRegistration: () => Promise.resolve({ unregister }) } });
+    answer({ "web.pwa": false });
+    render(<><PwaRegister /><InstallPrompt /></>);
+    await act(async () => { await refreshFeatures(); });
+    expect(unregister).toHaveBeenCalledOnce();
+    expect(remove.mock.calls).toEqual([["campus247-sw-v1"]]);
+    expect(screen.queryByRole("heading", { name: "Cài như ứng dụng" })).toBeNull();
+  });
+
+  it("leaves the worker alone while the server has not answered", () => {
+    const getRegistration = vi.fn();
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", { serviceWorker: { register: vi.fn().mockResolvedValue({}), getRegistration } });
+    render(<PwaRegister />);
+    expect(getRegistration).not.toHaveBeenCalled();
+  });
+});
+
 describe("InstallPrompt", () => {
   it("offers an install button after the browser fires beforeinstallprompt and calls the browser's prompt", async () => {
-    render(<InstallPrompt />);
+    render(<PwaRegister />);
     const prompt = vi.fn().mockResolvedValue(undefined);
     const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome: "accepted" }) });
     act(() => void window.dispatchEvent(event));
     expect(event.defaultPrevented).toBe(true);
-    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Cài ứng dụng Campus 24/7" })));
+    render(<InstallPrompt />); // the page with the button is opened after the browser made its offer
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Cài ứng dụng" })));
     expect(prompt).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows nothing by default and nothing once the app is installed", () => {
+    render(<PwaRegister />);
     const { container } = render(<InstallPrompt />);
     expect(container.innerHTML).toBe("");
     act(() => void window.dispatchEvent(new Event("appinstalled")));
@@ -101,7 +133,7 @@ describe("InstallPrompt", () => {
   it("explains how to install on iPhone, which has no prompt", () => {
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" });
     render(<InstallPrompt />);
-    expect(screen.getByTestId("ios-install-hint").textContent).toContain("Chia sẻ");
+    expect(screen.getByText(/bấm nút Chia sẻ/)).toBeTruthy();
   });
 
   it("recognizes iOS devices only", () => {

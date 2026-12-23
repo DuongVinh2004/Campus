@@ -4,18 +4,20 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/api/client";
-import { AlertCircle, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, GraduationCap, Info, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Download, GraduationCap, Info, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   PersonalEventInput,
   problemMessage,
   scheduleApi,
   ScheduleItem,
+  scheduleIcsHref,
 } from "@/lib/campus-ops-api";
 import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
 import { DateInput } from "@/components/shared/DateInput";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { roleGate, useShellActor, useShellRole } from "@/lib/shell-actor";
+import { useFeatureSwitch } from "@/lib/features";
 import { useShortcuts } from "@/lib/shortcuts";
 import { MiniMonth } from "./MiniMonth";
 import { SlotPicker, clockOf } from "./SlotPicker";
@@ -105,6 +107,9 @@ function lanesOf(events: ScheduleItem[]): Map<string, { lane: number; lanes: num
   return placed;
 }
 
+/** What the calendar file holds, from the week on screen: a term and its exams, within the year the server allows. */
+const DOWNLOAD_DAYS = 182;
+
 // UAM schedule.view: other accounts have no timetable, so it is not asked for.
 const SCHEDULE_ROLES = ["STUDENT", "LECTURER"];
 
@@ -112,6 +117,7 @@ export function WeekSchedule() {
   const t = useT();
   const gate = roleGate(useShellActor(), SCHEDULE_ROLES);
   const role = useShellRole();
+  const canDownload = useFeatureSwitch()("schedule.ics");
   const [refDate, setRefDate] = useState<Date>(() => new Date());
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
   const [holidays, setHolidays] = useState<{ date: string; name: string; approved: boolean }[]>([]);
@@ -461,9 +467,17 @@ export function WeekSchedule() {
           )}
         </div>
         {!forbidden && (
-          <button type="button" data-testid="add-event-button" onClick={() => openCreateDialog()} className="fluent-btn-primary">
-            <Plus size={18} aria-hidden="true" />{t("week.10")}
-          </button>
+          <div className="week-actions">
+            {canDownload && (
+              <a className="fluent-btn-secondary" download title={t("week.downloadHelp")}
+                href={scheduleIcsHref(formatIsoWithVnOffset(mondayEpoch), formatIsoWithVnOffset(mondayEpoch + DOWNLOAD_DAYS * 86400000))}>
+                <Download size={18} aria-hidden="true" />{t("week.download")}
+              </a>
+            )}
+            <button type="button" data-testid="add-event-button" onClick={() => openCreateDialog()} className="fluent-btn-primary">
+              <Plus size={18} aria-hidden="true" />{t("week.10")}
+            </button>
+          </div>
         )}
       </header>
 

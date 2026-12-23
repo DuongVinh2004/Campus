@@ -33,7 +33,7 @@ export interface AccountMenuProps {
 
 /** Who is signed in, with everything that belongs to the account rather than to a page: privacy, language, theme, sign-out. */
 export function AccountMenu({ name, detail, code, waiting = false, signedIn, canSignOut, signingOut, onSignOut, onNavigate, onShortcuts, layout }: AccountMenuProps) {
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, switchable, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -72,10 +72,10 @@ export function AccountMenu({ name, detail, code, waiting = false, signedIn, can
   const choices = (
     <>
       <Link href="/privacy" className="campus-account-action" onClick={leave}><ShieldCheck size={18} aria-hidden="true" />{label("nav.privacy")}</Link>
-      <button type="button" className="campus-account-action" onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
+      {switchable && <button type="button" className="campus-account-action" onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
         aria-label={language === "vi" ? t("lang.switchToEnglish") : t("lang.switchToVietnamese")}>
         <Languages size={18} aria-hidden="true" />{label("account.language")}<span className="campus-account-value" aria-hidden="true">{language === "vi" ? "Tiếng Việt" : "English"}</span>
-      </button>
+      </button>}
       <button type="button" className="campus-account-action" onClick={toggleTheme} aria-pressed={theme === "dark"}
         aria-label={theme === "dark" ? t("account.toLight") : t("account.toDark")}>
         {theme === "dark" ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}{label("account.theme")}

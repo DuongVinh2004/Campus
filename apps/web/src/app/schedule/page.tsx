@@ -1,7 +1,7 @@
 "use client";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { AppShell } from "../../components/AppShell";
 import { ScheduleView, type ScheduleEntry } from "../../features/schedule/ScheduleView";
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
@@ -33,16 +33,6 @@ interface ScheduleApiResponse {
   };
 }
 
-const DEMO_SCHEDULE_ENTRIES: ScheduleEntry[] = [
-  { id: "demo-1", courseCode: "IT3120", courseName: "Trí tuệ Nhân tạo", dayOfWeek: "Thứ Hai", time: "07:00 - 09:25", room: "H3-301", lecturer: "PGS.TS Nguyễn Thanh Hải", type: "class" },
-  { id: "demo-2", courseCode: "IT3080", courseName: "Mạng máy tính", dayOfWeek: "Thứ Hai", time: "09:35 - 11:55", room: "H3-204", lecturer: "TS. Trần Văn Minh", type: "class" },
-  { id: "demo-3", courseCode: "IT3090", courseName: "Cơ sở dữ liệu", dayOfWeek: "Thứ Ba", time: "07:00 - 09:25", room: "H3-301", lecturer: "TS. Lê Thị Hương", type: "class" },
-  { id: "demo-4", courseCode: "IT3150", courseName: "Kỹ thuật Phần mềm", dayOfWeek: "Thứ Tư", time: "13:00 - 15:25", room: "H5-102", lecturer: "PGS.TS Phạm Đức Thắng", type: "class" },
-  { id: "demo-5", courseCode: "IT3120", courseName: "Trí tuệ Nhân tạo", dayOfWeek: "Thứ Năm", time: "07:00 - 09:25", room: "H3-301", lecturer: "PGS.TS Nguyễn Thanh Hải", type: "class" },
-  { id: "demo-6", courseCode: "SS1010", courseName: "Giáo dục Quốc phòng", dayOfWeek: "Thứ Sáu", time: "07:00 - 11:55", room: "Sân KTX", lecturer: "Đại tá Nguyễn Văn Quân", type: "class" },
-  { id: "demo-7", courseCode: "IT3080", courseName: "Thi giữa kỳ — Mạng máy tính", dayOfWeek: "Thứ Bảy", date: "15/10/2026", time: "08:00 - 09:30", room: "H3-401", lecturer: "TS. Trần Văn Minh", type: "exam" },
-];
-
 function OpsSchedulePage() {
   return (
     <AppShell activeNav="schedule">
@@ -65,6 +55,7 @@ function LegacySchedulePage() {
   const [freshness, setFreshness] = useState<string>("");
   const [isStale, setIsStale] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const held = useRef(false);
 
   const fetchSchedule = useCallback(async () => {
     setStatus("loading");
@@ -81,15 +72,6 @@ function LegacySchedulePage() {
       );
 
       const items = response.items || [];
-      if (items.length === 0) {
-        // Demo mode: provide high-quality mock schedule for demonstration
-        setEntries(DEMO_SCHEDULE_ENTRIES);
-        setStatus("success");
-        setIsStale(false);
-        setFreshness(new Date().toISOString());
-        return;
-      }
-
       const mappedEntries: ScheduleEntry[] = items.map((item) => ({
         id: item.id,
         courseCode: item.course_code,
@@ -109,19 +91,13 @@ function LegacySchedulePage() {
         new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })
       );
       setIsStale(false);
-      setStatus("success");
+      setStatus(mappedEntries.length ? "success" : "empty");
+      held.current = mappedEntries.length > 0;
     } catch {
-      // If we already have verified entries from a prior fetch:
-      // Retain the cached data, mark it as stale, and surface a clear stale warning.
-      setEntries((prev) => {
-        if (prev.length > 0) {
-          return prev; // keep cached
-        }
-        // Demo fallback: show mock data when backend is unavailable
-        return DEMO_SCHEDULE_ENTRIES;
-      });
-      setIsStale(true);
-      setStatus("success");
+      // Entries of an earlier answer stay on screen under a warning; without any there is nothing to show but the failure.
+      setIsStale(held.current);
+      setStatus(held.current ? "success" : "error");
+      if (!held.current) setErrorMessage("Chưa tải được lịch học. Hãy thử lại.");
     }
   }, []);
 
@@ -138,7 +114,7 @@ function LegacySchedulePage() {
               Lịch học & Lịch thi của bạn
             </h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Theo dõi lịch học và lịch thi kết thúc học phần được đồng bộ tự động từ cổng đào tạo HUCE
+              Lịch học và lịch thi kết thúc học phần của bạn trong tháng này
             </p>
           </div>
 
@@ -160,8 +136,7 @@ function LegacySchedulePage() {
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                <strong>[~] Dữ liệu cũ (Chưa thể đồng bộ mới nhất):</strong> Đang hiển thị bản sao lưu lịch học lúc{" "}
-                {lastSyncTime || "trước đó"}. Máy chủ cổng đào tạo đang tạm thời gián đoạn kết nối.
+                <strong>Dữ liệu cũ:</strong> chưa tải lại được, đang hiển thị lịch học lúc {lastSyncTime || "trước đó"}.
               </span>
             </div>
             <button

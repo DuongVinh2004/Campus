@@ -138,8 +138,11 @@ def test_the_list_of_people_who_have_not_acknowledged_names_them(tmp_path):
     accounts = [{**a, "display_name": f"Người {i}"} for i, a in enumerate(demo_accounts())]
     svc, _, _ = make_service(tmp_path, accounts)
     ann, _ = send(svc, OFFICER, draft(audience={"groups": [{"class_codes": ["66IT1"]}]}, requires_ack=True, ack_deadline=(NOW + timedelta(days=2)).isoformat()))
-    items = svc.pending_acks(OFFICER, ann)["items"]
-    assert items[0]["display_name"].startswith("Người ") and items[0]["class_code"] == "66IT1"
+    waiting = svc.pending_acks(OFFICER, ann)
+    assert waiting["items"][0]["display_name"].startswith("Người ") and waiting["items"][0]["class_code"] == "66IT1"
+    assert waiting["total"] == len(waiting["items"]) == 5
+    svc.ack(student(1), ann)
+    assert svc.pending_acks(OFFICER, ann)["total"] == 4
 
 
 def test_a_notice_to_department_heads_reaches_a_lecturer_who_heads_one(tmp_path):

@@ -82,6 +82,10 @@ export interface ScheduleItem {
 export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
+/** The reader's timetable as a calendar file (the feature `schedule.ics`). */
+export const scheduleIcsHref = (fromIso: string, toIso: string) =>
+  `${CAMPUS_API_BASE_URL}/v1/students/me/schedule.ics?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`;
+
 export const scheduleApi = {
   list: (fromIso: string, toIso: string) =>
     client().get<ScheduleResponse>(`/v1/students/me/schedule?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),

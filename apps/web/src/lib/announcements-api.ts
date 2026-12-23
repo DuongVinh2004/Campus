@@ -34,6 +34,7 @@ export interface DraftInput {
   title: string; body: string; category: string; priority: AnnouncementPriority; audience: Audience; expires_at: string;
   publish_at?: string | null; requires_ack?: boolean; ack_deadline?: string | null; links?: AnnouncementLink[]; source_ref?: { document_no?: string };
 }
+export interface PendingAck { subject_id: string; display_name: string; class_code: string | null }
 export interface StatsGroup { key: string; delivered: number; read: number; acked: number }
 export interface AnnouncementStats { delivered: number; read: number; acked: number; read_rate: number; by_faculty: StatsGroup[]; by_cohort: StatsGroup[]; timeline: { hour: string; reads: number }[] }
 export interface WithdrawPreview { preview_id: string; confirmation_token: string; expires_at: string; summary: { delivered: number; knowledge_revoked: boolean } }
@@ -58,6 +59,8 @@ export const announcementsApi = {
   publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
   publishConfirm: (previewId: string, token: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+  /** Names of people: the server lets only the author and administrators read it, and logs each reading. At most 500 of `total`. */
+  pendingAcks: (id: string) => client().get<{ items: PendingAck[]; total: number }>(`/v1/announcements/${encodeURIComponent(id)}/pending-acks`),
   stats: (id: string) => client().get<AnnouncementStats>(`/v1/announcements/${encodeURIComponent(id)}/stats`),
   approvals: () => client().get<{ items: ApprovalItem[] }>("/v1/announcements/approvals"),
   approve: (id: string, note: string, rowVersion: number) => client().post(`/v1/announcements/${encodeURIComponent(id)}:approve`, { note, row_version: rowVersion }),

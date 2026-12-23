@@ -15,7 +15,6 @@ describe("successMessage", () => {
     ["POST", "/v1/learning/versions/v1/publish", "Đã công bố học liệu."],
     ["DELETE", "/v1/students/me/schedule/events/e1", "Đã cập nhật lịch cá nhân."],
     ["DELETE", "/v1/learning/me/something/1", "Đã xóa."],
-    ["POST", "/v1/nudges/k1/done", "Đã đánh dấu xong."],
     ["POST", "/v1/answer-gap-reports", "Đã gửi báo thiếu thông tin."],
     ["POST", "/v1/knowledge/platform/documents/v1/approve", "Đã duyệt tài liệu."],
     ["POST", "/v1/policy-rules/drafts/d1/review", "Đã ghi kết quả duyệt."],
@@ -27,6 +26,8 @@ describe("successMessage", () => {
   it.each([
     ["POST", "/v1/rooms/book/preview"],
     ["POST", "/v1/rooms/book"],
+    ["POST", "/v1/nudges/k1/done"],
+    ["POST", "/v1/nudges/k1/restore"],
     ["POST", "/v1/announcements:audience-preview"],
     ["POST", "/v1/announcements/drafts"],
     ["PUT", "/v1/announcements/a1/draft"],

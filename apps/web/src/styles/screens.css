@@ -63,6 +63,7 @@ html [data-campus-ui] :is(.today-panel, .today-side) h2 { font-size: 19px; }
 .today-empty > svg { color: var(--color-success); flex-shrink: 0; }
 .today-empty p { margin: 0; flex: 1; }
 div.today-empty { flex-wrap: wrap; }
+.today-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; margin: 0; font-size: 15px; color: var(--text-secondary); }
 div.today-empty p { flex-basis: 220px; }
 .today-skeleton { display: grid; gap: 10px; }
 .today-skeleton > span { height: 58px; border-radius: 14px; }
@@ -472,6 +473,7 @@ html .campus-citation-source h4 { margin: 8px 0 8px; font-size: 15px; font-weigh
 /* ================================================================ Lịch */
 .week { container: week / inline-size; }
 .week .campus-page-heading { margin-bottom: 20px; }
+.week-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .week .campus-page-heading .campus-data-note { margin-top: 6px; font-size: 14.5px; }
 .week-panel { --hour: 62px; }
 html [data-campus-ui] .week-panel { padding: 0; overflow: hidden; }
@@ -1368,6 +1370,7 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 .tr-form-row > td { white-space: normal; }
 .tr-form-row .findings, .tr-form-row .campus-alert { margin-bottom: 12px; }
 .tr-scroll { max-height: 460px; overflow-y: auto; }
+.ann-pending { max-height: 320px; overflow-y: auto; }
 .tr-seats { display: inline-grid; gap: 5px; width: 84px; font-size: 15px; font-weight: 500; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .tr-seats i { height: 5px; border-radius: 9px; background: var(--border-color); overflow: hidden; }
 .tr-seats b { display: block; height: 100%; border-radius: 9px; background: var(--color-primary); }

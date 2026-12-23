@@ -204,7 +204,7 @@ Mọi route thuộc tiền tố `/v1/announcements`, được thêm vào `ALLOWE
 | `GET /v1/announcements/authored?status=&cursor=&limit=` | Thông báo tôi soạn hoặc tôi duyệt | publish |
 | `GET /v1/announcements/approvals?cursor=` | Hàng đợi chờ duyệt mà tôi được duyệt | second_approval |
 | `GET /v1/announcements/{id}/stats` | `{delivered, read, acked, read_rate, by_faculty:[…], by_cohort:[…], timeline:[{hour, reads}]}` (k ≥ 5) | publish |
-| `GET /v1/announcements/{id}/pending-acks?cursor=` | Chỉ khi `requires_ack`; chỉ người soạn, người duyệt hoặc quản trị. Trả `{subject_id, display_name, class_code}`. Mỗi lần xem ghi audit `ANNOUNCEMENT_PENDING_ACKS_VIEWED` | publish |
+| `GET /v1/announcements/{id}/pending-acks` | Chỉ khi `requires_ack`; chỉ người soạn hoặc quản trị. Trả `total` và tối đa 500 mục `{subject_id, display_name, class_code}`. Màn hình chỉ tải khi bấm "Xem ai chưa xác nhận". Mỗi lần xem ghi audit `ANNOUNCEMENT_PENDING_ACKS_VIEWED` | publish |
 
 ### 7.2 Người nhận
 

@@ -7,7 +7,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { useT } from "@/lib/i18n";
 import { whenIn, whenText } from "@/lib/vn-date";
-import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem } from "../../lib/announcements-api";
+import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem, type PendingAck } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
@@ -237,6 +237,36 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
   );
 }
 
+/** Who has not confirmed reading, read only when asked for: the list names people and each reading of it is logged. */
+function PendingAcks({ item }: { item: AuthoredItem }) {
+  const t = useT();
+  const [list, setList] = useState<{ items: PendingAck[]; total: number } | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | string>("idle");
+  const load = async () => {
+    setState("loading");
+    try { setList(await announcementsApi.pendingAcks(item.id)); setState("idle"); }
+    catch (e) { setState(message(e)); }
+  };
+  return (
+    <section className="reach" aria-label="Người chưa xác nhận">
+      {item.ack_deadline && <p className="case-none">Hạn xác nhận: {whenText(item.ack_deadline, t)}</p>}
+      {list === null ? <button type="button" className="fluent-btn-secondary" disabled={state === "loading"} onClick={() => void load()}>{state === "loading" ? "Đang tải…" : "Xem ai chưa xác nhận"}</button>
+        : list.total === 0 ? <p role="status" className="case-none">Mọi người nhận đã xác nhận.</p> : (
+          <>
+            <p role="status">{list.total} người chưa xác nhận{list.items.length < list.total ? `, dưới đây là ${list.items.length} người` : ""}.</p>
+            <div className="ann-pending" tabIndex={0} role="group" aria-label="Danh sách chưa xác nhận">
+              <table className="campus-table">
+                <thead><tr><th scope="col">Người nhận</th><th scope="col">Lớp</th></tr></thead>
+                <tbody>{list.items.map(p => <tr key={p.subject_id}><th scope="row">{p.display_name || "Tài khoản không còn trong danh bạ"}</th><td>{p.class_code || "Không thuộc lớp"}</td></tr>)}</tbody>
+              </table>
+            </div>
+          </>
+        )}
+      {state !== "idle" && state !== "loading" && <p role="alert" className="campus-field-error">{state}</p>}
+    </section>
+  );
+}
+
 /** Reach numbers of one announcement, with editing and withdrawal folded below while it is still out. */
 function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => void; onDone: () => void }) {
   return (
@@ -246,6 +276,7 @@ function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => vo
         <IconButton label="Đóng" icon={<X size={20} />} onClick={onClose} />
       </div>
       <Stats id={item.id} />
+      {item.requires_ack && item.status === "PUBLISHED" && <PendingAcks item={item} />}
       {item.status === "PUBLISHED" && <Revise item={item} onDone={onDone} />}
       {item.status === "PUBLISHED" && <Withdraw item={item} onDone={onDone} />}
     </AccessibleDialog>

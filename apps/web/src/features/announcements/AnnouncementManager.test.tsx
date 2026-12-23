@@ -2,7 +2,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn(), deleteDraft: vi.fn(), unschedule: vi.fn() }));
+const api = vi.hoisted(() => ({ pendingAcks: vi.fn(), authored: vi.fn(), approvals: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), withdrawPreview: vi.fn(), withdrawConfirm: vi.fn(), revisionPreview: vi.fn(), revisionConfirm: vi.fn(), deleteDraft: vi.fn(), unschedule: vi.fn() }));
 vi.mock("../../lib/announcements-api", () => ({ announcementsApi: api }));
 const flags = vi.hoisted(() => ({ secondApproval: true }));
 vi.mock("../../lib/features", () => ({ useFeature: () => flags.secondApproval }));
@@ -34,6 +34,25 @@ describe("AnnouncementManager", () => {
     expect(await screen.findByText("Đã gửi 120 · đã đọc 90 (75%) · đã xác nhận 0")).toBeTruthy();
     expect(screen.getByText("Nhóm nhỏ (gộp)")).toBeTruthy();
     expect(screen.queryByText("Chờ duyệt", { exact: false })).toBeNull();          // the author cannot approve: no queue
+  });
+
+  it("names who has not confirmed reading only when asked, and says how many the list leaves out", async () => {
+    api.authored.mockResolvedValue({ items: [item({ requires_ack: true, ack_deadline: "2026-12-01T10:00:00Z" })] });
+    api.pendingAcks.mockResolvedValue({ total: 640, items: [{ subject_id: "s1", display_name: "Trần Thị An", class_code: "66IT1" }, { subject_id: "s2", display_name: "", class_code: null }] });
+    render(<AnnouncementManager />);
+    fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
+    const ask = await screen.findByRole("button", { name: "Xem ai chưa xác nhận" });
+    expect(api.pendingAcks).not.toHaveBeenCalled();   // each reading is logged on the server
+    fireEvent.click(ask);
+    expect(await screen.findByText("640 người chưa xác nhận, dưới đây là 2 người.")).toBeTruthy();
+    expect(screen.getByRole("row", { name: "Trần Thị An 66IT1" })).toBeTruthy();
+    expect(screen.getByRole("row", { name: "Tài khoản không còn trong danh bạ Không thuộc lớp" })).toBeTruthy();
+    cleanup();
+    api.authored.mockResolvedValue({ items: [item()] });
+    render(<AnnouncementManager />);
+    fireEvent.click(await screen.findByRole("button", { name: /Số liệu/ }));
+    expect(await screen.findByText(/Đã gửi 120/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xem ai chưa xác nhận" })).toBeNull();
   });
 
   it("withdraws only after the reach is shown and confirmed", async () => {

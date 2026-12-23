@@ -60,9 +60,7 @@ const RULES: Rule[] = [
   // ---- schedule
   { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
   // ---- today's tasks
-  { test: /\/nudges\/[^/]+\/done$/, message: "Đã đánh dấu xong." },
-  { test: /\/nudges\/[^/]+\/snooze$/, message: "Ngày mai sẽ nhắc lại việc này." },
-  { test: /\/nudges\/[^/]+\/restore$/, message: "Đã đưa việc trở lại danh sách." },
+  { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
   { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
   { method: "DELETE", test: /announcements\/[^/]+\/draft$/, message: "Đã xóa bản nháp thông báo." },

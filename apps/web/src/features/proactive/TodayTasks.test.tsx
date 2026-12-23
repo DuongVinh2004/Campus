@@ -5,7 +5,7 @@ import { NudgePreferences, TodayTasks, nudgeKindsFor } from "./TodayTasks";
 import { ApiClientError } from "../../lib/api/client";
 import { nudgesApi } from "../../lib/nudges-api";
 
-vi.mock("../../lib/nudges-api", () => ({ nudgesApi: { today: vi.fn(), done: vi.fn(), snooze: vi.fn(), preferences: vi.fn(), setPreferences: vi.fn() } }));
+vi.mock("../../lib/nudges-api", () => ({ nudgesApi: { today: vi.fn(), done: vi.fn(), snooze: vi.fn(), restore: vi.fn(), preferences: vi.fn(), setPreferences: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 const api = vi.mocked(nudgesApi);
 
@@ -36,6 +36,21 @@ describe("TodayTasks", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Nhắc lại ngày mai/ }));
     await waitFor(() => expect(api.snooze).toHaveBeenCalledWith("ann:1", 24));
     expect((await screen.findByRole("alert")).textContent).toContain("Không hoãn được");
+  });
+
+  it("keeps the list after a failure, and takes a task pressed away by mistake back", async () => {
+    api.today.mockResolvedValueOnce({ items: [item] }).mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [item] });
+    api.done.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ key: "ann:1", state: "DONE" });
+    api.restore.mockResolvedValue({ key: "ann:1", state: "RESTORED" });
+    render(<TodayTasks quiet />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Đã xong/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa lưu được. Hãy thử lại.");
+    fireEvent.click(await screen.findByRole("button", { name: /^Đã xong/ }));
+    expect(await screen.findByText("Đã xong: Lịch thi cuối kỳ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn tác" }));
+    await waitFor(() => expect(api.restore).toHaveBeenCalledWith("ann:1"));
+    expect(await screen.findByRole("link", { name: "Lịch thi cuối kỳ" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Hoàn tác" })).toBeNull());
   });
 
   it("shows every task kind in words, never its code", async () => {

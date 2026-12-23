@@ -660,12 +660,14 @@ class CampusOpsService:
 
         events = []
         for item in self.list_schedule(identity, frm, to)["items"]:
-            exam = item["kind"] == "EXAM"
-            details = [f"Giảng viên: {item['instructor_display_name']}"] if item["instructor_display_name"] else []
+            own = item["kind"] == "PERSONAL"  # an entry of the reader's own has no course and no lecturer
+            title = item["course_name"] if own else f"{item['course_name']} ({item['course_code']})"
+            details = [f"Giảng viên: {item['instructor_display_name']}"] if item["instructor_display_name"] and not own else []
             if item["note"]:
                 details.append(item["note"])
-            details.append(f"Nguồn: {item['source_system']} (không phải lịch chính thức của trường nếu là dữ liệu tổng hợp)")
-            events.append(IcsEvent(id=item["id"], title=("[Thi] " if exam else "") + f"{item['course_name']} ({item['course_code']})",
+            if item["source_system"] == "LOCAL_SYNTHETIC":
+                details.append("Dữ liệu mô phỏng, không phải lịch chính thức của trường.")
+            events.append(IcsEvent(id=item["id"], title=("[Thi] " if item["kind"] == "EXAM" else "") + title,
                                    starts_at=moment(item["starts_at"]), ends_at=moment(item["ends_at"]), location=item["location_label"] or "",
                                    description="\n".join(details)))
         return build_ics(events, now=datetime.now(timezone.utc))[0]

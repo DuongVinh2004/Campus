@@ -916,10 +916,12 @@ class AnnouncementService:
         self._own(actor, row)
         if not row["requires_ack"]:
             raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo này không cần xác nhận.")
-        people = self.store.query(f"SELECT d.recipient_subject_id FROM ann_deliveries d WHERE d.announcement_id=? AND NOT {ACKED} ORDER BY d.recipient_subject_id LIMIT 500", (announcement_id,))
+        waiting = f"FROM ann_deliveries d WHERE d.announcement_id=? AND NOT {ACKED}"
+        people = self.store.query(f"SELECT d.recipient_subject_id {waiting} ORDER BY d.recipient_subject_id LIMIT 500", (announcement_id,))
+        total = self.store.one(f"SELECT COUNT(*) AS n {waiting}", (announcement_id,))["n"]
         with self.store.tx() as c:
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_PENDING_ACKS_VIEWED", announcement_id, {"count": len(people)})
         known, names = {r.subject_id: r for r in self.directory.all_recipients()}, self.directory.names()
         items = [{"subject_id": p["recipient_subject_id"], "display_name": names.get(p["recipient_subject_id"], ""),
                   "class_code": known[p["recipient_subject_id"]].class_code if p["recipient_subject_id"] in known else None} for p in people]
-        return {"items": sorted(items, key=lambda x: (x["class_code"] or "", x["display_name"]))}
+        return {"items": sorted(items, key=lambda x: (x["class_code"] or "", x["display_name"])), "total": total}

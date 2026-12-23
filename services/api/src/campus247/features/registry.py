@@ -97,7 +97,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("schedule.personal", "Lịch học và lịch cá nhân", "schedule", api_prefixes=("/v1/students/me/schedule",), pages=("schedule",), nav_keys=("schedule",)),
     _f("schedule.ics", "Tải lịch ra tệp ICS", "schedule", depends_on=("schedule.personal",), api_prefixes=("/v1/students/me/schedule.ics",)),
     _f("notifications.inbox", "Thông báo của tôi", "notifications", api_prefixes=("/v1/notifications",), pages=("notifications",), nav_keys=("notifications",)),
-    _f("notifications.web_push", "Thông báo trên máy (Web Push)", "notifications", default=False, depends_on=("notifications.inbox",),
+    _f("notifications.web_push", "Thông báo trên máy (Web Push)", "notifications", default=False, depends_on=("notifications.inbox", "web.pwa"),
        api_prefixes=("/v1/notifications/push",), jobs=("push_dispatch",), cost="network",
        description="Gửi tiêu đề thông báo (đã mã hóa) qua dịch vụ đẩy của trình duyệt tới thiết bị người dùng đã bật."),
     _f("reminders.exam", "Nhắc lịch thi", "reminders", kind="job", depends_on=("notifications.inbox", "schedule.personal"), jobs=("exam_reminders",)),
