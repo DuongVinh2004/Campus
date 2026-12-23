@@ -18,13 +18,13 @@ describe("TodayTasks", () => {
   });
   afterEach(() => cleanup());
 
-  it("lists tasks with a word for urgency and reloads after Done", async () => {
+  it("lists tasks with a word for urgency and reloads after one is hidden", async () => {
     api.today.mockResolvedValueOnce({ items: [item] }).mockResolvedValueOnce({ items: [] });
     api.done.mockResolvedValue({ key: "ann:1", state: "DONE" });
     render(<TodayTasks />);
     expect(await screen.findByText("Gấp")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Lịch thi cuối kỳ" }).getAttribute("href")).toBe("/announcements?id=1");
-    fireEvent.click(screen.getByRole("button", { name: "Đã xong : Lịch thi cuối kỳ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ẩn việc này : Lịch thi cuối kỳ" }));
     await waitFor(() => expect(api.done).toHaveBeenCalledWith("ann:1"));
     expect(await screen.findByText(/không có việc nào/)).toBeTruthy();
   });
@@ -43,10 +43,10 @@ describe("TodayTasks", () => {
     api.done.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ key: "ann:1", state: "DONE" });
     api.restore.mockResolvedValue({ key: "ann:1", state: "RESTORED" });
     render(<TodayTasks quiet />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Đã xong/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Ẩn việc này/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Chưa lưu được. Hãy thử lại.");
-    fireEvent.click(await screen.findByRole("button", { name: /^Đã xong/ }));
-    expect(await screen.findByText("Đã xong: Lịch thi cuối kỳ")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /^Ẩn việc này/ }));
+    expect(await screen.findByText("Đã ẩn: Lịch thi cuối kỳ")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hoàn tác" }));
     await waitFor(() => expect(api.restore).toHaveBeenCalledWith("ann:1"));
     expect(await screen.findByRole("link", { name: "Lịch thi cuối kỳ" })).toBeTruthy();

@@ -22,7 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Learning: lecturers take down a question or a reply with a reason; a published question set can be retired; an archived class can be opened again by the training office; any lecturer of a class ends a presentation left open; new material, questions and answers also reach the bell.
 - Rooms: a room can be put into maintenance, and the people who booked it or teach in it are told. An officer hears of a new request, and gives a reason for cancelling someone else's booking.
 - Announcements: the author can list who has not confirmed reading.
-- Timetable: a calendar file (`.ics`) from the week on screen. To-do list: a task marked done by mistake can be taken back. Notification settings: install Campus 24/7 as an app.
+- Timetable: a calendar file (`.ics`) from the week on screen. To-do list: a task hidden by mistake can be taken back; the button says "hide", because only the source knows that a notice was confirmed or a case answered. Notification settings: install Campus 24/7 as an app.
 - Drafts of service requests can be deleted by their owner.
 
 ### Changed

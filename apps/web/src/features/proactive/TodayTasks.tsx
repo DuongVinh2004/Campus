@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, CircleCheck, Clock3 } from "lucide-react";
+import { CircleCheck, Clock3, EyeOff } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { nudgesApi, type NudgeItem } from "../../lib/nudges-api";
 import { useFeature } from "../../lib/features";
@@ -69,7 +69,8 @@ export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?:
   return <details className="today-preferences switches"><summary>{t("remind.options")}</summary>{body}</details>;
 }
 
-/** "Việc cần làm hôm nay": computed live from the person's own signals; done and snooze act on one item at a time.
+/** "Việc cần làm hôm nay": computed live from the person's own signals; hide and snooze act on one item at a time.
+ *  Hiding says "hidden", not "done": only the source knows that a notice was confirmed or a case answered.
  *  `quiet` (roles with few signals): nothing at all while loading, on failure or when there is nothing to do. */
 export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
   const t = useT();
@@ -110,7 +111,7 @@ export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
                 <small>{item.reason}</small>
                 {item.due_at && SHOWS_DUE.includes(item.kind) && <small className="today-task-due">{t("tasks.due", { when: whenIn(item.due_at, t) })}</small>}
                 <div className="today-task-actions">
-                  <button type="button" onClick={() => void act(() => nudgesApi.done(item.key), { key: item.key, title: item.title, text: "tasks.doneNote" })}><Check size={17} aria-hidden="true" />{t("tasks.done")}<span className="sr-only">: {item.title}</span></button>
+                  <button type="button" onClick={() => void act(() => nudgesApi.done(item.key), { key: item.key, title: item.title, text: "tasks.hideNote" })}><EyeOff size={16} aria-hidden="true" />{t("tasks.hide")}<span className="sr-only">: {item.title}</span></button>
                   <button type="button" onClick={() => void act(() => nudgesApi.snooze(item.key, 24), { key: item.key, title: item.title, text: "tasks.snoozeNote" })}><Clock3 size={16} aria-hidden="true" />{t("tasks.snooze")}<span className="sr-only">: {item.title}</span></button>
                 </div>
               </div>

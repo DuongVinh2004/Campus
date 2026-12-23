@@ -48,6 +48,7 @@ from campus247.domain.training.model import (
     Snapshot,
     Term,
 )
+from campus247.domain.training.periods import period_text
 from campus247.domain.training.timetable import (
     EXAM_LABELS,
     iso,
@@ -298,11 +299,10 @@ def _below_notice(credits: int, minimum: int, ref: str, level: str) -> Finding:
                    "Thông báo đợt rút bớt; QĐ 1486 Điều 7.3", ref)
 
 
-def _slot(meeting: Mapping[str, Any]) -> str:
+def _slot(meeting: Mapping[str, Any], period_set: str) -> str:
     """Thứ Hai, tiết 1–3, phòng H3-201, 15 tuần."""
-    first, last = meeting["period_from"], meeting["period_to"]
-    return (f"{rules.WEEKDAYS[meeting['weekday']]}, tiết {first}{'' if last == first else '–' + str(last)}, phòng {meeting['room_code']}, "
-            f"{len(meeting['weeks'])} tuần")
+    return (f"{rules.WEEKDAYS[meeting['weekday']]}, {period_text(period_set, meeting['period_from'], meeting['period_to'])}, "
+            f"phòng {meeting['room_code']}, {len(meeting['weeks'])} tuần")
 
 
 def _sitting(exam: Exam) -> str:
@@ -1369,6 +1369,8 @@ class TrainingService:
         section = Section("new", term.id, course["code"], code, fields["capacity"], fields["delivery"], fields["concentrated"],
                           tuple(fields["target_classes"]), status=status)
         findings = self._diff(r, term.id, lambda s: replace(s, sections=(*s.sections, section)))
+        if status == "DRAFT":  # lessons and a lecturer come next; the check before publication asks for them
+            findings = [f for f in findings if f.code not in ("NOT_SPREAD", "SECTION_UNASSIGNED")]
         return Plan(findings, [f"Mở lớp {code}, học phần {course['name']}, {fields['capacity']} chỗ ({'nháp đến khi công bố' if status == 'DRAFT' else 'mở ngay'})."],
                     extra={"course_id": course["id"], "section_code": code, "status": status, **fields})
 
@@ -1479,7 +1481,7 @@ class TrainingService:
         numbers = {x["no"] for x in r.query("SELECT no FROM trn_period_sets WHERE code=? AND deleted_at IS NULL", (term.period_set,))}
         if meeting.period_from > meeting.period_to or meeting.period_from not in numbers or meeting.period_to not in numbers:
             raise _invalid(("" if week is None else f"Tuần {week}: ")
-                           + f"Tiết {meeting.period_from}–{meeting.period_to} không có trong bộ tiết {term.period_set}.")
+                           + f"{period_text(term.period_set, meeting.period_from, meeting.period_to)} không có trong giờ học của học kỳ.".capitalize())
 
     def _plan_meeting_create(self, r, identity, p) -> Plan:
         _only(p, ("section_id", "code", "weekday", "period_from", "period_to", "room_code", "weeks", "kind"))
@@ -1495,9 +1497,9 @@ class TrainingService:
                           fields["room_code"], tuple(fields["weeks"]), fields["kind"])
         self._check_periods(r, term, meeting)
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=(*s.meetings, meeting)))
-        plan = Plan(findings, [f"Thêm buổi {fields['code']} cho lớp {section['section_code']}: {_slot(fields)}."],
+        plan = Plan(findings, [f"Thêm buổi {fields['code']} cho lớp {section['section_code']}: {_slot(fields, term.period_set)}."],
                     _rev("trn_sections", section), fields)
-        return self._announce(r, plan, section, term_row, f"Lớp {self._named(r, section)} có thêm buổi học", f"Buổi mới: {_slot(fields)}.")
+        return self._announce(r, plan, section, term_row, f"Lớp {self._named(r, section)} có thêm buổi học", f"Buổi mới: {_slot(fields, term.period_set)}.")
 
     def _apply_meeting_create(self, c, r, identity, p, plan) -> dict:
         meeting_id = self._insert(c, "trn_meetings", {"section_id": p["section_id"], **plan.extra})
@@ -1529,7 +1531,7 @@ class TrainingService:
         if all(before[k] == after[k] for k in ("weekday", "period_from", "period_to", "room_code", "weeks")):
             return plan  # its code or kind only: nobody goes elsewhere
         return self._announce(r, plan, section, term_row, f"Đổi lịch học lớp {self._named(r, section)}",
-                              f"Trước: {_slot(before)}. Nay: {_slot(after)}.")
+                              f"Trước: {_slot(before, term.period_set)}. Nay: {_slot(after, term.period_set)}.")
 
     def _apply_meeting_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_meetings", p["id"], plan.extra)
@@ -1541,7 +1543,7 @@ class TrainingService:
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(m for m in s.meetings if m.id != row["id"])))
         plan = Plan(findings, [f"Xóa buổi {row['code']} của lớp {section['section_code']}."], _rev("trn_meetings", row))
         return self._announce(r, plan, section, term_row, f"Lớp {self._named(r, section)} bỏ một buổi học",
-                              f"Buổi đã bỏ: {_slot({**row, 'weeks': json.loads(row['weeks'])})}.")
+                              f"Buổi đã bỏ: {_slot({**row, 'weeks': json.loads(row['weeks'])}, term.period_set)}.")
 
     def _apply_meeting_delete(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_meetings", p["id"], {"deleted_at": self._stamp()})
@@ -1563,7 +1565,7 @@ class TrainingService:
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=(*s.meetings, meeting)))
         plan = Plan(findings, [f"Khôi phục buổi {row['code']} của lớp {section['section_code']}."], _rev("trn_meetings", row))
         return self._announce(r, plan, section, term_row, f"Lớp {self._named(r, section)} có thêm buổi học",
-                              f"Buổi mới: {_slot({**row, 'weeks': json.loads(row['weeks'])})}.")
+                              f"Buổi mới: {_slot({**row, 'weeks': json.loads(row['weeks'])}, term.period_set)}.")
 
     def _apply_meeting_restore(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_meetings", p["id"], {"deleted_at": None})

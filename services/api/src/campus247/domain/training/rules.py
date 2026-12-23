@@ -160,6 +160,19 @@ def _meeting_hours(meeting: Meeting, periods: Mapping[int, Period]) -> float:
     return minutes / CLASS_HOUR_MINUTES
 
 
+def weeks_text(weeks: Iterable[int]) -> str:
+    """[1, 2, 3, 5, 7, 8] -> "1–3, 5, 7–8"."""
+    ordered = sorted(set(weeks))
+    parts, start = [], None
+    for i, week in enumerate(ordered):
+        if start is None:
+            start = week
+        if i + 1 == len(ordered) or ordered[i + 1] != week + 1:
+            parts.append(str(start) if start == week else f"{start}–{week}")
+            start = None
+    return ", ".join(parts)
+
+
 def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, periods: Mapping[int, Period],
                days_off: Mapping[date, str]) -> list[Finding]:
     """Điều 6.4 câu 2: a normal (not concentrated) section is laid out evenly over the weeks of the term. Every teaching
@@ -167,6 +180,8 @@ def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, period
     and a session outside the teaching weeks breaks the layout."""
     if section.concentrated:
         return []
+    if not meetings:
+        return [finding("NOT_SPREAD", f"Lớp {section.section_code} chưa xếp buổi học nào.", section.id)]
     weekly: dict[int, float] = {}
     outside: set[int] = set()
     for week in term.teaching_week_numbers:
@@ -181,13 +196,13 @@ def not_spread(section: Section, meetings: Sequence[Meeting], term: Term, period
     if not outside and len(values) == 1 and 0.0 not in values:
         return []
     parts = []
-    empty = sorted(w for w, h in weekly.items() if h == 0)
+    empty = [w for w, h in weekly.items() if h == 0]
     if empty:
-        parts.append("không có buổi ở tuần " + ", ".join(map(str, empty)))
+        parts.append("không có buổi ở tuần " + weeks_text(empty))
     if len(values - {0.0}) > 1:
         parts.append("số giờ mỗi tuần không đều (" + ", ".join(credits_text(v) for v in sorted(values - {0.0})) + " giờ)")
     if outside:
-        parts.append("có buổi ngoài các tuần học (tuần " + ", ".join(map(str, sorted(outside))) + ")")
+        parts.append("có buổi ngoài các tuần học (tuần " + weeks_text(outside) + ")")
     return [finding("NOT_SPREAD", f"Lớp {section.section_code} không học tập trung nhưng lịch không trải đều trong học kỳ: "
                     + "; ".join(parts) + ".", section.id)]
 
@@ -196,10 +211,10 @@ def meeting_outside_term(section: Section, meetings: Iterable[Meeting], term: Te
     """Điều 6.2: a class meets within its term, concentrated or not. The exam weeks are not refused here: a layout that
     uses them is what ``not_spread`` warns about."""
     weeks = range(term.first_week, term.first_week + term.teaching_weeks + term.exam_weeks)
-    outside = sorted({w for m in meetings for w in m.weeks if w not in weeks})
+    outside = {w for m in meetings for w in m.weeks if w not in weeks}
     if not outside:
         return []
-    return [finding("MEETING_OUTSIDE_TERM", f"Lớp {section.section_code} có buổi ở tuần {', '.join(map(str, outside))}, ngoài {term.code} "
+    return [finding("MEETING_OUTSIDE_TERM", f"Lớp {section.section_code} có buổi ở tuần {weeks_text(outside)}, ngoài {term.code} "
                     f"(tuần {weeks[0]}–{weeks[-1]}).", section.id)]
 
 
@@ -311,9 +326,9 @@ def lecturer_outside_department(section: Section, course_department: str, lectur
     Without an assigner (imported data) only the lecturer's department is compared with the course's."""
     problems = []
     if lecturer_department != course_department:
-        problems.append(f"giảng viên thuộc {lecturer_department or 'bộ môn chưa xác định'}, học phần thuộc {course_department}")
+        problems.append("giảng viên thuộc bộ môn khác với bộ môn của học phần" if lecturer_department else "giảng viên chưa được xếp vào bộ môn nào")
     if assigner_department is not None and assigner_department != course_department:
-        problems.append(f"người phân công là trưởng {assigner_department}, không phải bộ môn của học phần")
+        problems.append("người phân công không phải trưởng bộ môn của học phần")
     if not problems:
         return []
     return [finding("LECTURER_OUTSIDE_DEPARTMENT", f"Phân công lớp {section.section_code}: " + "; ".join(problems) + ".", section.id)]

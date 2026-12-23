@@ -203,6 +203,16 @@ describe("TeachingAssignments (trưởng bộ môn)", () => {
 });
 
 describe("TeachingAssignments in a running term", () => {
+  it("offers the office only lecturers of the department of the course", async () => {
+    const lecturer = (subject_id: string, display_name: string, department_code: string | null) => ({ subject_id, display_name, department_code, sections: 0, teaching_hours: 0, busy: [] });
+    fakeApi({ "GET /v1/training/assignments\\?term=t1": () => ({ term_id: "t1", term: "Học kỳ I", term_status: "PLANNING", scope: "ALL", departments: [],
+      sections: [section({ department_code: "CNPM" })], lecturers: [lecturer("gv2", "ThS. Phạm Thu Hà", "CNPM"), lecturer("gv8", "TS. Vũ Đức Toàn", "TOAN"), lecturer("gv9", "Tài khoản thử", null)] }) });
+    wrap(<TeachingAssignments termId="t1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Phân công cho lớp IT3090-01" }));
+    const offered = within(screen.getByRole("form", { name: "Chọn giảng viên cho lớp IT3090-01" })).getAllByRole("radio");
+    expect(offered.map(r => r.closest("label")!.querySelector("strong")!.textContent)).toEqual(["ThS. Phạm Thu Hà"]);
+  });
+
   it("hands a class over from its next lesson with a reason, and offers nothing for a class that is over", async () => {
     const lesson = (weeks: number[]) => [{ id: "m1", section_id: "s1", code: "B1", weekday: 0, period_from: 1, period_to: 3, room_code: "H3-301", weeks, kind: "LT" as const }];
     const taught = { lecturer_subject_id: "gv1", lecturer_name: "TS. Lê Minh Châu" };

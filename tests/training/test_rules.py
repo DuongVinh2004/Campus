@@ -113,7 +113,12 @@ def test_not_spread_every_teaching_week_same_hours_day_off_excused():
     assert rules.not_spread(section(), [meeting()], term(), HUCE, {}) == []
     holiday = term().day(5, 1)
     assert rules.not_spread(section(), [meeting([w for w in range(1, 16) if w != 5])], term(), HUCE, {holiday: "Nghỉ lễ"}) == []
-    only(rules.not_spread(section(), [meeting(range(1, 11))], term(), HUCE, {}), "NOT_SPREAD", WARN)
+    early = rules.not_spread(section(), [meeting(range(1, 11))], term(), HUCE, {})
+    only(early, "NOT_SPREAD", WARN)
+    assert "không có buổi ở tuần 11–15." in early[0].message
+    none_yet = rules.not_spread(section(), [], term(), HUCE, {})
+    only(none_yet, "NOT_SPREAD", WARN)
+    assert none_yet[0].message.endswith("chưa xếp buổi học nào.")
     only(rules.not_spread(section(), [meeting(), meeting(range(1, 8), weekday=3, mid="m2")], term(), HUCE, {}), "NOT_SPREAD", WARN)
     assert rules.not_spread(section(concentrated=True), [meeting(range(1, 4))], term(), HUCE, {}) == []
 
@@ -187,7 +192,9 @@ def test_lecturer_clash_but_not_a_joint_lesson():
 
 def test_lecturer_outside_department():
     assert rules.lecturer_outside_department(section(), "BM-CNPM", "BM-CNPM", "BM-CNPM") == []
-    only(rules.lecturer_outside_department(section(), "BM-TOAN", "BM-CNPM"), "LECTURER_OUTSIDE_DEPARTMENT", BLOCK)
+    other = rules.lecturer_outside_department(section(), "BM-TOAN", "BM-CNPM")
+    only(other, "LECTURER_OUTSIDE_DEPARTMENT", BLOCK)
+    assert "BM-" not in other[0].message  # said in words, not by the codes of the departments
     only(rules.lecturer_outside_department(section(), "BM-CNPM", "BM-CNPM", "BM-TOAN"), "LECTURER_OUTSIDE_DEPARTMENT", BLOCK)
 
 

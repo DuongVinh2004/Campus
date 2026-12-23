@@ -110,7 +110,7 @@ export function ReminderPreferences({ kinds = ["exam"] }: { kinds?: Kind[] }) {
   if (!prefs) return error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : <ReminderFrame rows={kinds.length} />;
   return (
     <section aria-labelledby="reminder-prefs-heading" data-testid="reminder-preferences" className="switches">
-      <h3 id="reminder-prefs-heading">{kinds.includes("sources") ? t("remind.review") : t("remind.title")}</h3>
+      <h3 id="reminder-prefs-heading">{t(kinds.includes("sources") ? "remind.review" : kinds.every((kind) => kind === "learning") ? "nav.learning" : "remind.title")}</h3>
       {error ? <p role="alert" className="campus-field-error">{error}</p> : null}
       <ul>
         {kinds.map((kind) => (

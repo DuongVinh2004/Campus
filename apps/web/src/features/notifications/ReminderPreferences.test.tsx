@@ -93,6 +93,13 @@ describe("reminders by role", () => {
     expect(reminderKindsFor(undefined, true)).toEqual([]);
   });
 
+  it("puts class news under its own heading when the proactive reminders have the first one", async () => {
+    fetchMock.mockImplementation(async () => json(200, { learning: true }));
+    render(<ReminderPreferences kinds={["learning"]} />);
+    await screen.findByRole("switch", { name: "Tin từ lớp học" });
+    expect(screen.getByRole("heading", { name: "Học liệu" })).toBeTruthy();
+  });
+
   it("says so when a role has nothing to switch", async () => {
     fetchMock.mockImplementation(async (url: string) =>
       String(url).includes("/v1/users/me") ? json(200, { roles: ["SUPPORT_OFFICER"] }) : json(200, { exam: true, sources: true }));

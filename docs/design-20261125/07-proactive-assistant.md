@@ -10,7 +10,7 @@ Sinh viên không phải nhớ mọi hạn. Hệ thống ghép các nguồn tín
 2. **lời nhắc chủ động** vào hộp thư đúng lúc, có giới hạn tần suất và giờ yên lặng;
 3. **bản tin buổi sáng** (tùy chọn) gộp các việc ít gấp vào một thông báo.
 
-Mỗi lời nhắc nói rõ **vì sao** ("Vì bạn có lịch thi môn X lúc 7:30 ngày mai") và có nút "Đã xong", "Nhắc lại sau".
+Mỗi lời nhắc nói rõ **vì sao** ("Vì bạn có lịch thi môn X lúc 7:30 ngày mai") và có nút "Ẩn việc này", "Nhắc lại ngày mai".
 
 ## 2. Tiêu chí xong (kiểm được)
 
@@ -20,7 +20,7 @@ Mô phỏng 14 ngày trên học kỳ demo `DEMO-2026HK1-01` (44 tài khoản), 
 2. Không người nào nhận quá **3 nhắc chủ động/ngày** (D7); bản tin và nhắc thi sẵn có không tính vào trần; xem §5.3.
 3. Không nhắc trong 22:00–07:00 giờ Việt Nam, trừ mức `CRITICAL` (≤ 2 giờ trước hạn).
 4. Không trùng sau khởi động lại. Tiêm khởi động lại ở mọi phút trong 24 giờ đầu mô phỏng, vẫn không có nhắc trùng.
-5. "Đã xong" và "Nhắc lại sau" được tôn trọng: không nhắc lại trước giờ hẹn.
+5. "Ẩn việc này" và "Nhắc lại ngày mai" được tôn trọng: không nhắc lại trước giờ hẹn.
 6. Tắt từng loại trong tùy chọn thì loại đó không còn nhắc. Tắt `proactive.nudges` thì job dừng và `/v1/nudges/*` trả 404; nhắc thi sẵn có (`reminders.exam`) vẫn chạy theo cờ riêng của nó.
 7. Một lần chạy cho 30 000 người tổng hợp hết ≤ 30 s (đo, ghi evidence).
 
@@ -146,15 +146,15 @@ CREATE TABLE IF NOT EXISTS nudge_daily(subject_id TEXT NOT NULL, day TEXT NOT NU
 | `GET /v1/nudges/today` | "Việc cần làm" của tôi, tính trực tiếp: `[{key, kind, title, reason, due_at, urgency, link}]` sắp theo `score`, ≤ 20 |
 | `POST /v1/nudges/{item_key}/done` | Ẩn việc (idempotent) |
 | `POST /v1/nudges/{item_key}/snooze` | `{hours ∈ {1, 3, 24}}` |
-| `POST /v1/nudges/{item_key}/restore` | Bỏ `DONE` hoặc `SNOOZED`; nút "Hoàn tác" ngay sau khi ẩn một việc |
+| `POST /v1/nudges/{item_key}/restore` | Bỏ `DONE` hoặc `SNOOZED`; nút "Hoàn tác" |
 | `GET /v1/nudges/preferences` · `PUT …` | Bật tắt từng loại + bản tin; mở rộng `GET/PUT /v1/notifications/preferences` hiện có (cùng bảng) |
 
 `item_key` được kiểm thuộc về người gọi: provider phải sinh ra nó cho subject đó. Nếu không thì 404.
 
 ## 8. Giao diện
 
-- **Trang chủ** (`features/home`): khối "Việc cần làm hôm nay" ở đầu trang với sinh viên. Mỗi việc là thẻ gồm biểu tượng theo loại, tiêu đề, dòng "Vì…", đếm ngược ("còn 5 giờ"), nút chính (đi tới), menu "Đã xong", "Nhắc sau 1 giờ/3 giờ/ngày mai". Không có việc thì hiện câu "Bạn không có việc gấp nào hôm nay."
-- **Thông báo**: thông báo do F6 sinh có nhãn "Nhắc việc" và hai nút nhanh (Đã xong / Nhắc sau) ngay trong `/notifications`.
+- **Trang chủ** (`features/home`): khối "Việc cần làm hôm nay" ở đầu trang với sinh viên. Mỗi việc là thẻ gồm biểu tượng theo loại, tiêu đề, dòng "Vì…", đếm ngược ("còn 5 giờ"), nút chính (đi tới), nút "Ẩn việc này" và "Nhắc lại ngày mai", kèm "Hoàn tác" ngay sau đó. Nút ẩn không ghi "đã xong", vì chỉ nguồn của việc mới biết đã xác nhận hay đã bổ sung chưa. Không có việc thì hiện câu "Bạn không có việc gấp nào hôm nay."
+- **Thông báo**: thông báo do F6 sinh có nhãn "Nhắc việc" và mở thẳng trang của việc. Hai nút nhanh trong `/notifications` chưa làm: ẩn và nhắc lại nằm ở trang Hôm nay.
 - **Tùy chọn**: mục "Nhắc việc" trong trang thông báo, có công tắc theo loại và bản tin buổi sáng.
 - Khả năng tiếp cận: đếm ngược có văn bản đầy đủ cho trình đọc màn hình ("còn 5 giờ, hạn 14:00 hôm nay").
 

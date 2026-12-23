@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from campus247.application.training import outbox
+from campus247.domain.training.periods import period_text
 
 from tests.training.test_phase5 import codes, meeting_id, published, refused, rows
 
@@ -427,3 +428,18 @@ def test_moving_week_one_onto_a_holiday_names_the_class_that_meets_then(world):
     w.do("qldt", "year.amend", id=w.year_id, reason="Bắt đầu năm học sớm một tuần")
     (left,) = w.preview("qldt", "year.update", id=w.year_id, week1_monday="2027-07-26", starts_on="2027-07-26")["findings"]
     assert left["code"] == "MEETING_OUTSIDE_TERM" and "của 1 lớp" in left["message"] and "AI-01" in left["message"]
+
+
+def test_a_class_just_opened_is_not_blamed_for_what_comes_next(world):
+    w = world
+    w.approved_year()
+    opened = w.preview("qldt", "section.create", term_id=w.hk1, course_code="608825", section_code="AI-09", capacity=30)
+    assert codes(opened) == set()
+    w.confirm("qldt", opened)
+    messages = {f["code"]: f["message"] for f in w.preview("qldt", "term.publish", term_id=w.hk1)["findings"]}
+    assert messages["NOT_SPREAD"] == "Lớp AI-09 chưa xếp buổi học nào." and "SECTION_UNASSIGNED" in messages
+
+
+def test_a_lesson_is_said_in_the_unit_of_its_term():
+    assert period_text("HUCE_15", 1, 3) == "tiết 1–3" and period_text("HUCE_15", 2, 2) == "tiết 2"
+    assert period_text("DEMO_CA4", 1, 1) == "ca 1"

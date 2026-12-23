@@ -36,6 +36,7 @@ from campus247.application.agents.time_phrases import Period, day_label, find, m
 from campus247.application.training.reads import load_rooms, load_snapshot
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
+from campus247.domain.training.rules import weeks_text
 
 PUBLISHED = ("PUBLISHED", "FINALIZED")
 WEEKDAYS = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
@@ -132,19 +133,6 @@ class Answer:
     text: str
     facts: Mapping[str, Any] = field(default_factory=dict)
     term_ids: tuple[str, ...] = ()
-
-
-def weeks_text(weeks: Iterable[int]) -> str:
-    """[1, 2, 3, 5, 7, 8] -> "1–3, 5, 7–8"."""
-    ordered = sorted(set(weeks))
-    parts, start = [], None
-    for i, week in enumerate(ordered):
-        if start is None:
-            start = week
-        if i + 1 == len(ordered) or ordered[i + 1] != week + 1:
-            parts.append(str(start) if start == week else f"{start}–{week}")
-            start = None
-    return ", ".join(parts)
 
 
 def _num(value: float) -> str:

@@ -414,7 +414,7 @@ export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer:
 /** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
 export const FINDING_LABEL: Record<string, string> = {
   TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
-  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học dồn", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
   SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",

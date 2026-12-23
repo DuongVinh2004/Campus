@@ -133,7 +133,9 @@ function Chooser({ section, unit, lecturers, running, fromWeek, onClose, onDone 
   const [choice, setChoice] = useState("");
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<"lecturer" | "reason" | null>(null);
-  const options = lecturers.filter(l => l.subject_id !== section.lecturer_subject_id).map(l => ({ lecturer: l, clash: clashes(l, section, running ? fromWeek : 1) }))
+  // The office sees every department; a class goes only to a lecturer of the department of its course (Điều 8.3).
+  const colleagues = lecturers.filter(l => !section.department_code || l.department_code === section.department_code);
+  const options = colleagues.filter(l => l.subject_id !== section.lecturer_subject_id).map(l => ({ lecturer: l, clash: clashes(l, section, running ? fromWeek : 1) }))
     .sort((a, b) => Number(a.clash.length > 0) - Number(b.clash.length > 0) || (a.lecturer.teaching_hours ?? 0) - (b.lecturer.teaching_hours ?? 0));
 
   const assign = async (event: React.FormEvent) => {
