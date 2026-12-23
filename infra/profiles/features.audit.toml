@@ -1,0 +1,42 @@
+# The same switches as features.cloud.toml, so the local audit sees what production serves.
+# Image questions use the packaged Tesseract (apt tesseract-ocr-vie), voice questions the campus247-asr unit (install_asr.sh).
+# Learning loads from the config made by install_learning.sh (synthetic accounts, SQLite, clamd); its OCR/PowerPoint sandboxes
+# are Windows-only builds. Still off: HUCE sign-in (no SSO configured) and the RAG tuning switches below, which change answer checks.
+schema = "campus247-features-v1"
+profile = "audit"
+[features]
+"learning.core" = true
+"learning.ai_explanations" = true
+"learning.study_assistant" = true
+"chat.answer_cache" = false
+"chat.verbatim_skip" = "off"
+"knowledge.policy_graph" = true
+"announcements.publish" = true
+"announcements.inbox" = true
+"announcements.knowledge_sync" = true
+"announcements.second_approval" = true
+"announcements.chat_tool" = true
+"policy.graph_v2" = true
+"policy.rules" = true
+"policy.simulator" = true
+"policy.impact" = true
+"policy.conflicts" = true
+"policy.impact_announcements" = true
+"policy.impact_user_notices" = true
+"chat.evidence_receipts" = true
+"chat.evidence_ui" = true
+"agent.procedures" = true
+"proactive.nudges" = true
+"proactive.digest" = true
+"output.read_aloud" = true
+"input.image" = true
+"input.voice" = true
+"learning.tutor" = true
+"learning.mastery_map" = true
+# Push notifications to the devices people turn them on for (owner: "làm nốt", 2026-12-18). Needs CAMPUS247_WEB_PUSH_SUBJECT
+# in /etc/campus247/campus247.env; the VAPID key is created in the state directory on first start.
+"notifications.web_push" = true
+# Training office, timetable and course registration (owner: "deploy lên", 2026-12-22). Simulated school-year data, labelled
+# so; the tables are created when the API starts with this on.
+"training.office" = true
+"training.registration" = true

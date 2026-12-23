@@ -324,7 +324,7 @@ def scanner_ready():
 def frontend_ready():
     response = httpx.get("http://127.0.0.1:3015/login", trust_env=False, timeout=3)
     response.raise_for_status()
-    if not any(title in response.text for title in ("Đăng nhập quản trị tri thức", "Đăng nhập Campus 24/7")):
+    if not any(title in response.text for title in ("Đăng nhập · Campus 24/7", "Đăng nhập quản trị tri thức", "Đăng nhập Campus 24/7")):
         raise RuntimeError("Frontend identity mismatch; existing listener preserved")
     return True
 
