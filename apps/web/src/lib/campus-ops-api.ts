@@ -310,6 +310,7 @@ const AUDIT_LABELS: Record<string, string> = {
   PROCEDURE_STARTED: "Bắt đầu thủ tục", PROCEDURE_COLLECTING: "Điền thông tin thủ tục", PROCEDURE_BLOCKED: "Thủ tục chưa đủ điều kiện",
   PROCEDURE_READY_FOR_PREVIEW: "Thủ tục đủ thông tin", PROCEDURE_PREVIEWED: "Xem trước hồ sơ thủ tục",
   PROCEDURE_SUBMITTED: "Gửi hồ sơ từ thủ tục", PROCEDURE_CANCELLED: "Hủy thủ tục", PROCEDURE_EXPIRED: "Thủ tục hết hạn",
+  PROCEDURE_RECHECKED: "Kiểm lại thủ tục theo bản mới",
   // Official announcements (application/announcements/service.py).
   ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Xóa bản nháp thông báo",
   ANNOUNCEMENT_SUBMITTED: "Xác nhận gửi thông báo", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
@@ -318,7 +319,7 @@ const AUDIT_LABELS: Record<string, string> = {
   ANNOUNCEMENT_REVISED: "Sửa thông báo đã gửi", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",
   ANNOUNCEMENT_REVISION_SUBMITTED: "Gửi bản sửa thông báo đi duyệt", ANNOUNCEMENT_REVISION_REJECTED: "Từ chối bản sửa thông báo",
   ANNOUNCEMENT_REVISION_DISCARDED: "Bỏ bản sửa thông báo chờ duyệt",
-  ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
+  ANNOUNCEMENT_PENDING_ACKS_VIEWED: "Xem ai chưa xác nhận đã đọc", ANNOUNCEMENT_DELETED: "Xóa thông báo", ANNOUNCEMENT_RESTORED: "Khôi phục thông báo",
 };
 export function auditActionLabel(action: string): string {
   if (AUDIT_LABELS[action]) return AUDIT_LABELS[action];

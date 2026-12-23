@@ -11,6 +11,7 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
+from campus247.application.campus_ops.audit_names import TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.training.timetable import room_codes
@@ -1184,8 +1185,11 @@ class CampusOpsService:
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_rooms")})
         if self.store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ann_announcements'"):
             codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ann_announcements")})
+        codes.update(training_names(self.store, (r["resource"] for r in rows if str(r["action"]).startswith("training."))))
+        codes.update(TABLES)
         kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
-                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"))
+                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"),
+                 ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"))
 
         def resource(row: dict[str, Any]) -> str:
             value = row["resource"]

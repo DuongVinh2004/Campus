@@ -310,3 +310,13 @@ def test_the_office_reads_whose_registration_a_finding_is_about(world):
     preview = w.preview("qldt", "term.finalize", term_id=w.hk1)
     low = [f for f in preview["findings"] if f["code"] == "CREDITS_BELOW_MIN"]
     assert len(low) == 60 and {f["message"].split(": tổng ")[0] for f in low} == {f"Sinh viên 2271{n:04d}" for n in range(1, 61)}
+
+
+def test_a_term_without_classes_is_neither_published_nor_finalized(world):
+    w = world
+    w.approved_year()
+    refused(lambda: w.preview("qldt", "term.publish", term_id=w.hk1), 409, "TERM_EMPTY")
+    only = w.do("qldt", "section.create", term_id=w.hk1, course_code="608825", section_code="AI-01", capacity=30)["id"]
+    w.do("qldt", "term.publish", term_id=w.hk1)
+    w.do("qldt", "section.cancel", id=only, reason="Không đủ sinh viên")
+    refused(lambda: w.preview("qldt", "term.finalize", term_id=w.hk1), 409, "TERM_EMPTY")

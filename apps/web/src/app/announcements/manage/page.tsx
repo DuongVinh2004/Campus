@@ -52,7 +52,7 @@ function Content() {
       <div hidden={shown !== "write"}>{lecturer
         ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => edit()} />
         : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => edit()} />}</div>
-      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} onApprovals={setWaiting} onEdit={edit} /></div>
+      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={!lecturer} onApprovals={setWaiting} onEdit={edit} /></div>
     </div>
   );
 }

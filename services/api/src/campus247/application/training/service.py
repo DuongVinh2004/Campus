@@ -1731,6 +1731,8 @@ class TrainingService:
         findings = [f for f in report.audit(snapshot, self._context(r, snapshot)) if f.code not in YEAR_LEVEL]
         findings += rules.timetable_late(published, min(opened) if opened else None)
         sections = [s for s in snapshot.sections if s.status == "OPEN"]
+        if not sections:
+            raise _conflict("TERM_EMPTY", f"{row['name']} chưa có lớp học phần nào để công bố.")
         return Plan(findings, [f"Công bố thời khóa biểu {row['name']}: {len(sections)} lớp học phần mở cho sinh viên xem và đăng ký."],
                     _rev("trn_terms", row))
 
@@ -1772,6 +1774,8 @@ class TrainingService:
         teaching = sum(x.owner_key.startswith("GV:") for x in future)
         exams = sum(x.kind == "EXAM" for x in future)
         sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
+        if not sections:
+            raise _conflict("TERM_EMPTY", f"{row['name']} không còn lớp học phần nào để chốt.")
         per_student: dict[str, int] = defaultdict(int)
         for sid, people in self._section_students(r, term.id).items():
             if sid in sections:

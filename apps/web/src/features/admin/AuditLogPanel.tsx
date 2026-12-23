@@ -8,6 +8,7 @@ import { adminApi, auditActionLabel, problemMessage, type AuditEntry, type Audit
 import { useT } from "@/lib/i18n";
 import { addDays, clock, dayName, vnDate, vnToday } from "@/lib/vn-date";
 import { UUID } from "./AdminOverviewPanel";
+import { auditDetail } from "./audit-details";
 
 // The date fields are local days; the API takes instants. Midnight in Vietnam is 17:00 UTC of the day before.
 const dayStart = (day: string) => (day ? `${day}T00:00:00+07:00` : "");
@@ -104,7 +105,7 @@ export function AuditLogPanel({ person: startWith = null }: { person?: { id: str
                       <span>{item.actor}</span>
                     </summary>
                     <div>
-                      <DetailList data={{ ...(item.detail || {}), ma_doi_tuong: item.resource_id, ma_nguoi_thuc_hien: item.actor_id }} />
+                      <DetailList data={{ ...auditDetail(item.detail), ma_doi_tuong: item.resource_id, ma_nguoi_thuc_hien: item.actor_id }} />
                       {person?.id !== item.actor_id && <button type="button" className="campus-text-button" onClick={() => setPerson({ id: item.actor_id, name: item.actor })}>Chỉ xem thao tác của {item.actor}</button>}
                     </div>
                   </details>

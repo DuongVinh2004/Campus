@@ -281,8 +281,8 @@ function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?
 }
 
 /** For announcement authors and approvers: what they sent with reach numbers, withdraw with a confirm step, and the approval queue.
- *  `show` narrows it to one of the two (the page puts them behind tabs); `onApprovals` tells the page how many wait, `onEdit` takes a draft up again. */
-export function AnnouncementManager({ show, onApprovals, onEdit }: { show?: "sent" | "approvals"; onApprovals?: (count: number) => void; onEdit?: (item: AuthoredItem) => void }) {
+ *  `show` narrows it to one of the two (the page puts them behind tabs); `approver` is false for lecturers, who write but do not approve (UAM announcement.approve); `onApprovals` tells the page how many wait, `onEdit` takes a draft up again. */
+export function AnnouncementManager({ show, approver = true, onApprovals, onEdit }: { show?: "sent" | "approvals"; approver?: boolean; onApprovals?: (count: number) => void; onEdit?: (item: AuthoredItem) => void }) {
   const t = useT();
   const secondApproval = useFeature("announcements.second_approval");
   const [authored, setAuthored] = useState<AuthoredItem[] | null>(null);
@@ -293,10 +293,10 @@ export function AnnouncementManager({ show, onApprovals, onEdit }: { show?: "sen
   const load = useCallback(() => {
     setFailed(null);
     announcementsApi.authored().then(r => { setAuthored(r.items); setError(null); }).catch(e => setError(message(e)));
-    // The queue exists only while second approval is on (otherwise the route is closed, 404); 403 for authors who do not approve.
-    if (secondApproval) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
+    // The queue exists only while second approval is on (otherwise the route is closed, 404).
+    if (secondApproval && approver) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
     else setApprovals([]);
-  }, [secondApproval]);
+  }, [secondApproval, approver]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { onApprovals?.(approvals.length); }, [approvals.length, onApprovals]);
   useEffect(() => {
