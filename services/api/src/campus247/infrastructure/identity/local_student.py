@@ -94,7 +94,23 @@ class LocalCampusIdentityAdapter:
         if self.directory is not None and reserved.intersection(self.directory.usernames()):
             raise ValueError("Directory accounts must not replace existing accounts")
 
+    def _known_name(self, typed):
+        """The account name a person meant: a phone keyboard writes a capital first letter or a space after it. Only the
+        spelling of the name is forgiven, and only when it can mean one account; the password never is."""
+        if not isinstance(typed, str) or typed == self.owner.directory()["username"]:
+            return typed  # the owner's own sign-in does not depend on any other file being readable
+        names = {a["username"] for a in self.learning.directory()["accounts"]} if self.learning is not None else set()
+        names.update(self.directory.usernames() if self.directory is not None else ())
+        names.update(x.directory()["username"] for x in (self.owner, self.staff, self.student)
+                     if x is not None and (x is self.owner or x.path.is_file()))
+        if typed in names:
+            return typed
+        meant = [n for n in names if n.casefold() == typed.strip().casefold()]
+        return meant[0] if len(meant) == 1 else typed
+
     def authenticate(self, username, password):
+        if isinstance(username, str) and len(username) <= 100:
+            username = self._known_name(username)
         if self.throttle is None:
             return self._authenticate(username, password)
         if not isinstance(username, str) or len(username) > 100:
