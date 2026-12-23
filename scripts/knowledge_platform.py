@@ -1492,8 +1492,10 @@ def serve_workers(port, workers, generation=False, frontend_port=None):
     import uvicorn
     os.environ["CAMPUS247_SERVE_CONFIG"] = json.dumps({"generation": generation, "frontend_port": frontend_port, "api_port": port})
     # lifespan="on": a worker whose application cannot start exits (the supervisor restarts it) instead of serving errors.
+    # Health check: the default kills a worker that is silent for 5 s, with every conversation in it, and the others then carry
+    # its load and go the same way (six workers in 90 s, two-hour run of 2026-12-23). 30 s is a worker that really hangs.
     uvicorn.run("knowledge_platform:worker_app", factory=True, host="127.0.0.1", port=port, workers=workers,
-                access_log=False, log_config=_log_config(), lifespan="on")
+                access_log=False, log_config=_log_config(), lifespan="on", timeout_worker_healthcheck=30)
 
 
 async def until_stopped(work):

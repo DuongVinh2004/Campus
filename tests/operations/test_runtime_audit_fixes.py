@@ -592,3 +592,16 @@ def test_student_renames_pins_and_archives_own_conversation(operational, tmp_pat
         assert client.get(path).json()["items"] == []
         assert [r["id"] for r in client.get(path, params={"archived": True}).json()["items"]] == [mine.id]
         assert client.get(f"{path}/{mine.id}").json()["can_continue"] is False
+
+
+def test_a_worker_that_is_only_slow_is_not_replaced(monkeypatch):
+    """The server's own default (5 s) killed six workers in 90 s under load, each with its conversations (2026-12-23)."""
+    import knowledge_platform
+    import uvicorn
+
+    started = {}
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **options: started.update(options))
+    monkeypatch.setenv("CAMPUS247_SERVE_CONFIG", "{}")
+    knowledge_platform.serve_workers(8015, 3)
+    config = uvicorn.Config("knowledge_platform:worker_app", **started)
+    assert config.workers == 3 and config.timeout_worker_healthcheck == 30
