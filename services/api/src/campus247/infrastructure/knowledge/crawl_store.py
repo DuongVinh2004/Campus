@@ -155,6 +155,12 @@ class CrawlStore:
             value["version"] = dict(version) if version else None
         return value
 
+    async def added_by_a_person(self, conn, address):
+        """The title of a document that somebody added by hand and whose source holds this address, or this id of a file; None otherwise."""
+        return await conn.fetchval("""SELECT s.title FROM knowledge_source s JOIN knowledge_source_scope x ON x.source_id=s.id AND x.tenant_id=$1
+            WHERE strpos(s.canonical_uri,$2)>0 AND NOT EXISTS (SELECT 1 FROM knowledge_crawl_page p WHERE p.tenant_id=$1 AND p.knowledge_source_id=s.id) LIMIT 1""",
+            self.tenant, address)
+
     async def pages(self, conn, source_id, *, limit=500):
         return [dict(r) for r in await conn.fetch("SELECT * FROM knowledge_crawl_page WHERE source_id=$1 ORDER BY last_seen_at DESC LIMIT $2", source_id, limit)]
 

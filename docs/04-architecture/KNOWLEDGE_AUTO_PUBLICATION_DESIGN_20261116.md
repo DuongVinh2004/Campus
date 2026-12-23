@@ -228,7 +228,10 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 - Trang chỉ liệt kê văn bản kèm số thứ tự và ngày thì lấy các tệp, không tạo tài liệu từ chính danh sách đó.
 - Tệp đính kèm mà một lượt chưa kịp đọc được ghi lại và đọc đầu tiên ở lượt sau. Tệp không đọc được chỉ được báo một lần.
 - robots.txt và mẫu địa chỉ được kiểm lại ở mỗi lần chuyển hướng, kể cả khi trang đích không đọc được robots.txt. Nguồn không trả lời hoặc chỉ trả lỗi máy chủ thì lượt chạy ghi là lỗi, không ghi là xong.
-- Báo cáo mỗi lượt nêu từng địa chỉ và lý do. Tệp nằm trên Google Drive, `.doc`, `.xls`, `.xlsx`, `.ppt` không được tự tải: chúng hiện là việc cần người làm.
+- Báo cáo mỗi lượt nêu từng địa chỉ và lý do. `.doc`, `.xls`, `.xlsx`, `.ppt`, `.rar` không được tự đọc: chúng hiện là việc cần người làm.
+- Thứ tự đọc trong một lượt: địa chỉ gốc và ba trang đầu của danh mục, tệp đính kèm, bài mới, trang danh mục tiếp theo, liên kết trong menu, rồi trang đã biết. Trang 2, 3… của một danh mục không tính là sâu hơn.
+- Tệp trên Google Drive: robots.txt của `drive.google.com` và `drive.usercontent.google.com` cấm tải tự động, nên bộ cào chỉ đọc chúng qua Drive API (`infrastructure/knowledge/google_drive.py`) khi có khóa ở `CAMPUS247_GOOGLE_DRIVE_KEY_FILE`. Không có khóa thì báo cáo nêu tên từng tệp kèm bài đăng; tệp đã có người thêm bằng tay (nguồn chứa mã tệp) thì báo "đã có trong kho".
+- Ảnh trên `media.huce.edu.vn`: robots.txt của máy này cấm mọi bot, nên thông báo dạng ảnh của `sinhvien.huce.edu.vn` cần người xử lý. Trường mở được bằng một nhóm riêng cho `Campus247-KnowledgeBot`.
 
 ### 9.4 Đã kiểm và chưa kiểm
 
@@ -237,6 +240,8 @@ Chạy lại toàn bộ đường đi (thêm tệp / cào trang → đọc → d
 | Cào 250 trang trên trang mô phỏng, duyệt hàng loạt | cả 250 tài liệu dùng được trong chatbot; đọc ~2,4 giây/tài liệu; một lần dựng chỉ mục cho 200 tài liệu mất 18 phút trên 4 nhân CPU, không có GPU |
 | Cào lại chính 250 trang đó, cả sau khi sửa cách đọc trang | 250 "không đổi", 0 tài liệu mới |
 | Mục mới: bài ngắn kèm ảnh, bài chỉ có ảnh, bài có tóm tắt và bảng, Word có sửa đổi theo dõi, PDF bảng 800 ô mỗi trang | 5 tài liệu, đọc đúng nội dung, dùng được trong chatbot kèm trích dẫn |
-| Trang huce.edu.vn thật | **chưa chạy**: môi trường kiểm thử không có đường ra tới trang trường. Lượt đầu nên để "chạy thử" rồi đọc báo cáo |
+| Trang thật, 23/12/2026: `huce.edu.vn/thong-bao`, `sinhvien.huce.edu.vn` (quy chế, quy định), `ctsv.huce.edu.vn` (thông báo, văn bản, biểu mẫu) | lượt đầu đọc sai nhiều chỗ, đã sửa và giữ thành kiểm thử (`tests/knowledge_platform/test_crawl_huce_pages.py`). Sau khi sửa: 40 trang của `huce.edu.vn` cho 35 thông báo mới nhất và nêu tên 23 tệp Drive; `ctsv.huce.edu.vn` có 84 trang và biểu mẫu vào kho thử, đọc lại báo cả 84 "không đổi" (46 trang hỏi lại máy chủ của trường, số còn lại dùng bản đã tải) |
+| So chữ bộ cào lấy với chữ trình duyệt hiện ra | 196 bài thật, không thiếu chữ nào |
+| Đọc tệp Google Drive bằng khóa thật | **chưa chạy**: chưa có khóa. Đã kiểm bằng máy chủ giả lập và một yêu cầu thật với khóa sai (Google từ chối đúng như dự kiến) |
 | Máy chủ đám mây | **chưa cài**: dịch vụ và cấu hình có kiểm thử của bộ cài, chưa chạy trên máy thật |
 | Câu trả lời của chatbot | truy xuất, trích dẫn và kiểm nguồn thật; mô hình ngôn ngữ là bản giả lập, không gọi API trả phí |

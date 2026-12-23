@@ -9,11 +9,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from html.entities import html5
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlsplit
 from urllib.parse import urljoin as join_address
 
-from campus247.application.knowledge.crawl.rules import classify, is_page_number, normalize_link
+from campus247.application.knowledge.crawl.rules import classify, normalize_link, page_number
 
 HEAD_TAGS = {"title", "meta", "link", "script", "style", "base", "noscript", "template"}
 SKIP_TAGS = {"script", "style", "noscript", "nav", "header", "footer", "aside", "svg", "iframe", "object", "button", "select", "textarea", "label",
@@ -29,6 +30,8 @@ MAIN_HINT = re.compile(r"(article|post|entry|content|detail|noi-?dung|chi-?tiet|
 BOILERPLATE = re.compile(r"(?:[a-z0-9]+[-_])*(?:footer|sidebar|side-?bar|breadcrumbs?|menu|navbar|nav|navigation|topbar|pagination|paging|pager|phan-?trang|related|relate"
                          r"|lien-?quan|tin-?khac|share|sharing|social|socials|comments?|copyright|cookies?|popup|modal|banner|slider|carousel|toolbar)"
                          r"(?:[-_][a-z0-9]+)*|(?:(?:site|main|page|top|web)[-_]?)?header(?:[-_]?(?:top|bottom|middle|main|area|wrap(?:per)?|section|inner|container))?", re.I)
+FOOTER = re.compile(r"(?:(?:site|main|page|top|web|section)[-_]?)?(?:footer|copyright)(?:[-_][a-z0-9]+)*", re.I)
+VIEWS_ICON = re.compile(r"(?:[a-z]+-)?(?:eye|views?|hits?)(?:-(?:fill|o|open|icon|alt))?", re.I)  # "fa fa-eye", "bi-eye-fill": the number behind it counts visits
 SCREEN_READER = {"sr-only", "visually-hidden", "screen-reader-text"}
 RELATED = re.compile(r"^(?:các\s+|những\s+)?(?:(?:tin|bài|thông báo|văn bản|sự kiện)(?:\s+(?:tức|viết|bài))?\s+(?:khác|liên quan|cùng (?:chuyên mục|loại|chủ đề)|mới(?:\s+(?:nhất|hơn))?"
                      r"|cũ hơn|đã đưa)|xem thêm|đọc thêm|có thể bạn quan tâm)\b.{0,30}$", re.I)
@@ -68,7 +71,8 @@ FACT = re.compile(r"\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|\b(?:ngày|điều)\s+\d{1
 # Boxes that sites put beside every article. Some count visits, so they would change the text at every run.
 FRAME = re.compile(r"(?:thống kê (?:lượt )?truy cập|(?:số\s+)?(?:lượt|người)\s+(?:truy cập|online)|(?:đang\s+)?(?:online|truy cập)\b|hôm nay\s*:|thời tiết|tỷ giá"
                    r"|đăng nhập|tìm kiếm|quảng cáo|đăng ký nhận)", re.I)
-COLUMN = re.compile(r"(?:col|span|grid|large|medium|small|columns?)(?:-(?:xs|sm|md|lg|xl|xxl))?-?(\d{1,2})")
+COLUMN = re.compile(r"(?:col|span|grid|(large|medium|small)|columns?)(?:-(xs|sm|md|lg|xl|xxl))?-?(\d{1,2})")
+SCREENS = ("xs", "sm", "small", "md", "medium", "lg", "large", "xl", "xxl")
 # How a part of a regulation or a decision begins.
 RULE_PART = re.compile(r"(?:Điều|Chương|Mục|Phần|Khoản)\s+(?:\d+|[IVX]+)\b|Số\s*:\s*\d|Căn cứ\b", re.I)
 FILE_HOSTS = re.compile(r"^(?:drive\.google\.com|docs\.google\.com|1drv\.ms|onedrive\.live\.com|(?:[\w-]+\.)*sharepoint\.com|(?:www\.)?dropbox\.com)$", re.I)
@@ -83,6 +87,7 @@ class Page:
     title: str = ""
     text: str = ""
     links: list[str] = field(default_factory=list)          # every link of the page, menus included: the way to other pages
+    menu_links: set[str] = field(default_factory=set)       # those that stand nowhere but in the menus, the footer and other parts of the site's frame
     content_links: list[str] = field(default_factory=list)  # links in and around the article: its attachments
     link_texts: dict[str, str] = field(default_factory=dict)
     pictures: list[str] = field(default_factory=list)       # pictures in the article large enough to hold text
@@ -121,19 +126,40 @@ class _Node:
             yield node
             node = node.parent
 
-    def words(self):
+    def words(self, *, shown=False):
+        """`shown`: without what a reader does not see, such as the name of the day in the other language of the site."""
         waiting, found = [self], []
         while waiting:
             node = waiting.pop()
             if isinstance(node, str):
                 found.append(node)
-            elif node.tag not in {"script", "style", "svg"}:
+            elif node.tag not in {"script", "style", "svg"} and not (shown and node.dropped):
                 waiting.extend(reversed(node.children))
         return _clean("".join(found))
 
     @property
     def names(self):
         return (self.attrs.get("class", "") + " " + self.attrs.get("id", "")).lower().split()
+
+
+REFERENCE = re.compile(r"&([A-Za-z][A-Za-z0-9]*[;=]?)")
+
+
+class _Tag(HTMLParser):
+    attrs = None
+
+    def handle_starttag(self, tag, attrs):
+        self.attrs = attrs
+
+
+def _attributes(raw, attrs):
+    """The attributes of a tag as a browser reads them: "&currentFolder=" in an address is a parameter. The parser of older
+    versions of Python, among them the 3.12 of the servers, sees "&curren" there, which is "¤", and the address leads nowhere."""
+    if "&" not in raw:
+        return attrs
+    tag = _Tag()
+    tag.feed(REFERENCE.sub(lambda name: name.group() if name[1] in html5 else "&amp;" + name[1], raw))
+    return attrs if tag.attrs is None else tag.attrs
 
 
 class _Tree(HTMLParser):
@@ -154,7 +180,7 @@ class _Tree(HTMLParser):
                 return
 
     def handle_starttag(self, tag, attrs):
-        attributes = {name: value or "" for name, value in attrs}
+        attributes = {name: value or "" for name, value in _attributes(self.get_starttag_text() or "", attrs)}
         if tag == "html":
             self.root.attrs.update(attributes)
             return
@@ -227,18 +253,44 @@ def _measure(root):
             node.parent.tables = node.parent.tables or node.tables or node.tag == "table"
 
 
-def _drop_boilerplate(body):
+def _drop_boilerplate(tree, body):
+    named, above = _named(tree), False  # above: what the page is called was already said by an element before this one
     for node in list(body.nodes()):
-        if node.dropped or node.tag in {"html", "body", "main", "article"} or not any(BOILERPLATE.fullmatch(name) for name in node.names):
+        if node.dropped:
             continue
-        # "right-sidebar" also names whole layouts: an element with the title or most of the text is not a side element.
-        if node.plain <= 0.5 * body.plain and not any(child.tag in {"h1", "article", "main"} for child in node.nodes()):
+        above = above or node.plain + node.linked <= 400 and bool(named) and _is_named(node.words(), named)
+        if node.tag in {"html", "body", "main", "article"} or not any(BOILERPLATE.fullmatch(name) for name in node.names) \
+                or any(child.tag in {"h1", "article", "main"} for child in node.nodes()):
+            continue
+        # "right-sidebar" also names whole layouts: an element with the title or most of the text is not a side element. But a list has
+        # no other text than the address in the footer, and neither has a notice that only shows a file.
+        if node.plain <= 0.5 * body.plain or above and any(FOOTER.fullmatch(name) for name in node.names) and _heading_in(node, named) is None:
             node.dropped = True
+
+
+def _drop_visit_counters(body):
+    """The number behind the picture of an eye. It is another one at every visit, and would make an unchanged page look new."""
+    for icon in list(body.nodes()):
+        if icon.tag not in {"i", "svg", "img", "span"} or icon.words() or not any(VIEWS_ICON.fullmatch(name) for name in icon.names):
+            continue
+        beside, after = icon.parent.children, False
+        for at, child in enumerate(beside):
+            words = "" if child is icon else child.words() if isinstance(child, _Node) else _clean(child)
+            if after and words:
+                if re.fullmatch(r"\d[\d.,]*", words):
+                    beside[at] = ""
+                break
+            after = after or child is icon
 
 
 def _article(tree, body, base):
     """The element that holds the article."""
-    shown, named = [node for node in body.nodes() if not node.dropped], _named(tree)
+    shown, named, linked = [], _named(tree), set()
+    for node in body.nodes():  # not what stands in a link: the headline of other news, however long it is
+        if id(node.parent) in linked or node.parent is not None and node.parent.tag == "a":
+            linked.add(id(node))
+        elif not node.dropped:
+            shown.append(node)
     articles = [node for node in shown if node.tag == "article"]
     hinted = [node for node in shown if node.tag == "main" or any(MAIN_HINT.search(name) for name in node.names) and node.tag not in {"a", "span", "img", "body"}]
     if len(articles) == 1 and _says_or_shows(articles[0], base) and not _longer_text_elsewhere(articles[0], shown, base, named):
@@ -319,23 +371,44 @@ def _has_heading(tree, node):
 
 
 def _heading_in(node, named):
-    return next((heading for heading in node.nodes() if heading.tag in {"h1", "h2", "h3"} and not heading.dropped and _names_same(_fold(heading.words()), named)), None)
+    """The heading that says what the page is called; of several the one that says most of it: the section of the site has a heading as well."""
+    found = [heading for heading in node.nodes() if heading.tag in {"h1", "h2", "h3"} and not heading.dropped and _is_named(heading.words(), named)]
+    return max(found, key=lambda heading: (_fold(heading.words()) == named, len(heading.words())), default=None)
 
 
 def _innermost(node, base, *, hinted, named=""):
-    """The smallest element with nearly all of the text of `node`; `named`: what <title> says, to know the heading by."""
-    chosen, current, inside = node, node, hinted  # inside: this is the article already, not the whole page with its frame
+    """The smallest element with nearly all of the text of `node`; `named`: what <title> says, to know the heading by. The columns of
+    other news beside the article do not count: they can say more than a notice of one sentence or one that is a picture."""
+    chosen, current, inside, text = node, node, hinted, node.plain  # inside: this is the article already, not the whole page with its frame
+    heading = _heading_in(node, named) if named else None
     while True:
         # Only a container that keeps nearly all of the text is taken: a table or one long paragraph is a part of the article.
         inner = [child for child in current.children if isinstance(child, _Node) and not child.dropped and child.tag in {"div", "section", "article", "main", "form"}]
-        step = max(inner, key=lambda child: child.plain, default=None)
-        if step is None or step.plain < 0.85 * node.plain or _says_something(current, step, base, inside=inside, named=named):
+        step = max([child for child in inner if _is_the_article(child, base, named)] or inner, key=lambda child: child.plain, default=None)
+        if step is None:
+            return chosen
+        whole = heading is not None and any(inner is heading for inner in step.nodes())
+        columns = [child for child in current.children if isinstance(child, _Node) and child is not step and not child.dropped
+                   and (_names_pages(child, base) or _side_column(child, step) or whole and _only_heading(child))]
+        text -= sum(child.plain for child in columns)
+        if step.plain < 0.85 * text or _says_something(current, step, base, inside=inside, named=named):
             return chosen
         current = step
         telling = step.tag in {"article", "main"} or any(MAIN_HINT.search(name) for name in step.names)
         inside = inside or telling
-        if not hinted or telling:
+        if not hinted or telling or columns:
             chosen = step
+
+
+def _only_heading(node):
+    """The name of the section of the site above the article: nothing but a heading."""
+    return any(inner.tag in {"h1", "h2", "h3", "h4"} and inner.words() == node.words() for inner in node.nodes())
+
+
+def _is_the_article(node, base, named):
+    """It has the heading of the page and something under it, and is no list of other pages."""
+    heading = _heading_in(node, named) if named else None
+    return heading is not None and (node.plain >= heading.plain + 20 or _shows(node, base)) and not _names_pages(node, base)
 
 
 def _says_something(node, step, base, *, inside, named):
@@ -369,8 +442,9 @@ def _says_something(node, step, base, *, inside, named):
 
 def _side_column(node, step):
     """A narrow column of the page beside a wide one, by the names that layouts give them ("col-md-4" beside "col-md-8")."""
-    def width(element):
-        return max((int(found.group(1)) for name in element.names if (found := COLUMN.fullmatch(name))), default=0)
+    def width(element):  # "col-12 col-lg-3": all of a telephone, a quarter of a large screen
+        sizes = [(SCREENS.index((found[1] or found[2] or "xs").lower()), int(found[3])) for name in element.names if (found := COLUMN.fullmatch(name))]
+        return max(sizes, default=(0, 0))[1]
     return 0 < width(node) <= 4 < width(step)
 
 
@@ -574,7 +648,7 @@ def _published(tree, body, article, lines, title):
         if node.tag == "time":
             named.append(node.attrs.get("datetime") or node.words()[:MOST_DATE_LINE])
         elif node.plain + node.linked <= MOST_DATE_LINE and any(DATE_NAME.fullmatch(name) for name in node.names) \
-                and DATE_LINE.match(words := node.words()) and (under or not _is_today(words)):  # under the heading stands when it was posted, also today
+                and DATE_LINE.match(words := node.words(shown=True)) and (under or not _is_today(words)):  # under the heading stands when it was posted, also today
             named.append(words)
     if not named:  # TYPO3 keeps the date in a box called "footer", which is no part of the text
         marked = {node.attrs.get("datetime") or node.words()[:MOST_DATE_LINE] for node in tree.nodes() if node.attrs.get("itemprop") == "datePublished" and node.tag != "meta"}
@@ -631,7 +705,7 @@ def _title(tree, body, article):
     named = " - ".join(parts)
     headings = [(node, node.words()) for node in tree.nodes() if node.tag in {"h1", "h2", "h3"} and node.words()]
     inside = set(map(id, article.nodes()))
-    same = next((text for _, text in headings if _names_same(_fold(text), _fold(named))), "")
+    same = max((text for _, text in headings if _is_named(text, _fold(named))), key=lambda text: (_fold(text) == _fold(named), len(text)), default="")
     first = next((text for node, text in headings if node.tag == "h1" and id(node) in inside and not SITE_NAME.fullmatch(text)), "")
     shown = next((text for node, text in headings if node.tag == "h1" and not node.dropped and not _only_site(text)), "")
     named = "" if _only_site(named) else named
@@ -647,6 +721,11 @@ def _names_same(heading, named):
     return len(shorter) >= 8 and shorter in longer and len(shorter) >= 0.5 * len(longer)
 
 
+def _is_named(text, named):
+    """The same for the words of an element. The name of the school in the footer is a part of many titles and names no page."""
+    return _fold(text) == named or _names_same(_fold(text), named) and bool(_fold(SITE_NAME.sub("", text)))
+
+
 def _only_site(text):
     return bool(SITE_NAME.search(text)) and len(text) < 60
 
@@ -659,7 +738,8 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     base = next((urljoin(base_url, node.attrs["href"]) for node in tree.nodes() if node.tag == "base" and node.attrs.get("href")), "") or base_url
     body = next((node for node in tree.children if isinstance(node, _Node) and node.tag == "body"), tree)
     _measure(tree)
-    _drop_boilerplate(body)
+    _drop_boilerplate(tree, body)
+    _drop_visit_counters(body)
     _measure(tree)
     article = _article(tree, body, base)
     title = _title(tree, body, article)
@@ -672,13 +752,18 @@ def extract_page(html: bytes | str, base_url: str, *, charset: str | None = None
     region = _surroundings(article, base)
     text = "\n".join(line[0] for line in lines)
     everywhere = _links(tree, base)
+    in_the_page = _links(body, base, menus=False)
     nearby = _links(region, base, shown=True)
-    paged = any(is_page_number(url, base_url) for url in map(normalize_link, everywhere) if url)
+    paged = any(page_number(url, base_url) is not None for url in map(normalize_link, everywhere) if url)
     headlines = [index for index, line in enumerate(lines) if line[2]]
     linked = sum(line[1] for line in lines)
-    listing = linked >= 0.5 * max(1, len(text)) or len(headlines) >= 3 and (paged or len(headlines) >= 5 and (headlines[0] <= 3 or len(headlines) >= 0.4 * len(lines)))
-    return Page(title=title[:300], text=text, links=list(everywhere), content_links=list(nearby), link_texts={**everywhere, **nearby},
-                pictures=_pictures(region, base), file_hosts=[url for url in _embedded(region, base) if _is_file_host(url)],
+    file_hosts = [url for url in _embedded(region, base) if _is_file_host(url)]
+    # A decision can be one file shown in the page and one line "Xem thêm: ...", which makes no list of it.
+    # A list with page numbers can hold a single card ("Biểu mẫu"): then it is one when the headline of another page is what it begins with.
+    listing = linked >= 0.5 * max(1, len(text)) and (not file_hosts or sum(line[1] > 0 for line in lines) >= 3) or paged and bool(headlines) and (len(headlines) >= 3 or headlines[0] <= 3) \
+        or len(headlines) >= 5 and (headlines[0] <= 3 or len(headlines) >= 0.4 * len(lines))
+    return Page(title=title[:300], text=text, links=list(everywhere), menu_links=everywhere.keys() - in_the_page.keys(), content_links=list(nearby), link_texts={**everywhere, **nearby},
+                pictures=_pictures(region, base), file_hosts=file_hosts,
                 published_at=published,
                 link_count=len(everywhere), link_text_chars=linked, file_text_chars=min(collected.files, len(text)), is_listing=listing)
 
@@ -763,11 +848,12 @@ def _document(lines, title, days):
     return [line for index, line in enumerate(lines) if not around(index, line[0])]
 
 
-def _links(root, base, *, shown=False):
-    """address -> link text, in document order. The documents an article shows in a frame count as links."""
+def _links(root, base, *, shown=False, menus=True):
+    """address -> link text, in document order. The documents an article shows in a frame count as links. `shown`: only in what is part of
+    the page itself; without `menus`: no link that is a part of a menu by its own name either."""
     found = {}
     for node in root.nodes():
-        if shown and node.parent is not None and node.parent.dropped:
+        if (shown or not menus) and node.parent is not None and node.parent.dropped or not menus and node.tag == "a" and node.dropped:
             continue
         if node.tag == "a" and node.attrs.get("href"):
             address, text = urljoin(base, node.attrs["href"].strip()), node.words() or _clean(node.attrs.get("title", ""))
@@ -800,8 +886,11 @@ def _embedded(root, base):
 
 
 def _is_file_host(url):
+    """Google Drive and similar places, and a file on another site: the school's former domain, a ministry."""
     parts = urlsplit(url)
-    return parts.scheme in {"http", "https"} and bool(FILE_HOSTS.match(parts.hostname or "")) and "/forms/" not in parts.path
+    if parts.scheme not in {"http", "https"}:
+        return False
+    return bool(FILE_HOSTS.match(parts.hostname or "")) and "/forms/" not in parts.path or normalize_link(url) is None and classify(url) in {"document", "unsupported_document"}
 
 
 def _pictures(root, base):

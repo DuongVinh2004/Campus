@@ -50,6 +50,7 @@ class Store:
     def __init__(self):
         self.pages, self.elsewhere, self.progress, self.now = {}, {}, [], None  # now: the source as an administrator left it during a run
         self.clock = datetime(2026, 12, 1, tzinfo=UTC)
+        self.by_hand = {}  # what a person gave as the source of a document -> its title
 
     async def source(self, conn, identifier):
         return self.now or {"ingest_enabled": True, "active": True, "mode": "REVIEW"}
@@ -70,6 +71,9 @@ class Store:
 
     async def page(self, conn, source_id, urls):
         return next((self.pages[url] for url in urls if url in self.pages), None)
+
+    async def added_by_a_person(self, conn, address):
+        return next((title for source, title in self.by_hand.items() if address in source), None)
 
     async def registered(self, conn, source_id, urls, crawler):
         return next((self.elsewhere[url] for url in urls if url in self.elsewhere), None)
@@ -210,7 +214,7 @@ def test_files_on_a_file_service_are_named_for_a_person_or_read_when_that_was_se
         def handles(self, url):
             return url == view
 
-        async def get(self, url, *, max_bytes):
+        async def get(self, url, *, max_bytes, validators):
             return FetchedResource(200, url, "application/pdf", b"%PDF-1.7 x", {"file-name": "Quy định mượn sách.pdf"})
     _, service, lines = crawl(site, service=Service(site, file_host=Files()))
     assert lines[view]["decision"] == "CREATED" and service.documents[0].title == "Quy định mượn sách (Quy định thư viện năm 2026)" and service.documents[0].filename == "Quy-dinh-muon-sach.pdf"
