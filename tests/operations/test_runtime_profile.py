@@ -19,6 +19,7 @@ GOOD = """name = "t"
 workers = 1
 max_in_flight_per_worker = 4
 provider_concurrency = 5
+embedding_servers = 2
 [postgres]
 shared_buffers = "64MB"
 max_connections = 10
@@ -183,3 +184,10 @@ def test_launcher_skips_the_memory_check_when_every_component_is_running(monkeyp
     with pytest.raises(KeyError):
         runtime.start(profile="local")
     assert seen == [[]]
+
+
+@pytest.mark.parametrize("count", ["0", "10", "-1", "true"])
+def test_the_number_of_embedding_servers_is_bounded(tmp_path, count):
+    assert runtime.load_profile("t", write(tmp_path, GOOD)).embedding_servers == 2
+    with pytest.raises(runtime.ProfileError):
+        runtime.load_profile("t", write(tmp_path, GOOD.replace("embedding_servers = 2", f"embedding_servers = {count}")))

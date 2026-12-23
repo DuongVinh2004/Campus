@@ -6,6 +6,10 @@ name = "cloud"
 workers = 2
 max_in_flight_per_worker = 16
 provider_concurrency = 24
+# Servers of the embedding model. One answers one question at a time: about 1000 people asking different questions need 3
+# (audit 2026-12-23). Each one more holds about 1.8 GB of RAM (3.3 GB at its peak, while it loads; measured
+# 2026-12-23) and gets its own unit, campus247-embedding-<port>.
+embedding_servers = 1
 
 [postgres]
 shared_buffers = "256MB"

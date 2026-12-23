@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-UNITS = ["campus247-api", "campus247-models", "campus247-gateway", "campus247-frontend", "campus247-asr",
+UNITS = ["campus247-api", "campus247-models", "campus247-embedding-18083", "campus247-embedding-18084", "campus247-gateway", "campus247-frontend", "campus247-asr",
          "postgresql@17-campus247", "clamav-daemon", "caddy"]
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 ROOT = Path("/opt/campus247")
