@@ -38,17 +38,15 @@ class LocalOwnerIdentityAdapter:
         attempts.append(now)
         value = self.directory()
 
-        def matches(entry):
-            actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
-            return hmac.compare_digest(username, entry["username"]) and hmac.compare_digest(actual, entry["password_hash"])
-        if matches(value):
-            self._attempts.pop(username, None)
-            return self.mint_token(value["owner_id"])
         # Contributors are provisioned by the owner in the same identity file (scripts/provision_knowledge_contributor.py).
-        for entry in value.get("contributors", []):
-            if matches(entry):
-                self._attempts.pop(username, None)
-                return self.mint_token(entry["id"])
+        # One hash whoever is named, also for a name nobody has: the answer time must not tell which names exist.
+        accounts = [(value, value["owner_id"]), *((entry, entry["id"]) for entry in value.get("contributors", []))]
+        named = [pair for pair in accounts if hmac.compare_digest(username.encode(), pair[0]["username"].encode())]
+        entry, subject = named[0] if named else accounts[0]
+        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
+        if hmac.compare_digest(actual, entry["password_hash"]) and named:
+            self._attempts.pop(username, None)
+            return self.mint_token(subject)
         raise ValueError("Invalid credentials")
 
     def _principals(self, value):

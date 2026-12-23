@@ -319,6 +319,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Last added, so outside all of the above: no body is read before its size is bounded.
+    from campus247.presentation.middleware.body_limit import BodyLimitMiddleware
+    app.add_middleware(BodyLimitMiddleware)
 
     # Initialize shared services and stores for demo mode
     from campus247.infrastructure.llm.egress_policy import EgressPolicy, EgressViolationError

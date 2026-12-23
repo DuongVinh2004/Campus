@@ -194,6 +194,36 @@ def test_unsafe_or_unscanned_files_are_refused(svc, tmp_path, student, verdict, 
         assert not list((tmp_path / "files" / "staging").iterdir())
 
 
+def test_a_student_has_a_daily_limit_over_all_their_cases(svc, tmp_path, student, officer, monkeypatch):
+    monkeypatch.setattr("campus247.application.campus_ops.attachments.MAX_BYTES_PER_DAY", 2 * len(PDF))
+    files = attach_service(svc, tmp_path)
+    for n in range(2):
+        t = submit(svc, student, f"case-{n}")
+        asyncio.run(files.upload(student, t["id"], f"{n}.pdf", PDF))
+        svc.cancel_ticket(student, t["id"], "")
+    t = submit(svc, student)
+    with pytest.raises(OpsError) as e:
+        asyncio.run(files.upload(student, t["id"], "3.pdf", PDF))
+    assert (e.value.status, e.value.code) == (429, "ATTACHMENT_DAILY_LIMIT")
+    for n in range(3):
+        asyncio.run(files.upload(officer, t["id"], f"{n}.pdf", PDF))  # an officer is not bounded per day
+
+
+def test_a_file_refused_after_its_scan_leaves_nothing_on_disk(svc, tmp_path, student):
+    files = attach_service(svc, tmp_path)
+    t = submit(svc, student)
+    scan = files.scanner.scan
+
+    async def cancelled_meanwhile(path):
+        svc.cancel_ticket(student, t["id"], "")
+        return await scan(path)
+    files.scanner.scan = cancelled_meanwhile
+    with pytest.raises(OpsError) as e:
+        asyncio.run(files.upload(student, t["id"], "a.pdf", PDF))
+    assert e.value.code == "TICKET_CLOSED"
+    assert not [p for p in (tmp_path / "files").rglob("*") if p.is_file()]
+
+
 def test_no_file_on_a_closed_case_and_a_changed_file_is_not_served(svc, store, tmp_path, student):
     files = attach_service(svc, tmp_path)
     t = submit(svc, student)

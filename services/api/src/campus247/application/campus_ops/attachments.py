@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff)
@@ -20,11 +21,20 @@ from campus247.ports.ticket_attachments import AttachmentStoragePort
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PER_TICKET = 10
+# Per student, over all their cases.
+MAX_BYTES_PER_DAY = 200 * 1024 * 1024
 TYPES = (  # (media type, extension, magic prefix)
     ("application/pdf", "pdf", b"%PDF-"),
     ("image/png", "png", b"\x89PNG\r\n\x1a\n"),
     ("image/jpeg", "jpg", b"\xff\xd8\xff"),
 )
+
+
+DAILY_BYTES = "SELECT COALESCE(SUM(byte_size),0) n FROM ops_ticket_attachments WHERE uploader_subject_id=? AND created_at>?"
+
+
+def _a_day_ago() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
 
 
 def sniff(data: bytes) -> tuple[str, str] | None:
@@ -62,6 +72,13 @@ class TicketAttachmentService:
             raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {ticket['assignee_display']} xử lý.")
 
     @staticmethod
+    def _within_daily_bytes(rows: list[Any], identity: IdentityContext, incoming: int) -> None:
+        """`rows` is the answer of DAILY_BYTES. Officers answer many cases a day and are not bounded here."""
+        if not is_staff(identity) and rows[0]["n"] + incoming > MAX_BYTES_PER_DAY:
+            raise OpsError(429, "ATTACHMENT_DAILY_LIMIT",
+                           f"Bạn đã gửi gần {MAX_BYTES_PER_DAY // (1024 * 1024)} MB tệp trong 24 giờ qua. Hãy gửi tiếp vào ngày mai.")
+
+    @staticmethod
     def view(row: dict[str, Any], viewer: IdentityContext) -> dict[str, Any]:
         return {"id": row["id"], "ticket_id": row["ticket_id"], "filename": row["filename"], "media_type": row["media_type"],
                 "byte_size": row["byte_size"], "created_at": row["created_at"], "uploader_display": row["uploader_display"],
@@ -86,6 +103,7 @@ class TicketAttachmentService:
             raise OpsError(415, "UNSUPPORTED_FILE", "Chỉ nhận tệp PDF, PNG hoặc JPG.")
         if self.store.one("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,))["n"] >= MAX_PER_TICKET:
             raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
+        self._within_daily_bytes(self.store.query(DAILY_BYTES, (identity.subject_id, _a_day_ago())), identity, len(data))
         if self.scanner is None:
             raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng. Bạn thử lại sau.")
         staged = self.storage.stage(data)
@@ -101,8 +119,6 @@ class TicketAttachmentService:
                 raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
             media, ext = kind
             name = clean_filename(filename, ext)
-            key = self.storage.commit(staged)
-            staged = None
             attachment_id = uuid7()
             with self.store.tx() as c:
                 found = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
@@ -111,6 +127,10 @@ class TicketAttachmentService:
                 # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
                 if c.execute("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,)).fetchone()["n"] >= MAX_PER_TICKET:
                     raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
+                self._within_daily_bytes(c.execute(DAILY_BYTES, (identity.subject_id, _a_day_ago())).fetchall(), identity, len(data))
+                # Kept only now: a file refused by the checks above stays in staging and is discarded below.
+                key = self.storage.commit(staged)
+                staged = None
                 c.execute("""INSERT INTO ops_ticket_attachments(id,ticket_id,uploader_subject_id,uploader_role,uploader_display,filename,
                              media_type,byte_size,sha256,storage_key,scan,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                           (attachment_id, ticket_id, identity.subject_id, _role_label(identity), identity.display_name, name, media,
