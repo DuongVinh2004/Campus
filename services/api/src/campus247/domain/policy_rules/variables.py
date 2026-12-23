@@ -26,6 +26,7 @@ class Variable:
     max: float | None = None
     step: float | None = None
     values: tuple[str, ...] = ()
+    value_labels: tuple[tuple[str, str], ...] = ()  # enum value -> words shown to people (the value itself stays the stored code)
     pattern: str | None = None
     derive: str | None = None
     help: str = ""
@@ -33,6 +34,10 @@ class Variable:
     @property
     def numeric(self) -> bool:
         return self.type in {"number", "integer"}
+
+    def shown(self, value) -> str | None:
+        """The words for a closed-list value, or None for every other value."""
+        return dict(self.value_labels).get(value) if isinstance(value, str) else None
 
     @property
     def grid_step(self) -> float:
@@ -297,8 +302,11 @@ def load_vocabulary(path: str | Path) -> Vocabulary:
             raise ValueError(f"{key}: bad input {inp}")
         if inp == "DERIVED" and not spec.get("derive"):
             raise ValueError(f"{key}: DERIVED needs derive")
+        labels = spec.get("value_labels", {})
+        if set(labels) - set(spec.get("values", ())):
+            raise ValueError(f"{key}: value_labels name a value that is not in values")
         out[key] = Variable(key=key, type=t, label=spec["label"], input=inp, unit=unit,
             min=spec.get("min"), max=spec.get("max"), step=spec.get("step"),
-            values=tuple(spec.get("values", ())), pattern=spec.get("pattern"),
+            values=tuple(spec.get("values", ())), value_labels=tuple(labels.items()), pattern=spec.get("pattern"),
             derive=spec.get("derive"), help=spec.get("help", ""))
     return Vocabulary(out)

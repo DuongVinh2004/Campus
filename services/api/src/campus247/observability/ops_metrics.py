@@ -28,6 +28,7 @@ DELETE_AFTER_S = 600.0
 OUTCOMES = ("ok", "abstained", "error")
 ROUTE_GROUPS = ("chat", "auth", "knowledge", "learning", "other")
 _ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_AGENT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
 def route_group(path_prefix: str) -> str:
@@ -51,10 +52,18 @@ def _bucket_index(seconds: float) -> int:
     return len(LATENCY_BUCKETS_S)
 
 
+AGENT_COUNTS = ("runs", "used", "errors", "fallback")
+
+
+def _empty_agent() -> dict[str, Any]:
+    return {**dict.fromkeys(AGENT_COUNTS, 0), "total": [0] * (len(LATENCY_BUCKETS_S) + 1)}
+
+
 def _empty_minute(minute: int) -> dict[str, Any]:
     size = len(LATENCY_BUCKETS_S) + 1
     return {"minute": minute, "turns": 0, "ok": 0, "abstained": 0, "errors": {}, "first_token": [0] * size,
-            "total": [0] * size, "admission_rejected": 0, "rate_limited": {}, "loop_blocked": 0, "loop_blocked_max_ms": 0}
+            "total": [0] * size, "admission_rejected": 0, "rate_limited": {}, "loop_blocked": 0, "loop_blocked_max_ms": 0,
+            "agents": {}}
 
 
 def merge_minute(into: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
@@ -67,6 +76,12 @@ def merge_minute(into: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
     for key in ("first_token", "total"):
         for index, count in enumerate(other.get(key, ())):
             into[key][index] += count
+    for name, counts in other.get("agents", {}).items():
+        mine = into["agents"].setdefault(name, _empty_agent())
+        for key in AGENT_COUNTS:
+            mine[key] += counts.get(key, 0)
+        for index, count in enumerate(counts.get("total", ())):
+            mine["total"][index] += count
     into["loop_blocked_max_ms"] = max(into["loop_blocked_max_ms"], other.get("loop_blocked_max_ms", 0))
     return into
 
@@ -121,6 +136,19 @@ class OpsMetrics:
             bucket = self._bucket()
             bucket["loop_blocked"] += 1
             bucket["loop_blocked_max_ms"] = max(bucket["loop_blocked_max_ms"], int(milliseconds))
+
+    def record_agent(self, agent: str, *, used: bool, error: bool, fallback: bool, seconds: float) -> None:
+        """One run of an agent. `used`: it added something to the answer; `fallback`: code decided because no model answer could be
+        used. A rising fallback share is how an unreachable or capped model shows: the replies themselves look normal."""
+        if not _AGENT_NAME.match(agent):
+            return
+        with self._lock:
+            row = self._bucket()["agents"].setdefault(agent, _empty_agent())
+            row["runs"] += 1
+            row["used"] += bool(used)
+            row["errors"] += bool(error)
+            row["fallback"] += bool(fallback)
+            row["total"][_bucket_index(max(0.0, seconds))] += 1
 
     def set_gauges(self, *, in_flight: int, waiting: int, limit: int) -> None:
         with self._lock:
@@ -215,6 +243,11 @@ def percentile_upper_bound(histogram: list[int], quantile: float) -> float | Non
     return float("inf")
 
 
+def _finite(bound: float | None) -> float | None:
+    """JSON has no infinity: the overflow bucket is reported as the last bound."""
+    return LATENCY_BUCKETS_S[-1] if bound == float("inf") else bound
+
+
 def summarize_window(aggregated: dict[str, Any], *, minutes: int) -> dict[str, Any]:
     """Totals over the last `minutes` complete-or-current minutes ending at `aggregated["now"]`."""
     last = int(aggregated["now"] // 60)
@@ -231,7 +264,9 @@ def summarize_window(aggregated: dict[str, Any], *, minutes: int) -> dict[str, A
             "admission_rejected": total["admission_rejected"],
             "admission_rejected_rate": total["admission_rejected"] / (turns + total["admission_rejected"]) if turns + total["admission_rejected"] else 0.0,
             "rate_limited": dict(total["rate_limited"]), "loop_blocked": total["loop_blocked"],
-            "loop_blocked_max_ms": total["loop_blocked_max_ms"]}
+            "loop_blocked_max_ms": total["loop_blocked_max_ms"],
+            "agents": {name: {**{key: row[key] for key in AGENT_COUNTS}, "p95_s_le": _finite(percentile_upper_bound(row["total"], 0.95))}
+                       for name, row in sorted(total["agents"].items())}}
 
 
 # ----------------------------------------------------------------------------------------- the process-wide instance

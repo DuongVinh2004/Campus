@@ -4,8 +4,7 @@ The policy-impact report (F3) already lists changed units with labels (NUMERIC, 
 important ones into one line a student can read ("Mục X của «Quy định Y»: 18 → 20"), entirely by code from the two unit
 texts. A model may add a plain-language sentence; it is kept only when every number in it is one of the changed numbers of
 the two texts, it is short, and it carries no link. Audience: a change scoped to cohorts reaches only students known to be
-in them (no student profile carries a cohort yet, so on the demo data only unscoped changes are sent); an unscoped change
-reaches every student. Delivery uses the proactive engine (quiet hours, daily cap, one nudge per item) unchanged.
+in them (the account's cohort, or the year its class code starts with); an unscoped change reaches every student. Delivery uses the proactive engine (quiet hours, daily cap, one nudge per item) unchanged.
 """
 from __future__ import annotations
 
@@ -136,8 +135,10 @@ class PolicyChangeProvider:
     kind, feature = "POLICY_CHANGE", "policy.impact"
 
     def __init__(self, impact_service, *, cohort_of: Callable[[str], int | None] = lambda subject: None,
+                 cohorts: Callable[[], Callable[[str], int | None]] | None = None,
                  summaries: Callable[[str], str | None] = lambda key: None, mode: Callable[[], str] = lambda: "on"):
-        self.impact, self.cohort_of, self.summaries, self.mode = impact_service, cohort_of, summaries, mode
+        """`cohorts` builds the lookup once per pass over the students; `cohort_of` is a fixed lookup."""
+        self.impact, self.cohorts, self.summaries, self.mode = impact_service, cohorts or (lambda: cohort_of), summaries, mode
 
     def important(self):
         """(item key, code line, old unit, new unit) of the important changes of the current release's report."""
@@ -171,8 +172,9 @@ class PolicyChangeProvider:
         if self.mode() != "on":
             return
         changes = self.changes()
+        cohort_of = self.cohorts() if changes else (lambda subject: None)
         for subject in subject_ids:
-            cohort = self.cohort_of(subject)
+            cohort = cohort_of(subject)
             for key, text, cohorts in changes:
                 # A change scoped to some cohorts reaches only a student known to be in one of them: no nudge to the wrong person.
                 if cohorts and (cohort is None or f"K{cohort}" not in cohorts):

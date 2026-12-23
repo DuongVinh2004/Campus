@@ -68,8 +68,10 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
         label = var.label if var else p["var"]
         sym = UNIT_SYMBOL.get(p.get("unit") or "", "")
         const = p["value"]
+        def said(value):
+            return (var.shown(value) if var else None) or _fmt(value)
         const_txt = (f"{_fmt(const[0])}–{_fmt(const[1])}" if isinstance(const, list) and p["op"] == "between"
-            else ", ".join(_fmt(c) for c in const) if isinstance(const, list) else _fmt(const))
+            else ", ".join(said(c) for c in const) if isinstance(const, list) else said(const))
         req = f"yêu cầu {OP_TEXT[p['op']]} {const_txt}{' ' + sym if sym else ''}".replace("  ", " ")
         src = Source.parse(node.get("source"))
         if p["var"] not in values:
@@ -79,7 +81,7 @@ def eval_node(vocab: Vocabulary, node: dict, values: dict, with_proof: bool = Tr
             actual = values[p["var"]]
             ok = _compare(p["op"], actual, const, tuple(p.get("closed", (True, True))))
             res, missing = (T if ok else F), []
-            text = f"{label}: {_fmt(actual)}{' ' + sym if sym else ''} — {req}"
+            text = f"{label}: {said(actual)}{' ' + sym if sym else ''} — {req}"
         proof = {"id": node["id"], "kind": "pred", "value": res, "text": text, "var": p["var"],
             "source": src.public() if src else None} if with_proof else None
         return res, proof, missing

@@ -1,16 +1,20 @@
 """AG3 (ask + do planner) and AG2 (rule check) of the agent layer: plans are checked by code, nothing is ever written."""
 import dataclasses
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from campus247.agent.state import AgentState, DraftResponse, NormalizedTurn, Route, Terminal
-from campus247.application.agents import planner
+from campus247.application.agents import planner, rule_reader
 from campus247.application.agents.catalog import step_errors, tools_for
-from campus247.application.agents.layer import AgentLayer
+from campus247.application.agents.layer import AgentLayer, conclusion_text
 from campus247.application.conversation.stream_result import _agent_blocks
+from campus247.application.policy_rules.service import PolicyRulesService
+from campus247.domain.policy_rules.variables import load_vocabulary
 
+ROOT = Path(__file__).resolve().parents[2]
 STUDENT = SimpleNamespace(roles=("STUDENT",), subject_id="s1")
 ASK_DO = "Điều kiện bảo lưu kết quả học tập là gì, làm đơn bảo lưu luôn giúp em"
 
@@ -23,6 +27,8 @@ class Procedures:
 
     def from_text(self, identity, text, procedure_id=None, proposed=None):
         self.calls.append(text)
+        if self.procedure_id is None and procedure_id is None:
+            return {"procedure_id": None, "suggestions": [], "extracted": []}
         return {"procedure_id": self.procedure_id, "suggestions": [], "extracted": [{"field": "semester", "value": "HK2"}]}
 
     def catalog(self):
@@ -87,18 +93,40 @@ def test_the_question_part_borrows_its_subject_from_the_action_part():
     assert "bảo lưu" in plan.steps[0].arguments["question"]
 
 
-def test_a_model_plan_is_used_only_when_every_step_passes_the_code_checks():
-    good = {"steps": [{"tool": "answer_question", "arguments": {"question": "Điều kiện bảo lưu kết quả học tập là gì?"}},
-                      {"tool": "procedure_prepare", "arguments": {"text": "làm đơn bảo lưu"}}]}
-    assert planner.validate(good, ASK_DO, ("STUDENT",)).source == "model"
-    write = {"steps": [*good["steps"], {"tool": "procedure_submit", "arguments": {"run_id": "r1"}}]}
-    invented = {"steps": [{"tool": "answer_question", "arguments": {"question": "Điều kiện bảo lưu K68 năm 2026 là gì?"}},
-                          good["steps"][1]]}
-    off_topic = {"steps": [{"tool": "answer_question", "arguments": {"question": "Học phí ký túc xá tháng này bao nhiêu"}},
-                           good["steps"][1]]}
-    too_many = {"steps": good["steps"] * 3}
-    for raw in (write, invented, off_topic, too_many, {"steps": []}, None):
-        assert planner.validate(raw, ASK_DO, ("STUDENT",)) is None
+def reading(**changes):
+    return {"request": True, "action_quote": "làm đơn bảo lưu luôn giúp em", "procedure_id": "reserve-study",
+            "question": "Điều kiện bảo lưu kết quả học tập là gì?", "values": [], **changes}
+
+
+def test_a_model_reading_is_used_only_when_code_finds_it_in_the_turn():
+    usable, plan = planner.checked_reading(reading(), ASK_DO, {"reserve-study"})
+    assert usable and plan.source == "model" and plan.procedure == "reserve-study"
+    assert [s.tool for s in plan.steps] == ["answer_question", "procedure_prepare"]
+    assert planner.checked_reading(reading(request=False), ASK_DO, {"reserve-study"}) == (True, None)    # read, and nothing is asked for
+    for raw in (reading(procedure_id="submit-everything"),            # not in the catalog
+                reading(action_quote="gửi đơn thôi học giúp em"),     # not in the turn
+                {"steps": []}, {"request": "yes"}, None):
+        assert planner.checked_reading(raw, ASK_DO, {"reserve-study"}) == (False, None)
+    # A question with a figure or a subject the person did not write is replaced by their own words.
+    for invented in ("Điều kiện bảo lưu K68 năm 2026 là gì?", "Học phí ký túc xá tháng này bao nhiêu"):
+        _, plan = planner.checked_reading(reading(question=invented), ASK_DO, {"reserve-study"})
+        assert "Điều kiện bảo lưu kết quả học tập là gì" in plan.steps[0].arguments["question"]
+    _, plan = planner.checked_reading(reading(values=[{"field": "semester", "quote": "học kỳ 2"}, {"field": "x", "quote": "bảo lưu"}]), ASK_DO,
+                                      {"reserve-study"})
+    assert plan.values == {"x": "bảo lưu"}                            # a value that is not verbatim is dropped
+
+
+@pytest.mark.parametrize("turn_text, quote, asked", [
+    ("Viết giúp em đơn xin chuyển lớp", "Viết giúp em đơn xin chuyển lớp", True),
+    ("viet ho em don phuc khao voi", "viet ho em don phuc khao", True),
+    ("Không cần viết đơn giúp em, chỉ hỏi lệ phí thôi", "viết đơn giúp em", False),
+    ("Em chưa muốn làm đơn bảo lưu", "làm đơn bảo lưu", False),
+    ("Bạn em nhờ viết giúp đơn bảo lưu có được không?", "viết giúp đơn bảo lưu", False),
+    ("Em đã nộp đơn phúc khảo rồi, bao giờ có kết quả?", "nộp đơn phúc khảo", False),
+    ("Làm đơn bảo lưu có cần chữ ký phụ huynh không?", "Làm đơn bảo lưu", False),
+])
+def test_a_request_is_not_a_refusal_a_report_somebody_elses_or_a_question(turn_text, quote, asked):
+    assert planner.is_request(quote, turn_text) is asked
 
 
 def test_the_catalog_refuses_writes_unknown_tools_and_roles():
@@ -123,12 +151,15 @@ class PlanGateway:
 
 
 @pytest.mark.asyncio
-async def test_the_model_is_asked_only_for_a_detected_turn_and_a_bad_plan_falls_back_to_code():
-    gateway = PlanGateway({"steps": [{"tool": "procedure_submit", "arguments": {"run_id": "r"}}]})
-    assert await planner.plan("Học phí K68 là bao nhiêu?", ("STUDENT",), gateway) is None
-    assert gateway.requests == []
-    fallback = await planner.plan(ASK_DO, ("STUDENT",), gateway)
-    assert fallback.source == "code" and len(gateway.requests) == 1
+async def test_the_model_is_asked_only_for_a_turn_with_a_request_in_sight_and_a_bad_reading_falls_back_to_code():
+    catalog = Procedures().catalog()["items"]
+    gateway, seen = PlanGateway({"steps": [{"tool": "procedure_submit", "arguments": {"run_id": "r"}}]}), {}
+    assert await planner.plan("Học phí K68 là bao nhiêu?", ("STUDENT",), gateway, procedures=catalog, outcome=seen) is None
+    assert gateway.requests == [] and seen == {"source": "gate"}
+    fallback = await planner.plan(ASK_DO, ("STUDENT",), gateway, procedures=catalog, outcome=seen)
+    assert fallback.source == "code" and len(gateway.requests) == 1 and seen == {"source": "code"}
+    read = await planner.plan(ASK_DO, ("STUDENT",), PlanGateway(reading()), procedures=catalog, outcome=seen)
+    assert read.source == "model" and seen == {"source": "model"}
 
 
 # ------------------------------------------------------------------ the layer
@@ -156,6 +187,31 @@ async def test_shadow_and_off_change_nothing_and_other_turns_go_the_usual_way():
 
 
 @pytest.mark.asyncio
+async def test_a_turn_that_only_asks_for_the_work_gets_the_prepared_procedure_instead_of_a_refusal():
+    def pointer(t):
+        return AgentState(request=t, terminal=Terminal.SAFE_FAILURE, errors=("OPERATIONAL_CAPABILITY_UNAVAILABLE",),
+                          draft=DraftResponse(text="Trợ lý không làm được việc này."))
+
+    async def base(t):
+        return pointer(t)
+    ask = "Làm đơn bảo lưu giúp em"
+    gateway = PlanGateway(reading(action_quote=ask, question=""))
+    layer = AgentLayer(procedures=Procedures(), gateway=gateway, mode=lambda name: "on" if name == "planner" else "off")
+    state = await layer.run(turn(ask), STUDENT, base)
+    assert "«Bảo lưu kết quả học tập»" in state.draft.text and "không làm được" not in state.draft.text
+    assert state.terminal is Terminal.ANSWERED and state.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_work_with_no_online_procedure_points_to_the_page_that_does_it():
+    ask = "Đặt giúp em một phòng học nhóm chiều thứ sáu"
+    layer = AgentLayer(procedures=Procedures(None), mode=lambda name: "on" if name == "planner" else "off",
+                       gateway=PlanGateway(reading(action_quote=ask, question="", procedure_id="NONE")))
+    state, _ = await run(layer, ask)
+    assert "[Phòng học](/rooms)" in _agent_blocks(state) and "procedure=" not in _agent_blocks(state)
+
+
+@pytest.mark.asyncio
 async def test_a_non_student_is_never_planned_for():
     layer = AgentLayer(procedures=Procedures(), mode=lambda name: "on")
     seen = []
@@ -167,55 +223,127 @@ async def test_a_non_student_is_never_planned_for():
     assert seen == [ASK_DO]
 
 
-class Rules:
-    def __init__(self, outcome, values=None, missing=()):
-        self.outcome, self.values, self.missing = outcome, values or {}, list(missing)
+class Published:
+    """The rules of config/policy as published records (no database)."""
+    def current_records(self):
+        bodies = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "config/policy/rules").glob("*.json"))]
+        return [{"body": b.get("body", b), "version": 1, "status": "PUBLISHED", "content_sha256": "0" * 64, "release_id": "r",
+                 "graph_version": "g"} for b in bodies]
 
-    def match(self, text):
-        return {"topic": "ACADEMIC_WARNING", "label": "Cảnh báo học tập", "values": self.values}
+    def bump(self, *_):
+        pass
 
-    def topics(self):
-        return [{"topic": "ACADEMIC_WARNING", "label": "Bị cảnh báo học tập cuối học kỳ chính", "description": ""}]
 
-    def form(self, topic, cohort=None):
-        return {"fields": [{"var": "semester.gpa10", "label": "Điểm trung bình học kỳ"}],
-                "conclusion": "Bị cảnh báo học tập cuối học kỳ chính"}
+def rules():
+    return PolicyRulesService(Published(), load_vocabulary(ROOT / "config/policy/variables.toml"), lambda unit: None)
 
-    def evaluate(self, topic, inputs, cohort=None):
-        return {"outcome": self.outcome, "inputs_used": dict(inputs), "missing": self.missing,
-                "reason": "MISSING_INPUT" if self.outcome == "UNDETERMINED" else None}
+
+def read_as(topic, *values):
+    return PlanGateway({"topic": topic, "values": [{"var": v, "value": x, "quote": q} for v, x, q in values]})
 
 
 @pytest.mark.asyncio
-async def test_a_published_rule_concludes_with_the_values_the_person_stated():
-    layer = AgentLayer(policy_rules=Rules("SATISFIED", {"semester.gpa10": 0.8}), mode=lambda name: "on")
-    state, _ = await run(layer, "Em được 0.8 điểm học kỳ này thì có bị cảnh báo học tập không?")
+async def test_a_published_rule_concludes_with_the_figures_the_person_stated():
+    question = "Kỳ này em rớt 60% số tín chỉ đăng ký, em có bị cảnh báo học tập không?"
+    gateway = read_as("ACADEMIC_WARNING", ("semester.failed_credit_ratio", 60, "rớt 60% số tín chỉ"))
+    layer = AgentLayer(policy_rules=rules(), gateway=gateway, mode=lambda name: "on" if name == "rules" else "off")
+    state, _ = await run(layer, question)
     shown = _agent_blocks(state)
-    assert "Điểm trung bình học kỳ = 0.8" in shown and "**có** thuộc diện «Bị cảnh báo học tập cuối học kỳ chính»" in shown
-    assert "kết quả tham khảo" in shown and "/policy/simulator" in shown
+    assert "**bị cảnh báo học tập cuối học kỳ chính**" in shown and "60%; mốc của quy định: lớn hơn 50%" in shown
+    assert "Điều 11, Khoản 1, Điểm a" in shown and "kết quả tham khảo" in shown and "/policy/simulator" in shown
+    assert len(gateway.requests) == 1
 
 
 @pytest.mark.asyncio
-async def test_without_values_the_rule_says_what_it_needs_and_shadow_adds_nothing():
-    layer = AgentLayer(policy_rules=Rules("UNDETERMINED", missing=["semester.gpa10"]), mode=lambda name: "on")
-    state, _ = await run(layer, "Thế nào thì bị cảnh báo học tập?")
-    assert "cần thêm: Điểm trung bình học kỳ" in _agent_blocks(state)
-    shadow = AgentLayer(policy_rules=Rules("SATISFIED", {"semester.gpa10": 0.8}), mode=lambda name: "shadow")
-    state, _ = await run(shadow, "Em được 0.8 điểm thì có bị cảnh báo không?")
+async def test_a_double_negative_conclusion_is_stated_plainly():
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on",
+                       gateway=read_as("ATTENDANCE_REQUIREMENT", ("attendance.absent_ratio", 25, "nghỉ không phép 25%")))
+    text = await layer.rule_answer("Em nghỉ không phép 25% số tiết của môn thì có bị điểm F không?")
+    assert "trường hợp này **bị điểm F do nghỉ học quá mức cho phép**" in text and "Không bị" not in text
+    assert conclusion_text("Không bị điểm F do nghỉ học", "SATISFIED") == "**không bị điểm F do nghỉ học**"
+    assert conclusion_text("Hạng tốt nghiệp bị giảm", "NOT_SATISFIED") == "**không** thuộc diện «Hạng tốt nghiệp bị giảm»"
+
+
+@pytest.mark.asyncio
+async def test_figures_that_do_not_decide_are_shown_back_with_what_is_missing():
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on",
+                       gateway=read_as("GRADUATION_ELIGIBILITY", ("gpa.cumulative", 2.5, "tích lũy 2,5")))
+    text = await layer.rule_answer("Em tích lũy 2,5 thì đã đủ điều kiện xét công nhận tốt nghiệp chưa?")
+    assert "điểm trung bình tích lũy: 2,5" in text and "chưa đủ để kết luận" in text and "mức kỷ luật hiện tại" in text
+    assert "với số liệu bạn nêu, trường hợp này" not in text
+
+
+@pytest.mark.asyncio
+async def test_no_rule_block_when_the_model_reads_no_rule_and_code_decides_when_it_does_not_answer():
+    question = "Em nợ 26 tín chỉ từ đầu khóa thì có bị cảnh báo học tập không?"
+    none = AgentLayer(policy_rules=rules(), mode=lambda name: "on", gateway=PlanGateway({"topic": "NONE", "values": []}))
+    assert await none._read_rule(question) == (None, "model")
+    broken = AgentLayer(policy_rules=rules(), mode=lambda name: "on", gateway=PlanGateway({"nothing": 1}))
+    assert await broken._read_rule(question) == (broken.rule_result(question), "code")
+    ordinary = PlanGateway({"topic": "ACADEMIC_WARNING", "values": []})
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on", gateway=ordinary)
+    assert (await layer._read_rule("Học phí K70 năm 2026 là bao nhiêu?"))[1] == "gate" and ordinary.requests == []
+
+
+@pytest.mark.parametrize("var, value, quote, question, why", [
+    ("semester.failed_credit_ratio", 60, "rớt 60%", "Em rớt 60% số tín chỉ", None),
+    ("semester.failed_credit_ratio", 70, "rớt 60%", "Em rớt 60% số tín chỉ", "NUMBER_NOT_IN_QUOTE"),
+    ("semester.failed_credit_ratio", 60, "trượt 60%", "Em rớt 60% số tín chỉ", "QUOTE_NOT_IN_QUESTION"),
+    ("semester.failed_credit_ratio", 50, "quá 50%", "Trượt quá 50% số tín chỉ thì sao", "A_RANGE"),
+    ("attendance.absent_ratio", 10, "nghỉ 10 tiết", "Em nghỉ 10 tiết", "UNIT_MISMATCH"),
+    ("attendance.absent_periods", 10, "nghỉ 10 buổi", "Em nghỉ 10 buổi", "UNIT_MISMATCH"),
+    ("warnings.consecutive", 3, "ba lần liên tiếp", "Em bị cảnh báo ba lần liên tiếp", None),
+    ("gpa.cumulative", 7.5, "tích lũy 7,5", "Em tích lũy 7,5", "OUT_OF_RANGE"),
+    ("semester.is_first", True, "không phải kỳ đầu", "Đây không phải kỳ đầu của em", "POLARITY"),
+    ("discipline.level", "WARNING", "kỷ luật cảnh cáo", "Em đang bị kỷ luật cảnh cáo", None),
+])
+def test_a_figure_is_kept_only_when_the_question_states_it(var, value, quote, question, why):
+    known = {v["var"]: v for v in rules().reading_catalog()[1]}
+    assert rule_reader.check_value({"value": value, "quote": quote}, known[var], question)[1] == why
+
+
+@pytest.mark.parametrize("question, opens", [
+    ("Điểm học phần Sức bền vật liệu của em là 3,9, em có đạt học phần không?", True),    # the course name stands between the score and the figure
+    ("Học kỳ này em rớt 60% số tín chỉ, có bị cảnh báo học tập không?", True),
+    ("Điểm học phần K69 xem ở đâu?", False), ("Thư viện mở cửa lúc 7 giờ?", False),
+])
+def test_the_rule_model_is_asked_only_when_a_figure_of_the_case_is_stated(question, opens):
+    from campus247.application.agents.rule_reader import worth_reading
+    rules = [{"label": "Đạt học phần", "description": "", "fields": [{"label": "Điểm học phần"}]},
+             {"label": "Bị cảnh báo học tập", "description": "", "fields": [{"label": "Tỉ lệ tín chỉ không đạt"}]}]
+    assert worth_reading(question, rules) is opens
+
+
+@pytest.mark.parametrize("text, opens", [
+    ("Hủy giúp em lớp học phần Kết cấu thép", True), ("rút hộ em môn Giải tích 2", True),
+    ("Đăng ký học phần xong có đổi lớp được không?", False), ("Vì sao đơn xin chuyển ngành thường bị từ chối?", False),
+])
+def test_the_planner_model_is_asked_only_beside_a_request(text, opens):
+    from campus247.application.agents.planner import worth_planning
+    assert worth_planning(text) is opens
+
+
+@pytest.mark.asyncio
+async def test_without_figures_the_rule_says_what_it_needs_and_shadow_adds_nothing():
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on")
+    state, _ = await run(layer, "Thế nào thì bị cảnh báo học tập cuối học kỳ chính?")
+    assert "cần thêm: " in _agent_blocks(state) and "điểm trung bình học kỳ" in _agent_blocks(state)
+    shadow = AgentLayer(policy_rules=rules(), mode=lambda name: "shadow")
+    state, _ = await run(shadow, "Thế nào thì bị cảnh báo học tập cuối học kỳ chính?")
     assert state.draft.agent_blocks == ()
 
 
 def test_a_topic_is_found_by_shared_syllable_pairs_with_a_lead_and_values_by_field_name():
     from campus247.application.agents.layer import labelled_values
 
-    class Topics(Rules):
+    class Topics:
         def match(self, text):
             return {"topic": None, "matches": [], "values": {}}
 
         def topics(self):
             return [{"topic": "ACADEMIC_WARNING", "label": "Bị cảnh báo học tập cuối học kỳ chính", "description": ""},
                     {"topic": "COURSE_PASS", "label": "Đạt học phần (điểm học phần từ 4,0 trở lên)", "description": ""}]
-    layer = AgentLayer(policy_rules=Topics("SATISFIED"))
+    layer = AgentLayer(policy_rules=Topics())
     assert layer.topic_by_phrase("Thế nào thì sinh viên bị cảnh báo học tập?") == "ACADEMIC_WARNING"
     assert layer.topic_by_phrase("Học phí K68 bao nhiêu?") is None
     fields = [{"var": "course.score10", "label": "Điểm học phần (thang 10)", "type": "number", "min": 0, "max": 10},

@@ -8,7 +8,10 @@ have an answer that code can work out from the published timetable alone:
   LECTURER  "giảng viên Lê Minh Châu dạy lớp nào"                  the sections assigned to that lecturer
   ROUND     "đợt đăng ký môn học kỳ này mở đến khi nào"            planned dates and open/closed state of the round
   CREDITS   "tôi đăng ký được tối đa bao nhiêu tín chỉ"            QĐ 1486 Điều 7.3 with the student's programme figures
-A question about another student's registration or timetable is refused (OTHER_STUDENT).
+A question about another student's registration or timetable is refused (OTHER_STUDENT). The asker's own timetable, exams and
+registered sections are answered by application/agents/my_schedule.py (MY_SCHEDULE, MY_EXAMS, MY_COURSES).
+A follow-up is resolved from the conversation by code: "lớp đó", "môn này", "phòng đó", "thầy ấy" take the code or name the
+last turns were about, and "còn thứ 5?" repeats the previous question with the new time.
 
 Model proposes, code decides: here nothing is proposed by a model at all. Recognition is a fixed set of phrases plus a
 lookup of the codes and names that exist in the data (a section, room, course or lecturer is recognised only when it is
@@ -27,6 +30,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from campus247.application.agents.my_schedule import MySchedule
+from campus247.application.agents.schedule_reader import OTHER_STUDENT
+from campus247.application.agents.time_phrases import Period, day_label, find, mentions, plain, slot
 from campus247.application.training.reads import load_rooms, load_snapshot
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
@@ -81,7 +87,7 @@ _ELSEWHERE = ("hoc phi", "le phi", "bao nhieu tien", "hoc bong", "canh bao", "to
               "giao trinh", "de cuong", "quy che", "quy dinh", "thu tuc", "duoc mien", "mien hoc", "vang mat", "nghi hoc",
               "tuong duong", "thay the", "bao nhieu tin chi", "may tin chi", "so tin chi", "may chieu", "dieu hoa", "bi hong",
               "bao hong")
-_ROOM_WORDS = ("lop", "lich", "mon", "tiet", "buoi", "hoc gi", "co hoc", "ai day", "trong", "ban")
+_ROOM_WORDS = ("lop", "ai hoc", "lich", "mon", "tiet", "buoi", "hoc gi", "co hoc", "ai day", "trong", "ban")
 _WEEKDAY_WORDS = {0: ("thu 2", "thu hai"), 1: ("thu 3", "thu ba"), 2: ("thu 4", "thu tu"), 3: ("thu 5", "thu nam"),
                   4: ("thu 6", "thu sau"), 5: ("thu 7", "thu bay"), 6: ("chu nhat", "cn")}
 _LECTURER_WORDS = ("giang vien", "gv", "thay", "co giao", "giao vien", "ts", "ths", "pgs")
@@ -89,6 +95,14 @@ _TEACH_WORDS = ("day", "phu trach", "giang", "lop nao", "lop gi", "mon nao", "li
 _SECTION_WORDS = ("lop hoc phan", "lop", "hoc o dau", "o dau", "khi nao", "phong nao", "gio nao", "tiet", "lich", "hoc", "thi")
 _COURSE_WORDS = ("lop nao", "nhung lop", "may lop", "bao nhieu lop", "lop gi", "co lop", "mo lop", "cac lop", "lich hoc",
                  "hoc o dau", "hoc khi nao", "khi nao hoc", "hoc phong nao", "hoc vao")
+_EXAM_WHEN = re.compile(r"(?<![a-z0-9])(?:lich thi|thi (?:cuoi ky |giua ky |cuoi ki |giua ki )?(?:vao )?(?:hom nao|ngay nao|khi nao|luc nao|bao gio|"
+                        r"o dau|phong nao|may gio|thu may)|(?:khi nao|bao gio|hom nao|ngay nao|luc nao) (?:thi )?thi)(?![a-z0-9])")
+# What a follow-up points back to, and the words around a bare time ("thế còn thứ 5 thì sao ạ").
+_POINTER = re.compile(r"(?<![a-z0-9])(?P<what>lop hoc phan|lop|mon hoc|mon|hoc phan|phong|thay giao|co giao|giang vien|thay|co) "
+                      r"(?P<which>do|day|ay|nay|kia|vua roi|vua nay|tren)(?![a-z0-9])")
+_BEFORE_TIME = re.compile(r"^(?:(?:the|vay|con|roi|a|u|uh|um|da|vang|ok|oke)(?![a-z0-9]) ?)*")
+_AFTER_TIME = re.compile(r"(?: (?:thi|sao|the nao|nhu nao|a|ah|nhi|ha|nhe|nua|co khong|khong|em|minh|ban|oi|ad))*$")
+FOLLOW_UP_TURNS = 6  # how far back a follow-up may look
 
 
 def _understood(folded: str, phrases: Sequence[str], vocabulary: frozenset[str]) -> bool:
@@ -114,7 +128,7 @@ def _elsewhere(folded: str, *names: str) -> bool:
 
 @dataclass(frozen=True)
 class Answer:
-    kind: str  # SECTION | COURSE | ROOM | LECTURER | ROUND | CREDITS | OTHER_STUDENT | NOT_PUBLISHED | NOT_FOUND
+    kind: str  # SECTION | COURSE | ROOM | LECTURER | ROUND | CREDITS | MY_* | OTHER_STUDENT | NOT_PUBLISHED | NOT_FOUND
     text: str
     facts: Mapping[str, Any] = field(default_factory=dict)
     term_ids: tuple[str, ...] = ()
@@ -151,30 +165,134 @@ class TimetableAnswers:
     """Answers over a TrainingService's store. `service` gives the store, the clock, the permission check and the
     student registration read (registration_current); nothing here writes."""
 
-    def __init__(self, service):
+    def __init__(self, service, schedule=None):
+        """`schedule` is CampusOpsService.list_schedule (the asker's own rows); without it only the published timetable answers."""
         self.service = service
         self.store = service.store
+        self.mine = MySchedule(schedule, now=self._now) if schedule is not None else None
 
     # ------------------------------------------------------------------------------------------------ entry point
-    def answer(self, identity, question: str) -> Answer | None:
-        """The answer to a timetable question, or None when the question is not one of the six kinds (the usual path
-        then answers it)."""
-        folded = fold(question)
-        if not folded:
-            return None
-        allows = getattr(self.service, "allows", None)
-        if allows is not None and not allows("training.view_plan", identity):
+    def answer(self, identity, question: str, history: Sequence[Any] = ()) -> Answer | None:
+        """The answer to a timetable question, or None when the question is not one of the kinds above (the usual path
+        then answers it). `history` holds the earlier turns of the conversation (role, content), oldest first."""
+        if not fold(question) or not self._allowed(identity):
             return None
         snapshot = load_snapshot(self.store)
+        if history:
+            pointed = self._pointed(snapshot, question, history)
+            if pointed is not None:
+                return self._recognise(identity, snapshot, pointed)
+        found = self._recognise(identity, snapshot, question)
+        if found is not None or not history:
+            return found
+        return (self._same_question_new_time(identity, snapshot, question, history)
+                or self._same_subject_new_question(identity, snapshot, question, history))
+
+    def own_schedule(self, identity, question: str, asks: str | None = None) -> Answer | None:
+        """The asker's own schedule for a turn a model already called a personal-schedule request (`asks`: which kind)."""
+        if self.mine is None or not self._allowed(identity):
+            return None
+        snapshot, folded = load_snapshot(self.store), fold(question)
+        if self._about_other_student(identity, question, folded) or asks == OTHER_STUDENT:
+            return self._refused_other_student() if asks is not None else None
+        if _elsewhere(folded):
+            return None
+        found = self.mine.best_effort(identity, snapshot, question, asks)
+        return Answer(*found) if found else None
+
+    @staticmethod
+    def _refused_other_student() -> Answer:
+        return Answer("OTHER_STUDENT", "Trợ lý không cung cấp thông tin đăng ký học phần hay thời khóa biểu của sinh viên khác. "
+                      "Bạn chỉ xem được đăng ký và lịch học của chính mình ở trang [Đăng ký học phần](/registration) và "
+                      "[Lịch học](/schedule).", {"refused": True})
+
+    def _allowed(self, identity) -> bool:
+        allows = getattr(self.service, "allows", None)
+        return allows is None or bool(allows("training.view_plan", identity))
+
+    # ------------------------------------------------------------------------------------------------ follow-ups
+    def _pointed(self, snapshot: Snapshot, question: str, history: Sequence[Any]) -> str | None:
+        """The question with "lớp đó" / "môn này" / "phòng đó" / "thầy ấy" replaced by what the last turns were about; None
+        when it points at nothing, or at more than one thing."""
+        text = plain(question)
+        pointer = _POINTER.search(text)
+        if pointer is None:
+            return None
+        what = pointer.group("what")
+        named = self._last_named(snapshot, "LOP" if what.startswith("lop") else "MON" if what in {"mon", "mon hoc", "hoc phan"}
+                                 else "PHONG" if what == "phong" else "GV", history)
+        if named is None:
+            return None
+        keep = {"LOP": "lop ", "MON": "mon ", "PHONG": "phong ", "GV": "giang vien "}[named[0]]
+        return " ".join((text[:pointer.start()] + keep + named[1] + " " + text[pointer.end():]).split())
+
+    def _last_named(self, snapshot: Snapshot, kind: str, history: Sequence[Any]) -> tuple[str, str] | None:
+        sections = {s.section_code.upper(): s for s in snapshot.sections}
+        rooms = set(load_rooms(self.store)) if kind == "PHONG" else set()
+        for turn in reversed(list(history)[-FOLLOW_UP_TURNS:]):
+            folded = fold(turn.content)
+            tokens = {t.upper() for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)+|[a-z]{0,4}\d{3,6}[a-z]?", folded)}
+            if kind == "LOP":
+                found = {code for code in tokens if code in sections}
+            elif kind == "MON":
+                found = set(self._courses(snapshot, folded, tokens, turn.content)) or {sections[c].course_code for c in tokens if c in sections}
+            elif kind == "PHONG":
+                found = {code for code in rooms if code.upper() in tokens}
+                if len(found) > 1 and turn.role == "assistant":  # a section's class room comes before its exam rooms
+                    found = {min(found, key=lambda code: turn.content.upper().find(code.upper()))}
+            else:
+                found = {_plain_name(name) for name in self._lecturers(snapshot, folded)}
+            if len(found) == 1:
+                return kind, found.pop().lower()
+            if len(found) > 1 and turn.role == "user":
+                return None
+        return None
+
+    def _same_question_new_time(self, identity, snapshot: Snapshot, question: str, history: Sequence[Any]) -> Answer | None:
+        """"Còn thứ 5 thì sao?": only a time, so the last timetable question is asked again with this time."""
+        text = _AFTER_TIME.sub("", _BEFORE_TIME.sub("", plain(question))).strip()
+        period, rest = find(text, self._today())
+        if not text or period is None or rest:
+            return None
+        for turn in reversed(list(history)[-FOLLOW_UP_TURNS:]):
+            if turn.role != "user":
+                continue
+            base = find(plain(turn.content), self._today())[1]
+            if not _AFTER_TIME.sub("", _BEFORE_TIME.sub("", base)).strip():
+                continue  # another bare time: the question itself is further back
+            return self._recognise(identity, snapshot, f"{base} {text}")
+        return None
+
+    def _same_subject_new_question(self, identity, snapshot: Snapshot, question: str, history: Sequence[Any]) -> Answer | None:
+        """"Lớp X học phòng nào?" then "còn thi thì hôm nào?": a short timetable question that names nothing keeps the subject of
+        the timetable question right before it."""
+        text = _BEFORE_TIME.sub("", plain(question)).strip()
+        last = next((t for t in reversed(list(history)) if t.role == "user"), None)
+        if self.mine is None or last is None or not 1 <= len(text.split()) <= 8 or not self.mine.only_schedule_words(text):
+            return None
+        before = self._recognise(identity, snapshot, last.content)
+        if before is None:
+            return None
+        if before.kind.startswith("MY_"):
+            found = self.mine.best_effort(identity, snapshot, text)
+            return Answer(*found) if found else None
+        subject = {"SECTION": "LOP", "COURSE": "MON"}.get(before.kind)
+        named = self._last_named(snapshot, subject, (last,)) if subject else None
+        return self._recognise(identity, snapshot, f"{'lop' if subject == 'LOP' else 'mon'} {named[1]} {text}") if named else None
+
+    def _recognise(self, identity, snapshot: Snapshot, question: str) -> Answer | None:
+        folded = fold(question)
         if self._about_other_student(identity, question, folded):
-            return Answer("OTHER_STUDENT", "Trợ lý không cung cấp thông tin đăng ký học phần hay thời khóa biểu của sinh viên khác. "
-                          "Bạn chỉ xem được đăng ký và lịch học của chính mình ở trang [Đăng ký học phần](/registration) và "
-                          "[Lịch học](/schedule).", {"refused": True})
+            return self._refused_other_student()
         if _asks_credit_limit(folded):
             return self._credits(identity, snapshot)
         round_kind = self._round_kind(folded)
         if round_kind:
             return self._round(snapshot, round_kind)
+        own = self.mine.recognise(identity, snapshot, question) if self.mine is not None else None
+        if own is not None:
+            return Answer(*own)
+        period = find(plain(question), self._today())[0]
         tokens = {t.upper() for t in re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)+|[a-z]{0,4}\d{3,6}[a-z]?", folded)}
         sections = [s for s in snapshot.sections if s.section_code.upper() in tokens]
         if sections and not _elsewhere(folded):
@@ -182,14 +300,15 @@ class TimetableAnswers:
         if _has(folded, "phong") and _has(folded, *_ROOM_WORDS) and not _elsewhere(folded):
             rooms = sorted(code for code in load_rooms(self.store) if code.upper() in tokens)
             if rooms:
-                return self._room(snapshot, rooms[0], self._weekday(folded))
+                return self._room(snapshot, rooms[0], self._weekday(folded), period)
         lecturers = self._lecturers(snapshot, folded)
         if lecturers and _has(folded, *_TEACH_WORDS) and not _elsewhere(folded, *map(_plain_name, lecturers)):
             return self._lecturer(snapshot, lecturers)
-        courses = self._courses(snapshot, folded, tokens)
+        courses = self._courses(snapshot, folded, tokens, question)
         named = [fold(snapshot.courses[c].name) for c in courses if c in snapshot.courses]
-        if courses and _has(folded, *_COURSE_WORDS) and not _elsewhere(folded, *named):
-            return self._course(identity, snapshot, courses[0])
+        asks_exam = bool(_EXAM_WHEN.search(plain(question)))
+        if courses and (asks_exam or _has(folded, *_COURSE_WORDS)) and not _elsewhere(folded, *named):
+            return self._course(identity, snapshot, courses[0], exams=asks_exam)
         # A code that looks like a section, asked about as a section, but found nowhere in the timetable.
         code_like = sorted(t for t in tokens if "-" in t)
         if code_like and not _elsewhere(folded) and _has(folded, "lop hoc phan") and _has(folded, "o dau", "khi nao", "lich", "phong nao", "gio nao", "tiet"):
@@ -288,13 +407,13 @@ class TimetableAnswers:
             r"(?:thay|co|giang vien|gv|giao vien)\s+" + re.escape(_plain_name(n).split()[-1]) + r"(?![a-z0-9])", folded)]
         return given
 
-    def _courses(self, snapshot: Snapshot, folded: str, tokens: set[str]) -> list[str]:
+    def _courses(self, snapshot: Snapshot, folded: str, tokens: set[str], question: str | None = None) -> list[str]:
         offered = {s.course_code for s in snapshot.sections}
         by_code = [c for c in sorted(offered) if c.upper() in tokens]
         if by_code:
             return by_code
         by_name = [c for c in sorted(offered) if c in snapshot.courses and len(fold(snapshot.courses[c].name).split()) >= 2
-                   and _has(folded, fold(snapshot.courses[c].name))]
+                   and _has(folded, fold(snapshot.courses[c].name)) and (question is None or mentions(question, snapshot.courses[c].name))]
         return sorted(by_name, key=lambda c: -len(snapshot.courses[c].name))
 
     def _meeting_line(self, snapshot: Snapshot, term: Term, meeting: Meeting) -> dict[str, Any]:
@@ -315,7 +434,7 @@ class TimetableAnswers:
         span = (f", từ {_day(date.fromisoformat(m['first_day']))} đến {_day(date.fromisoformat(m['last_day']))}"
                 if m["first_day"] else "")
         changed = f"; có điều chỉnh ở tuần {weeks_text(m['changed_weeks'])}" if m["changed_weeks"] else ""
-        return (f"{WEEKDAYS[m['weekday']]}, tiết {m['period_from']}–{m['period_to']}{time}, phòng {m['room']}, "
+        return (f"{WEEKDAYS[m['weekday']]}, {slot(m['period_from'], m['period_to'])}{time}, phòng {m['room']}, "
                 f"tuần {weeks_text(m['weeks'])}{span}{changed}")
 
     def _enrolment(self, snapshot: Snapshot, identity, section_ids: Iterable[str]) -> dict[str, str]:
@@ -358,7 +477,7 @@ class TimetableAnswers:
         lines.append(self._source([term]))
         return Answer("SECTION", "\n".join(lines), facts, (term.id,))
 
-    def _course(self, identity, snapshot: Snapshot, course_code: str) -> Answer:
+    def _course(self, identity, snapshot: Snapshot, course_code: str, *, exams: bool = False) -> Answer:
         terms = {t.id: t for t in snapshot.terms}
         course = snapshot.courses.get(course_code)
         label = f"học phần {course_code}" + (f" ({course.name})" if course else "")
@@ -378,13 +497,18 @@ class TimetableAnswers:
         for s in sorted(sections, key=lambda s: (terms[s.term_id].starts_on, s.section_code)):
             meetings = [self._meeting_line(snapshot, terms[s.term_id], m) for m in snapshot.meetings if m.section_id == s.id]
             rows.append({"section_code": s.section_code, "term_id": s.term_id, "lecturer": s.lecturer_name or None,
-                         "meetings": meetings, "target_classes": list(s.target_classes), "my_status": mine.get(s.id)})
+                         "meetings": meetings, "target_classes": list(s.target_classes), "my_status": mine.get(s.id),
+                         "exams": [f"{EXAM_LABELS.get(x.kind, 'Thi').lower()} {x.starts_at.astimezone(ICT):%H:%M %d/%m/%Y}, phòng "
+                                   f"{', '.join(room for room, _ in x.rooms)}"
+                                   for x in sorted(snapshot.exams, key=lambda x: x.starts_at) if x.section_id == s.id] if exams else []})
         lines = [f"**{label[0].upper() + label[1:]}** có {len(rows)} lớp trong thời khóa biểu đã công bố:"]
         for r in rows:
-            when = "; ".join(f"{WEEKDAYS[m['weekday']]} tiết {m['period_from']}–{m['period_to']} phòng {m['room']}"
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {slot(m['period_from'], m['period_to'])} phòng {m['room']}"
                              for m in r["meetings"]) or "chưa xếp buổi học"
             extra = f" — {ENROLMENT_LABELS[r['my_status']]}" if r["my_status"] in ENROLMENT_LABELS else ""
             lecturer = f", {r['lecturer']}" if r["lecturer"] else ""
+            if exams:
+                when = "; ".join(r["exams"]) or "chưa có lịch thi"
             lines.append(f"- {r['section_code']}: {when}{lecturer}{extra}")
         if self._student_code(identity):
             lines.append("Đăng ký hoặc xem chỗ còn trống ở trang [Đăng ký học phần](/registration).")
@@ -392,7 +516,10 @@ class TimetableAnswers:
         lines.append(self._source(used))
         return Answer("COURSE", "\n".join(lines), {"course_code": course_code, "sections": rows}, tuple(t.id for t in used))
 
-    def _room(self, snapshot: Snapshot, room: str, weekday: int | None) -> Answer:
+    def _room(self, snapshot: Snapshot, room: str, weekday: int | None, period: Period | None = None) -> Answer:
+        """The weekly pattern of a room (of one weekday), or what really meets there on a date the question names."""
+        on = period.start if period is not None and period.kind == "DAY" and not period.pattern else None
+        weekday = on.weekday() if on else weekday
         current = self._current(snapshot)
         if not current:
             return Answer("NOT_PUBLISHED", "Thời khóa biểu chưa công bố: chưa có học kỳ nào được Phòng Đào tạo công bố. " + SIMULATED, {"asked": "ROOM"})
@@ -403,10 +530,12 @@ class TimetableAnswers:
             s = open_sections.get(m.section_id)
             if s is None or m.room_code != room or (weekday is not None and m.weekday != weekday):
                 continue
+            if on and not any(terms[s.term_id].day(week, m.weekday) == on and m.change(week) is None for week in m.weeks):
+                continue
             rows.append({"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id,
                          **self._meeting_line(snapshot, terms[s.term_id], m)})
         rows.sort(key=lambda r: (r["weekday"], r["period_from"], r["section_code"]))
-        day = f" vào {WEEKDAYS[weekday]}" if weekday is not None else ""
+        day = f" vào {day_label(on)}" if on else f" vào {WEEKDAYS[weekday]}" if weekday is not None else ""
         if not rows:
             return Answer("ROOM", f"Phòng {room} không có lớp nào{day} trong thời khóa biểu đã công bố. " + self._source(current),
                           {"room": room, "weekday": weekday, "classes": []}, tuple(terms))
@@ -436,7 +565,7 @@ class TimetableAnswers:
         lines = [f"**{name}** dạy {len(rows)} lớp trong thời khóa biểu đã công bố:"]
         for r in rows:
             course = snapshot.courses.get(r["course_code"])
-            when = "; ".join(f"{WEEKDAYS[m['weekday']]} tiết {m['period_from']}–{m['period_to']} phòng {m['room']}" for m in r["meetings"])
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {slot(m['period_from'], m['period_to'])} phòng {m['room']}" for m in r["meetings"])
             lines.append(f"- {r['section_code']} ({course.name if course else r['course_code']}): {when or 'chưa xếp buổi học'}")
         lines.append(self._source([terms[i] for i in sorted({r['term_id'] for r in rows}, key=lambda i: terms[i].starts_on)]))
         return Answer("LECTURER", "\n".join(lines), {"lecturer": name, "sections": rows}, tuple(sorted({r["term_id"] for r in rows})))

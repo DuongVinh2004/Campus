@@ -72,7 +72,7 @@ function FieldInput({ field, value, onChange }: { field: PolicyField; value: unk
       <label htmlFor={id} className="block text-sm font-medium">{field.label}
         <select id={id} className={INPUT} value={(value as string) ?? ""} onChange={e => onChange(e.target.value || undefined)}>
           <option value="">Chưa biết</option>
-          {field.values.map(v => <option key={v} value={v}>{v}</option>)}
+          {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
         </select>
         {source}
       </label>
