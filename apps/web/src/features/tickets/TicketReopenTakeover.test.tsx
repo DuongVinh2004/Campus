@@ -69,7 +69,7 @@ describe("officer takeover", () => {
     fireEvent.click(button);
     expect(staffApi.takeover).not.toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toContain("lý do");
-    fireEvent.change(screen.getByLabelText("Lý do nhận chuyển"), { target: { value: "Cán bộ B nghỉ phép tuần này" } });
+    fireEvent.change(screen.getByLabelText("Lý do nhận thay"), { target: { value: "Cán bộ B nghỉ phép tuần này" } });
     fireEvent.click(button);
     await waitFor(() => expect(staffApi.takeover).toHaveBeenCalledWith("t-9", "Cán bộ B nghỉ phép tuần này"));
   });

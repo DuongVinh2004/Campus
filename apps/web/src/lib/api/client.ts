@@ -1,3 +1,5 @@
+import { SESSION_EXPIRED_MESSAGE } from "./session-message";
+
 export interface FieldError {
   code: string;
   pointer: string;
@@ -17,7 +19,7 @@ export interface ProblemDetails {
 }
 
 /** Shown for every 401: the API's own English detail ("A valid Bearer token…") never reaches the screen. */
-export const SESSION_EXPIRED_MESSAGE = "Phiên đăng nhập đã hết hạn hoặc chưa hợp lệ. Vui lòng đăng nhập lại.";
+export { SESSION_EXPIRED_MESSAGE };
 
 export class ApiClientError extends Error {
   readonly problem: ProblemDetails;
@@ -25,6 +27,7 @@ export class ApiClientError extends Error {
   constructor(problem: ProblemDetails) {
     super(problem.status === 401 || problem.code === "AUTHENTICATION_REQUIRED"
       ? SESSION_EXPIRED_MESSAGE
+      : problem.status === 429 ? limitMessage(problem.detail)
       : problem.detail || problem.title || "API Error");
     this.name = "ApiClientError";
     this.problem = problem;
@@ -42,13 +45,26 @@ export interface ApiClientConfig {
   defaultHeaders?: Record<string, string>;
 }
 
+export const RATE_LIMITED = "Bạn thao tác quá nhanh. Hãy chờ một phút rồi thử lại.";
+
+/** A 429 in words: a daily limit explains itself in Vietnamese and is kept; the shared rate limiter answers in English for every route. */
+export function limitMessage(detail: unknown): string {
+  return typeof detail === "string" && /[à-ỹđ]/i.test(detail) ? detail : RATE_LIMITED;
+}
+
 /** What to show when an error response carries no problem body (a proxy page, a plain-text error). */
 export function plainStatusDetail(status: number): string {
   if (status === 404) return "Không tìm thấy nội dung yêu cầu hoặc tính năng đang tắt.";
-  if (status === 429) return "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
-  if (status === 502 || status === 503 || status === 504) return "Máy chủ tạm thời không sẵn sàng. Vui lòng thử lại sau.";
-  if (status >= 500) return "Máy chủ gặp lỗi. Vui lòng thử lại sau.";
+  if (status === 429) return RATE_LIMITED;
+  if (status === 502 || status === 503 || status === 504) return "Máy chủ đang tạm nghỉ. Hãy thử lại sau ít phút.";
+  if (status >= 500) return "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.";
   return "Máy chủ phản hồi lỗi không xác định.";
+}
+
+/** The sentence of a problem body: the server's own words, the form's fields when it lists them, or what the status means. */
+function problemDetail(status: number, detail: unknown): string {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  return Array.isArray(detail) || status === 422 ? "Hãy kiểm tra lại các ô trong biểu mẫu." : plainStatusDetail(status);
 }
 
 export class ApiClient {
@@ -110,7 +126,7 @@ export class ApiClient {
         type: "https://campus247.example/problems/network-error",
         title: "Lỗi kết nối",
         status: 0,
-        detail: "Không thể kết nối đến máy chủ.",
+        detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.",
         code: "NETWORK_ERROR",
         retryable: true,
       });
@@ -125,7 +141,7 @@ export class ApiClient {
           type: json.type || "https://campus247.example/problems/unknown",
           title: json.title || "Lỗi máy chủ",
           status: json.status || response.status,
-          detail: typeof json.detail === "string" ? json.detail : "Máy chủ yêu cầu kiểm tra các trường trong biểu mẫu.",
+          detail: problemDetail(response.status, json.detail),
           code: json.code || "INTERNAL_ERROR",
           instance: json.instance,
           request_id: json.request_id || requestId,

@@ -167,7 +167,7 @@ export function ScheduleView({
               </div>
               <div>
                 <div className="mb-1 flex items-center gap-2">
-                  <span className="rounded-md bg-[var(--color-primary-light)] px-2 py-0.5 text-[11px] font-bold tracking-wider uppercase text-[var(--color-primary)]">
+                  <span className="rounded-md bg-[var(--color-primary-light)] px-2 py-0.5 text-xs font-bold tracking-wider uppercase text-[var(--color-primary)]">
                     {nextEvent.type === "exam" ? "Lịch thi kế tiếp" : "Tiết học kế tiếp"}
                   </span>
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
@@ -302,7 +302,7 @@ export function ScheduleView({
                             {row.courseName}
                           </span>
                           {overlapping && (
-                            <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">
+                            <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">
                               <AlertTriangle className="h-3 w-3 text-rose-600" />
                               <span>Trùng ca học</span>
                             </span>

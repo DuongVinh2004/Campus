@@ -28,7 +28,7 @@ const staffQueueCalls = (spy: ReturnType<typeof serve>) => spy.mock.calls.filter
 it("a knowledge administrator's search does not ask the staff queue, which would refuse them", async () => {
   const spy = serve(["KNOWLEDGE_ADMIN"]);
   render(<AppShell activeNav="knowledge"><p>Nội dung</p></AppShell>);
-  await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic" });
+  await screen.findByRole("button", { name: /^Tài khoản: Synthetic/ });
   fireEvent.focus(screen.getAllByRole("combobox")[0]);
   await new Promise((resolve) => setTimeout(resolve, 30));
   expect(staffQueueCalls(spy)).toBe(0);
@@ -37,7 +37,7 @@ it("a knowledge administrator's search does not ask the staff queue, which would
 it("a support officer's search does look in the staff queue", async () => {
   const spy = serve(["SUPPORT_OFFICER"]);
   render(<AppShell activeNav="staff"><p>Nội dung</p></AppShell>);
-  await screen.findByRole("link", { name: "Đổi tài khoản: Synthetic" });
+  await screen.findByRole("button", { name: /^Tài khoản: Synthetic/ });
   fireEvent.focus(screen.getAllByRole("combobox")[0]);
   await waitFor(() => expect(staffQueueCalls(spy)).toBe(1));
 });

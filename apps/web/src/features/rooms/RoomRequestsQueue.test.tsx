@@ -34,10 +34,10 @@ describe("RoomRequestsQueue", () => {
     vi.mocked(roomsApi.requests).mockResolvedValueOnce({ items: [request()] }).mockResolvedValue({ items: [] });
     render(<RoomRequestsQueue />);
     expect(await screen.findByText(/TS. Lê Minh Châu/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Từ chối/ }));
-    const send = screen.getByRole("button", { name: "Gửi từ chối" });
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    const send = screen.getByRole("button", { name: "Từ chối yêu cầu" });
     expect(send).toBeDisabled();
-    fireEvent.change(screen.getByPlaceholderText(/Lý do từ chối/), { target: { value: "Phòng đang sửa" } });
+    fireEvent.change(screen.getByLabelText("Lý do từ chối"), { target: { value: "Phòng đang sửa" } });
     fireEvent.click(send);
     await waitFor(() => expect(roomsApi.decide).toHaveBeenCalledWith("b1", "REJECT", "Phòng đang sửa"));
   });
@@ -47,10 +47,10 @@ describe("RoomRequestsQueue", () => {
     vi.mocked(roomsApi.decide).mockClear();
     render(<ConfirmProvider><RoomRequestsQueue /></ConfirmProvider>);
     fireEvent.click(await screen.findByTestId("room-request-approve-BK-261218-AB12"));
-    expect(await screen.findByRole("heading", { name: "Duyệt yêu cầu mượn phòng?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Duyệt yêu cầu này?" })).toBeInTheDocument();
     expect(screen.getByText("Phòng 204 (H3-204)")).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Quay lại" }));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Duyệt yêu cầu mượn phòng?" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Duyệt yêu cầu này?" })).toBeNull());
     expect(roomsApi.decide).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("room-request-approve-BK-261218-AB12"));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Duyệt" }));

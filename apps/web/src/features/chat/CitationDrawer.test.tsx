@@ -36,14 +36,15 @@ describe("CitationDrawer Component (TASK-WEB-CITE-002)", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeDefined();
-    expect(screen.getByText("Nguồn trích dẫn & Bằng chứng")).toBeDefined();
+    expect(screen.getByText("Nguồn của câu trả lời")).toBeDefined();
     expect(screen.getByText("Quy định Đào tạo Đại học Chính quy HUCE 2025")).toBeDefined();
     expect(screen.getByText(/QĐ-2025\/ĐH-HUCE/i)).toBeDefined();
 
     // Verifiable metadata fields
     expect(screen.getByText(/Phòng Quản lý Đào tạo HUCE/i)).toBeDefined();
     expect(screen.getByText(/Điều 12, Khoản 3, Trang 14/i)).toBeDefined();
-    expect(screen.getByText(/Văn bản đang hiệu lực/i)).toBeDefined();
+    // A current source carries no warning
+    expect(screen.queryByText(/hết hiệu lực|nói khác/i)).toBeNull();
 
     // AC-01: Must NOT display raw numeric confidence percentage
     expect(screen.queryByText(/Độ tin cậy: 95%/i)).toBeNull();
@@ -80,8 +81,8 @@ describe("CitationDrawer Component (TASK-WEB-CITE-002)", () => {
       />
     );
 
-    expect(screen.getByText(/Văn bản cần đối chiếu/i)).toBeDefined();
-    expect(screen.getByText(/Có nội dung mâu thuẫn/i)).toBeDefined();
+    expect(screen.getByText(/Văn bản này đã có bản mới hơn hoặc hết hiệu lực/)).toBeDefined();
+    expect(screen.getByText(/Có nguồn khác nói khác/)).toBeDefined();
   });
 
   it("masks unauthorized evidence correctly", () => {
@@ -187,7 +188,7 @@ describe("CitationDrawer review label", () => {
   it("labels a source that is overdue for review and leaves the others alone", () => {
     vi.spyOn(reviewStates, "useSourceReviewStates").mockReturnValue({ s1: "OVERDUE", s2: "OK" });
     render(<CitationDrawer isOpen citations={[item("c1", "s1"), item("c2", "s2"), item("c3")]} onClose={() => {}} />);
-    expect(screen.getAllByText("Nguồn quá hạn rà soát — nên đối chiếu văn bản gốc")).toHaveLength(1);
+    expect(screen.getAllByText("Nguồn đã quá hạn rà soát. Hãy đối chiếu văn bản gốc.")).toHaveLength(1);
     expect(screen.getByText("Nguồn c1").closest("article")?.textContent).toContain("quá hạn rà soát");
     expect(screen.getByText("Nguồn c2").closest("article")?.textContent).not.toContain("quá hạn rà soát");
   });

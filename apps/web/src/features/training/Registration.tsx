@@ -1,13 +1,14 @@
 "use client";
 
-// Sinh viên, /registration (plan section 7; QĐ 1486 Điều 7; ST tr. 26-27): the credit bar (current / minimum / maximum),
-// the sections offered to the student's programme and cohort with filters, a basket previewed on the week grid, "Lưu
-// đăng ký" (preview, confirm card, Idempotency-Key), cancelling within the round, withdrawal requests in the withdrawal
-// round and wishes in the wish round. The rules run on the server; a BLOCK finding (credits above the maximum, full
-// section, clash...) refuses the save and is shown with its clause.
+// Sinh viên, /registration (plan section 7; QĐ 1486 Điều 7; ST tr. 26-27): the credit total against its limits, the
+// student's classes, the sections offered to the programme and cohort grouped by course, a basket previewed on the week,
+// "Lưu đăng ký" (preview, confirm card, Idempotency-Key), cancelling within the round, withdrawal requests in the
+// withdrawal round and wishes in the wish round. The rules run on the server; a BLOCK finding (credits above the maximum,
+// full section, clash...) refuses the save and is shown with its clause.
 import React, { useEffect, useMemo, useState } from "react";
+import { CalendarCheck, Info, Search } from "lucide-react";
 import {
-  MEETING_KIND_LABEL, ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, viDate,
+  ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, termName, viDate,
   type Meeting, type TrainingSection,
 } from "@/lib/training-api";
 import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm } from "@/lib/registration-api";
@@ -15,26 +16,35 @@ import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad,
 import { WeekGrid, type GridEntry } from "./WeekGrid";
 
 const counted = (e: { counts_toward_credits?: boolean | number }) => e.counts_toward_credits === undefined || !!e.counts_toward_credits;
+const credits = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+const CREDIT_STATE = {
+  above: { tone: "danger", label: "Vượt mức tối đa", note: "Bạn sẽ không lưu được cho tới khi bỏ bớt lớp." },
+  below: { tone: "warning", label: "Dưới mức tối thiểu", note: "Vẫn lưu được, nhưng khi đóng đợt bạn sẽ có tên trong danh sách cần xử lý." },
+  ok: { tone: "success", label: "Trong giới hạn", note: "" },
+};
 
+/** The credits of the term against the minimum and the maximum of the programme; `adding` is what the basket holds. */
 export function CreditBar({ current, adding = 0, limits }: { current: number; adding?: number; limits: CreditLimits | null }) {
   const total = current + adding;
-  if (!limits) {
-    return <p className="campus-card text-sm" data-testid="credit-bar">Đang đăng ký {total} tín chỉ. Chưa xác định được chương trình đào tạo nên chưa có giới hạn tín chỉ.</p>;
-  }
-  const scale = Math.max(limits.maximum, total) || 1;
-  const state = total > limits.maximum ? "above" : total < limits.minimum ? "below" : "ok";
-  const fmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  const scale = Math.max(limits?.maximum ?? 0, total) || 1;
+  const state = !limits ? null : total > limits.maximum ? "above" : total < limits.minimum ? "below" : "ok";
+  const at = (n: number) => `${Math.min(100, (n / scale) * 100)}%`;
   return (
-    <section className="campus-card space-y-1 text-sm" aria-label="Tín chỉ đăng ký" data-testid="credit-bar" data-state={state}>
-      <p><strong>{fmt(total)}</strong> tín chỉ{adding ? ` (đã lưu ${fmt(current)}, đang chọn thêm ${fmt(adding)})` : ""} · tối thiểu {fmt(limits.minimum)} · tối đa {fmt(limits.maximum)}
-        {limits.basis && <span className="opacity-75"> ({limits.basis})</span>}</p>
-      <div role="meter" aria-label="Số tín chỉ so với giới hạn" aria-valuemin={0} aria-valuemax={limits.maximum} aria-valuenow={total}
-        aria-valuetext={`${fmt(total)} trên tối đa ${fmt(limits.maximum)} tín chỉ`} className="relative h-3 rounded-full bg-[var(--bg-subtle,rgba(0,0,0,0.08))]">
-        <div className={`h-3 rounded-full ${state === "above" ? "bg-red-500" : state === "below" ? "bg-amber-500" : "bg-green-600"}`} style={{ width: `${Math.min(100, (total / scale) * 100)}%` }} />
-        <span aria-hidden="true" className="absolute top-0 h-3 w-0.5 bg-black/60" style={{ left: `${(limits.minimum / scale) * 100}%` }} />
+    <section className="campus-panel reg-credits" aria-label="Tín chỉ đăng ký" data-testid="credit-bar" data-state={state ?? undefined}>
+      <div className="reg-credits-head">
+        <p><strong>{credits(total)}</strong> tín chỉ</p>
+        {state && <span className="campus-pill" data-tone={CREDIT_STATE[state].tone}>{CREDIT_STATE[state].label}</span>}
       </div>
-      {state === "above" && <p className="text-red-700 dark:text-red-300">Vượt mức tối đa: lưu đăng ký sẽ bị chặn (CREDITS_ABOVE_MAX).</p>}
-      {state === "below" && <p className="text-amber-700 dark:text-amber-300">Dưới mức tối thiểu: được lưu nhưng sẽ có tên trong danh sách khi đóng đợt (CREDITS_BELOW_MIN).</p>}
+      {adding > 0 && <p className="reg-credits-adding">Đã lưu {credits(current)}, đang chọn thêm {credits(adding)}</p>}
+      {limits ? (
+        <>
+          <div role="meter" aria-label="Số tín chỉ so với giới hạn" aria-valuemin={0} aria-valuemax={limits.maximum} aria-valuenow={total}
+            aria-valuetext={`${credits(total)} trên tối đa ${credits(limits.maximum)} tín chỉ`} className="reg-meter">
+            <span style={{ width: at(current) }} /><span data-adding style={{ width: at(adding) }} /><i style={{ left: at(limits.minimum) }} />
+          </div>
+          <p className="reg-credits-foot">Tối thiểu {credits(limits.minimum)}, tối đa {credits(limits.maximum)} tín chỉ{limits.basis && ` (${limits.basis})`}. {CREDIT_STATE[state!].note}</p>
+        </>
+      ) : <p className="reg-credits-foot">Chưa xác định được chương trình đào tạo nên chưa có giới hạn tín chỉ.</p>}
     </section>
   );
 }
@@ -53,24 +63,24 @@ export function Registration() {
   }, [terms, termId]);
 
   if (current.forbidden) return <Forbidden who="sinh viên" />;
-  if (current.loading) return <Loading label="Đang tải đăng ký học phần…" />;
+  // Only the first read replaces the page: after a save the list stays on screen while it is read again.
+  if (current.loading && !current.data) return <Loading label="Đang tải đăng ký học phần…" />;
   if (current.error) return <LoadError message={current.error} onRetry={current.reload} />;
   const data = current.data!;
   const term = terms.find(t => t.id === termId);
   return (
-    <div className="space-y-4">
+    <div className="reg">
+      <div className="reg-who">
+        <p>{data.program ? `${data.program.name || `${data.program.program_code} ${data.program.cohort}`}` : "Chưa xác định chương trình đào tạo"}{data.class_code ? `, lớp ${data.class_code}` : ""}</p>
+        {terms.length > 1 && (
+          <label className="campus-field"><span className="sr-only">Học kỳ</span>
+            <select value={termId} onChange={e => setTermId(e.target.value)}>
+              {terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></label>
+        )}
+      </div>
+      {terms.length === 0 ? <Empty>Chưa có học kỳ nào công bố thời khóa biểu.</Empty>
+        : term && <TermRegistration key={term.id} term={term} limits={data.limits} onChanged={current.reload} />}
       <SimulatedNote />
-      <p className="text-sm">Sinh viên {data.student_code}{data.class_code ? ` · lớp ${data.class_code}` : ""}
-        {data.program ? ` · ${data.program.program_code} ${data.program.cohort}${data.program.name ? ` (${data.program.name})` : ""}` : " · chưa xác định chương trình đào tạo"}</p>
-      {terms.length === 0 ? <Empty>Chưa có học kỳ nào công bố thời khóa biểu.</Empty> : (
-        <>
-          {terms.length > 1 && (
-            <label className="text-sm">Học kỳ<select value={termId} onChange={e => setTermId(e.target.value)}>
-              {terms.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-          )}
-          {term && <TermRegistration key={term.id} term={term} limits={data.limits} onChanged={current.reload} />}
-        </>
-      )}
     </div>
   );
 }
@@ -79,7 +89,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const write = useTrainingWrite();
   const [basket, setBasket] = useState<string[]>([]);
   const [filter, setFilter] = useState({ q: "", seats: false, noClash: false });
-  const [withdrawing, setWithdrawing] = useState<{ id: string; reason: string } | null>(null);
+  const [withdrawing, setWithdrawing] = useState<{ id: string; reason: string; error?: string } | null>(null);
   const [wishCourse, setWishCourse] = useState("");
   const wishes = useLoad(`wishes:${term.id}`, () => registrationApi.wishes());
 
@@ -96,12 +106,16 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     const known = table.find(p => p.no === index + 1);
     return { no: index + 1, starts: clock(known?.starts), ends: clock(known?.ends) };
   });
-  const clockRange = (m: Meeting) => {
+  const time = (m: Pick<Meeting, "period_from" | "period_to">) => {
     const starts = periods[m.period_from - 1]?.starts, ends = periods[m.period_to - 1]?.ends;
-    return starts && ends ? ` (${starts}–${ends})` : "";
+    return starts && ends ? `${starts} – ${ends}` : m.period_from === m.period_to ? `tiết ${m.period_from}` : `tiết ${m.period_from}–${m.period_to}`;
   };
+  const slot = (m: Meeting) => `${WEEKDAY_LABEL[m.weekday]}, ${time(m)}, phòng ${m.room_code}`;
+  // One line per weekly meeting: two of them on one line read as a single long slot.
+  const slots = (s?: TrainingSection) => s?.meetings?.length ? s.meetings.map(m => <span key={m.id} className="reg-slot">{slot(m)}</span>) : "Chưa có lịch học";
   const sectionsById = useMemo(() => Object.fromEntries(term.sections.map(s => [s.id, s])), [term.sections]);
   const active = term.enrolments.filter(e => e.status === "ACTIVE");
+  const ended = term.enrolments.filter(e => e.status !== "ACTIVE");
   const mineCourses = new Set(active.map(e => e.course_code));
   const mineMeetings = active.flatMap(e => sectionsById[e.section_id]?.meetings ?? []);
   const chosen = basket.map(id => sectionsById[id]).filter((s): s is TrainingSection => !!s);
@@ -109,15 +123,17 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const clashes = (s: TrainingSection) => (s.meetings ?? []).some(m => mineMeetings.some(x => meetingsClash(m, x))
     || chosen.filter(c => c.id !== s.id).some(c => (c.meetings ?? []).some(x => meetingsClash(m, x))));
 
-  const offered = term.sections.filter(s => !mineCourses.has(s.course_code)
-    && (!filter.q || `${s.course_code} ${s.course_name} ${s.section_code} ${s.lecturer_name ?? ""}`.toLowerCase().includes(filter.q.toLowerCase()))
+  const mine = term.sections.filter(s => !mineCourses.has(s.course_code));
+  const offered = mine.filter(s => (!filter.q || `${s.course_code} ${s.course_name} ${s.section_code} ${s.lecturer_name || ""}`.toLowerCase().includes(filter.q.trim().toLowerCase()))
     && (!filter.seats || (s.seats_left ?? 1) > 0) && (!filter.noClash || !clashes(s)));
+  // One class per course is what a student picks, so the classes of a course stand together.
+  const courses = [...new Set(offered.map(s => s.course_code))].map(code => offered.filter(s => s.course_code === code));
 
   const entries: GridEntry[] = [
     ...active.flatMap(e => (sectionsById[e.section_id]?.meetings ?? []).map(m => ({ id: `${e.id}-${m.id}`, weekday: m.weekday, period_from: m.period_from,
-      period_to: m.period_to, title: `${e.course_code} ${e.section_code}`, subtitle: `${m.room_code} · ${MEETING_KIND_LABEL[m.kind]}` }))),
+      period_to: m.period_to, title: e.course_name, subtitle: m.room_code }))),
     ...chosen.flatMap(s => (s.meetings ?? []).map(m => ({ id: `new-${s.id}-${m.id}`, weekday: m.weekday, period_from: m.period_from, period_to: m.period_to,
-      title: `${s.course_code} ${s.section_code} (đang chọn)`, subtitle: m.room_code, candidate: true,
+      title: s.course_name ?? s.course_code, subtitle: `${m.room_code} · đang chọn`, candidate: true,
       findings: clashes(s) ? [{ code: "STUDENT_CLASH", level: "BLOCK" as const, message: "Trùng giờ với lớp khác của bạn.", basis: "QĐ 1486 Điều 7.2" }] : [] }))),
   ];
 
@@ -125,26 +141,24 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     : [...b.filter(x => sectionsById[x]?.course_code !== s.course_code), s.id].slice(0, 10));
 
   const save = async () => {
-    const done = await write.run(registrationApi.enrol(basket), {
-      title: "Lưu đăng ký?", confirmLabel: "Lưu đăng ký",
-      details: [{ label: "Lớp", value: chosen.map(s => `${s.course_code} ${s.section_code}`).join(", ") },
-        { label: "Tín chỉ sau khi lưu", value: `${term.credits + adding}${limits ? ` (giới hạn ${limits.minimum}–${limits.maximum})` : ""}` }],
-    });
+    // The server's own preview names every class and the credits after saving, so the card adds nothing to it.
+    const done = await write.run(registrationApi.enrol(basket), { title: "Lưu đăng ký?", confirmLabel: "Lưu đăng ký" });
     if (done) { setBasket([]); onChanged(); }
   };
   const cancel = async (e: RegistrationEnrolment) => {
     const done = await write.run(registrationApi.cancel(e.id), {
-      title: "Hủy đăng ký lớp này?", confirmLabel: "Hủy đăng ký", destructive: true,
-      details: [{ label: "Lớp", value: `${e.course_code} ${e.section_code} · ${e.course_name}` }, { label: "Tín chỉ", value: String(e.credits) }],
+      title: `Hủy đăng ký ${e.course_name}?`, confirmLabel: "Hủy đăng ký", destructive: true,
+      details: [{ label: "Lớp", value: e.section_code }, { label: "Tín chỉ", value: credits(e.credits) }],
     });
     if (done) onChanged();
   };
-  const withdraw = async (e: RegistrationEnrolment) => {
-    if (!withdrawing || withdrawing.reason.trim().length < NOTE_MIN) return;
-    const done = await write.run(registrationApi.requestWithdrawal(e.id, withdrawing.reason.trim()), {
-      title: "Gửi yêu cầu rút bớt học phần?", confirmLabel: "Gửi yêu cầu",
-      description: "Phòng Đào tạo xử lý và báo kết quả cho bạn.",
-      details: [{ label: "Lớp", value: `${e.course_code} ${e.section_code}` }, { label: "Lý do", value: withdrawing.reason.trim() }],
+  const withdraw = async (event: React.FormEvent, e: RegistrationEnrolment) => {
+    event.preventDefault();
+    const reason = withdrawing?.reason.trim() ?? "";
+    if (reason.length < NOTE_MIN) { setWithdrawing({ id: e.id, reason, error: `Hãy viết lý do, ít nhất ${NOTE_MIN} ký tự.` }); return; }
+    const done = await write.run(registrationApi.requestWithdrawal(e.id, reason), {
+      title: `Xin rút bớt ${e.course_name}?`, confirmLabel: "Gửi yêu cầu",
+      details: [{ label: "Lớp", value: e.section_code }, { label: "Lý do", value: reason }],
     });
     if (done) { setWithdrawing(null); onChanged(); }
   };
@@ -153,94 +167,164 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     const code = wishCourse.trim().toUpperCase();
     if (!code) return;
     const done = await write.run(registrationApi.wish(term.id, code), {
-      title: "Gửi nguyện vọng mở lớp?", confirmLabel: "Gửi nguyện vọng", details: [{ label: "Học phần", value: code }, { label: "Học kỳ", value: term.name }],
+      title: "Gửi nguyện vọng mở lớp?", confirmLabel: "Gửi nguyện vọng", details: [{ label: "Học phần", value: code }, { label: "Học kỳ", value: termName(term) }],
     });
     if (done) { setWishCourse(""); wishes.reload(); }
   };
 
+  const seats = (s: TrainingSection) => s.seats_left == null ? `Sức chứa ${s.capacity}` : s.seats_left <= 0 ? `Hết chỗ (${s.capacity})` : `Còn ${s.seats_left}/${s.capacity} chỗ`;
+  const myWishes = (wishes.data ?? []).filter(w => w.term_id === term.id);
+  const notice = open.find(r => r.notice?.text)?.notice?.text;
+
   return (
-    <div className="space-y-4">
-      <section className="text-sm" aria-label="Các đợt">
-        {open.length ? <p>Đang mở: {open.map(r => `${ROUND_KIND_LABEL[r.kind]} (đến ${viDate(r.planned_to)})`).join("; ")}{open.find(r => r.notice?.text) ? ` · ${open.find(r => r.notice?.text)!.notice!.text}` : ""}</p>
-          : <p role="note">Hiện không có đợt nào đang mở cho {term.name}; bạn chỉ xem được đăng ký của mình.</p>}
-      </section>
-      <CreditBar current={term.credits} adding={adding} limits={limits} />
-      <WriteOutcome error={write.error} findings={write.findings} />
+    <>
+      {open.length ? (
+        <div className="campus-alert reg-round" data-tone="info"><CalendarCheck size={18} aria-hidden="true" /><div>
+          {open.map(r => <p key={r.id}><strong>{ROUND_KIND_LABEL[r.kind]}</strong> đang mở đến hết ngày {viDate(r.planned_to)}.</p>)}
+          {notice && <p>{notice}</p>}
+        </div></div>
+      ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {termName(term)}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
+      <div className="reg-columns">
+        <aside className="reg-side" aria-label="Đăng ký của bạn">
+          <CreditBar current={term.credits} adding={adding} limits={limits} />
+          <WriteOutcome error={write.error} findings={write.findings} />
 
-      <section className="campus-card space-y-2" aria-label="Lớp đã đăng ký">
-        <h2 className="text-base font-semibold">Đăng ký của tôi</h2>
-        {term.enrolments.length === 0 ? <p className="text-sm" data-testid="empty">Bạn chưa đăng ký lớp nào trong {term.name}.</p> : (
-          <table className="campus-table w-full text-sm">
-            <thead><tr><th>Lớp</th><th>Học phần</th><th>TC</th><th>Trạng thái</th><th /></tr></thead>
-            <tbody>{term.enrolments.map(e => (
-              <tr key={e.id}><td>{e.section_code}</td><td>{e.course_code} {e.course_name}</td><td>{e.credits}{counted(e) ? "" : " (không tính)"}</td>
-                <td>{e.status === "ACTIVE" ? "Đã đăng ký" : e.status === "WITHDRAWN" ? "Đã rút" : "Đã hủy"}
-                  {e.withdrawal_status && <span className="block text-xs">Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status]}</span>}</td>
-                <td>{e.status === "ACTIVE" && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    {enrolOpen && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký</button>}
-                    {withdrawOpen && e.withdrawal_status !== "PENDING" && (withdrawing?.id === e.id ? (
-                      <>
-                        <input aria-label={`Lý do rút ${e.course_code}`} value={withdrawing.reason} placeholder={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}
-                          onChange={ev => setWithdrawing({ id: e.id, reason: ev.target.value })} />
-                        <button type="button" className="fluent-btn-secondary" disabled={write.busy || withdrawing.reason.trim().length < NOTE_MIN} onClick={() => withdraw(e)}>Gửi</button>
-                      </>
-                    ) : <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt</button>)}
+          <section className="campus-panel" aria-label="Lớp đã đăng ký">
+            <h2>Lớp đã đăng ký{active.length > 0 && <small> {active.length} lớp</small>}</h2>
+            {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {termName(term)}.</p> : (
+              <ul className="campus-entries">
+                {active.map(e => (
+                  <li key={e.id} className="campus-entry" aria-label={e.section_code}>
+                    <div className="campus-entry-what">
+                      <strong>{e.course_name}</strong>
+                      <span>{slots(sectionsById[e.section_id])}</span>
+                      <small>{e.section_code}, {e.credits} tín chỉ{counted(e) ? "" : " (không tính vào tổng)"}</small>
+                    </div>
+                    {e.withdrawal_status && <span className="campus-pill" data-tone={e.withdrawal_status === "PENDING" ? "warning" : "neutral"}>Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status].toLowerCase()}</span>}
+                    <div className="campus-entry-actions">
+                      {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
+                      {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
+                        && <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
+                    </div>
+                    {withdrawing?.id === e.id && (
+                      <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>
+                        <div className="campus-field">
+                          <label htmlFor={`why-${e.id}`}>Lý do rút {e.course_name}</label>
+                          <textarea id={`why-${e.id}`} rows={2} autoFocus value={withdrawing.reason} aria-invalid={withdrawing.error ? true : undefined} aria-describedby={`why-${e.id}-note`}
+                            onChange={ev => setWithdrawing({ id: e.id, reason: ev.target.value })} />
+                          {withdrawing.error ? <p id={`why-${e.id}-note`} role="alert" className="campus-field-error">{withdrawing.error}</p>
+                            : <small id={`why-${e.id}-note`}>Phòng Đào tạo đọc lý do này để xét yêu cầu.</small>}
+                        </div>
+                        <div className="campus-entry-actions">
+                          <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing(null)}>Đóng</button>
+                          <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi yêu cầu</button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {ended.length > 0 && (
+              <details className="campus-more">
+                <summary>Đã hủy hoặc đã rút ({ended.length})</summary>
+                <ul className="campus-entries">{ended.map(e => (
+                  <li key={e.id} className="campus-entry" data-muted><div className="campus-entry-what"><strong>{e.course_name}</strong><small>{e.section_code}, {e.credits} tín chỉ</small></div>
+                    <span className="campus-pill" data-tone="neutral">{e.status === "WITHDRAWN" ? "Đã rút" : "Đã hủy"}</span></li>
+                ))}</ul>
+              </details>
+            )}
+          </section>
+        </aside>
+        <div className="reg-main">
+          {enrolOpen && (
+            <section className="campus-panel" aria-label="Lớp mở cho bạn">
+              <h2>Lớp mở cho ngành và khóa của bạn{mine.length > 0 && <small> {new Set(mine.map(s => s.course_code)).size} học phần</small>}</h2>
+              {mine.length > 0 && <div className="reg-filter" role="search" aria-label="Lọc lớp">
+                <label className="reg-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm lớp</span>
+                  <input type="search" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Tên học phần, mã hoặc giảng viên" /></label>
+                <div className="campus-filter-chips">
+                  <button type="button" aria-pressed={filter.seats} onClick={() => setFilter({ ...filter, seats: !filter.seats })}>Còn chỗ</button>
+                  <button type="button" aria-pressed={filter.noClash} onClick={() => setFilter({ ...filter, noClash: !filter.noClash })}>Không trùng lịch</button>
+                </div>
+              </div>}
+              {courses.length === 0 ? (
+                <p className="reg-none" data-testid="empty">{mine.length === 0 ? "Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình." : "Không có lớp nào khớp. Hãy bỏ bớt điều kiện lọc."}</p>
+              ) : courses.map(([first, ...rest]) => (
+                <section key={first.course_code} className="reg-course" aria-label={first.course_name}>
+                  <h3>{first.course_name}<small> {first.course_code}{first.credits != null && `, ${first.credits} tín chỉ`}</small></h3>
+                  <ul>
+                    {[first, ...rest].map(s => {
+                      const picked = basket.includes(s.id), full = (s.seats_left ?? 1) <= 0, clash = clashes(s);
+                      return (
+                        <li key={s.id} aria-label={s.section_code} data-picked={picked || undefined} data-clash={clash || undefined}>
+                          <div>
+                            <strong>{slots(s)}</strong>
+                            <span>{[s.section_code, s.lecturer_name || "Chưa có giảng viên", seats(s)].join(" · ")}</span>
+                            {clash && <span data-tone="danger">Trùng giờ với lớp khác của bạn</span>}
+                          </div>
+                          {full && !picked ? <span className="campus-pill" data-tone="neutral">Hết chỗ</span> : (
+                            <button type="button" className={picked ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={picked} onClick={() => toggle(s)}>
+                              {picked ? "Bỏ chọn" : "Chọn"}<span className="sr-only"> lớp {s.section_code}</span></button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </section>
+          )}
+
+          {enrolOpen && periods.length > 0 && chosen.length > 0 && (
+            <section className="campus-panel" aria-label="Lịch xem thử">
+              <h2>Lịch tuần nếu lưu các lớp đang chọn</h2>
+              <div className="reg-grid"><WeekGrid label="Lịch tuần xem thử" periods={periods} entries={entries} days={entries.some(e => e.weekday === 6) ? 7 : 6} /></div>
+              <ul className="reg-days">
+                {WEEKDAY_LABEL.map((day, weekday) => {
+                  const here = entries.filter(e => e.weekday === weekday).sort((x, y) => x.period_from - y.period_from);
+                  return here.length > 0 && (
+                    <li key={day}><strong>{day}</strong><ul>{here.map(e => (
+                      <li key={e.id} data-candidate={e.candidate || undefined} data-clash={!!e.findings?.length || undefined}>
+                        <span>{time(e)}</span><div>{e.title}<small>{e.findings?.length ? "Trùng giờ" : e.subtitle}</small></div></li>
+                    ))}</ul></li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {(wishOpen || myWishes.length > 0) && (
+            <section className="campus-panel" aria-label="Nguyện vọng mở lớp">
+              <h2>Nguyện vọng mở lớp</h2>
+              {wishOpen && (
+                <form className="reg-wish" onSubmit={wish} aria-label="Gửi nguyện vọng">
+                  <div className="campus-field">
+                    <label htmlFor="reg-wish">Mã học phần muốn học</label>
+                    <input id="reg-wish" required autoCapitalize="characters" autoComplete="off" value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Ví dụ: IT3090" />
                   </div>
-                )}</td></tr>
-            ))}</tbody>
-          </table>
-        )}
-      </section>
+                  <button type="submit" className="fluent-btn-primary" disabled={write.busy}>Gửi nguyện vọng</button>
+                </form>
+              )}
+              {wishes.error && <div role="alert" className="campus-alert" data-tone="danger"><p>{wishes.error}</p></div>}
+              {myWishes.length > 0 && (
+                <ul className="campus-entries">{myWishes.map(w => (
+                  <li key={w.id} className="campus-entry"><div className="campus-entry-what"><strong>{w.course_code}</strong></div>
+                    <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : w.status === "OPEN" ? "warning" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span></li>
+                ))}</ul>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
 
-      {enrolOpen && (
-        <section className="campus-card space-y-2" aria-label="Lớp mở cho bạn">
-          <h2 className="text-base font-semibold">Lớp mở cho ngành và khóa của bạn</h2>
-          <div className="flex flex-wrap items-end gap-3 text-sm" role="search" aria-label="Lọc lớp">
-            <label>Tìm<input value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Mã, tên học phần, giảng viên" /></label>
-            <label className="flex items-center gap-1"><input type="checkbox" checked={filter.seats} onChange={e => setFilter({ ...filter, seats: e.target.checked })} />Còn chỗ</label>
-            <label className="flex items-center gap-1"><input type="checkbox" checked={filter.noClash} onChange={e => setFilter({ ...filter, noClash: e.target.checked })} />Không trùng lịch</label>
-          </div>
-          {offered.length === 0 ? <p className="text-sm" data-testid="empty">Không có lớp nào khớp.</p> : (
-            <table className="campus-table w-full text-sm">
-              <thead><tr><th>Lớp</th><th>Học phần</th><th>TC</th><th>Lịch</th><th>Giảng viên</th><th>Chỗ</th><th /></tr></thead>
-              <tbody>{offered.map(s => {
-                const inBasket = basket.includes(s.id);
-                return (
-                  <tr key={s.id} data-clash={clashes(s) || undefined}><td>{s.section_code}</td><td>{s.course_code} {s.course_name}</td><td>{s.credits ?? "—"}</td>
-                    <td>{(s.meetings ?? []).map(m => `${WEEKDAY_LABEL[m.weekday]} tiết ${m.period_from}–${m.period_to}${clockRange(m)}, ${m.room_code}`).join("; ") || "—"}
-                      {clashes(s) && <span className="block text-xs text-red-700 dark:text-red-300">Trùng giờ với lớp khác của bạn</span>}</td>
-                    <td>{s.lecturer_name ?? "—"}</td><td>{s.seats_left == null ? `sức chứa ${s.capacity}` : s.seats_left <= 0 ? `hết chỗ (${s.capacity})` : `còn ${s.seats_left}/${s.capacity} chỗ`}</td>
-                    <td><button type="button" className={inBasket ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={inBasket}
-                      disabled={!inBasket && (s.seats_left ?? 1) <= 0} onClick={() => toggle(s)}>{inBasket ? "Bỏ chọn" : "Chọn"}</button></td></tr>
-                );
-              })}</tbody>
-            </table>
-          )}
-          {periods.length > 0 && (entries.length > 0) && (
-            <WeekGrid label="Lịch tuần xem thử" periods={periods} entries={entries} />
-          )}
-          <div className="flex items-center gap-2">
-            <button type="button" className="fluent-btn-primary" disabled={!basket.length || write.busy} onClick={save}>Lưu đăng ký</button>
-            <span className="text-sm">{basket.length ? `${basket.length} lớp đang chọn, ${adding} tín chỉ` : "Chọn lớp rồi bấm Lưu đăng ký."}</span>
-          </div>
-        </section>
+      {enrolOpen && basket.length > 0 && (
+        <div className="reg-bar" role="region" aria-label="Lớp đang chọn">
+          <p><strong>{basket.length} lớp đang chọn</strong> <span>thêm {credits(adding)} tín chỉ</span></p>
+          <button type="button" className="fluent-btn-secondary" onClick={() => setBasket([])}>Bỏ hết</button>
+          <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={save}>Lưu đăng ký</button>
+        </div>
       )}
-
-      {(wishOpen || (wishes.data ?? []).some(w => w.term_id === term.id)) && (
-        <section className="campus-card space-y-2" aria-label="Nguyện vọng mở lớp">
-          <h2 className="text-base font-semibold">Nguyện vọng mở lớp</h2>
-          {wishOpen && (
-            <form className="flex flex-wrap items-end gap-2 text-sm" onSubmit={wish} aria-label="Gửi nguyện vọng">
-              <label>Mã học phần<input required value={wishCourse} onChange={e => setWishCourse(e.target.value)} placeholder="Mã học phần cần mở lớp" /></label>
-              <button type="submit" className="fluent-btn-secondary" disabled={write.busy}>Gửi nguyện vọng</button>
-            </form>
-          )}
-          {wishes.loading ? <p role="status">Đang tải nguyện vọng…</p> : wishes.error ? <p role="alert">{wishes.error}</p> : (
-            <ul className="text-sm">{(wishes.data ?? []).filter(w => w.term_id === term.id).map(w => <li key={w.id}>{w.course_code}: {WISH_STATUS_LABEL[w.status]}</li>)}</ul>
-          )}
-        </section>
-      )}
-    </div>
+    </>
   );
 }

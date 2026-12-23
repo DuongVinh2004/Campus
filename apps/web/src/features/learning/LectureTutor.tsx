@@ -23,6 +23,8 @@ export type TutorMessage = {
 };
 const CHOOSABLE: StudyMode[] = ["ask", "explain", "example", "summary", "quiz", "hint"];
 const KEEP = 40;
+const STATUS_TONE = { ANSWERED: "success", NOT_IN_MATERIAL: "neutral", OUT_OF_SCOPE: "neutral", UNVERIFIED: "warning" } as const;
+const VERDICT_TONE = { CORRECT: "success", PARTIAL: "warning", INCORRECT: "danger" } as const;
 const storageKey = (actorId: string, versionId: string) => `campus247.lecture-tutor.v1:${actorId}:${versionId}`;
 
 export function loadTutorHistory(actorId: string | undefined, versionId: string): TutorMessage[] {
@@ -136,8 +138,8 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
 
   return <section className={styles.tutor} aria-label={t("sta.title")}>
     <header className={styles.tutorHead}>
-      <div><h3><Sparkles size={16} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
-      <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={16} aria-hidden="true" /></button>
+      <div><h3><Sparkles size={18} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
+      <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={18} aria-hidden="true" /></button>
     </header>
     <div ref={thread} className={styles.tutorThread} role="log" aria-live="polite" aria-busy={busy}>
       {!messages.length && <div className={styles.tutorEmpty}><p>{t("sta.empty")}</p><div className={styles.tutorChips}>
@@ -145,7 +147,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
           onClick={() => void send({ mode: s.mode, question: "", page_no: pageNo, scope: s.scope }, t(s.label))}>{t(s.label)}</button>)}
       </div></div>}
       {messages.map(message => message.role === "student"
-        ? <div key={message.id} className={styles.tutorAsk}><span className={styles.tutorWho}>{t("sta.you")} · {t(`sta.mode.${message.mode}` as MessageKey)} · {t("sta.page", { p: message.page })}</span><p>{message.text}</p></div>
+        ? <div key={message.id} className={styles.tutorAsk}><span className={styles.tutorWho}>{t(`sta.mode.${message.mode}` as MessageKey)}, {t("sta.page", { p: message.page }).toLowerCase()}</span><p>{message.text}</p></div>
         : <TutorReply key={message.id} message={message} t={t} busy={busy} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade}
           onFollow={text => void send({ mode: "ask", question: text, page_no: message.page }, text)} />)}
       {busy && <p className={styles.tutorThinking} role="status">{t("sta.thinking")}</p>}
@@ -153,7 +155,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     {selected && <div className={styles.tutorSelected}><span>{t("sta.selected", { p: selected.page })}: “{selected.quote.slice(0, 160)}{selected.quote.length > 160 ? "…" : ""}”</span>
       <button type="button" onClick={() => setSelected(null)} aria-label={t("sta.clearSelection")}>×</button></div>}
     <div className={styles.tutorModes} role="radiogroup" aria-label={t("sta.modes")}>
-      {modes.map(m => <button type="button" role="radio" aria-checked={mode === m} key={m} className={mode === m ? styles.tutorModeOn : undefined} onClick={() => setMode(m)}>{t(`sta.mode.${m}` as MessageKey)}</button>)}
+      {modes.map(m => <label key={m}><input type="radio" name={`tutor-mode-${versionId}`} checked={mode === m} onChange={() => setMode(m)} />{t(`sta.mode.${m}` as MessageKey)}</label>)}
     </div>
     {mode === "summary" && <label className={styles.tutorScope}>{t("sta.scope")}<select value={scope} onChange={e => setScope(e.target.value as typeof scope)}>
       <option value="page">{t("sta.scope.page")}</option><option value="section">{t("sta.scope.section")}</option><option value="document">{t("sta.scope.document")}</option></select></label>}
@@ -162,9 +164,9 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
       <textarea id="lecture-tutor-question" ref={input} rows={2} maxLength={2000} value={question} disabled={remaining === 0}
         placeholder={mode === "hint" ? t("sta.placeholder.hint") : t("sta.placeholder")} onChange={e => setQuestion(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-      <button type="submit" className={styles.tutorSend} disabled={busy || remaining === 0 || (!question.trim() && !selected && mode === "ask")} aria-label={t("sta.send")} title={t("sta.send")}><Send size={16} aria-hidden="true" /></button>
+      <button type="submit" className={styles.tutorSend} disabled={busy || remaining === 0 || (!question.trim() && !selected && mode === "ask")} aria-label={t("sta.send")} title={t("sta.send")}><Send size={18} aria-hidden="true" /></button>
     </form>
-    <p className={styles.tutorFoot}>{remaining !== null && <strong>{t("sta.remaining", { n: remaining })} · </strong>}{t("sta.disclaimer")} {t("sta.localHistory")}</p>
+    <p className={styles.tutorFoot}>{remaining !== null && <strong>{t("sta.remaining", { n: remaining })}. </strong>}{t("sta.disclaimer")} {t("sta.localHistory")}</p>
   </section>;
 }
 
@@ -177,8 +179,8 @@ function TutorReply({ message, t, busy, drafts, setDrafts, onSource, onGrade, on
   if (message.error || !message.answer) return <div className={styles.tutorReply} data-status="ERROR"><p role="alert">{message.error || t("sta.error")}</p></div>;
   const a = message.answer;
   return <div className={styles.tutorReply} data-status={a.status}>
-    <span className={styles.tutorWho}>{t("sta.ai")} · <span className={styles.tutorStatus} data-status={a.status}>{t(`sta.status.${a.status}` as MessageKey)}</span>
-      {a.verdict && <> · <span className={styles.tutorStatus} data-verdict={a.verdict}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span></>}</span>
+    <div className={styles.tutorWho}>{t("sta.ai")}<span className="campus-pill" data-tone={STATUS_TONE[a.status]}>{t(`sta.status.${a.status}` as MessageKey)}</span>
+      {a.verdict && <span className="campus-pill" data-tone={VERDICT_TONE[a.verdict]}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span>}</div>
     {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
     {a.status === "OUT_OF_SCOPE" && <a className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</a>}
     {a.illustrative && <p className={styles.tutorNote}>{t("sta.illustrative")}</p>}
@@ -193,10 +195,10 @@ function TutorReply({ message, t, busy, drafts, setDrafts, onSource, onGrade, on
     })}</ol>}
     {a.citations.length > 0 && <div className={styles.tutorSources}><span>{t("sta.sources")}</span><ul>{a.citations.map((c, i) => <li key={i}>
       <button type="button" onClick={() => onSource(c.page_no, c.kind === "PAGE" && c.source === "PDF" ? c.quote : undefined)} aria-label={t("sta.openPage", { p: c.page_no })}>
-        {t("sta.page", { p: c.page_no })}{c.source === "OCR" ? ` · ${t("sta.ocrSource")}` : c.source === "LECTURER" ? ` · ${t("sta.lecturerNote")}` : ""}</button>
+        {t("sta.page", { p: c.page_no })}{c.source === "OCR" ? `, ${t("sta.ocrSource")}` : c.source === "LECTURER" ? `, ${t("sta.lecturerNote")}` : ""}</button>
       <blockquote>{c.quote.length > 220 ? `${c.quote.slice(0, 220)}…` : c.quote}</blockquote></li>)}</ul></div>}
     {(a.related_pages?.length ?? 0) > 0 && <div className={styles.tutorSources}><span>{t("sta.related")}</span><div className={styles.tutorChips}>
-      {a.related_pages!.map(p => <button type="button" key={p.page_no} onClick={() => onSource(p.page_no)}>{t("sta.page", { p: p.page_no })}{p.heading ? ` · ${p.heading.slice(0, 40)}` : ""}</button>)}</div></div>}
+      {a.related_pages!.map(p => <button type="button" key={p.page_no} onClick={() => onSource(p.page_no)}>{t("sta.page", { p: p.page_no })}{p.heading ? `: ${p.heading.slice(0, 40)}` : ""}</button>)}</div></div>}
     {a.follow_ups.length > 0 && <div className={styles.tutorSources}><span>{t("sta.followUps")}</span><div className={styles.tutorChips}>
       {a.follow_ups.map((f, i) => <button type="button" key={i} disabled={busy} onClick={() => onFollow(f)}>{f}</button>)}</div></div>}
   </div>;

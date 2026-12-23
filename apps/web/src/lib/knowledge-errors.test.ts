@@ -22,7 +22,7 @@ describe("knowledgeErrorLabel", () => {
     expect(knowledgeStateLabel("WAITING_EFFECTIVE")).toBe("Chờ ngày hiệu lực");
     expect(knowledgeStateLabel("NEW_STATE")).toBe("NEW_STATE");
     expect(knowledgeStateLabel(undefined)).toBe("");
-    expect(jobStageLabel("CHUNK_EMBED")).toBe("Chia đoạn và lập vector");
+    expect(jobStageLabel("CHUNK_EMBED")).toBe("Chuẩn bị nội dung để tìm kiếm");
     expect(jobStageLabel("REVIEW")).toBe("REVIEW");
   });
 });

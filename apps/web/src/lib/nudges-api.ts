@@ -1,7 +1,7 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
 
-export interface NudgeItem { key: string; kind: string; title: string; reason: string; due_at: string | null; urgency: "HIGH" | "MEDIUM" | "LOW" | string; link: string }
+export interface NudgeItem { key: string; kind: string; title: string; reason: string; due_at: string | null; urgency: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | string; link: string }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 

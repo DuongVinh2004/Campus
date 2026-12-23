@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -147,6 +148,18 @@ def inventory():
     print(json.dumps({"inventory": str(target), "files": len(rows), "bytes": report["input_byte_count"], "ports": ports}))
 
 
+def set_first_password(postgres, cluster, password):
+    """Give a new cluster its owner's password before it ever listens, so no copy of it is left in a file for initdb.
+
+    initdb made the cluster refuse everyone; single-user mode reads the password from the pipe, then logins need it.
+    """
+    subprocess.run([str(postgres), "--single", "-D", str(cluster), "postgres"], cwd=ROOT, check=True,
+        input=f"ALTER ROLE knowledge_owner PASSWORD '{password}'\n".encode(), stdout=subprocess.DEVNULL)
+    rules = Path(cluster) / "pg_hba.conf"
+    rules.write_text("".join(line if line.startswith("#") else re.sub(r"\breject\s*$", "scram-sha-256\n", line)
+        for line in rules.read_text(encoding="utf-8").splitlines(keepends=True)), encoding="utf-8")
+
+
 async def bootstrap_local():
     if CONNECTION.exists() or CLUSTER.exists():
         raise ValueError("Fresh database targets required; retained state is never reinitialized")
@@ -165,11 +178,9 @@ async def bootstrap_local():
             stream.write(content)
     STATE.mkdir(parents=True, exist_ok=True)
     password = secrets.token_urlsafe(36)
-    password_file = checked_path(STATE / "bootstrap-password.txt", ROOT)
-    with password_file.open("x", encoding="utf-8") as stream:
-        stream.write(password + "\n")
     subprocess.run([str(PGROOT / "bin/initdb.exe"), "-D", str(CLUSTER), "--no-clean", "--encoding=UTF8",
-        "--locale=C", "--username=knowledge_owner", "--auth=scram-sha-256", "--pwfile=" + str(password_file)], cwd=ROOT, check=True)
+        "--locale=C", "--username=knowledge_owner", "--auth=reject"], cwd=ROOT, check=True)
+    set_first_password(PGROOT / "bin/postgres.exe", CLUSTER, password)
     with socket.socket() as client:
         if client.connect_ex(("127.0.0.1", DB_PORT)) == 0:
             raise ValueError("Target port already occupied; existing listener preserved")
@@ -254,6 +265,7 @@ def models():
 # 1 s per call on the cloud copy (load test 2026-12-16). In accounting-only mode the answer never limits a turn
 # (remaining_inferences is None), so a snapshot at most this old is used; the binding check reruns with each refresh.
 BUDGET_SNAPSHOT_SECONDS = 60
+ANNOUNCEMENT_PATH = re.compile(r"announcements/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
 _budget_snapshots: dict[str, tuple[float, dict]] = {}
 _budget_refreshing: set[str] = set()
 
@@ -676,7 +688,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     vapid = VapidKey(checked_path(STATE / "webpush-vapid.pem", ROOT)) if push_subject else None
     push_service = WebPushService(ops_service.store, public_key=vapid.public_key if vapid else None, endpoint_allowed=allowed_endpoint,
                                   enabled=lambda: feature_service.enabled("notifications.web_push"),
-                                  reason="" if vapid else "Máy chủ chưa cấu hình CAMPUS247_WEB_PUSH_SUBJECT nên chưa gửi được thông báo đẩy.")
+                                  reason="" if vapid else "Máy chủ chưa bật gửi thông báo đẩy. Thông báo vẫn hiện trong ứng dụng.")
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
     def admin_accounts():
@@ -1315,11 +1327,16 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     if frontend_port is not None:
         from knowledge_frontend_proxy import proxy_frontend
-        @app.get("/{page_path:path}", include_in_schema=False)
+        @app.api_route("/{page_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         async def frontend(page_path: str, request: Request):
-            if page_path in {"", "knowledge"}:
+            if request.method == "HEAD" and page_path.startswith(("v1/", "health/")):
+                raise HTTPException(405, headers={"Allow": "GET"})  # pages answer HEAD (link previews, monitors); the API does not
+            if page_path == "knowledge":
                 from starlette.responses import RedirectResponse
-                return RedirectResponse("/chat" if not page_path else "/knowledge/sources")
+                return RedirectResponse("/knowledge/sources")
+            if old_link := ANNOUNCEMENT_PATH.fullmatch(page_path):
+                from starlette.responses import RedirectResponse
+                return RedirectResponse(f"/announcements?id={old_link[1]}")  # links stored in notices sent before 2026-12-22
             if not is_served_path(page_path):
                 return not_found_response(request)
             page_owner = feature_for_page(page_path)

@@ -39,7 +39,7 @@ it("cannot be sent before the account's publishing mode is known", async () => {
   vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
   render(inShell(["KNOWLEDGE_CONTRIBUTOR"]));
   const waiting = screen.getByRole("button", { name: "Đang tải…" }) as HTMLButtonElement;
-  expect(waiting.closest("fieldset")?.disabled).toBe(true);
+  expect(waiting.disabled).toBe(true);
   release(new Response(JSON.stringify(listing)));
   expect(await screen.findByRole("button", { name: "Gửi duyệt" })).toBeTruthy();
 });
@@ -65,25 +65,31 @@ it("draws nothing below the fields while neither the roles nor the listing are k
   expect(screen.getByRole("region", { name: "Tiến độ tài liệu" })).toBeTruthy();
 });
 
-it("a direct publisher must tick the attestation before Đăng is possible", async () => {
+const fillIn = (container: HTMLElement, file = new File(["nội dung"], "a.txt", { type: "text/plain" })) => {
+  for (const [name, value] of [["title", "Quy định thử"], ["owner_unit", "Phòng thử"], ["canonical_uri", "https://huce.edu.vn/a"]])
+    fireEvent.change(container.querySelector(`input[name="${name}"]`)!, { target: { value } });
+  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
+};
+
+it("a direct publisher must tick the attestation before anything is sent", async () => {
   listing.can_publish_directly = true;
-  render(<KnowledgeDocuments />);
-  const button = await screen.findByRole("button", { name: "Đăng" });
-  expect((button as HTMLButtonElement).disabled).toBe(true);
+  const { container } = render(<KnowledgeDocuments />);
+  const button = await screen.findByRole("button", { name: "Đăng tài liệu" });
+  fillIn(container);
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain("ô xác nhận văn bản chính thức");
+  expect(calls.some(c => c.init?.method === "POST")).toBe(false);
   fireEvent.click(screen.getByRole("checkbox"));
-  expect((button as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(calls.some(c => c.init?.method === "POST")).toBe(true));
 });
 
 it("sends publish_directly only after attestation and carries an idempotency key", async () => {
   listing.can_publish_directly = true;
   const { container } = render(<KnowledgeDocuments />);
-  await screen.findByRole("button", { name: "Đăng" });
+  await screen.findByRole("button", { name: "Đăng tài liệu" });
   fireEvent.click(screen.getByRole("checkbox"));
-  const file = new File(["nội dung"], "a.txt", { type: "text/plain" });
-  fireEvent.change(container.querySelector('input[name="title"]')!, { target: { value: "Quy định thử" } });
-  fireEvent.change(container.querySelector('input[name="owner_unit"]')!, { target: { value: "Phòng thử" } });
-  fireEvent.change(container.querySelector('input[name="canonical_uri"]')!, { target: { value: "https://huce.edu.vn/a" } });
-  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
+  fillIn(container);
   fireEvent.submit(container.querySelector("form")!);
   await waitFor(() => expect(calls.some(c => c.init?.method === "POST")).toBe(true));
   const post = calls.find(c => c.init?.method === "POST")!;
@@ -95,15 +101,17 @@ it("sends publish_directly only after attestation and carries an idempotency key
 it("shows approve only where the API allows it and sends the note", async () => {
   listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
   render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
-  fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu." } });
-  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt kèm ghi chú" }));
+  const form = screen.getByRole("form", { name: "Ghi chú cho Quy định thử" });
+  fireEvent.change(within(form).getByLabelText("Ghi chú khi duyệt"), { target: { value: "Đã đối chiếu." } });
+  fireEvent.click(within(form).getByRole("button", { name: "Duyệt kèm ghi chú" }));
   // The first click only asks, in a floating card: approving publishes to the chatbot.
   const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
   expect(calls.some(c => c.url.endsWith("/approve"))).toBe(false);
   fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Duyệt và phát hành" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt và phát hành" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/approve"))!.init!.body))).toEqual({ note: "Đã đối chiếu." });
 });
@@ -122,17 +130,18 @@ it("shows the failing check and a retry for a document that needs attention, and
   render(<KnowledgeDocuments />);
   expect((await screen.findByRole("alert")).textContent).toContain("trùng nội dung");
   expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
-  expect(screen.getByText(/Chatbot dùng được từ/)).toBeTruthy();
+  expect(screen.getByText(/Trợ lý dùng được từ/)).toBeTruthy();
 });
 
 it("an administrator can revoke a published document, but only with a reason", async () => {
   listing = { items: [item({ state: "ACTIVE", label: "Chatbot đã dùng được", usable_at: "2026-11-16T10:05:00Z", can_revoke: true })], generation: 2, can_publish_directly: true };
   render(<KnowledgeDocuments />);
   fireEvent.click(await screen.findByRole("button", { name: "Thu hồi" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("lý do thu hồi");
+  fireEvent.click(await screen.findByRole("button", { name: "Thu hồi tài liệu" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Lý do thu hồi");
   expect(calls.some(c => c.url.endsWith("/revoke"))).toBe(false);
-  fireEvent.change(screen.getByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đăng nhầm văn bản." } });
-  fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
+  fireEvent.change(screen.getByLabelText("Lý do thu hồi"), { target: { value: "Đăng nhầm văn bản." } });
+  fireEvent.click(screen.getByRole("button", { name: "Thu hồi tài liệu" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/revoke"))).toBe(true));
 });
 
@@ -141,21 +150,13 @@ it("submitting an empty form shows what is missing instead of doing nothing, and
   fireEvent.click(await screen.findByRole("button", { name: "Gửi duyệt" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Tên tài liệu");
-  expect(alert.textContent).toContain("Chọn tệp PDF, Word (.docx) hoặc TXT");
+  expect(alert.textContent).toContain("Tệp PDF, Word (.docx) hoặc TXT");
   expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
 });
 
-async function fillIn(container: HTMLElement, file: File) {
-  await screen.findByRole("button", { name: "Gửi duyệt" });
-  fireEvent.change(container.querySelector('input[name="title"]')!, { target: { value: "Quy định thử" } });
-  fireEvent.change(container.querySelector('input[name="owner_unit"]')!, { target: { value: "Phòng thử" } });
-  fireEvent.change(container.querySelector('input[name="canonical_uri"]')!, { target: { value: "https://huce.edu.vn/a" } });
-  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
-  fireEvent.submit(container.querySelector("form")!);
-}
 const posted = () => calls.filter(c => c.init?.method === "POST").map(c => JSON.parse(String((c.init!.body as FormData).get("metadata"))));
 
-it("asks before a new version takes the place of the one the chatbot uses, and sends the same request again only after a yes", async () => {
+it("asks before a new version takes the place of the one the assistant uses, and sends the same request again only after a yes", async () => {
   vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
     calls.push({ url: String(url), init });
     if (init?.method !== "POST") return new Response(JSON.stringify(listing));
@@ -163,7 +164,9 @@ it("asks before a new version takes the place of the one the chatbot uses, and s
       : new Response(JSON.stringify({ code: "SOURCE_ALREADY_SERVED", detail: "Địa chỉ nguồn này đã có trong kho với tên «Quy định cũ»." }), { status: 409 });
   });
   const { container } = render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
-  await fillIn(container, new File(["PK"], "moi.docx"));
+  const send = await screen.findByRole("button", { name: "Gửi duyệt" });
+  fillIn(container, new File(["PK"], "moi.docx"));
+  fireEvent.click(send);
   const card = await screen.findByRole("dialog", { name: "Thêm bản mới cho tài liệu đang dùng?" });
   expect(card.textContent).toContain("Quy định cũ");
   fireEvent.click(within(card).getByRole("button", { name: "Thay bằng bản mới" }));
@@ -174,7 +177,9 @@ it("asks before a new version takes the place of the one the chatbot uses, and s
 
 it("tells how to save an old .doc file instead of sending it", async () => {
   const { container } = render(<KnowledgeDocuments />);
-  await fillIn(container, new File(["x"], "cu.doc"));
+  const send = await screen.findByRole("button", { name: "Gửi duyệt" });
+  fillIn(container, new File(["x"], "cu.doc"));
+  fireEvent.click(send);
   expect((await screen.findByRole("alert")).textContent).toContain(".docx");
   expect(posted()).toEqual([]);
 });
@@ -240,12 +245,12 @@ it("shows what a new version changes, and closes the version it replaced", async
     ? new Response(JSON.stringify({ against: { filename: "hoc-phi.txt", serving: true, created_at: "2026-12-01T00:00:00Z" }, cut: 0,
         changes: [{ removed: ["Khóa 68 | 498.000 đồng/tín chỉ"], added: ["Khóa 68 | 512.000 đồng/tín chỉ"] }] })) : usual(url, init));
   render(<KnowledgeDocuments />);
-  expect(await screen.findByText("Không còn dùng")).toBeTruthy();
-  expect(screen.getByText(/Chatbot không dùng bản này/)).toBeTruthy();
+  const past = (await screen.findByText("Không còn dùng, đã từ chối hoặc thu hồi (1)")).closest("details")!;
+  expect(within(past).getByText(/Trợ lý không dùng bản này/)).toBeTruthy();
   expect(screen.getAllByRole("list", { name: "Các bước" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Xem thay đổi so với bản trước" }));
   const region = await screen.findByRole("region", { name: "Thay đổi của Học phí" });
-  expect(region.textContent).toContain("So với bản chatbot đang dùng: hoc-phi.txt");
+  expect(region.textContent).toContain("So với bản trợ lý đang dùng: hoc-phi.txt");
   expect(region.querySelector("del")?.textContent).toBe("Khóa 68 | 498.000 đồng/tín chỉ");
   expect(region.querySelector("ins")?.textContent).toBe("Khóa 68 | 512.000 đồng/tín chỉ");
 });
@@ -255,7 +260,7 @@ it("says how many documents there are when the list holds only a part of them", 
   listing = { generation: 1, can_publish_directly: true, totals: { AWAITING_REVIEW: 230, ACTIVE: 18, PROCESSING: 3, INDEXING: 2 }, items: [item({ can_approve: true })] };
   render(<KnowledgeDocuments />);
   const line = await screen.findByText(/253 tài liệu/);
-  expect(line.textContent).toBe("253 tài liệu: 18 chatbot đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước; dùng ô tìm kiếm để thấy các tài liệu khác.");
+  expect(line.textContent).toBe("253 tài liệu: 18 trợ lý đang dùng, 230 chờ duyệt, 5 đang chạy. Danh sách hiện 1 tài liệu, tài liệu còn dở được xếp trước. Dùng ô tìm kiếm để thấy các tài liệu khác.");
 });
 
 it("asks the server for the documents a person searches for, and says so when none matches", async () => {
@@ -264,7 +269,7 @@ it("asks the server for the documents a person searches for, and says so when no
   const box = await screen.findByRole("searchbox", { name: "Tìm trong danh sách" });
   listing = { ...listing, items: [] };
   fireEvent.change(box, { target: { value: " học phí " } });
-  expect(await screen.findByText("Không có tài liệu nào khớp «học phí».")).toBeTruthy();
+  expect(await screen.findByText("Không có tài liệu nào khớp “học phí”.")).toBeTruthy();
   expect(calls.at(-1)!.url).toBe("/v1/knowledge/platform/documents?q=h%E1%BB%8Dc%20ph%C3%AD");
   expect(screen.getByRole("searchbox")).toBeTruthy();  // still there to try other words
 });
@@ -272,12 +277,14 @@ it("asks the server for the documents a person searches for, and says so when no
 it("does not carry the note of an approval over into the reason of a withdrawal", async () => {
   listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
   render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
-  fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu bản gốc" } });
-  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt kèm ghi chú" }));
+  const form = screen.getByRole("form", { name: "Ghi chú cho Quy định thử" });
+  fireEvent.change(within(form).getByLabelText("Ghi chú khi duyệt"), { target: { value: "Đã đối chiếu bản gốc" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Duyệt kèm ghi chú" }));
   listing = { ...listing, items: [item({ state: "ACTIVE", label: "Chatbot đã dùng được", can_revoke: true })] };
-  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
-  await screen.findByRole("button", { name: "Thu hồi" });
-  expect((screen.getByLabelText("Ghi chú cho Quy định thử") as HTMLInputElement).value).toBe("");
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Thu hồi" }));
+  expect((screen.getByLabelText("Lý do thu hồi") as HTMLTextAreaElement).value).toBe("");
 });
 
 it("keeps the reason a decision was refused on the page when the list reloads", async () => {
@@ -289,10 +296,10 @@ it("keeps the reason a decision was refused on the page when the list reloads", 
   });
   render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt và phát hành" }));
   await screen.findByText("Đã có bản mới hơn đang dùng.");
   const before = calls.filter(call => !call.init?.method).length;
-  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại" }));
   await waitFor(() => expect(calls.filter(call => !call.init?.method).length).toBeGreaterThan(before));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(screen.getByText("Đã có bản mới hơn đang dùng.")).toBeTruthy();
@@ -314,8 +321,10 @@ it("a document with possible personal data is never ticked together with others,
   fireEvent.click(await screen.findByText("Duyệt nhiều tài liệu cùng lúc (3 đang chờ)"));
   const boxOf = (title: string) => within(screen.getAllByText(title).map(node => node.closest("label")).find(Boolean)!).getByRole("checkbox") as HTMLInputElement;
   expect(boxOf("Danh bạ khoa").disabled).toBe(true);
-  expect(boxOf("Mức học phí mới").closest("label")!.textContent).toContain("Lưu ý: thay bản đang dùng; ngày hiệu lực chưa nhập, lấy lúc thêm");
+  expect(boxOf("Mức học phí mới").closest("label")!.textContent).toContain("Lưu ý: thay bản đang dùng; chưa nhập ngày hiệu lực, lấy lúc thêm");
   fireEvent.click(screen.getByRole("button", { name: "Chọn hết" }));
   expect(screen.getByRole("button", { name: "Duyệt 2 tài liệu đã chọn" })).toBeTruthy();
-  expect(screen.getByText(/! Có phần giống dữ liệu cá nhân, người duyệt cần xem — số điện thoại \(3\)/)).toBeTruthy();
+  const check = screen.getByText("Có phần giống dữ liệu cá nhân, người duyệt cần xem").closest("li")!;
+  expect(check.textContent).toContain("Cần xem");
+  expect(check.textContent).toContain("số điện thoại (3)");
 });

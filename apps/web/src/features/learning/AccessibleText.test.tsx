@@ -74,7 +74,7 @@ describe("accessible PDF text", () => {
     vi.stubGlobal("fetch", fetcher);
     const { onSource } = setup();
     const original = screen.getByTestId("original-pdf");
-    fireEvent.click(await screen.findByRole("button", { name: "Bản chữ hỗ trợ" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bản chữ" }));
     expect(screen.getByText("Trang 1 chưa có bản chữ đã duyệt.")).toBeVisible();
     expect(screen.getByText(/2\/4 trang đã công bố/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Quản lý bản chữ" })).toBeNull();
@@ -88,9 +88,9 @@ describe("accessible PDF text", () => {
     expect(screen.getByTestId("original-pdf")).toBe(original);
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "điện áp" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tìm bản chữ" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Kết quả 1 · Trang 4" }));
-    const source = await screen.findByRole("button", { name: "Mở ảnh gốc trang 4 · Khối 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kết quả 1, trang 4" }));
+    const source = await screen.findByRole("button", { name: "Xem khối 1 trên ảnh gốc trang 4" });
     await waitFor(() => expect(source.parentElement).toHaveFocus());
     expect(onSource).toHaveBeenLastCalledWith(4, undefined, false);
     fireEvent.click(source);
@@ -110,12 +110,12 @@ describe("accessible PDF text", () => {
       throw new Error(`Unexpected request ${pathname}`);
     }));
     setup({ sourcePage: 2 });
-    fireEvent.click(await screen.findByRole("button", { name: "Bản chữ hỗ trợ" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bản chữ" }));
     expect(await screen.findByText("Chữ đã duyệt")).toBeVisible();
     revoked = true;
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(screen.queryByText("Chữ đã duyệt")).toBeNull());
-    expect(screen.queryByRole("button", { name: "Bản chữ hỗ trợ" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bản chữ" })).toBeNull();
     expect(screen.getByTestId("original-pdf")).toBeVisible();
   });
 });
@@ -146,14 +146,14 @@ describe("instructor OCR review", () => {
     }));
     setup({ canRead: false, canManage: true });
     fireEvent.click(screen.getByRole("button", { name: "Quản lý bản chữ" }));
-    expect(await screen.findByText(/Còn 12 trang theo ngày.*5 MiB/)).toBeVisible();
-    const range = screen.getByLabelText(/Trang cần tạo bản chữ/);
+    expect(await screen.findByText(/Hôm nay còn 12 trang.*5 MB/)).toBeVisible();
+    const range = screen.getByLabelText(/Trang cần nhận dạng chữ/);
     fireEvent.change(range, { target: { value: "1–4" } });
-    fireEvent.click(screen.getByRole("button", { name: "Yêu cầu OCR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nhận dạng chữ" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Chọn tối đa 3 trang mỗi yêu cầu.");
     expect(requests).toHaveLength(0);
     fireEvent.change(range, { target: { value: "4, 2, 2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Yêu cầu OCR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nhận dạng chữ" }));
     fireEvent.click(await screen.findByRole("button", { name: "Thử lại các trang lỗi" }));
     expect(await screen.findByText("Đang xếp hàng")).toBeVisible();
     expect(requests).toEqual([
@@ -192,7 +192,7 @@ describe("instructor OCR review", () => {
     const formula = within(screen.getByRole("group", { name: "Khối 2" }));
     expect(table.getByLabelText("Loại khối")).toHaveValue("PLACEHOLDER");
     expect(formula.getByLabelText("Loại khối")).toHaveValue("PLACEHOLDER");
-    fireEvent.click(table.getByRole("button", { name: "Đối chiếu khối 1 trên ảnh" }));
+    fireEvent.click(table.getByRole("button", { name: "Xem khối 1 trên ảnh" }));
     expect(onSource).toHaveBeenLastCalledWith(2, anchor, true);
     fireEvent.change(table.getByLabelText("Loại khối"), { target: { value: "TABLE" } });
     fireEvent.change(table.getByLabelText(/Tiêu đề cột/), { target: { value: "Đại lượng | Giá trị" } });
@@ -219,7 +219,7 @@ describe("instructor OCR review", () => {
     });
     const publish = within(await screen.findByRole("group", { name: "Trang công bố cho sinh viên" }));
     fireEvent.click(publish.getByRole("checkbox", { name: "Trang 2" }));
-    fireEvent.click(publish.getByRole("button", { name: "Xem trước công bố bản chữ" }));
+    fireEvent.click(publish.getByRole("button", { name: "Công bố bản chữ" }));
     expect(confirmWrite).toHaveBeenCalledWith(`/ocr-releases/${draftId}`, {
       operation: "PUBLISH", revision: 2, pages: [2], expected_current_release_id: releaseId,
     }, "ocr-release-update", "Công bố bản chữ hỗ trợ", "PATCH");
@@ -228,7 +228,7 @@ describe("instructor OCR review", () => {
 
   it("shows the exact pages and partial coverage in the signed preview", () => {
     render(<OcrReleasePreview value={{ id: draftId, version_id: versionId, operation: "PUBLISH", revision: 2, pages: [2, 4], page_count: 4 }} />);
-    expect(screen.getByText("Trang sẽ được công bố · 2, 4.")).toBeVisible();
+    expect(screen.getByText("Trang sẽ được công bố: 2, 4.")).toBeVisible();
     expect(screen.getByText("2/4 trang trong phiên bản PDF này.")).toBeVisible();
     expect(screen.getByText("Các trang còn lại đọc bằng ảnh PDF gốc.")).toBeVisible();
   });

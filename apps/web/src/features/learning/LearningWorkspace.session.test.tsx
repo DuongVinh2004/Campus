@@ -61,10 +61,10 @@ it("still notices a newer published version when the focus also re-checks the ac
   render(<LearningWorkspace />);
   fireEvent.click(await screen.findByRole("button", { name: "Đọc bài giảng" }));
   await screen.findByText("PDF fixture");
-  expect(screen.queryByText("Bạn đang đọc một phiên bản khác với bản hiện hành.")).toBeNull();
+  expect(screen.queryByText("Đây không phải bản lớp đang dùng.")).toBeNull();
   api.reader.mockResolvedValue({ id: version, version_id: version, offering_id: offering, title: "Bài thử", version_no: 1,
     publication_state: "PUBLISHED", current_published_version_id: newer, page_count: 3, capabilities: { download: true, manage: false } });
   fireEvent(window, new Event("focus"));
-  expect(await screen.findByText("Bạn đang đọc một phiên bản khác với bản hiện hành.")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Mở bản hiện hành" })).toBeTruthy();
+  expect(await screen.findByText("Đây không phải bản lớp đang dùng.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mở bản đang dùng" })).toBeTruthy();
 });

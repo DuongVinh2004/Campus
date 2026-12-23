@@ -833,9 +833,9 @@ def announcements_audit() -> None:
 
 # ================================================================================================= LEARNING: reader (8015)
 LW = {"X-Campus-Request": "learning"}
-LECTURE = "01a1fde2-bafa-78c8-b83c-5a41d2f3c2ab"     # IT3090/66IT1 "Bài 1" (3 pages), lecturer gv.demo01, class sv.demo01..05
-LECTURE_SESSION = "01a1fde2-ba3a-7d7d-bb4e-176ec5ca0ccc"
-OFFERING_IT1 = "01a1fdd3-d203-744b-b669-b6f1f7e43a98"
+LECTURE = os.environ.get("LECTURE", "01a1fde2-bafa-78c8-b83c-5a41d2f3c2ab")     # IT3090/66IT1 "Bài 1" (3 pages), lecturer gv.demo01, class sv.demo01..05
+LECTURE_SESSION = os.environ.get("LECTURE_SESSION", "01a1fde2-ba3a-7d7d-bb4e-176ec5ca0ccc")
+OFFERING_IT1 = os.environ.get("OFFERING_IT1", "01a1fdd3-d203-744b-b669-b6f1f7e43a98")
 
 
 def lw(**extra) -> dict:

@@ -1,105 +1,29 @@
 "use client";
 
-import { useT, type MessageKey } from "@/lib/i18n";
+import { useWide } from "@/lib/use-wide";
+import { useT } from "@/lib/i18n";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Bell,
-  Building2,
-  CheckCheck,
-  FolderOpen,
-  RefreshCw,
-} from "lucide-react";
+import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { IconButton } from "@/components/shared/IconButton";
+import { appLink } from "@/lib/app-link";
+import { vnDate, vnToday, whenText } from "@/lib/vn-date";
+import { Bell, CheckCheck, Settings2, X } from "lucide-react";
 import {
   notificationsApi,
   problemMessage,
   type AppNotification,
 } from "@/lib/campus-ops-api";
+import { NotificationContent } from "./NotificationContent";
 
-function formatRelativeTime(isoString: string, t: (key: MessageKey, params?: Record<string, string | number>) => string): string {
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  if (Number.isNaN(diffMs) || diffMs < 0) {
-    return t("inbox.justNow");
-  }
+const PAGE = 15;
 
-  const diffSec = Math.floor(diffMs / 1000);
-  const diffMin = Math.floor(diffSec / 60);
-  const diffHours = Math.floor(diffMin / 60);
-
-  if (diffMin < 1) {
-    return t("inbox.justNow");
-  }
-  if (diffMin < 60) {
-    return t("inbox.minutesAgo", { n: diffMin });
-  }
-
-  const toDayString = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(d);
-
-  const todayStr = toDayString(now);
-  const notifStr = toDayString(date);
-
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = toDayString(yesterday);
-
-  if (diffHours < 24 && notifStr === todayStr) {
-    return t("inbox.hoursAgo", { n: diffHours });
-  }
-  if (notifStr === yesterdayStr) {
-    return t("inbox.yesterday");
-  }
-  if (diffHours < 24) {
-    return t("inbox.hoursAgo", { n: diffHours });
-  }
-
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return formatter.format(date).replace(",", "");
-}
-
-function formatFullTime(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
-}
-
-function getNotificationIcon(kind: string) {
-  switch (kind) {
-    case "TICKET":
-      return FolderOpen;
-    case "ROOM_BOOKING":
-      return Building2;
-    default:
-      return Bell;
-  }
-}
-
-export function NotificationsInbox() {
+/** Everything sent to this person, today first. `settings` is what the reminder button opens (switches for reminders and push). */
+export function NotificationsInbox({ settings }: { settings?: React.ReactNode }) {
   const t = useT();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const wide = useWide(1400); // room for the settings beside the list
+  const [shown, setShown] = useState(PAGE);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -198,193 +122,99 @@ export function NotificationsInbox() {
     }
   };
 
+  const today = vnToday();
+  const groups = [
+    { label: t("inbox.today"), items: items.filter((item) => vnDate(item.created_at) === today) },
+    { label: t("inbox.earlier"), items: items.filter((item) => vnDate(item.created_at) !== today) },
+  ].filter((group) => group.items.length > 0);
+  let left = shown;
+
+  const row = (item: AppNotification) => {
+    const common = {
+      "data-testid": `notification-item-${item.id}`,
+      "data-unread": !item.read || undefined,
+      onClick: () => handleItemClick(item),
+      children: <NotificationContent item={item} />,
+    };
+    // Only addresses inside the app are followed.
+    const href = appLink(item.link);
+    return <li key={item.id}>{href ? <Link href={href} {...common} /> : <button type="button" {...common} />}</li>;
+  };
+
   return (
-    <div className="campus-page min-w-0 space-y-6" data-testid="notifications-inbox">
+    <div className="campus-page inbox" data-testid="notifications-inbox">
       <header className="campus-page-heading">
-        <div data-eyebrow={t("inbox.eyebrow")}>
-          <h1 className="text-2xl font-semibold">{t("inbox.title")}</h1>
+        <div>
+          <h1>{t("inbox.title")}</h1>
           <p>{t("inbox.subtitle")}</p>
         </div>
+        {settings && !wide && <button type="button" className="fluent-btn-secondary" onClick={() => setSettingsOpen(true)}><Settings2 size={18} aria-hidden="true" />{t("inbox.settings")}</button>}
       </header>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--border-color)] pb-4">
-        <div
-          role="tablist"
-          aria-label={t("inbox.filterLabel")}
-          className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--surface-subtle)] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === "all"}
-            data-testid="notifications-filter-all"
-            onClick={() => setFilter("all")}
-            className={`inline-flex min-h-[44px] items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] ${
-              filter === "all"
-                ? "bg-[var(--surface-card)] text-[var(--color-primary)] font-semibold shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {t("inbox.all")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === "unread"}
-            data-testid="notifications-filter-unread"
-            onClick={() => setFilter("unread")}
-            className={`inline-flex min-h-[44px] items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] ${
-              filter === "unread"
-                ? "bg-[var(--surface-card)] text-[var(--color-primary)] font-semibold shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {t("inbox.unread", { count: unreadCount })}
-          </button>
-        </div>
+      <div className="inbox-columns" data-aside={(settings && wide) || undefined}>
+        <div>
+          <div className="inbox-bar">
+            <div role="tablist" aria-label={t("inbox.filterLabel")} className="campus-segments">
+              <button type="button" role="tab" aria-selected={filter === "all"} data-testid="notifications-filter-all" onClick={() => setFilter("all")}>{t("inbox.all")}</button>
+              <button type="button" role="tab" aria-selected={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{unreadCount ? t("inbox.unread", { count: unreadCount }) : t("annc.unread")}</button>
+            </div>
+            {unreadCount > 0 && (
+              <button type="button" data-testid="notifications-read-all" disabled={markingAll} onClick={handleMarkAllRead} className="campus-text-button">
+                <CheckCheck size={18} aria-hidden="true" />{t("inbox.markAll")}
+              </button>
+            )}
+          </div>
 
-        <button
-          type="button"
-          data-testid="notifications-read-all"
-          disabled={unreadCount === 0 || markingAll}
-          onClick={handleMarkAllRead}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-        >
-          <CheckCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {t("inbox.markAll")}
-        </button>
+          {error && items.length > 0 && (
+            <p role="alert" className="campus-alert" data-tone="danger"><span>{error}</span> <button type="button" className="campus-text-button" onClick={() => loadNotifications(false)}>{t("inbox.retry")}</button></p>
+          )}
+
+          <div className="campus-panel inbox-panel">
+            {loading && items.length === 0 ? (
+              <div role="status">
+                <span className="sr-only">{t("inbox.loading")}</span>
+                {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="campus-skeleton case-skeleton" aria-hidden="true" />)}
+              </div>
+            ) : error && items.length === 0 ? (
+              <div role="alert" className="campus-empty-state">
+                <Bell aria-hidden="true" />
+                <p>{error}</p>
+                <button type="button" className="fluent-btn-secondary" onClick={() => loadNotifications(true)}>{t("inbox.retry")}</button>
+              </div>
+            ) : items.length === 0 ? (
+              <div className="campus-empty-state">
+                <Bell aria-hidden="true" />
+                <h2>{filter === "unread" ? t("inbox.emptyUnread") : t("inbox.empty")}</h2>
+                <p>{filter === "unread" ? t("inbox.emptyUnreadHint") : t("inbox.emptyHint")}</p>
+              </div>
+            ) : (
+              <>
+                {groups.map((group) => {
+                  const visible = group.items.slice(0, Math.max(0, left));
+                  left -= visible.length;
+                  return visible.length > 0 && <section key={group.label} aria-label={group.label}><h2>{group.label}</h2><ul className="inbox-list">{visible.map(row)}</ul></section>;
+                })}
+                {items.length > shown && <button type="button" className="campus-text-button inbox-more" onClick={() => setShown((n) => n + PAGE)}>{t("inbox.more", { n: items.length - shown })}</button>}
+              </>
+            )}
+          </div>
+        </div>
+        {settings && wide && (
+          <aside className="campus-panel" aria-labelledby="inbox-aside-title">
+            <h2 id="inbox-aside-title">{t("inbox.settings")}</h2>
+            <div className="inbox-settings">{settings}</div>
+          </aside>
+        )}
       </div>
 
-      {/* An inbox usually fills more than a screen: while it loads, the panels below wait off screen instead of being
-          pushed down when it arrives (CLS 0.27 measured on 2026-12-17). */}
-      {loading && items.length === 0 && (
-        <div
-          role="status"
-          className="campus-panel flex min-h-[100dvh] flex-col items-center justify-start py-12 text-center text-[var(--text-secondary)]"
-        >
-          <RefreshCw
-            className="h-6 w-6 animate-spin text-[var(--color-primary)] mb-2"
-            aria-hidden="true"
-          />
-          <p>{t("inbox.loading")}</p>
-        </div>
-      )}
-
-      {error && items.length === 0 && (
-        <div
-          role="alert"
-          className="campus-panel flex flex-col items-center justify-center py-10 text-center space-y-3"
-        >
-          <p className="text-sm font-medium text-[var(--text-primary)]">{error}</p>
-          <button
-            type="button"
-            onClick={() => loadNotifications(true)}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--color-on-primary)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-          >
-            {t("inbox.retry")}
-          </button>
-        </div>
-      )}
-
-      {!loading && !error && items.length === 0 && (
-        <div className="campus-empty-state">
-          <Bell className="h-6 w-6" aria-hidden="true" />
-          <p className="text-base font-semibold text-[var(--text-primary)]">
-            {filter === "unread" ? t("inbox.emptyUnread") : t("inbox.empty")}
-          </p>
-          <p className="max-w-md text-sm text-[var(--text-secondary)]">
-            {filter === "unread" ? t("inbox.emptyUnreadHint") : t("inbox.emptyHint")}
-          </p>
-        </div>
-      )}
-
-      {items.length > 0 && (
-        <div className="space-y-3" role="feed" aria-label={t("inbox.feed")}>
-          {error && (
-            <div
-              role="alert"
-              className="flex items-center justify-between rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-4 text-sm"
-            >
-              <span className="text-[var(--text-primary)]">{error}</span>
-              <button
-                type="button"
-                onClick={() => loadNotifications(false)}
-                className="inline-flex min-h-[44px] items-center px-3 font-medium text-[var(--color-primary)] hover:underline"
-              >
-                {t("inbox.retry")}
-              </button>
-            </div>
-          )}
-          {items.map((item) => {
-            const Icon = getNotificationIcon(item.kind);
-            const internalLink = item.link && item.link.startsWith("/") ? item.link : null;
-            const cardClasses = `campus-notification-card w-full text-left transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[44px] ${
-              !item.read ? "border-l-4 border-l-[var(--color-primary)]" : ""
-            }`;
-
-            const cardContent = (
-              <>
-                <div className="campus-notification-icon" aria-hidden="true">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-[15px] font-semibold text-[var(--text-primary)] break-words">
-                      {item.title}
-                    </p>
-                    {!item.read && (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-primary-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-primary)]">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]"
-                          aria-hidden="true"
-                        />
-                        {t("inbox.new")}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)] break-words">
-                    {item.body}
-                  </p>
-                  <div className="mt-2">
-                    <time
-                      dateTime={item.created_at}
-                      title={formatFullTime(item.created_at)}
-                      className="text-xs text-[var(--text-secondary)]"
-                    >
-                      {formatRelativeTime(item.created_at, t)}
-                    </time>
-                  </div>
-                </div>
-              </>
-            );
-
-            if (internalLink) {
-              return (
-                <Link
-                  key={item.id}
-                  href={internalLink}
-                  onClick={() => handleItemClick(item)}
-                  data-testid={`notification-item-${item.id}`}
-                  className={cardClasses}
-                >
-                  {cardContent}
-                </Link>
-              );
-            }
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleItemClick(item)}
-                data-testid={`notification-item-${item.id}`}
-                className={cardClasses}
-              >
-                {cardContent}
-              </button>
-            );
-          })}
-        </div>
+      {settings && !wide && (
+        <AccessibleDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} labelledBy="inbox-settings-title" className="campus-sheet">
+          <div className="campus-sheet-head">
+            <h2 id="inbox-settings-title">{t("inbox.settings")}</h2>
+            <IconButton label={t("inbox.close")} icon={<X size={20} />} onClick={() => setSettingsOpen(false)} />
+          </div>
+          <div className="inbox-settings">{settings}</div>
+        </AccessibleDialog>
       )}
     </div>
   );

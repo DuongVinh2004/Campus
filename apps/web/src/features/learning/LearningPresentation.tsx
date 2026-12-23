@@ -1,12 +1,14 @@
 "use client";
 import { RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
+import { useT } from "@/lib/i18n";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
 type Session={id:string;offering_id:string;version_id:string;host_id:string;page_no:number;sequence:number;status:"ACTIVE"|"ENDED";revision:number};
 export type PresentationPosition={presentation_id:string;version_id:string;page_no:number;sequence:number;active:boolean;presenting?:boolean};
 export function LearningPresentation({offeringId,versionId,actorId,canManage,pageNo,onPresentation}:{offeringId:string;versionId:string;actorId:string;canManage:boolean;pageNo:number;onPresentation:(position:PresentationPosition|null)=>void}){
+  const t=useT();
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
   const [sessions,setSessions]=useState<Session[]>([]),[current,setCurrent]=useState<Session|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const currentRef=useRef(current);currentRef.current=current;
@@ -20,7 +22,7 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
       const rows=await api.list<Session>(`/offerings/${offeringId}/presentations`,controller.signal);
       if(!controller.signal.aborted)setSessions(rows.filter(row=>row.version_id===versionId&&row.status==="ACTIVE"));
     }catch(e){
-      if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Chưa tải được phiên trình bày.");
+      if(!controller.signal.aborted)setError(e instanceof Error?e.message:t("lpx.loadError"));
     }
   },[api,offeringId,versionId]);
   useEffect(()=>{
@@ -61,12 +63,12 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
       setCurrent(null);
       setError(message);
     };
-    const offline = () => disconnect("Mất kết nối phiên trình bày. Bạn đang tự đọc. Hãy chọn theo dõi lại khi kết nối trở lại.");
+    const offline = () => disconnect(t("lpx.offline"));
     stream?.addEventListener("position", event => {
       try { update(JSON.parse((event as MessageEvent).data)); }
-      catch { setError("Dữ liệu đồng bộ trang chưa hợp lệ."); }
+      catch { setError(t("lpx.badData")); }
     });
-    stream?.addEventListener("unavailable", () => disconnect("Phiên trình bày không còn được phép truy cập."));
+    stream?.addEventListener("unavailable", () => disconnect(t("lpx.gone")));
     stream?.addEventListener("error", offline);
     window.addEventListener("offline", offline);
     const poll = setInterval(() => {
@@ -95,20 +97,24 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
             setCurrent(updated);
           }
         } catch (error) {
-          if (currentRef.current) setError(error instanceof Error ? error.message : "Chưa đồng bộ được trang giảng.");
+          if (currentRef.current) setError(error instanceof Error ? error.message : t("lpx.syncError"));
         } finally {
           sending.current = false;
         }
       })();
     },150);return()=>clearTimeout(timer);
   },[pageNo,actorId]);
-  async function start(){setBusy(true);setError("");try{const session=await api.write<Session>(`/offerings/${offeringId}/presentations`,{version_id:versionId});setCurrent(session);setSessions(previous=>[session,...previous.filter(item=>item.id!==session.id)]);}catch(e){setError(e instanceof Error?e.message:"Chưa bắt đầu được phiên.");}finally{setBusy(false);}}
-  async function end(){if(!current)return;setBusy(true);try{const ended=await api.write<Session>(`/presentations/${current.id}/end`,{});currentRef.current=ended;setCurrent(ended);setSessions(previous=>previous.filter(item=>item.id!==current.id));}catch(e){setError(e instanceof Error?e.message:"Chưa kết thúc được phiên.");}finally{setBusy(false);}}
-  return <section className={`${styles.panel} ${styles.strip}`} aria-label="Theo dõi trang giảng viên"><h3>Trang giảng viên đang trình bày</h3>{error&&<p role="alert">{error}</p>}<div className={styles.row}>
-    {canManage&&<button disabled={busy} onClick={()=>void start()}>Bắt đầu trình bày tài liệu này</button>}
-    <IconButton label="Tải lại phiên trình bày" onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />
-    {sessions.map((session,index)=><button key={session.id} aria-pressed={session.id===current?.id} onClick={()=>{setError("");setCurrent(session);}}>Chọn phiên trình bày {index+1} · trang {session.page_no}</button>)}
-    {current&&<><p>{current.status==="ACTIVE"?(current.host_id===actorId?`Bạn đang trình bày trang ${current.page_no}. Trang của bạn được gửi cho người theo dõi.`:`Đang trình bày trang ${current.page_no}. Chọn Theo giảng viên trong trình đọc để theo dõi.`):"Phiên trình bày đã kết thúc."}</p>{current.host_id===actorId&&current.status==="ACTIVE"&&<button disabled={busy} onClick={()=>void end()}>Kết thúc trình bày</button>}<button onClick={()=>setCurrent(null)}>Rời phiên trình bày</button></>}
-    {!sessions.length&&!current&&<p>Chưa có phiên trình bày tài liệu này.</p>}
-  </div></section>;
+  async function start(){setBusy(true);setError("");try{const session=await api.write<Session>(`/offerings/${offeringId}/presentations`,{version_id:versionId});setCurrent(session);setSessions(previous=>[session,...previous.filter(item=>item.id!==session.id)]);}catch(e){setError(e instanceof Error?e.message:t("lpx.startError"));}finally{setBusy(false);}}
+  async function end(){if(!current)return;setBusy(true);try{const ended=await api.write<Session>(`/presentations/${current.id}/end`,{});currentRef.current=ended;setCurrent(ended);setSessions(previous=>previous.filter(item=>item.id!==current.id));}catch(e){setError(e instanceof Error?e.message:t("lpx.endError"));}finally{setBusy(false);}}
+  const hosting=current?.host_id===actorId&&current?.status==="ACTIVE";
+  return <section className={styles.strip} aria-label={t("lpx.label")}>
+    {error&&<p role="alert">{error}</p>}
+    {!current&&<p>{t(sessions.length?"lpx.live":canManage?"lpx.hostHint":"lpx.notLive")}</p>}
+    {current&&<p role="status">{current.status!=="ACTIVE"?t("lpx.ended"):hosting?t("lpx.hosting",{p:current.page_no}):t("lpx.following",{p:current.page_no})}</p>}
+    {sessions.filter(session=>session.id!==current?.id).map((session,index,all)=><button key={session.id} className={!current&&!canManage?styles.primary:undefined} onClick={()=>{setError("");setCurrent(session);}}>{all.length>1?t("lpx.watchN",{n:index+1,p:session.page_no}):t("lpx.watch",{p:session.page_no})}</button>)}
+    {canManage&&!hosting&&<button disabled={busy} onClick={()=>void start()}>{t("lpx.start")}</button>}
+    {hosting&&<button disabled={busy} onClick={()=>void end()}>{t("lpx.end")}</button>}
+    {current&&<button className="campus-text-button" onClick={()=>setCurrent(null)}>{t(hosting?"lpx.hide":"lpx.leave")}</button>}
+    {!current&&<IconButton label={t("lpx.reload")} onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />}
+  </section>;
 }

@@ -74,7 +74,7 @@ try {
     console.log("during:", JSON.stringify({ units: during.unit_count, release: during.release_id, generation: during.generation }));
     check(during.unit_count > before.unit_count, `the index grew (${before.unit_count} to ${during.unit_count} units)`);
     await page.goto(BASE + "/chat", { waitUntil: "domcontentloaded" });
-    const box = page.getByPlaceholder(/Hỏi Campus/i);
+    const box = page.getByRole("textbox", { name: "Đặt câu hỏi", exact: true });
     await box.fill(QUESTION);
     await box.press("Enter");
     await page.waitForTimeout(3000);
@@ -98,7 +98,7 @@ try {
     check(after.unit_count === before.unit_count, `the index is back to ${before.unit_count} units (now ${after.unit_count})`);
     const asked = (await (async () => {
       await page.goto(BASE + "/chat", { waitUntil: "domcontentloaded" });
-      const box = page.getByPlaceholder(/Hỏi Campus/i);
+      const box = page.getByRole("textbox", { name: "Đặt câu hỏi", exact: true });
       await box.fill(QUESTION);
       await box.press("Enter");
       await page.waitForTimeout(3000);

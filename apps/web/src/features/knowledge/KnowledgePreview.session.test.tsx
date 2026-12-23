@@ -28,8 +28,9 @@ function response(path: string) {
     issues: [{ id: "metadata", code: "SOURCE_METADATA_REQUIRED", fields: [], evidence: { preview_pages: [1] } }] }] : [] });
 }
 async function open(kind: string) {
-  if (kind === "correction") fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
-  const imageButton = await screen.findByRole("button", { name: kind === "correction" ? "Mở ảnh trang cần sửa" : "Xem ảnh đối chiếu trang 1" });
+  if (kind === "correction") fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
+  else fireEvent.click(await screen.findByText("Xem phần đã đọc"));
+  const imageButton = await screen.findByRole("button", { name: kind === "correction" ? "Mở ảnh gốc trang 1" : "Ảnh gốc trang 1" });
   fireEvent.click(imageButton);
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -42,11 +43,11 @@ it.each(["correction", "intake"])("keeps the %s source image usable when session
   await open(kind);
   const image = await screen.findByRole("img");
   expect(active.has(image.getAttribute("src")!)).toBe(true);
-  if (kind === "correction") fireEvent.change(screen.getByLabelText("Toàn bộ chữ của trang đã đối chiếu"), { target: { value: "Unsent source correction with its exception intact." } });
+  if (kind === "correction") fireEvent.change(screen.getByLabelText("Toàn bộ chữ của trang sau khi sửa"), { target: { value: "Unsent source correction with its exception intact." } });
   await act(async () => view.rerender(<PreservedActivity mode="hidden">{child}</PreservedActivity>));
   await act(async () => view.rerender(<PreservedActivity mode="visible">{child}</PreservedActivity>));
   expect(active.has(screen.getByRole("img").getAttribute("src")!)).toBe(true);
-  if (kind === "correction") expect(screen.getByLabelText("Toàn bộ chữ của trang đã đối chiếu")).toHaveValue("Unsent source correction with its exception intact.");
+  if (kind === "correction") expect(screen.getByLabelText("Toàn bộ chữ của trang sau khi sửa")).toHaveValue("Unsent source correction with its exception intact.");
   view.unmount();
   expect(active.size).toBe(0);
 });

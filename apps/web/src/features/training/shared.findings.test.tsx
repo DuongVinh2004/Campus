@@ -24,9 +24,19 @@ describe("groupFindings", () => {
     expect(groupFindings([clash("05/08", 1), other])).toHaveLength(2);
   });
 
+  it("lists the reasons of a refusal without repeating that each must be fixed", () => {
+    const { unmount } = render(<FindingList findings={[clash("05/08", 1)]} refused />);
+    expect(screen.queryByRole("heading", { name: "Kết quả kiểm theo quy chế" })).toBeNull();
+    expect(screen.queryByText("Phải sửa")).toBeNull();
+    unmount();
+    // A warning among the reasons still needs the labels that tell the two apart.
+    render(<FindingList findings={[clash("05/08", 1), { ...clash("06/08", 2), level: "WARN", code: "OTHER" }]} refused />);
+    expect(screen.getByText("Phải sửa")).toBeInTheDocument();
+  });
+
   it("shows the merged line once with the days", () => {
     render(<FindingList findings={[clash("05/08", 1), clash("12/08", 2)]} />);
-    expect(screen.getAllByText(/ROOM_CLASH/)).toHaveLength(1);
+    expect(screen.getAllByText("Trùng phòng")).toHaveLength(1);
     expect(screen.getByTestId("finding-count")).toHaveTextContent("2 lần: 05/08, 12/08");
     expect(screen.queryByText(/Căn cứ/)).toBeNull();
   });

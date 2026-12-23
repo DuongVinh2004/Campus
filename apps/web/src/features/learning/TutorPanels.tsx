@@ -3,6 +3,7 @@
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
+import { useFeatureSwitch } from "@/lib/features";
 import styles from "./learning.module.css";
 
 const gateway = new LearningGateway();
@@ -57,8 +58,8 @@ export function TutorBox({ itemId, tutor, onRetry }: { itemId: string; tutor: Tu
   const last = hints[hints.length - 1];
   return (
     <section aria-label={t("tut.1")} className={styles.stack} data-testid="tutor-box">
-      <p>{t("tut.12")}</p>
-      <ol aria-live="polite">
+      <div className={styles.result} data-correct="false"><strong>{t("tut.12")}</strong></div>
+      <ol className={styles.thread} aria-live="polite">
         {hints.map((h, i) => (
           <li key={i}>
             <p>{h.hint}</p>
@@ -71,16 +72,16 @@ export function TutorBox({ itemId, tutor, onRetry }: { itemId: string; tutor: Tu
       {error && <p role="alert">{error}</p>}
       <div className={styles.row}>
         {hints.length === 0
-          ? <button type="button" disabled={busy} onClick={() => void ask({})}>{t("tut.2")}</button>
-          : <button type="button" disabled={busy || (last?.level ?? 0) >= 2} onClick={() => void ask({ more: true })}>{t("tut.3")}</button>}
-        <button type="button" disabled={busy || !solutionOpen} aria-describedby={`solution-note-${itemId}`} onClick={() => void ask({ solution: true })}>{t("tut.4")}</button>
+          ? <button type="button" className={styles.primary} disabled={busy} onClick={() => void ask({})}>{t("tut.2")}</button>
+          : (last?.level ?? 0) < 2 && <button type="button" className={styles.primary} disabled={busy} onClick={() => void ask({ more: true })}>{t("tut.3")}</button>}
         <button type="button" onClick={onRetry}>{t("tut.6")}</button>
+        <button type="button" disabled={busy || !solutionOpen} aria-describedby={`solution-note-${itemId}`} onClick={() => void ask({ solution: true })}>{t("tut.4")}</button>
       </div>
       {!solutionOpen && <p id={`solution-note-${itemId}`}><small>{t("tut.5", { n: tutor.solution_after })}</small></p>}
       {hints.length > 0 && last.level < 3 && (
-        <form onSubmit={(event: FormEvent) => { event.preventDefault(); if (reply.trim()) void ask({ reply: reply.trim() }); }}>
+        <form className={styles.stack} onSubmit={(event: FormEvent) => { event.preventDefault(); if (reply.trim()) void ask({ reply: reply.trim() }); }}>
           <label>{t("tut.7")}<textarea value={reply} maxLength={500} onChange={(event) => setReply(event.target.value)} /></label>
-          <button type="submit" disabled={busy || !reply.trim()}>{t("tut.8")}</button>
+          <div className={styles.row}><button type="submit" disabled={busy || !reply.trim()}>{t("tut.8")}</button></div>
         </form>
       )}
     </section>
@@ -98,24 +99,21 @@ export function MyMastery({ offeringId }: { offeringId: string }) {
       .catch(() => { if (alive) setView("off"); });
     return () => { alive = false; };
   }, [offeringId]);
-  if (view === "off" || view === null) return null;
+  if (view === "off" || view === null || view.concepts.length === 0) return null;
   return (
     <section aria-labelledby={`mastery-${offeringId}`} className={styles.stack} data-testid="my-mastery">
       <h3 id={`mastery-${offeringId}`}>{t("tut.14")}</h3>
-      {view.concepts.length === 0 ? <p>{t("tut.21")}</p> : (
-        <>
           {view.review_first && <p><strong>{t("tut.19", { c: view.review_first.label })}</strong></p>}
-          <ul>
+          <ul className={styles.mastery}>
             {view.concepts.map((row) => (
               <li key={row.concept_id}>
-                {row.label}: {t(BANDS[row.band])}{" "}
-                <meter min={0} max={1} value={row.p_known} aria-label={`${row.label}: ${t(BANDS[row.band])}`} />
+                <span>{row.label}: {t(BANDS[row.band])}</span>
+                <meter className="sr-only" min={0} max={1} value={row.p_known} aria-label={`${row.label}: ${t(BANDS[row.band])}`} />
+                <div className={styles.progress} aria-hidden="true"><i style={{ width: `${Math.round(row.p_known * 100)}%` }} /></div>
               </li>
             ))}
           </ul>
           <p><small>{t("tut.20")}</small></p>
-        </>
-      )}
     </section>
   );
 }
@@ -138,25 +136,27 @@ function TutorSettingsForm({ offeringId }: { offeringId: string }) {
     } catch (caught) { setNote(problem(caught, t)); await load(); }
   }
   return (
-    <form onSubmit={(event) => void save(event)} aria-label={t("tut.38")} className={styles.stack}>
-      <h4>{t("tut.38")}</h4>
+    <details><summary>{t("tut.38")}</summary><form onSubmit={(event) => void save(event)} aria-label={t("tut.38")} className={styles.stack}>
       <label><input type="checkbox" checked={settings.tutor_enabled} onChange={(e) => setSettings({ ...settings, tutor_enabled: e.target.checked })} /> {t("tut.39")}</label>
       <label>{t("tut.40")}
         <input type="number" min={1} max={5} value={settings.reveal_after_attempts}
           onChange={(e) => setSettings({ ...settings, reveal_after_attempts: Math.min(5, Math.max(1, Number(e.target.value) || 1)) })} />
       </label>
       <label><input type="checkbox" checked={settings.model_hints_enabled} onChange={(e) => setSettings({ ...settings, model_hints_enabled: e.target.checked })} /> {t("tut.41")}</label>
-      <button type="submit">{t("tut.42")}</button>
-      {note && <p role="status">{note}</p>}
-    </form>
+      <div className={styles.row}><button type="submit">{t("tut.42")}</button>{note && <p role="status">{note}</p>}</div>
+    </form></details>
   );
 }
 
-function ConceptManager({ offeringId, onChanged }: { offeringId: string; onChanged: () => void }) {
+/** A published document of the session a concept can point into. */
+export interface TutorDocument { id: string; title: string }
+
+function ConceptManager({ offeringId, documents, onChanged }: { offeringId: string; documents: TutorDocument[]; onChanged: () => void }) {
   const t = useT();
   const [concepts, setConcepts] = useState<Concept[] | null>(null);
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
+  const [documentId, setDocumentId] = useState("");
   const [pages, setPages] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -169,7 +169,7 @@ function ConceptManager({ offeringId, onChanged }: { offeringId: string; onChang
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    const links = pages.split(",").map((part) => part.trim()).filter(Boolean).map((target) => ({ kind: "PAGE", target }));
+    const links = pages.split(",").map((part) => part.trim()).filter(Boolean).map((page) => ({ kind: "PAGE", target: `${documentId || documents[0]?.id}:${page}` }));
     try {
       await gateway.write(`/mastery/offerings/${offeringId}/concepts`, { label, description, links });
       setLabel(""); setDescription(""); setPages("");
@@ -191,53 +191,59 @@ function ConceptManager({ offeringId, onChanged }: { offeringId: string; onChang
     finally { setBusy(false); }
   }
   return (
-    <section aria-label={t("tut.31")} className={styles.stack}>
-      <h4>{t("tut.31")}</h4>
-      <button type="button" disabled={busy} onClick={() => void suggest()}>{t("tut.52")}</button>
+    <details><summary>{t("tut.31")}{concepts && concepts.length > 0 && ` (${concepts.length})`}</summary><section aria-label={t("tut.31")} className={styles.stack}>
       {note && <p role="status">{note}</p>}
       {error && <p role="alert">{error}</p>}
       {!concepts ? <p role="status">{t("tut.44")}</p> : (
-        <ul>
+        <ul className={styles.members}>
           {concepts.map((c) => (
             <li key={c.id}>
-              <strong>{c.label}</strong> · {t(CONCEPT_STATUS[c.status])}
+              <span><strong>{c.label}</strong><small>{t(CONCEPT_STATUS[c.status])}</small></span><span className={styles.row}>
               {c.status === "PROPOSED" && <button type="button" onClick={() => void change(c, "APPROVED")}>{t("tut.37")}</button>}
               {c.status !== "RETIRED" && <button type="button" onClick={() => void change(c, "RETIRED")}>{t("tut.36")}</button>}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={(event) => void create(event)} aria-label={t("tut.35")}>
+      <details><summary>{t("tut.35")}</summary>
+      <form className={styles.stack} onSubmit={(event) => void create(event)} aria-label={t("tut.35")}>
         <label>{t("tut.32")}<input value={label} minLength={2} maxLength={120} onChange={(e) => setLabel(e.target.value)} required /></label>
         <label>{t("tut.33")}<input value={description} maxLength={600} onChange={(e) => setDescription(e.target.value)} /></label>
-        <label>{t("tut.34")}<input value={pages} onChange={(e) => setPages(e.target.value)} /></label>
-        <button type="submit">{t("tut.35")}</button>
-      </form>
-    </section>
+        {documents.length > 0 && <div className={styles.form}>
+          <label>{t("tut.34")}<select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>{documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
+          <label>{t("tut.pages")}<input value={pages} inputMode="numeric" pattern="\s*[0-9]+(\s*,\s*[0-9]+)*\s*" title={t("tut.pagesHint")} placeholder={t("tut.pagesHint")} onChange={(e) => setPages(e.target.value)} /></label>
+        </div>}
+        <div className={styles.row}><button type="submit">{t("tut.35")}</button></div>
+      </form></details>
+      <div className={styles.row}><button type="button" disabled={busy} onClick={() => void suggest()}>{t("tut.52")}</button></div>
+    </section></details>
   );
 }
 
 function cell(value: Cell): string {
-  return typeof value === "number" ? String(value) : value.replace("<", "< ");
+  return typeof value === "number" ? String(value) : value.replaceAll("<", "< ");
 }
 
 /** The lecturer's view: tutor settings, concepts and the class map (counts only; groups under 5 show "< 5"). */
-export function ClassMastery({ offeringId }: { offeringId: string }) {
+export function ClassMastery({ offeringId, documents = [] }: { offeringId: string; documents?: TutorDocument[] }) {
   const t = useT();
   const [map, setMap] = useState<MapView | null | "off">(null);
+  const has = useFeatureSwitch();
   const load = useCallback(async () => {
     try { setMap(await gateway.request<MapView>(`/mastery/offerings/${offeringId}/map`)); } catch { setMap("off"); }
   }, [offeringId]);
   useEffect(() => { void load(); }, [load]);
+  // Both switches off leaves nothing under the heading.
+  if (!has("learning.mastery_map") && !has("learning.tutor")) return null;
   return (
     <section aria-labelledby={`class-mastery-${offeringId}`} className={styles.stack} data-testid="class-mastery">
       <h3 id={`class-mastery-${offeringId}`}>{t("tut.22")}</h3>
-      <TutorSettingsForm offeringId={offeringId} />
-      {map !== "off" && <ConceptManager offeringId={offeringId} onChanged={() => void load()} />}
-      {map === null ? <p role="status">{t("tut.44")}</p> : map === "off" ? null : map.suppressed ? <p>{t("tut.23")}</p> : (
+      {map === null ? <p role="status">{t("tut.44")}</p> : map === "off" ? null : map.suppressed ? <p className={styles.muted}>{t("tut.23")}</p>
+        : !map.concepts.length && !map.items.length ? <p className={styles.muted}>{t("tut.noConcepts")}</p> : (
         <>
-          <table>
-            <caption>{t("tut.22")}</caption>
+          <div className={styles.tableWrap}><table>
+            <caption className="sr-only">{t("tut.22")}</caption>
             <thead><tr><th scope="col">{t("tut.24")}</th><th scope="col">{t("tut.25")}</th>
               {(Object.keys(BANDS) as Band[]).map((b) => <th scope="col" key={b}>{t(BANDS[b])}</th>)}<th scope="col">{t("tut.26")}</th></tr></thead>
             <tbody>
@@ -249,7 +255,7 @@ export function ClassMastery({ offeringId }: { offeringId: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p><small>{t("tut.27")}</small></p>
           {map.items.length > 0 && (
             <table>
@@ -260,9 +266,13 @@ export function ClassMastery({ offeringId }: { offeringId: string }) {
               ))}</tbody>
             </table>
           )}
-          <p><a href={`/v1/learning/mastery/offerings/${offeringId}/map.csv`} download>{t("tut.28")}</a></p>
+          <p><a className="fluent-btn-secondary" href={`/v1/learning/mastery/offerings/${offeringId}/map.csv`} download>{t("tut.28")}</a></p>
         </>
       )}
+      <div className={styles.tools}>
+        <TutorSettingsForm offeringId={offeringId} />
+        {map !== "off" && <ConceptManager offeringId={offeringId} documents={documents} onChanged={() => void load()} />}
+      </div>
     </section>
   );
 }

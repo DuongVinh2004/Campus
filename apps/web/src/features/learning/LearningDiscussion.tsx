@@ -9,6 +9,7 @@ import styles from "./learning.module.css";
 import { IconButton } from "../../components/shared/IconButton";
 import { Pencil, Archive, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send } from "lucide-react";
 import { useActorRouteState, useTabDraftOwner } from "../chat/route-drafts";
+import { useFeatureSwitch } from "@/lib/features";
 
 type Note = ReaderAnnotation & { body: string; revision: number; status: string };
 type Scope = "CLASS" | "PRIVATE_TO_INSTRUCTORS";
@@ -23,14 +24,18 @@ type QuestionDraft = { text: string; visibility: Scope };
 type PendingWrite = { fingerprint: string; key: string };
 const emptyQuestion: QuestionDraft = { text: "", visibility: "PRIVATE_TO_INSTRUCTORS" };
 
-export function LearningDiscussion({ versionId, renditionId, selection, canManage, actorId, canShareNotes, onSource, onAnnotationsChange }: {
+export function LearningDiscussion({ versionId, renditionId, selection: chosen, pageNo, onClearSelection, canManage, actorId, canShareNotes, onSource, onAnnotationsChange }: {
   versionId: string; renditionId?: string | null; selection: ReaderSelection | null; canManage: boolean;
+  /** The page being read. With nothing selected, a note or a question belongs to this whole page. */
+  pageNo?: number; onClearSelection?: () => void;
   actorId?: string;
   canShareNotes?: boolean;
   onSource?: (page: number) => void;
   onAnnotationsChange: (notes: ReaderAnnotation[]) => void;
 }) {
   const t = useT();
+  const picked = chosen?.version_id === versionId ? chosen : null;
+  const selection: ReaderSelection | null = picked ?? (pageNo ? { version_id: versionId, page_no: pageNo, anchor: { kind: "PAGE" } } : chosen);
   const api = useMemo(() => new LearningGateway(undefined, actorId), [actorId]);
   const owner = useTabDraftOwner();
   const draftKey = JSON.stringify(["learning-discussion", actorId, versionId, renditionId || null]);
@@ -46,6 +51,10 @@ export function LearningDiscussion({ versionId, renditionId, selection, canManag
   const [replyDrafts,setReplyDrafts]=useActorRouteState<Record<string,TextDraft>>(owner.scope,draftKey+":replies",()=>({}));
   const [sharing,setSharing]=useActorRouteState<{id:string; revision:number; preview:SharingPreview; kind:"note"|"question"}|null>(owner.scope,draftKey+":sharing",null);
   const [confirmed,setConfirmed]=useActorRouteState(owner.scope,draftKey+":confirmed",false);
+  // Notes stay when the class questions are switched off.
+  const asking = useFeatureSwitch()("learning.discussion");
+  const [chosenTab,setTab]=useActorRouteState<"notes"|"questions">(owner.scope,draftKey+":tab","notes");
+  const tab = asking ? chosenTab : "notes";
   const [readRevision,setReadRevision]=useActorRouteState(owner.scope,draftKey+":revision",0);
   const [writeKeys,setWriteKeys]=useActorRouteState<Record<string,PendingWrite>>(owner.scope,draftKey+":write-keys",()=>({}));
   const scopeKey=`${actorId || ""}:${versionId}`;
@@ -53,7 +62,7 @@ export function LearningDiscussion({ versionId, renditionId, selection, canManag
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function load(signal?: AbortSignal) {
-    const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),api.list<Question>(`/versions/${versionId}/questions`,signal)]);
+    const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),asking?api.list<Question>(`/versions/${versionId}/questions`,signal):[]]);
     if(!signal?.aborted&&currentVersion.current===scopeKey) {setNotes(items);setQuestions(threads);onAnnotationsChange(items.filter(item=>item.status!=="ARCHIVED"));}
   }
   const lastScope = useRef(`${actorId || ""}:${versionId}`);
@@ -114,33 +123,46 @@ export function LearningDiscussion({ versionId, renditionId, selection, canManag
     setNotice(preview.sharing.to==="CLASS"?t("ldx.6"):t("ldx.7"));
   }
   if (owner.enabled && !owner.scope) return <p role="status">{t("ldx.8")}</p>;
+  const liveNotes = notes.filter(note => note.status !== "ARCHIVED");
   return <section className={`${styles.panel} ${styles.stack}`} aria-label={t("ldx.9")}>
-    <div className={styles.row}><h2>{t("ldx.10")}</h2><IconButton label={t("ldx.11")} icon={<RefreshCw size={17} />} disabled={busy} onClick={()=>void run(async()=>{})} /></div>
-    {error&&<p role="alert" className={`${styles.alert} ${styles.error}`}>{error}</p>}{notice&&<p role="status">{notice}</p>}
-    <p>{selection?t("ldx.48", { p: selection.page_no }) : t("ldx.12")}</p>
-    <details open><summary>{t("ldx.13")}</summary><p className={styles.muted}>{t("ldx.14")}</p>
-      <form className={styles.form} key={editing?.id||"new-note"} onSubmit={saveNote}><label>{editing?t("ldx.15"):t("ldx.16")}<textarea name="body" value={editor.drafts[noteKey]?.text??editing?.body??""} onChange={event=>{const text=event.target.value;setEditor(current=>({...current,drafts:{...current.drafts,[noteKey]:{text}}}));}} required maxLength={8000}/></label><button disabled={busy||(!selection&&!editing)}>{t("ldx.17")}</button>{editing&&<button type="button" onClick={()=>setEditing(null)}>{t("ldx.18")}</button>}</form>
-      {!notes.length&&<p>{t("ldx.19")}</p>}
-      <ul className={styles.list}>{notes.filter(note=>note.status!=="ARCHIVED").map(note=><li key={note.id} className={styles.material}><strong>Trang {note.page_no}</strong><p style={{whiteSpace:"pre-wrap"}}>{note.body}</p><div className="campus-icon-actions"><IconButton label={t("ldx.15")} icon={<Pencil size={16} />} disabled={busy} onClick={()=>setEditing(note)} /><IconButton label={t("ldx.20")} icon={<Archive size={16} />} disabled={busy} onClick={()=>void run(async()=>{await api.write(`/me/annotations/${note.id}`,{status:"ARCHIVED",revision:note.revision},"PATCH");})} />{canShareNotes && <IconButton label={t("ldx.21")} icon={<Share2 size={16} />} disabled={busy} onClick={()=>void run(()=>previewNoteSharing(note))} />}</div></li>)}</ul>
-    </details>
-    <details><summary>{t("ldx.22")}</summary><form className={styles.form} onSubmit={ask}><label>{t("ldx.23")}<textarea name="body" value={questionDraft.text} onChange={event=>{const text=event.target.value;setQuestionDraft(current=>({...current,text}));}} required maxLength={8000}/></label><label>{t("ldx.24")}<select aria-label={t("ldx.24")} name="visibility" value={questionDraft.visibility} onChange={event=>{const visibility=event.target.value as Scope;setQuestionDraft(current=>({...current,visibility}));}}><option value="PRIVATE_TO_INSTRUCTORS">{t("ldx.25")}</option><option value="CLASS">{t("ldx.26")}</option></select></label><button disabled={busy||!selection}>{t("ldx.27")}</button></form></details>
-    {!questions.length&&<p>{t("ldx.28")}</p>}
+    <div className={styles.row}>
+      <h2 className="sr-only">{t("ldx.10")}</h2>
+      <div className="campus-segments" role="group" aria-label={t("ldx.10")}>
+        <button type="button" aria-pressed={tab==="notes"} onClick={()=>setTab("notes")}>{t("ldx.56")}{liveNotes.length>0&&<small>{liveNotes.length}</small>}</button>
+        {asking&&<button type="button" aria-pressed={tab==="questions"} onClick={()=>setTab("questions")}>{t("ldx.57")}{questions.length>0&&<small>{questions.length}</small>}</button>}
+      </div>
+      <IconButton label={t("ldx.11")} icon={<RefreshCw size={17} />} disabled={busy} onClick={()=>void run(async()=>{})} />
+    </div>
+    {error&&<p role="alert">{error}</p>}{notice&&<p role="status" className={`${styles.alert} ${styles.done}`}>{notice}</p>}
+    <p className={styles.where} data-chosen={picked&&picked.anchor.kind!=="PAGE"?true:undefined}>
+      {selection?picked&&picked.anchor.kind!=="PAGE"?t("ldx.48", { p: selection.page_no }):t("ldx.58", { p: selection.page_no }):t("ldx.12")}
+      {picked&&onClearSelection&&<button type="button" className="campus-text-button" onClick={onClearSelection}>{t("ldx.59")}</button>}
+    </p>
+    <section className={styles.stack} hidden={tab!=="notes"} aria-label={t("ldx.13")}>
+      <form className={styles.stack} key={editing?.id||"new-note"} onSubmit={saveNote}><label>{editing?t("ldx.15"):t("ldx.16")}<textarea name="body" placeholder={t("ldx.60")} value={editor.drafts[noteKey]?.text??editing?.body??""} onChange={event=>{const text=event.target.value;setEditor(current=>({...current,drafts:{...current.drafts,[noteKey]:{text}}}));}} required maxLength={8000}/></label>
+        <p className={styles.muted}>{t("ldx.14")}</p>
+        <div className={styles.row}><button disabled={busy||(!selection&&!editing)}>{t("ldx.17")}</button>{editing&&<button type="button" onClick={()=>setEditing(null)}>{t("ldx.18")}</button>}</div></form>
+      {liveNotes.length>0&&<ul className={styles.list}>{liveNotes.map(note=><li key={note.id} className={styles.material}><div className={styles.row}><strong>Trang {note.page_no}</strong></div><p style={{whiteSpace:"pre-wrap"}}>{note.body}</p><div className="campus-icon-actions"><IconButton label={t("ldx.15")} icon={<Pencil size={16} />} disabled={busy} onClick={()=>setEditing(note)} /><IconButton label={t("ldx.20")} icon={<Archive size={16} />} disabled={busy} onClick={()=>void run(async()=>{await api.write(`/me/annotations/${note.id}`,{status:"ARCHIVED",revision:note.revision},"PATCH");})} />{canShareNotes && <IconButton label={t("ldx.21")} icon={<Share2 size={16} />} disabled={busy} onClick={()=>void run(()=>previewNoteSharing(note))} />}</div></li>)}</ul>}
+    </section>
+    <section className={styles.stack} hidden={tab!=="questions"} aria-label={t("ldx.57")}>
+    <details open={!questions.length||!!questionDraft.text||undefined}><summary>{t("ldx.22")}</summary><form className={styles.stack} onSubmit={ask}><label>{t("ldx.23")}<textarea name="body" value={questionDraft.text} onChange={event=>{const text=event.target.value;setQuestionDraft(current=>({...current,text}));}} required maxLength={8000}/></label><label>{t("ldx.24")}<select aria-label={t("ldx.24")} name="visibility" value={questionDraft.visibility} onChange={event=>{const visibility=event.target.value as Scope;setQuestionDraft(current=>({...current,visibility}));}}><option value="PRIVATE_TO_INSTRUCTORS">{t("ldx.25")}</option><option value="CLASS">{t("ldx.26")}</option></select></label><div className={styles.row}><button disabled={busy||!selection}>{t("ldx.27")}</button></div></form></details>
+    {!questions.length&&<p className={styles.muted}>{t("ldx.28")}</p>}
     <ul className={styles.list}>{questions.map(question=><li className={styles.material} key={question.id}>
-      <h3>{t("ldx.53", { p: question.page_no })} · {question.author_name||t("ldx.29")}</h3>
-      <p className={styles.muted}>{question.visibility==="CLASS"?t("ldx.30"):t("ldx.31")}</p>
-      <p style={{whiteSpace:"pre-wrap"}}>{question.body}</p>
-      <div className={styles.row}>
+      <div className={styles.row}><span className={styles.asker}><h3>{t("ldx.53", { p: question.page_no })} · {question.author_name||t("ldx.29")}</h3>
+      <small>{question.visibility==="CLASS"?t("ldx.30"):t("ldx.31")}</small></span>
         {onSource&&<IconButton label={t("ldx.54", { p: question.page_no })} icon={<ArrowUpRight size={16} />} disabled={busy} onClick={()=>onSource(question.page_no)} />}
         {actorId&&actorId===question.author_id&&<IconButton label={question.visibility==="CLASS"?t("ldx.32"):t("ldx.33")} icon={question.visibility==="CLASS"?<Lock size={16} />:<Share2 size={16} />} disabled={busy} onClick={()=>void run(()=>previewSharing(question))} />}
       </div>
-      <ul>{question.replies?.map(reply=><li key={reply.id}>
+      <p style={{whiteSpace:"pre-wrap"}}>{question.body}</p>
+      {question.replies?.length>0&&<ul className={styles.thread}>{question.replies.map(reply=><li key={reply.id}>
         <strong>{reply.author_name||t("ldx.29")}</strong>
         {reply.visibility==="PRIVATE_TO_INSTRUCTORS"&&question.visibility==="CLASS"&&<span> {t("ldx.34")}</span>}
         {reply.endorsed&&<span> {t("ldx.35")}</span>}
         <p style={{whiteSpace:"pre-wrap"}}>{reply.body}</p>
         {canManage&&!reply.endorsed&&<IconButton label={t("ldx.36")} icon={<BadgeCheck size={16} />} showLabel variant="outline" disabled={busy} onClick={()=>void run(async()=>{await api.write(`/replies/${reply.id}/endorse`,{});})} />}
-      </li>)}</ul>
-      <form className={styles.form} onSubmit={event=>{
+      </li>)}</ul>}
+      <details open={!!replyDrafts[question.id]?.text||undefined}><summary>{t("ldx.61")}</summary>
+      <form className={styles.stack} onSubmit={event=>{
         event.preventDefault();const form=event.currentTarget;const body=String(new FormData(form).get("body")||"").trim();
         const submitted=replyDrafts[question.id];
         void run(async()=>{await writeDraft(`/questions/${question.id}/replies`,{body,question_revision:question.revision});setReplyDrafts(current=>current[question.id]===submitted?{...current,[question.id]:{text:""}}:current);});
@@ -149,15 +171,17 @@ export function LearningDiscussion({ versionId, renditionId, selection, canManag
         <p className={styles.muted}>{question.visibility==="CLASS"?t("ldx.38"):t("ldx.39")}</p>
         <IconButton label={t("ldx.40")} icon={<Send size={16} />} showLabel variant="primary" type="submit" disabled={busy} />
       </form>
+      </details>
     </li>)}</ul>
-    <AccessibleDialog open={!!sharing} onClose={()=>setSharing(null)} preventClose={busy} labelledBy="learning-question-sharing-title" className={styles.dialog}>
+    </section>
+    <AccessibleDialog open={!!sharing} onClose={()=>setSharing(null)} preventClose={busy} labelledBy="learning-question-sharing-title" className={`campus-sheet ${styles.dialog}`}>
       <h2 id="learning-question-sharing-title">{sharing?.kind === "note" ? t("ldx.41") : t("ldx.42")}</h2>
       {sharing&&<>
         <p>{t("ldx.53", { p: sharing.preview.sharing.page_no })} · {sharing.kind === "note" ? t("ldx.43") : sharing.preview.sharing.to==="CLASS"?t("ldx.49"):t("ldx.50")}</p>
         <blockquote style={{whiteSpace:"pre-wrap"}}>{sharing.preview.sharing.body}</blockquote>
         {sharing.preview.sharing.anchor.text_quote?.exact&&<p>{t("ldx.55", { q: sharing.preview.sharing.anchor.text_quote.exact })}</p>}
-        <label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/> {t("ldx.44")}</label>
-        <div className={styles.row}><button disabled={busy} onClick={()=>setSharing(null)}>{t("ldx.45")}</button><button disabled={busy||!confirmed} onClick={()=>void run(applySharing)}>{sharing.kind === "note" ? t("ldx.51") : t("ldx.52")}</button></div>
+        <label className="campus-check"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/><span>{t("ldx.44")}</span></label>
+        <div className="campus-sheet-foot"><button className="fluent-btn-secondary" disabled={busy} onClick={()=>setSharing(null)}>{t("ldx.45")}</button><button className="fluent-btn-primary" disabled={busy||!confirmed} onClick={()=>void run(applySharing)}>{sharing.kind === "note" ? t("ldx.51") : t("ldx.52")}</button></div>
       </>}
     </AccessibleDialog>
   </section>;

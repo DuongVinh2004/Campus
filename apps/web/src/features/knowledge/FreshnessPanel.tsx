@@ -1,30 +1,27 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarCheck2 } from "lucide-react";
+import { AsyncState } from "@/components/AsyncState";
+import { CheckedForm, Field } from "@/components/shared/fields";
+import { fullDate } from "@/lib/vn-date";
 import { ApiClientError } from "../../lib/api/client";
 import { freshnessApi, type FreshnessItem, type FreshnessReport, type FreshnessState } from "../../lib/knowledge-freshness-api";
 
-const STATE_LABEL: Record<FreshnessState, string> = {
-  EXPIRED: "Đã hết hiệu lực",
-  OVERDUE: "Quá hạn rà soát",
-  DUE_SOON: "Sắp đến hạn",
-  OK: "Còn hạn",
+const STATES: Record<FreshnessState, { text: string; tone: string }> = {
+  EXPIRED: { text: "Đã hết hiệu lực", tone: "danger" },
+  OVERDUE: { text: "Quá hạn rà soát", tone: "danger" },
+  DUE_SOON: { text: "Sắp đến hạn", tone: "warning" },
+  OK: { text: "Còn hạn", tone: "success" },
 };
-const FILTERS: Array<"ALL" | FreshnessState> = ["ALL", "EXPIRED", "OVERDUE", "DUE_SOON", "OK"];
+const ORDER: FreshnessState[] = ["EXPIRED", "OVERDUE", "DUE_SOON", "OK"];
 const MIN_NOTE = 10;
-const TIME_ZONE = "Asia/Ho_Chi_Minh";
-
-function date(iso: string | null): string {
-  if (!iso) return "—";
-  const value = new Date(iso);
-  return Number.isNaN(value.getTime()) ? iso : new Intl.DateTimeFormat("vi-VN", { timeZone: TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric" }).format(value);
-}
 
 function dueText(item: FreshnessItem): string {
   if (item.due_at === null || item.days_left === null) return "Chưa có mốc rà soát";
-  const what = item.reason === "EFFECTIVE_UNTIL" ? "Hết hiệu lực" : "Rà soát lại";
-  if (item.days_left < 0) return `${what} ${date(item.due_at)} (quá ${-item.days_left} ngày)`;
-  return `${what} ${date(item.due_at)} (còn ${item.days_left} ngày)`;
+  const what = item.reason === "EFFECTIVE_UNTIL" ? "Hết hiệu lực" : "Cần rà soát lại";
+  const left = item.days_left;
+  return `${what} ngày ${fullDate(item.due_at)}, ${left < 0 ? `quá ${-left} ngày` : left === 0 ? "đúng hôm nay" : `còn ${left} ngày`}`;
 }
 
 function Row({ item, onReviewed }: { item: FreshnessItem; onReviewed: () => void }) {
@@ -32,18 +29,15 @@ function Row({ item, onReviewed }: { item: FreshnessItem; onReviewed: () => void
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = note.trim().length >= MIN_NOTE;
   // An expired source is already left out of answers; checking it again would not bring it back, so no button.
   const canReview = item.state !== "EXPIRED";
+  const urgent = item.state === "OVERDUE" || item.state === "DUE_SOON";
 
   async function submit() {
-    if (!valid || busy) return;
-    setBusy(true);
-    setError(null);
+    setBusy(true); setError(null);
     try {
       await freshnessApi.reviewed(item.source_id, note.trim());
-      setOpen(false);
-      setNote("");
+      setOpen(false); setNote("");
       onReviewed();
     } catch (caught) {
       setError(caught instanceof ApiClientError ? caught.message : "Không ghi nhận được. Hãy thử lại.");
@@ -52,47 +46,27 @@ function Row({ item, onReviewed }: { item: FreshnessItem; onReviewed: () => void
     }
   }
 
-  const stateTone: Record<FreshnessState, "danger" | "warning" | "info" | "success"> = {
-    EXPIRED: "danger",
-    OVERDUE: "danger",
-    DUE_SOON: "warning",
-    OK: "success",
-  };
-
   return (
-    <li data-testid={`freshness-${item.source_id}`} data-state={item.state} className="campus-panel space-y-2.5 p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="break-words font-semibold text-[var(--text-primary)]">{item.title}</p>
-          <p className="text-xs text-[var(--text-secondary)]">{item.owner_unit}{item.version_label ? ` · ${item.version_label}` : ""}</p>
-        </div>
-        <span className="campus-pill" data-tone={stateTone[item.state]}>{STATE_LABEL[item.state]}</span>
+    <li data-testid={`freshness-${item.source_id}`} data-state={item.state} className="campus-entry">
+      <div className="campus-entry-what">
+        <strong>{item.title}</strong>
+        <span>{[item.owner_unit, item.version_label].filter(Boolean).join(", ")}</span>
+        <span className={urgent ? "campus-warn" : undefined}>{dueText(item)}</span>
+        {item.applicability_unknown && <small>Chưa rõ nguồn này áp dụng cho ai.</small>}
+        {item.last_review && <small>Rà soát gần nhất {fullDate(item.last_review.reviewed_at)}: {item.last_review.note}</small>}
       </div>
-      <p className="text-sm text-[var(--text-secondary)]">{dueText(item)}</p>
-      {item.applicability_unknown ? (
-        <p className="text-xs text-[var(--text-muted)]">Chưa rõ phạm vi áp dụng của nguồn này.</p>
-      ) : null}
-      {item.last_review ? (
-        <p className="text-xs text-[var(--text-secondary)]">Rà soát gần nhất {date(item.last_review.reviewed_at)}: {item.last_review.note}</p>
-      ) : null}
-      {canReview && !open ? (
-        <button type="button" onClick={() => setOpen(true)} className="fluent-btn-secondary">Đã rà soát nguồn này</button>
-      ) : null}
-      {open ? (
-        <div className="space-y-2.5 pt-1">
-          <label className="block text-sm font-medium text-[var(--text-primary)]" htmlFor={`note-${item.source_id}`}>Ghi chú rà soát (ít nhất {MIN_NOTE} ký tự)</label>
-          <textarea id={`note-${item.source_id}`} value={note} onChange={(event) => setNote(event.target.value)} rows={3} maxLength={1000}
-                    className="fluent-input w-full text-sm" />
-          {error ? <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p> : null}
-          <div className="flex gap-2">
-            <button type="button" disabled={!valid || busy} onClick={() => void submit()}
-                    className="fluent-btn-primary">
-              {busy ? "Đang ghi…" : "Ghi nhận"}
-            </button>
-            <button type="button" onClick={() => { setOpen(false); setError(null); }} className="fluent-btn-secondary">Hủy</button>
-          </div>
+      <span className="campus-pill" data-tone={STATES[item.state].tone}>{STATES[item.state].text}</span>
+      {canReview && !open && <div className="campus-entry-actions"><button type="button" onClick={() => setOpen(true)} className={urgent ? "fluent-btn-secondary" : "campus-text-button"}>Đã rà soát<span className="sr-only"> {item.title}</span></button></div>}
+      {open && (
+        <div className="campus-entry-form">
+          <CheckedForm label={`Rà soát ${item.title}`} submit={busy ? "Đang ghi…" : "Ghi nhận"} busy={busy} onClose={() => { setOpen(false); setError(null); }} onSubmit={() => void submit()}
+            note="Mở văn bản gốc, so với bản trợ lý đang dùng rồi ghi lại kết quả.">
+            <Field label="Ghi chú rà soát" wide><textarea value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={1000} required data-min={MIN_NOTE}
+              data-need={`Ghi chú rà soát (ít nhất ${MIN_NOTE} ký tự)`} placeholder="Ví dụ: Đã so với bản đăng trên trang đào tạo, không có thay đổi." /></Field>
+          </CheckedForm>
+          {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
         </div>
-      ) : null}
+      )}
     </li>
   );
 }
@@ -117,43 +91,33 @@ export function FreshnessPanel() {
     void load();
   }, [load]);
 
-  const shown = useMemo(() => (report?.items ?? []).filter((item) => filter === "ALL" || item.state === filter), [report, filter]);
+  const items = useMemo(() => [...(report?.items ?? [])].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state)), [report]);
+  const shown = items.filter(item => filter === "ALL" || item.state === filter);
 
-  if (forbidden) return <p data-testid="freshness-forbidden" role="alert" className="campus-panel p-4 text-sm">Chỉ quản trị tri thức mới xem được hiệu lực của nguồn.</p>;
-  if (!report) {
-    return error ? (
-      <div data-testid="freshness-error" role="alert" className="campus-panel space-y-3 p-4">
-        <p className="text-sm text-[var(--color-danger)]">{error}</p>
-        <button type="button" onClick={() => void load()} className="fluent-btn-secondary">Thử lại</button>
-      </div>
-    ) : <p data-testid="freshness-loading" role="status" className="campus-panel p-4 text-sm text-[var(--text-secondary)]">Đang tải hiệu lực của nguồn…</p>;
-  }
+  if (forbidden) return <p data-testid="freshness-forbidden" role="alert" className="campus-alert" data-tone="warning">Chỉ quản trị tri thức mới xem được hiệu lực của nguồn.</p>;
+  if (!report) return (
+    <div className="campus-panel" data-testid={error ? "freshness-error" : "freshness-loading"}>
+      <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải hiệu lực của nguồn…" onRetry={() => void load()} />
+    </div>
+  );
 
+  // Chips only for states that hold something, plus the one that is chosen, so nobody opens an empty list by mistake.
+  const chips = ORDER.filter(state => report.summary[state] > 0 || state === filter);
   return (
-    <section data-testid="freshness-panel" aria-labelledby="freshness-heading" className="space-y-4">
-      <header>
-        <h2 id="freshness-heading" className="text-xl font-semibold text-[var(--text-primary)]">Hiệu lực của nguồn</h2>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Nguồn đã hết hiệu lực không còn xuất hiện trong câu trả lời. Nguồn không có ngày hết hạn được nhắc rà soát lại sau 12 tháng.
-        </p>
-      </header>
-      <ul className="campus-filter-chips" role="group" aria-label="Lọc theo trạng thái">
-        {FILTERS.map((name) => (
-          <li key={name}>
-            <button type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}
-                    className="min-h-[44px] font-medium cursor-pointer transition-colors">
-              {name === "ALL" ? "Tất cả" : STATE_LABEL[name]}{" "}
-              <span>({name === "ALL" ? report.items.length : report.summary[name]})</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {report.summary.applicability_unknown ? (
-        <p className="text-sm text-[var(--text-secondary)]">{report.summary.applicability_unknown} nguồn chưa rõ phạm vi áp dụng.</p>
-      ) : null}
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger,#c0392b)]">{error}</p> : null}
-      {shown.length === 0 ? <p data-testid="freshness-empty" className="text-sm text-[var(--text-secondary)]">Không có nguồn nào ở mục này.</p> : (
-        <ul className="space-y-3">{shown.map((item) => <Row key={item.source_id} item={item} onReviewed={() => void load()} />)}</ul>
+    <section data-testid="freshness-panel" aria-labelledby="freshness-heading" className="campus-panel">
+      <h2 id="freshness-heading">Các nguồn trợ lý đang dùng</h2>
+      <p className="campus-note">Nguồn hết hiệu lực không còn xuất hiện trong câu trả lời. Nguồn không ghi ngày hết hạn được nhắc rà soát lại sau 12 tháng.{report.summary.applicability_unknown > 0 && ` Có ${report.summary.applicability_unknown} nguồn chưa rõ phạm vi áp dụng.`}</p>
+      {report.items.length > 0 && (
+        <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
+          <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>Tất cả ({report.items.length})</button>
+          {chips.map(state => <button key={state} type="button" aria-pressed={filter === state} onClick={() => setFilter(state)}>{STATES[state].text} ({report.summary[state]})</button>)}
+        </div>
+      )}
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {report.items.length === 0 ? (
+        <div className="campus-empty-state" data-testid="freshness-empty"><CalendarCheck2 aria-hidden="true" /><h2>Chưa có nguồn nào được phát hành</h2><p>Khi trợ lý có tài liệu để dùng, hạn hiệu lực của từng tài liệu sẽ hiện ở đây.</p></div>
+      ) : shown.length === 0 ? <p data-testid="freshness-empty" className="campus-note">Không còn nguồn nào ở mục này.</p> : (
+        <ul className="campus-entries">{shown.map((item) => <Row key={item.source_id} item={item} onReviewed={() => void load()} />)}</ul>
       )}
     </section>
   );

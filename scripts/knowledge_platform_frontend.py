@@ -19,7 +19,6 @@ def prepare():
     scope = frontend.FRONTEND
     if scope.exists():
         raise ValueError("Fresh snapshot required; failed builds remain retained")
-    # Current homepage takes searchParams; preserve the actual component signature.
     for folder in ("src", "public"):
         for source in sorted((frontend.SOURCE / folder).rglob("*")):
             checked_path(source, ROOT)
@@ -30,9 +29,7 @@ def prepare():
                 if relative.parts[:2]==("src","app") and len(relative.parts)>3:
                     if relative.parts[2] not in runtime_routes.top_level_page_folders():
                         continue
-                if relative.as_posix()=="src/app/page.tsx":
-                    frontend.write(scope / relative,b'import { redirect } from "next/navigation";\nexport default function Page() { redirect("/chat"); }\n')
-                elif relative.as_posix()=="src/app/knowledge/page.tsx":
+                if relative.as_posix()=="src/app/knowledge/page.tsx":
                     frontend.write(scope / relative,b'import { redirect } from "next/navigation";\nexport default function Page() { redirect("/knowledge/sources"); }\n')
                 else:
                     frontend.write(scope / relative, source.read_bytes())

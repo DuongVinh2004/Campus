@@ -41,7 +41,7 @@ test("@model HUCE followup: unaccented credits, source drawer, exclusion and top
       await page.getByRole("button", { name: /nguồn/i }).last().click();
       const [source] = await Promise.all([
         page.waitForResponse(r => /\/citations\/[^/]+\/source$/.test(new URL(r.url()).pathname)),
-        page.getByRole("button", { name: "Mở đoạn nguồn gốc", exact: true }).first().click(),
+        page.getByRole("button", { name: "Xem cả đoạn gốc", exact: true }).first().click(),
       ]);
       expect(source.status()).toBe(200);
       await expect(page.getByTestId("original-source-text")).toBeVisible();

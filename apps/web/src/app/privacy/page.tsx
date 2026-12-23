@@ -122,7 +122,7 @@ function ExistingPrivacyPage() {
       setStatus("success");
     } catch {
       // No made-up notice or requests when the service cannot be read: say so and offer a retry.
-      setErrorMessage("Chưa đọc được thông tin quyền riêng tư. Vui lòng thử lại.");
+      setErrorMessage("Chưa đọc được thông tin quyền riêng tư. Hãy thử lại.");
       setStatus("error");
     }
   }, []);
@@ -154,7 +154,7 @@ function ExistingPrivacyPage() {
       const receipt = await client.post<PrivacyRequestItem>("/v1/privacy/requests", { request_type: "DELETION" });
       if (receipt) setRequests((prev) => [toRequestStatus(receipt), ...prev]);
     } catch {
-      window.alert("Chưa gửi được yêu cầu xóa dữ liệu. Vui lòng thử lại sau.");
+      window.alert("Chưa gửi được yêu cầu xóa dữ liệu. Hãy thử lại sau.");
     }
   }, []);
 

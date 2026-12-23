@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useT } from "@/lib/i18n";
-import { ThumbsUp, ThumbsDown } from "lucide-react";
+import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
 
 export type FeedbackRating = "helpful" | "not_helpful";
 
@@ -38,94 +38,40 @@ export function AnswerFeedback({ answerId, onFeedbackSubmit }: AnswerFeedbackPro
     }
   };
 
-  if (submitted) {
-    return (
-      <div
-        aria-live="polite"
-        className="text-xs text-emerald-600 dark:text-emerald-400 py-1 font-medium"
-      >
-        {t("c3AnswerFeedback.2")}
-      </div>
-    );
-  }
+  if (submitted) return <p aria-live="polite" className="chat-thanks"><Check size={18} aria-hidden="true" />{t("c3AnswerFeedback.2")}</p>;
 
+  const comment = [reason, detail.trim()].filter(Boolean).join(" — ") || undefined;
   return (
     // `contents`: the two thumbs sit in the answer's action row; the reason form and errors wrap to a line of their own.
     <div className="contents">
-      <div role="group" aria-label={t("c3AnswerFeedback.3")} className="inline-flex items-center gap-0.5">
-        <button
-          type="button"
-          onClick={() => handleVote("helpful")}
-          disabled={isSubmitting}
-          aria-label={t("c3AnswerFeedback.4")}
-          aria-pressed={selectedRating === "helpful"}
-          title={t("c3AnswerFeedback.4")}
-          className={`p-1.5 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
-            selectedRating === "helpful"
-              ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
-          } ${isSubmitting ? "cursor-not-allowed opacity-60" : ""}`}
-        >
-          <ThumbsUp className="w-4 h-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => { setSelectedRating("not_helpful"); setAskingWhy(true); setErrorMessage(null); }}
-          disabled={isSubmitting}
-          aria-label={t("c3AnswerFeedback.5")}
-          aria-pressed={selectedRating === "not_helpful"}
-          title={t("c3AnswerFeedback.5")}
-          className={`p-1.5 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
-            selectedRating === "not_helpful"
-              ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
-              : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
-          } ${isSubmitting ? "cursor-not-allowed opacity-60" : ""}`}
-        >
-          <ThumbsDown className="w-4 h-4" aria-hidden="true" />
-        </button>
+      <div role="group" aria-label={t("c3AnswerFeedback.3")} className="chat-rate">
+        <button type="button" className="chat-act" onClick={() => void handleVote("helpful")} disabled={isSubmitting}
+          aria-label={t("c3AnswerFeedback.4")} aria-pressed={selectedRating === "helpful"} title={t("c3AnswerFeedback.4")}><ThumbsUp size={18} aria-hidden="true" /></button>
+        <button type="button" className="chat-act" onClick={() => { setSelectedRating("not_helpful"); setAskingWhy(true); setErrorMessage(null); }} disabled={isSubmitting}
+          aria-label={t("c3AnswerFeedback.5")} aria-pressed={selectedRating === "not_helpful"} title={t("c3AnswerFeedback.5")}><ThumbsDown size={18} aria-hidden="true" /></button>
       </div>
 
       {askingWhy && (
-        <fieldset className="basis-full mt-1 space-y-2 rounded-xl border border-[var(--border-color)] p-3 text-xs" disabled={isSubmitting}>
-          <legend className="px-1 font-medium">{t("c3AnswerFeedback.why")}</legend>
-          <div className="flex flex-wrap gap-1.5">
+        <fieldset className="chat-why" disabled={isSubmitting}>
+          <legend>{t("c3AnswerFeedback.why")}</legend>
+          <div className="chat-why-reasons">
             {REASON_KEYS.map(key => (
-              <button key={key} type="button" aria-pressed={reason === t(key)} onClick={() => setReason(reason === t(key) ? "" : t(key))}
-                className={`rounded-full border px-3 py-1 ${reason === t(key) ? "border-rose-300 bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" : "border-[var(--border-color)]"}`}>
-                {t(key)}
-              </button>
+              <button key={key} type="button" aria-pressed={reason === t(key)} onClick={() => setReason(reason === t(key) ? "" : t(key))}>{t(key)}</button>
             ))}
           </div>
-          <label className="block">{t("c3AnswerFeedback.detail")}
-            <textarea className="fluent-input mt-1 w-full text-xs" rows={2} maxLength={500} value={detail} onChange={e => setDetail(e.target.value)} />
+          <label className="campus-field"><span>{t("c3AnswerFeedback.detail")}</span>
+            <textarea rows={2} maxLength={500} value={detail} onChange={e => setDetail(e.target.value)} />
           </label>
-          <div className="flex gap-2">
-            <button type="button" className="fluent-btn-primary text-xs" onClick={() => {
-              const comment = [reason, detail.trim()].filter(Boolean).join(" — ");
-              void handleVote("not_helpful", comment || undefined);
-            }}>{t("c3AnswerFeedback.send")}</button>
-            <button type="button" className="fluent-btn-secondary text-xs" onClick={() => void handleVote("not_helpful")}>{t("c3AnswerFeedback.skip")}</button>
+          <div className="chat-why-foot">
+            <button type="button" className="fluent-btn-primary" onClick={() => void handleVote("not_helpful", comment)}>{t("c3AnswerFeedback.send")}</button>
+            <button type="button" className="campus-text-button" onClick={() => void handleVote("not_helpful")}>{t("c3AnswerFeedback.skip")}</button>
           </div>
         </fieldset>
       )}
 
-      {errorMessage && (
-        <div
-          role="alert"
-          className="basis-full flex items-center gap-2 text-xs text-rose-600 dark:text-rose-400 mt-1"
-        >
-          <span>{errorMessage}</span>
-          {selectedRating && (
-            <button
-              type="button"
-              onClick={() => handleVote(selectedRating, [reason, detail.trim()].filter(Boolean).join(" — ") || undefined)}
-              className="text-xs underline bg-transparent border-0 text-rose-600 dark:text-rose-400 cursor-pointer px-1 py-0.5 font-medium hover:text-rose-700 dark:hover:text-rose-300"
-            >
-              {t("c3AnswerFeedback.6")}
-            </button>
-          )}
-        </div>
-      )}
+      {errorMessage && <p role="alert" className="chat-note" data-tone="danger">{errorMessage}
+        {selectedRating && <button type="button" className="campus-text-button" onClick={() => void handleVote(selectedRating, comment)}>{t("c3AnswerFeedback.6")}</button>}
+      </p>}
     </div>
   );
 }

@@ -2,13 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { useT, type MessageKey } from "../../lib/i18n";
 import { announcementsApi, type AnnouncementSummary } from "../../lib/announcements-api";
 
-const PRIORITY_WORD: Record<string, string> = { URGENT: "Khẩn", IMPORTANT: "Quan trọng", NORMAL: "Thông báo" };
+const PRIORITY_KEY: Record<string, MessageKey> = { URGENT: "newsCard.URGENT", IMPORTANT: "newsCard.IMPORTANT", NORMAL: "newsCard.NORMAL" };
 const SHOWN = 3;
 
 /** Home page card (F1.7): the newest unread official announcements of the signed-in person, at most three. */
 export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
+  const t = useT();
   const [items, setItems] = useState<AnnouncementSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -18,25 +21,30 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được thông báo."); });
     return () => { alive = false; };
   }, []);
-  if (quiet && (error || !items || items.length === 0)) return null;  // the chat welcome shows it only when there is news
+  if (quiet && (error || !items || items.length === 0)) return null;
   return (
-    <section aria-labelledby="home-announcements-title" className="campus-card space-y-2">
-      <h2 id="home-announcements-title">Thông báo mới</h2>
-      {error ? <p role="alert">{error}</p> : !items ? <p role="status">Đang tải thông báo…</p> : items.length === 0 ? (
-        <p>Bạn đã đọc hết thông báo.</p>
+    <section aria-labelledby="home-announcements-title" className="campus-panel today-panel">
+      <header>
+        <h2 id="home-announcements-title">{t("newsCard.title")}</h2>
+        <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
+      </header>
+      {error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
+        <p className="today-empty">{t("newsCard.empty")}</p>
       ) : (
-        <ul>
+        <ul className="today-news">
           {items.slice(0, SHOWN).map(item => (
             <li key={item.id}>
-              <strong>{PRIORITY_WORD[item.priority] ?? "Thông báo"}</strong>
-              {item.requires_ack && " · cần xác nhận"}: <Link href={`/announcements?id=${encodeURIComponent(item.id)}`}>{item.title}</Link>
-              {item.issuer_unit && <small> — {item.issuer_unit}</small>}
+              <Link href={`/announcements?id=${encodeURIComponent(item.id)}`}>{item.title}</Link>
+              <p>
+                {item.priority !== "NORMAL" && <span className="campus-pill" data-tone={item.priority === "URGENT" ? "danger" : "warning"}>{t(PRIORITY_KEY[item.priority])}</span>}
+                {item.requires_ack && <span className="campus-pill" data-tone="info">{t("newsCard.ack")}</span>}
+                {item.issuer_unit && <span>{item.issuer_unit}</span>}
+              </p>
             </li>
           ))}
         </ul>
       )}
-      {items && items.length > SHOWN && <p><small>Còn {items.length - SHOWN} thông báo chưa đọc.</small></p>}
-      <Link href="/announcements" className="inline-flex min-h-11 items-center">Xem tất cả thông báo</Link>
+      {items && items.length > SHOWN && <footer><small>{t("newsCard.more", { n: items.length - SHOWN })}</small></footer>}
     </section>
   );
 }

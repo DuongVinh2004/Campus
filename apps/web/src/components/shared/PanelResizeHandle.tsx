@@ -9,17 +9,23 @@ export function PanelResizeHandle({ label, width, onChange, min, max, defaultWid
   const handle = useRef<HTMLDivElement>(null);
   const latest = useRef({ width, onChange });
   latest.current = { width, onChange };
+  // The width the person chose: a window made narrow for a moment gives it back when it is wide again.
+  const chosen = useRef(width);
   function resize(value: number, element: HTMLElement) {
     const left = element.parentElement?.getBoundingClientRect().left ?? 0;
-    onChange(Math.round(Math.max(min, Math.min(value, max, window.innerWidth - left - 320))));
+    chosen.current = Math.round(Math.max(min, Math.min(value, max, window.innerWidth - left - 320)));
+    onChange(chosen.current);
   }
   useEffect(() => {
     const element = handle.current;
     if (!element) return;
     const constrain = () => {
+      // On a phone the panel is not on the screen, so the screen says nothing about its width.
+      if (element.parentElement && getComputedStyle(element.parentElement).display === "none") return;
       const left = element.parentElement?.getBoundingClientRect().left ?? 0;
       const limit = Math.max(min, Math.min(max, window.innerWidth - left - 320));
-      if (latest.current.width > limit) latest.current.onChange(Math.round(limit));
+      const next = Math.round(Math.min(chosen.current, limit));
+      if (next !== latest.current.width) latest.current.onChange(next);
     };
     const observer = new ResizeObserver(constrain);
     if (element.parentElement?.parentElement) observer.observe(element.parentElement.parentElement);

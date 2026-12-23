@@ -52,7 +52,7 @@ describe("refusal reasons", () => {
     fireEvent.change(screen.getByLabelText("Quyết định"), { target: { value: "RESOLVED" } });
     fireEvent.change(screen.getByLabelText(/Ghi chú/), { target: { value: "Đã thêm QĐ" } });
     fireEvent.click(screen.getByRole("button", { name: "Dùng bản đang chạy" }));
-    await waitFor(() => expect((screen.getByLabelText("Mã bản phát hành đã thay đổi") as HTMLInputElement).value).toBe("01a1f52c-db80-7e15-8e5e-9e7eff3b2d23"));
+    await waitFor(() => expect((screen.getByLabelText("Bản phát hành đã trả lời được") as HTMLInputElement).value).toBe("01a1f52c-db80-7e15-8e5e-9e7eff3b2d23"));
     expect(String(fetchMock.mock.calls[1][0])).toContain("/v1/knowledge/platform/state");
     fireEvent.click(screen.getByRole("button", { name: "Ghi nhận" }));
     expect(await screen.findByText("Đã đóng")).toBeTruthy();

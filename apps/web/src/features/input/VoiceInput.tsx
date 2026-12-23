@@ -2,11 +2,10 @@
 
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { LoaderCircle, Mic, Square } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { useT } from "@/lib/i18n";
 import { createPortal } from "react-dom";
-import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_ICON, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SECONDS = 60;
 // Measured on the D6b set (evals/results/asr-20261126): WebM/Opus at 32 kbit/s keeps the word error rate under 20 %.
@@ -107,49 +106,45 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
   }
 
   const open = state !== "idle" || Boolean(error);
-  const stopLabel = t("inp.stop", { s: seconds, max: MAX_SECONDS });
-  const trigger = compact
-    ? (state !== "recording"
-        ? <button type="button" className={INPUT_TOOL_ICON} disabled={state === "working"} onClick={() => void start()}
-            aria-label={t("inp.record")} aria-describedby={noteId} title={t("inp.record")}><Mic className="h-[18px] w-[18px]" aria-hidden="true" /></button>
-        : <button type="button" className={`${INPUT_TOOL_ICON} campus-input-recording text-red-600 dark:text-red-400`} aria-label={stopLabel}
-            title={stopLabel} onClick={() => void stop()}><Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" /></button>)
-    : (state !== "recording"
-        ? <button type="button" className={INPUT_TOOL_BUTTON} disabled={state === "working"} onClick={() => void start()}
-            aria-describedby={noteId} title={NOTE}><Mic className="h-3.5 w-3.5" aria-hidden="true" />{t("inp.record")}</button>
-        : <button type="button" className={`${INPUT_TOOL_BUTTON} border-red-300 text-red-700 dark:border-red-800 dark:text-red-300`}
-            onClick={() => void stop()}><Square className="h-3 w-3 fill-current" aria-hidden="true" />{stopLabel}</button>);
+  const iconLabel = state === "recording" ? t("inp.finish") : t("inp.record");
+  const trigger = state === "recording" && !compact ? null : (
+    <button type="button" className={compact ? `campus-input-icon${state === "recording" ? " campus-input-recording" : ""}` : "fluent-btn-secondary"}
+      disabled={state === "working"} aria-describedby={noteId} aria-label={compact ? iconLabel : undefined}
+      title={compact ? iconLabel : NOTE} onClick={() => void (state === "recording" ? stop() : start())}>
+      {state === "recording" ? <Square size={15} fill="currentColor" aria-hidden="true" /> : <Mic size={compact ? 19 : 17} aria-hidden="true" />}
+      {!compact && t("inp.record")}
+    </button>
+  );
   // The note is said before the microphone opens (screen readers through aria-describedby, sighted users on hover); shown in
-  // full while recording. In compact mode it stays next to the icon so aria-describedby always resolves.
-  const note = <p id={noteId} className={open ? "text-xs text-slate-500 dark:text-slate-400" : "sr-only"}>
-    {state === "recording" && compact ? `${stopLabel} · ${NOTE}` : NOTE}</p>;
-  const details = (
-    <>
-      {state === "working" && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.recognising")}</p>}
-      {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      {state === "ready" && (
-        <div className={INPUT_TOOL_PANEL}>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.heard")}
-            <textarea className={INPUT_TOOL_FIELD} value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <div className="flex justify-end gap-2">
-            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setText(""); setState("idle"); }}>{t("inp.discard")}</button>
-            <button type="button" className={INPUT_TOOL_PRIMARY} disabled={!text.trim()}
-              onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>{t("inp.send")}</button>
+  // full while recording. It stays in the page all the time so aria-describedby always resolves.
+  const card = open && (
+    <section aria-label={t("inp.voiceLabel")} className="ask-tool">
+      {state === "recording" && (
+        <>
+          <div className="ask-tool-live">
+            <i aria-hidden="true" /><strong>{t("inp.live", { s: seconds, max: MAX_SECONDS })}</strong>
+            <button type="button" className="fluent-btn-primary" onClick={() => void stop()}>{t("inp.stop")}</button>
           </div>
+          <div className="ask-tool-meter" aria-hidden="true"><span style={{ width: `${(seconds / MAX_SECONDS) * 100}%` }} /></div>
+        </>
+      )}
+      {state === "working" && <p role="status"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" />{t("inp.recognising")}</p>}
+      {error && <div role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
+      {state === "ready" && (
+        <label className="campus-field"><span>{t("inp.heard")}</span>
+          <textarea value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} />
+        </label>
+      )}
+      <p id={noteId}>{NOTE}</p>
+      {state === "ready" && (
+        <div className="ask-tool-foot">
+          <button type="button" className="fluent-btn-secondary" onClick={() => { setText(""); setState("idle"); }}>{t("inp.discard")}</button>
+          <button type="button" className="fluent-btn-primary" disabled={!text.trim()}
+            onClick={() => { onSend(text.trim()); setText(""); setState("idle"); }}>{t("inp.send")}</button>
         </div>
       )}
-    </>
-  );
-  if (compact) {
-    const card = open && <section aria-label={t("inp.voiceLabel")} className="campus-input-panel w-full space-y-2">{note}{details}</section>;
-    return <>{trigger}{!open && note}{card && (panelHost ? createPortal(card, panelHost) : card)}</>;
-  }
-  return (
-    <section aria-label={t("inp.voiceLabel")} className={open ? "w-full space-y-2" : undefined}>
-      {trigger}
-      {note}
-      {details}
+      {error && state === "idle" && <div className="ask-tool-foot"><button type="button" className="fluent-btn-secondary" onClick={() => setError(null)}>{t("inp.dismiss")}</button></div>}
     </section>
   );
+  return <>{trigger}{!open && <p id={noteId} className="sr-only">{NOTE}</p>}{card && (compact && panelHost ? createPortal(card, panelHost) : card)}</>;
 }

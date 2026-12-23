@@ -159,7 +159,7 @@ export function UnifiedAssistantWorkspace({ compact = false }: { compact?: boole
       ]} /></div>}
       onComposerTools={() => setToolsOpen(true)}
       audience={capabilities.audience} initialSidebarOpen={false} disabled={!active.loaded || Boolean(active.cursor) || Boolean(active.summary && !active.summary.can_continue) || capabilities.audience === "staff" && !runtime.surface.resource}
-      citationCount={Object.values(active.citations).flat().length} onOpenCitations={() => citations()} onCitationClick={citations} /></div>
+      onCitationClick={citations} /></div>
     </div>
     <AccessibleDialog open={detailsOpen} onClose={() => setDetailsOpen(false)} labelledBy="conversation-details-title" className="fixed right-3 top-20 w-[min(420px,calc(100vw-24px))] max-h-[75dvh] overflow-y-auto rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-5 shadow-xl text-[var(--text-primary)]">
       <header className="mb-4 flex items-center justify-between gap-3"><h2 id="conversation-details-title" className="font-semibold">Thông tin hội thoại</h2><button type="button" className="fluent-btn-secondary" onClick={() => setDetailsOpen(false)}>Đóng thông tin</button></header>

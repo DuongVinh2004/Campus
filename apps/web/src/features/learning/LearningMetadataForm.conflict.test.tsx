@@ -17,20 +17,20 @@ function Root({actor='teacher',record='record-a',show=true,read,save=vi.fn<Save>
     {(values,change)=><><label>Title<input value={values.title} onChange={event=>change('title',event.target.value)}/></label><label>Description<textarea value={values.description} onChange={event=>change('description',event.target.value)}/></label><button>Preview</button></>}
   </LearningMetadataForm>}</ChatDraftActor></ChatDraftSessionProvider>;
 }
-const compare=()=>fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));
-const apply=()=>fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+const compare=()=>fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));
+const apply=()=>fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
 
 it('retains unresolved comparison choices through route navigation without updating the write revision',async()=>{
   const read=vi.fn().mockResolvedValue(latest),save=vi.fn<Save>().mockRejectedValue(new Error('Synthetic preview failure'));
   const view=render(<Root read={read} save={save}/>);fireEvent.change(screen.getByLabelText('Title'),{target:{value:'My title'}});compare();
-  await screen.findByLabelText('Chọn nội dung: Title');expect(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();
+  await screen.findByLabelText('Chọn nội dung: Title');expect(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Chọn nội dung: Title'),{target:{value:'server'}});
   view.rerender(<Root read={read} save={save} show={false}/>);view.rerender(<Root read={read} save={save}/>);
   expect(screen.getByLabelText('Chọn nội dung: Title')).toHaveValue('server');expect(screen.getByLabelText('Title')).toHaveValue('My title');
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0].revision).toBe(3);
   await screen.findByText('Synthetic preview failure');apply();
   expect(screen.getByLabelText('Title')).toHaveValue('Server title');expect(screen.getByLabelText('Description')).toHaveValue('Server description');
-  expect(within(screen.getByRole('region',{name:'Nháp đã giữ 1'})).getByText('My title')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'Bản nháp đã giữ 1'})).getByText('My title')).toBeInTheDocument();
   expect(save).toHaveBeenCalledTimes(1);
 });
 
@@ -39,7 +39,7 @@ it('ignores an in-flight comparison when the draft changes before the read compl
   const read=vi.fn(()=>new Promise<MetadataSnapshot>(resolve=>{finish=resolve;}));
   render(<Root read={read}/>);fireEvent.change(screen.getByLabelText('Title'),{target:{value:'First edit'}});compare();await waitFor(()=>expect(finish).toBeTypeOf('function'));
   fireEvent.change(screen.getByLabelText('Title'),{target:{value:'More recent edit'}});await act(async()=>finish(latest));
-  expect(screen.getByLabelText('Title')).toHaveValue('More recent edit');expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();
+  expect(screen.getByLabelText('Title')).toHaveValue('More recent edit');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();
 });
 
 it.each(['owner','record','route'] as const)('aborts comparison across %s changes even when the transport ignores cancellation',async kind=>{
@@ -49,7 +49,7 @@ it.each(['owner','record','route'] as const)('aborts comparison across %s change
   const changed=kind==='owner'?{actor:'other-teacher'}:kind==='record'?{record:'record-b'}:{show:false};
   view.rerender(<Root read={read} {...changed}/>);expect(signal.aborted).toBe(true);await act(async()=>finish(latest));
   view.rerender(<Root read={read}/>);expect(screen.getByLabelText('Title')).toHaveValue('Private old draft');
-  expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();expect(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'})).toBeEnabled();
+  expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();expect(screen.getByRole('button',{name:'So với bản đã lưu'})).toBeEnabled();
 });
 
 it('hides an older comparison when a fresh read is denied and preserves the original draft and revision',async()=>{
@@ -57,8 +57,8 @@ it('hides an older comparison when a fresh read is denied and preserves the orig
   const save=vi.fn<Save>().mockRejectedValue(new Error('Keep synthetic draft'));
   render(<Root read={read} save={save}/>);fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Private edit'}});compare();await screen.findByLabelText('Chọn nội dung: Title');
   // The button reads "Đang đọc…" until the loading state clears one update later; wait for it instead of querying synchronously.
-  await screen.findByRole('button',{name:'Đối chiếu bản trên máy chủ'});compare();
-  await screen.findByText('Synthetic access denied');expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();expect(screen.queryByText('Server description')).toBeNull();
+  await screen.findByRole('button',{name:'So với bản đã lưu'});compare();
+  await screen.findByText('Synthetic access denied');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();expect(screen.queryByText('Server description')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0]).toMatchObject({title:'Private edit',revision:3});
 });
 
@@ -70,16 +70,16 @@ it('starts a new three-way baseline after adoption and retains every previous dr
   fireEvent.change(screen.getByLabelText('Description'),{target:{value:'My second description'}});compare();await screen.findByLabelText('Chọn nội dung: Description');
   fireEvent.change(screen.getByLabelText('Chọn nội dung: Description'),{target:{value:'server'}});apply();
   expect(screen.getByLabelText('Title')).toHaveValue('My title');expect(screen.getByLabelText('Description')).toHaveValue('Third server description');
-  expect(screen.getByText('Nháp trước khi đối chiếu (2)')).toBeInTheDocument();
-  expect(within(screen.getByRole('region',{name:'Nháp đã giữ 2'})).getByText('My second description')).toBeInTheDocument();
+  expect(screen.getByText('Bản nháp trước khi so (2)')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'Bản nháp đã giữ 2'})).getByText('My second description')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0].revision).toBe(5);
 });
 
 it.each([undefined,0,2,4.5])('rejects an incomplete or regressed server revision %s without rebasing',async revision=>{
   const read=vi.fn().mockResolvedValue({...latest,basis:{revision}});
   render(<Root read={read}/>);fireEvent.change(screen.getByLabelText('Title'),{target:{value:'My retained title'}});compare();
-  await screen.findByText('Bản trên máy chủ chưa đủ thông tin để đối chiếu.');
-  expect(screen.getByLabelText('Title')).toHaveValue('My retained title');expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();
+  await screen.findByText('Bản đã lưu chưa đủ thông tin để so.');
+  expect(screen.getByLabelText('Title')).toHaveValue('My retained title');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();
 });
 
 it('sends the latest retained fields when editing and submitting in the same event batch',async()=>{

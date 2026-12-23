@@ -2,11 +2,10 @@
 
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera, LoaderCircle } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { useT } from "@/lib/i18n";
 import { createPortal } from "react-dom";
-import { INPUT_TOOL_BUTTON, INPUT_TOOL_FIELD, INPUT_TOOL_ICON, INPUT_TOOL_PANEL, INPUT_TOOL_PRIMARY } from "./styles";
 
 export const MAX_SIDE = 2000;
 export const MAX_TEXT = 2000;
@@ -70,46 +69,38 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage,
   };
 
   const open = busy || Boolean(error) || Boolean(result);
+  const close = () => { setResult(null); setText(""); setQuestion(""); };
   // The native file control stays in the page for keyboard and screen readers but is drawn as a small button or an icon.
   const trigger = (
-    <label className={compact ? INPUT_TOOL_ICON : `${INPUT_TOOL_BUTTON} cursor-pointer focus-within:ring-2 focus-within:ring-blue-500`}
-      title={compact ? t("inp.pick") : undefined}>
-      <Camera className={compact ? "h-[18px] w-[18px]" : "h-3.5 w-3.5"} aria-hidden="true" />
+    <label className={compact ? "campus-input-icon" : "fluent-btn-secondary"} title={compact ? t("inp.pick") : undefined}>
+      <Camera size={compact ? 19 : 17} aria-hidden="true" />
       <span className={compact ? "sr-only" : undefined}>{t("inp.pick")}</span>
       <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
         onChange={e => void pick(e.target.files?.[0])} />
     </label>
   );
-  const details = (
-    <>
-      {busy && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t("inp.reading")}</p>}
-      {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+  const card = open && (
+    <section aria-label={t("inp.imageLabel")} className="ask-tool">
+      {busy && <p role="status"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" />{t("inp.reading")}</p>}
+      {error && <div role="alert" className="campus-alert" data-tone="danger"><p>{error}</p></div>}
       {result && (
-        <div className={INPUT_TOOL_PANEL}>
-          {result.warnings.includes("LOW_CONFIDENCE") && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t("inp.lowConfidence")}</p>}
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.readText")}
-            <textarea className={INPUT_TOOL_FIELD} value={text} maxLength={MAX_TEXT} rows={5} onChange={e => setText(e.target.value)} />
+        <>
+          {result.warnings.includes("LOW_CONFIDENCE") && <div role="status" className="campus-alert" data-tone="warning"><p>{t("inp.lowConfidence")}</p></div>}
+          <label className="campus-field"><span>{t("inp.readText")}</span>
+            <textarea value={text} maxLength={MAX_TEXT} rows={5} onChange={e => setText(e.target.value)} />
           </label>
-          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">{t("inp.yourQuestion")}
-            <input className={INPUT_TOOL_FIELD} type="text" value={question} onChange={e => setQuestion(e.target.value)} />
+          <label className="campus-field"><span>{t("inp.yourQuestion")}</span>
+            <input type="text" value={question} placeholder={t("inp.questionHint")} onChange={e => setQuestion(e.target.value)} />
           </label>
-          <div className="flex justify-end gap-2">
-            <button type="button" className={INPUT_TOOL_BUTTON} onClick={() => { setResult(null); setText(""); setQuestion(""); }}>{t("inp.dropImage")}</button>
-            <button type="button" className={INPUT_TOOL_PRIMARY} disabled={!question.trim()}
-              onClick={() => { onSend(composeMessage(question, text)); setResult(null); setText(""); setQuestion(""); }}>{t("inp.send")}</button>
+          <div className="ask-tool-foot">
+            <button type="button" className="fluent-btn-secondary" onClick={close}>{t("inp.dropImage")}</button>
+            <button type="button" className="fluent-btn-primary" disabled={!question.trim()}
+              onClick={() => { onSend(composeMessage(question, text)); close(); }}>{t("inp.send")}</button>
           </div>
-        </div>
+        </>
       )}
-    </>
-  );
-  if (compact) {
-    const card = open && <section aria-label={t("inp.imageLabel")} className="campus-input-panel w-full space-y-2">{details}</section>;
-    return <>{trigger}{card && (panelHost ? createPortal(card, panelHost) : card)}</>;
-  }
-  return (
-    <section aria-label={t("inp.imageLabel")} className={open ? "w-full space-y-2" : undefined}>
-      {trigger}
-      {details}
+      {error && !busy && <div className="ask-tool-foot"><button type="button" className="fluent-btn-secondary" onClick={() => setError(null)}>{t("inp.dismiss")}</button></div>}
     </section>
   );
+  return <>{trigger}{card && (compact && panelHost ? createPortal(card, panelHost) : card)}</>;
 }

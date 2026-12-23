@@ -11,19 +11,21 @@ describe("cookie session login", () => {
     render(<OwnerLogin />);
     fireEvent.submit(screen.getByRole("button", { name: "Đăng nhập" }).closest("form")!);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(status === 401 || status === 403 ? "mật khẩu không hợp lệ"
-      : status === 429 ? "tạm thời bị giới hạn" : "Dịch vụ đăng nhập chưa sẵn sàng");
+    expect(alert.textContent).toContain(status === 401 || status === 403 ? "mật khẩu không đúng"
+      : status === 429 ? "quá nhiều lần" : "hệ thống đang bận");
   });
   it.each([
-    ["STUDENT", "", "/chat"],
+    ["STUDENT", "", "/"],
     ["KNOWLEDGE_ADMIN", "", "/knowledge/sources"],
     ["TRAINING_OFFICER", "", "/training"],
     ["ACADEMIC_BOARD", "", "/training/approvals"],
     ["STUDENT", "/tickets?request=fixture", "/tickets?request=fixture"],
-    ["STUDENT", "https://outside.invalid/", "/chat"],
-    ["STUDENT", "//outside.invalid/", "/chat"],
-    ["STUDENT", "/\\outside.invalid/", "/chat"],
-    ["STUDENT", "/\noutside.invalid/", "/chat"],
+    ["STUDENT", "https://outside.invalid/", "/"],
+    ["STUDENT", "//outside.invalid/", "/"],
+    ["STUDENT", "/\\outside.invalid/", "/"],
+    ["STUDENT", "/\noutside.invalid/", "/"],
+    ["STUDENT", "javascript:alert(1)", "/"],
+    ["SUPPORT_OFFICER", "/no-such-page", "/staff"],
   ])("uses an HttpOnly session and safe redirect (%s, %s)", async (role, redirect, expected) => {
     const assign = vi.fn();
     const realWindow = window;

@@ -1,56 +1,60 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useT, type MessageKey } from "@/lib/i18n";
+import { whenIn } from "@/lib/vn-date";
 import { proceduresApi, type ProcedureRun } from "../../lib/procedures-api";
 import { PROCEDURES_CHANGED } from "./ProcedureRunner";
 
-const STATE: Record<string, string> = {
-  STARTED: "Mới bắt đầu", COLLECTING: "Đang điền", BLOCKED: "Chưa đủ điều kiện", READY_FOR_PREVIEW: "Sẵn sàng xem trước",
-  PREVIEWED: "Đã xem trước, chưa gửi", SUBMITTED: "Đã gửi", CANCELLED: "Đã hủy", EXPIRED: "Đã hết hạn",
+const STATE: Record<string, { label: MessageKey; tone: string }> = {
+  STARTED: { label: "proc.state.STARTED", tone: "info" }, COLLECTING: { label: "proc.state.COLLECTING", tone: "info" },
+  BLOCKED: { label: "proc.state.BLOCKED", tone: "warning" }, READY_FOR_PREVIEW: { label: "proc.state.READY", tone: "info" },
+  PREVIEWED: { label: "proc.state.READY", tone: "info" }, SUBMITTED: { label: "proc.state.SUBMITTED", tone: "success" },
+  CANCELLED: { label: "proc.state.CANCELLED", tone: "neutral" }, EXPIRED: { label: "proc.state.EXPIRED", tone: "neutral" },
 };
 const OPEN = new Set(["STARTED", "COLLECTING", "BLOCKED", "READY_FOR_PREVIEW", "PREVIEWED"]);
+const isEnded = (run: ProcedureRun) => run.state === "CANCELLED" || run.state === "EXPIRED";
 
-/** "Thủ tục của tôi": the student's procedure runs, unfinished ones first, with a link to continue or to the ticket. */
+/** "Thủ tục của tôi": the student's procedure runs, unfinished ones first, with a link to continue or to the case. */
 export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
+  const t = useT();
   const [runs, setRuns] = useState<ProcedureRun[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showEnded, setShowEnded] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () => proceduresApi.list().then(r => { if (alive) { setRuns(r.items ?? []); setError(null); } })
-      .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được danh sách thủ tục."); });
+      .catch(e => { if (alive) setError(e instanceof Error ? e.message : t("proc.listError")); });
     void load();
     // A run cancelled or sent above on the same page still showed as "Mới bắt đầu" until a reload.
     window.addEventListener(PROCEDURES_CHANGED, load);
     return () => { alive = false; window.removeEventListener(PROCEDURES_CHANGED, load); };
-  }, []);
-  if (error) return <p role="alert">{error}</p>;
-  if (!runs) return <p role="status">Đang tải thủ tục của bạn…</p>;
-  // Cancelled and expired runs are history: hidden unless asked for, so open and sent ones stay visible.
-  const ended = runs.filter(r => r.state === "CANCELLED" || r.state === "EXPIRED").length;
-  const ordered = [...runs].filter(r => showEnded || !(r.state === "CANCELLED" || r.state === "EXPIRED"))
-    .sort((a, b) => Number(OPEN.has(b.state)) - Number(OPEN.has(a.state)));
+  }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- t only words the error
+  if (error) return <p role="alert" className="campus-alert" data-tone="danger">{error}</p>;
+  if (!runs) return <p role="status" className="sr-only">{t("stx.5")}</p>;
+  // Cancelled and expired runs are history: folded away, so open and sent ones stay visible.
+  const ended = runs.filter(isEnded);
+  const ordered = runs.filter(r => !isEnded(r)).sort((a, b) => Number(OPEN.has(b.state)) - Number(OPEN.has(a.state)));
+  const row = (run: ProcedureRun) => {
+    const state = STATE[run.state];
+    const open = OPEN.has(run.state);
+    const current = run.id === currentRunId;
+    return (
+      <li key={run.id} className="campus-entry" data-muted={isEnded(run) || undefined} aria-current={current ? "true" : undefined}>
+        <div className="campus-entry-what">
+          <strong>{run.title || run.procedure_id}</strong>
+          <small>{[run.ticket?.code, open && run.expires_at ? t("proc.expires", { when: whenIn(run.expires_at, t) }) : null].filter(Boolean).join(" · ")}</small>
+        </div>
+        <span className="campus-pill" data-tone={state?.tone ?? "neutral"}>{state ? t(state.label) : run.state}</span>
+        {open && !current && <a className="fluent-btn-secondary" href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>{t("proc.continue")}</a>}
+        {run.state === "SUBMITTED" && <a className="fluent-btn-secondary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("proc.openCase")}</a>}
+      </li>
+    );
+  };
   return (
-    <section aria-labelledby="my-procedures" className="campus-card space-y-2">
-      <h2 id="my-procedures">Thủ tục của tôi</h2>
-      {ended > 0 && (
-        <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" checked={showEnded} onChange={e => setShowEnded(e.target.checked)} /> Hiện cả {ended} thủ tục đã hủy hoặc hết hạn
-        </label>
-      )}
-      {ordered.length === 0 ? <p>{runs.length === 0 ? "Bạn chưa bắt đầu thủ tục nào." : "Không có thủ tục đang làm hoặc đã gửi."}</p> : (
-        <ul>
-          {ordered.map(run => (
-            <li key={run.id} aria-current={run.id === currentRunId ? "true" : undefined}>
-              <strong>{run.title || run.procedure_id}</strong> · {STATE[run.state] ?? run.state}
-              {run.ticket?.code && <> · mã hồ sơ {run.ticket.code}</>}
-              {OPEN.has(run.state) && run.id !== currentRunId && <> · <a className="inline-flex min-h-6 items-center" href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>Làm tiếp</a></>}
-              {run.state === "SUBMITTED" && <> · <a className="inline-flex min-h-6 items-center" href="/tickets">Xem hồ sơ</a></>}
-              {OPEN.has(run.state) && run.expires_at && <small> (hết hạn {new Date(run.expires_at).toLocaleDateString("vi-VN")})</small>}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section aria-labelledby="my-procedures" className="campus-panel">
+      <h2 id="my-procedures">{t("proc.mine")}</h2>
+      {ordered.length === 0 ? <p className="case-none">{t(runs.length === 0 ? "proc.none" : "proc.noneOpen")}</p> : <ul className="campus-entries">{ordered.map(row)}</ul>}
+      {ended.length > 0 && <details className="campus-more"><summary>{t("proc.ended", { n: ended.length })}</summary><ul className="campus-entries">{ended.map(row)}</ul></details>}
     </section>
   );
 }

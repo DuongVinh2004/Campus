@@ -1,7 +1,8 @@
 "use client";
 
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
-import React, { FormEvent, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
+import { CheckedForm, Field } from "@/components/shared/fields";
 import { usePreviewImages } from "./use-preview-images";
 
 type Page = { page: number; text: string; expected_page_sha256: string; preview_image_sha256: string };
@@ -16,7 +17,9 @@ async function request(path: string, init: RequestInit = {}) {
   if (!response.ok) { const problem = await response.json().catch(() => ({})); throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : typeof problem.detail === "string" ? problem.detail : `Chưa thực hiện được (${response.status}).`); }
   return response;
 }
+const send = (path: string, key: string, body: unknown) => request(path, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify(body) });
 
+/** Proposing better text for one page next to its picture, and deciding on somebody else's proposal. The original stays. */
 export function RenditionCorrection({ versionId, actorId, authorId, onCreated }: {
   versionId: string; actorId: string; authorId: string; onCreated: (id: string) => void;
 }) {
@@ -25,13 +28,14 @@ export function RenditionCorrection({ versionId, actorId, authorId, onCreated }:
   const [history, setHistory] = useState<Item[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [texts, setTexts] = useState<Record<number,string>>({});
-  const [reviewVerdict, setReviewVerdict] = useState("REJECTED");
+  const [texts, setTexts] = useState<Record<number, string>>({});
+  const [verdict, setVerdict] = useState("REJECTED");
   const { images, cacheImage } = usePreviewImages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const key = useRef<string | null>(null);
+  const forget = () => { key.current = null; };
   async function load() {
     const [a, b] = await Promise.all([request(`${base}/versions/${versionId}/correction-preview`), request(`${base}/versions/${versionId}/corrections`)]);
     setPreview(await a.json()); setHistory((await b.json()).items);
@@ -40,75 +44,68 @@ export function RenditionCorrection({ versionId, actorId, authorId, onCreated }:
     setBusy(true); setError("");
     try { await action(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  async function propose(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!preview) return;
-    const form = event.currentTarget; const data = new FormData(form); const page = preview.pages[pageIndex];
-    await run(async () => {
-      key.current ||= crypto.randomUUID();
-      const response = await request(`${base}/versions/${versionId}/corrections`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key.current },
-        body: JSON.stringify({ expected_revision: preview.expected_revision, expected_rendition_sha256: preview.expected_rendition_sha256,
-          pages: [{ ...page, text: data.get("corrected_text") }], note: data.get("note"), confirmed_source_comparison: data.get("compared") === "on" }) });
-      await response.json(); key.current = null; form.reset(); setTexts(old => { const next = {...old}; delete next[page.page]; return next; });
-      setNotice("Đã lưu đề xuất. Cần người khác đối chiếu độc lập; bản đang phục vụ giữ nguyên."); await load();
-    });
-  }
-  async function review(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!detail) return;
-    const data = new FormData(event.currentTarget);
-    await run(async () => {
-      key.current ||= crypto.randomUUID();
-      const response = await request(`${base}/corrections/${detail.correction_id}/reviews`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key.current },
-        body: JSON.stringify({ expected_revision: detail.revision, expected_proposal_sha256: detail.proposal_sha256,
-          verdict: data.get("verdict"), coverage: data.get("verdict") === "APPROVED" ? "PROSE_ONLY" : null, note: data.get("note"), confirmed_full_page_and_conditions: data.get("compared") === "on" }) });
-      const result = await response.json(); key.current = null; setDetail(null);
-      setNotice(result.version_id ? "Đã tạo bản trích xuất mới của cùng edition. Còn bước lập chỉ mục và duyệt xuất bản; chưa phát hành." : "Đã giữ quyết định từ chối trong lịch sử.");
-      await load(); if (result.version_id) onCreated(result.version_id);
-    });
-  }
-  async function image(intake: string, page: number) {
-    await run(async () => {
-      const response = await request(`${base}/intakes/${intake}/pages/${page}/preview`);
-      cacheImage(`${intake}:${page}`, await response.blob());
-    });
-  }
-  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { setOpen(true); void run(load); }}>Sửa chữ/OCR bằng bản mới</button>;
-  return <section aria-label="Sửa bản trích xuất có lịch sử" className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-4 space-y-3">
-    <h3 className="font-semibold text-[var(--text-primary)]">Sửa chữ/OCR, giữ bản gốc và lịch sử</h3>
-    <p className="text-sm text-[var(--text-secondary)]">Chỉ dùng cho trang văn xuôi. Bảng, tiêu đề/đơn vị chung và quan hệ chưa rõ cần kiểm cấu trúc riêng. Ngày ban hành và hiệu lực giữ nguyên.</p>
-    {error && <p role="alert" className="campus-alert text-sm" data-tone="danger">{error}</p>}{notice && <p role="status" className="campus-alert text-sm" data-tone="success">{notice}</p>}
-    {preview && actorId === authorId && <form onSubmit={event => void propose(event)} onChange={() => { key.current = null; }}>
-      <fieldset disabled={busy} className="space-y-3">
-        <label className="block text-sm font-medium">Trang có ảnh đối chiếu<select className="fluent-input mt-1 w-full" value={pageIndex} onChange={event => setPageIndex(Number(event.target.value))}>{preview.pages.map((page, index) => <option key={page.page} value={index}>Trang {page.page}</option>)}</select></label>
-        {preview.pages[pageIndex] && <>
-          <button type="button" className="fluent-btn-secondary" onClick={() => void image(preview.intake_id, preview.pages[pageIndex].page)}>Mở ảnh trang cần sửa</button>
-          {images[`${preview.intake_id}:${preview.pages[pageIndex].page}`] && <img src={images[`${preview.intake_id}:${preview.pages[pageIndex].page}`]} alt="Ảnh gốc để đối chiếu toàn trang" className="w-full rounded-xl border border-[var(--border-color)]" />}
-          <label className="block text-sm font-medium">Toàn bộ chữ của trang đã đối chiếu<textarea name="corrected_text" className="fluent-input mt-1 w-full min-h-48" value={texts[preview.pages[pageIndex].page] ?? preview.pages[pageIndex].text}
-            onChange={event => setTexts(old => ({...old,[preview.pages[pageIndex].page]:event.target.value}))} required minLength={20} maxLength={200000} /></label>
-          <label className="block text-sm font-medium">Căn cứ đề xuất sửa<textarea name="note" required minLength={10} maxLength={2000} className="fluent-input mt-1 w-full" /></label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="compared" required /><span>Tôi đã đối chiếu chữ với đúng ảnh toàn trang, giữ điều kiện và ngoại lệ.</span></label>
-          <button type="submit" className="fluent-btn-primary">Lưu đề xuất để người khác đối chiếu</button>
-        </>}
-      </fieldset>
-    </form>}
-    {history.map(item => <div key={item.id} className="border-t border-[var(--border-color)] pt-3 text-sm space-y-2">
-      <p>Đề xuất {item.id} · revision {item.revision}{item.version_id ? " · Đã có rendition riêng" : item.latest_verdict === "REJECTED" ? " · Đã từ chối, giữ lịch sử" : " · Chờ quyết định độc lập"}</p>
-      <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(async () => { setDetail(await (await request(`${base}/corrections/${item.id}`)).json()); key.current = null; setReviewVerdict("REJECTED"); })}>Mở đề xuất để đối chiếu</button>
-    </div>)}
-    {detail && <form onSubmit={event => void review(event)} onChange={() => { key.current = null; }} className="space-y-3 border-t border-[var(--border-color)] pt-3">
-      <p className="text-sm">Căn cứ người đề xuất: {detail.note}</p>
-      {detail.pages.map(page => <div key={page.page} className="space-y-2">
-        <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void image(detail.intake_id, page.page)}>Đối chiếu ảnh gốc trang {page.page}</button>
-        {images[`${detail.intake_id}:${page.page}`] && <img src={images[`${detail.intake_id}:${page.page}`]} alt={`Ảnh gốc trang ${page.page} để duyệt bản sửa`} className="w-full rounded-xl border border-[var(--border-color)]" />}
-        <pre className="whitespace-pre-wrap text-sm">{page.text}</pre>
-      </div>)}
-      {detail.created_by === actorId ? <p>Người đề xuất không được tự duyệt. Cần một người khác có quyền quản trị.</p> : <fieldset disabled={busy} className="space-y-3">
-        <label className="block">Kết luận<select name="verdict" value={reviewVerdict} onChange={event => setReviewVerdict(event.target.value)}><option value="REJECTED">Chưa đạt, giữ từ chối</option><option value="APPROVED">Đạt đối chiếu chữ toàn trang</option></select></label>
-        <label className="block">Ghi nhận đối chiếu độc lập<textarea name="note" required minLength={10} maxLength={2000} className="fluent-input w-full" /></label>
-        <label className="block"><input name="compared" type="checkbox" required={reviewVerdict === "APPROVED"} /> Tôi đã đối chiếu toàn trang, xác nhận chỉ có văn xuôi và giữ đủ điều kiện/ngoại lệ.</label>
-        <button type="submit">Ghi quyết định độc lập</button>
-      </fieldset>}
-      <button type="button" onClick={() => setDetail(null)}>Đóng đề xuất</button>
-    </form>}
-    <button type="button" onClick={() => setOpen(false)}>Đóng sửa bản trích xuất</button>
-  </section>;
+  const page = preview?.pages[pageIndex];
+  const propose = (data: FormData, form: HTMLFormElement) => void run(async () => {
+    if (!preview || !page) return;
+    key.current ||= crypto.randomUUID();
+    await (await send(`${base}/versions/${versionId}/corrections`, key.current, { expected_revision: preview.expected_revision, expected_rendition_sha256: preview.expected_rendition_sha256,
+      pages: [{ ...page, text: data.get("corrected_text") }], note: data.get("note"), confirmed_source_comparison: data.get("compared") === "on" })).json();
+    key.current = null; form.reset(); setTexts(old => { const next = { ...old }; delete next[page.page]; return next; });
+    setNotice("Đã gửi đề xuất sửa, cần một người khác đối chiếu. Trợ lý vẫn dùng bản hiện tại."); await load();
+  });
+  const review = (data: FormData) => void run(async () => {
+    if (!detail) return;
+    key.current ||= crypto.randomUUID();
+    const result = await (await send(`${base}/corrections/${detail.correction_id}/reviews`, key.current, { expected_revision: detail.revision, expected_proposal_sha256: detail.proposal_sha256,
+      verdict: data.get("verdict"), coverage: data.get("verdict") === "APPROVED" ? "PROSE_ONLY" : null, note: data.get("note"), confirmed_full_page_and_conditions: data.get("compared") === "on" })).json();
+    key.current = null; setDetail(null);
+    setNotice(result.version_id ? "Đã tạo phiên bản mới với phần chữ đã sửa. Còn bước xử lý và duyệt trước khi phát hành." : "Đã từ chối đề xuất; quyết định được lưu lại.");
+    await load(); if (result.version_id) onCreated(result.version_id);
+  });
+  const image = (intake: string, number: number) => void run(async () => {
+    cacheImage(`${intake}:${number}`, await (await request(`${base}/intakes/${intake}/pages/${number}/preview`)).blob());
+  });
+  const picture = (intake: string, number: number, alt: string) => images[`${intake}:${number}`]
+    ? <img src={images[`${intake}:${number}`]} alt={alt} />
+    : <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => image(intake, number)}>Mở ảnh gốc trang {number}</button>;
+
+  if (!open) return <button type="button" className="fluent-btn-secondary kb-tool" onClick={() => { setOpen(true); void run(load); }}>Sửa chữ đọc sai</button>;
+  return (
+    <section aria-label="Sửa chữ đọc sai" className="kb-workspace">
+      <div className="campus-panel-head"><h3>Sửa chữ đọc sai</h3><button type="button" className="campus-text-button" onClick={() => setOpen(false)}>Đóng</button></div>
+      <p className="campus-note">Chỉ dùng cho trang văn xuôi, không dùng cho bảng. Tệp gốc, ngày ban hành và ngày hiệu lực giữ nguyên; mỗi lần sửa cần một người khác đối chiếu.</p>
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
+      {preview && actorId === authorId && page && (
+        <CheckedForm label="Đề xuất sửa chữ" submit="Gửi đề xuất" busy={busy} onEdit={forget} onSubmit={propose}>
+          <Field label="Trang cần sửa"><select value={pageIndex} onChange={event => setPageIndex(Number(event.target.value))}>{preview.pages.map((item, index) => <option key={item.page} value={index}>Trang {item.page}</option>)}</select></Field>
+          <div data-wide className="kb-picture">{picture(preview.intake_id, page.page, "Ảnh gốc để đối chiếu toàn trang")}</div>
+          <Field label="Toàn bộ chữ của trang sau khi sửa" wide><textarea name="corrected_text" rows={10} value={texts[page.page] ?? page.text}
+            onChange={event => setTexts(old => ({ ...old, [page.page]: event.target.value }))} required data-min={20} data-need="Toàn bộ chữ của trang (ít nhất 20 ký tự)" maxLength={200000} /></Field>
+          <Field label="Sửa chỗ nào, căn cứ vào đâu" wide><textarea name="note" rows={2} required data-min={10} data-need="Sửa chỗ nào, căn cứ vào đâu (ít nhất 10 ký tự)" maxLength={2000} /></Field>
+          <label className="campus-check" data-wide><input type="checkbox" name="compared" required data-need="ô xác nhận đã đối chiếu" /><span>Tôi đã đối chiếu chữ với đúng ảnh của cả trang, giữ nguyên điều kiện và ngoại lệ.</span></label>
+        </CheckedForm>
+      )}
+      {preview && history.length === 0 && actorId !== authorId && <p className="campus-note">Chưa có đề xuất sửa nào. Người gửi tài liệu là người đề xuất, bạn là người đối chiếu.</p>}
+      {history.length > 0 && <ul className="campus-entries">{history.map((item, index) => (
+        <li key={item.id} className="campus-entry">
+          <div className="campus-entry-what"><strong>Đề xuất {history.length - index}</strong><small>{item.version_id ? "Đã duyệt, có phiên bản riêng" : item.latest_verdict === "REJECTED" ? "Đã từ chối" : "Chờ người khác đối chiếu"}</small></div>
+          {detail?.correction_id !== item.id && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void run(async () => { setDetail(await (await request(`${base}/corrections/${item.id}`)).json()); forget(); setVerdict("REJECTED"); })}>Mở đề xuất để đối chiếu</button>}
+          {detail?.correction_id === item.id && <div className="campus-entry-form">
+            <p className="campus-quote"><strong>Người đề xuất ghi:</strong> {detail.note}</p>
+            {detail.pages.map(p => <div key={p.page} className="kb-picture">{picture(detail.intake_id, p.page, `Ảnh gốc trang ${p.page} để duyệt bản sửa`)}
+              <h4>Chữ sau khi sửa, trang {p.page}</h4><p className="kb-text">{p.text}</p></div>)}
+            {detail.created_by === actorId ? <><p className="campus-note">Bạn là người đề xuất nên không tự duyệt được. Cần một người khác có quyền quản lý nguồn tài liệu.</p>
+              <button type="button" className="campus-text-button" onClick={() => setDetail(null)}>Đóng đề xuất</button></> : (
+              <CheckedForm label="Kết luận về đề xuất" submit="Lưu kết luận" busy={busy} onEdit={forget} onClose={() => setDetail(null)} closeLabel="Đóng đề xuất" onSubmit={review}>
+                <Field label="Kết luận" wide><select name="verdict" value={verdict} onChange={event => setVerdict(event.target.value)}><option value="REJECTED">Chưa đạt, từ chối</option><option value="APPROVED">Khớp với ảnh gốc của cả trang</option></select></Field>
+                <Field label="Bạn đã đối chiếu những gì" wide><textarea name="note" rows={3} required data-min={10} data-need="Bạn đã đối chiếu những gì (ít nhất 10 ký tự)" maxLength={2000} /></Field>
+                <label className="campus-check" data-wide><input name="compared" type="checkbox" required={verdict === "APPROVED"} data-need="ô xác nhận đã đối chiếu" /><span>Tôi đã đối chiếu toàn trang: chỉ có văn xuôi, giữ đủ điều kiện và ngoại lệ.</span></label>
+              </CheckedForm>
+            )}
+          </div>}
+        </li>
+      ))}</ul>}
+    </section>
+  );
 }

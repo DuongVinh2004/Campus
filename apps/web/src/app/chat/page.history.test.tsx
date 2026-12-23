@@ -35,10 +35,10 @@ describe("chat refresh recovery", () => {
       citations: [mapping.citation], final_result: final }] };
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => body } as Response);
     render(<ChatPage />);
-    const summary = await screen.findByRole("button", { name: "Xem 1 nguồn trích dẫn" });
+    const summary = await screen.findByRole("button", { name: /Xem nguồn trích dẫn \[1\]/ });
     fireEvent.click(summary);
-    expect(await screen.findByRole("dialog", { name: "Nguồn trích dẫn & Bằng chứng" })).toBeDefined();
-    expect(screen.getByRole("heading", { name: "Synthetic source" })).toBeDefined();
+    expect(await screen.findByRole("dialog", { name: "Nguồn của câu trả lời" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: /Synthetic source$/ })).toBeDefined();
   });
   it("discards an expired local token and restores committed history with cookies", async () => {
     window.localStorage.setItem("campus247_token", btoa(JSON.stringify({ exp: 1 })) + ".signature");
@@ -55,7 +55,7 @@ describe("chat refresh recovery", () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => response() } as Response);
     render(<ChatPage />);
     await waitFor(() => expect(screen.getByText("Chưa đủ nguồn synthetic.")).toBeDefined());
-    expect(screen.getByText(/Chưa đủ căn cứ/)).toBeDefined();
+    expect(screen.getByText("Chưa có nguồn trả lời")).toBeDefined();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/v1/conversations/${conv}/messages?limit=100`),
       expect.objectContaining({ credentials: "include", cache: "no-store" }));
@@ -65,7 +65,7 @@ describe("chat refresh recovery", () => {
     render(<ChatPage />);
     await waitFor(() => expect(screen.getByText(FAILED_GUIDANCE)).toBeDefined());
     expect(screen.queryByText("Chưa đủ nguồn synthetic.")).toBeNull();
-    expect(screen.getByText(/UNKNOWN/)).toBeDefined();
+    expect(screen.getByText("Chưa xác nhận")).toBeDefined();
   });
   it("blocks send after unauthorized restore without leaking old history", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 401 } as Response);
@@ -82,14 +82,14 @@ describe("chat refresh recovery", () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => first } as Response)
       .mockResolvedValueOnce({ ok: false, status: 503 } as Response);
     render(<ChatPage />);
-    await waitFor(() => expect(screen.getByText(/Không thể khôi phục lịch sử đã xác nhận/)).toBeDefined());
+    await waitFor(() => expect(screen.getByText(/Chưa mở được hội thoại này/)).toBeDefined());
     expect(screen.queryByText("Chưa đủ nguồn synthetic.")).toBeNull();
   });
   it("starts a new chat without deleting server history", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => response() } as Response);
     render(<ChatPage />);
     await waitFor(() => expect(screen.getByText("Chưa đủ nguồn synthetic.")).toBeDefined());
-    fireEvent.click(screen.getAllByRole("button", { name: /Đoạn chat mới/ })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Hội thoại mới/ })[0]);
     expect(new URL(window.location.href).searchParams.has("conversation_id")).toBe(false);
     expect(screen.queryByText("Chưa đủ nguồn synthetic.")).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);

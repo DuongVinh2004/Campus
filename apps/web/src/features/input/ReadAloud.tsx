@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useT } from "@/lib/i18n";
+import { Square, Volume2 } from "lucide-react";
 
 const RATES = [0.8, 1, 1.25] as const;
 
@@ -14,6 +16,7 @@ export function pickLocalVietnameseVoice(voices: SpeechSynthesisVoice[]): Speech
 }
 
 export function ReadAloud({ text }: { text: string }) {
+  const t = useT();
   const [voice, setVoice] = useState<SpeechSynthesisVoice | null>(null);
   const [ready, setReady] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -45,11 +48,13 @@ export function ReadAloud({ text }: { text: string }) {
   // No on-device Vietnamese voice: show nothing. A note under every answer repeated what the student cannot change.
   if (!voice) return null;
   return (
-    <div role="group" aria-label="Đọc to câu trả lời">
-      {speaking ? <button onClick={stop}>Dừng đọc</button> : <button onClick={start}>Đọc to</button>}
-      <label> Tốc độ
+    <div role="group" aria-label={t("chx.aloud")} className="chat-aloud">
+      <button type="button" className="chat-act" data-wide onClick={speaking ? stop : start}>
+        {speaking ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}{t(speaking ? "chx.aloudStop" : "chx.aloudStart")}
+      </button>
+      <label>{t("chx.speed")}
         <select value={rate} onChange={e => setRate(Number(e.target.value))}>
-          {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
+          {RATES.map(r => <option key={r} value={r}>{String(r).replace(".", ",")}×</option>)}
         </select>
       </label>
     </div>

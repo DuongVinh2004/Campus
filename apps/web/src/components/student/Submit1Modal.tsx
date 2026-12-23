@@ -78,7 +78,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
           </h3>
         </div>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-700/50">
+          <span className="font-mono text-xs px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-700/50">
             Bước 1/2: Kiểm tra thông tin
           </span>
           <button
@@ -99,7 +99,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
             <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Thông tin cần được kiểm tra:</span>
           </div>
-          <p className="text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-300/80">
+          <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-300/80">
               Dữ liệu bạn kê khai sẽ được cán bộ đối chiếu với thông tin đào tạo trước khi yêu cầu được xử lý.
           </p>
         </div>
@@ -110,12 +110,12 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
             <span className="font-bold text-slate-900 dark:text-white text-xs">
               Thông tin giấy xác nhận sinh viên
             </span>
-            <span className="text-[10px] font-mono text-slate-500">Mã biểu mẫu: XN-VV-2025</span>
+            <span className="text-xs font-mono text-slate-500">Mã biểu mẫu: XN-VV-2025</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700 dark:text-slate-300">
             <div>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Họ và tên SV:
               </span>
               <span className="font-semibold text-slate-900 dark:text-white text-xs">
@@ -124,7 +124,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
             </div>
 
             <div>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Mã số sinh viên (MSSV):
               </span>
               <span className="font-mono font-semibold text-slate-900 dark:text-white text-xs">
@@ -133,14 +133,14 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
             </div>
 
             <div>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Khóa học / Lớp sinh hoạt:
               </span>
               <span className="text-xs">{currentUser.classYear || "Khóa 18 (2021 - 2025)"}</span>
             </div>
 
             <div>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Khoa quản lý chuyên môn:
               </span>
               <span className="text-xs">{currentUser.major || "Khoa Công nghệ Phần mềm"}</span>
@@ -149,11 +149,11 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label htmlFor="gate1-reason" className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <label htmlFor="gate1-reason" className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Mục đích và nơi gửi:
               </label>
               {lastUpdatedField === "reason" && (
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 animate-pulse">
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 animate-pulse">
                   <Sparkles className="w-3 h-3" />
                   Vừa được cập nhật
                 </span>
@@ -181,7 +181,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
               }`}
             />
             {validationError && (
-              <p id="gate1-reason-error" role="alert" aria-live="polite" className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              <p id="gate1-reason-error" role="alert" aria-live="polite" className="text-xs font-medium text-rose-600 dark:text-rose-400">
                 {validationError}
               </p>
             )}
@@ -190,11 +190,11 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
           {/* Receive Method */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
+              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Phương thức nhận văn bản:
               </label>
               {lastUpdatedField === "receiveMethod" && (
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 animate-pulse">
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 animate-pulse">
                   <Sparkles className="w-3 h-3" />
                   Vừa được cập nhật
                 </span>
@@ -221,7 +221,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
                 />
                 <div>
                   <div className="font-semibold text-xs">Bản điện tử (PDF)</div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     Ký số, gửi qua Cổng dịch vụ sinh viên
                   </div>
                 </div>
@@ -247,7 +247,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
                 />
                 <div>
                   <div className="font-semibold text-xs">Bản giấy</div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     Nhận tại Phòng Đào tạo (Bàn 3)
                   </div>
                 </div>
@@ -273,7 +273,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
           </button>
 
           {/* Business rule disclaimer */}
-          <div className="flex items-start gap-2 p-2.5 rounded-xl bg-white/40 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="flex items-start gap-2 p-2.5 rounded-xl bg-white/40 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
             <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
             <span>
               <strong>Lưu ý:</strong> Chỉ sau khi bấm nút trên, yêu cầu mới được chuyển đến cán bộ xử lý. Văn bản chưa được phát hành ở bước này.
@@ -289,7 +289,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
             </span>
             <Link
               href="/my-requests"
-              className="inline-flex min-h-[44px] items-center px-2 rounded-lg text-[11px] text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:underline"
+              className="inline-flex min-h-[44px] items-center px-2 rounded-lg text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:underline"
             >
               Xem tất cả yêu cầu
             </Link>
@@ -308,7 +308,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
                       #{t.code}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded text-xs font-semibold ${
                         t.status === "open"
                           ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
                           : t.status === "pending_officer"
@@ -324,11 +324,11 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
                     </span>
                   </div>
 
-                  <div className="font-medium text-slate-900 dark:text-white text-[11px] min-h-[2rem] line-clamp-2">
+                  <div className="font-medium text-slate-900 dark:text-white text-xs min-h-[2rem] line-clamp-2">
                     {t.title}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-1">
                     <span>Cán bộ phụ trách: {t.assignedOfficerName || "Phòng Đào tạo"}</span>
                     <span className="font-mono text-amber-600 dark:text-amber-400">
                       Thời gian còn lại: {t.slaRemaining || t.slaDeadline}
@@ -339,7 +339,7 @@ export function Submit1Modal({ onSuccess, onCancel }: Submit1ModalProps) {
           </div>
 
           {/* Tuition Status Banner */}
-          <div className="p-2.5 rounded-xl bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between text-[11px]">
+          <div className="p-2.5 rounded-xl bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>Học phí Học kỳ II: Đã quyết toán (Không nợ phí)</span>

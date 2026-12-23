@@ -241,12 +241,11 @@ class LearningPractice:
         require(bool(items), 422, "EMPTY_SET", "Bộ câu hỏi chưa có câu nào.")
         pages = payload.get("_practice_pages")
         require(isinstance(pages, dict), 409, "PAGES_NOT_CHECKED", "Chưa kiểm được trích dẫn với tài liệu.")
-        problems = []
-        for item in items:
-            for index, check in verify_item_citations(item["citations"], {int(k): v for k, v in pages.items()}):
-                problems.append({"item_id": item["id"], "citation": index, "reason": check.reason})
-        if problems:
-            raise LearningError(422, "CITATIONS_NOT_ON_PAGE", f"Có {len(problems)} trích dẫn không nằm đúng trên trang đã chọn.")
+        texts = {int(k): v for k, v in pages.items()}
+        wrong = [str(number) for number, item in enumerate(items, start=1) if verify_item_citations(item["citations"], texts)]
+        if wrong:
+            raise LearningError(422, "CITATIONS_NOT_ON_PAGE",
+                                f"Đoạn chứng minh của câu {', '.join(wrong)} không có trên trang đã chọn. Sửa câu đó rồi công bố lại.")
         row["status"], row["published_at"] = "PUBLISHED", _stamp(now)
         row["revision"] += 1
         return self.practice_set_view(row)

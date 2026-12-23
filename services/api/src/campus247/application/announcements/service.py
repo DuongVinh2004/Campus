@@ -85,6 +85,11 @@ def _parse(value: Any, field: str) -> datetime | None:
         raise AnnouncementInvalid([{"field": field, "code": "DATETIME_INVALID"}]) from None
 
 
+def _page_link(announcement_id: str) -> str:
+    """The inbox opens one announcement by query; there is no page at /announcements/<id> (the API has that shape, the web does not)."""
+    return f"/announcements?id={announcement_id}"
+
+
 class AnnouncementService:
     def __init__(self, store, directory, *, enabled: Callable[[str], bool] = lambda key: True, clock: Callable[[], datetime] | None = None,
                  signing_key: str = "announcements-local", injection_check: Callable[[str], bool] | None = None, knowledge_sync=None,
@@ -491,7 +496,7 @@ class AnnouncementService:
         chunk = people[start:start + batch]
         now = _iso(self.clock())
         title = ("[Khẩn] " if row["priority"] == "URGENT" else "") + row["title"]
-        link = f"/announcements/{row['id']}"
+        link = _page_link(row["id"])
         with self.store.tx() as c:
             for who in chunk:
                 inserted = c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'PUBLISH')",
@@ -570,7 +575,7 @@ class AnnouncementService:
                 for who in fresh:
                     if c.execute("INSERT OR IGNORE INTO ann_deliveries(announcement_id,recipient_subject_id,faculty_code,cohort,role,delivered_at,added_by) VALUES(?,?,?,?,?,?,'RECONCILE')",
                                  (row["id"], who.subject_id, who.faculty_code, who.cohort, who.roles[0] if who.roles else "", now)).rowcount:
-                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], f"/announcements/{row['id']}")
+                        self.store.notify(c, who.subject_id, "ANNOUNCEMENT", title, row["issuer_unit"], _page_link(row["id"]))
                         added += 1
                 self.store.audit(c, "system", "ANNOUNCEMENT_RECONCILED", row["id"], {"added": len(fresh)})
         return added
@@ -585,7 +590,7 @@ class AnnouncementService:
                 candidates.append(Candidate(
                     item_key=f"ann-ack:{row['id']}", recipient=d["recipient_subject_id"], kind="REMINDER", deadline=deadline,
                     describe=lambda left, r=row: (f"Cần xác nhận đã đọc: {r['title']}", f"Còn {time_left_text(left)} để xác nhận."),
-                    link=f"/announcements/{row['id']}", offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
+                    link=_page_link(row["id"]), offsets=(timedelta(hours=24), timedelta(hours=2)), pref_kind="ANNOUNCEMENT_ACK"))
         return deliver(self.store, candidates, now=now) if candidates else 0
 
     # ------------------------------------------------------------------ revise and withdraw
@@ -646,7 +651,7 @@ class AnnouncementService:
                   (m["title"], m["body"], links, expires, ack, int(self._injected(m["title"] + "\n" + m["body"])), revision, now, row["id"]))
         if m["material"]:
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], f"/announcements/{row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã cập nhật: " + m["title"], m["change_note"], _page_link(row["id"]))
         self.store.audit(c, actor, "ANNOUNCEMENT_REVISED", row["id"], {"revision": revision, "material": bool(m["material"]), **detail})
         return revision
 
@@ -703,7 +708,7 @@ class AnnouncementService:
             c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
             self._discard_pending(c, row["id"], actor.subject_id, "withdrawn")
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, f"/announcements/{row['id']}")
+                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, _page_link(row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c)
         self._snapshots.pop(row["id"], None)
@@ -720,8 +725,16 @@ class AnnouncementService:
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
         waiting = {r["announcement_id"] for r in self.store.query("SELECT announcement_id FROM ann_pending_revisions WHERE status='PENDING'")}
-        return {"items": [{**self._public(r, body=False), "revision_pending": r["id"] in waiting} for r in rows[:limit]],
+        return {"items": [{**self._public(r), "audience": self._spec(r).canonical(), "revision_pending": r["id"] in waiting,
+                           "review_note": self._rejection(r)} for r in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
+
+    def _rejection(self, row: dict) -> str:
+        """Why the approver sent it back: only while it is a draft again, so an old note does not follow a sent notice."""
+        if row["status"] != "DRAFT":
+            return ""
+        last = self.store.one("SELECT verdict, note FROM ann_approvals WHERE announcement_id=? ORDER BY at DESC, id DESC LIMIT 1", (row["id"],))
+        return last["note"] if last and last["verdict"] == "REJECTED" else ""
 
     def approvals(self, actor: IdentityContext) -> dict:
         """The queue carries the whole of what is waiting: an approver is usually not a recipient and cannot open it otherwise."""

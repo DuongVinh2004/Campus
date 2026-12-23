@@ -61,11 +61,11 @@ describe("LanguageProvider", () => {
   it("starts in Vietnamese, switches to English, remembers it in a cookie and sets <html lang>", () => {
     render(<LanguageProvider><LanguageToggle /><Probe /></LanguageProvider>);
     expect(screen.getByTestId("text").textContent).toBe("Lịch học");
-    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang tiếng Anh" }));
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByTestId("text").textContent).toBe("Timetable");
     expect(document.documentElement.lang).toBe("en");
     expect(document.cookie).toContain("lang=en");
-    fireEvent.click(screen.getByRole("button", { name: "Switch to Vietnamese" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tiếng Việt" }));
     expect(screen.getByTestId("text").textContent).toBe("Lịch học");
     expect(document.documentElement.lang).toBe("vi");
   });

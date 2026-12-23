@@ -1,6 +1,6 @@
 "use client";
 
-import { useT, type MessageKey } from "@/lib/i18n";
+import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   LearningGateway,
@@ -12,7 +12,9 @@ import {
   type LearningPreview,
   type LearningVisibleExitTicket,
 } from "../../lib/data/api/learning-gateway";
-import { classDateTimeCandidates, utcOffsetLabel } from "./learning-time";
+import { ChevronRight } from "lucide-react";
+import { DateInput } from "../../components/shared/DateInput";
+import { classDateTimeCandidates, classDateTimeText, utcOffsetLabel, zoneNote } from "./learning-time";
 import type { ReadingInstruction } from "./ReadingInstructions";
 import styles from "./learning.module.css";
 import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
@@ -29,12 +31,13 @@ const labels: Record<LearningExitTicket["state"], MessageKey> = {
 };
 
 export function ExitTicketTimes({ ticket }: { ticket: LearningVisibleExitTicket }) {
-  const t = useT();
+  const { language, t } = useLanguage();
+  const elsewhere = zoneNote(ticket.zone_id) !== "";
   const wall = (value: LearningExitWallTime) => <time dateTime={value.utc}>
-    {value.local.replace("T", " ")} ({utcOffsetLabel(value.offset_minutes)})
+    {classDateTimeText(value.utc, ticket.zone_id, language)}{elsewhere && ` (${utcOffsetLabel(value.offset_minutes)})`}
   </time>;
   return <dl className={styles.exitTimes}>
-    <div><dt>{t("etx.7")}</dt><dd>{ticket.zone_id}</dd></div>
+    {elsewhere && <div><dt>{t("etx.7")}</dt><dd>{ticket.zone_id}</dd></div>}
     <div><dt>{t("etx.8")}</dt><dd>{wall(ticket.opens)}</dd></div>
     <div><dt>{t("etx.9")}</dt><dd>{wall(ticket.closes)}</dd></div>
   </dl>;
@@ -48,7 +51,7 @@ export function ExitTicketPreviewDetails({ preview }: { preview: NonNullable<Lea
       <p>{t("etx.35", { p: preview.page_no })} · {preview.question}</p>
       <ExitTicketTimes ticket={preview} />
     </>}
-    <p>{t("etx.36", { a: preview.students, b: preview.submissions })}</p>
+    <p>{preview.submissions ? t("etx.36", { a: preview.students, b: preview.submissions }) : t("etx.40", { a: preview.students })}</p>
   </div>;
 }
 
@@ -74,8 +77,8 @@ export function ExitWallField({ label, zoneId, value, onChange }: {
   const candidates = timeCandidates(value.local, zoneId);
   const invalid = !!value.local && candidates.length === 0;
   return <div className={styles.stack}>
-    <label>{label} ({zoneId})
-      <input type="datetime-local" required step={60} value={value.local}
+    <label>{label}{zoneNote(zoneId)}
+      <DateInput type="datetime-local" required step={60} value={value.local}
         aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
         onChange={event => onChange({ local: event.target.value })} />
     </label>
@@ -95,6 +98,9 @@ export function ExitWallField({ label, zoneId, value, onChange }: {
 
 export type ExitFormValues={versionId:string;page:number;question:string;opens:LearningExitWallInput;closes:LearningExitWallInput;instruction:string};
 export type ExitPinnedInstruction={versionId:string;instruction:NonNullable<LearningVisibleExitTicket['instruction']>};
+/** With one document in the session there is nothing to choose. */
+function onlyDocument(materials:LearningMaterial[]){const ids=publishedVersions(materials).map(version=>version.id);return ids.length===1?{versionId:ids[0],page:1}:undefined;}
+const publishedVersions=(materials:LearningMaterial[])=>materials.filter(material=>material.visibility==='VISIBLE').flatMap(material=>material.versions.filter(version=>version.publication_state==='PUBLISHED'&&version.processing_state==='READY').map(version=>({...version,title:material.title})));
 export function initialExitFormValues(draft?:LearningVisibleExitTicket,source?:{versionId:string;page:number}):ExitFormValues{return {
   versionId:draft?.version_id??source?.versionId??'',page:draft?.page_no??source?.page??1,question:draft?.question??'',
   opens:draft?.opens?{local:draft.opens.local,offset_minutes:draft.opens.offset_minutes}:emptyTime,
@@ -102,7 +108,7 @@ export function initialExitFormValues(draft?:LearningVisibleExitTicket,source?:{
   instruction:draft?.instruction?`${draft.instruction.id}:${draft.instruction.revision}`:''};}
 export function exitDraftState(values:ExitFormValues,materials:LearningMaterial[],instructions:ReadingInstruction[],zoneId:string,draft?:LearningVisibleExitTicket,pins:ExitPinnedInstruction[]=[]){
   const {versionId,page,question,opens,closes,instruction}=values;
-  const versions=materials.filter(material=>material.visibility==='VISIBLE').flatMap(material=>material.versions.filter(version=>version.publication_state==='PUBLISHED'&&version.processing_state==='READY').map(version=>({...version,title:material.title})));
+  const versions=publishedVersions(materials);
   const activeVersion=versions.find(version=>version.id===versionId);
   const options=instructions.filter(item=>item.version_id===versionId&&item.status!=='ARCHIVED').map(item=>({value:`${item.id}:${item.revision}`,title:item.purpose,id:item.id,revision:item.revision}));
   const pinned=[...pins,...(draft?.instruction?[{versionId:draft.version_id,instruction:draft.instruction}]:[])];
@@ -114,7 +120,7 @@ export function exitDraftState(values:ExitFormValues,materials:LearningMaterial[
 }
 export function exitDraftPayload(values:ExitFormValues,materials:LearningMaterial[],instructions:ReadingInstruction[],zoneId:string,draft?:LearningVisibleExitTicket,pins:ExitPinnedInstruction[]=[]):LearningExitDraft{
   const {valid,bound,reversed}=exitDraftState(values,materials,instructions,zoneId,draft,pins);
-  if(!valid)throw new Error(reversed?'Giờ đóng phải sau giờ mở.':'Kiểm tra nguồn, trang, chỉ dẫn đọc và lịch nhận bài. Nháp vẫn được giữ.');
+  if(!valid)throw new Error(reversed?'Giờ đóng phải sau giờ mở.':'Kiểm tra nguồn, trang, chỉ dẫn đọc và lịch nhận bài. Bản nháp vẫn được giữ.');
   return {version_id:values.versionId,page_no:values.page,question:values.question.trim(),opens:exitWallPayload(values.opens,zoneId),closes:exitWallPayload(values.closes,zoneId),instruction:bound?{id:bound.id,revision:bound.revision}:null};
 }
 export function ExitTicketDraftForm({ materials, instructions, zoneId, source, draft, busy, onSave, onCancel,draftScope,controlledValues,onValuesChange,embedded=false,pinnedInstructions=[] }: {
@@ -126,7 +132,7 @@ export function ExitTicketDraftForm({ materials, instructions, zoneId, source, d
 }) {
   const t = useT();
   const owner=useTabDraftOwner();
-  const [retainedValues,setValues]=useActorRouteState<ExitFormValues>(draftScope?owner.scope:null,JSON.stringify(["exit-ticket-form",draftScope]),()=>initialExitFormValues(draft,source));
+  const [retainedValues,setValues]=useActorRouteState<ExitFormValues>(draftScope?owner.scope:null,JSON.stringify(["exit-ticket-form",draftScope]),()=>initialExitFormValues(draft,source??onlyDocument(materials)));
   const values=controlledValues??retainedValues;
   const {versionId,page,question,opens,closes,instruction}=values;
   const update=(patch:Partial<ExitFormValues>)=>onValuesChange?onValuesChange(patch):setValues(current=>({...current,...patch}));
@@ -142,6 +148,7 @@ export function ExitTicketDraftForm({ materials, instructions, zoneId, source, d
     onSave(exitDraftPayload(values,materials,instructions,zoneId,draft,pinnedInstructions));
   }
   const fields=<>
+    <div className={styles.form}>
     <label>{t("etx.13")}<select required value={versionId} onChange={event => {
       update({versionId:event.target.value,page:1,instruction:''});
     }}>
@@ -150,13 +157,16 @@ export function ExitTicketDraftForm({ materials, instructions, zoneId, source, d
     </select></label>
     <label>{t("etx.15")}<input type="number" min={1} max={activeVersion?.page_count ?? 1} required value={page}
       onChange={event => setPage(Number(event.target.value))} /></label>
-    {source && versions.some(version => version.id === source.versionId) && <button type="button" onClick={() => {
+    </div>
+    {source && versions.some(version => version.id === source.versionId) && <button type="button" className="campus-text-button" style={{ justifySelf: "start" }} onClick={() => {
       update({versionId:source.versionId,page:source.page,...(versionId!==source.versionId?{instruction:''}:{})});
     }}>{t("etx.16")}</button>}
     <label>{t("etx.17")}<textarea required maxLength={1000} rows={3} value={question}
       onChange={event => setQuestion(event.target.value)} /></label>
-    <ExitWallField label={t("etx.18")} zoneId={zoneId} value={opens} onChange={setOpens} />
-    <ExitWallField label={t("etx.19")} zoneId={zoneId} value={closes} onChange={setCloses} />
+    <div className={styles.form}>
+      <ExitWallField label={t("etx.18")} zoneId={zoneId} value={opens} onChange={setOpens} />
+      <ExitWallField label={t("etx.19")} zoneId={zoneId} value={closes} onChange={setCloses} />
+    </div>
     {reversed && <p role="alert">{t("etx.12")}</p>}
     <label>{t("etx.20")}<select value={instruction} onChange={event => setInstruction(event.target.value)}>
       <option value="">{t("etx.21")}</option>
@@ -174,7 +184,7 @@ export function SessionExitTickets({ actorId, sessionId, materials, instructions
   canManage: boolean; source?: { versionId: string; page: number }; refresh: number;
   onRows: (actorId: string, sessionId: string, tickets: LearningExitTicket[]) => void; onSelect: (id: string) => void;
 }) {
-  const t = useT();
+  const { language, t } = useLanguage();
   const [rows, setRows] = useState<LearningExitTicket[] | null>(null);
   const owner=useTabDraftOwner();
   const draftKey=JSON.stringify(["session-exit-draft",actorId,sessionId]);
@@ -237,17 +247,23 @@ export function SessionExitTickets({ actorId, sessionId, materials, instructions
   }
 
   if(owner.enabled&&!owner.scope)return <p role="status">{t("etx.27")}</p>;
+  // A student sees this card only when the session has a ticket.
+  if(!canManage&&!readError&&!error&&!scopedRows?.length)return null;
   return <section className={styles.stack} aria-label={t("etx.28")}>
     <h3 id="learning-exit-tickets-heading" tabIndex={-1}>{t("etx.29")}</h3>
     {readError && <p role="alert">{readError}</p>}
     {scopedRows === null && <p role="status">{t("etx.30")}</p>}
-    {!readError && scopedRows?.length === 0 && <p>{t("etx.31")}</p>}
-    {scopedRows && scopedRows.length > 0 && <ul className={styles.list}>{scopedRows.map(ticket => <li key={ticket.id} className={styles.material}>
-      <p>{t(labels[ticket.state])}{ticket.state !== "SOURCE_UNAVAILABLE" && ` · ${t("etx.35", { p: ticket.page_no })}`}</p>
-      <button type="button" onClick={() => onSelect(ticket.id)}>
-        {ticket.state === "SOURCE_UNAVAILABLE" ? t("etx.32") : ticket.question}
-      </button>
-    </li>)}</ul>}
+    {!readError && scopedRows?.length === 0 && <p className={styles.muted}>{t("etx.31")}</p>}
+    {scopedRows && scopedRows.length > 0 && <ul className={styles.list}>{scopedRows.map(ticket => {
+      const title = ticket.state === "SOURCE_UNAVAILABLE" ? t("etx.32") : ticket.question;
+      return <li key={ticket.id}><button type="button" className={styles.openRow} aria-label={title} aria-describedby={`exit-row-${ticket.id}`} onClick={() => onSelect(ticket.id)}>
+        <span>{title}<small id={`exit-row-${ticket.id}`}>{[t(labels[ticket.state]), ...(ticket.state === "SOURCE_UNAVAILABLE" ? [] : [
+          ticket.state === "OPEN" ? t("etx.41", { t: classDateTimeText(ticket.closes.utc, ticket.zone_id, language) })
+            : ticket.state === "SCHEDULED" ? t("etx.42", { t: classDateTimeText(ticket.opens.utc, ticket.zone_id, language) }) : "",
+          t("etx.35", { p: ticket.page_no })])].filter(Boolean).join(" · ")}</small></span>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button></li>;
+    })}</ul>}
     {canManage && !creating && <button type="button" onClick={() => setCreating(true)}>{t("etx.33")}</button>}
     {canManage && creating && <ExitTicketDraftForm materials={materials} instructions={instructions} zoneId={zoneId}
       source={source} busy={busy} draftScope={JSON.stringify([actorId,sessionId,formRevision])} onSave={draft => void create(draft)} onCancel={() => setCreating(false)} />}
@@ -257,6 +273,6 @@ export function SessionExitTickets({ actorId, sessionId, materials, instructions
 
 export function ExitTicketStatus({ ticket }: { ticket: LearningExitTicket }) {
   const t = useT();
-  return <p role="status">{t(labels[ticket.state])}</p>;
+  return <p role="status" className="campus-pill" data-tone={ticket.state === "OPEN" ? "success" : ticket.state === "SOURCE_UNAVAILABLE" ? "warning" : undefined} style={{ justifySelf: "start" }}>{t(labels[ticket.state])}</p>;
 }
 

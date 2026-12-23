@@ -119,9 +119,12 @@ def test_admin_teacher_student_publication_and_range(entry, monkeypatch):
     contexts_path = f'/v1/learning/versions/{vid}/session-contexts'
     assert client.get(contexts_path, headers=student).status_code == 404
     assert client.get(f'/v1/learning/versions/{vid}/content', headers=student).status_code == 404
+    documents = lambda who: [x['material_count'] for x in client.get(f'/v1/learning/offerings/{oid}/sessions', headers=who).json()['items']]
+    assert (documents(teacher), documents(student)) == ([1], [0])    # not published yet: only the lecturer can open it
     preview = post(client, f'/versions/{vid}/publication-preview', {'action': 'publish'}, teacher).json()
     published = post(client, f'/versions/{vid}/publish', {k: preview[k] for k in ('preview_id', 'confirmation_token')}, teacher)
     assert published.status_code == 200, published.text
+    assert documents(student) == [1]
     later_session = post(client, f'/offerings/{oid}/sessions', {'title': 'Reuse in a later session'}, teacher).json()
     links_path = f'/v1/learning/sessions/{later_session["id"]}/material-links'
     assert client.put(links_path, json={'material_ids': [material['id']]}, headers=teacher).status_code == 200
@@ -597,6 +600,7 @@ def test_exit_ticket_deadline_receipts_review_and_revocation(entry, monkeypatch)
                 'payload': extend | {'revision': 3}}, teacher).json()['code'] == 'TICKET_CLOSED'
     submissions = checked(client.get(prefix + path + '/submissions', headers=teacher))['items']
     assert len(submissions) == 1 and submissions[0]['answer'] == result['answer'] and 'history' not in submissions[0]
+    assert submissions[0]['student_name'] == members['STUDENT']['display_name']
     review = path + '/review'
     private_notes = {'revision': 0, 'operation': 'SAVE_DRAFT', 'topics': 'Private observation',
                      'next_plan': 'Private plan', 'explanation': 'Class-wide synthetic explanation'}

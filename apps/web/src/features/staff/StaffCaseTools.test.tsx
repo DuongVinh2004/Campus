@@ -49,8 +49,8 @@ describe("staff case tools", () => {
     render(<StaffTicketsConsole initialId="t-5" />);
 
     expect(await screen.findByRole("link", { name: "don.pdf" })).toBeTruthy();
-    expect(screen.getByText("Ưu tiên cao")).toBeTruthy();
-    const select = await screen.findByLabelText("Mẫu trả lời:");
+    expect(screen.getAllByText("Ưu tiên cao")).toHaveLength(2); // in the queue and on the case
+    const select = await screen.findByLabelText("Mẫu trả lời");
     await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
     fireEvent.change(select, { target: { value: "tpl-1" } });
     expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value)
@@ -60,12 +60,14 @@ describe("staff case tools", () => {
     const unitSelect = within(form).getByLabelText("Đơn vị nhận");
     expect(within(unitSelect).queryByText("Bộ phận Một cửa")).toBeNull(); // the current office is not offered
     fireEvent.change(unitSelect, { target: { value: "DAO_TAO" } });
-    const submit = screen.getByTestId("staff-transfer-submit") as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    const submit = screen.getByTestId("staff-transfer-submit");
+    fireEvent.click(submit);
+    expect((await within(form).findByRole("alert")).textContent).toContain("lý do chuyển");
+    expect(staffApi.transfer).not.toHaveBeenCalled();
     fireEvent.change(within(form).getByLabelText("Lý do chuyển"), { target: { value: "Thuộc thẩm quyền Phòng Đào tạo" } });
     fireEvent.click(submit);
     await waitFor(() => expect(staffApi.transfer).toHaveBeenCalledWith("t-5", "DAO_TAO", "Thuộc thẩm quyền Phòng Đào tạo"));
-    expect(await screen.findByText("Đơn vị: Phòng Đào tạo")).toBeTruthy();
+    expect(await screen.findByText("Phòng Đào tạo", { selector: "dd" })).toBeTruthy();
   });
 
   it("filters the queue by office", async () => {
@@ -85,10 +87,12 @@ describe("staff case tools", () => {
     render(<StaffTicketsConsole initialId="t-5" />);
     fireEvent.click(await screen.findByRole("button", { name: "Quản lý mẫu" }));
     const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm mẫu" }));
     fireEvent.change(within(dialog).getByLabelText(/Tên mẫu/), { target: { value: "Cần bổ sung" } });
     fireEvent.change(within(dialog).getByLabelText(/Nội dung/), { target: { value: "Bạn vui lòng bổ sung bản chụp thẻ sinh viên." } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm mẫu" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu mẫu" }));
     await waitFor(() => expect(staffApi.createTemplate).toHaveBeenCalledWith("Cần bổ sung", "Bạn vui lòng bổ sung bản chụp thẻ sinh viên."));
     await waitFor(() => expect(staffApi.templates).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/Viết nội dung trả lời/)).toBeNull(); // the reply form behind the dialog was not submitted
   });
 });

@@ -2,13 +2,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { useT, type MessageKey } from "@/lib/i18n";
-import { ApiClient } from "@/lib/api/client";
-import { Check, FileText, Inbox, MessageSquare, ShieldCheck } from "lucide-react";
+import { AsyncState } from "@/components/AsyncState";
+import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
+import { ApiClient, ApiClientError } from "@/lib/api/client";
+import { useShellRole } from "@/lib/shell-actor";
+import { Check, ChevronRight, ShieldAlert, ShieldCheck } from "lucide-react";
 
 type Notice = { version: string; effective_at: string; data_categories: string[]; purposes: string[]; retention_summary: string | Record<string, unknown>; disclaimer?: { statement?: string } };
 type Consent = { id: string; purpose: string; decision: string; notice_version: string; recorded_at: string };
 
+const AGREED = new Set(["GRANTED", "ACCEPTED"]);
 const LABELS: Record<string, MessageKey> = {
   ACCOUNT_CONTEXT: "privx.l0",
   CONVERSATION_CONTENT: "privx.l1",
@@ -26,109 +29,109 @@ const LABELS: Record<string, MessageKey> = {
 };
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
 const label = (code: string, t: T) => (LABELS[code] ? t(LABELS[code]) : code.toLowerCase().replace(/_/g, " "));
-const retentionRows = (value: Notice["retention_summary"], t: T): string[] => {
-  if (typeof value === "string") return [value];
-  const items = Array.isArray(value) ? value : [value];
-  return items.map(item => {
-    const row = item as { data_class?: string; configured_rule?: string; retention?: string };
-    // A rule id ("PRIV-RET-001") tells a student nothing; without a stated duration the row says it follows the school's rule.
-    const when = row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : "");
-    return row.data_class ? `${label(row.data_class, t)}${when ? `: ${when}` : ""}` : JSON.stringify(item);
-  });
-};
-export function OperationalPrivacy() {
+
+/** Each kind of data with how long it is kept. A rule id ("PRIV-RET-001") tells a student nothing, so it is said in words. */
+function dataRows(notice: Notice, t: T): { name: string; kept: string }[] {
+  const summary = notice.retention_summary ?? [];
+  const kept = new Map<string, string>();
+  const loose: string[] = typeof summary === "string" ? [summary] : [];
+  if (typeof summary !== "string") {
+    for (const item of Array.isArray(summary) ? summary : [summary]) {
+      const row = item as { data_class?: string; configured_rule?: string; retention?: string };
+      if (row.data_class) kept.set(row.data_class, row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : ""));
+    }
+  }
+  const kinds = [...new Set([...(notice.data_categories ?? []), ...kept.keys()])];
+  return [...kinds.map(code => ({ name: label(code, t), kept: kept.get(code) ?? "" })), ...loose.map(text => ({ name: t("privx.8"), kept: text }))];
+}
+
+function PrivacyNotice() {
   const t = useT();
-  const [notice, setNotice] = useState<Notice | null>(null), [consents, setConsents] = useState<Consent[]>([]), [error, setError] = useState("");
+  const { language } = useLanguage();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // null: nobody is signed in. What the notice says is for everyone; the choices one made belong to an account.
+  const [consents, setConsents] = useState<Consent[] | null>([]);
+  const [error, setError] = useState<{ text: string; signIn: boolean } | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let active = true;
-    void Promise.all([new ApiClient().get<Notice>("/v1/privacy/notice"), new ApiClient().get<{ items: Consent[] }>("/v1/privacy/consents")]).then(([value, records]) => {
-      if (active) { setNotice(value); setConsents(records.items); }
-    }).catch(e => { if (active) setError(e instanceof Error ? e.message : t("privx.loadError")); });
+    setError(null);
+    void Promise.all([new ApiClient().get<Notice>("/v1/privacy/notice"), new ApiClient().get<{ items: Consent[] }>("/v1/privacy/consents")
+      .catch(e => { if (e instanceof ApiClientError && e.problem.status === 401) return null; throw e; })]).then(([value, records]) => {
+      if (active) { setNotice(value); setConsents(records && records.items); }
+    }).catch(e => { if (active) setError({ text: e instanceof Error ? e.message : t("privx.loadError"), signIn: e instanceof ApiClientError && e.problem.status === 401 }); });
     return () => { active = false; };
-  }, []);
-  return <AppShell activeNav="privacy"><div className="campus-workflow space-y-5"><header className="campus-page-heading"><div data-eyebrow="Bảo mật & Dữ liệu"><h1 className="text-2xl font-semibold">{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
-    {error && <p role="alert" className="p-4 rounded-xl border border-[var(--border-color)] text-sm">{error} <Link href="/login" className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">{t("privx.3")}</Link></p>}
-    {!notice && !error && <p role="status" className="text-sm py-4">{t("privx.4")}</p>}
-    {notice && <section className="campus-panel space-y-5">
-      <h2 className="text-lg font-semibold flex flex-wrap items-center gap-2">
-        <span>{t("privx.5")} </span>
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-[var(--border-color)] bg-[var(--color-primary-light)] text-[var(--color-primary)]">{notice.version}</span>
-      </h2>
-      {notice.disclaimer?.statement ? (
-        <div className="flex items-start gap-3 p-4 rounded-xl border border-[var(--border-color)] bg-[var(--color-primary-light)] text-[var(--color-primary)]">
-          <ShieldCheck className="w-5 h-5 mt-0.5 shrink-0" aria-hidden="true" />
-          <p className="text-sm leading-relaxed">{notice.disclaimer.statement}</p>
-        </div>
-      ) : null}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] space-y-3">
-          <h3 className="text-sm font-semibold">{t("privx.6")}</h3>
-          <ul className="flex flex-wrap gap-2 list-none p-0 m-0">
-            {notice.data_categories.map(item => (
-              <li key={item} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-color)]">
-                <Check className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-                {label(item, t)}
+  }, [tick]);
+  const day = (iso: string, time = false) => new Date(iso).toLocaleString(language === "vi" ? "vi-VN" : "en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) });
+
+  if (error) return (
+    <div role="alert" className="campus-empty-state" data-tone="danger">
+      <ShieldAlert aria-hidden="true" />
+      <p>{error.text}</p>
+      {error.signIn ? <Link href="/login" className="fluent-btn-primary">{t("privx.3")}</Link>
+        : <button type="button" className="fluent-btn-secondary" onClick={() => setTick(n => n + 1)}>{t("privx.retry")}</button>}
+    </div>
+  );
+  // As tall as the notice will be at least, so the cards below it do not jump when it arrives.
+  if (!notice) return <div className="privacy-wait"><AsyncState status="loading" loadingMessage={t("privx.4")} /></div>;
+  return (
+    <>
+      {notice.disclaimer?.statement && <div className="campus-alert" data-tone="info"><ShieldCheck size={18} aria-hidden="true" /><p>{notice.disclaimer.statement}</p></div>}
+      <section className="campus-panel">
+        <h2>{t("privx.6")}</h2>
+        <p>{t("privx.keptLead")}</p>
+        <dl className="privacy-data">
+          {dataRows(notice, t).map(row => <div key={row.name + row.kept}><dt>{row.name}</dt><dd>{row.kept || t("privx.notStated")}</dd></div>)}
+        </dl>
+      </section>
+      <section className="campus-panel">
+        <h2>{t("privx.7")}</h2>
+        <ul className="privacy-uses">{(notice.purposes ?? []).map(item => <li key={item}><Check size={17} aria-hidden="true" />{label(item, t)}</li>)}</ul>
+      </section>
+      {consents && <section className="campus-panel">
+        <h2>{t("privx.9")}</h2>
+        {consents.length === 0 ? <p>{t("privx.10")}</p> : (
+          <ul className="campus-entries">
+            {consents.map(record => (
+              <li key={record.id} className="campus-entry">
+                <div className="campus-entry-what"><strong>{label(record.purpose, t)}</strong><small>{day(record.recorded_at, true)}</small></div>
+                <span className="campus-pill" data-tone={AGREED.has(record.decision) ? "success" : "neutral"}>{label(record.decision, t)}</span>
               </li>
             ))}
           </ul>
-        </div>
-        <div className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] space-y-3">
-          <h3 className="text-sm font-semibold">{t("privx.7")}</h3>
-          <ul className="flex flex-wrap gap-2 list-none p-0 m-0">
-            {notice.purposes.map(item => (
-              <li key={item} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-color)]">
-                <Check className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-                {label(item, t)}
-              </li>
-            ))}
-          </ul>
-        </div>
+        )}
+      </section>}
+      <p className="campus-data-note">{t("privx.version", { v: notice.version, d: day(notice.effective_at) })}</p>
+    </>
+  );
+}
+
+/** The way to one's own records stays in reach even while the notice cannot be read. */
+function OwnData() {
+  const t = useT();
+  const role = useShellRole();
+  if (role === "guest") return null;
+  return (
+    <section className="campus-panel">
+      <h2>{t("privx.own")}</h2>
+      <p>{t("privx.11")}</p>
+      <ul className="campus-choices">
+        {(!role || role === "student") && <li><Link href="/tickets"><span><strong>{t("privx.12")}</strong><small>{t("privx.12s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>}
+        <li><Link href="/chat"><span><strong>{t("privx.13")}</strong><small>{t("privx.13s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+      </ul>
+    </section>
+  );
+}
+
+export function OperationalPrivacy() {
+  const t = useT();
+  return (
+    <AppShell activeNav="privacy">
+      <div className="campus-page campus-narrow">
+        <header className="campus-page-heading"><div><h1>{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
+        <div className="privacy"><PrivacyNotice /><OwnData /></div>
       </div>
-      <div className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] space-y-3">
-        <h3 className="text-sm font-semibold">{t("privx.8")}</h3>
-        <ul className="space-y-2 list-none p-0 m-0">
-          {retentionRows(notice.retention_summary, t).map(row => (
-            <li key={row} className="flex items-start gap-2.5 text-sm">
-              <span className="w-2 h-2 rounded-full bg-[var(--color-primary)] mt-1.5 shrink-0" aria-hidden="true" />
-              <span>{row}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>}
-    {notice && <section className="campus-panel space-y-4">
-      <h2 className="text-lg font-semibold">{t("privx.9")}</h2>
-      {consents.length ? (
-        <ul className="space-y-2.5 list-none p-0 m-0">
-          {consents.map(record => (
-            <li key={record.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)]">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium">{label(record.purpose, t)}</span>
-                <span> · </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-[var(--border-color)] bg-[var(--color-primary-light)] text-[var(--color-primary)]">{label(record.decision, t)}</span>
-                <span> · </span>
-                <span className="text-xs">{new Date(record.recorded_at).toLocaleString("vi-VN")}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="flex flex-col items-center justify-center text-center py-8 px-4 rounded-xl border border-dashed border-[var(--border-color)] space-y-2">
-          <Inbox className="w-8 h-8 opacity-60" aria-hidden="true" />
-          <p className="text-sm">{t("privx.10")}</p>
-        </div>
-      )}
-      <p className="text-xs leading-relaxed">{t("privx.11")}</p>
-    </section>}
-    <nav className="flex flex-col sm:flex-row gap-3 pt-2">
-      <Link href="/tickets" className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] text-sm font-medium hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">
-        <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span>{t("privx.12")}</span>
-      </Link>
-      <Link href="/chat" className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] text-sm font-medium hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">
-        <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span>{t("privx.13")}</span>
-      </Link>
-    </nav>
-  </div></AppShell>;
+    </AppShell>
+  );
 }

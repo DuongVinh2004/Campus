@@ -2,7 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
-import { useT, type MessageKey } from "@/lib/i18n";
+import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   LearningApiError,
@@ -21,6 +21,7 @@ import { ExitTicketDraftForm, ExitTicketStatus, ExitTicketTimes, ExitWallField, 
 import type { ReadingInstruction } from "./ReadingInstructions";
 import styles from "./learning.module.css";
 import { useActorRouteState,useTabDraftOwner } from "../chat/route-drafts";
+import { CAMPUS_TIMEZONE, classDateTimeText, classTimeZone, wallTimeText, zoneNote } from "./learning-time";
 import {LearningMetadataForm} from './LearningMetadataForm';
 import {ExitTicketEditForm} from './ExitTicketEditForm';
 
@@ -37,24 +38,23 @@ const conflict = (error: unknown) => error instanceof LearningApiError && error.
 const uncertain = (error: unknown) => error instanceof LearningApiError && (error.status === 0 || error.status >= 500);
 const message = (error: unknown, t: (key: MessageKey) => string) => error instanceof Error ? error.message : t("etdx.1");
 
-function submissionTime(value: string, zoneId?: string) {
-  return zoneId
-    ? new Intl.DateTimeFormat("vi-VN", { timeZone: zoneId, dateStyle: "short", timeStyle: "short" }).format(new Date(value))
-    : new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+function SubmissionTime({ item, zoneId = CAMPUS_TIMEZONE }: { item: { submitted_at: string; revision: number }; zoneId?: string }) {
+  const { language, t } = useLanguage(), zone = classTimeZone(zoneId);
+  return <time dateTime={item.submitted_at}>{t("etdx.76", { t: classDateTimeText(item.submitted_at, zone, language) + zoneNote(zone, language), r: item.revision })}</time>;
 }
 
 function Receipt({ value, zoneId }: { value: LearningExitSubmission; zoneId?: string }) {
   const t = useT();
   return <section className={styles.exitReceipt} aria-label={t("etdx.2")}>
     <h4>{t("etdx.2")}</h4>
-    <p>{t("etdx.62", { id: value.receipt_id, r: value.revision })}</p>
-    <time dateTime={value.submitted_at}>{submissionTime(value.submitted_at, zoneId)} ({zoneId ?? "UTC"})</time>
+    <SubmissionTime item={value} zoneId={zoneId} />
     <p className={styles.exitAnswer}>{value.answer}</p>
+    <small>{t("etdx.75", { id: value.receipt_id })}</small>
     {(value.history?.length ?? 0) > 1 && <details><summary>{t("etdx.3")}</summary>
       <ul className={styles.list}>{value.history?.filter(item => item.revision !== value.revision).map(item => <li key={item.receipt_id}>
-        <p>{t("etdx.63", { id: item.receipt_id, r: item.revision })}</p>
-        <time dateTime={item.submitted_at}>{submissionTime(item.submitted_at, zoneId)} ({zoneId ?? "UTC"})</time>
+        <SubmissionTime item={item} zoneId={zoneId} />
         <p className={styles.exitAnswer}>{item.answer}</p>
+        <small>{t("etdx.75", { id: item.receipt_id })}</small>
       </li>)}</ul>
     </details>}
   </section>;
@@ -285,6 +285,7 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
       const observed=await readCurrent(signal);
       if(!observed||signal.aborted)throw new Error(t("etdx.17"));
       setNotice(t("etdx.18"));
+      setReviewDraft(undefined);
     }finally{if(lifetime.current?.signal===signal){working.current=false;setBusy(false);}}
   }
 
@@ -310,16 +311,19 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
   const canSubmit = editable && !busy && !attempt && !needsChoice && !!clean && answerLength <= answerLimit
     && (!receipt || clean !== receipt.answer);
 
+  const unpublished = review?.explanation?.trim() && review.explanation !== review.published?.explanation ? review.explanation : "";
+
   if(owner.enabled&&!owner.scope)return <p role="status">{t("etdx.21")}</p>;
   return <section className={`${styles.panel} ${styles.stack} ${styles.exitDetail}`} aria-labelledby={labelId}>
     <div className={styles.row}><h3 id={labelId} tabIndex={-1} ref={heading}>{t("etdx.22")}</h3>
+      <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={17} />} />
       <button type="button" onClick={onClose}>{t("etdx.23")}</button></div>
     {error && <p role="alert">{error}</p>}
     {visible&&notice && <p role="status">{notice}</p>}
     {!scopedTicket && !error && <p role="status">{t("etdx.24")}</p>}
     {scopedTicket && <ExitTicketStatus ticket={scopedTicket} />}
     {visible && <>
-      <p className={styles.exitAnswer}>{visible.question}</p>
+      <p className={`${styles.exitAnswer} ${styles.question}`}>{visible.question}</p>
       <ExitTicketTimes ticket={visible} />
       <button type="button" onClick={() => onOpen(visible.version_id, visible.page_no)}>{t("etdx.66", { p: visible.page_no })}</button>
       {linked && <section className={styles.stack} aria-label={t("etdx.25")}>
@@ -345,9 +349,9 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
           if (draftAnswer === undefined) setAnswerRevision(receipt?.revision ?? 0);
           setDraftAnswer(event.target.value);
         }} /></label>
-      <p id={answerDescription}>{t("etdx.28")}</p>
-      <p id={answerCounter} aria-live="polite">{t("etdx.70", { a: answerLength, b: answerLimit })}</p>
-      {editable && <button disabled={!canSubmit}>{receipt ? t("etdx.29") : t("etdx.30")}</button>}
+      <p id={answerDescription} className={styles.muted}>{t("etdx.28")}</p>
+      <div className={styles.row}>{editable && <button disabled={!canSubmit}>{receipt ? t("etdx.29") : t("etdx.30")}</button>}
+        <small id={answerCounter} aria-live="polite">{t("etdx.70", { a: answerLength, b: answerLimit })}</small></div>
     </form>}
     {visible&&!staff&&attempt && <div className={styles.row}>
       <button type="button" disabled={busy} onClick={() => checkAttempt(attempt)}>{t("etdx.31")}</button>
@@ -361,14 +365,15 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
       {editing !== undefined&&editingOpen ? <ExitTicketEditForm key={`${currentReadScope}:edit`} actorId={actorId} materials={materials} instructions={instructions} draft={editing}
         source={readerSource} busy={busy} onSave={(payload,key)=>change(payload,undefined,true,key)} onCancel={() => setEditingOpen(false)} />
         : <div className={styles.row}>
+          <button type="button" className={styles.primary} disabled={busy} onClick={() => change({ operation: "PUBLISH", revision: visible.revision }, t("etdx.36"))}>{t("etdx.37")}</button>
           <button type="button" disabled={busy} onClick={() => {setEditing(current=>current??visible);setEditingOpen(true);}}>{t("etdx.35")}</button>
-          <button type="button" disabled={busy} onClick={() => change({ operation: "PUBLISH", revision: visible.revision }, t("etdx.36"))}>{t("etdx.37")}</button>
         </div>}
     </>}
+    {staff && visible?.state === "OPEN" && <p className={styles.muted}>{t("etdx.77")}</p>}
     {staff && canManage && visible && (visible.state === "SCHEDULED" || visible.state === "OPEN") && (
       extension&&extensionOpen ? <LearningMetadataForm key={`${currentReadScope}:extension`} actorId={actorId} draftId={`exit-extension:${ticketId}`} className={styles.stack} disabled={busy}
         initialValues={{closes:JSON.stringify(extension.wall)}} basis={{revision:extension.revision,zoneId:visible.zone_id,minimumCloseUtc:visible.closes.utc}}
-        fieldLabels={{closes:t("etdx.38")}} renderValue={(_name,value)=>{const wall:LearningExitWallInput=JSON.parse(value);return wall.local.replace('T',' ')+(wall.offset_minutes!==undefined?` · UTC ${wall.offset_minutes/60>=0?'+':''}${wall.offset_minutes/60}`:'');}}
+        fieldLabels={{closes:t("etdx.38")}} renderValue={(_name,value)=>wallTimeText(JSON.parse(value),visible.zone_id)}
         toPayload={({values,basis})=>{
           const wall:LearningExitWallInput=JSON.parse(values.closes),instant=exitWallInstant(wall,String(basis.zoneId));
           if(!instant||Date.parse(instant)<=Math.max(Date.parse(visible.closes.utc),Date.parse(String(basis.minimumCloseUtc))))throw new Error(t("etdx.39"));
@@ -390,8 +395,6 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
         wall: { local: visible.closes.local, offset_minutes: visible.closes.offset_minutes }, revision: visible.revision,
       });setExtensionOpen(true);}}>{t("etdx.44")}</button>
     )}
-    {staff && canManage && visible && visible.state !== "CANCELLED" && !(visible.state==='DRAFT'&&editing&&editingOpen) && !(['SCHEDULED','OPEN'].includes(visible.state)&&extension&&extensionOpen) &&
-      <button type="button" disabled={busy} onClick={() => change({ operation: "CANCEL", revision: visible.revision }, t("etdx.45"))}>{t("etdx.46")}</button>}
     {visible?.state === "CLOSED" && staff && reviewReadable && <section className={styles.stack} aria-label={t("etdx.47")}>
       <h4>{t("etdx.47")}</h4>
       <button type="button" disabled={busy} onClick={loadSubmissions}>{submissions ? t("etdx.48") : t("etdx.49")}</button>
@@ -420,20 +423,23 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
         <div className={styles.row}><button disabled={busy}>{t("etdx.57")}</button>
           <button type="button" disabled={busy} onClick={() => setReviewDraft(undefined)}>{t("etdx.43")}</button></div>
         </>}</LearningMetadataForm> : <>
-        {review?.topics && <p className={styles.exitAnswer}>{t("etdx.72", { v: review.topics })}</p>}
-        {review?.next_plan && <p className={styles.exitAnswer}>{t("etdx.73", { v: review.next_plan })}</p>}
-        {review?.explanation && <p className={styles.exitAnswer}>{t("etdx.74", { v: review.explanation })}</p>}
+        {(review?.topics || review?.next_plan || unpublished) && <dl className={styles.exitReview}>
+          {review?.topics && <div><dt>{t("etdx.72")}</dt><dd className={styles.exitAnswer}>{review.topics}</dd></div>}
+          {review?.next_plan && <div><dt>{t("etdx.73")}</dt><dd className={styles.exitAnswer}>{review.next_plan}</dd></div>}
+          {unpublished && <div><dt>{t("etdx.74")}</dt><dd className={styles.exitAnswer}>{unpublished}</dd></div>}
+        </dl>}
         <button type="button" disabled={busy} onClick={() => setReviewDraft({ revision: review?.revision ?? 0, topics: review?.topics ?? "",
           next_plan: review?.next_plan ?? "", explanation: review?.explanation ?? "" })}>{t("etdx.58")}</button>
       </>)}
-      {canManage&&!!review?.explanation?.trim()&&review.explanation!==review.published?.explanation&&<>
+      {canManage&&unpublished&&<>
         {reviewDraft&&<p>{t("etdx.59")}</p>}
-        <button type="button" disabled={busy} onClick={publishReview}>{t("etdx.60")}</button>
+        <button type="button" className={styles.primary} disabled={busy} onClick={publishReview}>{t("etdx.60")}</button>
       </>}
     </section>}
     {visible?.state === "CLOSED" && review?.published && <section className={styles.stack} aria-label={t("etdx.53")}>
       <h4>{t("etdx.53")}</h4><p className={styles.exitAnswer}>{review.published.explanation}</p>
     </section>}
-    <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={17} />} />
+    {staff && canManage && visible && visible.state !== "CANCELLED" && !(visible.state==='DRAFT'&&editing&&editingOpen) && !(['SCHEDULED','OPEN'].includes(visible.state)&&extension&&extensionOpen) &&
+      <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => change({ operation: "CANCEL", revision: visible.revision }, t("etdx.45"))}>{t("etdx.46")}</button>}
   </section>;
 }

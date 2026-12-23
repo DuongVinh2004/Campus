@@ -72,17 +72,17 @@ describe("SubmittedTickets in English", () => {
     vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [sampleTicket] });
     render(<LanguageProvider><SubmittedTickets /></LanguageProvider>);
     expect(screen.getByRole("status")).toHaveTextContent("Loading…");
-    expect(await screen.findByRole("heading", { name: "Sent requests" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Sent cases" })).toBeInTheDocument();
     expect(await screen.findByTestId("submitted-ticket-tk-001")).toBeInTheDocument();
     expect(screen.getByText("More information needed")).toBeInTheDocument();
-    expect(screen.getByText("Officer in charge:")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Waiting for you 1" })).toBeInTheDocument();
     expect(screen.getByText("Xin giấy xác nhận vay vốn ngân hàng")).toBeInTheDocument();
   });
 
   it("shows the English empty state", async () => {
     vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [] });
     render(<LanguageProvider><SubmittedTickets /></LanguageProvider>);
-    expect(await screen.findByText("You have not sent any request")).toBeInTheDocument();
-    expect(screen.getByText("Write a draft under 'Academic services', then press 'Send request'.")).toBeInTheDocument();
+    expect(await screen.findByText("You have not sent any cases")).toBeInTheDocument();
+    expect(screen.getByText(/Choose “New case” to send your first request/)).toBeInTheDocument();
   });
 });

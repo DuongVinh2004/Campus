@@ -31,9 +31,9 @@ it('restores independent session metadata when switching away and back',async()=
   render(<Root/>);await ready();
   fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Unsent A title'}});
   fireEvent.change(screen.getByLabelText('Mô tả buổi'),{target:{value:'Unsent A description'}});
-  fireEvent.click(screen.getByRole('button',{name:'2. Session B'}));await screen.findByRole('heading',{name:'Session B'});
+  fireEvent.click(screen.getByRole('button',{name:'Buổi 2 Session B'}));await screen.findByRole('heading',{name:'Session B'});
   fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Unsent B title'}});
-  fireEvent.click(screen.getByRole('button',{name:'1. Session A'}));await screen.findByRole('heading',{name:'Session A'});
+  fireEvent.click(screen.getByRole('button',{name:'Buổi 1 Session A'}));await screen.findByRole('heading',{name:'Session A'});
   expect(screen.getByLabelText('Tiêu đề buổi')).toHaveValue('Unsent A title');expect(screen.getByLabelText('Mô tả buổi')).toHaveValue('Unsent A description');
 });
 it('retains new-session and material metadata through route unmount',async()=>{
@@ -47,14 +47,14 @@ it('previews a retained edit using its original revision after a newer read',asy
   api.write.mockResolvedValue({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:{}});
   const view=render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Edit based on revision three'}});
   view.rerender(<Root show={false}/>);revision=4;view.rerender(<Root/>);await ready();
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước cập nhật'}));await waitFor(()=>expect(api.write).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button',{name:'Lưu buổi học'}));await waitFor(()=>expect(api.write).toHaveBeenCalled());
   const body=api.write.mock.calls.find(call=>call[0]==='/action-previews')?.[1];expect(body.payload.revision).toBe(3);expect(body.payload.title).toBe('Edit based on revision three');
   expect(screen.getByRole('dialog',{name:'Cập nhật buổi học'})).toHaveTextContent('Cập nhật tiêu đề, mô tả hoặc thời gian buổi học theo thông tin đã xem trước.');
 });
 it('unlocks the original draft after an unconfirmed preview is unmounted',async()=>{
   api.write.mockResolvedValue({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:{}});
   const view=render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Unconfirmed retained title'}});
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước cập nhật'}));await screen.findByRole('dialog',{name:'Cập nhật buổi học'});
+  fireEvent.click(screen.getByRole('button',{name:'Lưu buổi học'}));await screen.findByRole('dialog',{name:'Cập nhật buổi học'});
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await ready();
   await waitFor(()=>expect(screen.getByLabelText('Tiêu đề buổi')).toBeEnabled());
   expect(screen.getByLabelText('Tiêu đề buổi')).toHaveValue('Unconfirmed retained title');
@@ -74,8 +74,8 @@ it('keeps a confirmed write pending through unmount and applies its acknowledgem
   let finish!:(value:unknown)=>void;
   api.write.mockImplementation(async(path:string)=>path==='/action-previews'?{preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:{}}:new Promise(resolve=>{finish=resolve;}));
   const view=render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Confirmed original title'}});
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước cập nhật'}));await screen.findByRole('dialog',{name:'Cập nhật buổi học'});
-  fireEvent.click(screen.getByRole('checkbox',{name:'Tôi đã kiểm tra thông tin và tác động.'}));fireEvent.click(screen.getByRole('button',{name:'Xác nhận thay đổi'}));
+  fireEvent.click(screen.getByRole('button',{name:'Lưu buổi học'}));await screen.findByRole('dialog',{name:'Cập nhật buổi học'});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Tôi đã kiểm tra thông tin và tác động.'}));fireEvent.click(screen.getByRole('button',{name:'Cập nhật buổi học'}));
   await waitFor(()=>expect(finish).toBeTypeOf('function'));
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await ready();expect(screen.getByLabelText('Tiêu đề buổi')).toBeDisabled();
   await act(async()=>finish({}));await waitFor(()=>expect(screen.getByLabelText('Tiêu đề buổi')).toBeEnabled());
@@ -106,11 +106,11 @@ it('keeps the initiating session context when a preview arrives after switching 
   let finish!:(value:unknown)=>void;
   api.write.mockImplementation(async(path:string)=>path==='/action-previews'?new Promise(resolve=>{finish=resolve;}):{});
   render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Session A proposed title'}});
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước cập nhật'}));await waitFor(()=>expect(finish).toBeTypeOf('function'));
-  fireEvent.click(screen.getByRole('button',{name:'2. Session B'}));await screen.findByRole('heading',{name:'Session B'});
+  fireEvent.click(screen.getByRole('button',{name:'Lưu buổi học'}));await waitFor(()=>expect(finish).toBeTypeOf('function'));
+  fireEvent.click(screen.getByRole('button',{name:'Buổi 2 Session B'}));await screen.findByRole('heading',{name:'Session B'});
   await act(async()=>finish({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:{}}));
-  const dialog=await screen.findByRole('dialog',{name:'Cập nhật buổi học'});expect(dialog).toHaveTextContent('Buổi: Session A.');expect(dialog).not.toHaveTextContent('Buổi: Session B.');
-  fireEvent.click(screen.getByRole('checkbox',{name:'Tôi đã kiểm tra thông tin và tác động.'}));fireEvent.click(screen.getByRole('button',{name:'Xác nhận thay đổi'}));
+  const dialog=await screen.findByRole('dialog',{name:'Cập nhật buổi học'});expect(dialog).toHaveTextContent('buổi Session A.');expect(dialog).not.toHaveTextContent('Buổi: Session B.');
+  fireEvent.click(screen.getByRole('checkbox',{name:'Tôi đã kiểm tra thông tin và tác động.'}));fireEvent.click(screen.getByRole('button',{name:'Cập nhật buổi học'}));
   await waitFor(()=>expect(api.write.mock.calls.some(call=>call[0]===`/sessions/${sessionA}`)).toBe(true));
   expect(api.write.mock.calls.some(call=>call[0]===`/sessions/${sessionB}`)).toBe(false);
 });
@@ -121,13 +121,13 @@ it('compares fresh session fields without writing and explicitly rebases only af
   fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'My session title'}});
   api.sessions.mockResolvedValue([{id:sessionA,title:'Session A',description:'New server description',sequence_no:1,revision:4,starts_at:null}]);
   const form=screen.getByLabelText('Tiêu đề buổi').closest('form')!;
-  fireEvent.click(within(form).getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));
+  fireEvent.click(within(form).getByRole('button',{name:'So với bản đã lưu'}));
   await within(form).findByText('New server description');
   expect(screen.getByLabelText('Mô tả buổi')).toHaveValue('Saved A');expect(api.write).not.toHaveBeenCalled();
-  fireEvent.click(within(form).getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+  fireEvent.click(within(form).getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
   expect(screen.getByLabelText('Tiêu đề buổi')).toHaveValue('My session title');expect(screen.getByLabelText('Mô tả buổi')).toHaveValue('New server description');
-  expect(within(form).getByText('Nháp trước khi đối chiếu (1)')).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước cập nhật'}));await screen.findByRole('dialog');
+  expect(within(form).getByText('Bản nháp trước khi so (1)')).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Lưu buổi học'}));await screen.findByRole('dialog');
   expect(api.write.mock.calls[0][1].payload).toMatchObject({title:'My session title',description:'New server description',revision:4});
 });
 
@@ -136,14 +136,14 @@ it('requires a deliberate choice for a concurrently changed material field and k
   const view=render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Mô tả'),{target:{value:'My material description'}});
   api.materials.mockResolvedValue([{id:material,offering_id:offering,title:'Server material title',description:'Server material description',revision:4,visibility:'VISIBLE',versions:[]}]);
   const form=screen.getByLabelText('Mô tả').closest('form')!;
-  fireEvent.click(within(form).getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await within(form).findByText('Server material description');
-  expect(within(form).getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();
+  fireEvent.click(within(form).getByRole('button',{name:'So với bản đã lưu'}));await within(form).findByText('Server material description');
+  expect(within(form).getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();
   fireEvent.change(within(form).getByLabelText('Chọn nội dung: Mô tả'),{target:{value:'mine'}});
-  fireEvent.click(within(form).getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+  fireEvent.click(within(form).getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await screen.findByRole('heading',{name:'Server material title'});
   screen.getByText('Chỉnh sửa thông tin học liệu').closest('details')!.open=true;
   expect(screen.getByLabelText('Mô tả')).toHaveValue('My material description');expect(screen.getByLabelText('Tiêu đề')).toHaveValue('Server material title');
-  expect(screen.getByText('Nháp trước khi đối chiếu (1)')).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Xem trước thay đổi'}));await screen.findByRole('dialog');
+  expect(screen.getByText('Bản nháp trước khi so (1)')).toBeInTheDocument();expect(api.write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Lưu thông tin'}));await screen.findByRole('dialog');
   expect(api.write.mock.calls[0][1].payload).toMatchObject({title:'Server material title',description:'My material description',revision:4});
 });

@@ -49,7 +49,7 @@ describe("handover between the chat and the case form", () => {
 
   it("never claims the assistant had no answer when it did", () => {
     expect(handoverReason({ question: "Q?", answered: true })).not.toContain("chưa có câu trả lời");
-    expect(handoverReason({ question: "Q?", answered: true })).toContain('"Q?"');
+    expect(handoverReason({ question: "Q?", answered: true })).toContain('“Q?”');
     expect(handoverReason({ question: "Q?", answered: false })).toContain("chưa có câu trả lời");
   });
 });

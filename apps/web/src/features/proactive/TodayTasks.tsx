@@ -2,93 +2,116 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Check, CircleCheck, Clock3 } from "lucide-react";
+import { useT, type MessageKey } from "../../lib/i18n";
 import { nudgesApi, type NudgeItem } from "../../lib/nudges-api";
 import { useFeature } from "../../lib/features";
+import { problemMessage } from "../../lib/campus-ops-api";
+import { useShellActor } from "../../lib/shell-actor";
+import { whenIn } from "../../lib/vn-date";
 
-const URGENCY_WORD: Record<string, string> = { HIGH: "Gấp", MEDIUM: "Sắp đến hạn", LOW: "Nhắc nhẹ" };
-const KIND_LABEL: Record<string, string> = {
-  EXAM: "Lịch thi", TICKET_NEED_INFO: "Hồ sơ cần bổ sung", ANNOUNCEMENT_ACK: "Thông báo cần xác nhận", ANNOUNCEMENT_URGENT_UNREAD: "Thông báo khẩn chưa đọc",
-  EXIT_TICKET_CLOSING: "Phiếu cuối giờ sắp đóng", PRACTICE_DUE: "Câu ôn tập đến hạn", PROCEDURE_DRAFT: "Thủ tục đang làm dở",
-};
+// The four levels the engine sends (application/proactive/engine.py, URGENCIES).
+const URGENCY_KEY: Record<string, MessageKey> = { CRITICAL: "tasks.CRITICAL", HIGH: "tasks.HIGH", NORMAL: "tasks.NORMAL", LOW: "tasks.LOW" };
 // The kinds a person can switch, in this order; kinds without a signal source yet (POLICY_CHANGE, TRACKED_ITEM) are not offered.
-const PREFERENCE_KINDS = ["EXAM", "TICKET_NEED_INFO", "ANNOUNCEMENT_ACK", "ANNOUNCEMENT_URGENT_UNREAD", "EXIT_TICKET_CLOSING", "PRACTICE_DUE", "PROCEDURE_DRAFT"];
+const KIND_KEY: Record<string, MessageKey> = {
+  EXAM: "tasks.kind.EXAM", TICKET_NEED_INFO: "tasks.kind.TICKET_NEED_INFO", ANNOUNCEMENT_ACK: "tasks.kind.ANNOUNCEMENT_ACK", ANNOUNCEMENT_URGENT_UNREAD: "tasks.kind.ANNOUNCEMENT_URGENT_UNREAD",
+  EXIT_TICKET_CLOSING: "tasks.kind.EXIT_TICKET_CLOSING", PRACTICE_DUE: "tasks.kind.PRACTICE_DUE", PROCEDURE_DRAFT: "tasks.kind.PROCEDURE_DRAFT",
+};
+/** What reaches everyone. Exams, cases, exit tickets, practice and procedures are signals of a student's own work. */
+const SHARED_KINDS = ["ANNOUNCEMENT_ACK", "ANNOUNCEMENT_URGENT_UNREAD"];
+/** The reason already says when for the other kinds with a deadline. */
+const SHOWS_DUE = ["ANNOUNCEMENT_ACK", "PROCEDURE_DRAFT"];
 
-/** "Tùy chọn nhắc": which kinds of reminders reach this person, and the weekly digest when that feature is on. Saved per switch. */
-export function NudgePreferences({ defaultOpen = false }: { defaultOpen?: boolean }) {
+/** Which reminders can reach this person. Roles not known yet: all of them. */
+export function nudgeKindsFor(roles: readonly string[] | undefined): string[] {
+  return !roles?.length || roles.includes("STUDENT") ? Object.keys(KIND_KEY) : SHARED_KINDS;
+}
+
+/** Which kinds of reminders reach this person, and the morning summary when that feature is on. Saved per switch. */
+export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?: boolean; roles?: readonly string[] }) {
+  const t = useT();
   const digestOn = useFeature("proactive.digest");
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
-    nudgesApi.preferences().then(r => setPrefs(r.preferences)).catch(e => setError(e instanceof Error ? e.message : "Không tải được tùy chọn nhắc."));
-  }, []);
+    nudgesApi.preferences().then(r => setPrefs(r.preferences)).catch(e => setError(problemMessage(e, t("remind.loadFailed"))));
+  }, [t]);
   const change = async (kind: string, enabled: boolean) => {
     if (!prefs) return;
     const before = prefs;
-    setPrefs({ ...prefs, [kind]: enabled }); setSaved(null);
+    setPrefs({ ...prefs, [kind]: enabled }); setSaved(false);
     try {
       const r = await nudgesApi.setPreferences({ [kind]: enabled });
-      setPrefs(r.preferences); setError(null); setSaved("Đã lưu tùy chọn nhắc.");
+      setPrefs(r.preferences); setError(null); setSaved(true);
     } catch (e) {
       setPrefs(before);  // keep what the server has
-      setError(e instanceof Error ? e.message : "Không lưu được tùy chọn.");
+      setError(problemMessage(e, t("remind.saveFailed")));
     }
   };
-  const kinds = [...PREFERENCE_KINDS, ...(digestOn ? ["DIGEST"] : [])];
-  return (
-    <details className="campus-card" open={defaultOpen || undefined}>
-      <summary>Tùy chọn nhắc</summary>
-      {error && <p role="alert">{error}</p>}
-      {!prefs ? (!error && <p role="status">Đang tải tùy chọn…</p>) : (
-        <fieldset>
-          <legend>Nhận nhắc về</legend>
-          {kinds.map(kind => (
-            <label key={kind} className="flex min-h-11 items-center gap-2">
-              <input type="checkbox" checked={Boolean(prefs[kind])} onChange={e => void change(kind, e.target.checked)} />
-              {kind === "DIGEST" ? "Bản tin tổng hợp hằng tuần" : KIND_LABEL[kind]}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {saved && <p role="status">{saved}</p>}
-    </details>
-  );
+  const kinds = [...nudgeKindsFor(roles), ...(digestOn ? ["DIGEST"] : [])];
+  const body = <>
+    {error && <p role="alert" className="campus-field-error">{error}</p>}
+    {!prefs ? (!error && <p role="status">{t("remind.loading")}</p>) : (
+      <ul>
+        {kinds.map(kind => (
+          <li key={kind}>
+            <label htmlFor={`nudge-${kind}`}><strong>{t(kind === "DIGEST" ? "remind.digest" : KIND_KEY[kind])}</strong>{kind === "DIGEST" && <small id="nudge-digest-help">{t("remind.digestHelp")}</small>}</label>
+            <input id={`nudge-${kind}`} type="checkbox" role="switch" className="campus-switch" checked={Boolean(prefs[kind])} aria-describedby={kind === "DIGEST" ? "nudge-digest-help" : undefined} onChange={e => void change(kind, e.target.checked)} />
+          </li>
+        ))}
+      </ul>
+    )}
+    {saved && <p role="status" className="case-ok">{t("remind.saved")}</p>}
+  </>;
+  // In the settings sheet the switches stand open under their own heading; on the home page they stay folded.
+  if (defaultOpen) return <section className="switches" aria-labelledby="nudge-heading"><h3 id="nudge-heading">{t("remind.title")}</h3><p>{t("remind.lead")}</p>{body}</section>;
+  return <details className="today-preferences switches"><summary>{t("remind.options")}</summary>{body}</details>;
 }
 
 /** "Việc cần làm hôm nay": computed live from the person's own signals; done and snooze act on one item at a time.
- *  `quiet` (the chat welcome screen): nothing at all while loading, on failure or when there is nothing to do. */
+ *  `quiet` (roles with few signals): nothing at all while loading, on failure or when there is nothing to do. */
 export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
+  const t = useT();
+  const roles = useShellActor()?.roles;
   const [items, setItems] = useState<NudgeItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    nudgesApi.today().then(r => { setItems(r.items); setError(null); }).catch(e => setError(e instanceof Error ? e.message : "Không tải được việc cần làm."));
-  }, []);
+    nudgesApi.today().then(r => { setItems(r.items); setError(null); }).catch(e => setError(problemMessage(e, t("tasks.loadFailed"))));
+  }, [t]);
   useEffect(load, [load]);
 
   const act = async (action: () => Promise<unknown>) => {
-    try { await action(); load(); } catch (e) { setError(e instanceof Error ? e.message : "Không thực hiện được."); }
+    try { await action(); load(); } catch (e) { setError(problemMessage(e, t("tasks.actFailed"))); }
   };
 
   if (quiet && (error || !items || items.length === 0)) return null;
-  if (error) return <section aria-label="Việc cần làm"><p role="alert">{error}</p></section>;
-  if (!items) return <section aria-label="Việc cần làm"><p role="status">Đang tải việc cần làm…</p></section>;
   return (
-    <section aria-labelledby="today-tasks-title" className="campus-card space-y-2">
-      <h2 id="today-tasks-title">Việc cần làm</h2>
-      {!quiet && <NudgePreferences />}
-      {items.length === 0 ? <p>Hôm nay bạn không có việc nào cần xử lý.</p> : (
-        <ul>
+    <section aria-labelledby="today-tasks-title" className="campus-panel today-panel">
+      <header><h2 id="today-tasks-title">{t("tasks.title")}</h2></header>
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {!items && !error && <p role="status" className="today-empty">{t("tasks.loading")}</p>}
+      {items && items.length === 0 && !error && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t("tasks.empty")}</p>}
+      {items && items.length > 0 && !error && (
+        <ul className="today-tasks">
           {items.map(item => (
-            <li key={item.key}>
-              <strong>{URGENCY_WORD[item.urgency] ?? "Nhắc"}</strong> · {KIND_LABEL[item.kind] ?? "Việc cần làm"}: {item.link ? <Link href={item.link}>{item.title}</Link> : item.title}
-              <small> — {item.reason}</small>
-              <button onClick={() => void act(() => nudgesApi.done(item.key))} aria-label={`Đã xong: ${item.title}`}>Xong</button>
-              <button onClick={() => void act(() => nudgesApi.snooze(item.key, 24))} aria-label={`Hoãn 1 ngày: ${item.title}`}>Hoãn 1 ngày</button>
+            <li key={item.key} data-urgency={item.urgency}>
+              <div className="today-task-text">
+                <p className="today-task-kind"><strong>{t(URGENCY_KEY[item.urgency] ?? "tasks.LOW")}</strong><span>{t(KIND_KEY[item.kind] ?? "tasks.kind.other")}</span></p>
+                {item.link ? <Link href={item.link} className="today-task-title">{item.title}</Link> : <span className="today-task-title">{item.title}</span>}
+                <small>{item.reason}</small>
+                {item.due_at && SHOWS_DUE.includes(item.kind) && <small className="today-task-due">{t("tasks.due", { when: whenIn(item.due_at, t) })}</small>}
+                <div className="today-task-actions">
+                  <button type="button" onClick={() => void act(() => nudgesApi.done(item.key))}><Check size={17} aria-hidden="true" />{t("tasks.done")}<span className="sr-only">: {item.title}</span></button>
+                  <button type="button" onClick={() => void act(() => nudgesApi.snooze(item.key, 24))}><Clock3 size={16} aria-hidden="true" />{t("tasks.snooze")}<span className="sr-only">: {item.title}</span></button>
+                </div>
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {!quiet && <NudgePreferences roles={roles} />}
     </section>
   );
 }

@@ -127,7 +127,7 @@ describe("NotificationsInbox", () => {
       expect(notificationsApi.markRead).toHaveBeenCalledWith("notif-1");
     });
     await waitFor(() => expect(screen.queryByText("Mới")).not.toBeInTheDocument());
-    expect(screen.getByTestId("notifications-filter-unread")).toHaveTextContent("Chưa đọc (0)");
+    expect(screen.getByTestId("notifications-filter-unread")).toHaveTextContent(/^Chưa đọc$/);
   });
 
   it("marks all notifications as read when mark all button is clicked", async () => {
@@ -183,6 +183,20 @@ describe("NotificationsInbox", () => {
     render(<NotificationsInbox />);
 
     expect(await screen.findByText("Chưa có thông báo")).toBeInTheDocument();
-    expect(screen.getByTestId("notifications-read-all")).toBeDisabled();
+    expect(screen.queryByTestId("notifications-read-all")).toBeNull();
+  });
+
+  it("keeps the settings beside the list where there is room, behind a button elsewhere", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: sampleNotifications, unread_count: 1 });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+    const { unmount } = render(<NotificationsInbox settings={<p>Công tắc nhắc việc</p>} />);
+    expect(await screen.findByRole("complementary", { name: "Cài đặt nhắc việc" })).toHaveTextContent("Công tắc nhắc việc");
+    expect(screen.queryByRole("button", { name: "Cài đặt nhắc việc" })).toBeNull();
+    unmount();
+    vi.unstubAllGlobals();
+    render(<NotificationsInbox settings={<p>Công tắc nhắc việc</p>} />);
+    expect(screen.queryByText("Công tắc nhắc việc")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Cài đặt nhắc việc" }));
+    expect(await screen.findByText("Công tắc nhắc việc")).toBeInTheDocument();
   });
 });

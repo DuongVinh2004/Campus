@@ -20,8 +20,16 @@ export function detailLabel(key: string): string {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+/** States that records carry as codes, in words. */
+const STATE_WORDS: Record<string, string> = {
+  SUBMITTED: "Đã gửi", IN_REVIEW: "Đang xử lý", NEED_INFO: "Cần bổ sung", RESOLVED: "Đã giải quyết", REJECTED: "Từ chối", CANCELLED: "Đã hủy",
+  DRAFT: "Bản nháp", PENDING: "Đang chờ", APPROVED: "Đã duyệt", PUBLISHING: "Đang đăng", PUBLISHED: "Đã đăng", SCHEDULED: "Đã hẹn giờ",
+  EXPIRED: "Hết hạn", WITHDRAWN: "Đã thu hồi", OPEN: "Đang mở", CLOSED: "Đã đóng", CONFIRMED: "Đã xác nhận", ACTIVE: "Đang dùng", MAINTENANCE: "Đang bảo trì",
+};
+
 function scalar(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return "Không có";
+  if (typeof value === "string" && STATE_WORDS[value]) return STATE_WORDS[value];
   if (typeof value === "boolean") return value ? "Có" : "Không";
   if (typeof value === "string" && ISO_DATE.test(value)) {
     const d = new Date(value);
@@ -32,12 +40,12 @@ function scalar(value: unknown): string {
 
 function Value({ value, depth }: { value: unknown; depth: number }) {
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span className="text-[var(--text-secondary)]">Không có</span>;
+    if (value.length === 0) return <>Không có</>;
     if (value.every((v) => v === null || typeof v !== "object")) return <>{value.map(scalar).join(", ")}</>;
-    return <ol className="list-decimal space-y-2 pl-5">{value.map((v, i) => <li key={i}><Value value={v} depth={depth + 1} /></li>)}</ol>;
+    return <ol className="campus-detail-items">{value.map((v, i) => <li key={i}><Value value={v} depth={depth + 1} /></li>)}</ol>;
   }
   if (value && typeof value === "object") {
-    if (depth >= 3) return <code className="break-all text-xs">{JSON.stringify(value)}</code>;
+    if (depth >= 3) return <code>{JSON.stringify(value)}</code>;
     return <DetailList data={value as Record<string, unknown>} depth={depth + 1} />;
   }
   return <>{scalar(value)}</>;
@@ -49,15 +57,10 @@ function Value({ value, depth }: { value: unknown; depth: number }) {
  */
 export function DetailList({ data, depth = 0, className = "" }: { data: Record<string, unknown>; depth?: number; className?: string }) {
   const entries = Object.entries(data ?? {}).filter(([, v]) => v !== undefined);
-  if (entries.length === 0) return <p className="text-xs text-[var(--text-secondary)]">Không có thông tin thêm.</p>;
+  if (entries.length === 0) return <p className="campus-detail-none">Không có thông tin thêm.</p>;
   return (
-    <dl data-detail-list className={`grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[minmax(8rem,max-content)_1fr] ${depth ? "border-l-2 border-[var(--border-color)] pl-3" : ""} ${className}`}>
-      {entries.map(([key, value]) => (
-        <React.Fragment key={key}>
-          <dt className="font-medium text-[var(--text-secondary)]">{detailLabel(key)}</dt>
-          <dd className="min-w-0 whitespace-pre-wrap break-words text-[var(--text-primary)]"><Value value={value} depth={depth} /></dd>
-        </React.Fragment>
-      ))}
+    <dl data-detail-list data-depth={depth || undefined} className={`campus-facts campus-detail ${className}`}>
+      {entries.map(([key, value]) => <div key={key}><dt>{detailLabel(key)}</dt><dd><Value value={value} depth={depth} /></dd></div>)}
     </dl>
   );
 }

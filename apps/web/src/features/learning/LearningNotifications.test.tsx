@@ -16,9 +16,9 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it("clears a failed refresh message when a later refresh succeeds", async () => {
   api.list.mockRejectedValueOnce(new Error("Mất kết nối kiểm thử")).mockResolvedValue([notice()]);
   render(<LearningNotifications onOpen={() => {}} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
+  fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
   await screen.findByRole("alert");
-  fireEvent.click(screen.getByRole("button", { name: "Tải lại thông báo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại cập nhật" }));
   await screen.findByText("Bài giảng mới");
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -29,8 +29,8 @@ it("prevents duplicate read writes while opening a notification", async () => {
   api.list.mockResolvedValue([notice()]);
   api.write.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
   render(<LearningNotifications onOpen={onOpen} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
-  const open = await screen.findByRole("button", { name: "Mở bản được công bố" });
+  fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
+  const open = await screen.findByRole("button", { name: "Mở bài giảng" });
   fireEvent.click(open);
   expect((open as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(open);
@@ -45,23 +45,25 @@ it("opens an already read notification without changing its receipt again", asyn
   const onOpen = vi.fn();
   api.list.mockResolvedValue([item]);
   render(<LearningNotifications onOpen={onOpen} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
-  fireEvent.click(await screen.findByRole("button", { name: "Mở bản được công bố" }));
+  fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
+  fireEvent.click(await screen.findByRole("button", { name: "Mở bài giảng" }));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(item));
   expect(api.write).not.toHaveBeenCalled();
 });
 
 it("keeps the newest refresh when an older request resolves last", async () => {
-  let finishOld!: (rows: LearningUpdate[]) => void;
-  api.list.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
-    .mockResolvedValueOnce([notice("Kết quả mới")]);
-  render(<LearningNotifications onOpen={() => {}} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
-  fireEvent.click(screen.getByRole("button", { name: "Tải lại thông báo" }));
-  await screen.findByText("Kết quả mới");
-  await act(async () => { finishOld([notice("Kết quả cũ")]); });
-  expect(screen.getByText("Kết quả mới")).toBeDefined();
-  expect(screen.queryByText("Kết quả cũ")).toBeNull();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    let resolveOld!: (rows: LearningUpdate[]) => void;
+    api.list.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; })).mockResolvedValue([notice("Kết quả mới")]);
+    render(<LearningNotifications onOpen={() => {}} />);
+    act(() => { vi.advanceTimersByTime(30000); });
+    fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
+    await screen.findByText("Kết quả mới");
+    await act(async () => resolveOld([notice("Kết quả cũ")]));
+    expect(screen.getByText("Kết quả mới")).toBeDefined();
+    expect(screen.queryByText("Kết quả cũ")).toBeNull();
+  } finally { vi.useRealTimers(); }
 });
 
 it("does not navigate after an in-flight open finishes on an unmounted panel", async () => {
@@ -70,17 +72,18 @@ it("does not navigate after an in-flight open finishes on an unmounted panel", a
   api.list.mockResolvedValue([notice()]);
   api.write.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
   const view = render(<LearningNotifications onOpen={onOpen} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
-  fireEvent.click(await screen.findByRole("button", { name: "Mở bản được công bố" }));
+  fireEvent.click(await screen.findByText(/Cập nhật học liệu/));
+  fireEvent.click(await screen.findByRole("button", { name: "Mở bài giảng" }));
   view.unmount();
   await act(async () => { finish(); });
   expect(onOpen).not.toHaveBeenCalled();
 });
 
-it("does not report an empty list while the first request is pending", async () => {
-  api.list.mockImplementationOnce(() => new Promise(() => {}));
-  render(<LearningNotifications onOpen={() => {}} />);
-  fireEvent.click(screen.getByText(/Cập nhật học liệu/));
-  expect(screen.queryByText("Chưa có cập nhật học liệu được phép xem.")).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("Đang tải thông báo…");
+it("takes no room on the page while the first request is pending or when there is no update", async () => {
+  let finish!: (rows: unknown[]) => void;
+  api.list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const { container } = render(<LearningNotifications onOpen={() => {}} />);
+  expect(container.innerHTML).toBe("");
+  await act(async () => finish([]));
+  expect(container.innerHTML).toBe("");
 });

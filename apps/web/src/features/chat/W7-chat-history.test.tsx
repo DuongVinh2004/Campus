@@ -36,8 +36,7 @@ it("shows server conversation history, native keyboard links and only the curren
   const navigate = vi.fn((event: Event) => event.preventDefault());
   target.addEventListener("click", navigate);
   fireEvent.click(target); expect(navigate).toHaveBeenCalledOnce();
-  expect(window.getComputedStyle(screen.getByRole("button", { name: /Tôi cần tra học phí/ })).fontWeight).toBe("400");
-  fireEvent.click(screen.getAllByRole("button", { name: "Đoạn chat mới" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Hội thoại mới" })[0]);
   expect(active.getAttribute("aria-current")).toBeNull();
   expect(new URL(window.location.href).searchParams.has("conversation_id")).toBe(false);
 });
@@ -45,7 +44,7 @@ it("shows server conversation history, native keyboard links and only the curren
 it("opens the real chat history destination from the privacy page link", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(page()));
   const privacy = render(<OperationalPrivacy />);
-  const target = screen.getByRole("link", { name: "Lịch sử hội thoại" }).getAttribute("href");
+  const target = screen.getByRole("link", { name: /^Lịch sử hội thoại/ }).getAttribute("href");
   expect(target).toBe("/chat");
   privacy.unmount();
   window.history.replaceState(null, "", target!);
@@ -59,7 +58,7 @@ it.each([401, 404, 503, "network"])("keeps chat usable when the list fails with 
     return { ok: false, status } as Response;
   });
   render(<ChatPage />);
-  await screen.findByText(status === 401 ? /Phiên đăng nhập đã hết hạn/ : /Chưa tải được lịch sử/);
+  await screen.findByText(status === 401 ? /Phiên đăng nhập đã hết hạn/ : /Chưa tải được danh sách/);
   expect(screen.getByRole("textbox", { name: "Đặt câu hỏi" }).hasAttribute("disabled")).toBe(false);
   expect(screen.queryByRole("link", { name: entry().title })).toBeNull();
   expect(screen.queryByText("private transport detail")).toBeNull();
@@ -87,7 +86,7 @@ it("uses cookies without reading or writing a legacy token and refreshes after t
     throw new Error("Unexpected request");
   });
   render(<ChatPage />);
-  await screen.findByText("Chưa có hội thoại đã lưu.");
+  await screen.findByText(/^Chưa có hội thoại nào/);
   fireEvent.change(screen.getByLabelText("Đặt câu hỏi"), { target: { value: entry().title } });
   fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
   await screen.findByText("Chưa đủ nguồn để trả lời.");

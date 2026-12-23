@@ -29,7 +29,7 @@ export function TicketSuccessCard({
               <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
                 {ticketCode}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
                 MỚI TIẾP NHẬN
               </span>
@@ -38,19 +38,19 @@ export function TicketSuccessCard({
         </div>
       </div>
 
-      <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-[11px]">
+      <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-xs">
         Yêu cầu cấp <strong>{title}</strong> của bạn đã được chuyển đến Cán bộ học vụ để kiểm tra điều kiện. Kết quả xử lý sẽ được cập nhật tự động tại mục &ldquo;Yêu cầu của tôi&rdquo;.
       </p>
 
       {/* Business rule disclaimer */}
-      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 flex items-start gap-2 text-[11px]">
+      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 flex items-start gap-2 text-xs">
         <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
         <div>
           <strong>Ghi chú nghiệp vụ:</strong> Văn bản chưa được ban hành tại bước này (đang chờ cán bộ thẩm định và ký số).
         </div>
       </div>
 
-      <div className="flex items-center justify-between pt-1 border-t border-emerald-500/20 text-[11px]">
+      <div className="flex items-center justify-between pt-1 border-t border-emerald-500/20 text-xs">
         <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
           <Clock className="w-3.5 h-3.5" />
           <span>Thời gian xử lý cam kết (SLA): 24h – 48h</span>

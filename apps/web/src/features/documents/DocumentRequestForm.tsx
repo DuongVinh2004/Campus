@@ -315,7 +315,7 @@ export function DocumentRequestForm({
                 Tiêu chuẩn thẩm định của Cán bộ Một cửa (Bộ 6 Cổng tiếp nhận)
               </h3>
             </div>
-            <span className="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
+            <span className="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
               ✓ Sẵn sàng 6/6 cổng
             </span>
           </div>
@@ -341,7 +341,7 @@ export function DocumentRequestForm({
                   <span className="font-bold text-emerald-600">✓</span>
                   <span className="font-medium text-slate-800 dark:text-slate-200">{gate.title}</span>
                 </div>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                   {gate.badge}
                 </span>
               </div>

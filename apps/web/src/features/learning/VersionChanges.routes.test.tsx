@@ -26,22 +26,22 @@ async function openEditor(){
 it('keeps source, reason, guidance and page-map prose through route unmount',async()=>{
   const view=render(<Root/>);await openEditor();
   fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Unsent reason'}});
-  fireEvent.change(screen.getByLabelText('Chỉ dẫn đọc độc lập của bản mới'),{target:{value:'Unsent guidance'}});
+  fireEvent.change(screen.getByLabelText('Chỉ dẫn đọc bản mới (không bắt buộc)'),{target:{value:'Unsent guidance'}});
   fireEvent.change(screen.getByLabelText('Phạm vi thay đổi'),{target:{value:'PAGE_MAP'}});
   fireEvent.click(screen.getByRole('button',{name:'Thêm thay đổi'}));
   fireEvent.change(screen.getByLabelText('Mô tả so sánh'),{target:{value:'Unsent page comparison'}});
   view.rerender(<Root show={false}/>);view.rerender(<Root/>);await openEditor();
   expect(screen.getByLabelText('Lý do cập nhật')).toHaveValue('Unsent reason');
-  expect(screen.getByLabelText('Chỉ dẫn đọc độc lập của bản mới')).toHaveValue('Unsent guidance');
+  expect(screen.getByLabelText('Chỉ dẫn đọc bản mới (không bắt buộc)')).toHaveValue('Unsent guidance');
   expect(screen.getByLabelText('Mô tả so sánh')).toHaveValue('Unsent page comparison');
 });
 it('names every scope and kind of change in words, never by its message key',async()=>{
   render(<Root/>);await openEditor();
   const words=(label:string)=>[...screen.getAllByLabelText<HTMLSelectElement>(label)[0].options].map(option=>option.text);
-  expect(words('Phạm vi thay đổi')).toEqual(['Chọn phạm vi','Có đánh dấu trang','Thay đổi toàn tài liệu','Chưa có bản mô tả trang']);
+  expect(words('Phạm vi thay đổi')).toEqual(['Chọn phạm vi','Chỉ rõ từng trang thay đổi','Thay đổi toàn bộ tài liệu','Chưa mô tả theo trang']);
   fireEvent.change(screen.getByLabelText('Phạm vi thay đổi'),{target:{value:'PAGE_MAP'}});
-  if(!screen.queryAllByLabelText('Loại').length)fireEvent.click(screen.getByRole('button',{name:/Thêm/}));
-  expect(words('Loại')).toEqual(['Sửa','Chuyển vị trí','Thêm','Bỏ']);
+  if(!screen.queryAllByLabelText('Loại thay đổi').length)fireEvent.click(screen.getByRole('button',{name:/Thêm/}));
+  expect(words('Loại thay đổi')).toEqual(['Sửa','Chuyển chỗ','Thêm mới','Bỏ đi']);
 });
 
 it('separates accounts and restores the original account draft',async()=>{
@@ -100,15 +100,15 @@ it('compares the base, mode and page map as one group and preserves independent 
   fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'My reason'}});
   fireEvent.change(screen.getByLabelText('Phạm vi thay đổi'),{target:{value:'PAGE_MAP'}});fireEvent.click(screen.getByRole('button',{name:'Thêm thay đổi'}));
   fireEvent.change(screen.getByLabelText('Mô tả so sánh'),{target:{value:'My original page mapping'}});
-  fireEvent.change(screen.getByLabelText('Bản trước · Trang PDF'),{target:{value:'1'}});fireEvent.change(screen.getByLabelText('Bản mới · Trang PDF'),{target:{value:'2'}});
+  fireEvent.change(screen.getByLabelText('Số trang ở bản trước'),{target:{value:'1'}});fireEvent.change(screen.getByLabelText('Số trang ở bản mới'),{target:{value:'2'}});
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({change_set:{...row,revision:4,mode:'UNSPECIFIED',target_guidance:'New server guidance'}})));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByLabelText('Chọn nội dung: Cấu trúc so sánh');
-  expect(screen.getByRole('region',{name:'Đối chiếu: Cấu trúc so sánh'})).toHaveTextContent('My original page mapping');
-  expect(screen.getByRole('region',{name:'Đối chiếu: Cấu trúc so sánh'})).not.toHaveTextContent('"base_version_id"');
-  expect(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeDisabled();expect(save).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Chọn nội dung: Cấu trúc so sánh'),{target:{value:'mine'}});
-  fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
-  expect(screen.getByLabelText('Mô tả so sánh')).toHaveValue('My original page mapping');expect(screen.getByLabelText('Chỉ dẫn đọc độc lập của bản mới')).toHaveValue('New server guidance');
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByLabelText('Chọn nội dung: Các trang thay đổi');
+  expect(screen.getByRole('region',{name:'Đối chiếu: Các trang thay đổi'})).toHaveTextContent('My original page mapping');
+  expect(screen.getByRole('region',{name:'Đối chiếu: Các trang thay đổi'})).not.toHaveTextContent('"base_version_id"');
+  expect(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeDisabled();expect(save).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Chọn nội dung: Các trang thay đổi'),{target:{value:'mine'}});
+  fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
+  expect(screen.getByLabelText('Mô tả so sánh')).toHaveValue('My original page mapping');expect(screen.getByLabelText('Chỉ dẫn đọc bản mới (không bắt buộc)')).toHaveValue('New server guidance');
   fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));await waitFor(()=>expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][0]).toMatchObject({revision:4,base_version_id:'base',mode:'PAGE_MAP',reason:'My reason',target_guidance:'New server guidance',items:[{old_page:1,new_page:2,description:'My original page mapping'}]});
 });
@@ -116,8 +116,8 @@ it('compares the base, mode and page map as one group and preserves independent 
 it('refuses to rebase against a description whose previous source has become unavailable',async()=>{
   render(<Root/>);await openEditor();fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Keep my reason'}});
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({change_set:{...row,revision:4,base_available:false,mode:'UNSPECIFIED',items:[]}})));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByText('Bản trước không còn đủ điều kiện để đối chiếu. Nháp vẫn được giữ.');
-  expect(screen.getByLabelText('Lý do cập nhật')).toHaveValue('Keep my reason');expect(screen.queryByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByText('Bản trước không còn đủ điều kiện để đối chiếu. Bản nháp vẫn được giữ.');
+  expect(screen.getByLabelText('Lý do cập nhật')).toHaveValue('Keep my reason');expect(screen.queryByRole('button',{name:'Soạn tiếp với bản vừa chọn'})).toBeNull();
 });
 
 it('keeps a newer local edit on its own baseline when the previous save acknowledgement arrives',async()=>{
@@ -134,7 +134,7 @@ it('keeps a newer local edit on its own baseline when the previous save acknowle
 it('keeps its exact retry key when an acknowledgement does not advance the submitted revision',async()=>{
   const save=vi.fn(async(_payload:Record<string,unknown>,_key:string)=>row);render(<Root save={save}/>);await openEditor();
   fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'Retain invalid-ack draft'}});fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));
-  await screen.findByText('Chưa xác nhận được phiên bản đã lưu. Nháp và khóa thử lại vẫn được giữ.');
+  await screen.findByText('Chưa xác nhận được phiên bản đã lưu. Bản nháp vẫn được giữ.');
   fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
 });
 
@@ -143,7 +143,7 @@ it('compares a draft created before another writer created the first server desc
   const save=vi.fn(async(_payload:Record<string,unknown>,_key:string)=>({...row,revision:2}));render(<Root save={save}/>);await openEditor();
   fireEvent.change(screen.getByLabelText('Phạm vi thay đổi'),{target:{value:'WHOLE_DOCUMENT'}});fireEvent.change(screen.getByLabelText('Lý do cập nhật'),{target:{value:'My creation reason'}});
   vi.mocked(fetch).mockImplementation(async()=>new Response(JSON.stringify({change_set:{...row,revision:1}})));
-  fireEvent.click(screen.getByRole('button',{name:'Đối chiếu bản trên máy chủ'}));await screen.findByLabelText('Chọn nội dung: Lý do cập nhật');
-  fireEvent.change(screen.getByLabelText('Chọn nội dung: Lý do cập nhật'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Dùng kết quả đối chiếu để soạn tiếp'}));
+  fireEvent.click(screen.getByRole('button',{name:'So với bản đã lưu'}));await screen.findByLabelText('Chọn nội dung: Lý do cập nhật');
+  fireEvent.change(screen.getByLabelText('Chọn nội dung: Lý do cập nhật'),{target:{value:'mine'}});fireEvent.click(screen.getByRole('button',{name:'Soạn tiếp với bản vừa chọn'}));
   fireEvent.click(screen.getByRole('button',{name:'Lưu mô tả thay đổi'}));await waitFor(()=>expect(save).toHaveBeenCalled());expect(save.mock.calls[0][0]).toMatchObject({revision:1,reason:'My creation reason',target_guidance:'Saved guidance'});
 });

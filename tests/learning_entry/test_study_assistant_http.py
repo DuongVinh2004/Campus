@@ -209,6 +209,7 @@ def test_an_illustrative_example_is_flagged_only_in_example_mode(room):
 def test_the_lecturer_switch_needs_a_confirmation_and_is_audited(room):
     current = capability(room, room.teacher)
     assert current["manage"] is True and current["settings"]["enabled"] is False
+    assert current["can_enable"] is True                                   # what the switch asks before offering to turn on
     direct = call(room.client, "PUT", f"/materials/{room.material_id}/study-assistant", room.teacher,
                   json={"revision": 0, "enabled": True, "modes": ["ask"]})
     assert direct.status_code == 409 and direct.json()["code"] == "CONFIRMATION_REQUIRED"

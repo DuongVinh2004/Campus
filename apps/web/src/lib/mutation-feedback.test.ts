@@ -5,16 +5,20 @@ describe("successMessage", () => {
   it.each([
     ["POST", "/v1/staff/tickets/t1/claim", "Đã nhận xử lý hồ sơ."],
     ["POST", "/v1/staff/tickets/t1/status", "Đã cập nhật trạng thái hồ sơ."],
-    ["POST", "/v1/rooms/requests/b1/decision", "Đã ghi quyết định cho yêu cầu phòng."],
+    ["POST", "/v1/rooms/requests/b1/decision", "Đã báo kết quả cho người gửi yêu cầu phòng."],
     ["POST", "/v1/rooms/bookings/b1/cancel", "Đã hủy lượt đặt phòng."],
-    ["POST", "/v1/rooms/book", "Đã đặt phòng."],
     ["POST", "/v1/announcements:withdraw-confirm", "Đã thu hồi thông báo."],
+    ["DELETE", "/v1/announcements/a1/draft", "Đã xóa bản nháp thông báo."],
     ["POST", "/v1/learning/questions/q1/replies", "Đã gửi trả lời."],
     ["POST", "/v1/learning/versions/v1/questions", "Đã gửi câu hỏi."],
     ["POST", "/v1/learning/replies/r1/endorse", "Đã xác nhận câu trả lời."],
     ["POST", "/v1/learning/versions/v1/publish", "Đã công bố học liệu."],
     ["DELETE", "/v1/students/me/schedule/events/e1", "Đã cập nhật lịch cá nhân."],
     ["DELETE", "/v1/learning/me/something/1", "Đã xóa."],
+    ["POST", "/v1/nudges/k1/done", "Đã đánh dấu xong."],
+    ["POST", "/v1/answer-gap-reports", "Đã gửi báo thiếu thông tin."],
+    ["POST", "/v1/knowledge/platform/documents/v1/approve", "Đã duyệt tài liệu."],
+    ["POST", "/v1/policy-rules/drafts/d1/review", "Đã ghi kết quả duyệt."],
     ["PATCH", "/v1/learning/unknown/1", "Đã lưu thay đổi."],
   ])("%s %s → %s", (method, url, message) => {
     expect(successMessage(method, url)).toBe(message);
@@ -22,7 +26,11 @@ describe("successMessage", () => {
 
   it.each([
     ["POST", "/v1/rooms/book/preview"],
+    ["POST", "/v1/rooms/book"],
     ["POST", "/v1/announcements:audience-preview"],
+    ["POST", "/v1/announcements/drafts"],
+    ["PUT", "/v1/announcements/a1/draft"],
+    ["POST", "/v1/announcements:publish-confirm"],
     ["POST", "/v1/announcements/a1:publish-preview"],
     ["POST", "/v1/policy-simulator/evaluate"],
     ["POST", "/v1/staff/tickets/t1/agent-brief"],
@@ -35,6 +43,12 @@ describe("successMessage", () => {
     ["POST", "/v1/input/voice:transcribe"],
     ["POST", "/v1/conversations/c1/messages:stream"],
     ["POST", "/v1/assistant/surface:resolve"],
+    // Asked for an answer; nothing was kept, so nothing may say "saved".
+    ["POST", "/v1/procedures/runs:from-text"],
+    ["POST", "/v1/policy-simulator/what-if"],
+    ["POST", "/v1/learning/versions/v1/explain"],
+    ["POST", "/v1/policy-rules/drafts/d1/validate"],
+    ["POST", "/v1/knowledge/platform/crawl-sources/s1/run"],
   ])("%s %s stays silent", (method, url) => {
     expect(isSilent(method, url)).toBe(true);
   });
@@ -119,7 +133,7 @@ describe("training office and registration toasts", () => {
       const action = trainingApi.submitYear("y1");
       await action.confirm((await action.preview()).preview_id, "k");
       await waitForOutcome(outcomes);
-      expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban giám hiệu." }]);
+      expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban Giám hiệu." }]);
     } finally { stop(); window.fetch = original; }
   });
 });

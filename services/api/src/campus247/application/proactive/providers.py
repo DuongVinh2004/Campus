@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
+from campus247.application.learning.links import learning_link
 from campus247.application.proactive.engine import VN, ActionItem
 
 LOG = logging.getLogger("campus247.proactive")
@@ -82,8 +83,8 @@ class TicketProvider:
         if not subject_ids:
             return
         for r in self.store.query(f"SELECT id, code, title, owner_subject_id, updated_at FROM ops_tickets_live WHERE status='NEED_INFO' AND owner_subject_id IN ({_in(subject_ids)})", tuple(subject_ids)):
-            yield ActionItem(f"ticket:{r['id']}", r["owner_subject_id"], "TICKET_NEED_INFO", f"Phiếu {r['code']} cần bạn bổ sung thông tin",
-                             f"Vì cán bộ đã yêu cầu bổ sung thông tin cho phiếu \"{r['title']}\".", _dt(r["updated_at"]) + timedelta(days=SLA_DAYS), "/tickets")
+            yield ActionItem(f"ticket:{r['id']}", r["owner_subject_id"], "TICKET_NEED_INFO", f"Hồ sơ {r['code']} cần bạn bổ sung thông tin",
+                             f"Vì cán bộ đã yêu cầu bổ sung thông tin cho hồ sơ “{r['title']}”.", _dt(r["updated_at"]) + timedelta(days=SLA_DAYS), f"/tickets?id={r['id']}")
 
 
 class ProcedureDraftProvider:
@@ -107,8 +108,8 @@ class ProcedureDraftProvider:
             return                                   # the procedures feature has never run here: no table yet
         for r in rows:
             name = self.title(r["procedure_id"]) or r["procedure_id"]
-            yield ActionItem(f"procedure:{r['id']}", r["owner_subject_id"], "PROCEDURE_DRAFT", f"Hồ sơ đang làm dở: {name}",
-                             "Vì bạn đã bắt đầu thủ tục này và chưa gửi; hồ sơ sẽ hết hạn nếu để quá lâu.", _dt(r["expires_at"]),
+            yield ActionItem(f"procedure:{r['id']}", r["owner_subject_id"], "PROCEDURE_DRAFT", f"Thủ tục đang làm dở: {name}",
+                             "Vì bạn đã bắt đầu thủ tục này và chưa gửi. Quá hạn, bạn sẽ phải làm lại từ đầu.", _dt(r["expires_at"]),
                              f"/services/procedures?run={r['id']}")
 
 
@@ -203,7 +204,7 @@ class ExitTicketProvider:
                 local = closes.astimezone(VN)
                 yield ActionItem(f"exit:{ticket['id']}", student, "EXIT_TICKET_CLOSING", "Phiếu ra lớp sắp đóng",
                                  f"Vì phiếu ra lớp của buổi học đang mở và đóng lúc {local:%H:%M} ngày {local:%d/%m}; bạn chưa trả lời.",
-                                 closes, "/learning")
+                                 closes, learning_link(ticket, exit_ticket_id=ticket["id"]))
 
 
 class PracticeDueProvider:
@@ -235,4 +236,4 @@ class PracticeDueProvider:
             first = min(moments)
             yield ActionItem(f"practice:{set_id}:{first.astimezone(VN):%Y-%m-%d}", student, "PRACTICE_DUE",
                              f"{len(moments)} câu ôn tập đến hạn: {sets[set_id].get('title', 'bộ câu hỏi')}",
-                             "Vì theo lịch ôn ngắt quãng, đây là lúc nên ôn lại để nhớ lâu.", None, "/learning", urgency_hint="LOW")
+                             "Vì theo lịch ôn ngắt quãng, đây là lúc nên ôn lại để nhớ lâu.", None, learning_link(sets[set_id]), urgency_hint="LOW")

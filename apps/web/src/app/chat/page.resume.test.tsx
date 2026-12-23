@@ -27,7 +27,7 @@ describe("durable multi-agent clarification", () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: RUN, status: "waiting_user", version: 24 }) } as Response)
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ run: { id: RUN, status: "partial" }, message: result }) } as Response);
     render(<ChatPage />);
-    await waitFor(() => expect(screen.getByText("Thông tin bạn gửi tiếp sẽ dùng để làm rõ yêu cầu đang chờ.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Bạn trả lời tiếp ở ô bên dưới để làm rõ câu hỏi đang chờ.")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Đặt câu hỏi"), { target: { value: "Học bổng khuyến khích học tập" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
     await waitFor(() => expect(screen.getByText(result.content)).toBeTruthy());

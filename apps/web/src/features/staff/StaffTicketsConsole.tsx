@@ -1,37 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { fieldLabel } from "@/lib/ticket-labels";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowLeft,
-  Ban,
-  CheckCircle2,
-  Clock,
-  FileText,
-  RefreshCw,
-  Search,
-  Send,
-  StickyNote,
-  UserCheck,
-  XCircle,
-} from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, Inbox, Lock, MessageSquareText, RefreshCw, Search } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
-import { AgentBriefPanel } from "./AgentBriefPanel";
-import { useConfirm } from "@/components/shared/ConfirmProvider";
-import { CaseAttachments } from "./CaseAttachments";
-import { ReplyTemplatePicker } from "./ReplyTemplates";
-import { TransferUnitForm } from "./TransferUnitForm";
-import {
-  ApiClientError,
-  problemMessage,
-  staffApi,
-  TICKET_STATUS_LABEL,
-  type StaffQueue,
-  type TicketDetail,
-  type TicketStatus,
-} from "@/lib/campus-ops-api";
+import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
+import { ApiClientError, problemMessage, staffApi, type StaffQueue, type Ticket, type TicketDetail, type TicketStatus } from "@/lib/campus-ops-api";
+import { rowKeys, useShortcuts } from "@/lib/shortcuts";
+import { StaffCase, focusReply } from "./StaffCase";
+import { dueText } from "./due-text";
 
 export interface StaffTicketsConsoleProps {
   initialId?: string | null;
@@ -39,785 +15,232 @@ export interface StaffTicketsConsoleProps {
 
 type FilterKey = "open" | "SUBMITTED" | "IN_REVIEW" | "NEED_INFO" | "closed";
 
-function formatDate(isoString?: string | null): string {
-  if (!isoString) return "—";
-  try {
-    const d = new Date(isoString);
-    return new Intl.DateTimeFormat("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }).format(d);
-  } catch {
-    return isoString;
-  }
-}
+const FILTERS: { key: FilterKey; label: string; has: (status: TicketStatus) => boolean }[] = [
+  { key: "open", label: "Đang mở", has: isOpenStatus },
+  { key: "SUBMITTED", label: "Chờ tiếp nhận", has: (status) => status === "SUBMITTED" },
+  { key: "IN_REVIEW", label: "Đang xử lý", has: (status) => status === "IN_REVIEW" },
+  { key: "NEED_INFO", label: "Chờ sinh viên", has: (status) => status === "NEED_INFO" },
+  { key: "closed", label: "Đã đóng", has: (status) => !isOpenStatus(status) },
+];
+const EMPTY: Record<FilterKey, string> = {
+  open: "Không còn hồ sơ nào đang mở.",
+  SUBMITTED: "Không có hồ sơ nào chờ nhận.",
+  IN_REVIEW: "Không có hồ sơ nào đang xử lý.",
+  NEED_INFO: "Không có hồ sơ nào chờ sinh viên bổ sung.",
+  closed: "Chưa có hồ sơ nào đã đóng.",
+};
+const wide = () => window.matchMedia?.("(min-width: 960px)")?.matches ?? false;
 
-function StatusBadge({ status }: { status: TicketStatus }) {
-  const label = TICKET_STATUS_LABEL[status] || status;
-  const tone: "info" | "warning" | "success" | "danger" | "neutral" =
-    status === "NEED_INFO" ? "warning"
-      : status === "RESOLVED" ? "success"
-      : status === "REJECTED" ? "danger"
-      : status === "CANCELLED" ? "neutral"
-      : "info";
-  const getIcon = () => {
-    switch (status) {
-      case "SUBMITTED":
-        return <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      case "IN_REVIEW":
-        return <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      case "NEED_INFO":
-        return <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      case "RESOLVED":
-        return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      case "REJECTED":
-        return <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      case "CANCELLED":
-        return <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-      default:
-        return <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
-    }
-  };
-
-  return (
-    <span className="campus-pill" data-tone={tone}>
-      {getIcon()}
-      <span>{label}</span>
-    </span>
-  );
-}
-
+/** The officers' desk: the queue on the left, the case being worked on at the right (one after the other on a phone). */
 export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsoleProps) {
   const [queue, setQueue] = useState<StaffQueue | null>(null);
-  const [queueLoading, setQueueLoading] = useState<boolean>(true);
   const [queueError, setQueueError] = useState<string | null>(null);
   // 403: this account may not work the queue. Retrying or polling cannot change that.
   const [queueForbidden, setQueueForbidden] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const [activeFilter, setActiveFilter] = useState<FilterKey>("open");
-  const [mineOnly, setMineOnly] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [unitFilter, setUnitFilter] = useState<string>("");
+  const [filter, setFilter] = useState<FilterKey>("open");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [unit, setUnit] = useState("");
 
-  const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialId);
+  const [chosen, setChosen] = useState(initialId !== null);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  // What an officer has typed stays with its case: opening another one to compare must not lose it.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const pane = useRef<HTMLDivElement>(null);
+  const latestQueue = useRef(0);
+  const latestDetail = useRef(0);
 
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-
-  const [replyText, setReplyText] = useState<string>("");
-  const [replyStatus, setReplyStatus] = useState<"" | "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED">("");
-
-  const [noteText, setNoteText] = useState<string>("");
-  const confirm = useConfirm();
-  const [takeoverReason, setTakeoverReason] = useState<string>("");
-
-  const loadQueue = useCallback(async (isPolling = false) => {
+  const loadQueue = useCallback(async (quiet = false) => {
+    const request = ++latestQueue.current;
     try {
-      if (!isPolling) setQueueLoading(true);
+      const result = await staffApi.queue({ mine: mineOnly || undefined, q: query || undefined, unit: unit || undefined });
+      if (request !== latestQueue.current) return;
+      setQueue(result);
       setQueueError(null);
-      const res = await staffApi.queue({
-        mine: mineOnly ? true : undefined,
-        q: searchQuery.trim() ? searchQuery.trim() : undefined,
-        unit: unitFilter || undefined,
-      });
-      setQueue(res);
     } catch (err) {
+      if (request !== latestQueue.current) return;
       if (err instanceof ApiClientError && err.status === 403) setQueueForbidden(true);
-      if (!isPolling) setQueueError(problemMessage(err));
-    } finally {
-      if (!isPolling) setQueueLoading(false);
+      if (!quiet) setQueueError(problemMessage(err));
     }
-  }, [mineOnly, searchQuery, unitFilter]);
+  }, [mineOnly, query, unit]);
 
   const loadDetail = useCallback(async (id: string) => {
+    const request = ++latestDetail.current;
     try {
-      setDetailLoading(true);
       setDetailError(null);
-      setActionError(null);
-      const res = await staffApi.detail(id);
-      setDetail(res);
+      const result = await staffApi.detail(id);
+      if (request === latestDetail.current) setDetail(result);
     } catch (err) {
-      setDetailError(problemMessage(err));
-    } finally {
-      setDetailLoading(false);
+      if (request === latestDetail.current) { setDetail(null); setDetailError(problemMessage(err)); }
     }
   }, []);
 
+  useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
+
   useEffect(() => {
     if (queueForbidden) return;
-    loadQueue();
-    const interval = setInterval(() => {
-      loadQueue(true);
-    }, 30000);
+    void loadQueue();
+    const interval = setInterval(() => void loadQueue(true), 30000);
     return () => clearInterval(interval);
   }, [loadQueue, queueForbidden]);
 
-  useEffect(() => {
-    if (initialId) {
-      setSelectedId(initialId);
-    }
-  }, [initialId]);
+  useEffect(() => { if (initialId) { setSelectedId(initialId); setChosen(true); } }, [initialId]);
+  useEffect(() => { if (selectedId) void loadDetail(selectedId); }, [selectedId, loadDetail]);
 
-  useEffect(() => {
-    if (selectedId) {
-      loadDetail(selectedId);
-      setReplyText("");
-      setReplyStatus("");
-      setNoteText("");
-      setTakeoverReason("");
-    } else {
-      setDetail(null);
-    }
-  }, [selectedId, loadDetail]);
+  const found = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const items = queue?.items ?? [];
+    return needle ? items.filter((it) => [it.code, it.title, it.owner_display, it.owner_code].some((text) => text.toLowerCase().includes(needle))) : items;
+  }, [queue, search]);
+  const items = useMemo(() => found.filter((it) => FILTERS.find((option) => option.key === filter)!.has(it.status)), [found, filter]);
 
-  const counts = queue?.counts ?? {
-    SUBMITTED: 0,
-    IN_REVIEW: 0,
-    NEED_INFO: 0,
-    RESOLVED: 0,
-    REJECTED: 0,
-    CANCELLED: 0,
+  // The server counts the whole queue of an office; "Của tôi" and a search are counted from what they return.
+  const narrowed = mineOnly || search.trim() !== "";
+  const countOf = (has: (status: TicketStatus) => boolean) => narrowed
+    ? found.filter((it) => has(it.status)).length
+    : Object.entries(queue?.counts ?? {}).reduce((sum, [status, n]) => sum + (has(status as TicketStatus) ? n : 0), 0);
+  const hidden = narrowed ? 0 : countOf(FILTERS.find((option) => option.key === filter)!.has) - items.length;
+
+  const late = items.filter((it) => it.overdue && isOpenStatus(it.status));
+  const groups = late.length > 0 && late.length < items.length
+    ? [{ title: "Quá hạn", items: late }, { title: "Còn hạn", items: items.filter((it) => !late.includes(it)) }]
+    : [{ title: null, items }];
+
+  // Side by side there is room for a case, so the first one is already open; on a phone the queue comes first.
+  const first = groups[0].items[0]?.id;
+  useEffect(() => { if (!selectedId && first && wide()) setSelectedId(first); }, [selectedId, first]);
+
+  const select = (id: string) => {
+    setSelectedId(id);
+    setChosen(true);
+    window.requestAnimationFrame(() => { if (!wide()) pane.current?.scrollIntoView?.({ block: "start" }); });
   };
-
-  const openCount = (counts.SUBMITTED ?? 0) + (counts.IN_REVIEW ?? 0) + (counts.NEED_INFO ?? 0);
-  const closedCount = (counts.RESOLVED ?? 0) + (counts.REJECTED ?? 0) + (counts.CANCELLED ?? 0);
-
-  const filterChips: Array<{ key: FilterKey; label: string; count: number; testId: string }> = [
-    { key: "open", label: "Đang mở", count: openCount, testId: "staff-filter-open" },
-    { key: "SUBMITTED", label: "Chờ tiếp nhận", count: counts.SUBMITTED ?? 0, testId: "staff-filter-SUBMITTED" },
-    { key: "IN_REVIEW", label: "Đang xử lý", count: counts.IN_REVIEW ?? 0, testId: "staff-filter-IN_REVIEW" },
-    { key: "NEED_INFO", label: "Cần bổ sung", count: counts.NEED_INFO ?? 0, testId: "staff-filter-NEED_INFO" },
-    { key: "closed", label: "Đã đóng", count: closedCount, testId: "staff-filter-closed" },
-  ];
-
-  const filteredItems = useMemo(() => {
-    let list = queue?.items ?? [];
-    if (activeFilter === "open") {
-      list = list.filter((it) => it.status === "SUBMITTED" || it.status === "IN_REVIEW" || it.status === "NEED_INFO");
-    } else if (activeFilter === "closed") {
-      list = list.filter((it) => it.status === "RESOLVED" || it.status === "REJECTED" || it.status === "CANCELLED");
-    } else {
-      list = list.filter((it) => it.status === activeFilter);
-    }
-
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter((it) =>
-        it.code.toLowerCase().includes(q) ||
-        it.title.toLowerCase().includes(q) ||
-        it.owner_display.toLowerCase().includes(q) ||
-        it.owner_code.toLowerCase().includes(q)
-      );
-    }
-    return list;
-  }, [queue, activeFilter, searchQuery]);
-
-  const handleClaim = async () => {
-    if (!detail) return;
-    try {
-      setIsSubmitting(true);
-      setActionError(null);
-      await staffApi.claim(detail.id);
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 409) {
-        setActionError("Hồ sơ đã có người khác tiếp nhận xử lý.");
-        await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-      } else {
-        setActionError(problemMessage(err));
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
+  useShortcuts({
+    ...rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "staff-ticket-"),
+    r: focusReply,
+  });
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all([loadQueue(), selectedId ? loadDetail(selectedId) : undefined]);
+    setRefreshing(false);
   };
+  const reload = async (id: string) => { await Promise.all([loadQueue(true), loadDetail(id)]); };
 
-  const handleTakeover = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail) return;
-    if (takeoverReason.trim().length < 5) {
-      setActionError("Ghi lý do nhận chuyển (ít nhất 5 ký tự) để cán bộ đang giữ hồ sơ được biết.");
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      setActionError(null);
-      await staffApi.takeover(detail.id, takeoverReason.trim());
-      setTakeoverReason("");
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-    } catch (err) {
-      setActionError(problemMessage(err));
-      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleReplySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail) return;
-    const trimmed = replyText.trim();
-    if (!trimmed) {
-      setActionError("Vui lòng nhập nội dung phản hồi.");
-      return;
-    }
-
-    const closing = replyStatus === "RESOLVED" || replyStatus === "REJECTED";
-    const ok = await confirm({
-      title: closing ? "Đóng hồ sơ?" : "Gửi phản hồi cho sinh viên?",
-      description: closing
-        ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên vẫn có thể mở lại nếu chưa hài lòng."
-        : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
-      details: [
-        { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
-        { label: "Sinh viên", value: detail.owner_display },
-        ...(replyStatus ? [{ label: "Trạng thái mới", value: TICKET_STATUS_LABEL[replyStatus] || replyStatus }] : []),
-      ],
-      confirmLabel: closing ? (replyStatus === "REJECTED" ? "Từ chối và đóng" : "Đóng hồ sơ") : "Gửi phản hồi",
-      destructive: replyStatus === "REJECTED",
-    });
-    if (!ok) return;
-    await executeReply(trimmed, replyStatus ? replyStatus : undefined);
-  };
-
-  const executeReply = async (text: string, statusArg?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED") => {
-    if (!detail) return;
-    try {
-      setIsSubmitting(true);
-      setActionError(null);
-      await staffApi.reply(detail.id, text, statusArg);
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      setReplyText("");
-      setReplyStatus("");
-      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 409) {
-        setActionError("Hồ sơ đã có thay đổi bởi cán bộ khác.");
-        await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-      } else {
-        setActionError(problemMessage(err));
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleNoteSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail) return;
-    const trimmed = noteText.trim();
-    if (!trimmed) return;
-    try {
-      setIsSubmitting(true);
-      setActionError(null);
-      await staffApi.note(detail.id, trimmed);
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      setNoteText("");
-      await Promise.all([loadQueue(true), loadDetail(detail.id)]);
-    } catch (err) {
-      setActionError(problemMessage(err));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const open = queue && !queueForbidden ? Object.entries(queue.counts).reduce((sum, [status, n]) => sum + (isOpenStatus(status as TicketStatus) ? n : 0), 0) : null;
+  const current = detail && detail.id === selectedId ? detail : null;
 
   return (
-    <div data-testid="staff-console" className="campus-page space-y-6">
+    <div data-testid="staff-console" className="campus-page">
       <header className="campus-page-heading">
-        <div data-eyebrow="Dành cho cán bộ hỗ trợ">
-          <h1 className="text-2xl font-semibold text-[var(--text-primary)]">Hàng đợi xử lý hồ sơ</h1>
-          <p>Tiếp nhận, phản hồi và giải quyết yêu cầu hỗ trợ học vụ từ sinh viên HUCE.</p>
+        <div>
+          <h1>Hàng đợi hồ sơ</h1>
+          <p>{open === null || narrowed || unit ? "Nhận hồ sơ, trả lời sinh viên và báo kết quả." : open === 0 ? "Không còn hồ sơ nào đang mở." : `${open} hồ sơ đang mở${queue!.overdue > 0 ? `, ${queue!.overdue} hồ sơ đã quá hạn` : ", không hồ sơ nào quá hạn"}.`}</p>
         </div>
+        {!queueForbidden && <IconButton label="Tải lại" disabled={refreshing} onClick={() => void refresh()} icon={<RefreshCw size={19} />} />}
       </header>
 
-      <div className="flex flex-col md:flex-row gap-6 items-start">
-        {/* Left Column: Queue List */}
-        <section
-          className={`w-full md:w-[380px] lg:w-[420px] shrink-0 campus-panel p-4 space-y-4 md:sticky md:top-[88px] ${
-            selectedId ? "hidden md:block" : "block"
-          }`}
-        >
-          {/* Controls: Mine Toggle and Search */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={mineOnly}
-                  onChange={(e) => setMineOnly(e.target.checked)}
-                  className="rounded border-[var(--border-color)] accent-[var(--color-primary)] w-4 h-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                />
-                <span className="font-medium">Của tôi</span>
-              </label>
-              <IconButton label="Làm mới" disabled={queueForbidden} onClick={() => loadQueue()} icon={<RefreshCw size={18} />} />
-            </div>
-
-            <div className="relative">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm mã hồ sơ, tiêu đề, sinh viên…"
-                aria-label="Tìm hồ sơ theo mã, tiêu đề hoặc sinh viên"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[44px]"
-              />
-            </div>
-          </div>
-
-          {queue?.units && queue.units.length > 0 && (
-            <div className="flex items-center gap-2">
-              <label htmlFor="staff-unit-filter" className="text-xs text-[var(--text-secondary)] whitespace-nowrap">Đơn vị:</label>
-              <select
-                id="staff-unit-filter"
-                data-testid="staff-unit-filter"
-                value={unitFilter}
-                onChange={(e) => setUnitFilter(e.target.value)}
-                className="min-h-[44px] flex-1 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 text-xs text-[var(--text-primary)]"
-              >
-                <option value="">Tất cả đơn vị</option>
-                {queue.units.map((u) => (
-                  <option key={u.key} value={u.key}>{u.label} ({u.open} đang mở)</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Filter Chips */}
-          <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label="Bộ lọc trạng thái">
-            {filterChips.map((chip) => {
-              const active = activeFilter === chip.key;
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  data-testid={chip.testId}
-                  onClick={() => setActiveFilter(chip.key)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium min-h-[44px] border transition-colors ${
-                    active
-                      ? "bg-[var(--color-primary-light)] text-[var(--color-primary)] border-[var(--color-primary)]"
-                      : "bg-[var(--surface-card)] text-[var(--text-secondary)] border-[var(--border-color)] hover:bg-[var(--surface-subtle)]"
-                  } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]`}
-                >
-                  <span>{chip.label}</span>
-                  <span className="px-1.5 py-0.2 rounded-full text-xs bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-color)]">
-                    {chip.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Ticket List States */}
-          {queueLoading && (
-            <div role="status" className="p-8 text-center text-sm text-[var(--text-secondary)]">
-              Đang tải danh sách hồ sơ…
-            </div>
-          )}
-
-          {!queueLoading && queueError && (
-            <div role="alert" className="p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-color)] text-sm space-y-2">
-              <p className="text-[var(--text-primary)]">{queueError}</p>
-              {!queueForbidden && <button
-                type="button"
-                onClick={() => loadQueue()}
-                className="inline-flex items-center justify-center min-h-[44px] px-4 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-              >
-                Thử lại
-              </button>}
-            </div>
-          )}
-
-          {!queueLoading && !queueError && filteredItems.length === 0 && (
-            <div className="p-8 text-center space-y-2 border border-dashed border-[var(--border-color)] rounded-xl">
-              <p className="text-sm font-medium text-[var(--text-primary)]">Không có hồ sơ phù hợp</p>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Hãy thử đổi trạng thái lọc hoặc thay đổi từ khóa tìm kiếm.
-              </p>
-            </div>
-          )}
-
-          {!queueLoading && !queueError && filteredItems.length > 0 && (
-            <div className="space-y-2.5 max-h-[calc(100vh-320px)] overflow-y-auto pr-1">
-              {filteredItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`staff-ticket-${item.id}`}
-                  onClick={() => setSelectedId(item.id)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition-colors min-h-[44px] flex flex-col gap-2 ${
-                    selectedId === item.id
-                      ? "border-[var(--color-primary)] bg-[var(--color-primary-light)]"
-                      : "border-[var(--border-color)] bg-[var(--surface-card)] hover:bg-[var(--surface-subtle)]"
-                  } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap shrink-0">
-                      {item.code}
-                    </span>
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                      {item.overdue && (
-                        <span className="campus-pill" data-tone="danger">
-                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          Quá hạn
-                        </span>
-                      )}
-                      <StatusBadge status={item.status} />
-                    </div>
-                  </div>
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)] line-clamp-2 break-words">
-                    {item.title}
-                  </h2>
-                  <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] gap-2 flex-wrap">
-                    {/* Wraps instead of truncating: the student code at the end was cut off with no way to read it (audit 2026-12-17). */}
-                    <span className="min-w-0 break-words">
-                      {item.owner_display} · {item.owner_code}
-                    </span>
-                    <span>{item.assignee_display ? item.assignee_display : "Chưa phân công"}</span>
-                  </div>
-                  {(item.due_at || item.unit_label) && (
-                    <div className="flex flex-wrap justify-between gap-2 text-xs text-[var(--text-secondary)]">
-                      {item.due_at && <span>Hạn xử lý: {formatDate(item.due_at)}</span>}
-                      {item.unit_label && <span>{item.unit_label}</span>}
-                    </div>
-                  )}
+      {queueForbidden ? (
+        <div role="alert" className="campus-panel campus-empty-state" data-tone="warning">
+          <Lock aria-hidden="true" />
+          <h2>Tài khoản này chưa được xử lý hồ sơ</h2>
+          <p>{queueError}</p>
+        </div>
+      ) : queueError && !queue ? (
+        <div role="alert" className="campus-panel campus-empty-state" data-tone="danger">
+          <AlertCircle aria-hidden="true" />
+          <h2>Chưa tải được hàng đợi</h2>
+          <p>{queueError}</p>
+          <button type="button" className="fluent-btn-secondary" onClick={() => void loadQueue()}>Thử lại</button>
+        </div>
+      ) : (
+        <div className="desk" data-open={(chosen && selectedId) || undefined}>
+          <div className="desk-tools">
+            <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
+              {FILTERS.map((option) => (
+                <button key={option.key} type="button" data-testid={`staff-filter-${option.key}`} aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>
+                  {option.label}{queue && <small>{countOf(option.has)}</small>}
                 </button>
               ))}
             </div>
-          )}
-        </section>
-
-        {/* Right Column: Ticket Detail */}
-        <section
-          className={`w-full min-w-0 flex-1 campus-panel p-6 space-y-6 ${
-            selectedId ? "block" : "hidden md:block"
-          }`}
-          data-testid="staff-detail"
-        >
-          {detailLoading && (
-            <div role="status" className="p-12 text-center text-sm text-[var(--text-secondary)]">
-              Đang tải chi tiết hồ sơ…
-            </div>
-          )}
-
-          {!detailLoading && detailError && (
-            <div role="alert" className="p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-color)] text-sm space-y-2">
-              <p className="text-[var(--text-primary)]">{detailError}</p>
-              {selectedId && (
-                <button
-                  type="button"
-                  onClick={() => loadDetail(selectedId)}
-                  className="inline-flex items-center justify-center min-h-[44px] px-4 py-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                >
-                  Thử lại
-                </button>
-              )}
-            </div>
-          )}
-
-          {!detailLoading && !detailError && !detail && (
-            <div className="campus-empty-state">
-              <FileText className="h-10 w-10 text-[var(--text-secondary)]" aria-hidden="true" />
-              <h2 className="font-medium text-sm text-[var(--text-primary)]">Chưa chọn hồ sơ</h2>
-              <p>Chọn một hồ sơ từ danh sách bên trái để xem chi tiết và thực hiện tiếp nhận, phản hồi.</p>
-            </div>
-          )}
-
-          {!detailLoading && !detailError && detail && (
-            <div className="space-y-6 min-w-0">
-              {/* Detail Top Navigation and Status */}
-              <div className="flex items-center justify-between gap-3 pb-4 border-b border-[var(--border-color)] flex-wrap">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(null)}
-                    className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-3 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-xs font-medium text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                  >
-                    <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Quay lại danh sách
-                  </button>
-                  <span className="font-mono text-sm font-semibold text-[var(--text-secondary)]">
-                    {detail.code}
-                  </span>
+          </div>
+          <div className="case-board desk-board" data-open={(chosen && selectedId) || undefined}>
+            <section className="campus-panel case-list desk-list" aria-label="Danh sách hồ sơ">
+              <div className="desk-find">
+                <div className="desk-search">
+                  <Search size={18} aria-hidden="true" />
+                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Mã hồ sơ, tiêu đề, sinh viên" aria-label="Tìm hồ sơ theo mã, tiêu đề hoặc sinh viên" />
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {detail.overdue && (
-                    <span className="campus-pill" data-tone="danger">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Quá hạn
-                    </span>
+                <div className="desk-narrow">
+                  {(queue?.units?.length ?? 0) > 1 && (
+                    <select data-testid="staff-unit-filter" aria-label="Đơn vị" value={unit} onChange={(event) => setUnit(event.target.value)}>
+                      <option value="">Tất cả đơn vị</option>
+                      {queue!.units!.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.open})</option>)}
+                    </select>
                   )}
-                  <StatusBadge status={detail.status} />
+                  <label className="desk-mine"><input type="checkbox" checked={mineOnly} onChange={(event) => setMineOnly(event.target.checked)} />Của tôi</label>
                 </div>
               </div>
-
-              {/* Action alert if any */}
-              {actionError && (
-                <div role="alert" className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-color)] text-sm text-[var(--text-primary)] flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="flex-1">{actionError}</p>
+              {queueError && <p role="alert" className="campus-field-error">{queueError}</p>}
+              {!queue ? (
+                <div role="status">
+                  <span className="sr-only">Đang tải hàng đợi…</span>
+                  {[0, 1, 2, 3, 4].map((i) => <span key={i} className="campus-skeleton case-skeleton" aria-hidden="true" />)}
                 </div>
+              ) : items.length === 0 ? (
+                <div className="campus-empty-state desk-empty">
+                  <Inbox aria-hidden="true" />
+                  <p>{narrowed ? "Không có hồ sơ nào khớp." : EMPTY[filter]}</p>
+                  {narrowed && <button type="button" className="campus-text-button" onClick={() => { setSearch(""); setMineOnly(false); }}>Bỏ bộ lọc</button>}
+                </div>
+              ) : groups.map((group) => (
+                <div key={group.title ?? "all"}>
+                  {group.title && <h2>{group.title} <small>{group.items.length}</small></h2>}
+                  <ul>{group.items.map((row) => <li key={row.id}><QueueRow row={row} pressed={row.id === selectedId} onOpen={() => select(row.id)} /></li>)}</ul>
+                </div>
+              ))}
+              {queue && hidden > 0 && items.length > 0 && <p className="desk-rest">Còn {hidden} hồ sơ chưa hiện. Tìm theo mã hoặc tên sinh viên để mở.</p>}
+            </section>
+
+            <div ref={pane} className="case-pane" data-testid="staff-detail">
+              {!selectedId ? (
+                <div className="campus-panel campus-empty-state"><MessageSquareText aria-hidden="true" /><p>Chọn một hồ sơ để xem nội dung và trả lời.</p></div>
+              ) : current ? (
+                <StaffCase key={current.id} detail={current} draft={drafts[current.id] ?? ""} onDraft={(text) => setDrafts((all) => ({ ...all, [current.id]: text }))}
+                  onReload={() => reload(current.id)} onReplaced={(next) => { setDetail(next); void loadQueue(true); }} onBack={() => setChosen(false)} />
+              ) : detailError ? (
+                <div role="alert" className="campus-panel campus-empty-state" data-tone="danger">
+                  <AlertCircle aria-hidden="true" />
+                  <h2>Chưa mở được hồ sơ này</h2>
+                  <p>{detailError}</p>
+                  <button type="button" className="fluent-btn-secondary" onClick={() => void loadDetail(selectedId)}>Thử lại</button>
+                </div>
+              ) : (
+                <div role="status" className="campus-panel case-placeholder"><span className="sr-only">Đang tải hồ sơ…</span><span className="campus-skeleton case-skeleton" aria-hidden="true" /><span className="campus-skeleton case-skeleton" data-tall aria-hidden="true" /></div>
               )}
-
-              {/* Title & Student Meta */}
-              <div className="space-y-2">
-                <h2 className="text-xl font-bold text-[var(--text-primary)] break-words">
-                  {detail.title}
-                </h2>
-                <div className="text-sm text-[var(--text-secondary)]">
-                  Sinh viên: <strong className="font-semibold text-[var(--text-primary)]">{detail.owner_display}</strong> · Mã SV: <span className="font-mono text-[var(--text-primary)]">{detail.owner_code}</span>
-                </div>
-                <div className="text-xs text-[var(--text-secondary)] flex flex-wrap gap-x-4 gap-y-1">
-                  <span>Dịch vụ: {detail.service_label}</span>
-                  {detail.unit_label && <span>Đơn vị: {detail.unit_label}</span>}
-                  {detail.priority === "HIGH" && <span className="font-semibold text-[var(--color-danger)]">Ưu tiên cao</span>}
-                  <span>Ngày gửi: {formatDate(detail.created_at)}</span>
-                  {detail.due_at && <span>Hạn xử lý: {formatDate(detail.due_at)}</span>}
-                  {detail.sla_paused && <span data-testid="staff-sla-paused">Tạm dừng đếm hạn: đang chờ sinh viên bổ sung</span>}
-                  <span>Phụ trách: {detail.assignee_display || "Chưa có"}</span>
-                </div>
-              </div>
-
-              {/* Summary */}
-              <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-color)] space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Nội dung yêu cầu
-                </h3>
-                <p className="text-sm text-[var(--text-primary)] whitespace-pre-wrap break-words">
-                  {detail.summary}
-                </p>
-              </div>
-
-              {/* Fields Table */}
-              {detail.fields && Object.keys(detail.fields).length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    Thông tin chi tiết biểu mẫu
-                  </h3>
-                  <div className="overflow-x-auto rounded-xl border border-[var(--border-color)]">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <tbody>
-                        {Object.entries(detail.fields).map(([key, val]) => (
-                          <tr key={key} className="border-b border-[var(--border-color)] last:border-0">
-                            <th className="py-2.5 px-3.5 font-medium text-[var(--text-secondary)] bg-[var(--surface-subtle)] w-1/3 break-words">
-                              {fieldLabel(key)}
-                            </th>
-                            <td className="py-2.5 px-3.5 text-[var(--text-primary)] break-words">
-                              {val}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              <CaseAttachments
-                ticketId={detail.id}
-                items={detail.attachments ?? []}
-                canAttach={detail.allowed_actions.includes("attach")}
-                onAdded={() => { void loadDetail(detail.id); void loadQueue(true); }}
-              />
-
-              {/* Actions Section */}
-              <div className="space-y-6 pt-4 border-t border-[var(--border-color)]">
-                {/* Claim Button */}
-                {detail.allowed_actions.includes("claim") && (
-                  <div>
-                    <button
-                      type="button"
-                      data-testid="staff-claim-button"
-                      disabled={isSubmitting}
-                      onClick={handleClaim}
-                      className="min-h-[44px] px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)] font-medium text-sm inline-flex items-center gap-2 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                    >
-                      <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Nhận xử lý
-                    </button>
-                  </div>
-                )}
-
-                {/* Another officer holds the case: take it over with a reason (both people are told) */}
-                {detail.allowed_actions.includes("takeover") && (
-                  <form onSubmit={handleTakeover} className="space-y-2" data-testid="staff-takeover-form">
-                    <p className="text-sm text-[var(--text-secondary)]">
-                      Hồ sơ đang do <strong className="text-[var(--text-primary)]">{detail.assignee_display}</strong> xử lý.
-                      Nếu cán bộ này vắng hoặc hồ sơ cần chuyển người, hãy nhận chuyển và ghi lý do.
-                    </p>
-                    <label htmlFor="staff-takeover-reason" className="sr-only">Lý do nhận chuyển</label>
-                    <input
-                      id="staff-takeover-reason"
-                      type="text"
-                      value={takeoverReason}
-                      onChange={(e) => setTakeoverReason(e.target.value)}
-                      maxLength={300}
-                      placeholder="Ví dụ: cán bộ phụ trách nghỉ phép tuần này"
-                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-2.5 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                    />
-                    <button
-                      type="submit"
-                      data-testid="staff-takeover-button"
-                      disabled={isSubmitting}
-                      className="min-h-[44px] px-4 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] text-[var(--text-primary)] font-medium text-sm inline-flex items-center gap-2 hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                    >
-                      <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Nhận chuyển hồ sơ
-                    </button>
-                  </form>
-                )}
-
-                {/* AG5: case brief and a draft the officer may copy into the reply box */}
-                {detail.allowed_actions.includes("reply") && (
-                  <AgentBriefPanel key={detail.id} ticketId={detail.id} onUseDraft={(text) => setReplyText(text.slice(0, 2000))} />
-                )}
-
-                {/* Reply Form */}
-                {detail.allowed_actions.includes("reply") && (
-                  <form onSubmit={handleReplySubmit} className="space-y-3">
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                      Phản hồi sinh viên
-                    </h3>
-                    <ReplyTemplatePicker ticket={detail} disabled={isSubmitting} onPick={setReplyText} />
-                    <label htmlFor="staff-reply-input" className="sr-only">
-                      Nội dung phản hồi
-                    </label>
-                    <textarea
-                      id="staff-reply-input"
-                      data-testid="staff-reply-input"
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      maxLength={2000}
-                      rows={3}
-                      placeholder="Nhập nội dung phản hồi gửi tới sinh viên (1 - 2000 ký tự)…"
-                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[96px]"
-                      disabled={isSubmitting}
-                    />
-
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <label htmlFor="staff-status-select" className="text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                          Chuyển trạng thái:
-                        </label>
-                        <select
-                          id="staff-status-select"
-                          value={replyStatus}
-                          onChange={(e) => {
-                            setReplyStatus(e.target.value as "" | "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED");
-                          }}
-                          className="min-h-[44px] rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
-                          disabled={isSubmitting}
-                        >
-                          <option value="">Giữ nguyên trạng thái hiện tại</option>
-                          <option value="NEED_INFO">Cần bổ sung thông tin</option>
-                          <option value="RESOLVED">Đã giải quyết</option>
-                          <option value="REJECTED">Từ chối</option>
-                        </select>
-                      </div>
-
-                      <button
-                        type="submit"
-                        data-testid="staff-reply-submit"
-                        disabled={isSubmitting || !replyText.trim()}
-                        className="min-h-[44px] px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)] font-medium text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                      >
-                        <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Gửi phản hồi
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {/* Internal Note Form */}
-                {detail.allowed_actions.includes("note") && (
-                  <form onSubmit={handleNoteSubmit} className="space-y-3 pt-4 border-t border-[var(--border-color)]">
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                      Ghi chú nội bộ
-                    </h3>
-                    <label htmlFor="staff-note-input" className="sr-only">
-                      Nội dung ghi chú
-                    </label>
-                    <textarea
-                      id="staff-note-input"
-                      data-testid="staff-note-input"
-                      value={noteText}
-                      onChange={(e) => setNoteText(e.target.value)}
-                      maxLength={2000}
-                      rows={2}
-                      placeholder="Ghi chú nội bộ cho cán bộ xử lý (sinh viên không thấy)…"
-                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] p-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] min-h-[80px]"
-                      disabled={isSubmitting}
-                    />
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        data-testid="staff-note-submit"
-                        disabled={isSubmitting || !noteText.trim()}
-                        className="min-h-[44px] px-4 py-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-card)] font-medium text-sm text-[var(--text-primary)] inline-flex items-center justify-center gap-2 hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)] disabled:opacity-50"
-                      >
-                        <StickyNote className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        Lưu ghi chú
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {detail.allowed_actions.includes("transfer") && (
-                  <TransferUnitForm
-                    key={detail.id}
-                    detail={detail}
-                    onDone={(updated) => { setDetail(updated); void loadQueue(true); }}
-                  />
-                )}
-              </div>
-
-              {/* Timeline Events */}
-              <div className="space-y-3 pt-6 border-t border-[var(--border-color)]">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Dòng thời gian sự kiện
-                </h3>
-                <div className="space-y-3">
-                  {detail.events.map((evt) => (
-                    <div
-                      key={evt.id}
-                      className="p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          {evt.actor_display} ({evt.actor_role_label ?? "Hệ thống"})
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {formatDate(evt.created_at)}
-                        </span>
-                      </div>
-                      {evt.kind === "NOTE" && (
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-[var(--surface-subtle)] text-[var(--text-secondary)] border border-[var(--border-color)]">
-                          <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          Ghi chú nội bộ — sinh viên không thấy
-                        </div>
-                      )}
-                      <p className="text-sm text-[var(--text-primary)] whitespace-pre-wrap break-words">
-                        {evt.body}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
-          )}
-        </section>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function QueueRow({ row, pressed, onOpen }: { row: Ticket; pressed: boolean; onOpen: () => void }) {
+  const due = isOpenStatus(row.status) && !row.sla_paused && row.due_at ? dueText(row.due_at) : null;
+  return (
+    <button type="button" data-testid={`staff-ticket-${row.id}`} aria-pressed={pressed} className="case-row" onClick={onOpen}>
+      <strong>{row.title}</strong>
+      <span className="case-row-meta"><span>{row.owner_display}</span><span>{row.code}</span></span>
+      <span className="case-row-state">
+        <CaseStatus status={row.status} desk />
+        {row.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
+        {due && <span className={due.late ? "campus-pill" : "desk-due"} data-tone={due.late ? "danger" : undefined}>{due.text}</span>}
+      </span>
+    </button>
   );
 }

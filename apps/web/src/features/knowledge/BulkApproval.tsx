@@ -20,7 +20,7 @@ export function BulkApproval({ items, busy, approve, onDone }: { items: Waiting[
   const picked = ready.filter(item => chosen.includes(item.version_id));
 
   async function run() {
-    const ok = await confirm({ title: `Duyệt và phát hành ${picked.length} tài liệu?`, description: "Duyệt xong, hệ thống tự phát hành và chatbot dùng các tài liệu này.",
+    const ok = await confirm({ title: `Duyệt và phát hành ${picked.length} tài liệu?`, description: "Duyệt xong, hệ thống tự phát hành và trợ lý dùng các tài liệu này.",
       details: [...picked.slice(0, SHOWN).map((item, index) => ({ label: `${index + 1}`, value: item.title })), ...(picked.length > SHOWN ? [{ label: "…", value: `và ${picked.length - SHOWN} tài liệu khác` }] : [])], confirmLabel: `Duyệt ${picked.length} tài liệu`, destructive: false });
     if (!ok) return;
     const problems: string[] = [];
@@ -32,20 +32,22 @@ export function BulkApproval({ items, busy, approve, onDone }: { items: Waiting[
     setProgress(""); setFailed(problems); setChosen([]);
   }
 
-  return <details className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] px-4 py-2">
-    <summary className="min-h-[44px] cursor-pointer content-center text-sm font-medium">Duyệt nhiều tài liệu cùng lúc ({waiting.length} đang chờ)</summary>
-    <fieldset disabled={busy || !!progress} className="space-y-2 pb-2">
-      <legend className="sr-only">Chọn tài liệu để duyệt</legend>
-      <p className="text-xs text-[var(--text-secondary)]">Chỉ chọn tài liệu bạn đã đọc. Tài liệu cần đối chiếu chữ hoặc có phần giống dữ liệu cá nhân thì duyệt riêng ở danh sách bên dưới.</p>
-      <ul className="max-h-80 space-y-1 overflow-auto">{waiting.map(item => <li key={item.version_id}>
-        <label className="flex min-h-[44px] items-start gap-2 py-1 text-sm"><input type="checkbox" className="mt-1" disabled={!!item.note} checked={!item.note && chosen.includes(item.version_id)}
-          onChange={event => setChosen(old => event.target.checked ? [...old, item.version_id] : old.filter(id => id !== item.version_id))} />
-          <span className="min-w-0"><span className="block">{item.title}</span><span className="block break-all text-xs text-[var(--text-secondary)]">{item.note || item.canonical_uri}</span>{!item.note && item.facts && <span className="block text-xs text-[var(--color-warning)]">Lưu ý: {item.facts}</span>}</span></label></li>)}</ul>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="fluent-btn-primary" disabled={!picked.length} onClick={() => void run()}>{progress || `Duyệt ${picked.length} tài liệu đã chọn`}</button>
-        <button type="button" className="fluent-btn-secondary" disabled={!ready.length} onClick={() => setChosen(picked.length === ready.length ? [] : ready.map(item => item.version_id))}>{picked.length === ready.length && ready.length ? "Bỏ chọn hết" : "Chọn hết"}</button>
-      </div>
-    </fieldset>
-    {!!failed.length && <div role="alert" className="pb-2 text-xs text-[var(--color-danger)]"><p>Chưa duyệt được:</p><ul>{failed.map(text => <li key={text}>{text}</li>)}</ul></div>}
-  </details>;
+  return (
+    <details className="campus-more kb-bulk">
+      <summary>Duyệt nhiều tài liệu cùng lúc ({waiting.length} đang chờ)</summary>
+      <fieldset disabled={busy || !!progress}>
+        <legend className="sr-only">Chọn tài liệu để duyệt</legend>
+        <p className="campus-note">Chỉ chọn tài liệu bạn đã đọc. Tài liệu cần đối chiếu chữ hoặc có phần giống dữ liệu cá nhân thì duyệt riêng ở danh sách bên dưới.</p>
+        <ul>{waiting.map(item => (
+          <li key={item.version_id}><label className="campus-check"><input type="checkbox" disabled={!!item.note} checked={!item.note && chosen.includes(item.version_id)}
+            onChange={event => setChosen(old => event.target.checked ? [...old, item.version_id] : old.filter(id => id !== item.version_id))} />
+            <span><span>{item.title}</span><small>{item.note || item.canonical_uri}</small>{!item.note && item.facts && <small className="campus-warn">Lưu ý: {item.facts}</small>}</span></label></li>))}</ul>
+        <div className="campus-form-foot">
+          <button type="button" className="fluent-btn-primary" disabled={!picked.length} onClick={() => void run()}>{progress || `Duyệt ${picked.length} tài liệu đã chọn`}</button>
+          <button type="button" className="fluent-btn-secondary" disabled={!ready.length} onClick={() => setChosen(picked.length === ready.length ? [] : ready.map(item => item.version_id))}>{picked.length === ready.length && ready.length ? "Bỏ chọn hết" : "Chọn hết"}</button>
+        </div>
+      </fieldset>
+      {!!failed.length && <div role="alert" className="campus-alert" data-tone="danger"><p>Chưa duyệt được:</p><ul>{failed.map(text => <li key={text}>{text}</li>)}</ul></div>}
+    </details>
+  );
 }

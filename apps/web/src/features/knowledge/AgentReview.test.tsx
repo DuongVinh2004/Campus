@@ -23,8 +23,8 @@ describe("AgentReview", () => {
     render(<AgentReview versionId="v1" />);
     open("v1");
     await waitFor(() => expect(screen.getAllByText(/từ khóa 70/).length).toBeGreaterThan(0));
-    expect(screen.getByText(/Có thể thay thế «Quyết định 1520»/)).toBeTruthy();
-    expect(screen.getByText(/tìm đúng đoạn nguồn cho 1\/1 câu/)).toBeTruthy();
+    expect(screen.getByText(/Có thể thay thế “Quyết định 1520”/)).toBeTruthy();
+    expect(screen.getByText(/Tìm đúng đoạn nguồn cho 1 trong 1 câu/)).toBeTruthy();
     open("v1");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
