@@ -190,6 +190,12 @@ def test_pictures_on_a_host_that_is_closed_to_crawlers_are_left_there_and_the_re
 PROXY = "https://image.huce.edu.vn/ckfinder/connector?command=Proxy&lang=vi&type=Files&currentFolder=%2FTin+t%E1%BB%A9c%2FBi%E1%BB%83u+m%E1%BA%ABu%2F&hash=c245c263ce0eced480effe66bbede6b4d46c15ae&token=portal-1029&encrypt={}&fileName={}"
 
 
+def test_a_parameter_that_begins_like_the_name_of_a_character_stays_a_parameter():
+    """On Python 3.12, which the servers run, "&currentFolder" was read as "¤tFolder": no file of the file manager could be asked for."""
+    page = extract_page(article("Học phí &amp; học bổng &copy; 2026", LONG + '<p><a href="/tep?a=1&currentFolder=x&copy=2&amp;reg=3">Mẫu đơn của Trường</a></p>'), HOST + "/a")
+    assert HOST + "/tep?a=1&currentFolder=x&copy=2&reg=3" in page.links and page.title == "Học phí & học bổng © 2026"
+
+
 def test_a_form_kept_in_the_file_manager_is_read_and_has_one_address():
     """The link holds the number of the portal, two parameters of the session of the editor who copied it, and is longer than 1000 letters."""
     mine, other = (PROXY.format(session * 850, "Mau+don+xin+vay+von.docx") for session in "ab")

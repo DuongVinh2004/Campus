@@ -9,6 +9,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from html.entities import html5
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlsplit
 from urllib.parse import urljoin as join_address
@@ -141,6 +142,26 @@ class _Node:
         return (self.attrs.get("class", "") + " " + self.attrs.get("id", "")).lower().split()
 
 
+REFERENCE = re.compile(r"&([A-Za-z][A-Za-z0-9]*[;=]?)")
+
+
+class _Tag(HTMLParser):
+    attrs = None
+
+    def handle_starttag(self, tag, attrs):
+        self.attrs = attrs
+
+
+def _attributes(raw, attrs):
+    """The attributes of a tag as a browser reads them: "&currentFolder=" in an address is a parameter. The parser of older
+    versions of Python, among them the 3.12 of the servers, sees "&curren" there, which is "¤", and the address leads nowhere."""
+    if "&" not in raw:
+        return attrs
+    tag = _Tag()
+    tag.feed(REFERENCE.sub(lambda name: name.group() if name[1] in html5 else "&amp;" + name[1], raw))
+    return attrs if tag.attrs is None else tag.attrs
+
+
 class _Tree(HTMLParser):
     """Builds the tree and closes what the page left open, the way browsers do for the common cases."""
 
@@ -159,7 +180,7 @@ class _Tree(HTMLParser):
                 return
 
     def handle_starttag(self, tag, attrs):
-        attributes = {name: value or "" for name, value in attrs}
+        attributes = {name: value or "" for name, value in _attributes(self.get_starttag_text() or "", attrs)}
         if tag == "html":
             self.root.attrs.update(attributes)
             return
