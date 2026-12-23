@@ -34,7 +34,7 @@ from typing import Any
 from campus247.application.agents.my_schedule import MySchedule
 from campus247.application.agents.schedule_reader import OTHER_STUDENT
 from campus247.application.agents.time_phrases import Period, day_label, find, mentions, plain, slot
-from campus247.application.training.reads import load_rooms, load_snapshot
+from campus247.application.training.reads import TimetableReader, load_rooms
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
 from campus247.domain.training.rules import weeks_text
@@ -166,6 +166,7 @@ class TimetableAnswers:
         """`schedule` is CampusOpsService.list_schedule (the asker's own rows); without it only the published timetable answers."""
         self.service = service
         self.store = service.store
+        self._timetable = TimetableReader()
         self.mine = MySchedule(schedule, now=self._now) if schedule is not None else None
 
     # ------------------------------------------------------------------------------------------------ entry point
@@ -174,7 +175,7 @@ class TimetableAnswers:
         then answers it). `history` holds the earlier turns of the conversation (role, content), oldest first."""
         if not fold(question) or not self._allowed(identity):
             return None
-        snapshot = load_snapshot(self.store, student_code=getattr(identity, "student_code", None) or None)
+        snapshot = self._timetable.load(self.store, getattr(identity, "student_code", None) or None)
         if history:
             pointed = self._pointed(snapshot, question, history)
             if pointed is not None:
@@ -189,7 +190,7 @@ class TimetableAnswers:
         """The asker's own schedule for a turn a model already called a personal-schedule request (`asks`: which kind)."""
         if self.mine is None or not self._allowed(identity):
             return None
-        snapshot, folded = load_snapshot(self.store, student_code=getattr(identity, "student_code", None) or None), fold(question)
+        snapshot, folded = self._timetable.load(self.store, getattr(identity, "student_code", None) or None), fold(question)
         if self._about_other_student(identity, question, folded) or asks == OTHER_STUDENT:
             return self._refused_other_student() if asks is not None else None
         if _elsewhere(folded):

@@ -129,6 +129,11 @@ CREATE TABLE IF NOT EXISTS trn_learning_links(
 CREATE UNIQUE INDEX IF NOT EXISTS trn_learning_links_key ON trn_learning_links(kind, key) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS trn_outbox_due ON trn_outbox(done_at, next_at)
 """
+# What load_snapshot reads apart from registrations. Any write to them gives trn_timetable_stamp a new value, so a reader can
+# keep the timetable until it really changes (TimetableReader). Random, not a count: a rolled-back write leaves no value
+# that a later one could reach again.
+TIMETABLE_TABLES = ("trn_years", "trn_terms", "trn_period_sets", "trn_courses", "trn_sections", "trn_meetings", "trn_exams")
+NEW_STAMP = "lower(hex(randomblob(16)))"
 OPS_SCHEDULE_COLUMNS = ("section_id", "meeting_key", "exam_id", "materialized_key")
 # 2026-12-21 (phase 3-4): a preview keeps the request it judged, the revisions it saw and, once confirmed, the
 # Idempotency-Key and the result, so a confirmation replays the stored request and a retried one returns the same result.
@@ -159,6 +164,12 @@ def ensure_training_schema(store: CampusOpsStorePort) -> None:
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS trn_previews_idempotency ON trn_previews(actor, idempotency_key) "
                   "WHERE idempotency_key IS NOT NULL")
+        c.execute("CREATE TABLE IF NOT EXISTS trn_timetable_stamp(only INTEGER PRIMARY KEY CHECK(only = 1), stamp TEXT NOT NULL)")
+        c.execute(f"INSERT OR IGNORE INTO trn_timetable_stamp(only, stamp) VALUES(1, {NEW_STAMP})")
+        for table in TIMETABLE_TABLES:
+            for change in ("INSERT", "UPDATE", "DELETE"):
+                c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_stamp_{change.lower()} AFTER {change} ON {table} "
+                          f"BEGIN UPDATE trn_timetable_stamp SET stamp = {NEW_STAMP}; END")
         _seed_period_sets(c)
         c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('training_schema_version',?)", (SCHEMA_VERSION,))
 

@@ -105,9 +105,10 @@ async def lifespan(app: FastAPI):
         await knowledge_runtime.start()
     warmup = None
     if settings.rag_engine == "v2" and knowledge_runtime is not None:
-        from campus247.bootstrap.rag_v2 import start_rag_v2_warmup
+        from campus247.bootstrap.rag_v2 import settle_long_lived_objects, start_rag_v2_warmup
         warmup = app.state.rag_v2_warmup_task = start_rag_v2_warmup(
             app.state.rag_v2_node, knowledge_runtime, app.state.retrieval_context_factory)
+        warmup.add_done_callback(lambda _task: settle_long_lived_objects())
     reloader_task = None
     reload_args = getattr(app.state, "rag_v2_reload", None)
     if (reload_args is not None and warmup is not None and os.environ.get("CAMPUS247_RAG_V2_HOT_RELOAD", "1") != "0"

@@ -6,7 +6,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime, time
+from types import MappingProxyType
 
 from campus247.domain.training.model import (
     Course,
@@ -76,17 +78,43 @@ def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = No
              tuple((x["room_code"], int(x["seats"])) for x in json.loads(r["rooms"])), r["note"])
         for r in store.query("SELECT * FROM trn_exams WHERE deleted_at IS NULL ORDER BY section_id, kind")
         if r["section_id"] in section_ids)
-    of_one = "" if student_code == EVERYONE else " AND student_code = ?"
-    enrolled = () if student_code is None else tuple(
-        Enrolment(r["id"], r["section_id"], r["student_code"], r["subject_id"], r["status"])
-        for r in store.query(f"SELECT * FROM trn_enrolments WHERE deleted_at IS NULL{of_one} ORDER BY section_id, student_code",
-                             (student_code,) if of_one else ())
-        if r["section_id"] in section_ids)
+    enrolled = _enrolments(store, student_code, section_ids)
     period_sets: dict[str, list[Period]] = {}
     for r in store.query("SELECT * FROM trn_period_sets WHERE deleted_at IS NULL ORDER BY code, no"):
         period_sets.setdefault(r["code"], []).append(Period(r["no"], time.fromisoformat(r["starts"]), time.fromisoformat(r["ends"])))
     return Snapshot(tuple(years.values()), tuple(terms), courses, sections, meetings, exams, enrolled,
                     {code: period_map(p) for code, p in period_sets.items()})
+
+
+def _enrolments(store: CampusOpsStorePort, student_code: str | None, section_ids: set[str]) -> tuple[Enrolment, ...]:
+    if student_code is None:
+        return ()
+    of_one = "" if student_code == EVERYONE else " AND student_code = ?"
+    return tuple(
+        Enrolment(r["id"], r["section_id"], r["student_code"], r["subject_id"], r["status"])
+        for r in store.query(f"SELECT * FROM trn_enrolments WHERE deleted_at IS NULL{of_one} ORDER BY section_id, student_code",
+                             (student_code,) if of_one else ())
+        if r["section_id"] in section_ids)
+
+
+class TimetableReader:
+    """load_snapshot(store, student_code=...) for a reader that runs on every chat turn (audit 2026-12-23: 7 % of the API's CPU).
+
+    The timetable is the same for everyone and changes a few times a term, so it is kept until the database says it changed:
+    triggers on its tables give trn_timetable_stamp a new random value with every insert, update and delete, whoever writes.
+    The stamp is read before the tables, so what is kept is never newer than its stamp and a change is seen by the next
+    question. Registrations are not kept: the person's own rows are read each time."""
+
+    def __init__(self) -> None:
+        self._kept: tuple[str, Snapshot, set[str]] | None = None
+
+    def load(self, store: CampusOpsStorePort, student_code: str | None) -> Snapshot:
+        stamp, kept = store.one("SELECT stamp FROM trn_timetable_stamp")["stamp"], self._kept
+        if kept is None or kept[0] != stamp:
+            read = load_snapshot(store, student_code=None)
+            read = replace(read, courses=MappingProxyType(read.courses), period_sets=MappingProxyType(read.period_sets))
+            kept = self._kept = (stamp, read, {s.id for s in read.sections})
+        return replace(kept[1], enrolments=_enrolments(store, student_code, kept[2]))
 
 
 def load_rooms(store: CampusOpsStorePort) -> dict[str, Room]:

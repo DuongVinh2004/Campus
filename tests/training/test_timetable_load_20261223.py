@@ -7,7 +7,11 @@ from pathlib import Path
 
 import pytest
 from campus247.application.agents.timetable import _has
-from campus247.application.training.reads import load_snapshot
+from campus247.application.training.reads import TimetableReader, load_snapshot
+from campus247.infrastructure.repositories.sqlite_training import (
+    TIMETABLE_TABLES,
+    ensure_training_schema,
+)
 
 _spec = importlib.util.spec_from_file_location("timetable_answers", Path(__file__).with_name("test_timetable_answers_20261221.py"))
 _base = importlib.util.module_from_spec(_spec)
@@ -69,3 +73,44 @@ def test_the_quick_check_of_a_phrase_finds_exactly_what_the_pattern_finds():
         found += wanted
         assert _has(text, phrase) == wanted
     assert found > 300
+
+
+def test_the_timetable_is_read_again_only_after_it_changed(w):
+    """Kept between questions, and any write to its tables (here plain SQL, as an import would) is seen by the next one."""
+    reader, counting = TimetableReader(), Counting(w.store)
+    code = w["sv001"].student_code
+    assert reader.load(counting, code) == load_snapshot(w.store, student_code=code)
+    first = dict(counting.rows)
+    assert first["trn_sections"] > 0
+    assert reader.load(counting, code) == load_snapshot(w.store, student_code=code)
+    assert {t: n for t, n in counting.rows.items() if n != first[t]} == {"trn_enrolments": 2 * first["trn_enrolments"]}
+    assert reader.load(counting, None).enrolments == ()
+    for table in TIMETABLE_TABLES:
+        with w.store.tx() as c:
+            c.execute(f"UPDATE {table} SET updated_at = updated_at || ' ' WHERE id = (SELECT id FROM {table} LIMIT 1)")
+        before = counting.rows["trn_sections"]
+        assert reader.load(counting, code) == load_snapshot(w.store, student_code=code)
+        assert counting.rows["trn_sections"] == before + first["trn_sections"], table
+        with w.store.tx() as c:
+            c.execute(f"UPDATE {table} SET updated_at = trim(updated_at)")
+
+
+def test_adding_and_removing_a_row_changes_the_stamp_and_a_rolled_back_write_leaves_none(w):
+    def stamp():
+        return w.store.one("SELECT stamp FROM trn_timetable_stamp")["stamp"]
+    seen = [stamp()]
+    row = w.store.one("SELECT * FROM trn_courses LIMIT 1")
+    new = {**row, "id": "stamp-test", "code": "STAMP-TEST"}
+    with w.store.tx() as c:
+        c.execute(f"INSERT INTO trn_courses({','.join(new)}) VALUES({','.join('?' * len(new))})", tuple(new.values()))
+    seen.append(stamp())
+    with pytest.raises(RuntimeError), w.store.tx() as c:
+        c.execute("DELETE FROM trn_courses WHERE id='stamp-test'")
+        raise RuntimeError("undo")
+    assert stamp() == seen[1]
+    with w.store.tx() as c:
+        c.execute("DELETE FROM trn_courses WHERE id='stamp-test'")
+    seen.append(stamp())
+    assert len(set(seen)) == 3
+    ensure_training_schema(w.store)
+    assert stamp() == seen[-1]

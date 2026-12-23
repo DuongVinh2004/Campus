@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import inspect
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -140,6 +141,7 @@ class RagV2IndexReloader:
     node is complete and warm before any question sees it. Failure leaves the serving node untouched.
     """
     REFRESH_WINDOW_S = 600.0
+    OLD_INDEX_ROOM_S = 60.0   # no turn lasts this long
     BUILD_WINDOW_S = 7200.0   # a build of several hundred new documents takes long without a graphics card; nothing is wrong meanwhile
 
     def __init__(self, proxy, *, settings, gateway, knowledge_runtime, inventory_reader, context_factory, store,
@@ -219,6 +221,19 @@ class RagV2IndexReloader:
             raise RuntimeError("RAG_V2_RELOAD_WARMUP_FAILED")
         self.proxy.current = node          # the only moment the serving node changes
         self.proxy.loaded_path = str(path.resolve())
+        gc.unfreeze()                      # the index just replaced can be collected once the turns still using it are over
+        asyncio.get_running_loop().call_later(self.OLD_INDEX_ROOM_S, settle_long_lived_objects)
+
+
+def settle_long_lived_objects() -> None:
+    """Collect what is garbage now, then take everything that is left out of later garbage collections.
+
+    The index and the warm caches are millions of objects that live as long as the process. A full collection walked all of
+    them: every request of the worker stood still for 424-506 ms (audit 2026-12-23, 600 users, evals/results/
+    kiem-dinh-20261223). Reference counting still frees a settled object; only a cycle among them needs the next settling."""
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
 
 
 def start_rag_v2_warmup(node, runtime, context_factory):
