@@ -69,15 +69,14 @@ def day_label(value: date) -> str:
 
 
 def _near(day: int, month: int, today: date) -> date | None:
-    """The date without a year the person means: this year's, or next year's when this year's is over half a year ago."""
-    for year in (today.year, today.year + 1):
+    """The date without a year the person means: of last year's, this year's and next year's, the one closest to today."""
+    found = []
+    for year in (today.year - 1, today.year, today.year + 1):
         try:
-            found = date(year, month, day)
+            found.append(date(year, month, day))
         except ValueError:
             continue
-        if (today - found).days <= 182:
-            return found
-    return None
+    return min(found, key=lambda d: (abs((d - today).days), d < today), default=None)
 
 
 def find(text: str, today: date) -> tuple[Period | None, str]:
@@ -124,11 +123,12 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
     week = 1 if take(_NEXT_WEEK) else -1 if take(_LAST_WEEK) else 0 if take(r"(?:trong )?(?:ca )?tuan nay") else None
     weekend = bool(take(r"cuoi tuan"))
     explicit = None
-    m = take(r"(?:ngay |hom |mung )?(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{4}))?") or take(
-        r"(?:ngay |hom |mung )(\d{1,2}) thang (\d{1,2})(?: nam (\d{4}))?")
+    m = take(r"(?:ngay |hom |mung )?(\d{1,2})[/\-.](\d{1,2})(?:(?:[/\-.]| nam )(\d{4}|nay))?") or take(
+        r"(?:ngay |hom |mung )(\d{1,2}) thang (\d{1,2})(?: nam (\d{4}|nay))?")
     if m:
+        year = today.year if m.group(3) == "nay" else int(m.group(3)) if m.group(3) else None
         try:
-            explicit = (date(int(m.group(3)), int(m.group(2)), int(m.group(1))) if m.group(3)
+            explicit = (date(year, int(m.group(2)), int(m.group(1))) if year is not None
                         else _near(int(m.group(1)), int(m.group(2)), today))
         except ValueError:
             explicit = None
@@ -187,11 +187,16 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
         name = {0: "tuần này", 1: "tuần sau", -1: "tuần trước"}[week]
         return (Period("WEEK", f"{name} ({start:%d/%m}–{start + timedelta(days=6):%d/%m/%Y})", start, start + timedelta(days=6), part),
                 " ".join(rest.split()))
-    m = take(r"thang (nay|sau|toi|1[0-2]|[1-9])")
+    m = take(r"thang (nay|sau|toi|1[0-2]|[1-9])(?:(?:[/\-.]| nam )(20\d\d|nay))?")
     if m:
         word = m.group(1)
         month = today.month if word == "nay" else today.month % 12 + 1 if word in {"sau", "toi"} else int(word)
-        year = today.year + (1 if (word in {"sau", "toi"} and today.month == 12) or (word.isdigit() and (today.month - month) > 6) else 0)
+        if m.group(2):  # the year was said
+            year = today.year if m.group(2) == "nay" else int(m.group(2))
+        elif word.isdigit():  # the closest month of that number: up to half a year back or ahead
+            year = today.year + (1 if today.month - month > 6 else -1 if month - today.month > 6 else 0)
+        else:
+            year = today.year + (1 if word in {"sau", "toi"} and today.month == 12 else 0)
         start = date(year, month, 1)
         end = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
         return Period("SPAN", f"tháng {month}/{year}", start, end, part), " ".join(rest.split())
