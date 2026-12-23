@@ -14,6 +14,7 @@ import { SubmittedTickets } from "../tickets/SubmittedTickets";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { useShellActor } from "@/lib/shell-actor";
 import { IconButton } from "@/components/shared/IconButton";
 import { whenIn } from "@/lib/vn-date";
 
@@ -136,6 +137,10 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const student = actor?.roles.includes("STUDENT");
   const api = () => new ApiClient();
+  // The shell has just read the account: a student's drafts and cases are asked for with it, not one after the other.
+  // Who is signed in is still checked below, and once more after everything has been read.
+  const shell = useShellActor();
+  const knownStudent = !!ownerScope && !!shell?.loaded && shell.roles.includes("STUDENT");
 
   useEffect(() => {
     if (editing) {
@@ -148,12 +153,16 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     let active = true;
     void (async () => {
       try {
+        const readDrafts = () => api().get<{ items: Draft[] }>(endpoint);
+        const readCases = () => ticketsApi.mine().catch(() => null);
+        const early = knownStudent ? { drafts: readDrafts(), cases: OPS_ENABLED && history ? readCases() : null } : null;
+        early?.drafts.catch(() => undefined); // reported where it is awaited
         const user = await api().get<Actor>("/v1/users/me");
         if (!active) return;
         if (ownerScope && chatDraftActorScope(user) !== ownerScope) throw new Error(t("oswe.account"));
         if (!user.roles.includes("STUDENT")) { setActor(user); return; }
-        const result = await api().get<{ items: Draft[] }>(endpoint);
-        const mine = OPS_ENABLED && (history || result.items.length > 0) ? await ticketsApi.mine().catch(() => null) : null;
+        const result = await (early?.drafts ?? readDrafts());
+        const mine = OPS_ENABLED && (history || result.items.length > 0) ? await (early?.cases ?? readCases()) : null;
         if (!active) return;
         const params = new URLSearchParams(window.location.search);
         const requestId = params.get("request");

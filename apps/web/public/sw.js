@@ -9,6 +9,14 @@ const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const PRECACHE = ["/offline", "/icons/icon-192.png", "/icons/icon-512.png"];
 
+/** The scripts and styles the offline page names: without them its own code fails and an error replaces the page. The browser
+ *  has most of them already, from the page that installed this worker. */
+async function keepOfflineFiles(cache) {
+  const page = await cache.match("/offline");
+  const files = page ? (await page.text()).match(/\/_next\/static\/[^"'\\\s]+\.(?:js|css)/g) || [] : [];
+  await Promise.all([...new Set(files)].map((path) => cache.add(path).catch(() => undefined)));
+}
+
 /** Never answered from or written to a cache: the API, the health endpoints, downloads (Range requests) and anything not GET. */
 function isUncacheable(request, url) {
   return (
@@ -34,7 +42,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE).catch(() => Promise.all(PRECACHE.map((path) => cache.add(path).catch(() => undefined)))))
+      .then((cache) => cache
+        .addAll(PRECACHE)
+        .catch(() => Promise.all(PRECACHE.map((path) => cache.add(path).catch(() => undefined))))
+        .then(() => keepOfflineFiles(cache))
+        .catch(() => undefined))
       .then(() => self.skipWaiting()),
   );
 });
@@ -44,6 +56,8 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((names) => Promise.all(names.filter((name) => !name.startsWith(VERSION)).map((name) => caches.delete(name))))
+      // The browser asks for the page while this worker is still starting, which takes a phone a noticeable moment.
+      .then(() => self.registration.navigationPreload && self.registration.navigationPreload.enable())
       .then(() => self.clients.claim()),
   );
 });
@@ -55,7 +69,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     // Pages: always try the network; offline, show the offline page. Pages themselves are never stored (they can hold personal data).
-    event.respondWith(fetch(request).catch(() => caches.match("/offline").then((page) => page || Response.error())));
+    event.respondWith(Promise.resolve(event.preloadResponse).then((page) => page || fetch(request)).catch(() => caches.match("/offline").then((page) => page || Response.error())));
     return;
   }
 

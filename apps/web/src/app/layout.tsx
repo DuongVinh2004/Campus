@@ -6,6 +6,7 @@ import { LanguageProvider } from "@/lib/i18n";
 import { ToastProvider } from "@/components/Toast";
 import { MutationToaster } from "@/components/MutationToaster";
 import { FormValidationVi } from "@/components/FormValidationVi";
+import { FIRST_REQUEST_SCRIPT } from "@/lib/first-request";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 
 // No title here: AppShell and the sign-in page each name their own page, and a title from this list would replace theirs.
@@ -30,6 +31,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
+        {process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && <script dangerouslySetInnerHTML={{ __html: FIRST_REQUEST_SCRIPT }} />}
         <script
           dangerouslySetInnerHTML={{
             __html: `

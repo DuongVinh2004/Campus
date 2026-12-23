@@ -10,6 +10,7 @@ import { NAV_FEATURE } from "../lib/feature-registry.generated";
 import { ALSO_CALLED, innerPages } from "../lib/inner-pages";
 import { BellMenu } from "./BellMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { takeFirst } from "@/lib/first-request";
 import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
 import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
@@ -280,7 +281,8 @@ export function AppShell({
   useEffect(() => {
     if (!operational) return;
     let active = true;
-    void fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" })
+    const ask = () => fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" });
+    void (takeFirst("me")?.catch(ask) ?? ask())
       .then(response => {
         if (active) setSignedOut(response.status !== 401 ? null : lastActor ? "ended" : "visitor");
         return response.ok ? response.json() : null;

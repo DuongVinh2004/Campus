@@ -8,6 +8,7 @@ Pages are now read from the app folder, so a new page is served without editing 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,8 +38,10 @@ BLOCKED_LEGACY_API_PREFIXES = (
 )
 
 
+@lru_cache(maxsize=1)
 def page_routes() -> frozenset[str]:
-    """Every page under the app folder as a URL path without the leading slash ('' is the home page)."""
+    """Every page under the app folder as a URL path without the leading slash ('' is the home page).
+    Read once: every page and every link preview asks, and walking the folder took 0.6 ms each time."""
     routes = set()
     for page in APP_DIR.rglob("page.tsx"):
         relative = page.parent.relative_to(APP_DIR).as_posix()
