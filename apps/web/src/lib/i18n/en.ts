@@ -2254,4 +2254,9 @@ export const en: Record<MessageKey, string> = {
   "chx.aloudStop": "Stop reading",
   "chx.aloudStart": "Read aloud",
   "chx.speed": "Speed",
+  "page.errorTitle": "Something went wrong on this page",
+  "page.errorText": "The page could not be shown. Try again. If it still fails, reload the page.",
+  "page.missingTitle": "Page not found",
+  "page.missingText": "This address does not exist or has moved.",
+  "page.home": "Go to the home page",
 };

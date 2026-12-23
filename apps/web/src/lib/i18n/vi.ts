@@ -2253,6 +2253,11 @@ export const vi = {
   "chx.aloudStop": "Dừng đọc",
   "chx.aloudStart": "Đọc to",
   "chx.speed": "Tốc độ",
+  "page.errorTitle": "Trang này gặp lỗi",
+  "page.errorText": "Chưa hiển thị được trang. Hãy thử lại. Nếu vẫn lỗi, hãy tải lại trang.",
+  "page.missingTitle": "Không tìm thấy trang",
+  "page.missingText": "Địa chỉ này không có hoặc đã được chuyển đi.",
+  "page.home": "Về trang chủ",
 } as const;
 
 export type MessageKey = keyof typeof vi;
