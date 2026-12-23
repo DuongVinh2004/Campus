@@ -6,13 +6,18 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-
-from campus247.application.announcements.service import AnnouncementError, AnnouncementService
-from campus247.infrastructure.identity.directory_recipients import LocalRecipientDirectory
+from campus247.application.announcements.service import (
+    AnnouncementError,
+    AnnouncementService,
+)
+from campus247.infrastructure.identity.directory_recipients import (
+    LocalRecipientDirectory,
+)
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
 from campus247.infrastructure.repositories.sqlite_training import ensure_training_schema
 from campus247.infrastructure.training.class_sections import ClassSections
 from campus247.ports.identity import IdentityRole
+
 sys.path.insert(0, str(Path(__file__).parent))
 from ann_helpers import NOW, Clock, draft, person, sid
 

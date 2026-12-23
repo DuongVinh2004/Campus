@@ -2,14 +2,13 @@
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
 from campus247.presentation.announcements import create_announcements_router
 from campus247.presentation.campus_ops import create_campus_ops_router
 from campus247.presentation.features import create_features_router
 from campus247.presentation.policy_rules import create_policy_rules_router
 from campus247.presentation.procedures import create_procedures_router
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 HUGE = 10**40
 

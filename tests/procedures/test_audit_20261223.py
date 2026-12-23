@@ -8,14 +8,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "announcements"))
-from ann_helpers import NOW, Clock, person, sid  # noqa: E402
-
-from campus247.application.campus_ops.service import CampusOpsService  # noqa: E402
-from campus247.application.procedures.service import ProcedureService  # noqa: E402
-from campus247.domain.procedures import Check, load_procedures  # noqa: E402
-from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore  # noqa: E402
-from campus247.ports.campus_ops import OpsError  # noqa: E402
-from campus247.ports.identity import IdentityRole  # noqa: E402
+from ann_helpers import NOW, Clock, person, sid
+from campus247.application.campus_ops.service import CampusOpsService
+from campus247.application.procedures.service import ProcedureService
+from campus247.domain.procedures import Check, load_procedures
+from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
+from campus247.ports.campus_ops import OpsError
+from campus247.ports.identity import IdentityRole
 
 ME = person(sid(1), IdentityRole.STUDENT)
 KIND = "student-certificate"

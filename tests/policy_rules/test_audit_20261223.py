@@ -14,14 +14,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "announcements"))
-from ann_helpers import NOW, Clock, person, sid  # noqa: E402
-
-from campus247.application.policy_rules.service import PolicyInputInvalid, PolicyRulesService  # noqa: E402
-from campus247.domain.policy_rules.rule import cited_sources  # noqa: E402
-from campus247.domain.policy_rules.variables import load_vocabulary  # noqa: E402
-from campus247.infrastructure.repositories.sqlite_policy_rules import PolicyRulesStore  # noqa: E402
-from campus247.ports.campus_ops import OpsError  # noqa: E402
-from campus247.ports.identity import IdentityRole  # noqa: E402
+from ann_helpers import NOW, Clock, person, sid
+from campus247.application.policy_rules.service import (
+    PolicyInputInvalid,
+    PolicyRulesService,
+)
+from campus247.domain.policy_rules.rule import cited_sources
+from campus247.domain.policy_rules.variables import load_vocabulary
+from campus247.infrastructure.repositories.sqlite_policy_rules import PolicyRulesStore
+from campus247.ports.campus_ops import OpsError
+from campus247.ports.identity import IdentityRole
 
 RULES = ROOT / "config/policy/rules"
 ADMIN, OTHER = person(sid(2000), IdentityRole.KNOWLEDGE_ADMIN), person(sid(2001), IdentityRole.KNOWLEDGE_ADMIN)

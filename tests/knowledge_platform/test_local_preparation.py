@@ -57,7 +57,7 @@ def test_a_discarded_draft_leaves_nothing_of_its_text_behind(setup):
     draft = save(service, actor, first, client)["document"]
     draft = save(service, actor, service.preview(actor, PreparationForm(kind="GRADE_APPEAL", reason="Hoàn cảnh riêng, sửa"), draft["id"], 1))["document"]
     open_preview = service.preview(actor, PreparationForm(kind="GRADE_APPEAL", reason="Hoàn cảnh riêng, chưa lưu"), draft["id"], 2)
-    guard = lambda: actor  # noqa: E731
+    guard = lambda: actor
     for who, identifier, version, current, status in (
             (replace(actor, subject_id=generate_uuid7()), draft["id"], 2, None, 404), (actor, "missing", 2, guard, 404),
             (actor, draft["id"], 1, guard, 409), (actor, draft["id"], 2, lambda: replace(actor, session_id=generate_uuid7()), 403)):

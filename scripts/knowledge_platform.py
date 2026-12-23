@@ -1234,7 +1234,6 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         return response
 
     from campus247.application.assistance.state_storage import StateScope
-    from campus247.ports.identity import IdentityRole
     from campus247.presentation.identity import get_current_identity
 
     from campus247.application.assistance.durable_services import ConfirmedPreview

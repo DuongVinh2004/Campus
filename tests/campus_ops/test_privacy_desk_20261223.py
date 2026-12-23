@@ -9,21 +9,28 @@ import json
 from dataclasses import replace
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
 from campus247.application.campus_ops.service import CampusOpsService
 from campus247.application.privacy.desk import PERMISSION, PrivacyDesk
 from campus247.application.privacy.export import SECTIONS, PersonalDataExport
 from campus247.application.privacy.requests import PrivacyRequestService
 from campus247.domain.shared.values import generate_uuid7
-from campus247.infrastructure.repositories.sqlite_actor_state import SQLiteActorStateStore
-from campus247.infrastructure.repositories.sqlite_auxiliary import SQLitePrivacyRequestRepository
-from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore, OpsError
+from campus247.infrastructure.repositories.sqlite_actor_state import (
+    SQLiteActorStateStore,
+)
+from campus247.infrastructure.repositories.sqlite_auxiliary import (
+    SQLitePrivacyRequestRepository,
+)
+from campus247.infrastructure.repositories.sqlite_campus_ops import (
+    CampusOpsStore,
+    OpsError,
+)
 from campus247.ports.identity import IdentityRole
 from campus247.presentation.campus_ops import register_ops_errors
 from campus247.presentation.privacy_desk import create_privacy_desk_router
 from campus247.presentation.privacy_requests import create_privacy_request_router
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from tests.campus_ops.test_pro_features_20261215 import identity as person
 
 TENANT = "huce-local-public"
@@ -191,7 +198,9 @@ def test_every_section_reads_the_tables_it_names(tmp_path):
     from campus247.application.announcements.service import AnnouncementService
     from campus247.application.campus_ops.reminders import ensure_prefs
     from campus247.application.procedures.service import ProcedureService
-    from campus247.infrastructure.repositories.sqlite_training import ensure_training_schema
+    from campus247.infrastructure.repositories.sqlite_training import (
+        ensure_training_schema,
+    )
 
     world = World(tmp_path)
     AnnouncementService(world.ops.store, None, enabled=lambda key: True, signing_key="k" * 32)

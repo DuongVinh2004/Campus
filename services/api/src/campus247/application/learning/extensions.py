@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
 
-
 PRESENTATION_IDLE = timedelta(hours=6)  # a presentation nobody has moved for this long was left open, not held
 REMOVAL_NOTICES = {"QUESTION_REMOVED", "REPLY_REMOVED"}
 

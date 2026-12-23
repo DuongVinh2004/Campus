@@ -4,17 +4,26 @@ Oracles: UAM_MATRIX (room.cancel: an officer who cancels for someone else gives 
 (the clock stops only while the student owes information) and §7 (first response = an officer's reply with content).
 """
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-
 from campus247.application.campus_ops import service as ops
 from campus247.application.campus_ops.reminder_job import run_room_request_expiry
 from campus247.application.campus_ops.service import CampusOpsService
 from campus247.domain.business_calendar import BusinessCalendar
-from campus247.infrastructure.repositories.sqlite_campus_ops import ICT, CampusOpsStore, OpsError
+from campus247.infrastructure.repositories.sqlite_campus_ops import (
+    ICT,
+    CampusOpsStore,
+    OpsError,
+)
 from campus247.ports.identity import IdentityRole
-from tests.campus_ops.test_pro_features_20261215 import CALENDAR, PDF, attach_service, identity
+
+from tests.campus_ops.test_pro_features_20261215 import (
+    CALENDAR,
+    PDF,
+    attach_service,
+    identity,
+)
 from tests.campus_ops.test_room_requests_uam_20261215 import free_slot, room_of
 
 STUDENT = identity(IdentityRole.STUDENT, "Sinh viên A", "LOCAL-STUDENT-001")
@@ -105,7 +114,7 @@ def test_a_word_with_an_approval_is_a_note_and_with_a_refusal_the_reason(svc):
 def test_a_request_nobody_answers_in_time_expires_and_its_sender_is_told_once(svc):
     booking = book(svc, LECTURER, "lecture")
     assert svc.expire_room_requests() == 0
-    past = datetime.now(timezone.utc) - timedelta(minutes=5)
+    past = datetime.now(UTC) - timedelta(minutes=5)
     with svc.store.tx() as c:
         c.execute("UPDATE ops_room_bookings SET starts_at=?, ends_at=? WHERE id=?",
                   (past.isoformat(timespec="seconds"), (past + timedelta(hours=1)).isoformat(timespec="seconds"), booking["id"]))
@@ -195,7 +204,7 @@ def test_a_room_goes_out_of_use_and_comes_back_and_the_people_in_it_are_told(tmp
     # A room with classes: the training office, not the officer, moves them.
     lesson = svc.store.one("""SELECT r.id, r.code FROM ops_schedule s JOIN ops_rooms_live r ON r.code=s.location
                               WHERE s.kind='CLASS' AND s.starts_at>? AND s.starts_at<? AND r.status='ACTIVE' LIMIT 1""",
-                           (ops.now_iso(), (datetime.now(timezone.utc) + timedelta(days=13)).isoformat()))
+                           (ops.now_iso(), (datetime.now(UTC) + timedelta(days=13)).isoformat()))
     if lesson is None:
         pytest.skip("the seeded timetable has no class in the next two weeks")
     done = svc.set_room_status(OFFICER, lesson["id"], "MAINTENANCE", "Sửa điện cả tầng")

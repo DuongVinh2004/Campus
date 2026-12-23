@@ -6,7 +6,7 @@ to write to.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 from campus247.ports.campus_ops import CampusOpsStorePort
@@ -23,7 +23,7 @@ _OPEN = " AND s.status='OPEN' AND t.status IN ('PUBLISHED','FINALIZED')"
 
 class ClassSections:
     def __init__(self, store: CampusOpsStorePort, students: Callable[[], Mapping[str, str]],
-                 *, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+                 *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         """`students` maps a student code to the account that carries it."""
         self.store, self._students, self.clock = store, students, clock
 

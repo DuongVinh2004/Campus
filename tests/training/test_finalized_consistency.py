@@ -8,7 +8,7 @@ from campus247.application.training import outbox
 from campus247.application.training.reads import SnapshotTimetableSource
 from campus247.ports.campus_ops import OpsError, now_iso, uuid7
 
-from tests.training.test_phase5 import (  # noqa: F401 -- learning is a fixture
+from tests.training.test_phase5 import (
     learning,
     learning_state,
     published,
@@ -94,7 +94,7 @@ def pending(w):
     return {j["key"]: j["revision"] for j in w.store.query("SELECT kind || ' ' || key AS key, revision FROM trn_outbox WHERE done_at IS NULL")}
 
 
-def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):  # noqa: F811
+def test_enrolments_after_finalization_reach_timetable_and_learning(world, learning):
     w = finalized_with_open_round(world)
 
     def worker():
@@ -215,7 +215,7 @@ def test_a_withdrawal_of_an_enrolment_the_student_cancelled_is_not_approved(worl
 
 
 # ------------------------------------------------------------------------------------------- another lecturer mid-term
-def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world, learning):  # noqa: F811
+def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world, learning):
     w = published(world)
     w.do("qldt", "term.finalize", term_id=w.hk1)
     old, new = w["gv_khmt"].subject_id, w["gv_khmt2"].subject_id
@@ -228,7 +228,7 @@ def test_another_lecturer_takes_a_running_class_over_from_its_next_lesson(world,
     preview = w.preview("head_khmt", "section.assign", section_id=w.ai, lecturer_subject_id=new, reason="Thầy nghỉ ốm dài ngày")
     assert "từ buổi 06:30 23/08/2027" in preview["effects"][0] and "12 buổi" in preview["effects"][0] and preview["can_confirm"]
     w.confirm("head_khmt", preview)
-    own = lambda who: [r["starts_at"] for r in w.store.query(  # noqa: E731
+    own = lambda who: [r["starts_at"] for r in w.store.query(
         "SELECT starts_at FROM ops_schedule WHERE section_id=? AND owner_key=? AND deleted_at IS NULL ORDER BY starts_at", (w.ai, "GV:" + who))]
     assert len(own(old)) == 3 and max(own(old)) < "2027-08-20" and len(own(new)) == 12 and min(own(new)) > "2027-08-20"
     # The students' rows keep their ids; what was already taught keeps the name of who taught it.
