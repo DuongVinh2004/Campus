@@ -17,6 +17,8 @@ ANONYMOUS_BYTES = 64 * KIB
 DEFAULT_BYTES = 4 * MIB  # the largest JSON the web sends (reviewed page texts, rule bodies) is far below this
 FORM_ROOM = 256 * KIB  # multipart boundaries, headers and the metadata field
 
+SIGN_IN = "/v1/knowledge/platform/session"
+
 UPLOAD_ROUTES = (
     (re.compile(r"/v1/input/image:ocr"), 4 * MIB + FORM_ROOM),
     (re.compile(r"/v1/input/voice:transcribe"), 2 * MIB + FORM_ROOM),
@@ -32,7 +34,12 @@ def body_limit(path: str, signed_in: bool) -> int:
     return next((limit for pattern, limit in UPLOAD_ROUTES if pattern.fullmatch(path)), DEFAULT_BYTES)
 
 
-def _too_large() -> JSONResponse:
+def _refusal(path: str, signed_in: bool) -> JSONResponse:
+    if not signed_in and path != SIGN_IN:  # most often a session that ended while the person was writing or recording
+        return JSONResponse(status_code=401, content={
+            "type": "urn:problem-type:authentication-required", "title": "Authentication Required", "status": 401,
+            "code": "AUTHENTICATION_REQUIRED", "detail": "Phiên đăng nhập đã hết. Bạn đăng nhập lại rồi gửi."},
+            headers={"Cache-Control": "no-store", "Connection": "close"})
     return JSONResponse(status_code=413, content={
         "type": "urn:problem-type:payload-too-large", "title": "Payload Too Large", "status": 413, "code": "PAYLOAD_TOO_LARGE",
         "detail": "Nội dung gửi lên quá lớn."}, headers={"Cache-Control": "no-store", "Connection": "close"})
@@ -47,10 +54,11 @@ class BodyLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = body_limit(scope["path"], (scope.get("state") or {}).get("identity") is not None)
+        signed_in = (scope.get("state") or {}).get("identity") is not None
+        limit, refusal = body_limit(scope["path"], signed_in), _refusal(scope["path"], signed_in)
         declared = next((value for name, value in scope["headers"] if name == b"content-length"), None)
         if declared is not None and (not declared.isdigit() or int(declared) > limit):
-            return await _too_large()(scope, receive, send)
+            return await refusal(scope, receive, send)
         taken, over, started = 0, False, False
 
         async def counted_receive():
@@ -76,4 +84,4 @@ class BodyLimitMiddleware:
             if not over or started:
                 raise
         if over and not started:
-            await _too_large()(scope, receive, send)
+            await refusal(scope, receive, send)

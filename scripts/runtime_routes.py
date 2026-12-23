@@ -60,8 +60,9 @@ def top_level_page_folders() -> frozenset[str]:
 
 
 def is_served_path(path: str) -> bool:
-    """True when the API may proxy this path (without the leading slash) to the frontend."""
-    if ".." in path or "\\" in path:
+    """True when the API may proxy this path (without the leading slash) to the frontend. The server has decoded it once; a
+    percent sign left over is a second layer that the frontend would decode into another path, and no file name here has one."""
+    if ".." in path or "\\" in path or "%" in path:
         return False
     path = path.rstrip("/") if path else path
     return path in page_routes() or path in STATIC_FILES or path.startswith(STATIC_PREFIXES)

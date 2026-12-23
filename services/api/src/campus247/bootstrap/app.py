@@ -284,6 +284,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/v1/privacy/operations", max_requests=10, window_seconds=60, fail_closed=True),
         RateLimitRule(path_prefix="/v1/privacy/requests", max_requests=30, window_seconds=60, fail_closed=True),  # reading them counts too
         RateLimitRule(path_prefix="/v1/privacy/export", max_requests=5, window_seconds=60, fail_closed=True),
+        RateLimitRule(path_prefix="/mcp", max_requests=30, window_seconds=60, fail_closed=True),  # its tools run the same turns as the chat
     ]
     # Training office and registration (served only while their features are on; the limits are harmless otherwise).
     from campus247.presentation.training import TRAINING_RATE_LIMITS

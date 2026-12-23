@@ -11,7 +11,7 @@ from campus247.bootstrap.app import RequestIdMiddleware, create_app
 from campus247.bootstrap.settings import Settings
 from campus247.presentation.identity import IdentityMiddleware
 from campus247.presentation.middleware.body_limits import (
-    ANONYMOUS_BYTES, DEFAULT_BYTES, MIB, BodyLimitMiddleware, body_limit)
+    ANONYMOUS_BYTES, DEFAULT_BYTES, MIB, SIGN_IN, BodyLimitMiddleware, body_limit)
 
 
 class Adapter:
@@ -87,9 +87,20 @@ async def test_a_file_from_a_caller_without_a_session_is_refused_before_the_rout
     async with client(app) as http:
         counted = await http.post("/v1/input/image:ocr", content=form(3 * MIB), headers=FORM)
         declared = await http.post("/v1/input/image:ocr", content=b"x" * (ANONYMOUS_BYTES + 1), headers=FORM)
-    assert (counted.status_code, declared.status_code) == (413, 413)
-    assert counted.json()["code"] == "PAYLOAD_TOO_LARGE" and counted.headers["cache-control"] == "no-store"
+    assert (counted.status_code, declared.status_code) == (401, 401)
+    assert counted.json()["code"] == declared.json()["code"] == "AUTHENTICATION_REQUIRED"
+    assert counted.headers["cache-control"] == "no-store" and counted.headers["connection"] == "close"
     assert seen == []
+
+
+@pytest.mark.asyncio
+async def test_an_upload_after_the_session_ended_asks_to_sign_in_and_does_not_call_the_file_too_large():
+    app, _ = small_app()
+    async with client(app) as http:
+        expired = await http.post("/v1/input/image:ocr", content=form(300 * 1024), headers={**FORM, "Authorization": "Bearer ended"})
+        sign_in = await http.post(SIGN_IN, content=b" " * (ANONYMOUS_BYTES + 1), headers={"content-type": "application/json"})
+    assert expired.status_code == 401  # the web shows "sign in again" for 401 only
+    assert sign_in.status_code == 413 and sign_in.json()["code"] == "PAYLOAD_TOO_LARGE"
 
 
 @pytest.mark.asyncio
@@ -123,8 +134,8 @@ async def test_the_real_application_applies_the_limit():
         refused = await http.post("/v1/conversations", content=b"{" + b" " * ANONYMOUS_BYTES + b"}",
                                   headers={"content-type": "application/json"})
         normal = await http.post("/v1/conversations", json={})
-    assert refused.status_code == 413
-    assert normal.status_code == 401
+    assert (refused.status_code, refused.headers.get("connection")) == (401, "close")  # answered by the limit, body unread
+    assert (normal.status_code, normal.headers.get("connection")) == (401, None)
 
 
 def test_every_route_that_takes_a_file_has_its_own_room():

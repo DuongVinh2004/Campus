@@ -11,11 +11,15 @@ from campus247.application.agents.modes import mode as agent_mode
 from campus247.presentation.identity import get_current_identity
 
 MAX_MCP_BODY = 32_000
+ASSISTANT_TOOLS = frozenset({"answer_question", "rule_check"})  # these run a turn of the assistant, the same as a chat message
 
 
-def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurrency: int = 2) -> APIRouter:
+def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurrency: int = 2, admission=None,
+                         chat_enabled=lambda actor: True) -> APIRouter:
+    """`admission` is the chat's own gate and `chat_enabled` its feature switch: a turn asked for over MCP obeys both."""
     router = APIRouter()
     in_flight = asyncio.Semaphore(mcp_concurrency)
+    asking: set[str] = set()  # one call at a time for each person, so that nobody holds every place
 
     @router.post("/v1/staff/tickets/{ticket_id}/agent-brief")
     async def agent_brief(ticket_id: str, request: Request):
@@ -58,13 +62,28 @@ def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurre
         roles = tuple(str(r) for r in identity.roles)
 
         async def run_tool(name, arguments):
-            return await mcp_tool_runner(identity, name, arguments)
-        if in_flight.locked():
+            if name not in ASSISTANT_TOOLS:
+                return await mcp_tool_runner(identity, name, arguments)
+            if not chat_enabled(identity):
+                raise RuntimeError("the assistant is switched off")
+            slot = await admission.acquire() if admission is not None else None
+            if admission is not None and slot is None:
+                raise RuntimeError("the assistant is busy")
+            try:
+                return await mcp_tool_runner(identity, name, arguments)
+            finally:
+                if slot is not None:
+                    slot.release()
+        if in_flight.locked() or identity.subject_id in asking:
             return JSONResponse(mcp_server._error(message.get("id") if isinstance(message, dict) else None,
                                 -32000, "Server busy, retry later"), status_code=429)
-        async with in_flight:
-            response = await mcp_server.handle(message, roles, run_tool, header_version=header_version,
-                                               header_method=header_method)
+        asking.add(identity.subject_id)
+        try:
+            async with in_flight:
+                response = await mcp_server.handle(message, roles, run_tool, header_version=header_version,
+                                                   header_method=header_method)
+        finally:
+            asking.discard(identity.subject_id)
         if response is None:
             return Response(status_code=202)
         return JSONResponse(response, headers={"Cache-Control": "no-store"})

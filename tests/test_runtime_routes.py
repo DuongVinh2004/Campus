@@ -45,6 +45,21 @@ def test_unknown_and_unsafe_paths_are_not_served():
         assert not rr.is_served_path(path), path
 
 
+def test_a_path_still_encoded_after_decoding_is_not_served():
+    """The frontend decodes once more, so what the list read as a folder could become another path there (audit 2026-12-23)."""
+    for path in ("images/%2e%2e/chat", "icons/%2E%2E/chat", "_next/static/%2e%2e/chat", "fonts/%252e%252e/chat", "chat%2f..%2fadmin"):
+        assert not rr.is_served_path(path), path
+    public = ROOT / "apps/web/public"
+    assert not [file.name for file in public.rglob("*") if "%" in file.name]  # nothing the site owns is refused by this
+
+
+def test_the_image_resizer_of_the_frontend_is_off_because_no_page_uses_it():
+    for config in ("apps/web/next.config.ts", "infra/cloud/frontend/next.config.js"):
+        assert "images: { unoptimized: true }" in (ROOT / config).read_text(encoding="utf-8"), config
+    sources = [p for pattern in ("*.ts", "*.tsx") for p in (ROOT / "apps/web/src").rglob(pattern)]
+    assert not [p.name for p in sources if "next/image" in p.read_text(encoding="utf-8")]
+
+
 def test_every_api_route_is_either_allowed_or_deliberately_blocked():
     undecided = sorted(
         route for route in _api_routes()

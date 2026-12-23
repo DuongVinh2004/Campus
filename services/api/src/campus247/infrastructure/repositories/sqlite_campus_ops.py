@@ -139,7 +139,9 @@ class CampusOpsStore:
         c.create_function("casefold", 1, lambda value: value.casefold() if isinstance(value, str) else value,
                           deterministic=True)
         c.execute("PRAGMA foreign_keys=ON")
-        c.execute("PRAGMA synchronous=NORMAL")
+        # A person is told "done" after the commit, so the commit itself reaches the disk. The connection is kept open now;
+        # under NORMAL the last confirmed actions would only be written out at a later checkpoint.
+        c.execute("PRAGMA synchronous=FULL")
         return c
 
     def close(self) -> None:

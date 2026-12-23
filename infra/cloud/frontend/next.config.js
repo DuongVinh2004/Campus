@@ -6,6 +6,7 @@ const modules = path.join(root, "apps/web/node_modules");
 module.exports = {
   outputFileTracingRoot: root,
   experimental: { cpus: 2, webpackBuildWorker: false },
+  images: { unoptimized: true },  // no page uses next/image; this also switches its resizer (/_next/image) off
   webpack(config) {
     config.cache = false;
     config.resolve.modules.push(modules);
