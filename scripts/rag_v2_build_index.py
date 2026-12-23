@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import warnings
@@ -245,6 +246,7 @@ if __name__ == "__main__":
         print(f"INDEX_BUILD_FAILED: HTTP_STATUS_{error.response.status_code}", file=sys.stderr)
         raise SystemExit(1) from None
     except (httpx.HTTPError, OSError, ValueError) as error:
-        # No headers, request text, environment or credentials enter diagnostics.
-        print(f"INDEX_BUILD_FAILED: {type(error).__name__}", file=sys.stderr)
+        # No headers, request text, environment or credentials enter diagnostics; a bare error code of this repository does.
+        reason = str(error) if isinstance(error, ValueError) and re.fullmatch(r"[A-Z0-9_]{4,60}", str(error)) else type(error).__name__
+        print(f"INDEX_BUILD_FAILED: {reason}", file=sys.stderr)
         raise SystemExit(1) from None

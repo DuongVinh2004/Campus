@@ -677,6 +677,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         from campus247.infrastructure.knowledge.crawl_fetch import PublicPageFetcher
         from campus247.infrastructure.knowledge.crawl_store import CrawlStore
         auto_publication = AutoPublicationService(knowledge_runtime.platform, AutoPublicationStore(knowledge_runtime.platform.repo))
+        app.state.auto_publication = auto_publication
         app.include_router(create_knowledge_platform_router(knowledge_runtime.platform, knowledge_runtime, platform_context,
             upload_parser=parse_upload, auto_publication=auto_publication,
             crawl_service=CrawlService(knowledge_runtime.platform, auto_publication, CrawlStore(knowledge_runtime.platform.repo), PublicPageFetcher())))

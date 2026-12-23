@@ -11,7 +11,7 @@ import os
 from types import SimpleNamespace
 from uuid import uuid4
 
-from campus247.application.knowledge.platform_models import MAX_UPLOAD, PlatformError
+from campus247.application.knowledge.platform_models import MAX_UPLOAD, PlatformError, upload_media
 from campus247.infrastructure.knowledge.storage import StoredArtifact, validate_signature
 
 
@@ -83,10 +83,7 @@ async def parse_upload(request, storage):
             os.fsync(stream.fileno())
             stream.close()
             state["file"] = None
-            suffix = state["upload"].filename.lower().rsplit(".",1)[-1]
-            mime = {"pdf": "application/pdf", "txt": "text/plain"}.get(suffix)
-            if not mime or state["upload"].content_type not in {mime, "application/octet-stream"}:
-                raise PlatformError(415, "UNSUPPORTED_MEDIA", "Hỗ trợ PDF/TXT với MIME phù hợp.")
+            mime = upload_media(state["upload"].filename, state["upload"].content_type)
             validate_signature(bytes(state["prefix"]), state["size"], mime)
             state["artifact"] = StoredArtifact(state["identifier"], state["identifier"], state["checksum"].hexdigest(), state["size"], mime, "original")
 

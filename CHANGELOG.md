@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The server kit installs the knowledge worker: a unit of its own (`campus247-worker`), an entry in `/health/ready`, a watchdog alert when it stops, and Tesseract for scanned pages. Before, nothing on a Linux server processed the documents added there.
+- Approving many documents at once, the differences between a new version and the one in force, and the recognised text beside its page, on the page for adding documents.
+- The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
+- The list of added documents can be searched by title, with or without Vietnamese accents (`GET /documents?q=`).
+- `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` lets the worker remove older index builds. Off by default: nothing is deleted.
 - Training office (features `training.office` and `training.registration`, on in the cloud profile): academic-year plans with approval, course sections, lecturer assignment, timetabling with room, lecturer and student clash checks, exams, course registration rounds, and changes after a term is final. Published timetables reach the students' own timetable and the learning classes. Scope and what is not done: `docs/TIMETABLE_BUSINESS_PLAN_20261221.md`.
 - A card asks for confirmation before an important action (send, publish, approve, reject, cancel, delete), and every write shows a short message with its outcome. Each role sees exactly the pages the access matrix gives it.
 - The system administrator can delete tickets, room bookings, rooms, announcements and reply templates, and restore them and deleted courses, class meetings and exams. A deleted record is hidden everywhere and kept; the audit log says who, when and why, and cannot be deleted itself. A record comes back only if it still fits: the room is free and the timetable rules hold.
@@ -19,6 +24,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Every decision about a document names the state it was taken in. A document somebody else has just handled answers 409 `DOCUMENT_STATE_CHANGED` instead of being overwritten.
+- A scanned page read with little confidence is named and left out; the average of the document no longer hides it. Texts typed in fonts from before Unicode (TCVN3, VNI) are refused with advice.
+- A release waits until the index of the one before it is built and loaded. Before, approving in several batches kept restarting the build and nothing reached the assistant until the last one.
+- A decision taken on the older knowledge page (withdrawn, refused, published) moves the document here as well.
+- `GET /v1/knowledge/platform/versions/{id}/rendition` takes `part=text`: the words of each page and how they were read, without the geometry.
 - Answer-gap reports: each person may send 10 a day, besides the limit for everyone, and full names in the text are hidden before it is stored. The consent text says so and asks again.
 - While the web frontend restarts, visitors see a waiting page (503) that reloads by itself, not an error. The site has a `robots.txt` that keeps search engines out.
 - Exam reminders go to every student account with an upcoming exam, and reminders for exit tickets and practice also work when the learning store is PostgreSQL. Before, a cloud deployment sent them to one account or not at all.
@@ -39,6 +49,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Adding documents: automatic numbering, merged cells, formulas and text boxes of Word files; one document the system fails on no longer holds up the others; an index build that was stopped or lost is made again.
+- Crawling: the text of a page no longer changes with the day, the visit counter or the side boxes, so an unchanged page is not proposed as a new version; one broken link or slow page no longer ends a run; a source that never answered, or only with server errors, is reported as failed.
+- Crawling: the date of an article is no longer taken from the clock of the site or from other news; the summary, tables and articles beside the longest part of a page are kept; a notice of one sentence or one picture is found beside a long column of news; attachments a run had no time for are read first in the next one.
+- Crawling: visit counters and contact boxes beside an article stay out of its text; the date of a notice posted today is kept; a page that only lists documents brings its files and is no document of its own; lists of students are recognised under more kinds of headings, and timetables and lists of staff are no longer mistaken for them.
+- Advisory reviews: one document the model cannot answer for no longer holds up the reviews of the others.
+- Reading files: an article deleted with tracked changes no longer keeps its number; pages with large tables take milliseconds instead of ten seconds to analyse.
 - A question about a programme's total credits is looked up whenever it names anything to look up by (a class code, a short name, a programme added later). Before, it was asked "which major?" unless the programme was one the rule knew, which stopped 46 of the 3,018 evaluation questions. An answer found without a recognised programme says whose total it is, and a look-up that finds nothing asks for the programme's full name.
 - The timetable assistant answers from the timetable only when it understands the whole question. Questions with other conditions go to the ordinary assistant.
 - Training office: the dates of an academic year stay fixed once a term is published; a change over several weeks checks the periods of each week; registrations and cancellations after a term is finalized reach the student's timetable and learning classes; cancelling a section closes its waiting withdrawal requests; two overlapping timetable publications cannot undo each other.

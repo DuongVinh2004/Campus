@@ -39,6 +39,30 @@ def test_units_carry_the_profile_values():
     assert float(cloud.daily_usd_cap) > 0 and f"--daily-call-cap {cloud.daily_call_cap}" in gateway
 
 
+def test_the_kit_runs_the_background_worker_with_what_it_needs():
+    # Until 2026-12-22 no unit ran `knowledge_platform.py worker`: on a server uploads never left "Đang xử lý" and no crawl ran.
+    cloud, units = load_profile("cloud"), render()
+    worker, api = units["campus247-worker.service"], units["campus247-api.service"]
+    assert "ExecStart=/opt/campus247/.venv/bin/python -B -u scripts/knowledge_platform.py worker\n" in worker
+    # It refuses files it cannot scan, embeds with the same model server and builds beside the index the API loads.
+    for line in ("Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl", "SupplementaryGroups=clamav"):
+        assert line in worker and line in api, line
+    index = next(line for line in api.splitlines() if line.startswith("Environment=CAMPUS247_RAG_V2_INDEX="))
+    assert index in worker
+    assert "Environment=CAMPUS247_OCR_TESSERACT=/usr/bin/tesseract" in worker
+    # A small server: it waits while memory is short, and it is the one to stop when there is none left.
+    assert f"Environment=CAMPUS247_WORKER_MIN_FREE_MB={cloud.reserve_mb}\n" in worker and "OOMScoreAdjust=500" in worker and "Nice=10" in worker
+    assert "KillMode=mixed\n" in worker  # a stop ends the index build through the worker, which writes down that it did not fail
+    assert "Restart=always" in worker and worker.count("Restart=always") == 1
+    # Neither the model server nor the scanner has to be up first: the worker waits for them itself.
+    assert "Requires=" not in worker and "Wants=campus247-models.service clamav-daemon.service" in worker
+    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    enabled = next(line for line in install.splitlines() if "systemctl enable campus247-models" in line)
+    failures = next(line for line in install.splitlines() if line.strip().startswith("for unit in campus247-api"))
+    assert " campus247-worker " in enabled and " campus247-worker " in failures
+    assert "tesseract-ocr-vie" in install
+
+
 def test_units_keep_secrets_out_and_services_hardened():
     for name, text in render().items():
         assert "API_KEY" not in text.upper() and "PASSWORD" not in text.upper(), name

@@ -1695,6 +1695,16 @@ html [data-campus-ui] .kb-extra :is(.campus-text-button, .campus-more > summary)
 html [data-campus-ui] .kb-extra :is(.campus-text-button, .campus-more > summary):hover { color: var(--color-primary); }
 .kb-extra > .campus-more > summary, .campus-entry > .campus-more > summary { min-height: 44px; width: fit-content; }
 .kb-extra > .campus-text-button { margin-left: -10px; }
+.kb-extra > :is(.kb-reading, .campus-alert) { flex: 1 0 100%; margin: 4px 0 10px; }
+.kb-changes ul { display: grid; gap: 12px; margin: 12px 0; padding: 0; list-style: none; }
+.kb-changes li > p { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kb-changes strong[data-tone=danger] { color: var(--color-danger); }
+.kb-changes strong[data-tone=success] { color: var(--color-success); }
+.kb-changes ins { text-decoration: none; }
+.kb-bulk > fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0 0 14px; border: 0; }
+.kb-bulk ul { display: grid; gap: 8px; max-height: 380px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.kb-bulk small { overflow-wrap: anywhere; }
+.kb-bulk small.campus-warn { color: var(--color-warning); }
 .kb-evidence > div { display: grid; gap: 14px; padding-bottom: 6px; }
 .kb-units { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: var(--surface-subtle); }
 .kb-units h3 { margin: 0; font-size: 16px; font-weight: 700; }
@@ -1715,6 +1725,7 @@ html [data-campus-ui] .kb-extra :is(.campus-text-button, .campus-more > summary)
 .kb-steps li[aria-current]::before { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 .kb-doc > .campus-alert { flex: 1 0 100%; margin: 0; }
 .campus-entry > .campus-entry-actions:empty { display: none; }
+.campus-entry-actions:has(> .campus-entry-form) { justify-content: flex-start; } /* the buttons stay where they were when the form opens below them */
 .kb-checks { display: grid; gap: 8px; margin: 0 0 6px; padding: 0; list-style: none; }
 .kb-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
 .kb-checks strong { font-size: 14.5px; font-weight: 600; color: var(--color-success); }

@@ -71,6 +71,9 @@ class Store:
     async def service_identity(self, conn, name):
         return CRAWLER
 
+    async def source_states(self, conn, source_id):
+        return []
+
 
 def world():
     repo, store = Repo(), Store()
@@ -116,8 +119,8 @@ def test_a_request_with_a_date_keeps_the_fingerprint_already_stored_for_it():
 def crawl(service, repo, published, content="noi dung"):
     crawler = CrawlService(service.platform, service, service.store, None)
     source = {"id": "src-1", "programs": ["PUBLIC"], "audiences": ["STUDENT"], "owner_unit": "Đơn vị", "mode": "REVIEW"}
-    return asyncio.run(crawler._ingest(source, "https://example.test/tin", "page", "Thông báo nghỉ lễ", "tin.txt", "text/plain",
-                                       content.encode(), digest(content.encode()), published, [], None))
+    return asyncio.run(crawler.ingest(source, "https://example.test/tin", "page", "Thông báo nghỉ lễ", "tin.txt", "text/plain",
+                                      content.encode(), digest(content.encode()), published, None, None))
 
 
 @pytest.mark.parametrize("published", [None, DAY])

@@ -7,6 +7,8 @@ import { AsyncState } from "@/components/AsyncState";
 import { IconButton } from "@/components/shared/IconButton";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { CrawlSourceSettings, MORE_DECISIONS } from "./CrawlParts";
+import { WorkerNotice, type WorkerState } from "./PipelineParts";
 import { useT } from "@/lib/i18n";
 import { whenIn, whenText } from "@/lib/vn-date";
 
@@ -16,15 +18,15 @@ const DECISIONS: Record<string, { text: string; tone: string }> = {
   WOULD_CREATE: { text: "Sẽ tạo mới", tone: "info" }, WOULD_UPDATE: { text: "Sẽ tạo phiên bản mới", tone: "info" },
   UNCHANGED: { text: "Không đổi", tone: "neutral" }, EXISTS: { text: "Đã có trong kho", tone: "neutral" }, SKIPPED: { text: "Bỏ qua", tone: "neutral" },
   BLOCKED_PII: { text: "Loại: dữ liệu cá nhân", tone: "warning" }, BLOCKED_ROBOTS: { text: "Loại: trang không cho phép lấy tự động", tone: "warning" },
-  UNSUPPORTED: { text: "Chưa đọc được định dạng", tone: "warning" }, MISSING: { text: "Trang không còn", tone: "warning" }, ERROR: { text: "Lỗi", tone: "danger" },
+  UNSUPPORTED: { text: "Chưa đọc được định dạng", tone: "warning" }, MISSING: { text: "Trang không còn", tone: "warning" }, ERROR: { text: "Lỗi", tone: "danger" }, ...MORE_DECISIONS,
 };
 const RUN_STATES: Record<string, string> = { RUNNING: "đang chạy", DONE: "đã xong", FAILED: "bị lỗi" };
 
 type Decision = { url: string; kind: string; decision: string; reason: string; title?: string };
-type Run = { id: string; dry_run: boolean; state: string; counts: Record<string, number>; error: string | null; started_at: string; finished_at: string | null; decisions?: Decision[] };
+type Run = { id: string; dry_run: boolean; state: string; counts: Record<string, number>; error: string | null; started_at: string; finished_at: string | null; decisions?: Decision[]; decisions_cut?: number };
 export type CrawlSource = { id: string; name: string; seed_urls: string[]; kind: string; include: string[]; exclude: string[]; max_depth: number; max_pages: number;
   interval_hours: number; owner_unit: string; mode: "REVIEW" | "DIRECT"; active: boolean; ingest_enabled: boolean; next_run_at: string | null;
-  last_run_at: string | null; last_status: string | null; pending_run: string | null; last_run: Run | null };
+  last_run_at: string | null; last_status: string | null; last_status_label?: string; pending_run: string | null; last_run: Run | null };
 
 class CallError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 
@@ -44,7 +46,9 @@ const address = (url: string) => { try { const parsed = new URL(url); return par
 export function KnowledgeCrawl() {
   const t = useT();
   const [sources, setSources] = useState<CrawlSource[] | null>(null);
+  const [worker, setWorker] = useState<WorkerState>();
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");  // apart from `error`: a reload every 8 seconds must not wipe why an action was refused
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -56,8 +60,8 @@ export function KnowledgeCrawl() {
   const [denied, setDenied] = useState(false);
 
   const load = useCallback(async () => {
-    try { setSources((await (await call(base)).json()).items); setError(""); } catch (failure) {
-      setError((failure as Error).message);
+    try { const listed = await (await call(base)).json(); setSources(listed.items); setWorker(listed.worker); setLoadError(""); } catch (failure) {
+      setLoadError((failure as Error).message);
       if (failure instanceof CallError && failure.status === 403) setDenied(true);
     }
   }, []);
@@ -65,11 +69,11 @@ export function KnowledgeCrawl() {
     if (denied) return;
     void load(); const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 8000); return () => window.clearInterval(timer);
   }, [load, denied]);
-  if (denied) return <div data-testid="knowledge-crawl"><p role="alert" className="campus-alert" data-tone="danger">{error}</p></div>;
+  if (denied) return <div data-testid="knowledge-crawl"><p role="alert" className="campus-alert" data-tone="danger">{loadError}</p></div>;
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true); setError(""); setNotice("");
-    try { await work(); setNotice(done); await load(); } catch (failure) { setError((failure as Error).message); } finally {
+    try { await work(); setNotice(done); await load(); return true; } catch (failure) { setError((failure as Error).message); return false; } finally {
       setBusy(false);
       window.requestAnimationFrame(() => messages.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
     }
@@ -113,7 +117,7 @@ export function KnowledgeCrawl() {
       <li key={source.id} className="campus-entry" data-muted={!source.active || undefined}>
         <div className="campus-entry-what"><strong>{source.name}</strong>
           <span>{source.seed_urls.map(address).join(", ")}</span>
-          <span>{source.last_run_at ? `Chạy gần nhất ${whenIn(source.last_run_at, t)}` : "Chưa chạy lần nào"}{!source.active ? "." : source.pending_run ? ". Lượt mới đang chờ chạy." : source.next_run_at ? `, lần tới ${whenIn(source.next_run_at, t)}.` : `, lặp lại ${every(source.interval_hours)}.`}</span>
+          <span>{source.last_run_at ? `Chạy gần nhất ${whenIn(source.last_run_at, t)}${source.last_status_label ? ` (${source.last_status_label})` : ""}` : "Chưa chạy lần nào"}{!source.active ? "." : source.pending_run ? ". Lượt mới đang chờ chạy." : source.next_run_at ? `, lần tới ${whenIn(source.next_run_at, t)}.` : `, lặp lại ${every(source.interval_hours)}.`}</span>
         </div>
         <span className="campus-pill" data-tone={!source.active ? "neutral" : source.ingest_enabled ? "success" : "warning"}>{!source.active ? "Đang tạm dừng" : source.ingest_enabled ? "Đang lấy tài liệu" : "Chỉ chạy thử"}</span>
         {counts.length > 0 && <ul className="kb-tags" aria-label="Kết quả lần chạy gần nhất">{counts.map(([key, count]) => <li key={key} className="campus-pill" data-tone={DECISIONS[key]?.tone ?? "neutral"}>{DECISIONS[key]?.text ?? key}: {count}</li>)}</ul>}
@@ -125,6 +129,7 @@ export function KnowledgeCrawl() {
           {source.last_run && <button type="button" className="fluent-btn-secondary" aria-expanded={open} onClick={() => void openReport(source)}>{open ? "Đóng báo cáo" : "Xem báo cáo"}</button>}
           {source.active && source.ingest_enabled && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void switchIngest(source)}>Tắt lấy tài liệu</button>}
           <button type="button" className={source.active ? "campus-text-button" : "fluent-btn-primary"} data-tone={source.active ? "danger" : undefined} disabled={busy} onClick={() => void switchActive(source)}>{source.active ? "Tạm dừng" : "Bật lại"}</button>
+          <CrawlSourceSettings source={source} busy={busy} onSave={body => run(() => call(`${base}/${source.id}/settings`, json(body)), "Đã lưu cấu hình nguồn.")} />
         </div>
         {open && report && <div className="campus-entry-form"><RunReport runs={report.runs} error={report.error} name={source.name} /></div>}
       </li>
@@ -134,14 +139,15 @@ export function KnowledgeCrawl() {
   return (
     <div className="kb-documents" data-testid="knowledge-crawl">
       <div ref={messages} className="kb-answer">
-        {error && sources && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+        {[error, sources ? loadError : ""].filter((message, index, all) => message && all.indexOf(message) === index).map(message =>
+          <p key={message} role="alert" className="campus-alert" data-tone="danger">{message}</p>)}
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </div>
       {adding && (
         <section className="campus-panel" aria-label="Thêm nguồn tự động">
           <h2>Thêm nguồn tự động</h2>
           <CheckedForm className="kb-wide" label="Thêm nguồn tự động" submit="Thêm nguồn" busy={busy} onClose={() => setAdding(false)} onSubmit={create}
-            note="Chỉ dùng cho trang công khai của trường. Hệ thống tôn trọng trang không cho phép lấy tự động, tải chậm và bỏ qua trang có dữ liệu cá nhân. Tài liệu lấy về luôn chờ người duyệt.">
+            note="Chỉ dùng cho trang công khai của trường. Hệ thống tôn trọng trang không cho phép lấy tự động, tải chậm và bỏ qua trang có dữ liệu cá nhân. Tệp đính kèm trong bài được lấy cùng bài, mẫu địa chỉ chỉ lọc trang. Tài liệu lấy về luôn chờ người duyệt.">
             <Field label="Tên nguồn"><input name="name" required data-min={3} data-need="Tên nguồn (ít nhất 3 ký tự)" maxLength={160} placeholder="Ví dụ: Thông báo của Phòng Đào tạo" /></Field>
             <Field label="Đơn vị ban hành"><input name="owner_unit" required data-min={2} maxLength={160} /></Field>
             <Field label="Địa chỉ bắt đầu" hint="Mỗi dòng một địa chỉ của trường, bắt đầu bằng https://" wide><textarea name="seed_urls" rows={2} required placeholder="https://…huce.edu.vn/thong-bao" /></Field>
@@ -162,7 +168,8 @@ export function KnowledgeCrawl() {
         <div className="campus-panel-head"><h2>Các nguồn đang khai báo</h2>
           <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} />
           {!adding && sources && sources.length > 0 && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}>Thêm nguồn</button>}</div>
-        {!sources ? <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải…" onRetry={() => void load()} />
+        <WorkerNotice worker={worker} />
+        {!sources ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
           : !sources.length ? <div className="campus-empty-state"><Globe aria-hidden="true" /><h2>Chưa có nguồn tự động nào</h2><p>Khai báo một trang thông báo công khai, hệ thống sẽ tự tìm văn bản mới và đưa vào hàng chờ duyệt.</p>
             {!adding && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}>Thêm nguồn</button>}</div>
           : <ul className="campus-entries">{sources.map(row)}</ul>}
@@ -178,7 +185,7 @@ function RunReport({ runs, error, name }: { runs: Run[] | null; error?: string; 
   const latest = runs[0];
   if (!latest) return <p className="campus-note">Chưa có lượt chạy nào.</p>;
   const found = latest.decisions ?? [];
-  const quiet = found.filter(item => ["UNCHANGED", "EXISTS", "SKIPPED"].includes(item.decision)), main = found.filter(item => !quiet.includes(item));
+  const quiet = found.filter(item => ["UNCHANGED", "EXISTS", "SKIPPED", "DUPLICATE"].includes(item.decision)), main = found.filter(item => !quiet.includes(item));
   const table = (items: Decision[]) => (
     <ul className="campus-lines">{items.map((item, index) => (
       <li key={index}><strong>{item.title || address(item.url)}</strong>
@@ -192,6 +199,7 @@ function RunReport({ runs, error, name }: { runs: Run[] | null; error?: string; 
       {found.length === 0 && <p className="campus-note">Lượt này không tìm thấy trang nào.</p>}
       {main.length > 0 && table(main)}
       {quiet.length > 0 && <details className="campus-more"><summary>Không đổi hoặc bỏ qua ({quiet.length})</summary>{table(quiet)}</details>}
+      {!!latest.decisions_cut && <p className="campus-note">Còn {latest.decisions_cut} địa chỉ không hiện ở đây, phần lớn là địa chỉ bỏ qua.</p>}
     </section>
   );
 }
