@@ -427,6 +427,125 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-d:confirm"));
   });
 
+  it("takes an approved plan back to a draft with a reason, and says why it is one", async () => {
+    let current = year({ status: "APPROVED", decided_at: "2026-06-10T02:00:00+00:00", decision_note: "Đồng ý" });
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [current],
+      "POST /v1/training/years/y1:amend": () => preview({ preview_id: "pv-am", effects: ["Kế hoạch trở về nháp."] }),
+      "POST /v1/training/previews/pv-am:confirm": () => { current = year({ status: "DRAFT", amends_id: "y0", decided_at: null, decision_note: "Thêm đợt rút bớt" }); return { id: "y1" }; },
+    }));
+    show("year");
+    fireEvent.click(await screen.findByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    expect(screen.queryByRole("button", { name: "Trình Ban Giám hiệu" })).toBeNull();
+    const form = screen.getByRole("form", { name: "Điều chỉnh kế hoạch" });
+    fireEvent.click(within(form).getByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    expect(api.writes()).toHaveLength(0);  // no reason yet
+    fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Thêm đợt rút bớt" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    expect(await screen.findByText("Lý do điều chỉnh:")).toBeInTheDocument();
+    expect(api.writes()[0].body).toEqual({ reason: "Thêm đợt rút bớt" });
+    expect(screen.getByRole("button", { name: "Trình Ban Giám hiệu" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bỏ kế hoạch" })).toBeNull();  // it was approved once
+  });
+
+  it("corrects a term by sending only what changed, and drops one entered by mistake", async () => {
+    const api = fakeApi(base({
+      "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "PUBLISHED" })],
+      "PUT /v1/training/terms/t1": () => preview({ preview_id: "pv-t" }), "POST /v1/training/previews/pv-t:confirm": () => ({ id: "t1" }),
+      "DELETE /v1/training/terms/t1": () => preview({ preview_id: "pv-td", effects: ["Bỏ Học kỳ II khỏi kế hoạch."] }), "POST /v1/training/previews/pv-td:confirm": () => ({ id: "t1", deleted: true }),
+    }));
+    show("year");
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa Học kỳ II" }));
+    expect(screen.queryByRole("button", { name: "Sửa Học kỳ I" })).toBeNull();  // published: its dates stay
+    const form = screen.getByRole("form", { name: "Sửa học kỳ" });
+    expect(within(form).getByLabelText("Học kỳ")).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText("Số tuần học"), { target: { value: "16" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu học kỳ" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu học kỳ" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Sửa học kỳ" })).toBeNull());
+    expect(api.writes()[0]).toMatchObject({ method: "PUT", body: { teaching_weeks: 16 } });
+    expect(Object.keys(api.writes()[0].body!)).toEqual(["teaching_weeks"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Bỏ Học kỳ II" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Bỏ học kỳ" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-td:confirm"));
+  });
+
+  it("drops a draft year without terms and goes to the newest year left", async () => {
+    let years = [year({ terms: [term()] }), year({ id: "y2", code: "2027-2028", name: "Kế hoạch năm học 2027–2028", terms: [] })];
+    fakeApi(base({
+      "GET /v1/training/years": () => years, "GET /v1/training/years/y2/terms": () => [],
+      "DELETE /v1/training/years/y2": () => preview({ preview_id: "pv-y" }), "POST /v1/training/previews/pv-y:confirm": () => { years = years.slice(0, 1); return { id: "y2", deleted: true }; },
+    }));
+    show("year");
+    fireEvent.click(await screen.findByRole("button", { name: "Bỏ kế hoạch" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Bỏ kế hoạch" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Năm học" })).toHaveValue("y1"));
+    expect(await screen.findByRole("heading", { name: "Kế hoạch năm học 2026–2027" })).toBeInTheDocument();
+  });
+
+  it("corrects a course: the code stays, only the changed boxes are sent", async () => {
+    const course = { id: "c1", code: "IT3090", name: "Cơ sở dữ liệu", credits: 3, department_code: "CNPM", counts_toward_credits: 1, room_kind: "", special: 0 };
+    const api = fakeApi(base({
+      "GET /v1/training/courses": () => [course], "GET /v1/training/curricula": () => [],
+      "PUT /v1/training/courses/c1": () => preview({ preview_id: "pv-c" }), "POST /v1/training/previews/pv-c:confirm": () => ({ id: "c1" }),
+    }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: "Học phần" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa Cơ sở dữ liệu" }));
+    const form = screen.getByRole("form", { name: "Sửa học phần" });
+    expect(within(form).getByLabelText("Mã học phần")).toBeDisabled();
+    expect(within(form).getByLabelText("Loại phòng")).toHaveDisplayValue("Không yêu cầu");
+    fireEvent.change(within(form).getByLabelText("Số tín chỉ"), { target: { value: "4" } });
+    fireEvent.click(within(form).getByRole("checkbox", { name: /Học phần đặc thù/ }));
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu học phần" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu học phần" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Sửa học phần" })).toBeNull());
+    expect(api.writes()[0].body).toEqual({ credits: 4, special: true });
+  });
+
+  it("corrects a class, and never under the number of students it has", async () => {
+    const api = fakeApi(base({ "PUT /v1/training/sections/s1": () => preview({ preview_id: "pv-s" }), "POST /v1/training/previews/pv-s:confirm": () => ({ id: "s1" }) }));
+    show("sections");
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa IT3090-01" }));
+    const form = screen.getByRole("form", { name: "Sửa lớp IT3090-01" });
+    const seats = within(form).getByRole("spinbutton", { name: "Sĩ số tối đa" });
+    fireEvent.change(seats, { target: { value: "11" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu lớp" }));
+    expect(api.writes()).toHaveLength(0);  // 12 students are in it
+    fireEvent.change(seats, { target: { value: "80" } });
+    fireEvent.change(within(form).getByLabelText(/Lớp sinh viên/), { target: { value: "71khmt1, 71KHMT2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu lớp" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu lớp" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Sửa lớp IT3090-01" })).toBeNull());
+    expect(api.writes()[0].body).toEqual({ capacity: 80, target_classes: ["71KHMT1", "71KHMT2"] });
+  });
+
+  it("corrects a planned lesson for every week: it keeps its length and a week the term no longer has can be taken out", async () => {
+    const lesson = { id: "m1", section_id: "s1", code: "B1", weekday: 0, period_from: 1, period_to: 3, room_code: "H3-204", weeks: [23, 24, 25], kind: "LT" };
+    const api = fakeApi(base({
+      "GET /v1/training/terms/t1/sections": () => [section({ meetings: [lesson] })],
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24(),
+      "GET /v1/training/rooms/free.*": () => [{ room_code: "H3-204", capacity: 80, kind: "lecture", free: true, busy_weeks: [] }],
+      "PUT /v1/training/meetings/m1": () => preview({ preview_id: "pv-m" }), "POST /v1/training/previews/pv-m:confirm": () => ({ id: "m1" }),
+    }));
+    show("timetable");
+    fireEvent.click(await screen.findByTestId("cell-0-1"));
+    const panel = screen.getByRole("complementary", { name: "Chi tiết ô đã chọn" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Sửa buổi này" }));
+    const form = within(panel).getByRole("form", { name: "Sửa buổi học" });
+    fireEvent.change(within(form).getByLabelText("Từ tiết"), { target: { value: "4" } });
+    expect(within(form).getByLabelText("Đến tiết")).toHaveValue("6");
+    fireEvent.click(within(form).getByRole("checkbox", { name: "23" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Gợi ý phòng trống" }));
+    expect(await within(form).findByText("Trống mọi tuần đã chọn")).toBeInTheDocument();
+    expect(api.calls.at(-1)!.path).toContain("moving=m1");
+    fireEvent.click(within(form).getByRole("button", { name: "Lưu buổi" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Lưu buổi" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-m:confirm"));
+    expect(api.writes()[0].body).toEqual({ period_from: 4, period_to: 6, weeks: [24, 25] });
+  });
+
   it("previews a KHGD import and shows the refusal of an unreadable document with its code", async () => {
     fakeApi(base({
       "GET /v1/training/curricula": () => [],

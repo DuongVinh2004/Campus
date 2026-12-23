@@ -224,6 +224,11 @@ export function sectionName(section: { course_code: string; section_code: string
 /** "Học kỳ 1 năm học 2026–2027" next to the year it belongs to is just "Học kỳ 1". */
 export const shortTerm = (name: string) => name.replace(/\s*năm học.*$/i, "") || name;
 
+/** What an edit form changed: only those boxes are sent, so the confirmation and the log name them and nothing else. */
+export function changedOnly<T extends object>(before: T, after: T): Partial<T> {
+  return Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key as keyof T]))) as Partial<T>;
+}
+
 /** Week numbers the short way: 1, 2, 3, 5 -> "1–3, 5". */
 export function weekRanges(weeks: number[]): string {
   const out: string[] = [];

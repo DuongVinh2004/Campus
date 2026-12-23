@@ -83,6 +83,37 @@ describe("TrainingApprovals (Ban Giám hiệu)", () => {
     await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/training/years/y1:return", "/v1/training/previews/pv-r:confirm"]));
   });
 
+  it("decides the special schedule of a class while no plan is waiting, naming the class by its code", async () => {
+    const api = fakeApi({
+      "GET /v1/training/approvals": () => [],
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [term({ year_code: "2026-2027" }), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "FINALIZED" })] })],
+      "POST /v1/training/decisions": () => preview({ preview_id: "pv-s", effects: ["Ghi quyết định của Hiệu trưởng về lịch học đặc thù của lớp IT3090-01."] }),
+      "POST /v1/training/previews/pv-s:confirm": () => ({ id: "d2" }),
+    });
+    wrap(<TrainingApprovals />);
+    const panel = await screen.findByRole("region", { name: "Lịch học đặc thù" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Ra quyết định cho một lớp" }));
+    const form = within(panel).getByRole("form", { name: "Quyết định lịch học đặc thù" });
+    expect(within(form).getByRole("combobox", { name: "Học kỳ" })).toHaveValue("t1");  // the only term that is not final
+    fireEvent.change(within(form).getByRole("textbox", { name: "Mã lớp học phần" }), { target: { value: " IT3090-01 " } });
+    fireEvent.change(within(form).getByRole("textbox", { name: /Nội dung quyết định/ }), { target: { value: "Cho học tập trung ở phòng thí nghiệm" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Ra quyết định" }));
+    const card = await dialog();
+    expect(within(card).getByText("Học kỳ II năm học 2026–2027")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Ra quyết định" }));
+    expect(await within(panel).findByText("Đã ghi quyết định cho lớp IT3090-01.")).toBeInTheDocument();
+    expect(api.writes()[0].body).toEqual({ kind: "SPECIAL_SCHEDULE", term_id: "t1", section_code: "IT3090-01", note: "Cho học tập trung ở phòng thí nghiệm" });
+  });
+
+  it("tells the board why an approved plan comes back, or why it was returned last time", async () => {
+    fakeApi({ "GET /v1/training/approvals": () => [submitted({ amends_id: "y0", decision_note: "Lùi học kỳ I một tuần", decided_at: null }),
+      submitted({ id: "y2", code: "2027-2028", decision_note: "Thiếu tuần thi", decided_at: "2026-06-02T02:00:00+00:00" })], "GET /v1/training/years": () => [] });
+    wrap(<TrainingApprovals />);
+    const [first, second] = await screen.findAllByRole("article");
+    expect(first).toHaveTextContent("Kế hoạch đã duyệt được điều chỉnh vì: Lùi học kỳ I một tuần");
+    expect(second).toHaveTextContent("Lần trước trả lại vì: Thiếu tuần thi");
+  });
+
   it("shows the empty and the forbidden states", async () => {
     fakeApi({ "GET /v1/training/approvals": () => [], "GET /v1/training/years": () => ({ items: [year({ status: "APPROVED", decision_note: "Đồng ý kế hoạch", terms: [term()] }), year({ id: "y0", code: "2025-2026", status: "DRAFT", terms: [] })] }) });
     wrap(<TrainingApprovals />);

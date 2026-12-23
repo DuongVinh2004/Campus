@@ -1,13 +1,14 @@
 "use client";
 
-// Tab 4 (plan item 5): sections of the term with filters (course, department, assigned or not, seats), new sections,
-// enrolling a whole administrative class into a section, and cancelling a section with a reason (before finalizing).
+// Tab 4 (plan item 5): sections of the term with filters (course, department, assigned or not, seats), new sections and
+// corrections to them, enrolling a whole administrative class into a section, and cancelling a section with a reason
+// (before finalizing).
 import React, { useState } from "react";
-import { Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { SECTION_STATUS_LABEL, WEEKDAY_LABEL, trainingApi, type TrainingSection } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
-import { codes, Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { changedOnly, codes, Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm, SearchField } from "@/components/shared/fields";
 
 export interface SectionFilters { course: string; department: string; assigned: "" | "yes" | "no"; seats: "" | "full" | "free" }
@@ -43,13 +44,11 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
   const list = useLoad(term ? `sections:${term.id}` : null, () => trainingApi.sections(term!.id));
   const departments = useLoad("departments", () => trainingApi.departments());
   const write = useTrainingWrite();
-  const empty = { course_code: "", section_code: "", capacity: 60, delivery: "ONSITE" as "ONSITE" | "ONLINE", concentrated: false, target_classes: "" };
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState({ course_code: "", section_code: "", ...NEW_SECTION });
   const [adding, setAdding] = useState(false);
-  const [acting, setActing] = useState<{ id: string; kind: "enrol" | "cancel"; value: string } | null>(null);
+  const [acting, setActing] = useState<{ id: string; kind: "edit" | "enrol" | "cancel"; value: string } | null>(null);
   const courses = useLoad(adding ? "courses" : null, () => trainingApi.courses());
   const courseName = courses.data?.find(c => c.code === form.course_code.trim().toUpperCase())?.name ?? "Gõ mã hoặc tên để chọn trong danh mục.";
-  const [copied, setCopied] = useState<string | null>(null);
 
   if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   const editable = term.status !== "FINALIZED";
@@ -63,6 +62,13 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
         { label: "Lớp sinh viên", value: body.target_classes.join(", ") || "Không giới hạn" }],
     });
     if (done) { setForm(f => ({ ...f, section_code: "", target_classes: "" })); setAdding(false); list.reload(); }
+  };
+  const edit = async (section: TrainingSection, next: SectionDetails) => {
+    const body = (details: SectionDetails) => ({ ...details, target_classes: codes(details.target_classes) });
+    const done = await write.run(trainingApi.updateSection(section.id, changedOnly(body(detailsOf(section)), body(next))), {
+      title: `Lưu lớp ${sectionName(section)}?`, confirmLabel: "Lưu lớp",
+    });
+    if (done) { setActing(null); list.reload(); }
   };
   const enrol = async (section: TrainingSection, value: string) => {
     const classCode = value.trim().toUpperCase();
@@ -80,10 +86,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     });
     if (done) { setActing(null); list.reload(); }
   };
-  const act = (id: string, kind: "enrol" | "cancel") => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); };
-  const copy = async (section: TrainingSection) => {
-    try { await navigator.clipboard.writeText(section.id); setCopied(section.id); } catch { setCopied(null); }
-  };
+  const act = (id: string, kind: "edit" | "enrol" | "cancel") => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); };
 
   const all = list.data ?? [];
   const rows = filterSections(all, filters);
@@ -94,19 +97,14 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
         <h2>{list.data ? `${all.length} lớp học phần` : "Lớp học phần"}</h2>
         {editable && !adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setActing(null); setAdding(true); }}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
       </div>
-      {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, hủy hay ghi danh thêm lớp.</p>}
+      {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, sửa, hủy hay ghi danh thêm lớp.</p>}
       {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
       {adding && (
         <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
           <Field label="Mã học phần" hint={courseName}><input required list="section-courses" value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
           <datalist id="section-courses">{(courses.data ?? []).map(c => <option key={c.id} value={c.code}>{c.name}</option>)}</datalist>
           <Field label="Mã lớp"><input required value={form.section_code} placeholder="IT3090-01" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
-          <Field label="Sĩ số tối đa"><input type="number" required min={1} max={500} value={form.capacity || ""} onChange={e => setForm({ ...form, capacity: Number(e.target.value) })} /></Field>
-          <Field label="Hình thức"><select value={form.delivery} onChange={e => setForm({ ...form, delivery: e.target.value as "ONSITE" | "ONLINE" })}>
-            <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></Field>
-          <Field label={<>Lớp sinh viên <small>(không bắt buộc)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={form.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => setForm({ ...form, target_classes: e.target.value })} /></Field>
-          <label className="campus-check" data-wide><input type="checkbox" checked={form.concentrated} onChange={e => setForm({ ...form, concentrated: e.target.checked })} />
-            <span>Học tập trung<small>Tối đa 15 giờ mỗi tuần, 4 giờ mỗi ngày (Điều 6.4).</small></span></label>
+          <DetailFields value={form} onChange={details => setForm({ ...form, ...details })} />
         </CheckedForm>
       )}
       {!(list.data && all.length === 0) && <div className="tr-filters" role="search" aria-label="Lọc lớp học phần">
@@ -142,7 +140,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
                     <td data-label="Sĩ số"><Seats section={s} /></td>
                     {editable && <td>{s.status !== "CANCELLED" && !open && (
                       <div className="tr-row-actions">
-                        {!!s.concentrated && <button type="button" className="campus-text-button" onClick={() => void copy(s)}><Copy size={16} aria-hidden="true" />{copied === s.id ? "Đã chép mã" : "Chép mã nội bộ"}</button>}
+                        <button type="button" className="campus-text-button" onClick={() => act(s.id, "edit")}>Sửa<span className="sr-only"> {sectionName(s)}</span></button>
                         <button type="button" className="campus-text-button" onClick={() => act(s.id, "enrol")}>Ghi danh lớp<span className="sr-only"> vào {sectionName(s)}</span></button>
                         <button type="button" className="campus-text-button" data-tone="danger" onClick={() => act(s.id, "cancel")}>Hủy lớp<span className="sr-only"> {sectionName(s)}</span></button>
                       </div>
@@ -151,7 +149,9 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
                   {open && (
                     <tr className="tr-form-row"><td colSpan={5}>
                       <WriteOutcome error={write.error} findings={write.findings} />
-                      {open.kind === "enrol" ? (
+                      {open.kind === "edit" ? (
+                        <EditForm section={s} busy={write.busy} onSave={next => void edit(s, next)} onClose={() => setActing(null)} />
+                      ) : open.kind === "enrol" ? (
                         <CheckedForm label={`Ghi danh vào ${sectionName(s)}`} title={`Ghi danh cả lớp vào ${sectionName(s)}`} submit="Ghi danh" busy={write.busy} onSubmit={() => void enrol(s, open.value)} onClose={() => setActing(null)}>
                           <Field label="Mã lớp sinh viên" hint={`Còn ${Math.max(0, seatsLeft(s))} chỗ.`}><input required value={open.value} placeholder={s.target_classes[0] ?? "71KHMT1"} autoCapitalize="characters" onChange={e => setActing({ ...open, value: e.target.value })} /></Field>
                         </CheckedForm>
@@ -169,5 +169,33 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
           </table>
         )}
     </section>
+  );
+}
+
+/** What can still be changed once a section exists: its course and code stay, because people know it by them. */
+type SectionDetails = { capacity: number; delivery: TrainingSection["delivery"]; concentrated: boolean; target_classes: string };
+const NEW_SECTION: SectionDetails = { capacity: 60, delivery: "ONSITE", concentrated: false, target_classes: "" };
+const detailsOf = (s: TrainingSection): SectionDetails => ({ capacity: s.capacity, delivery: s.delivery, concentrated: !!s.concentrated, target_classes: s.target_classes.join(", ") });
+
+function DetailFields({ value, taken = 0, onChange }: { value: SectionDetails; taken?: number; onChange: (next: SectionDetails) => void }) {
+  const set = (part: Partial<SectionDetails>) => onChange({ ...value, ...part });
+  return (
+    <>
+      <Field label="Sĩ số tối đa" hint={taken ? `Đang có ${taken} sinh viên.` : undefined}><input type="number" required min={Math.max(1, taken)} max={500} value={value.capacity || ""} onChange={e => set({ capacity: Number(e.target.value) })} /></Field>
+      <Field label="Hình thức"><select value={value.delivery} onChange={e => set({ delivery: e.target.value as SectionDetails["delivery"] })}>
+        <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></Field>
+      <Field label={<>Lớp sinh viên <small>(không bắt buộc)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={value.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => set({ target_classes: e.target.value })} /></Field>
+      <label className="campus-check" data-wide><input type="checkbox" checked={value.concentrated} onChange={e => set({ concentrated: e.target.checked })} />
+        <span>Học tập trung<small>Tối đa 15 giờ mỗi tuần, 4 giờ mỗi ngày (Điều 6.4).</small></span></label>
+    </>
+  );
+}
+
+function EditForm({ section, busy, onSave, onClose }: { section: TrainingSection; busy: boolean; onSave: (next: SectionDetails) => void; onClose: () => void }) {
+  const [value, setValue] = useState(() => detailsOf(section));
+  return (
+    <CheckedForm label={`Sửa lớp ${sectionName(section)}`} title={`Sửa lớp ${sectionName(section)}`} submit="Lưu lớp" busy={busy} onSubmit={() => onSave(value)} onClose={onClose}>
+      <DetailFields value={value} taken={section.active ?? 0} onChange={setValue} />
+    </CheckedForm>
   );
 }

@@ -2,8 +2,8 @@
 
 // Tab 5 (plan item 4): one week of the term as a grid, by room, lecturer, class or course. Rows are the periods of the
 // term's period set. Picking a cell opens the side panel: the meetings there with their findings, and (before the term
-// is finalized) a form to add a meeting: section, periods, the weeks it runs, then a room among those of the right kind
-// and size, free ones first. After the term is finalized the same panel offers "Điều chỉnh buổi": pick the weeks, change
+// is finalized) a form to add a meeting, or to correct one in every week: section, periods, the weeks it runs, then a room
+// among those of the right kind and size, free ones first. After the term is finalized the same panel offers "Điều chỉnh buổi": pick the weeks, change
 // room or time or cancel, with a reason. Findings show on the blocks: red = BLOCK, amber = WARN. The rows are the periods
 // the API sends with the grid; days off come from GET /terms/{id}/days-off.
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -11,12 +11,12 @@ import { ChevronLeft, ChevronRight, MousePointerClick, X } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
   GRID_BY_LABEL, MEETING_KIND_LABEL, ROOM_KIND_LABEL, WEEKDAY_LABEL, hhmm, spanPeriods, termWeeks, trainingApi, weekOfToday,
-  type DayOff, type FreeRoom, type GridBy, type GridItem, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
+  type DayOff, type FreeRoom, type GridBy, type GridItem, type Meeting, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
   type TrainingSection, type TrainingTerm,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
-import { FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
+import { changedOnly, FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
 import { WeekGrid, periodUnit, type GridEntry } from "../WeekGrid";
 import { Field, CheckedForm } from "@/components/shared/fields";
 
@@ -170,10 +170,10 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
                 </div>
                 {daysOff[picked.weekday] && <p className="campus-warn">Ngày nghỉ: {daysOff[picked.weekday]}.</p>}
                 {here.map((item, i) => <MeetingDetail key={`${item.section_id}-${i}`} item={item} term={term} shownWeek={shown} periods={periods}
-                  sections={sections.data ?? []} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); grid.reload(); sections.reload(); }} />)}
+                  sections={sections.data ?? []} teachingWeeks={weeks.teaching} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); grid.reload(); sections.reload(); }} />)}
                 {term.status === "FINALIZED" ? here.length === 0 && <p className="campus-note">Ô này trống. Học kỳ đã chốt nên chỉ điều chỉnh được các buổi đã có (Điều 6.6).</p>
                   : examWeek ? <p className="campus-note">Tuần thi không xếp buổi học. Xếp lịch thi ở thẻ <button type="button" className="campus-text-button" onClick={() => onOpenTab("exams")}>Lịch thi</button>.</p>
-                  : <AddMeeting key={`${picked.weekday}:${picked.period}`} term={term} sections={sections.data ?? []} sectionsLoading={sections.loading && !sections.data} weekday={picked.weekday} period={picked.period}
+                  : <MeetingForm key={`${picked.weekday}:${picked.period}`} term={term} sections={sections.data ?? []} sectionsLoading={sections.loading && !sections.data} weekday={picked.weekday} period={picked.period}
                       periods={periods} teachingWeeks={weeks.teaching} daysOff={off.data?.items} presetRoom={by === "room" ? current : undefined} unit={unit}
                       onDone={() => { grid.reload(); sections.reload(); }} />}
               </>
@@ -185,12 +185,15 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   );
 }
 
-function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDone }: {
-  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
+function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks, daysOff, onDone }: {
+  item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; teachingWeeks: number[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
   const write = useTrainingWrite();
+  const [editing, setEditing] = useState(false);
   const unit = periodUnit(periods).toLowerCase();
-  const planned = sections.find(s => s.id === item.section_id)?.meetings?.find(m => m.id === item.meetingId)?.weeks;
+  const section = sections.find(s => s.id === item.section_id);
+  const meeting = section?.meetings?.find(m => m.id === item.meetingId);
+  const planned = meeting?.weeks;
   const remove = async () => {
     if (!item.meetingId) return;
     const done = await write.run(trainingApi.deleteMeeting(item.meetingId), {
@@ -212,7 +215,12 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDo
       </dl>
       <FindingList findings={item.found} title="Cần xem lại" />
       <WriteOutcome error={write.error} findings={write.findings} />
-      {term.status !== "FINALIZED" && item.meetingId && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={remove}>Xóa buổi này ở mọi tuần</button>}
+      {term.status !== "FINALIZED" && item.meetingId && !editing && <div className="tr-meeting-actions">
+        {section && meeting && <button type="button" className="campus-text-button" disabled={write.busy} onClick={() => { write.clear(); setEditing(true); }}>Sửa buổi này</button>}
+        <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={remove}>Xóa buổi này ở mọi tuần</button>
+      </div>}
+      {editing && section && meeting && <MeetingForm term={term} sections={[section]} editing={{ section, meeting }} weekday={meeting.weekday} period={meeting.period_from} periods={periods}
+        teachingWeeks={teachingWeeks} daysOff={daysOff} unit={unit} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onDone(); }} />}
       {term.status === "FINALIZED" && item.meetingId && (
         <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods} plannedWeeks={planned ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
       )}
@@ -220,39 +228,53 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDo
   );
 }
 
-function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods, teachingWeeks: termWeeks, daysOff, presetRoom, unit, onDone }: {
-  term: TrainingTerm; sections: TrainingSection[]; sectionsLoading: boolean; weekday: number; period: number; periods: Period[];
-  teachingWeeks: number[]; daysOff?: DayOff[]; presetRoom?: string; unit: string; onDone: () => void;
+/** Adds a meeting in the cell that was picked, or, with `editing`, corrects one for every week: day, periods, weeks, room. */
+function MeetingForm({ term, sections, sectionsLoading, editing, weekday: cellDay, period: cellPeriod, periods, teachingWeeks: termWeeks, daysOff, presetRoom, unit, onDone, onClose }: {
+  term: TrainingTerm; sections: TrainingSection[]; sectionsLoading?: boolean; editing?: { section: TrainingSection; meeting: Meeting };
+  weekday: number; period: number; periods: Period[];
+  teachingWeeks: number[]; daysOff?: DayOff[]; presetRoom?: string; unit: string; onDone: () => void; onClose?: () => void;
 }) {
   const write = useTrainingWrite();
+  const old = editing?.meeting;
+  const maxPeriod = periods.length ? periods[periods.length - 1].no : cellPeriod;
+  const [form, setForm] = useState({ section_id: editing?.section.id ?? "", code: old?.code ?? "", weekday: cellDay, period_from: cellPeriod,
+    period_to: old?.period_to ?? (unit === "ca" ? cellPeriod : Math.min(maxPeriod, cellPeriod + 2)), kind: old?.kind ?? "LT" as MeetingKind });
+  const { weekday, period_from: period } = form;
   const off = offWeeks(daysOff, weekday);
   const teachingWeeks = termWeeks.filter(w => !off.has(w));
-  const maxPeriod = periods.length ? periods[periods.length - 1].no : period;
-  const [form, setForm] = useState({ section_id: "", code: "", period_to: unit === "ca" ? period : Math.min(maxPeriod, period + 2), kind: "LT" as MeetingKind });
-  const [picked, setWeeks] = useState<number[]>(termWeeks);
+  const [picked, setWeeks] = useState<number[]>(old?.weeks ?? termWeeks);
   const weeks = picked.filter(w => !off.has(w));
+  // A planned week that the term no longer has stays in the list, so that it can be taken out.
+  const listed = [...new Set([...teachingWeeks, ...(old?.weeks ?? []).filter(w => !off.has(w))])].sort((a, b) => a - b);
   const [rooms, setRooms] = useState<FreeRoom[] | null>(null);
-  const [room, setRoom] = useState(presetRoom ?? "");
+  const [room, setRoom] = useState(old?.room_code ?? presetRoom ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const open = useMemo(() => sections.filter(s => s.status !== "CANCELLED"), [sections]);
   const section = open.find(s => s.id === form.section_id);
-  const nextCode = (s: TrainingSection | undefined) => `B${(s?.meetings?.length ?? 0) + 1}`;
+  const nextCode = (s: TrainingSection | undefined) => {
+    const used = new Set((s?.meetings ?? []).map(m => m.code));
+    let no = 1;
+    while (used.has(`B${no}`)) no += 1;
+    return `B${no}`;
+  };
 
   const suggest = async () => {
     setProblem(null); setRooms(null);
     if (!section) { setProblem("Chọn lớp học phần trước, để tìm phòng đủ chỗ."); return; }
     try {
       setRooms(await trainingApi.freeRooms({ term: term.id, weekday, from: period, to: form.period_to, kind: form.kind === "TN" ? "lab" : undefined,
-        capacity: section.capacity, weeks }));
+        capacity: section.capacity, weeks, moving: old?.id }));
     } catch { setProblem("Không tải được danh sách phòng. Thử lại sau."); }
   };
-  const add = async () => {
+  const save = async () => {
     setProblem(null);
     if (!section) return;
     if (!weeks.length) { setProblem("Chọn ít nhất một tuần học."); return; }
-    const body = { code: form.code.trim() || nextCode(section), weekday, period_from: period, period_to: form.period_to, room_code: room, weeks, kind: form.kind };
-    const done = await write.run(trainingApi.createMeeting(section.id, body), {
-      title: "Thêm buổi học?", confirmLabel: "Thêm buổi",
+    if (form.period_to < period) { setProblem(`“Đến ${unit}” phải từ ${unit} bắt đầu trở đi.`); return; }
+    const body = { code: form.code.trim() || old?.code || nextCode(section), weekday, period_from: period, period_to: form.period_to, room_code: room.trim(), weeks, kind: form.kind };
+    const before = old && { code: old.code, weekday: old.weekday, period_from: old.period_from, period_to: old.period_to, room_code: old.room_code, weeks: old.weeks, kind: old.kind };
+    const done = await write.run(old && before ? trainingApi.updateMeeting(old.id, changedOnly(before, body)) : trainingApi.createMeeting(section.id, body), {
+      title: old ? "Lưu buổi học?" : "Thêm buổi học?", confirmLabel: old ? "Lưu buổi" : "Thêm buổi",
       details: [{ label: "Lớp", value: `${section.course_name}, ${sectionName(section)}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[weekday]}, ${unit} ${span(period, form.period_to)}` },
         { label: "Phòng", value: room }, { label: "Các tuần", value: weekRanges(weeks) }],
     });
@@ -264,11 +286,19 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
   if (sectionsLoading) return <Loading label="Đang tải lớp…" />;
   return (
     <div className="tr-add">
-      <CheckedForm label="Thêm buổi học" title={`Thêm buổi từ ${unit} ${period}`} submit="Thêm buổi" busy={write.busy} onSubmit={add}>
-        <Field label="Lớp học phần" wide><select required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value, code: "" })}>
+      <CheckedForm label={old ? "Sửa buổi học" : "Thêm buổi học"} title={old ? "Sửa buổi học ở mọi tuần" : `Thêm buổi từ ${unit} ${period}`} submit={old ? "Lưu buổi" : "Thêm buổi"} busy={write.busy} onSubmit={save} onClose={onClose}>
+        {!old && <Field label="Lớp học phần" wide><select required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value, code: "" })}>
           <option value="">Chọn lớp</option>
           {open.map(s => <option key={s.id} value={s.id}>{sectionName(s)}, {s.course_name} ({s.capacity} chỗ)</option>)}
-        </select></Field>
+        </select></Field>}
+        {old && <>
+          <Field label="Thứ"><select value={weekday} onChange={e => setForm({ ...form, weekday: Number(e.target.value) })}>
+            {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>
+          <Field label={`Từ ${unit}`}><select value={period} onChange={e => {
+            const from = Number(e.target.value);  // the lesson keeps its length
+            setForm({ ...form, period_from: from, period_to: Math.min(maxPeriod, from + form.period_to - period) });
+          }}>{periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>)}</select></Field>
+        </>}
         <Field label={`Đến ${unit}`}><select value={form.period_to} onChange={e => setForm({ ...form, period_to: Number(e.target.value) })}>
           {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
         <Field label="Loại buổi"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as MeetingKind })}>
@@ -279,12 +309,12 @@ function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods,
             onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
           <div className="campus-quick">{presets.map(([text, list]) =>
             <button key={text} type="button" aria-pressed={weeks.join() === list.join()} onClick={() => setWeeks(list)}>{text}</button>)}</div>
-          <WeekPicker weeks={teachingWeeks} picked={weeks} onToggle={toggle} />
+          <WeekPicker weeks={listed} picked={weeks} onToggle={toggle} />
         </fieldset>
         <Field label="Phòng" wide><input required value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
         <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
-        {rooms && <div data-wide><RoomList rooms={rooms} room={room} name="room" empty="Không có phòng đúng loại và đủ chỗ." onPick={setRoom} /></div>}
-        <Field label={<>Mã buổi <small>(không bắt buộc)</small></>} hint={`Để trống thì mã là ${nextCode(section)}.`} wide><input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+        {rooms && <div data-wide><RoomList rooms={rooms} room={room} name={`room-${old?.id ?? "new"}`} empty="Không có phòng đúng loại và đủ chỗ." onPick={setRoom} /></div>}
+        <Field label={<>Mã buổi <small>(không bắt buộc)</small></>} hint={`Để trống thì mã là ${old?.code ?? nextCode(section)}.`} wide><input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
         {problem && <p role="alert" className="campus-field-error" data-wide>{problem}</p>}
       </CheckedForm>
       <WriteOutcome error={write.error} findings={write.findings} />
@@ -332,7 +362,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
     setRooms(null);
     if (!weeks.length || from > to) { setProblem(wrong); return; }
     setProblem(null);
-    try { setRooms(await trainingApi.freeRooms({ term: term.id, weekday, from, to, weeks: weeks.filter(w => plannedWeeks.includes(w)) })); }
+    try { setRooms(await trainingApi.freeRooms({ term: term.id, weekday, from, to, weeks: weeks.filter(w => plannedWeeks.includes(w)), moving: item.meetingId })); }
     catch { setProblem("Không tải được danh sách phòng. Thử lại sau."); }
   };
   const submit = async () => {

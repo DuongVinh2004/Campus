@@ -9,10 +9,10 @@ import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
   ROOM_KIND_LABEL, hasBlock, newIdempotencyKey, trainingApi, trainingErrorMessage,
-  importView, type Curriculum, type CurriculumItem, type ImportPreview, type TrainingCourse,
+  importView, type Curriculum, type CurriculumItem, type Department, type ImportPreview, type TrainingCourse,
 } from "@/lib/training-api";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
-import { codes, Empty, FindingList, Loading, LoadError, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { changedOnly, codes, Empty, FindingList, Loading, LoadError, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm, SearchField } from "@/components/shared/fields";
 
 type Part = "curricula" | "courses" | "departments";
@@ -40,16 +40,11 @@ function Courses() {
   const write = useTrainingWrite();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
-  const empty = { code: "", name: "", credits: 3, department_code: "", counts_toward_credits: true, room_kind: "lecture" };
-  const [form, setForm] = useState(empty);
+  const [editing, setEditing] = useState<string | null>(null);
   const names = Object.fromEntries((departments.data ?? []).map(d => [d.code, plain(d.name)]));
 
-  const add = async () => {
-    const done = await write.run(trainingApi.createCourse({ ...form, code: form.code.trim().toUpperCase(), name: form.name.trim() }), {
-      title: "Thêm học phần?", confirmLabel: "Thêm",
-    });
-    if (done) { setForm(empty); setAdding(false); list.reload(); }
-  };
+  const close = () => { setAdding(false); setEditing(null); };
+  const saved = () => { close(); list.reload(); };
   const remove = async (course: TrainingCourse) => {
     const done = await write.run(trainingApi.deleteCourse(course.id), {
       title: "Xóa học phần khỏi danh mục?", confirmLabel: "Xóa", destructive: true,
@@ -66,39 +61,69 @@ function Courses() {
     <section className="campus-panel" aria-label="Học phần">
       <div className="campus-panel-head">
         <h2>{all.length} học phần</h2>
-        {!adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setAdding(true); }}><Plus size={18} aria-hidden="true" />Thêm học phần</button>}
+        {!adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setEditing(null); setAdding(true); }}><Plus size={18} aria-hidden="true" />Thêm học phần</button>}
       </div>
-      <WriteOutcome error={write.error} findings={write.findings} />
-      {adding && (
-        <CheckedForm label="Thêm học phần" title="Thêm học phần" submit="Thêm học phần" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
-          <Field label="Mã học phần"><input required value={form.code} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
-          <Field label="Tên học phần"><input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
-          <Field label="Số tín chỉ"><input type="number" required min={0} max={20} value={form.credits} onChange={e => setForm({ ...form, credits: Number(e.target.value) })} /></Field>
-          <Field label="Bộ môn"><select required value={form.department_code} onChange={e => setForm({ ...form, department_code: e.target.value })}>
-            <option value="">Chọn bộ môn</option>
-            {(departments.data ?? []).map(d => <option key={d.code} value={d.code}>{plain(d.name)}</option>)}</select></Field>
-          <Field label="Loại phòng"><select value={form.room_kind} onChange={e => setForm({ ...form, room_kind: e.target.value })}>
-            {Object.entries(ROOM_KIND_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
-          <label className="campus-check" data-wide><input type="checkbox" checked={form.counts_toward_credits}
-            onChange={e => setForm({ ...form, counts_toward_credits: e.target.checked })} /><span>Tính vào tín chỉ tích lũy<small>Bỏ chọn cho học phần cấp chứng chỉ (Điều 3).</small></span></label>
-        </CheckedForm>
-      )}
+      {!editing && <WriteOutcome error={write.error} findings={write.findings} />}
+      {adding && <CourseForm course={null} departments={departments.data ?? []} write={write} onDone={saved} onClose={close} />}
       <div className="tr-filters"><SearchField label="Tìm học phần" value={q} placeholder="Mã hoặc tên học phần" onChange={setQ} /></div>
       {rows.length === 0 ? <Empty>{q ? "Không có học phần nào khớp." : "Chưa có học phần nào."}</Empty> : (
         <table className="campus-table campus-rows">
           <thead><tr><th scope="col">Học phần</th><th scope="col">Tín chỉ</th><th scope="col">Bộ môn</th><th scope="col">Phòng</th><th scope="col"><span className="sr-only">Thao tác</span></th></tr></thead>
-          <tbody>{rows.map(c => (
-            <tr key={c.id}>
-              <th scope="row">{c.name}<small>{c.code}</small></th>
+          <tbody>{rows.map(c => <React.Fragment key={c.id}>
+            <tr data-open={editing === c.id ? "" : undefined}>
+              <th scope="row">{c.name}<small>{c.code}{c.special ? ", học phần đặc thù" : ""}</small></th>
               <td data-label="Tín chỉ">{c.credits}{!c.counts_toward_credits && <small>Không tích lũy, cấp chứng chỉ</small>}</td>
               <td data-label="Bộ môn">{c.department_code ? names[c.department_code] ?? c.department_code : <span className="campus-warn">Chưa có bộ môn</span>}</td>
               <td data-label="Phòng" data-empty={c.room_kind ? undefined : ""}>{c.room_kind ? ROOM_KIND_LABEL[c.room_kind] ?? c.room_kind : "Không yêu cầu"}</td>
-              <td><IconButton label={`Xóa ${c.name}`} icon={<Trash2 size={18} />} variant="danger" disabled={write.busy} onClick={() => remove(c)} /></td>
+              <td>{editing !== c.id && <div className="tr-row-icons">
+                <IconButton label={`Sửa ${c.name}`} icon={<Pencil size={18} />} disabled={write.busy} onClick={() => { write.clear(); setAdding(false); setEditing(c.id); }} />
+                <IconButton label={`Xóa ${c.name}`} icon={<Trash2 size={18} />} variant="danger" disabled={write.busy} onClick={() => remove(c)} />
+              </div>}</td>
             </tr>
-          ))}</tbody>
+            {editing === c.id && (
+              <tr className="tr-form-row"><td colSpan={5}>
+                <WriteOutcome error={write.error} findings={write.findings} />
+                <CourseForm course={c} departments={departments.data ?? []} write={write} onDone={saved} onClose={close} />
+              </td></tr>
+            )}
+          </React.Fragment>)}</tbody>
         </table>
       )}
     </section>
+  );
+}
+
+function CourseForm({ course, departments, write, onDone, onClose }: {
+  course: TrainingCourse | null; departments: Department[]; write: ReturnType<typeof useTrainingWrite>; onDone: () => void; onClose: () => void;
+}) {
+  const before = {
+    name: course?.name ?? "", credits: course?.credits ?? 3, department_code: course?.department_code ?? "", room_kind: course ? course.room_kind ?? "" : "lecture",
+    counts_toward_credits: course ? !!course.counts_toward_credits : true, special: !!course?.special,
+  };
+  const [form, setForm] = useState({ code: course?.code ?? "", ...before });
+  const save = async () => {
+    const { code, ...rest } = { ...form, name: form.name.trim() };
+    const done = await write.run(course ? trainingApi.updateCourse(course.id, changedOnly(before, rest)) : trainingApi.createCourse({ code: code.trim().toUpperCase(), ...rest }), {
+      title: course ? `Lưu học phần ${course.code}?` : "Thêm học phần?", confirmLabel: course ? "Lưu học phần" : "Thêm",
+    });
+    if (done) onDone();
+  };
+  return (
+    <CheckedForm label={course ? "Sửa học phần" : "Thêm học phần"} title={course ? `Sửa ${course.name}` : "Thêm học phần"} submit={course ? "Lưu học phần" : "Thêm học phần"} busy={write.busy} onSubmit={save} onClose={onClose}>
+      <Field label="Mã học phần" hint={course ? "Mã không đổi được." : undefined}><input required value={form.code} disabled={!!course} autoCapitalize="characters" onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+      <Field label="Tên học phần"><input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
+      <Field label="Số tín chỉ"><input type="number" required min={0} max={30} value={form.credits} onChange={e => setForm({ ...form, credits: Number(e.target.value) })} /></Field>
+      <Field label="Bộ môn"><select required value={form.department_code} onChange={e => setForm({ ...form, department_code: e.target.value })}>
+        <option value="">Chọn bộ môn</option>
+        {departments.map(d => <option key={d.code} value={d.code}>{plain(d.name)}</option>)}</select></Field>
+      <Field label="Loại phòng"><select value={form.room_kind} onChange={e => setForm({ ...form, room_kind: e.target.value })}>
+        {!before.room_kind && <option value="">Không yêu cầu</option>}
+        {Object.entries(ROOM_KIND_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
+      <label className="campus-check" data-wide><input type="checkbox" checked={form.counts_toward_credits}
+        onChange={e => setForm({ ...form, counts_toward_credits: e.target.checked })} /><span>Tính vào tín chỉ tích lũy<small>Bỏ chọn cho học phần cấp chứng chỉ (Điều 3).</small></span></label>
+      <label className="campus-check" data-wide><input type="checkbox" checked={form.special}
+        onChange={e => setForm({ ...form, special: e.target.checked })} /><span>Học phần đặc thù<small>Muốn xếp học tập trung thì cần quyết định của Hiệu trưởng (Điều 6.4).</small></span></label>
+    </CheckedForm>
   );
 }
 

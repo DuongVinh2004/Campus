@@ -3,8 +3,9 @@
 // Ban Giám hiệu, /training/approvals (plan section 7): the year plans waiting for approval, each with its terms, weeks
 // and rule findings; "Duyệt" or "Trả lại" with a note of at least 8 characters (both required by the API); and the
 // Rector's decisions: organising a summer term (Điều 6.2, needed before approval when the plan has one) and a special
-// schedule for a section (Điều 6.4). Nobody approves a plan they submitted unless they are the only approver. With
-// nothing waiting, the plans in force are shown.
+// schedule for a section (Điều 6.4). The second is asked for while the office draws up a timetable, long after the plan was
+// approved, so it has its own place under the plans. Nobody approves a plan they submitted unless they are the only
+// approver. With nothing waiting, the plans in force are shown.
 import React, { useId, useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
@@ -20,9 +21,12 @@ export function TrainingApprovals() {
   const gate = roleGate(useShellActor(), APPROVER_ROLES);
   const list = useLoad(gate === "call" ? "approvals" : null, () => trainingApi.approvals());
   const idle = list.data !== null && list.data.length === 0;
-  const years = useLoad(idle ? "approved-years" : null, () => trainingApi.years());
+  const years = useLoad(list.data !== null ? "years" : null, () => trainingApi.years());
   if (gate === "deny" || list.forbidden) return <Forbidden who="Ban Giám hiệu" />;
-  const approved = (years.data ?? []).filter(y => y.status === "APPROVED").sort((a, b) => b.code.localeCompare(a.code));
+  const newest = [...(years.data ?? [])].sort((a, b) => b.code.localeCompare(a.code));
+  const approved = newest.filter(y => y.status === "APPROVED");
+  // A class can be planned in any term whose lists are not final yet.
+  const planned = newest.flatMap(y => (y.terms ?? []).filter(t => t.status !== "FINALIZED"));
   return (
     <div className="tr-office">
       <SimulatedNote />
@@ -33,6 +37,13 @@ export function TrainingApprovals() {
             {approved.map(year => <ApprovedPlan key={year.id} year={year} />)}
           </>
         ) : list.data!.map(year => <PlanCard key={year.id} year={year} onDone={list.reload} />)}
+      {planned.length > 0 && (
+        <section className="campus-panel" aria-label="Lịch học đặc thù">
+          <h2>Lịch học đặc thù của một lớp</h2>
+          <p className="campus-note">Lớp thực hành, thí nghiệm hoặc học phần đặc thù muốn học tập trung thì cần quyết định của Hiệu trưởng (Điều 6.4). Phòng Đào tạo gửi đề nghị kèm mã lớp.</p>
+          <SpecialSchedule terms={planned} />
+        </section>
+      )}
     </div>
   );
 }
@@ -81,6 +92,7 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
     <article className="campus-panel" aria-label={`Kế hoạch năm học ${yearText(year.code)}`}>
       <div className="campus-panel-head"><h2>{year.name || year.code}</h2><span className="campus-pill" data-tone="warning">{YEAR_STATUS_LABEL[year.status]}</span></div>
       <p className="campus-note">Trình lúc {viDateTime(year.submitted_at)}. Tuần 1 tính từ thứ Hai {viDate(year.week1_monday)}.</p>
+      {year.decision_note && <p className="campus-quote"><strong>{year.decided_at ? "Lần trước trả lại vì:" : "Kế hoạch đã duyệt được điều chỉnh vì:"}</strong> {year.decision_note}</p>}
       <table className="campus-table campus-rows">
         <thead><tr><th scope="col">Học kỳ</th><th scope="col">Thời gian</th><th scope="col">Số tuần</th><th scope="col">Các đợt</th></tr></thead>
         <tbody>{terms.map(t => (
@@ -118,39 +130,64 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
           </>
         )}
       </section>
-      <details className="campus-more">
-        <summary>Cho một lớp học theo lịch đặc thù</summary>
-        <DecisionForm onDone={recorded} />
-      </details>
     </article>
   );
 }
 
-/** A decision of the Rector: organising one of `terms` (summer terms still waiting), or, without `terms`, a special schedule of one section. */
-function DecisionForm({ terms, onDone }: { terms?: TrainingTerm[]; onDone: () => void }) {
+/** The Rector's decision to organise one of the summer terms of a plan that still wait for it (Điều 6.2). */
+function DecisionForm({ terms, onDone }: { terms: TrainingTerm[]; onDone: () => void }) {
   const write = useTrainingWrite();
-  const [form, setForm] = useState({ term_id: terms?.length === 1 ? terms[0].id : "", section_id: "", note: "" });
+  const [form, setForm] = useState({ term_id: terms.length === 1 ? terms[0].id : "", note: "" });
   const record = async () => {
     const note = form.note.trim();
-    const done = await write.run(trainingApi.createDecision(terms ? { kind: "SUMMER_TERM", term_id: form.term_id, note } : { kind: "SPECIAL_SCHEDULE", section_id: form.section_id.trim(), note }), {
-      title: terms ? "Ra quyết định tổ chức học kỳ phụ?" : "Ra quyết định lịch học đặc thù?", confirmLabel: "Ra quyết định",
-      details: [{ label: "Áp dụng cho", value: terms?.find(t => t.id === form.term_id)?.name ?? form.section_id }, { label: "Nội dung", value: note }],
+    const done = await write.run(trainingApi.createDecision({ kind: "SUMMER_TERM", term_id: form.term_id, note }), {
+      title: "Ra quyết định tổ chức học kỳ phụ?", confirmLabel: "Ra quyết định",
+      details: [{ label: "Áp dụng cho", value: terms.find(t => t.id === form.term_id)?.name ?? "" }, { label: "Nội dung", value: note }],
     });
-    if (done) { setForm(f => ({ ...f, note: "", section_id: "" })); onDone(); }
+    if (done) onDone();
   };
   return (
     <>
-      <CheckedForm label={terms ? "Quyết định tổ chức học kỳ phụ" : "Quyết định lịch học đặc thù"} submit="Ra quyết định" busy={write.busy} onSubmit={record}
-        note={terms ? "Tổ chức học kỳ phụ cần quyết định của Hiệu trưởng (Điều 6.2)." : "Lịch học đặc thù của một lớp cần quyết định của Hiệu trưởng (Điều 6.4)."}>
-        {terms ? (
-          <Field label="Học kỳ phụ"><select required value={form.term_id} onChange={e => setForm({ ...form, term_id: e.target.value })}>
-            <option value="">Chọn học kỳ</option>{terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></Field>
-        ) : (
-          <Field label="Mã nội bộ của lớp học phần" hint="Phòng Đào tạo chép mã này ở thẻ Lớp học phần rồi gửi kèm đề nghị."><input required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value })} /></Field>
-        )}
-        <Field label={`Nội dung quyết định (ít nhất ${NOTE_MIN} ký tự)`} wide><textarea required data-min={NOTE_MIN} rows={2} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+      <CheckedForm label="Quyết định tổ chức học kỳ phụ" submit="Ra quyết định" busy={write.busy} onSubmit={record} note="Tổ chức học kỳ phụ cần quyết định của Hiệu trưởng (Điều 6.2).">
+        <Field label="Học kỳ phụ"><select required value={form.term_id} onChange={e => setForm({ ...form, term_id: e.target.value })}>
+          <option value="">Chọn học kỳ</option>{terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></Field>
+        <DecisionNote value={form.note} onChange={note => setForm({ ...form, note })} />
       </CheckedForm>
       <WriteOutcome error={write.error} findings={write.findings} />
     </>
   );
+}
+
+/** The Rector's decision on the schedule of one class, named by its code within a term (Điều 6.4). */
+function SpecialSchedule({ terms }: { terms: TrainingTerm[] }) {
+  const write = useTrainingWrite();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ term_id: terms.length === 1 ? terms[0].id : "", section_code: "", note: "" });
+  const [decided, setDecided] = useState<string | null>(null);
+  const record = async () => {
+    const note = form.note.trim(), code = form.section_code.trim();
+    const done = await write.run(trainingApi.createDecision({ kind: "SPECIAL_SCHEDULE", term_id: form.term_id, section_code: code, note }), {
+      title: "Ra quyết định lịch học đặc thù?", confirmLabel: "Ra quyết định",
+      details: [{ label: "Lớp", value: code }, { label: "Học kỳ", value: terms.filter(t => t.id === form.term_id).map(termName).join("") }, { label: "Nội dung", value: note }],
+    });
+    if (done) { setDecided(code); setForm(f => ({ ...f, section_code: "", note: "" })); setOpen(false); }
+  };
+  return (
+    <>
+      {decided && <p role="status" className="campus-alert" data-tone="success">Đã ghi quyết định cho lớp {decided}.</p>}
+      {open ? (
+        <CheckedForm label="Quyết định lịch học đặc thù" submit="Ra quyết định" busy={write.busy} onSubmit={record} onClose={() => { write.clear(); setOpen(false); }}>
+          <Field label="Học kỳ"><select required value={form.term_id} onChange={e => setForm({ ...form, term_id: e.target.value })}>
+            <option value="">Chọn học kỳ</option>{terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></Field>
+          <Field label="Mã lớp học phần"><input required value={form.section_code} placeholder="IT3090-01" autoCapitalize="characters" onChange={e => setForm({ ...form, section_code: e.target.value })} /></Field>
+          <DecisionNote value={form.note} onChange={note => setForm({ ...form, note })} />
+        </CheckedForm>
+      ) : <div className="campus-form-foot"><button type="button" className="fluent-btn-secondary" onClick={() => { setDecided(null); setOpen(true); }}>Ra quyết định cho một lớp</button></div>}
+      <WriteOutcome error={write.error} findings={write.findings} />
+    </>
+  );
+}
+
+function DecisionNote({ value, onChange }: { value: string; onChange: (note: string) => void }) {
+  return <Field label={`Nội dung quyết định (ít nhất ${NOTE_MIN} ký tự)`} wide><textarea required data-min={NOTE_MIN} rows={2} value={value} onChange={e => onChange(e.target.value)} /></Field>;
 }

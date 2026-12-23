@@ -158,6 +158,8 @@ export interface TrainingYear {
   id: string; code: string; name: string; starts_on: string; week1_monday: string; status: YearStatus;
   submitted_by?: string | null; submitted_at?: string | null; decided_by?: string | null; decided_at?: string | null; decision_note?: string | null;
   terms?: TrainingTerm[]; revision?: number;
+  /** The approved version this draft adjusts; `decision_note` holds the reason until the board decides again. */
+  amends_id?: string | null;
   // approvals only
   findings?: TrainingFinding[]; can_decide?: boolean; self_submitted?: boolean; decisions?: Decision[];
 }
@@ -282,9 +284,15 @@ export const trainingApi = {
   createYear: (body: YearBody) => writeAction("POST", `${T}/years`, { ...body }),
   updateYear: (yearId: string, body: Partial<Omit<YearBody, "code">>) => writeAction("PUT", `${T}/years/${id(yearId)}`, body),
   submitYear: (yearId: string) => writeAction("POST", `${T}/years/${id(yearId)}:submit`),
+  /** Takes an approved plan back to a draft, to be corrected and approved again. */
+  amendYear: (yearId: string, reason: string) => writeAction("POST", `${T}/years/${id(yearId)}:amend`, { reason }),
+  /** A draft that was never approved and has no terms left. */
+  deleteYear: (yearId: string) => writeAction("DELETE", `${T}/years/${id(yearId)}`),
   terms: (yearId: string) => list<TrainingTerm>(`${T}/years/${id(yearId)}/terms`),
   createTerm: (yearId: string, body: TermBody) => writeAction("POST", `${T}/years/${id(yearId)}/terms`, { ...body }),
   updateTerm: (termId: string, body: Partial<Omit<TermBody, "code">>) => writeAction("PUT", `${T}/terms/${id(termId)}`, body),
+  /** A term of a draft plan without classes or an opened round. */
+  deleteTerm: (termId: string) => writeAction("DELETE", `${T}/terms/${id(termId)}`),
   rounds: (termId: string) => list<TrainingRound>(`${T}/terms/${id(termId)}/rounds`),
   createRound: (termId: string, body: { kind: RoundKind; planned_from: string; planned_to: string; notice?: RoundNotice }) =>
     writeAction("POST", `${T}/terms/${id(termId)}/rounds`, { ...body }),
@@ -321,8 +329,8 @@ export const trainingApi = {
   deleteMeeting: (meetingId: string) => writeAction("DELETE", `${T}/meetings/${id(meetingId)}`),
   /** One week (year week number) of the term, grouped by room, lecturer, class or course. */
   grid: (termId: string, by: GridBy, week: number) => get<TrainingGrid>(`${T}/terms/${id(termId)}/grid${qs({ by, week })}`),
-  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern. */
-  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[] }) =>
+  /** `weeks` (year week numbers, teaching weeks only) limits the check to the meeting's own week pattern; `moving` is the meeting to be moved, which does not hold its room against itself. */
+  freeRooms: ({ weeks, ...q }: { term: string; weekday: number; from: number; to: number; kind?: string; capacity?: number; weeks?: number[]; moving?: string }) =>
     list<FreeRoom>(`${T}/rooms/free${qs({ ...q, weeks: weeks?.length ? weeks.join(",") : undefined })}`),
   daysOff: (termId: string) => get<TermDaysOff>(`${T}/terms/${id(termId)}/days-off`),
   createExam: (sectionId: string, body: ExamBody) => writeAction("POST", `${T}/sections/${id(sectionId)}/exams`, { ...body }),
@@ -349,7 +357,7 @@ export const trainingApi = {
   approvals: () => list<TrainingYear>(`${T}/approvals`),
   approveYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:approve`, { note }),
   returnYear: (yearId: string, note: string) => writeAction("POST", `${T}/years/${id(yearId)}:return`, { note }),
-  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_id?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
+  createDecision: (body: { kind: Decision["kind"]; term_id?: string; section_code?: string; note: string }) => writeAction("POST", `${T}/decisions`, { ...body }),
   // trưởng bộ môn
   /** Without `termId` the API picks the current or next term of an approved year and says which in `term_id`, `term_status`. */
   assignments: (termId?: string) => get<Assignments>(`${T}/assignments${qs({ term: termId })}`),

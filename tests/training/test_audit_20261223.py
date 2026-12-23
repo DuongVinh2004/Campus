@@ -330,3 +330,100 @@ def test_people_read_until_when_a_round_is_open(world):
     w.clock.set(2027, 9, 6, 9, 0)  # after its planned days
     w.do("qldt", "round.open", id=w.rounds["WISH_COLLECT"])
     assert "đến hết ngày" not in w.notices("sv001")[-1]["body"]
+
+
+# --------------------------------------------------------------------------------------------- correcting a plan already made
+def test_moving_a_term_names_the_classes_whose_timetable_no_longer_fits(world):
+    w = world
+    w.approved_year()
+    w.section("608825", "AI-01")
+    w.section("608807", "ML-01", weekday=1, weeks=range(2, 16))
+    w.do("qldt", "year.amend", id=w.year_id, reason="Lùi học kỳ I một tuần")
+    preview = w.preview("qldt", "term.update", id=w.hk1, starts_on="2027-08-09")
+    (left,) = [f for f in preview["findings"] if f["code"] == "MEETING_OUTSIDE_TERM"]
+    assert left["level"] == "WARN" and preview["can_confirm"]
+    assert "1 lớp không còn khớp với Học kỳ I 2027–2028: AI-01." in left["message"]
+    assert w.confirm("qldt", preview)["term"]["first_week"] == 2
+    # A lesson is planned by period number, so the hours of the periods stay while lessons are planned.
+    refused(lambda: w.preview("qldt", "term.update", id=w.hk1, period_set="DEMO_CA4"), 409, "TERM_HAS_MEETINGS")
+    assert w.do("qldt", "term.update", id=w.hk2, name="Học kỳ II")["term"]["name"] == "Học kỳ II"
+
+
+def test_moving_week_one_names_the_classes_it_moves_off_their_term(world):
+    w = world
+    w.approved_year()
+    w.section("608825", "AI-01")
+    w.do("qldt", "year.amend", id=w.year_id, reason="Bắt đầu năm học sớm một tuần")
+    preview = w.preview("qldt", "year.update", id=w.year_id, week1_monday="2027-07-26", starts_on="2027-07-26")
+    assert [(f["code"], f["level"], "AI-01" in f["message"]) for f in preview["findings"]] == [("MEETING_OUTSIDE_TERM", "WARN", True)]
+    assert not w.preview("qldt", "year.update", id=w.year_id, name="Năm học mới")["findings"]
+
+
+def test_a_term_or_year_entered_by_mistake_can_be_taken_out_of_the_plan(world):
+    w = world
+    w.approved_year()
+    refused(lambda: w.preview("qldt", "term.delete", id=w.hk3), 409, "YEAR_LOCKED")
+    w.do("qldt", "year.amend", id=w.year_id, reason="Không tổ chức học kỳ hè")
+    refused(lambda: w.preview("bgh", "term.delete", id=w.hk3), 403, "FORBIDDEN")
+    preview = w.preview("qldt", "term.delete", id=w.hk3)
+    assert preview["effects"] == ["Bỏ Học kỳ hè 2028 khỏi kế hoạch năm học 2027–2028.", "Bỏ theo 1 đợt đã lên kế hoạch của học kỳ này."]
+    w.confirm("qldt", preview)
+    assert {t["code"] for t in w.service.list_terms(w["qldt"], w.year_id)} == {"HK1", "HK2"}
+    assert w.store.one("SELECT deleted_at FROM trn_rounds WHERE id=?", (w.rounds["HK3_WISH"],))["deleted_at"]
+    w.do("qldt", "term.create", year_id=w.year_id, code="HK3", name="Học kỳ hè 2028", starts_on="2028-06-12", teaching_weeks=5, exam_weeks=1, period_set="HUCE_15")
+    w.section("608825", "AI-01")
+    refused(lambda: w.preview("qldt", "term.delete", id=w.hk1), 409, "TERM_IN_USE")
+    refused(lambda: w.preview("qldt", "year.delete", id=w.year_id), 409, "YEAR_WAS_APPROVED")
+
+    wrong = w.do("qldt", "year.create", code="2028-2029", name="Năm học 2028–2029", starts_on="2028-07-31", week1_monday="2028-07-31")["id"]
+    term = w.do("qldt", "term.create", year_id=wrong, code="HK1", name="Học kỳ I", starts_on="2028-07-31", teaching_weeks=15, exam_weeks=3, period_set="HUCE_15")["id"]
+    refused(lambda: w.preview("qldt", "year.delete", id=wrong), 409, "YEAR_HAS_TERMS")
+    w.do("qldt", "term.delete", id=term)
+    w.do("qldt", "year.delete", id=wrong)
+    assert [y["id"] for y in w.service.list_years(w["qldt"])] == [w.year_id]
+    w.do("qldt", "year.create", code="2028-2029", name="Năm học 2028–2029", starts_on="2028-07-31", week1_monday="2028-07-31")
+
+
+def test_a_term_whose_round_was_opened_stays_in_the_plan(world):
+    w = world
+    w.approved_year()
+    w.do("qldt", "round.open", id=w.rounds["HK3_WISH"])
+    w.do("qldt", "year.amend", id=w.year_id, reason="Không tổ chức học kỳ hè")
+    refused(lambda: w.preview("qldt", "term.delete", id=w.hk3), 409, "TERM_IN_USE")
+
+
+def test_the_board_decides_a_special_schedule_by_the_code_of_the_class_and_the_office_hears_of_it(world):
+    w = world
+    w.approved_year()
+    lab = w.section("608825", "AI-01", concentrated=True, weekday=None)
+    lesson = {"section_id": lab, "code": "M1", "weekday": 0, "period_from": 1, "period_to": 3, "room_code": "H3-201", "weeks": [1, 2, 3], "kind": "TH"}
+    refused(lambda: w.preview("bgh", "decision.create", kind="SPECIAL_SCHEDULE", term_id=w.hk2, section_code="AI-01", note="Cho học tập trung"), 404, "NOT_FOUND")
+    assert "SPECIAL_NEEDS_DECISION" in codes(w.preview("qldt", "meeting.create", **lesson))
+    w.do("bgh", "decision.create", kind="SPECIAL_SCHEDULE", term_id=w.hk1, section_code="ai-01", note="Cho học tập trung ở phòng thí nghiệm")
+    assert w.do("qldt", "meeting.create", **lesson)["id"]
+    told = w.notices("qldt")[-1]
+    assert (told["title"], told["body"]) == ("Ban Giám hiệu cho lớp AI-01 học theo lịch đặc thù", "Cho học tập trung ở phòng thí nghiệm")
+    assert w.store.one("SELECT section_id FROM trn_decisions WHERE kind='SPECIAL_SCHEDULE'")["section_id"] == lab
+
+
+def test_a_lesson_being_moved_does_not_hold_its_room_against_itself(world):
+    w = world
+    w.approved_year()
+    section = w.section("608825", "AI-01")
+    meeting = w.store.one("SELECT id FROM trn_meetings WHERE section_id=?", (section,))["id"]
+
+    def held(**moving):
+        rooms = w.service.free_rooms(w["qldt"], w.hk1, 0, 2, 4, **moving)
+        return next(x["busy_weeks"] for x in rooms if x["room_code"] == "H3-201")
+
+    assert held() == list(range(1, 16)) and held(moving=meeting) == []
+
+
+def test_moving_week_one_onto_a_holiday_names_the_class_that_meets_then(world):
+    w = world
+    w.approved_year()
+    w.section("608825", "AI-01", weekday=3, weeks=[6])  # 09/09/2027, and the holiday of 02/09 once week 1 starts a week earlier
+    w.section("608807", "ML-01", weekday=1, weeks=[6])
+    w.do("qldt", "year.amend", id=w.year_id, reason="Bắt đầu năm học sớm một tuần")
+    (left,) = w.preview("qldt", "year.update", id=w.year_id, week1_monday="2027-07-26", starts_on="2027-07-26")["findings"]
+    assert left["code"] == "MEETING_OUTSIDE_TERM" and "của 1 lớp" in left["message"] and "AI-01" in left["message"]

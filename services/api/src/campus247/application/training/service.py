@@ -138,6 +138,7 @@ class Action:
 ACTIONS: dict[str, Action] = {
     "year.create": Action("training.year_plan", "Tạo kế hoạch năm học"),
     "year.update": Action("training.year_plan", "Sửa kế hoạch năm học"),
+    "year.delete": Action("training.year_plan", "Bỏ kế hoạch năm học"),
     "year.submit": Action("training.year_plan", "Trình kế hoạch năm học"),
     "year.amend": Action("training.year_plan", "Điều chỉnh kế hoạch năm học đã duyệt"),
     "year.approve": Action("training.year_approve", "Duyệt kế hoạch năm học"),
@@ -145,6 +146,7 @@ ACTIONS: dict[str, Action] = {
     "decision.create": Action("training.year_approve", "Ra quyết định"),
     "term.create": Action("training.year_plan", "Thêm học kỳ"),
     "term.update": Action("training.year_plan", "Sửa học kỳ"),
+    "term.delete": Action("training.year_plan", "Bỏ học kỳ khỏi kế hoạch"),
     "round.create": Action("training.year_plan", "Thêm đợt đăng ký"),
     "round.update": Action("training.year_plan", "Sửa đợt đăng ký"),
     "round.delete": Action("training.year_plan", "Bỏ đợt đăng ký khỏi kế hoạch"),
@@ -665,7 +667,7 @@ class TrainingService:
             out["starts_on"] = starts.isoformat()
         if monday is not None:
             if monday.weekday() != 0:
-                raise _invalid("week1_monday phải là thứ Hai (tuần 1 của năm học).")
+                raise _invalid("Tuần 1 của năm học phải bắt đầu vào một ngày thứ Hai.")
             out["week1_monday"] = monday.isoformat()
         return out
 
@@ -696,7 +698,7 @@ class TrainingService:
         year = self._row(r, "trn_years", year_id, "kế hoạch năm học")
         if year["status"] != "DRAFT":
             raise _conflict("YEAR_LOCKED", f"Kế hoạch năm học {rules.year_text(year['code'])} {YEAR_STATE[year['status']]}; chỉ sửa được bản nháp "
-                                           "(kế hoạch đã duyệt thì tạo bản điều chỉnh).")
+                                           "(kế hoạch đã duyệt thì chọn Điều chỉnh kế hoạch trước).")
         return year
 
     def _plan_year_update(self, r, identity, p) -> Plan:
@@ -705,9 +707,10 @@ class TrainingService:
         fields = self._year_fields(p, required=False)
         if not fields:
             raise _invalid("Không có gì để sửa.")
+        findings: list[Finding] = []
         if any(key in fields and fields[key] != year[key] for key in ("starts_on", "week1_monday")):
             # Every session date is counted from week 1, so moving it would move timetables people already follow.
-            terms = r.query("SELECT name, starts_on, status FROM trn_terms WHERE year_id=? AND deleted_at IS NULL ORDER BY starts_on", (year["id"],))
+            terms = r.query("SELECT id, name, starts_on, status FROM trn_terms WHERE year_id=? AND deleted_at IS NULL ORDER BY starts_on", (year["id"],))
             fixed = [t["name"] for t in terms if t["status"] != "PLANNING"]
             if fixed:
                 raise _conflict("TERM_PUBLISHED", f"{', '.join(fixed)} đã công bố hoặc đã chốt; không đổi ngày bắt đầu hay tuần 1 của năm học "
@@ -717,11 +720,28 @@ class TrainingService:
             early = [t["name"] for t in terms if t["starts_on"] < merged["week1_monday"]]
             if early:
                 raise _invalid(f"{', '.join(early)} bắt đầu trước tuần 1 mới của năm học; sửa học kỳ trước.")
-        return Plan(effects=[f"Sửa kế hoạch năm học {rules.year_text(year['code'])}: " + _changed(fields)], expect=_rev("trn_years", year), extra=fields)
+            monday = date.fromisoformat(merged["week1_monday"])
+            for t in terms:
+                findings += self._left_behind(r, replace(self._term(r, t["id"])[2], week1_monday=monday))
+        return Plan(findings, [f"Sửa kế hoạch năm học {rules.year_text(year['code'])}: " + _changed(fields)], _rev("trn_years", year), fields)
 
     def _apply_year_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_years", p["id"], plan.extra)
         return {"id": p["id"], "year": self._year_view(r, p["id"])}
+
+    def _plan_year_delete(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        year = self._draft_year(r, p.get("id"))
+        name = rules.year_text(year["code"])
+        if year["amends_id"]:
+            raise _conflict("YEAR_WAS_APPROVED", f"Kế hoạch năm học {name} đã từng được duyệt nên không bỏ được; hãy sửa rồi trình lại.")
+        if r.one("SELECT 1 FROM trn_terms WHERE year_id=? AND deleted_at IS NULL", (year["id"],)):
+            raise _conflict("YEAR_HAS_TERMS", f"Kế hoạch năm học {name} còn học kỳ; bỏ các học kỳ trước.")
+        return Plan([], [f"Bỏ bản nháp kế hoạch năm học {name}."], _rev("trn_years", year))
+
+    def _apply_year_delete(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_years", p["id"], {"deleted_at": self._stamp()})
+        return {"id": p["id"], "deleted": True}
 
     def _year_findings(self, r, year: Mapping[str, Any], *, summer_level: str, submitted_at: datetime | None) -> list[Finding]:
         snapshot = load_snapshot(r)
@@ -800,7 +820,8 @@ class TrainingService:
         if year["status"] != "APPROVED":
             raise _conflict("YEAR_NOT_APPROVED", "Chỉ điều chỉnh kế hoạch đã duyệt; bản nháp thì sửa trực tiếp.")
         return Plan([], [f"Lưu bản đã duyệt của {rules.year_text(year['code'])} làm lịch sử; kế hoạch trở về nháp để sửa rồi trình lại.",
-                         "Lớp, lịch và đăng ký đã có giữ nguyên."], _rev("trn_years", year))
+                         "Lớp, lịch và đăng ký đã có giữ nguyên. Cho đến khi được duyệt lại, chưa công bố thời khóa biểu hay mở đợt mới được."],
+                    _rev("trn_years", year))
 
     def _apply_year_amend(self, c, r, identity, p, plan) -> dict:
         year = self._row(r, "trn_years", p["id"], "kế hoạch năm học")
@@ -819,30 +840,35 @@ class TrainingService:
         if kind == "SPECIAL_SCHEDULE" and p.get("section_id") is None and p.get("section_code") is not None:
             # The board names a section by its code; term_id narrows it when the code exists in several terms.
             code = _text(p, "section_code", max_len=40)
-            found = r.query("""SELECT id FROM trn_sections WHERE section_code=? AND deleted_at IS NULL AND (? IS NULL OR term_id=?)""",
+            found = r.query("""SELECT id FROM trn_sections WHERE UPPER(section_code)=UPPER(?) AND deleted_at IS NULL AND (? IS NULL OR term_id=?)""",
                             (code, p.get("term_id"), p.get("term_id")))
             if not found:
                 raise _missing(f"lớp học phần {code}")
             if len(found) > 1:
-                raise _invalid(f"Mã lớp {code} có ở nhiều học kỳ; chọn term_id.")
+                raise _invalid(f"Mã lớp {code} có ở nhiều học kỳ; hãy chọn học kỳ.")
             p = {k: v for k, v in p.items() if k not in ("section_code", "term_id")} | {"section_id": found[0]["id"]}
         elif p.get("section_code") is not None:
-            raise _invalid("section_code chỉ dùng cho quyết định lịch đặc thù (SPECIAL_SCHEDULE).")
+            raise _invalid("Mã lớp chỉ dùng cho quyết định lịch học đặc thù.")
         if kind == "SUMMER_TERM":
             row, _, term = self._term(r, p.get("term_id"))
             if p.get("section_id") is not None or term.kind != "SUMMER":
                 raise _invalid("Quyết định tổ chức học kỳ phụ gắn với một học kỳ phụ (Điều 6.2).")
-            target, what = ("term_id", row["id"]), f"tổ chức {row['name']}"
+            target, what, notices = ("term_id", row["id"]), f"tổ chức {row['name']}", []
         elif kind == "SPECIAL_SCHEDULE":
             section = self._section(r, p.get("section_id"))
             if p.get("term_id") is not None:
                 raise _invalid("Quyết định lịch đặc thù gắn với một lớp học phần (Điều 6.4).")
             target, what = ("section_id", section["id"]), f"lịch học đặc thù của lớp {section['section_code']}"
+            term_row, _, _ = self._term(r, section["term_id"])
+            # Its lessons are refused without the decision: the office is waiting to draw up the timetable.
+            notices = [{"to": who, "kind": "TRAINING_PLAN", "title": f"Ban Giám hiệu cho lớp {section['section_code']} học theo lịch đặc thù", "body": p["note"].strip(),
+                        "link": f"/training?tab=timetable&year={term_row['year_id']}&term={term_row['id']}"}
+                       for who in self._holders("training.schedule", "TRAINING_OFFICER", exclude=identity.subject_id)]
         else:
-            raise _invalid("kind là SUMMER_TERM hoặc SPECIAL_SCHEDULE.")
+            raise _invalid("Loại quyết định là tổ chức học kỳ phụ (SUMMER_TERM) hoặc lịch học đặc thù (SPECIAL_SCHEDULE).")
         if r.one(f"SELECT 1 FROM trn_decisions WHERE {target[0]}=? AND kind=? AND deleted_at IS NULL", (target[1], kind)):
             raise _conflict("DUPLICATE", "Đã có quyết định này.")
-        return Plan([], [f"Ghi quyết định của Hiệu trưởng về {what}."], extra={"target": target})
+        return Plan([], [f"Ghi quyết định của Hiệu trưởng về {what}."] + (["Báo cho Phòng Đào tạo."] if notices else []), extra={"target": target}, notices=notices)
 
     def _apply_decision_create(self, c, r, identity, p, plan) -> dict:
         column, value = plan.extra["target"]
@@ -913,14 +939,52 @@ class TrainingService:
         fields = self._term_fields(r, p, year, current=row)
         if not fields:
             raise _invalid("Không có gì để sửa.")
+        if fields.get("period_set", row["period_set"]) != row["period_set"]:
+            # A lesson is planned by period number: under another set of periods it would silently be held at another hour.
+            planned = r.one("""SELECT COUNT(*) n FROM trn_meetings m JOIN trn_sections s ON s.id = m.section_id
+                               WHERE s.term_id=? AND s.deleted_at IS NULL AND m.deleted_at IS NULL""", (row["id"],))["n"]
+            if planned:
+                raise _conflict("TERM_HAS_MEETINGS", f"{row['name']} đã xếp {planned} buổi học theo giờ học hiện tại; xóa các buổi đó trước khi đổi giờ học.")
         candidate = self._term_candidate(year, {**row, **fields}, row["id"])
         self._term_overlap(r, year, candidate)
-        return Plan(rules.term_weeks(candidate), [f"Sửa {candidate.name}: " + _changed(fields)],
+        return Plan(rules.term_weeks(candidate) + self._left_behind(r, candidate), [f"Sửa {candidate.name}: " + _changed(fields)],
                     {**_rev("trn_terms", row), **_rev("trn_years", year)}, fields)
 
     def _apply_term_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_terms", p["id"], plan.extra)
         return {"id": p["id"], "term": self._term_view(r, p["id"])}
+
+    def _left_behind(self, r, moved: Term) -> list[Finding]:
+        """Moving a term does not move its lessons and exams: the classes that would no longer fit it are named here.
+        Only a warning, because their timetable can be put right after the term and is judged again when it is published."""
+        found = [f for f in self._diff(r, moved.id, lambda s: replace(s, terms=(moved,))) if f.level == BLOCK]
+        of = {row["id"]: row["section_code"] for row in r.query(
+            """SELECT id, section_code FROM trn_sections WHERE term_id=? UNION ALL
+               SELECT m.id, s.section_code FROM trn_meetings m JOIN trn_sections s ON s.id = m.section_id WHERE s.term_id=? UNION ALL
+               SELECT e.id, s.section_code FROM trn_exams e JOIN trn_sections s ON s.id = e.section_id WHERE s.term_id=?""", (moved.id,) * 3)}
+        codes = sorted({of[ref] for f in found for ref in re.split(r"[|:]", f.ref) if ref in of})
+        if not codes:
+            return []
+        named = ", ".join(codes[:10]) + (f" và {len(codes) - 10} lớp khác" if len(codes) > 10 else "")
+        return [rules.finding("MEETING_OUTSIDE_TERM", f"Sau khi sửa, lịch học hoặc lịch thi của {len(codes)} lớp không còn khớp với {moved.name}: {named}. "
+                              "Sửa lịch các lớp này trước khi công bố thời khóa biểu.", moved.id, WARN)]
+
+    def _plan_term_delete(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._row(r, "trn_terms", p.get("id"), "học kỳ")
+        year = self._draft_year(r, row["year_id"])
+        sections = r.one("SELECT COUNT(*) n FROM trn_sections WHERE term_id=? AND deleted_at IS NULL", (row["id"],))["n"]
+        rounds = r.query("SELECT * FROM trn_rounds WHERE term_id=? AND deleted_at IS NULL", (row["id"],))
+        if row["status"] != "PLANNING" or sections or any(x["opened_at"] for x in rounds):
+            raise _conflict("TERM_IN_USE", f"{row['name']} đã có lớp học phần hoặc đã mở đợt nên không bỏ khỏi kế hoạch được.")
+        return Plan([], [f"Bỏ {row['name']} khỏi kế hoạch năm học {rules.year_text(year['code'])}."]
+                    + ([f"Bỏ theo {len(rounds)} đợt đã lên kế hoạch của học kỳ này."] if rounds else []),
+                    {**_rev("trn_terms", row), **_rev("trn_years", year)}, {"rounds": [x["id"] for x in rounds]})
+
+    def _apply_term_delete(self, c, r, identity, p, plan) -> dict:
+        for table, row_id in [("trn_terms", p["id"]), *(("trn_rounds", x) for x in plan.extra["rounds"])]:
+            self._update(c, table, row_id, {"deleted_at": self._stamp()})
+        return {"id": p["id"], "deleted": True}
 
     # ================================================================================================ rounds
     def _notice(self, value: Any) -> dict[str, Any]:
@@ -2407,9 +2471,10 @@ class TrainingService:
                 "groups": [{"key": k, "items": sorted(v, key=lambda c: c["starts_at"])} for k, v in sorted(groups.items())]}
 
     def free_rooms(self, identity: IdentityContext, term_id: str, weekday: int, period_from: int, period_to: int,
-                   kind: str | None = None, capacity: int | None = None, weeks: Collection[int] | None = None) -> list[dict[str, Any]]:
+                   kind: str | None = None, capacity: int | None = None, weeks: Collection[int] | None = None,
+                   moving: str | None = None) -> list[dict[str, Any]]:
         """Rooms for a weekly slot over the term's teaching weeks (or only ``weeks``, the meeting's week pattern): free ones
-        first, then the weeks each other room is held."""
+        first, then the weeks each other room is held. ``moving`` is the meeting being moved: it does not stand in its own way."""
         self._require(identity, *OFFICE_READ)
         _, _, term = self._term(self.store, term_id)
         snapshot = load_snapshot(self.store, [term_id])
@@ -2425,7 +2490,7 @@ class TrainingService:
         for items in snapshot_sessions(snapshot).values():
             for x in items:
                 span = slots.get(x.week)
-                if span and x.starts_at < span[1] and span[0] < x.ends_at:
+                if span and x.starts_at < span[1] and span[0] < x.ends_at and x.meeting_id != moving:
                     busy[x.room_code].add(x.week)
         for e in snapshot.exams:
             for code, _ in e.rooms:

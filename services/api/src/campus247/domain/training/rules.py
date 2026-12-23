@@ -228,9 +228,10 @@ def special_needs_decision(section: Section, course: Course, meetings: Iterable[
     kinds = sorted({m.kind for m in meetings if m.kind in ("TH", "TN")})
     if not kinds and not course.special:
         return []
-    what = "học phần đặc thù" if course.special and not kinds else "buổi " + ", ".join(kinds)
-    return [finding("SPECIAL_NEEDS_DECISION", f"Lớp {section.section_code} xếp tập trung có {what} nhưng chưa có quyết định "
-                    "lịch học của Hiệu trưởng.", section.id)]
+    words = {"TH": "thực hành", "TN": "thí nghiệm"}
+    what = "là học phần đặc thù" if not kinds else "có buổi " + ", ".join(words[kind] for kind in kinds)
+    return [finding("SPECIAL_NEEDS_DECISION", f"Lớp {section.section_code} học tập trung và {what} nhưng chưa có quyết định lịch học của "
+                    "Hiệu trưởng. Đề nghị Ban Giám hiệu ra quyết định cho lớp này trước.", section.id)]
 
 
 def online_share(program_code: str, total_credits: float, online_credits: float) -> list[Finding]:

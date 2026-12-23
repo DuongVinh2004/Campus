@@ -110,12 +110,12 @@ describe("training office and registration toasts", () => {
   });
 
   it("has a message for every action the service can confirm", () => {
-    const actions = ["year.create", "year.update", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
-      "term.create", "term.update", "round.create", "round.update", "round.delete", "round.open", "round.close", "department.create", "course.create",
+    const actions = ["year.create", "year.update", "year.delete", "year.submit", "year.amend", "year.approve", "year.return", "decision.create",
+      "term.create", "term.update", "term.delete", "round.create", "round.update", "round.delete", "round.open", "round.close", "department.create", "course.create",
       "course.update", "course.delete", "curriculum.import", "curriculum.item_update", "section.create", "section.update",
       "section.cancel", "section.enrol_class", "section.assign", "meeting.create", "meeting.update", "meeting.delete",
       "exam.create", "exam.update", "exam.delete", "term.publish", "term.finalize", "meeting.change", "wishes.open_section", "withdrawal.decide",
-      "enrol.create", "enrol.cancel", "withdrawal.create", "wish.create"];
+      "wishes.decline", "enrol.create", "enrol.cancel", "withdrawal.create", "withdrawal.retract", "wish.create", "wish.retract"];
     expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
     expect(TRAINING_ACTION_MESSAGES["term.finalize"]).toBe("Đã chốt danh sách lớp.");
     expect(TRAINING_ACTION_MESSAGES["meeting.change"]).toBe("Đã điều chỉnh buổi học.");

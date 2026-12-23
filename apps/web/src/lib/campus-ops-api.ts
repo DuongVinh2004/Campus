@@ -267,11 +267,11 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.import_demo": "Nạp dữ liệu đào tạo mô phỏng", "training.link_existing": "Nối dữ liệu có sẵn với Phòng Đào tạo",
   "training.materialize": "Đưa lịch đã phát hành vào thời khóa biểu",
   // Every write of the training office is logged as training.<action> (ACTIONS in application/training/service.py).
-  "training.year.create": "Tạo kế hoạch năm học", "training.year.update": "Sửa kế hoạch năm học",
+  "training.year.create": "Tạo kế hoạch năm học", "training.year.update": "Sửa kế hoạch năm học", "training.year.delete": "Bỏ kế hoạch năm học",
   "training.year.submit": "Trình kế hoạch năm học", "training.year.amend": "Điều chỉnh kế hoạch năm học đã duyệt",
   "training.year.approve": "Duyệt kế hoạch năm học", "training.year.return": "Trả lại kế hoạch năm học",
   "training.decision.create": "Ra quyết định của Ban Giám hiệu", "training.term.create": "Thêm học kỳ",
-  "training.term.update": "Sửa học kỳ", "training.round.create": "Thêm đợt đăng ký", "training.round.update": "Sửa đợt đăng ký", "training.round.delete": "Bỏ đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
+  "training.term.update": "Sửa học kỳ", "training.term.delete": "Bỏ học kỳ khỏi kế hoạch", "training.round.create": "Thêm đợt đăng ký", "training.round.update": "Sửa đợt đăng ký", "training.round.delete": "Bỏ đợt đăng ký", "training.round.open": "Mở đợt đăng ký",
   "training.round.close": "Đóng đợt đăng ký", "training.department.create": "Thêm bộ môn", "training.course.create": "Thêm học phần",
   "training.course.update": "Sửa học phần", "training.course.delete": "Xóa học phần",
   "training.curriculum.import": "Nhập kế hoạch giảng dạy", "training.curriculum.item_update": "Sửa học phần trong chương trình",

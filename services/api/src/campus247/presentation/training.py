@@ -52,6 +52,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("POST", _T + "/years"): _act("year.create"),
     ("GET", _T + "/years/{year_id}"): _ANY_TRAINING,
     ("PUT", _T + "/years/{year_id}"): _act("year.update"),
+    ("DELETE", _T + "/years/{year_id}"): _act("year.delete"),
     ("POST", _T + "/years/{year_id}:submit"): _act("year.submit"),
     ("POST", _T + "/years/{year_id}:amend"): _act("year.amend"),
     ("POST", _T + "/years/{year_id}:approve"): _act("year.approve"),
@@ -59,6 +60,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _T + "/years/{year_id}/terms"): _ANY_TRAINING,
     ("POST", _T + "/years/{year_id}/terms"): _act("term.create"),
     ("PUT", _T + "/terms/{term_id}"): _act("term.update"),
+    ("DELETE", _T + "/terms/{term_id}"): _act("term.delete"),
     ("GET", _T + "/terms/{term_id}/rounds"): OFFICE_READ,
     ("POST", _T + "/terms/{term_id}/rounds"): _act("round.create"),
     ("PUT", _T + "/rounds/{round_id}"): _act("round.update"),
@@ -373,6 +375,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def update_year(year_id: str, body: YearUpdateBody, request: Request):
         return preview(request, "year.update", body, id=year_id)
 
+    @router.delete(base + "/years/{year_id}")
+    def delete_year(year_id: str, request: Request):
+        return preview(request, "year.delete", id=year_id)
+
     @router.post(base + "/years/{year_id}:submit")
     def submit_year(year_id: str, request: Request):
         return preview(request, "year.submit", id=year_id)
@@ -400,6 +406,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     @router.put(base + "/terms/{term_id}")
     def update_term(term_id: str, body: TermUpdateBody, request: Request):
         return preview(request, "term.update", body, id=term_id)
+
+    @router.delete(base + "/terms/{term_id}")
+    def delete_term(term_id: str, request: Request):
+        return preview(request, "term.delete", id=term_id)
 
     @router.get(base + "/terms/{term_id}/rounds")
     def rounds(term_id: str, request: Request):
@@ -532,9 +542,10 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def free_rooms(request: Request, term: str = Query(max_length=64), weekday: int = Query(ge=0, le=6),
                    period_from: int = Query(alias="from", ge=1, le=20), period_to: int = Query(alias="to", ge=1, le=20),
                    kind: str | None = Query(default=None, max_length=20), capacity: int | None = Query(default=None, ge=1, le=1000),
-                   weeks: str | None = Query(default=None, max_length=200, pattern=r"^\d{1,2}(,\d{1,2})*$")):
+                   weeks: str | None = Query(default=None, max_length=200, pattern=r"^\d{1,2}(,\d{1,2})*$"),
+                   moving: str | None = Query(default=None, max_length=64)):
         chosen = [int(w) for w in weeks.split(",")] if weeks else None
-        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity, chosen)})
+        return _json({"items": service.free_rooms(identity(request), term, weekday, period_from, period_to, kind, capacity, chosen, moving)})
 
     @router.get(base + "/terms/{term_id}/days-off")
     def days_off(term_id: str, request: Request):

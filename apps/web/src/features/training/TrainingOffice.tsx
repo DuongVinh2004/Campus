@@ -24,6 +24,8 @@ export interface OfficeContext {
   year: TrainingYear | null; terms: TrainingTerm[]; term: TrainingTerm | null; reload: () => void;
   /** After a school year was created: reload the list and select it. */
   onYearCreated?: (yearId: string) => void;
+  /** After a draft year was taken away: reload the list and select the newest one left. */
+  onYearDeleted?: (yearId: string) => void;
   onOpenTab: (tab: OfficeTab) => void;
 }
 
@@ -86,7 +88,8 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
   };
   const reload = () => { years.reload(); terms.reload(); };
   const onYearCreated = (id: string) => { years.reload(); setYearId(id); setTermId(""); };
-  const context: OfficeContext = { year, terms: termList, term, reload, onYearCreated, onOpenTab: openTab };
+  const onYearDeleted = (id: string) => { askedYear.current = id; years.reload(); setTermId(""); };
+  const context: OfficeContext = { year, terms: termList, term, reload, onYearCreated, onYearDeleted, onOpenTab: openTab };
 
   return (
     <div className="tr-office">
