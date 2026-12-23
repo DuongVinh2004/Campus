@@ -49,6 +49,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Dependencies (23 Dec 2026): pypdf 7.2.0, a new major version, closes GHSA-vxwm-8m4v-3m2w (a crafted PDF could use a very large amount of memory). The text read from PDF files is unchanged.
 - Adding documents: automatic numbering, merged cells, formulas and text boxes of Word files; one document the system fails on no longer holds up the others; an index build that was stopped or lost is made again.
 - Crawling: the text of a page no longer changes with the day, the visit counter or the side boxes, so an unchanged page is not proposed as a new version; one broken link or slow page no longer ends a run; a source that never answered, or only with server errors, is reported as failed.
 - Crawling: the date of an article is no longer taken from the clock of the site or from other news; the summary, tables and articles beside the longest part of a page are kept; a notice of one sentence or one picture is found beside a long column of news; attachments a run had no time for are read first in the next one.
