@@ -19,7 +19,19 @@ from campus247.ports.learning_rendition import PDF_MEDIA_TYPE, PPTX_MEDIA_TYPE
 from campus247.application.learning.scanner import UnavailableScanner  # noqa: E402,F401 -- the default scanner lives in the application layer
 
 
-async def run_bounded(arguments, *, timeout, env=None, capture=False):
+PDF_MEMORY_BYTES = 1536 * 1024**2  # address space of one PDF child; the largest course PDFs need a small part of it
+
+
+def _limit_memory(process, memory):
+    """A crafted PDF can make the parser ask for gigabytes well within the time limit. Linux only: Windows has no such call."""
+    try:
+        import resource
+        resource.prlimit(process.pid, resource.RLIMIT_AS, (memory, memory))
+    except (ImportError, AttributeError, ProcessLookupError):
+        pass
+
+
+async def run_bounded(arguments, *, timeout, env=None, capture=False, memory=None):
     """Run a child process with a hard time limit; returns (exit code, stdout bytes or None).
 
     asyncio subprocesses need the Proactor loop on Windows, but uvicorn's multi-worker mode runs the selector loop
@@ -28,6 +40,8 @@ async def run_bounded(arguments, *, timeout, env=None, capture=False):
     """
     process = subprocess.Popen(arguments, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE if capture else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if memory is not None:
+        _limit_memory(process, memory)
     try:
         stdout, _ = await asyncio.to_thread(process.communicate, None, timeout)
     except subprocess.TimeoutExpired:
@@ -218,7 +232,7 @@ class LearningBlobStore:
         environment = self._pdf_environment()
         try:
             returncode, stdout = await run_bounded([sys.executable, '-B', str(helper), str(source), str(destination),
-                                                    str(self.workspace)], timeout=45, env=environment, capture=True)
+                                                    str(self.workspace)], timeout=45, env=environment, capture=True, memory=PDF_MEMORY_BYTES)
         except TimeoutError:
             raise LearningError(503, 'PDF_VIEW_TIMEOUT', 'Quá thời gian chuẩn bị bản PDF xem.') from None
         require(returncode == 0 and len(stdout) <= 4096, 422, 'PDF_VIEW_INVALID', 'Chưa xác minh được bản PDF tối ưu để đọc.')
@@ -241,7 +255,7 @@ print(json.dumps({'page_count':n,'has_text_layer':has_text}))
 """
         try:
             returncode, stdout = await run_bounded([sys.executable, "-B", "-c", script, str(path)], timeout=45,
-                                                   env=self._pdf_environment(), capture=True)
+                                                   env=self._pdf_environment(), capture=True, memory=PDF_MEMORY_BYTES)
         except TimeoutError:
             raise LearningError(422, "PDF_TIMEOUT", "Không xử lý được PDF trong thời gian cho phép.") from None
         require(returncode == 0 and len(stdout) < 2048, 422, "INVALID_PDF", "PDF hỏng, có mật khẩu hoặc vượt giới hạn 500 trang.")
@@ -272,7 +286,7 @@ print(json.dumps((r.pages[p].extract_text() or '')[:10000]))
 """
         try:
             returncode, stdout = await run_bounded([sys.executable, "-B", "-c", script, str(self.path(key)), str(page_no)],
-                                                   timeout=15, env=self._pdf_environment(), capture=True)
+                                                   timeout=15, env=self._pdf_environment(), capture=True, memory=PDF_MEMORY_BYTES)
         except TimeoutError:
             raise LearningError(503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của trang.") from None
         require(returncode == 0 and len(stdout) <= 80000, 503, "SOURCE_UNAVAILABLE", "Chưa đọc được nguồn trang.")
@@ -290,7 +304,7 @@ print(json.dumps([(p.extract_text() or '')[:10000] for p in r.pages]))
 """
         try:
             returncode, stdout = await run_bounded([sys.executable, "-B", "-c", script, str(self.path(key)), str(page_count)],
-                                                   timeout=60, env=self._pdf_environment(), capture=True)
+                                                   timeout=60, env=self._pdf_environment(), capture=True, memory=PDF_MEMORY_BYTES)
         except TimeoutError:
             raise LearningError(503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của tài liệu.") from None
         require(returncode == 0 and len(stdout) <= 500 * 80000, 503, "SOURCE_UNAVAILABLE", "Chưa đọc được chữ của tài liệu.")
