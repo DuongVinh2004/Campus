@@ -34,7 +34,7 @@ it.each([false, true])("keeps an explanation draft when a suspended write resolv
   }));
   const resume = retained(<PageExplanations actorId="teacher" sessionId="session" materials={materials} canManage
     onPublish={vi.fn()} onOpen={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("Phiên bản nguồn"), { target: { value: versionId } });
+  fireEvent.change(screen.getByLabelText("Bài giảng"), { target: { value: versionId } });
   fireEvent.change(screen.getByLabelText("Nội dung lời giải"), { target: { value: "Private unfinished explanation" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp lời giải" }));
   await waitFor(() => expect(writes).toBe(1));
@@ -52,8 +52,8 @@ it("recovers the version-change banner after a transient read failure and sessio
     target_version_no: 2, mode: "WHOLE_DOCUMENT", reason: "Recovered source description", target_guidance: "", items: [],
   } })));
   const resume = retained(<VersionChangeBanner actorId="student" versionId={versionId} onOpen={vi.fn()} />);
-  await screen.findByText("Chưa đọc được mô tả thay đổi.");
+  await screen.findByText("Chưa tải được danh sách trang đã thay đổi.");
   await resume();
-  await screen.findByText("Trang thay đổi trong phiên bản này");
-  expect(screen.queryByText("Chưa đọc được mô tả thay đổi.")).toBeNull();
+  await screen.findByText("Bản này có gì thay đổi");
+  expect(screen.queryByText("Chưa tải được danh sách trang đã thay đổi.")).toBeNull();
 });

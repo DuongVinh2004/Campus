@@ -25,8 +25,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("a new source is shown as dry-run only, with the warning, and ingestion is off", async () => {
   render(<KnowledgeCrawl />);
   expect(await screen.findByText("Chỉ chạy thử")).toBeTruthy();
-  expect(screen.getByText(/Xem báo cáo chạy thử trước khi bật nạp/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Chạy ngay" })).toBeNull();          // no real run before ingestion is switched on
+  expect(screen.getByText(/Hãy xem báo cáo chạy thử rồi mới bật lấy tài liệu/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Lấy ngay" })).toBeNull();          // no real run before ingestion is switched on
   expect(screen.getByText(/Sẽ tạo mới: 3/)).toBeTruthy();
 });
 
@@ -39,7 +39,7 @@ it("the report lists each decision with its reason, including pages kept out for
 
 it("switching ingestion on and requesting a dry run send the right commands", async () => {
   render(<KnowledgeCrawl />);
-  fireEvent.click(await screen.findByRole("button", { name: "Bật nạp" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Bật lấy tài liệu" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/s1/settings"))).toBe(true));
   expect(JSON.parse(calls.find(c => c.url.endsWith("/s1/settings"))!.body!)).toEqual({ ingest_enabled: true });
   fireEvent.click(screen.getByRole("button", { name: /Chạy thử/ }));
@@ -50,14 +50,15 @@ it("switching ingestion on and requesting a dry run send the right commands", as
 it("an ingesting source offers a real run and can be switched back to dry run", async () => {
   sources = [source({ ingest_enabled: true, last_status: "OK" })];
   render(<KnowledgeCrawl />);
-  expect(await screen.findByText("Đang nạp tài liệu")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Chạy ngay" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Tắt nạp" })).toBeTruthy();
+  expect(await screen.findByText("Đang lấy tài liệu")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Lấy ngay" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Tắt lấy tài liệu" })).toBeTruthy();
 });
 
 it("creating a source posts the seed addresses, one per line, always as approval-first", async () => {
   const { container } = render(<KnowledgeCrawl />);
   await screen.findByText("Thông báo đào tạo");
+  fireEvent.click(screen.getByRole("button", { name: "Thêm nguồn" }));
   fireEvent.change(container.querySelector('input[name="name"]')!, { target: { value: "Tin phòng Công tác sinh viên" } });
   fireEvent.change(container.querySelector('input[name="owner_unit"]')!, { target: { value: "Phòng CTSV" } });
   fireEvent.change(container.querySelector('textarea[name="seed_urls"]')!, { target: { value: "https://huce.edu.vn/a\nhttps://huce.edu.vn/b" } });
@@ -76,7 +77,7 @@ it("an account that may not manage crawl sources gets the reason once: no form, 
     });
     render(<KnowledgeCrawl />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Cần phiên quản trị tri thức đúng tenant.");
-    expect(screen.queryByText("Thêm nguồn tự động")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm nguồn" })).toBeNull();
     expect(screen.queryByText("Đang tải…")).toBeNull();
     vi.advanceTimersByTime(30_000);
     expect(calls).toHaveLength(1);

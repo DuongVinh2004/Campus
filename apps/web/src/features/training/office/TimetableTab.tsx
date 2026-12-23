@@ -4,18 +4,21 @@
 // term's period set. Picking a cell opens the side panel: the meetings there with their findings, and (before the term
 // is finalized) a form to add a meeting: section, periods, the weeks it runs, then a room among those of the right kind
 // and size, free ones first. After the term is finalized the same panel offers "Điều chỉnh buổi": pick the weeks, change
-// room or time or cancel, with a reason. Findings show on the cells: red = BLOCK, amber = WARN, with the clause. The rows
-// are the periods the API sends with the grid; days off come from GET /terms/{id}/days-off.
-import React, { useEffect, useMemo, useState } from "react";
+// room or time or cancel, with a reason. Findings show on the blocks: red = BLOCK, amber = WARN. The rows are the periods
+// the API sends with the grid; days off come from GET /terms/{id}/days-off.
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, MousePointerClick, X } from "lucide-react";
+import { IconButton } from "@/components/shared/IconButton";
 import {
-  GRID_BY_LABEL, MEETING_KIND_LABEL, ROOM_KIND_LABEL, WEEKDAY_LABEL, hhmm, spanPeriods, termWeeks, trainingApi,
+  GRID_BY_LABEL, MEETING_KIND_LABEL, ROOM_KIND_LABEL, WEEKDAY_LABEL, hhmm, spanPeriods, termWeeks, trainingApi, weekOfToday,
   type DayOff, type FreeRoom, type GridBy, type GridItem, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
   type TrainingSection, type TrainingTerm,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
-import { NeedTerm } from "../TrainingOffice";
-import { FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
-import { WeekGrid, type GridEntry } from "../WeekGrid";
+import { NeedTerm } from "./NeedTerm";
+import { FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
+import { WeekGrid, periodUnit, type GridEntry } from "../WeekGrid";
+import { Field, CheckedForm } from "@/components/shared/fields";
 
 export interface PlacedItem extends GridItem { from: number; to: number; meetingId?: string; found: TrainingFinding[] }
 
@@ -37,10 +40,12 @@ export function placeItems(grid: TrainingGrid, key: string, periods: Period[], s
   });
 }
 
-export function toEntries(placed: PlacedItem[]): GridEntry[] {
+/** A block says what the chosen view does not: seen by room it leaves the room out, seen by lecturer the lecturer. */
+export function toEntries(placed: PlacedItem[], by: GridBy = "room"): GridEntry[] {
   return placed.map((p, index) => ({
     id: `${p.meetingId ?? p.section_id}-${index}`, weekday: p.weekday, period_from: p.from, period_to: p.to,
-    title: `${p.course_code} ${p.section_code}`, subtitle: [p.room_code, p.lecturer_name, MEETING_KIND_LABEL[p.kind]].filter(Boolean).join(" · "),
+    title: sectionName(p),
+    subtitle: [by !== "course" && p.course_name, by !== "room" && p.room_code, by !== "lecturer" && (p.lecturer_name || "chưa có giảng viên"), p.kind !== "LT" && MEETING_KIND_LABEL[p.kind]].filter((line): line is string => !!line),
     findings: p.found,
   }));
 }
@@ -62,14 +67,39 @@ function DayOffWeeks({ off, candidates, refused, onDrop }: { off: Map<number, Da
   const listed = candidates.filter(w => off.has(w));
   if (!listed.length && !refused.length) return null;
   return (
-    <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="off-weeks">
-      <ul>{listed.map(w => { const d = off.get(w)!; return <li key={w}>Bỏ tuần {w} (ngày {d.date.slice(8, 10)}/{d.date.slice(5, 7)} – {d.name})</li>; })}</ul>
+    <div className="tr-off" data-testid="off-weeks">
+      {listed.map(w => { const d = off.get(w)!; return <p key={w}>Bỏ tuần {w} (ngày {d.date.slice(8, 10)}/{d.date.slice(5, 7)} là {d.name}).</p>; })}
       {refused.length > 0 && <button type="button" className="fluent-btn-secondary" onClick={() => onDrop(refused)}>Bỏ các tuần nghỉ</button>}
     </div>
   );
 }
 
-export function TimetableTab({ term, year }: OfficeContext) {
+function WeekPicker({ weeks, picked, onToggle }: { weeks: number[]; picked: number[]; onToggle: (week: number) => void }) {
+  return (
+    <div className="tr-weekpick">{weeks.map(w => (
+      <label key={w}><input type="checkbox" checked={picked.includes(w)} onChange={() => onToggle(w)} />{w}</label>
+    ))}</div>
+  );
+}
+
+/** Free rooms first; picking one fills the room field. */
+function RoomList({ rooms, room, name, empty, onPick }: { rooms: FreeRoom[]; room: string; name: string; empty: string; onPick: (room: string) => void }) {
+  if (rooms.length === 0) return <p className="campus-note" data-testid="empty">{empty}</p>;
+  return (
+    <ul aria-label="Phòng gợi ý" className="tr-rooms">{[...rooms].sort((a, b) => Number(b.free) - Number(a.free)).map(r => (
+      <li key={r.room_code}><label>
+        <input type="radio" name={name} checked={room === r.room_code} onChange={() => onPick(r.room_code)} />
+        <strong>{r.room_code}</strong><span>{r.capacity} chỗ, {(ROOM_KIND_LABEL[r.kind] ?? r.kind).toLowerCase()}</span>
+        <em data-free={r.free || undefined}>{r.free ? "Trống mọi tuần đã chọn" : `Bận tuần ${weekRanges(r.busy_weeks)}`}</em>
+      </label></li>
+    ))}</ul>
+  );
+}
+
+const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const span = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
+
+export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   const weeks = term ? termWeeks(term, year?.week1_monday) : null;
   const [by, setBy] = useState<GridBy>("room");
   const [key, setKey] = useState("");
@@ -77,16 +107,23 @@ export function TimetableTab({ term, year }: OfficeContext) {
   const [picked, setPicked] = useState<{ weekday: number; period: number } | null>(null);
   // Kept here, not in the side panel: the grid reloads after a change and the panel unmounts while it loads.
   const [changed, setChanged] = useState<OutboxResult | null>(null);
+  const panel = useRef<HTMLElement>(null);
   const termId = term?.id;
-  useEffect(() => { setChanged(null); }, [termId]);
-  const shown = week ?? weeks?.first ?? 1;
+  useEffect(() => { setChanged(null); setWeek(null); setPicked(null); }, [termId]);
+  const allWeeks = weeks ? [...weeks.teaching, ...weeks.exam] : [];
+  const shown = week ?? weekOfToday(weeks?.teaching ?? [], year?.week1_monday);
   const grid = useLoad(term ? `grid:${term.id}:${by}:${shown}` : null, () => trainingApi.grid(term!.id, by, shown));
   const sections = useLoad(term ? `sections:${term.id}:grid` : null, () => trainingApi.sections(term!.id));
   const off = useLoad(term ? `days-off:${term.id}` : null, () => trainingApi.daysOff(term!.id));
+  // Under 1100px the panel stands below the grid, out of sight: a pick brings it up.
+  useEffect(() => {
+    if (picked && window.matchMedia?.("(max-width: 1099px)").matches) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [picked]);
 
-  if (!term || !weeks) return <NeedTerm term={term} />;
+  if (!term || !weeks) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   const data = grid.data;
   const periods = data?.periods ?? [];
+  const unit = periodUnit(periods).toLowerCase();
   const keys = (data?.groups ?? []).map(g => g.key);
   const current = keys.includes(key) ? key : keys[0] ?? "";
   const placed = data ? placeItems(data, current, periods, sections.data ?? []) : [];
@@ -94,49 +131,57 @@ export function TimetableTab({ term, year }: OfficeContext) {
   (data?.days ?? []).forEach((day, weekday) => { const note = term.day_notes?.[day]; if (note) daysOff[weekday] = note; });
   (off.data?.items ?? []).filter(d => d.week === shown).forEach(d => { daysOff[d.weekday] = d.name; });
   const here = picked ? placed.filter(p => p.weekday === picked.weekday && p.from <= picked.period && picked.period <= p.to) : [];
-  const allWeeks = [...weeks.teaching, ...weeks.exam];
   const examWeek = weeks.exam.includes(shown);
+  const go = (next: number) => { setWeek(next); setPicked(null); };
+  const index = allWeeks.indexOf(shown);
+  const nameOf = (k: string) => by === "course" ? `${data?.groups.find(g => g.key === k)?.items[0]?.course_name ?? ""} (${k})` : k;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">Xem theo<select value={by} onChange={e => { setBy(e.target.value as GridBy); setKey(""); setPicked(null); }}>
-          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <option key={b} value={b}>{GRID_BY_LABEL[b]}</option>)}</select></label>
-        <label className="text-sm">{GRID_BY_LABEL[by]}<select value={current} onChange={e => { setKey(e.target.value); setPicked(null); }} disabled={!keys.length}>
-          {!keys.length && <option value="">—</option>}
-          {keys.map(k => <option key={k} value={k}>{k}</option>)}</select></label>
-        <label className="text-sm">Tuần<select value={shown} onChange={e => { setWeek(Number(e.target.value)); setPicked(null); }}>
-          {allWeeks.map(w => <option key={w} value={w}>Tuần {w}{weeks.exam.includes(w) ? " (thi)" : ""}</option>)}</select></label>
-        <span className="text-xs text-[var(--text-secondary)]">Số tuần đánh theo năm học; tuần học {weeks.teaching[0]}–{weeks.teaching[weeks.teaching.length - 1]}.
-          {data?.days?.length ? ` Từ ${data.days[0].split("-").reverse().join("/")}.` : ""}</span>
+    <section className="campus-panel" aria-label="Thời khóa biểu">
+      <div className="tr-toolbar">
+        <div className="campus-segments" role="group" aria-label="Xem theo">
+          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => { setBy(b); setKey(""); setPicked(null); }}>{GRID_BY_LABEL[b]}</button>)}
+        </div>
+        <div className="tr-weeknav">
+          <IconButton label="Tuần trước" icon={<ChevronLeft size={20} />} variant="outline" disabled={index <= 0} onClick={() => go(allWeeks[index - 1])} />
+          <select aria-label="Tuần" value={shown} onChange={e => go(Number(e.target.value))}>
+            {allWeeks.map(w => <option key={w} value={w}>Tuần {w}{weeks.exam.includes(w) ? " (thi)" : ""}</option>)}</select>
+          <IconButton label="Tuần sau" icon={<ChevronRight size={20} />} variant="outline" disabled={index === allWeeks.length - 1} onClick={() => go(allWeeks[index + 1])} />
+        </div>
+        {keys.length > 0 && <select className="tr-key" aria-label={GRID_BY_LABEL[by]} value={current} onChange={e => { setKey(e.target.value); setPicked(null); }}>
+          {keys.map(k => <option key={k} value={k}>{nameOf(k)}</option>)}</select>}
       </div>
-      {changed && <OutboxNote outbox={changed} what="Điều chỉnh" />}
+      {changed && <OutboxNote outbox={changed} what="Đã điều chỉnh buổi học" />}
       {grid.loading ? <Loading label="Đang tải thời khóa biểu…" /> : grid.error ? <LoadError message={grid.error} onRetry={grid.reload} /> : data && (
-        <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
-          <div className="space-y-2">
-            {placed.length === 0 && <p className="text-sm" data-testid="empty">{keys.length ? `Tuần ${shown} chưa có buổi nào của ${current}.` : `Tuần ${shown} chưa có buổi học nào.`} Chọn một ô để thêm buổi.</p>}
-            <WeekGrid label={`Thời khóa biểu tuần ${shown} theo ${GRID_BY_LABEL[by].toLowerCase()}${current ? ` ${current}` : ""}`} periods={periods}
-              entries={toEntries(placed)} daysOff={daysOff} selected={picked}
+        <div className="tr-timetable">
+          <div>
+            {placed.length === 0 && <p className="campus-note" data-testid="empty">{keys.length ? `Tuần ${shown} chưa có buổi nào của ${nameOf(current)}.` : examWeek ? `Tuần ${shown} là tuần thi, không có buổi học.` : `Tuần ${shown} chưa có buổi học nào.`}</p>}
+            <WeekGrid label={`Thời khóa biểu tuần ${shown} theo ${GRID_BY_LABEL[by].toLowerCase()}${current ? ` ${nameOf(current)}` : ""}`} periods={periods}
+              entries={toEntries(placed, by)} daysOff={daysOff} dates={data.days} selected={picked}
               onSelect={(weekday, period) => setPicked({ weekday, period })} />
-            {term.period_set === "HUCE_15" && <p className="text-xs">Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút (Sổ tay sinh viên HUCE 2026–2027, tr. 30).</p>}
+            {term.period_set === "HUCE_15" && <p className="campus-note">Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút (Sổ tay sinh viên 2026–2027, tr. 30).</p>}
           </div>
-          <aside className="campus-card space-y-2" aria-label="Chi tiết ô đã chọn">
-            {!picked ? <p className="text-sm">Chọn một ô trên lưới (bấm chuột, hoặc phím mũi tên rồi Enter).</p> : (
+          <aside ref={panel} className="tr-cellpanel" aria-label="Chi tiết ô đã chọn">
+            {!picked ? <p className="tr-cellhint"><MousePointerClick size={22} aria-hidden="true" />{term.status === "FINALIZED" ? "Chọn một buổi trên lưới để xem chi tiết hoặc điều chỉnh." : "Chọn một ô trên lưới để xem buổi học hoặc thêm buổi mới."}</p> : (
               <>
-                <h3 className="text-sm font-semibold">{WEEKDAY_LABEL[picked.weekday]}, tiết {picked.period}{daysOff[picked.weekday] ? ` (nghỉ: ${daysOff[picked.weekday]})` : ""}</h3>
-                {here.map((item, index) => <MeetingDetail key={`${item.section_id}-${index}`} item={item} term={term} shownWeek={shown} periods={periods}
+                <div className="campus-panel-head">
+                  <h3>{WEEKDAY_LABEL[picked.weekday]}{data.days[picked.weekday] ? ` ${shortDate(data.days[picked.weekday])}` : ""}, {unit} {picked.period}</h3>
+                  <IconButton label="Bỏ chọn ô" icon={<X size={20} />} onClick={() => setPicked(null)} />
+                </div>
+                {daysOff[picked.weekday] && <p className="campus-warn">Ngày nghỉ: {daysOff[picked.weekday]}.</p>}
+                {here.map((item, i) => <MeetingDetail key={`${item.section_id}-${i}`} item={item} term={term} shownWeek={shown} periods={periods}
                   sections={sections.data ?? []} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); grid.reload(); sections.reload(); }} />)}
-                {term.status === "FINALIZED" ? <p className="text-sm">Học kỳ đã chốt: sửa từng buổi bằng “Điều chỉnh buổi” ở mỗi buổi bên trên (Điều 6.6).</p>
-                  : examWeek ? <p className="text-sm">Tuần thi không xếp buổi học; xếp lịch thi ở thẻ Lịch thi.</p>
-                  : <AddMeeting term={term} sections={sections.data ?? []} sectionsLoading={sections.loading} weekday={picked.weekday} period={picked.period}
-                      periods={periods} teachingWeeks={weeks.teaching} daysOff={off.data?.items} presetRoom={by === "room" ? current : undefined}
+                {term.status === "FINALIZED" ? here.length === 0 && <p className="campus-note">Ô này trống. Học kỳ đã chốt nên chỉ điều chỉnh được các buổi đã có (Điều 6.6).</p>
+                  : examWeek ? <p className="campus-note">Tuần thi không xếp buổi học. Xếp lịch thi ở thẻ <button type="button" className="campus-text-button" onClick={() => onOpenTab("exams")}>Lịch thi</button>.</p>
+                  : <AddMeeting key={`${picked.weekday}:${picked.period}`} term={term} sections={sections.data ?? []} sectionsLoading={sections.loading && !sections.data} weekday={picked.weekday} period={picked.period}
+                      periods={periods} teachingWeeks={weeks.teaching} daysOff={off.data?.items} presetRoom={by === "room" ? current : undefined} unit={unit}
                       onDone={() => { grid.reload(); sections.reload(); }} />}
               </>
             )}
           </aside>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -144,119 +189,119 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, daysOff, onDo
   item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
   const write = useTrainingWrite();
+  const unit = periodUnit(periods).toLowerCase();
+  const planned = sections.find(s => s.id === item.section_id)?.meetings?.find(m => m.id === item.meetingId)?.weeks;
   const remove = async () => {
     if (!item.meetingId) return;
     const done = await write.run(trainingApi.deleteMeeting(item.meetingId), {
-      title: "Xóa buổi học?", confirmLabel: "Xóa", destructive: true,
-      details: [{ label: "Lớp", value: `${item.course_code} ${item.section_code}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[item.weekday]} tiết ${item.from}–${item.to}` }],
+      title: "Xóa buổi học?", confirmLabel: "Xóa", destructive: true, description: "Buổi này bị xóa ở mọi tuần.",
+      details: [{ label: "Lớp", value: `${item.course_name}, ${sectionName(item)}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[item.weekday]}, ${unit} ${span(item.from, item.to)}` }],
     });
     if (done) onDone();
   };
   return (
-    <div className="space-y-1 border-t pt-2 text-sm" data-testid="cell-meeting">
-      <p><strong>{item.course_code} {item.section_code}</strong> · {item.course_name}<br />
-        {hhmm(item.starts_at)}–{hhmm(item.ends_at)} (tiết {item.from}–{item.to}) · phòng {item.room_code} · {item.lecturer_name ?? "chưa có giảng viên"} · {MEETING_KIND_LABEL[item.kind]}</p>
-      <FindingList findings={item.found} title="Phát hiện của buổi này" />
+    <div className="tr-meeting" data-testid="cell-meeting">
+      <h4>{item.course_name}</h4>
+      <dl className="campus-facts">
+        <div><dt>Lớp</dt><dd>{sectionName(item)}</dd></div>
+        <div><dt>Giờ</dt><dd>{hhmm(item.starts_at)} – {hhmm(item.ends_at)} ({unit} {span(item.from, item.to)})</dd></div>
+        <div><dt>Phòng</dt><dd>{item.room_code}</dd></div>
+        <div><dt>Giảng viên</dt><dd>{item.lecturer_name || "Chưa phân công"}</dd></div>
+        {item.kind !== "LT" && <div><dt>Loại buổi</dt><dd>{MEETING_KIND_LABEL[item.kind]}</dd></div>}
+        {planned && planned.length > 0 && <div><dt>Các tuần</dt><dd>{weekRanges(planned)}</dd></div>}
+      </dl>
+      <FindingList findings={item.found} title="Cần xem lại" />
       <WriteOutcome error={write.error} findings={write.findings} />
-      {term.status !== "FINALIZED" && item.meetingId && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={remove}>Xóa buổi (mọi tuần)</button>}
+      {term.status !== "FINALIZED" && item.meetingId && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={remove}>Xóa buổi này ở mọi tuần</button>}
       {term.status === "FINALIZED" && item.meetingId && (
-        <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods}
-          plannedWeeks={sections.find(s => s.id === item.section_id)?.meetings?.find(m => m.id === item.meetingId)?.weeks ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
+        <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods} plannedWeeks={planned ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
       )}
     </div>
   );
 }
 
-function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods, teachingWeeks: termWeeks, daysOff, presetRoom, onDone }: {
+function AddMeeting({ term, sections, sectionsLoading, weekday, period, periods, teachingWeeks: termWeeks, daysOff, presetRoom, unit, onDone }: {
   term: TrainingTerm; sections: TrainingSection[]; sectionsLoading: boolean; weekday: number; period: number; periods: Period[];
-  teachingWeeks: number[]; daysOff?: DayOff[]; presetRoom?: string; onDone: () => void;
+  teachingWeeks: number[]; daysOff?: DayOff[]; presetRoom?: string; unit: string; onDone: () => void;
 }) {
   const write = useTrainingWrite();
   const off = offWeeks(daysOff, weekday);
   const teachingWeeks = termWeeks.filter(w => !off.has(w));
   const maxPeriod = periods.length ? periods[periods.length - 1].no : period;
-  const [form, setForm] = useState({ section_id: "", code: "", period_to: Math.min(maxPeriod, period + 2), kind: "LT" as MeetingKind });
+  const [form, setForm] = useState({ section_id: "", code: "", period_to: unit === "ca" ? period : Math.min(maxPeriod, period + 2), kind: "LT" as MeetingKind });
   const [picked, setWeeks] = useState<number[]>(termWeeks);
   const weeks = picked.filter(w => !off.has(w));
   const [rooms, setRooms] = useState<FreeRoom[] | null>(null);
   const [room, setRoom] = useState(presetRoom ?? "");
-  const [roomError, setRoomError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const open = useMemo(() => sections.filter(s => s.status !== "CANCELLED"), [sections]);
   const section = open.find(s => s.id === form.section_id);
   const nextCode = (s: TrainingSection | undefined) => `B${(s?.meetings?.length ?? 0) + 1}`;
 
   const suggest = async () => {
-    setRoomError(null); setRooms(null);
+    setProblem(null); setRooms(null);
+    if (!section) { setProblem("Chọn lớp học phần trước, để tìm phòng đủ chỗ."); return; }
     try {
       setRooms(await trainingApi.freeRooms({ term: term.id, weekday, from: period, to: form.period_to, kind: form.kind === "TN" ? "lab" : undefined,
-        capacity: section?.capacity, weeks }));
-    } catch { setRoomError("Không tải được danh sách phòng."); }
+        capacity: section.capacity, weeks }));
+    } catch { setProblem("Không tải được danh sách phòng. Thử lại sau."); }
   };
-  const add = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!section || !room) return;
+  const add = async () => {
+    setProblem(null);
+    if (!section) return;
+    if (!weeks.length) { setProblem("Chọn ít nhất một tuần học."); return; }
     const body = { code: form.code.trim() || nextCode(section), weekday, period_from: period, period_to: form.period_to, room_code: room, weeks, kind: form.kind };
     const done = await write.run(trainingApi.createMeeting(section.id, body), {
       title: "Thêm buổi học?", confirmLabel: "Thêm buổi",
-      details: [{ label: "Lớp", value: `${section.course_code} ${section.section_code}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[weekday]} tiết ${period}–${form.period_to}` },
-        { label: "Phòng", value: room }, { label: "Các tuần", value: weeks.join(", ") }],
+      details: [{ label: "Lớp", value: `${section.course_name}, ${sectionName(section)}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[weekday]}, ${unit} ${span(period, form.period_to)}` },
+        { label: "Phòng", value: room }, { label: "Các tuần", value: weekRanges(weeks) }],
     });
     if (done) onDone();
   };
   const toggle = (w: number) => setWeeks(list => list.includes(w) ? list.filter(x => x !== w) : [...list, w].sort((a, b) => a - b));
+  const presets: [string, number[]][] = [["Mọi tuần", teachingWeeks], ["Tuần lẻ của kỳ", termWeeks.filter((w, i) => i % 2 === 0 && !off.has(w))], ["Tuần chẵn của kỳ", termWeeks.filter((w, i) => i % 2 === 1 && !off.has(w))]];
 
+  if (sectionsLoading) return <Loading label="Đang tải lớp…" />;
   return (
-    <form className="space-y-2 border-t pt-2 text-sm" onSubmit={add} aria-label="Thêm buổi học">
-      <h4 className="font-semibold">Thêm buổi từ tiết {period}</h4>
-      <WriteOutcome error={write.error} findings={write.findings} />
-      {sectionsLoading ? <Loading label="Đang tải lớp…" /> : (
-        <label className="block">Lớp học phần<select required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value, code: "" })}>
+    <div className="tr-add">
+      <CheckedForm label="Thêm buổi học" title={`Thêm buổi từ ${unit} ${period}`} submit="Thêm buổi" busy={write.busy} onSubmit={add}>
+        <Field label="Lớp học phần" wide><select required value={form.section_id} onChange={e => setForm({ ...form, section_id: e.target.value, code: "" })}>
           <option value="">Chọn lớp</option>
-          {open.map(s => <option key={s.id} value={s.id}>{s.course_code} {s.section_code} ({s.capacity} chỗ)</option>)}
-        </select></label>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <label>Mã buổi<input value={form.code} placeholder={nextCode(section)} className="w-16" onChange={e => setForm({ ...form, code: e.target.value })} /></label>
-        <label>Đến tiết<input type="number" min={period} max={maxPeriod} value={form.period_to} className="w-16"
-          onChange={e => setForm({ ...form, period_to: Math.max(period, Math.min(maxPeriod, Number(e.target.value) || period)) })} /></label>
-        <label>Loại<select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as MeetingKind })}>
-          {(Object.keys(MEETING_KIND_LABEL) as MeetingKind[]).map(k => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}</select></label>
-      </div>
-      <fieldset>
-        <legend>Các tuần học (số tuần trong năm)</legend>
-        <DayOffWeeks off={off} candidates={termWeeks} refused={weeksOfDayOffFindings(write.findings)}
-          onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
-        <div className="mb-1 flex gap-1">
-          <button type="button" className="fluent-btn-secondary" onClick={() => setWeeks(teachingWeeks)}>Tất cả</button>
-          <button type="button" className="fluent-btn-secondary" onClick={() => setWeeks(teachingWeeks.filter((_, i) => i % 2 === 0))}>Tuần lẻ của kỳ</button>
-          <button type="button" className="fluent-btn-secondary" onClick={() => setWeeks(teachingWeeks.filter((_, i) => i % 2 === 1))}>Tuần chẵn của kỳ</button>
-        </div>
-        <div className="flex flex-wrap gap-1">{teachingWeeks.map(w => (
-          <label key={w} className="inline-flex items-center gap-0.5"><input type="checkbox" checked={weeks.includes(w)} onChange={() => toggle(w)} />{w}</label>
-        ))}</div>
-      </fieldset>
-      <button type="button" className="fluent-btn-secondary" disabled={!section} onClick={suggest}>Gợi ý phòng</button>
-      {roomError && <p role="alert">{roomError}</p>}
-      {rooms && (rooms.length === 0 ? <p data-testid="empty">Không có phòng đúng loại và đủ chỗ.</p> : (
-        <ul aria-label="Phòng gợi ý" className="max-h-56 space-y-1 overflow-y-auto">{rooms.map(r => (
-          <li key={r.room_code}><label className="inline-flex items-center gap-1"><input type="radio" name="room" checked={room === r.room_code} onChange={() => setRoom(r.room_code)} />
-            {r.room_code} · {r.capacity} chỗ · {ROOM_KIND_LABEL[r.kind] ?? r.kind} · {r.free ? <span className="text-green-700 dark:text-green-300">trống cả kỳ</span>
-              : <span className="text-amber-700 dark:text-amber-300">bận tuần {r.busy_weeks.join(", ")}</span>}</label></li>
-        ))}</ul>
-      ))}
-      <label className="block">Phòng<input required value={room} onChange={e => setRoom(e.target.value.toUpperCase())} className="w-28" /></label>
-      <button type="submit" className="fluent-btn-primary" disabled={write.busy || !section || !room || !weeks.length}>Thêm buổi</button>
-    </form>
+          {open.map(s => <option key={s.id} value={s.id}>{sectionName(s)}, {s.course_name} ({s.capacity} chỗ)</option>)}
+        </select></Field>
+        <Field label={`Đến ${unit}`}><select value={form.period_to} onChange={e => setForm({ ...form, period_to: Number(e.target.value) })}>
+          {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
+        <Field label="Loại buổi"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as MeetingKind })}>
+          {(Object.keys(MEETING_KIND_LABEL) as MeetingKind[]).map(k => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}</select></Field>
+        <fieldset className="campus-field" data-wide>
+          <legend>Tuần học</legend>
+          <DayOffWeeks off={off} candidates={termWeeks} refused={weeksOfDayOffFindings(write.findings)}
+            onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
+          <div className="campus-quick">{presets.map(([text, list]) =>
+            <button key={text} type="button" aria-pressed={weeks.join() === list.join()} onClick={() => setWeeks(list)}>{text}</button>)}</div>
+          <WeekPicker weeks={teachingWeeks} picked={weeks} onToggle={toggle} />
+        </fieldset>
+        <Field label="Phòng" wide><input required value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
+        <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
+        {rooms && <div data-wide><RoomList rooms={rooms} room={room} name="room" empty="Không có phòng đúng loại và đủ chỗ." onPick={setRoom} /></div>}
+        <Field label={<>Mã buổi <small>(không bắt buộc)</small></>} hint={`Để trống thì mã là ${nextCode(section)}.`} wide><input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></Field>
+        {problem && <p role="alert" className="campus-field-error" data-wide>{problem}</p>}
+      </CheckedForm>
+      <WriteOutcome error={write.error} findings={write.findings} />
+    </div>
   );
 }
 
 type ChangeMode = "MOVE" | "CANCEL" | "RESTORE";
+const MODES = [["MOVE", "Đổi phòng hoặc giờ"], ["CANCEL", "Hủy buổi"], ["RESTORE", "Khôi phục buổi đã hủy"]] as const;
+const MAX_CHANGE_WEEKS = 20;
 
 /** "Điều chỉnh buổi" (action `meeting.change`, Điều 6.6): for the chosen weeks only, change room or time, cancel, or restore a cancelled session. */
 function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, daysOff, onDone }: {
   item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
   const write = useTrainingWrite();
+  const unit = periodUnit(periods).toLowerCase();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ChangeMode>("MOVE");
   const [picked, setWeeks] = useState<number[]>(planned.includes(shownWeek) ? [shownWeek] : planned.slice(0, 1));
@@ -266,8 +311,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
   const [room, setRoom] = useState(item.room_code);
   const [reason, setReason] = useState("");
   const [rooms, setRooms] = useState<FreeRoom[] | null>(null);
-  const [roomError, setRoomError] = useState<string | null>(null);
-  const maxPeriod = periods.length ? periods[periods.length - 1].no : item.to;
+  const [problem, setProblem] = useState<string | null>(null);
   // Only a move puts the meeting on `weekday`; cancelling or restoring keeps the planned day.
   const off = mode === "MOVE" ? offWeeks(daysOff, weekday) : new Map<number, DayOff>();
   const plannedWeeks = planned.filter(w => !off.has(w));
@@ -279,70 +323,61 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
     ...(moved.weekday ? { weekday } : {}), ...(moved.time ? { period_from: from, period_to: to } : {}),
     ...(moved.room ? { room_code: room.trim() } : {}),
   };
-  const valid = weeks.length > 0 && weeks.length <= 20 && reason.trim().length >= NOTE_MIN && (mode !== "MOVE" || Object.keys(changes).length > 0) && from <= to;
+  const wrong = !weeks.length ? "Chọn ít nhất một tuần."
+    : weeks.length > MAX_CHANGE_WEEKS ? `Mỗi lần chỉ điều chỉnh tối đa ${MAX_CHANGE_WEEKS} tuần.`
+    : from > to ? `“Đến ${unit}” phải từ ${unit} bắt đầu trở đi.`
+    : mode === "MOVE" && Object.keys(changes).length === 0 ? `Chưa có gì thay đổi. Đổi thứ, ${unit} hoặc phòng rồi tiếp tục.` : null;
 
   const suggest = async () => {
-    setRoomError(null); setRooms(null);
+    setRooms(null);
+    if (!weeks.length || from > to) { setProblem(wrong); return; }
+    setProblem(null);
     try { setRooms(await trainingApi.freeRooms({ term: term.id, weekday, from, to, weeks: weeks.filter(w => plannedWeeks.includes(w)) })); }
-    catch { setRoomError("Không tải được danh sách phòng."); }
+    catch { setProblem("Không tải được danh sách phòng. Thử lại sau."); }
   };
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!valid || !item.meetingId) return;
+  const submit = async () => {
+    setProblem(wrong);
+    if (wrong || !item.meetingId) return;
     const body = { weeks, reason: reason.trim(), ...(mode === "CANCEL" ? { cancel: true } : mode === "RESTORE" ? { cancel: false } : changes) };
     const label = mode === "CANCEL" ? "Hủy buổi" : mode === "RESTORE" ? "Khôi phục buổi" : "Điều chỉnh buổi";
     const done = await write.run(trainingApi.changeMeeting(item.meetingId, body), {
-      title: `${label} của lớp ${item.course_code} ${item.section_code}?`, confirmLabel: label, destructive: mode === "CANCEL",
+      title: `${label} của lớp ${sectionName(item)}?`, confirmLabel: label, destructive: mode === "CANCEL",
       description: "Sinh viên và giảng viên của lớp được báo về thay đổi này.",
-      details: [{ label: "Các tuần", value: weeks.join(", ") }, { label: "Lý do", value: reason.trim() }],
+      details: [{ label: "Các tuần", value: weekRanges(weeks) }, { label: "Lý do", value: reason.trim() }],
     });
     if (done) { setOpen(false); setReason(""); onDone(done.outbox ?? { deferred: true }); }
   };
 
+  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { write.clear(); setOpen(true); }}>Điều chỉnh buổi</button>;
+  const periodOptions = periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>);
   return (
-    <div className="space-y-1">
-      {!open ? <button type="button" className="fluent-btn-secondary" onClick={() => setOpen(true)}>Điều chỉnh buổi</button> : (
-        <form className="space-y-2 border-t pt-2" onSubmit={submit} aria-label="Điều chỉnh buổi">
-          <h4 className="font-semibold">Điều chỉnh buổi {item.course_code} {item.section_code}</h4>
-          <WriteOutcome error={write.error} findings={write.findings} />
-          <fieldset className="flex flex-wrap gap-3"><legend>Việc cần làm</legend>
-            {([["MOVE", "Đổi phòng hoặc giờ"], ["CANCEL", "Hủy buổi"], ["RESTORE", "Khôi phục buổi đã hủy"]] as const).map(([value, text]) => (
-              <label key={value} className="inline-flex items-center gap-1"><input type="radio" name={`mode-${item.meetingId}`} checked={mode === value} onChange={() => setMode(value)} />{text}</label>
-            ))}
-          </fieldset>
-          <fieldset><legend>Các tuần cần điều chỉnh (tối đa 20)</legend>
-            <DayOffWeeks off={off} candidates={planned} refused={weeksOfDayOffFindings(write.findings)}
-              onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
-            <div className="flex flex-wrap gap-1">{plannedWeeks.map(w => (
-              <label key={w} className="inline-flex items-center gap-0.5"><input type="checkbox" checked={weeks.includes(w)} onChange={() => toggle(w)} />{w}</label>
-            ))}</div>
-          </fieldset>
-          {mode === "MOVE" && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <label>Thứ<select value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
-                  {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></label>
-                <label>Từ tiết<input type="number" min={1} max={maxPeriod} value={from} className="w-16" onChange={e => setFrom(Math.max(1, Math.min(maxPeriod, Number(e.target.value) || 1)))} /></label>
-                <label>Đến tiết<input type="number" min={1} max={maxPeriod} value={to} className="w-16" onChange={e => setTo(Math.max(1, Math.min(maxPeriod, Number(e.target.value) || 1)))} /></label>
-              </div>
-              <button type="button" className="fluent-btn-secondary" disabled={!weeks.length || from > to} onClick={suggest}>Gợi ý phòng</button>
-              {roomError && <p role="alert">{roomError}</p>}
-              {rooms && (rooms.length === 0 ? <p data-testid="empty">Không có phòng trống.</p> : (
-                <ul aria-label="Phòng gợi ý" className="max-h-48 space-y-1 overflow-y-auto">{rooms.map(r => (
-                  <li key={r.room_code}><label className="inline-flex items-center gap-1"><input type="radio" name={`room-${item.meetingId}`} checked={room === r.room_code} onChange={() => setRoom(r.room_code)} />
-                    {r.room_code} · {r.capacity} chỗ · {ROOM_KIND_LABEL[r.kind] ?? r.kind} · {r.free ? "trống các tuần đã chọn" : `bận tuần ${r.busy_weeks.join(", ")}`}</label></li>
-                ))}</ul>
-              ))}
-              <label className="block">Phòng<input value={room} onChange={e => setRoom(e.target.value.toUpperCase())} className="w-28" /></label>
-            </div>
-          )}
-          <label className="block">Lý do (ít nhất {NOTE_MIN} ký tự)<textarea required value={reason} onChange={e => setReason(e.target.value)} rows={2} className="w-full" /></label>
-          <div className="flex gap-2">
-            <button type="submit" className="fluent-btn-primary" disabled={write.busy || !valid}>Xem trước và điều chỉnh</button>
-            <button type="button" className="fluent-btn-secondary" onClick={() => setOpen(false)}>Đóng</button>
-          </div>
-        </form>
-      )}
+    <div className="tr-add">
+      <CheckedForm label="Điều chỉnh buổi" title="Điều chỉnh buổi" submit={mode === "CANCEL" ? "Hủy buổi" : mode === "RESTORE" ? "Khôi phục buổi" : "Điều chỉnh buổi"} danger={mode === "CANCEL"} busy={write.busy} onSubmit={submit} onClose={() => setOpen(false)}>
+        <fieldset className="campus-field" data-wide><legend>Việc cần làm</legend>
+          <div className="campus-options">{MODES.map(([value, text]) => (
+            <label key={value}><input type="radio" name={`mode-${item.meetingId}`} checked={mode === value} onChange={() => { setMode(value); setProblem(null); }} />{text}</label>
+          ))}</div>
+        </fieldset>
+        <fieldset className="campus-field" data-wide><legend>Áp dụng cho tuần</legend>
+          <DayOffWeeks off={off} candidates={planned} refused={weeksOfDayOffFindings(write.findings)}
+            onDrop={drop => { setWeeks(list => list.filter(w => !drop.includes(w))); write.clear(); }} />
+          <WeekPicker weeks={plannedWeeks} picked={weeks} onToggle={toggle} />
+        </fieldset>
+        {mode === "MOVE" && (
+          <>
+            <Field label="Thứ" wide><select value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
+              {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>
+            <Field label={`Từ ${unit}`}><select value={from} onChange={e => setFrom(Number(e.target.value))}>{periodOptions}</select></Field>
+            <Field label={`Đến ${unit}`}><select value={to} onChange={e => setTo(Number(e.target.value))}>{periodOptions}</select></Field>
+            <Field label="Phòng" wide><input value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
+            <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
+            {rooms && <div data-wide><RoomList rooms={rooms} room={room} name={`room-${item.meetingId}`} empty="Không có phòng trống." onPick={setRoom} /></div>}
+          </>
+        )}
+        <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên và giảng viên đọc được lý do này." wide><textarea required data-min={NOTE_MIN} value={reason} onChange={e => setReason(e.target.value)} rows={2} /></Field>
+        {problem && <p role="alert" className="campus-field-error" data-wide>{problem}</p>}
+      </CheckedForm>
+      <WriteOutcome error={write.error} findings={write.findings} />
     </div>
   );
 }

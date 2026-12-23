@@ -125,7 +125,7 @@ try {
   await confirmDialog(teacher);
   await ready(student);
   await openReader(student);
-  const opener = student.getByRole("button", { name: "Em đang vướng ở trang này" });
+  const opener = student.getByRole("button", { name: "Tôi đang vướng ở trang này" });
   await opener.focus();
   await student.keyboard.press("Enter");
   await student.getByLabel("Cần thêm ví dụ").check();
@@ -160,9 +160,9 @@ try {
   await ideas.getByLabel("Vấn đề").fill("Khi nào cần LEFT JOIN?");
   await ideas.getByLabel("Ý tưởng", { exact: true }).fill("Khi muốn giữ mọi hàng bảng trái.");
   await ideas.getByLabel("Cách kiểm chứng").fill("Chạy hai truy vấn trên dữ liệu có khách chưa có đơn.");
-  await ideas.getByLabel("Mô tả của bạn về phần nguồn").fill("Trang 1.");
+  await ideas.getByLabel(/^Ghi chú về nguồn/).fill("Trang 1.");
   await ideas.getByRole("button", { name: "Lưu phiếu ý tưởng" }).click();
-  await expect(ideas).toContainText("Đã lưu phiếu riêng.");
+  await expect(ideas).toContainText("Đã lưu phiếu. Chỉ mình bạn xem được.");
   await ideas.getByRole("button", { name: "Chọn người nhận" }).click();
   await ideas.getByLabel(/Bạn cùng lớp/).check();
   await ideas.getByRole("button", { name: "Xem trước chia sẻ" }).click();

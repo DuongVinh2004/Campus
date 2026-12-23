@@ -20,21 +20,23 @@ describe("AccountsPanel", () => {
       total: 2, roles: ["KNOWLEDGE_ADMIN", "STUDENT"], note: "Tài khoản mô phỏng." });
     vi.mocked(adminApi.setLock).mockResolvedValue({ subject_id: "s1", locked: true });
     render(<AccountsPanel />);
-    expect(await screen.findByRole("cell", { name: "Nguyễn Văn A" })).toBeTruthy();
+    expect(await screen.findByRole("rowheader", { name: "Nguyễn Văn A" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Khóa/ })).toHaveLength(1); // the administrator row has no lock button
     fireEvent.click(screen.getByRole("button", { name: /Khóa Nguyễn Văn A/ }));
-    const confirm = screen.getByRole("button", { name: "Khóa tài khoản" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    const confirm = screen.getByRole("button", { name: "Khóa tài khoản" });
+    fireEvent.click(confirm);
+    expect((await screen.findByRole("alert")).textContent).toContain("lý do khóa");
+    expect(adminApi.setLock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Lộ mật khẩu" } });
-    expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     await waitFor(() => expect(adminApi.setLock).toHaveBeenCalledWith("s1", true, "Lộ mật khẩu"));
     expect(await screen.findByText("Đã khóa tài khoản Nguyễn Văn A.")).toBeTruthy();
   });
 
-  it("stays out of the way when the server has no account directory", async () => {
+  it("says the server has no account directory instead of leaving the tab empty", async () => {
     vi.mocked(adminApi.accounts).mockRejectedValue(Object.assign(new Error("x"), { status: 503 }));
-    const { container } = render(<AccountsPanel />);
-    await waitFor(() => expect(container.textContent).toBe(""));
+    render(<AccountsPanel />);
+    expect(await screen.findByText("Máy chủ này chưa nối với danh bạ tài khoản.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

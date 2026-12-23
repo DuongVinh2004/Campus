@@ -4,71 +4,80 @@
 // the term), then finalize the class lists (action `term.finalize`). The confirm card shows the preview's effects (how many
 // sections, schedule rows, people to notify), and any BLOCK finding stops before the card with the findings on screen.
 // After a finalization the outbox result and the learning sync status (GET /terms/{id}/sync) are shown.
-import React, { useState } from "react";
-import { TERM_STATUS_LABEL, FINALIZE_READY, trainingApi, viDate, viDateTime, type OutboxResult } from "@/lib/training-api";
+import React, { useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
+import { FINALIZE_READY, trainingApi, viDate, viDateTime, type OutboxResult } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
-import { NeedTerm } from "../TrainingOffice";
-import { Loading, LoadError, OutboxNote, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { NeedTerm } from "./NeedTerm";
+import { Loading, LoadError, OutboxNote, shortTerm, syncText, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { daysBefore } from "../overview";
 
-const SYNC_LABEL: Record<string, string> = { MATERIALIZE: "phát hành lịch", LEARNING_SYNC: "lớp học liệu", NOTIFY: "thông báo" };
-
-export function PublishTab({ term, year, reload }: OfficeContext) {
+export function PublishTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const write = useTrainingWrite();
   const [outbox, setOutbox] = useState<OutboxResult | null>(null);
-  const sync = useLoad(term && term.status !== "PLANNING" ? `sync:${term.id}:${term.status}` : null, () => trainingApi.sync(term!.id));
-  if (!term) return <NeedTerm term={term} />;
+  const sync = useLoad(term && term.status === "FINALIZED" || outbox ? `sync:${term!.id}:${term!.status}` : null, () => trainingApi.sync(term!.id));
+  if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   const due = daysBefore(term.starts_on, 28);
+  const approved = year?.status === "APPROVED";
 
   const publish = async () => {
     const done = await write.run(trainingApi.publishTerm(term.id), {
-      title: `Công bố thời khóa biểu ${term.name}?`, confirmLabel: "Công bố",
-      description: "Sinh viên xem được thời khóa biểu; lớp nháp chuyển sang mở.",
-      details: [{ label: "Học kỳ", value: term.name }, { label: "Hạn theo Điều 6.6", value: viDate(due) }],
+      title: `Công bố thời khóa biểu ${shortTerm(term.name)}?`, confirmLabel: "Công bố",
     });
     if (done) reload();
   };
   const finalize = async () => {
     const done = await write.run(trainingApi.finalizeTerm(term.id), {
-      title: `Chốt danh sách lớp ${term.name}?`, confirmLabel: "Chốt", destructive: true,
-      description: "Sau khi chốt, lịch học, lịch dạy và chiếm phòng được phát hành, mỗi người nhận một thông báo; thay đổi về sau làm bằng “Điều chỉnh buổi”. Các số lượng cụ thể ghi ngay dưới đây.",
-      details: [{ label: "Học kỳ", value: term.name }],
+      title: `Chốt danh sách lớp ${shortTerm(term.name)}?`, confirmLabel: "Chốt danh sách", destructive: true,
     });
     if (done) { setOutbox(done.outbox ?? { deferred: true }); sync.reload(); reload(); }
   };
 
+  const outcome = <WriteOutcome error={write.error} findings={write.findings} />;
+  const planning = term.status === "PLANNING";
+  const finalized = term.status === "FINALIZED";
   return (
-    <div className="space-y-3">
-      <section className="campus-card space-y-2 text-sm" aria-label="Công bố và chốt">
-        <p><strong>{term.name}</strong> · {TERM_STATUS_LABEL[term.status]}{term.published_at && <> · công bố lúc {viDateTime(term.published_at)}</>}</p>
-        <p>Công bố trước khi mở đăng ký và chậm nhất ngày {viDate(due)}, tức 4 tuần trước ngày học kỳ bắt đầu {viDate(term.starts_on)} (Điều 6.6).</p>
-        {year?.status !== "APPROVED" && <p>Kế hoạch năm học chưa được Ban giám hiệu duyệt nên chưa công bố được.</p>}
-        <WriteOutcome error={write.error} findings={write.findings} />
-        <div className="flex flex-wrap gap-2">
-          {term.status === "PLANNING" && (
-            <button type="button" className="fluent-btn-primary" disabled={write.busy || year?.status !== "APPROVED"} onClick={publish}>Xem trước và công bố</button>
-          )}
+    <section className="campus-panel tr-narrow" aria-label="Công bố và chốt">
+      <h2>Công bố và chốt {shortTerm(term.name)}</h2>
+      <ol className="tr-stages">
+        <Stage no={1} title="Công bố thời khóa biểu" done={!planning}>
+          {planning ? (
+            <>
+              <p>Sinh viên xem được thời khóa biểu và lớp nháp chuyển sang mở. Hạn chậm nhất {viDate(due)}, 4 tuần trước khi học kỳ bắt đầu ngày {viDate(term.starts_on)} (Điều 6.6).</p>
+              {outcome}
+              {approved ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={publish}>Công bố thời khóa biểu</button>
+                : <p className="campus-warn">Kế hoạch năm học chưa được Ban Giám hiệu duyệt nên chưa công bố được. <button type="button" className="campus-text-button" onClick={() => onOpenTab("year")}>Xem kế hoạch</button></p>}
+            </>
+          ) : <p>{term.published_at ? `Đã công bố lúc ${viDateTime(term.published_at)}.` : "Đã công bố."}</p>}
+        </Stage>
+        <Stage no={2} title="Chốt danh sách lớp" done={finalized}>
+          {finalized ? <p>Đã chốt. Muốn đổi phòng, đổi giờ hay hủy một buổi, mở <button type="button" className="campus-text-button" onClick={() => onOpenTab("timetable")}>Thời khóa biểu</button> và chọn buổi đó.</p>
+            : <p>Làm sau khi đóng đợt đăng ký. Sinh viên và giảng viên có lịch cá nhân, phòng học được giữ chỗ, lớp học liệu được tạo.</p>}
           {term.status === "PUBLISHED" && (
-            <button type="button" className="fluent-btn-primary" disabled={write.busy || !FINALIZE_READY} onClick={finalize}>Xem trước và chốt danh sách lớp</button>
+            <>
+              {outcome}
+              {FINALIZE_READY ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={finalize}>Chốt danh sách lớp</button>
+                : <p className="campus-warn">Máy chủ chưa có thao tác chốt danh sách lớp.</p>}
+            </>
           )}
-          {term.status === "PUBLISHED" && !FINALIZE_READY && <p>Máy chủ chưa có thao tác chốt danh sách lớp.</p>}
-          {term.status === "FINALIZED" && <p>Học kỳ đã chốt; điều chỉnh từng buổi ở thẻ Thời khóa biểu (chọn ô, “Điều chỉnh buổi”).</p>}
-        </div>
-        {outbox && <OutboxNote outbox={outbox} what="Chốt danh sách lớp" />}
-        {term.status !== "PLANNING" && (
-          <div aria-label="Đồng bộ lớp học liệu" className="space-y-1">
-            <h3 className="font-semibold">Đồng bộ sang học liệu</h3>
-            {sync.loading ? <Loading label="Đang tải tình trạng đồng bộ…" /> : sync.error ? <LoadError message={sync.error} onRetry={sync.reload} /> : sync.data && (
-              sync.data.total === 0 ? <p data-testid="sync-state">Không còn việc đồng bộ nào đang chờ.</p> : (
-                <div data-testid="sync-state">
-                  <p>Còn {sync.data.total} việc đồng bộ đang chờ: {Object.entries(sync.data.pending).map(([kind, n]) => `${SYNC_LABEL[kind] ?? kind} ${n}`).join("; ")}.</p>
-                  {sync.data.errors.length > 0 && <p role="alert">Lỗi gần nhất: {sync.data.errors.join("; ")}</p>}
-                </div>
-              )
-            )}
-          </div>
-        )}
-      </section>
-    </div>
+          {outbox && <OutboxNote outbox={outbox} what="Đã chốt danh sách lớp" />}
+          {(finalized || outbox) && (sync.loading ? <Loading label="Đang kiểm tra lịch đã gửi…" /> : sync.error ? <LoadError message={sync.error} onRetry={sync.reload} /> : sync.data && (
+            <div data-testid="sync-state">
+              <p>{syncText(sync.data)}</p>
+              {sync.data.errors.length > 0 && <p role="alert" className="campus-field-error">Lỗi gần nhất: {sync.data.errors.join("; ")}</p>}
+            </div>
+          ))}
+        </Stage>
+      </ol>
+    </section>
+  );
+}
+
+function Stage({ no, title, done, children }: { no: number; title: string; done: boolean; children: ReactNode }) {
+  return (
+    <li data-done={done || undefined}>
+      <span className="tr-stage-mark" aria-hidden="true">{done ? <Check size={18} strokeWidth={3} /> : no}</span>
+      <div><h3>{title}{done && <span className="sr-only"> (đã xong)</span>}</h3>{children}</div>
+    </li>
   );
 }

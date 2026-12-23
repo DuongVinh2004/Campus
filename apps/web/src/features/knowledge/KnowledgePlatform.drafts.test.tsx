@@ -60,43 +60,46 @@ async function choose(id: string) {
 
 it("keeps independent correction text, reason and comparison confirmation for each document", async () => {
   render(<KnowledgePlatform />); await choose("A");
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
-  fireEvent.change(await screen.findByRole("textbox", { name: "Toàn bộ chữ của trang đã đối chiếu" }), { target: { value: "Unsent correction A with exception retained." } });
-  fireEvent.change(screen.getByRole("textbox", { name: "Căn cứ đề xuất sửa" }), { target: { value: "Private source A comparison reason." } });
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Toàn bộ chữ của trang sau khi sửa" }), { target: { value: "Unsent correction A with exception retained." } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Sửa chỗ nào, căn cứ vào đâu" }), { target: { value: "Private source A comparison reason." } });
   fireEvent.click(screen.getByRole("checkbox", { name: /Tôi đã đối chiếu chữ với đúng ảnh/ }));
   await choose("B");
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
-  expect(await screen.findByRole("textbox", { name: "Toàn bộ chữ của trang đã đối chiếu" })).toHaveValue(original("B"));
-  fireEvent.change(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang đã đối chiếu" }), { target: { value: "Unsent correction B with exception retained." } });
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
+  expect(await screen.findByRole("textbox", { name: "Toàn bộ chữ của trang sau khi sửa" })).toHaveValue(original("B"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang sau khi sửa" }), { target: { value: "Unsent correction B with exception retained." } });
   await choose("A");
-  expect(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang đã đối chiếu" })).toHaveValue("Unsent correction A with exception retained.");
-  expect(screen.getByRole("textbox", { name: "Căn cứ đề xuất sửa" })).toHaveValue("Private source A comparison reason.");
+  expect(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang sau khi sửa" })).toHaveValue("Unsent correction A with exception retained.");
+  expect(screen.getByRole("textbox", { name: "Sửa chỗ nào, căn cứ vào đâu" })).toHaveValue("Private source A comparison reason.");
   expect(screen.getByRole("checkbox", { name: /Tôi đã đối chiếu chữ với đúng ảnh/ })).toBeChecked();
   await choose("B");
-  expect(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang đã đối chiếu" })).toHaveValue("Unsent correction B with exception retained.");
+  expect(screen.getByRole("textbox", { name: "Toàn bộ chữ của trang sau khi sửa" })).toHaveValue("Unsent correction B with exception retained.");
 });
 
 it("retains review and applicability drafts separately instead of clearing them on navigation", async () => {
+  currentActor = "reviewer"; // only someone other than the author is offered the review note
   render(<KnowledgePlatform />); await choose("A");
-  fireEvent.change(screen.getByLabelText("Ghi chú đối chiếu original và rendition"), { target: { value: "Unsent review A" } });
-  fireEvent.click(screen.getByText("Bổ sung hiệu lực bằng phiên bản mới"));
-  fireEvent.change(screen.getByLabelText("Ngày bắt đầu đã xác minh"), { target: { value: "2026-11-11T09:00" } });
+  fireEvent.change(screen.getByLabelText("Ghi chú sau khi đối chiếu với tệp gốc"), { target: { value: "Unsent review A" } });
+  fireEvent.click(screen.getByText("Bổ sung ngày hiệu lực"));
+  fireEvent.change(screen.getByLabelText("Bắt đầu hiệu lực"), { target: { value: "2026-11-11T09:00" } });
   fireEvent.change(screen.getByLabelText("Căn cứ trong văn bản"), { target: { value: "Unsent applicability basis A" } });
   await choose("B");
-  expect(screen.getByLabelText("Ghi chú đối chiếu original và rendition")).toHaveValue("");
-  fireEvent.change(screen.getByLabelText("Ghi chú đối chiếu original và rendition"), { target: { value: "Unsent review B" } });
+  expect(screen.getByLabelText("Ghi chú sau khi đối chiếu với tệp gốc")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Ghi chú sau khi đối chiếu với tệp gốc"), { target: { value: "Unsent review B" } });
   await choose("A");
-  expect(screen.getByLabelText("Ghi chú đối chiếu original và rendition")).toHaveValue("Unsent review A");
-  expect(screen.getByLabelText("Ngày bắt đầu đã xác minh")).toHaveValue("2026-11-11T09:00");
+  expect(screen.getByLabelText("Ghi chú sau khi đối chiếu với tệp gốc")).toHaveValue("Unsent review A");
+  expect(screen.getByLabelText("Bắt đầu hiệu lực")).toHaveValue("2026-11-11T09:00");
   expect(screen.getByLabelText("Căn cứ trong văn bản")).toHaveValue("Unsent applicability basis A");
 });
 
 it("ignores a late rendition from an earlier intake selection", async () => {
   holdA = true;
   render(<KnowledgePlatform />);
-  await screen.findByText("Upload tài liệu");
+  await screen.findByRole("button", { name: /^Source A A\.pdf/ });
+  fireEvent.click(screen.getByRole("button", { name: "Tiếp nhận" }));
   fireEvent.click(screen.getByRole("button", { name: "Open intake A" }));
   await waitFor(() => expect(finishA).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "Tiếp nhận" }));
   fireEvent.click(screen.getByRole("button", { name: "Open intake B" }));
   await screen.findByText(original("B"));
   await act(async () => { finishA!(); });
@@ -108,12 +111,12 @@ it("ignores a late rendition from an earlier intake selection", async () => {
 it("keeps the selected document when an earlier document's review finishes in the background", async () => {
   holdReview = true;
   render(<KnowledgePlatform />); await choose("A");
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
   fireEvent.click(await screen.findByRole("button", { name: "Mở đề xuất để đối chiếu" }));
-  fireEvent.change(await screen.findByRole("textbox", { name: "Ghi nhận đối chiếu độc lập" }), { target: { value: "Checked the original page including every exception." } });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Bạn đã đối chiếu những gì" }), { target: { value: "Checked the original page including every exception." } });
   fireEvent.change(screen.getByRole("combobox", { name: "Kết luận" }), { target: { value: "APPROVED" } });
   fireEvent.click(screen.getByRole("checkbox", { name: /Tôi đã đối chiếu toàn trang/ }));
-  fireEvent.submit(screen.getByRole("button", { name: "Ghi quyết định độc lập" }).closest("form")!);
+  fireEvent.submit(screen.getByRole("button", { name: "Lưu kết luận" }).closest("form")!);
   await waitFor(() => expect(finishReview).toBeDefined());
   await choose("B");
   await act(async () => { finishReview!(); });
@@ -123,15 +126,15 @@ it("keeps the selected document when an earlier document's review finishes in th
 
 it("does not replace the tab's actor and unmount private form fields during background refresh under another account", async () => {
   render(<KnowledgePlatform />); await choose("A");
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
-  await screen.findByRole("textbox", { name: "Căn cứ đề xuất sửa" });
-  fireEvent.change(screen.getByRole("textbox", { name: "Căn cứ đề xuất sửa" }), { target: { value: "Unsent source comparison reason A" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
+  await screen.findByRole("textbox", { name: "Sửa chỗ nào, căn cứ vào đâu" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Sửa chỗ nào, căn cứ vào đâu" }), { target: { value: "Unsent source comparison reason A" } });
   fireEvent.click(screen.getByRole("checkbox", { name: /Tôi đã đối chiếu chữ với đúng ảnh/ }));
   currentActor = "another-account";
   await choose("B");
   currentActor = "author";
   await choose("A");
-  expect(screen.getByRole("textbox", { name: "Căn cứ đề xuất sửa" })).toHaveValue("Unsent source comparison reason A");
+  expect(screen.getByRole("textbox", { name: "Sửa chỗ nào, căn cứ vào đâu" })).toHaveValue("Unsent source comparison reason A");
   expect(screen.getByRole("checkbox", { name: /Tôi đã đối chiếu chữ với đúng ảnh/ })).toBeChecked();
 });
 
@@ -140,5 +143,5 @@ it("does not publish the source snapshot if the account changes while it is load
   render(<KnowledgePlatform />);
   await waitFor(() => expect(requested.filter(url => url.endsWith("/users/me")).length).toBeGreaterThanOrEqual(2));
   expect(screen.queryByRole("button", { name: /^Source A A\.pdf/ })).toBeNull();
-  expect(screen.queryByText("Upload tài liệu")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Phần của trang" })).toBeNull();
 });

@@ -10,6 +10,7 @@ import { createContext, useContext } from "react";
 export interface ShellActor {
   loaded: boolean;
   roles: readonly string[];
+  displayName?: string;
 }
 
 export const ShellActorContext = createContext<ShellActor | null>(null);
@@ -33,7 +34,8 @@ export function roleGate(actor: ShellActor | null, roles: readonly string[]): "w
   return actor?.roles.length && !shellAllows(actor, roles) ? "deny" : "call";
 }
 
-/** The role the app shell shows the page for ("student", "lecturer", "staff", "admin", "contributor", "guest"); null outside a shell. */
+/** The role the app shell shows the page for ("student", "lecturer", "staff", "admin", "contributor", "guest"); null outside a shell, and on the first page
+ *  until it knows who is signed in. */
 export const ShellRoleContext = createContext<string | null>(null);
 
 export function useShellRole(): string | null {

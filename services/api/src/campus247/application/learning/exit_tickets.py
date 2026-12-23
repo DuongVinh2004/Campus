@@ -108,7 +108,7 @@ class LearningExitTickets:
             return [self.exit_ticket_view(state, row, session, instant)
                     for _, row in sorted(state.get("exit_tickets", {}).items(), reverse=True)
                     if row["session_id"] == target and (member["role"] == "INSTRUCTOR" or row.get("published_question_revision"))]
-        row, session, _, member = self.exit_ticket_access(state, actor, target)
+        row, session, offering, member = self.exit_ticket_access(state, actor, target)
         if kind == "exit_ticket":
             return self.exit_ticket_view(state, row, session, instant)
         if kind == "exit_submission":
@@ -119,7 +119,11 @@ class LearningExitTickets:
         staff = member["role"] == "INSTRUCTOR"
         if kind == "exit_submissions":
             require(staff)
-            return [self.exit_submission_view(submission) | {"id": submission["student_id"], "student_id": submission["student_id"]}
+            # The lecturer of the class reads who answered, not an account id; the same names are on the class list.
+            names = {member["actor_subject_id"]: member.get("display_name") for member in state["members"].values()
+                     if member["offering_id"] == offering["id"]}
+            return [self.exit_submission_view(submission) | {"id": submission["student_id"], "student_id": submission["student_id"],
+                                                             "student_name": names.get(submission["student_id"])}
                     for _, submission in sorted(state.get("exit_submissions", {}).items())
                     if submission["ticket_id"] == target]
         return {"review": self.exit_review_view(state.get("exit_reviews", {}).get(target), staff=staff)}
@@ -133,7 +137,7 @@ class LearningExitTickets:
         revisions = [instruction, *instruction.get("history", [])]
         selected = next((item for item in revisions if item["revision"] == reference["revision"]), None)
         require(selected is not None and selected["version_id"] == version_id and selected.get("status", "ACTIVE") == "ACTIVE",
-                422, "INVALID_INSTRUCTION", "Revision chỉ dẫn phải thuộc phiên bản đã chọn.")
+                422, "INVALID_INSTRUCTION", "Chỉ dẫn đọc phải thuộc bản bài giảng đã chọn.")
         return {"id": reference["id"], **{key: selected[key] for key in ("revision", "purpose", "page_ranges")}}
 
     def exit_draft_fields(self, state, session, offering, draft):

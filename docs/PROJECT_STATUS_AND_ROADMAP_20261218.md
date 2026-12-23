@@ -69,6 +69,9 @@ Khi deploy đợt này cần thêm một bước dữ liệu: `seed_demo_campus.
 - **C4.** Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13). Chưa có quy định nghiệp vụ để làm theo.
 - **C7.** OCR và PowerPoint của Học liệu chưa chạy trên cloud; chờ duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md).
 
+- **C8. Nhập từ kế hoạch giảng dạy trên VM luôn báo lỗi 422.** Máy chủ thiếu danh mục học phần và 96 PDF nguồn (khoảng 59 MB). Bản tách biệt có tệp thì chạy đúng; chép lên máy chủ cần chủ dự án duyệt. Chi tiết: [báo cáo kiểm định các module ngoài RAG, 22/12](08-quality/AUDIT_REPORT_MODULES_20261222.md).
+- **C9. Nhỏ, từ cùng báo cáo.** 4 trang còn xô nhẹ khi tải; AI lỗi vẫn trừ một lượt hỏi trợ giảng; danh sách tính năng báo bộ nhớ trợ lý bật dù API chưa mở.
+
 ### E. Chưa đo
 
 - Tải sau khi thêm module Phòng Đào tạo (con số 300–400 người đồng thời là của ngày 16/12).

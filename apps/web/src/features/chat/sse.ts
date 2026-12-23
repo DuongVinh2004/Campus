@@ -18,9 +18,9 @@ export interface StreamCitation {
   };
 }
 
-export const FAILED_GUIDANCE = "Không thể xác nhận câu trả lời. Vui lòng kiểm tra lịch sử hoặc gửi yêu cầu hỗ trợ; hệ thống không tự gửi lại thao tác.";
-export const DEPENDENCY_GUIDANCE = "Dịch vụ hỗ trợ trả lời đang phản hồi chậm hoặc tạm thời không khả dụng. Câu hỏi chưa có kết quả được xác nhận; bạn có thể thử lại sau. Hệ thống không tự gửi lại câu hỏi.";
-export const UNKNOWN_GUIDANCE = "UNKNOWN — Luồng trả lời có dữ liệu chưa được hỗ trợ. Nội dung tạm đã được thu hồi; bạn có thể gửi yêu cầu hỗ trợ.";
+export const FAILED_GUIDANCE = "Chưa nhận được câu trả lời trọn vẹn nên phần dở dang đã được ẩn. Câu hỏi có thể đã lưu trong lịch sử; hệ thống không tự gửi lại.";
+export const DEPENDENCY_GUIDANCE = "Trợ lý đang phản hồi chậm hoặc tạm ngừng nên câu hỏi này chưa có câu trả lời. Bạn thử lại sau ít phút hoặc hỏi cán bộ; hệ thống không tự gửi lại.";
+export const UNKNOWN_GUIDANCE = "Câu trả lời có nội dung ứng dụng chưa đọc được nên đã được ẩn. Hãy tải lại trang rồi thử lại, hoặc hỏi cán bộ.";
 export class ChatStreamError extends Error {
   constructor(public readonly code: "MALFORMED_STREAM" | "UNKNOWN_STREAM" | "INCOMPLETE_STREAM") {
     super(code === "UNKNOWN_STREAM" ? UNKNOWN_GUIDANCE : FAILED_GUIDANCE);

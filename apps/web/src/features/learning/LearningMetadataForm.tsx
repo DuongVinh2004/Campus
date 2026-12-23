@@ -44,7 +44,8 @@ export function LearningMetadataForm({actorId,draftId,initialValues,basis={},cla
       {children(draft.values,(name,value)=>setRetained(current=>{const previous=current??draft;return {...previous,values:{...previous.values,[name]:typeof value==='function'?value(previous.values[name]):value}};}),draft.basis)}
     </fieldset>
     {error&&<p role="alert">{error}</p>}
-    {onRead&&<LearningMetadataComparison scope={scope} draft={draft} disabled={busy||disabled} labels={fieldLabels} valueLabels={valueLabels} renderValue={renderValue} onRead={onRead}
+    {/* Nothing typed yet and nothing refused: there is no draft to set beside the saved copy. */}
+    {onRead&&(retained||error)&&<LearningMetadataComparison scope={scope} draft={draft} disabled={busy||disabled} labels={fieldLabels} valueLabels={valueLabels} renderValue={renderValue} onRead={onRead}
       onCapture={setRetained} onApply={(source,next)=>{
         if(source!==draft)return;
         setHistory(current=>[...current,source]);setRetained(next);setError('');

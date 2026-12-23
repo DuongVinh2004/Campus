@@ -50,9 +50,9 @@ export const jobStateLabel = knowledgeStateLabel;
 
 // The step a processing job is at. An unknown step stays as its code, which the operator can look up in the logs.
 const STAGES: Record<string, string> = {
-  FETCH: "Tải nguồn", EXTRACT: "Trích xuất nội dung", METADATA: "Đọc thông tin văn bản", METADATA_RESOLVED: "Đã xác định thông tin văn bản",
-  LINKED_EXISTING: "Trùng tài liệu đã có", DUPLICATE_REVIEW: "Chờ xét trùng lặp", CHUNK_EMBED: "Chia đoạn và lập vector",
-  EMBED: "Lập vector", INDEXING: "Cập nhật chỉ mục", DONE: "Xong",
+  FETCH: "Tải nguồn", EXTRACT: "Đọc nội dung tệp", METADATA: "Đọc thông tin văn bản", METADATA_RESOLVED: "Đã xác định thông tin văn bản",
+  LINKED_EXISTING: "Trùng tài liệu đã có", DUPLICATE_REVIEW: "Chờ xét trùng lặp", CHUNK_EMBED: "Chuẩn bị nội dung để tìm kiếm",
+  EMBED: "Chuẩn bị nội dung để tìm kiếm", INDEXING: "Cập nhật kho tìm kiếm", DONE: "Xong",
 };
 
 export function jobStageLabel(stage: string | null | undefined): string {

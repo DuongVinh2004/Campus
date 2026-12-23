@@ -18,7 +18,7 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
     expect(screen.queryByRole("link", { name: /Nộp hồ sơ Một cửa/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Thông tin thư viện/ })).toBeNull();
     expect(screen.getByRole("button", { name: /Xem nguồn trích dẫn \[1\]: Sổ tay HUCE/ })).toBeDefined();
-    expect(screen.getByText(/Xin bảng điểm qua Một cửa/).textContent).toContain("[1]");
+    expect(screen.getByRole("button", { name: "Xem nguồn số 1" })).toBeDefined();
     expect(screen.getByText(/Xin bảng điểm qua Một cửa/).textContent).not.toContain("CIT-");
   });
 
@@ -35,14 +35,14 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
 
     render(<ChatPanel messages={messages} />);
 
-    // AI Notice header
-    expect(screen.getByText(/Trợ lý AI Campus 24\/7/i)).toBeDefined();
-    expect(screen.getByText(/Cổng thông tin & Trợ lý học vụ số — Trường Đại học Xây dựng Hà Nội/i)).toBeDefined();
+    // AI disclosure: every answer is signed by the AI assistant, with a reminder to check under the composer
+    expect(screen.getByText("Trợ lý AI")).toBeDefined();
+    expect(screen.getByText(/Trợ lý có thể sai/)).toBeDefined();
 
     // Ordered turns
-    expect(screen.getByText("Bạn")).toBeDefined();
-    expect(screen.getAllByText(/Trợ lý AI/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Theo Quy chế Đào tạo/i)).toBeDefined();
+    const [asked, answered] = screen.getAllByRole("article");
+    expect(asked.textContent).toContain("Điều kiện xét học bổng");
+    expect(answered.textContent).toContain("Theo Quy chế Đào tạo");
   });
 
   it("supports keyboard flow (Enter sends, Shift+Enter keeps newline) without DOM query", () => {
@@ -66,7 +66,7 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
     render(<ChatPanel isStreaming={true} onStopStreaming={handleStop} />);
 
     // Live region announcing generation
-    expect(screen.getByText(/Trợ lý đang trả lời/i)).toBeDefined();
+    expect(screen.getByText(/Đang tìm câu trả lời/i)).toBeDefined();
 
     // Stop generation button
     const stopBtn = screen.getByRole("button", { name: /Dừng trả lời/i });
@@ -110,7 +110,7 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
     render(<ChatPanel messages={messages} onHandover={handleHandover} />);
 
     expect(screen.getByText(/Hệ thống chưa tìm thấy văn bản quy định/i)).toBeDefined();
-    const handoverBtn = screen.getByRole("button", { name: /Chuyển cán bộ/i });
+    const handoverBtn = screen.getByRole("button", { name: /Gửi câu hỏi cho cán bộ/i });
     expect(handoverBtn).toBeDefined();
 
     fireEvent.click(handoverBtn);
@@ -144,7 +144,7 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
       id: "provisional", role: "assistant", status: "streaming", content: "Thủ tục xin cấp bảng điểm",
       citations: [{ id: "provisional-citation", index: 1, title: "Provisional source" }],
     }]} />);
-    expect(screen.getByText(/Nội dung tạm/i)).toBeDefined();
+    expect(screen.getByText(/Đang viết, chưa kiểm xong/i)).toBeDefined();
     expect(screen.queryByText("Provisional source")).toBeNull();
     expect(screen.queryByText(/Gợi ý hành động/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Hữu ích/i })).toBeNull();
@@ -155,8 +155,8 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
       { id: "unknown", role: "assistant", status: "unknown", content: "Chưa xác nhận thủ tục bảng điểm" },
       { id: "stopped", role: "assistant", status: "stopped", content: "Câu trả lời bảng điểm đã dừng" },
     ]} />);
-    expect(screen.getByText(/UNKNOWN/i)).toBeDefined();
-    expect(screen.getByText(/Đã dừng — chưa xác nhận/i)).toBeDefined();
+    expect(screen.getByText("Chưa xác nhận")).toBeDefined();
+    expect(screen.getByText("Đã dừng")).toBeDefined();
     expect(screen.queryByText(/Gợi ý hành động/i)).toBeNull();
   });
 });

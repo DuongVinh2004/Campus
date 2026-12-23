@@ -29,7 +29,7 @@ for (const width of [1440, 960, 390]) test(`compact chat toolbar: ${width}px, di
   expect(await composer.evaluate(el => getComputedStyle(el).flexDirection)).toBe("row");
   expect(parseFloat(await composer.evaluate(el => getComputedStyle(el).borderRadius))).toBeGreaterThanOrEqual(30);
   const input = page.getByLabel("Đặt câu hỏi", { exact: true });
-  await expect(input).toHaveAttribute("placeholder", "Hỏi Campus 24/7");
+  await expect(input).toHaveAttribute("placeholder", "Nhập câu hỏi…");
   await expect(composer.getByRole("button", { name: "Gửi", exact: true })).toBeDisabled();
   await composer.getByRole("button", { name: "Tiện ích học vụ", exact: true }).click();
   const composerTools = page.getByRole("dialog", { name: "Tiện ích học vụ", exact: true });
@@ -77,7 +77,7 @@ for (const width of [1440, 960, 390]) test(`compact chat toolbar: ${width}px, di
     expect((await history.boundingBox())!.width).toBe(244);
     const navigation = page.getByRole("complementary", { name: "Thanh bên ứng dụng", exact: true });
     expect((await navigation.boundingBox())!.width).toBe(64);
-    await expect(navigation.getByRole("link", { name: /^Đổi tài khoản:/ })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: /^Tài khoản:/ })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Phòng học", exact: true })).toBeVisible();
     await expect(navigation.getByRole("button", { name: "Lịch sử", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Mở rộng menu", exact: true }).click();
@@ -188,6 +188,6 @@ for (const width of [1440, 960, 390]) test(`compact chat toolbar: ${width}px, di
   await floatingError.getByRole("button", { name: /^Đóng thông báo:/ }).click();
   await expect(floatingError).toHaveCount(0);
   await menuAction("Nguồn trích dẫn");
-  await expect(page.getByRole("dialog", { name: "Nguồn trích dẫn & Bằng chứng", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Nguồn của câu trả lời", exact: true })).toBeVisible();
   expect(generations).toBe(0);
 });

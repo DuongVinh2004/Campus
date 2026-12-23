@@ -1,38 +1,82 @@
-# Campus 24/7 — Campus Studio
+# Campus 24/7 interface
 ## Purpose
-A calm, capable university workspace. Help students find a service, prepare a request, understand its status, and get grounded assistance. Staff workspaces prioritize queues, review, and accountable decisions.
-This is a new visual direction. Existing business behavior and security boundaries remain authoritative.
+A calm, capable university workspace. Help students see what today asks of them, find a service, prepare a request, understand its status, and get grounded assistance. Staff workspaces put the queue first, then review and accountable decisions.
+The look builds on the interface people already know (blue, a left menu, rounded white cards). Existing business behavior and security boundaries remain authoritative.
 
 ## Visual identity
-- Canvas: warm paper #F6F7F9. Surfaces: #FFFFFF. Ink: #182C3A.
-- Brand: deep teal #155E63, hover #104C50. Brand tint: #EAF3F1.
-- Accent: ochre #D6A34A, pale sand #F7EEDC. Use sparingly for illustration.
-- Secondary text: #5D6D78. Borders: #E1E7EB.
+Values live in `src/styles/tokens.css`; components use the tokens, never a colour of their own.
+- Canvas: cool light #F4F6FB. Surfaces: #FFFFFF. Ink: #0E1A33.
+- Brand: blue #2250D3, hover #1B43B4. Brand tint: #E9EFFD.
+- Orange #E8590C is kept for exams and things that need attention. It is never decoration.
+- Secondary text: #44506A and #5A6680. Borders: #E4E9F2.
 - Success, warning and error always include text or an icon; color alone carries no meaning.
-- Dark: canvas #101B22, surface #172731, text #EAF0F3, brand #9ED8CF.
-- Typography: existing Inter with Vietnamese coverage; 15px body, 1.65 line-height, restrained 500–650 weights.
-- Display: 40–48px desktop, 30–34px mobile; natural Vietnamese wrapping, no forced clipping.
-- Spacing: 4px base; 8/12/16/24/32/40/48. Cards 18px radius, inputs/buttons 10px.
+- Dark: the same tokens with dark values, for every screen.
+- Typography: Be Vietnam Pro, self-hosted, weights 400 to 700. Running text is at least 15px, nothing is smaller than 13px, inputs on a phone are 16px.
+- No uppercase labels above headings. Headings wrap naturally (`text-wrap: pretty`), Vietnamese compound words are not split to balance a line.
+- Spacing: 4px base; 8/12/16/24/32/40/48. Cards 18px radius, inputs/buttons 12px.
 - Elevation: borders and restrained shadows. No acrylic panels, neon gradients, glowing blobs or animated status claims.
 
 ## Layout and navigation
-- Desktop: 244px left navigation, 76px top toolbar, content maximum 1320px.
-- Mobile below 960px: compact toolbar, accessible modal navigation, content padding 20px.
-- Primary navigation: overview, assistant, services, requests, schedule, rooms; support and personal settings grouped separately.
-- Staff/admin navigation retains role filtering and existing environment-specific destinations.
+- Desktop: 264px left navigation (it can be narrowed), 64px top toolbar. One content width for every page: 1240px, and 1480px from a 1600px window (`--campus-content-max`). The toolbar, titles and cards share both edges.
+- Mobile below 960px: compact toolbar, bottom navigation for the daily pages, accessible modal navigation for the rest.
+- `/` is the page after sign-in: what is on today and what waits for this account. Every role has its own figures and tasks there.
+- Navigation keeps role filtering and existing environment-specific destinations. Each page sets its own browser tab title.
 - No duplicated global navigation inside content. Page header gives title, purpose, and one main action.
-- Dashboard: greeting, assistant invitation, four practical service shortcuts, schedule and request summaries.
-- Empty states explain what is missing and offer a relevant next step. Never manufacture academic records.
+- A page that needs an account shows one sign-in card to visitors, not a list of failed parts. A page for another role shows one card that says who it is for.
+- Empty states explain what is missing and offer a relevant next step. Never manufacture academic records; simulated data is labelled as simulated.
+
+## Wide screens
+All of it lives in `src/styles/desktop.css`, in `min-width` queries, so the phone layout cannot change by accident.
+- Room is used for the next step, not for empty sides: a list stays beside what it opens (cases, announcements, sessions), filters and settings stand beside results, a month stands beside the week.
+- The officers' desk is one screen: the list and the case scroll on their own, the page does not.
+- Opening something is always the person's own click. An announcement counts as read once opened, so the pane beside the list starts empty.
+- The search box (Ctrl K) is the command panel: what this role starts most, every page, the person's own cases, and the question to the assistant. The bell opens the newest notifications in place; on a phone it is a link.
+- Single keys help where work repeats: J, K and R in cases, arrows and T in the timetable, `?` for the list. They never act while someone types, with a modifier or behind a dialog, and one switch turns them off (WCAG 2.1.4). Everything they do has a visible control.
+- What is on screen while the account or the feature flags load holds the place of what comes, so nothing jumps.
 
 ## Components
-- Primary actions: deep teal, white text. Secondary: white/surface with border. Destructive actions retain explicit labels and confirmation.
-- Forms: visible label, helpful description, error tied to its field, preserved draft, clear preview before commit.
-- Lists/tables: readable row spacing, aligned columns, selected row state; horizontal scrolling only inside the table.
+Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus-facts`, `.campus-field`, `.campus-note`, `.campus-alert[data-tone]`, `.campus-empty-state[data-tone]`, `.campus-pill[data-tone]`, `.campus-sheet`, `.campus-skeleton`, `.fluent-btn-primary`, `.fluent-btn-secondary`, `.btn-danger`. `src/components/shared/fields.tsx`, `DateInput.tsx`, `DetailList.tsx` and `AccessibleDialog.tsx` wrap the common parts.
+- One main button at a time: brand blue, white text. Secondary: surface with border. Destructive actions keep explicit labels and confirmation, and focus starts on the safe button.
+- A button says what happens ("Gửi hồ sơ"), not "OK". Avoid buttons that are disabled without saying why. A review tick that guards sending stays required.
+- Forms open next to the row they belong to: visible label, helpful description, error tied to its field, preserved draft, clear preview before commit.
+- Lists/tables: readable row spacing, aligned columns, selected row state; on a phone a table becomes rows or scrolls inside itself, never the page.
+- Dialogs are centred on a desktop and sheets from the bottom on a phone. They trap/restore focus and close with Escape.
 - Chat: quiet canvas, prominent composer, useful prompt cards, accessible history drawer, source references near answers.
-- Loading: stable skeleton or concise status. Connection errors remain honest and recoverable.
+- Loading: stable skeleton or concise status, no jump when the data comes.
+- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty, and a sign-in is offered only when the server says the session has ended.
+- One outcome is told once: on the page, or as a toast, not both.
+- A toast says "saved" only when something was saved. Asking, checking and previewing are silent.
+- Internal codes and history are folded away; people see names, dates and states in Vietnamese.
 - All buttons and navigation targets are at least 44px in their primary dimension.
-- Focus: visible 2px teal outline with offset. Dialogs trap/restore focus and close with Escape.
+- Focus: visible 2px brand outline with offset.
 - Motion: 160–220ms opacity/color. Respect reduced motion; never animate essential content indefinitely.
 
+## Words
+One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,en}.ts` hold the shared sentences and `src/lib/role-labels.ts` the names of the roles.
+
+| Say | For | Not |
+| --- | --- | --- |
+| Hủy | ending something that exists (a booking, a registration) | leaving a form or a question |
+| Đóng | leaving a form | Hủy |
+| Quay lại, Giữ lại | leaving a confirmation | Hủy |
+| Bỏ sửa | dropping the edits of a row | Hủy |
+| Thử lại / Tải lại | after an error / to refresh | Làm mới |
+| Bản nháp | what is saved and not sent | Nháp |
+| Nhận xử lý, Nhận thay | taking a case, taking it over | |
+| Chờ tiếp nhận | a case nobody has taken | |
+| Phòng Đào tạo, Ban Giám hiệu | the training office, the board | QLĐT, BGH |
+| Học phần, đăng ký học phần | a course, registering for it | môn học |
+| Học kỳ 1, Học kỳ 2, Học kỳ phụ, with the year 2026–2027 (en dash) | terms | HK1, 2026-2027 |
+| Phiếu ra lớp, phiếu ý tưởng | exit ticket, idea card | |
+| Thông báo trên máy | push notifications | |
+
+- The button that opens a confirmation is named by the action, and so is the button that confirms it. The confirmation lists what will change, once.
+- Errors: "Chưa … được. Hãy thử lại.", or the server's own sentence. No codes, no English, no blame. A refusal names the rule in words.
+- Examples in a field start with "Ví dụ:"; a field that may stay empty says "(không bắt buộc)". Quotes are curly.
+- In a student's own mouth the person is "tôi" ("Tôi đang vướng ở trang này"); the page calls them "bạn".
+- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log.
+- English: case, Academic assistant, Training Office, One-stop office, university.
+- The student pages, the assistant, sign-in, privacy and the shared parts exist in Vietnamese and English. The staff, training, knowledge and administration pages, the lecturer's tools, course registration and the eligibility check are in Vietnamese only: their rules and their data come from the server in Vietnamese.
+
 ## Validation
-Check main routes at 1440, 1024, 768 and 390px; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.
+Check main routes at 1920, 1440, 1180, 768 and 390px; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.

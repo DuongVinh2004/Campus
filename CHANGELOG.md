@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Every page carries its own content security policy and runs only its own scripts. CodeQL scans the Python, TypeScript and workflow code on every pull request and on `main`.
 - CI runs a second backend job, "Backend API & Services Gates": the API, training office, announcements, learning, operations and knowledge tests that need nothing outside the repository. What a clean checkout cannot run is still printed as not run.
 - An edit of a sent announcement that falls under the second-approval rule waits for a second person. The approver sees the text, links and audience, and the current version beside the proposed one.
+- "Hôm nay" (`/`) is the page after sign-in. It shows what is on today and what waits for the account: classes, exams and requests for a student; the queue, missing answers, withdrawals or plans for each office. Each figure opens the list behind it.
+- Visitors can read the school's public announcements and the privacy notice. Any other page shows one sign-in card in place of parts that fail one by one, and a page for another role says who it is for.
+- Every page has its own browser tab title, and the site has a favicon. The app icons and the 404 page use the graduation-cap logo of the menu.
 - RAG evaluation: 600 new questions, a recorder that pays once for each model call, and blind reading in place of a judge model (`evals/gate/README.md`).
 
 ### Changed
@@ -22,6 +25,17 @@ All notable changes to this project are documented here. The format follows [Kee
 - A person who is the only approver may approve their own document and have it served; the mark written at review time is what every later step checks.
 - The nightly retrieval check measures what the answering service does (its vocabulary, no rerank call). A baseline measured the old way is not compared; the run asks for a new one (`nightly_retrieval.py adopt-baseline`).
 - A procedure whose quoted clause no longer matches the served documents is switched off and logged. Before, the API did not start.
+- The whole web interface is redrawn on the existing look (blue, left menu, rounded white cards), for every role, on phone, tablet and desktop, light and dark: page layouts, dialogs (sheets from the bottom on a phone), forms that open next to their row, empty, error and loading states, and the wording. `apps/web/DESIGN.md` describes it.
+- Wide screens get their own layouts, up to 1480px: the case desk with a list and a case that scroll on their own, announcements read beside their list, a month beside the week, filters beside free rooms, credits beside course registration. "Hôm nay" shows the next entry and the week, or the figures of an office, on its blue card, and the cases, plans or requests to start with. The phone layout stays.
+- The search box is a command panel (Ctrl K): frequent actions, pages, own cases, a question to the assistant. The bell opens the newest notifications in place. Keys for repeated work: J, K, R in cases, arrows and T in the timetable, `?` for the list and the switch that turns them off. Pressing a free hour of the week adds an event there.
+- Announcement notifications open the announcement itself (`/announcements?id=…`).
+- A toast says "saved" only when something was saved. Asking a question, checking a rule and previewing are silent.
+- `scripts/qa/web_acceptance.mjs` follows the new screens.
+- One name for each thing on every page and in every notification; `apps/web/DESIGN.md` lists the words. The student pages in English no longer show Vietnamese sentences of the interface, and the 404 and waiting pages follow the chosen language.
+- Announcements: a draft can be saved, taken up again and deleted, sent at a chosen time, or called back before it goes out; the author sees why one was returned.
+- Training office: a confirmation says what changes in words ("bộ môn", "sĩ số tối đa"), notifications name the course and not its code, and two terms with the same name show their school year.
+- Knowledge releases show only the actions possible in their state. A lecturer can correct a question of an unpublished practice set, and is told which question has a quote that is not on its page.
+- Exit-ticket reminders stop when the reminders on "Hôm nay" are on, as exam reminders already did, so nobody is reminded twice. Reminders open the class session they are about.
 
 ### Fixed
 
@@ -38,6 +52,19 @@ All notable changes to this project are documented here. The format follows [Kee
 - Simulated semester: no exam shares a room with a class or another exam at the same hour (six did).
 - The event loop no longer waits for release snapshots, model usage records or the parsing of a large PostgreSQL learning store.
 - The cloud watchdog alerts when the knowledge runtime cannot prepare the published release, or the RAG v2 warm-up has not succeeded, for two minutes. Before, it alerted only on the status code of `/health/ready`. That stays 200 while a newer release loads (up to ten minutes), so the 19 Dec 2026 incident sent no alert. `/health/ready` now also lists the runtime's state as the informational dependency `knowledge-release`; its status code is unchanged.
+- The rooms page no longer renders a different time on the server and in the browser, and its default start time follows Vietnam time.
+- Learning: the version comparison shows its labels in place of raw text keys.
+- The audit log and the staff and admin screens show Vietnamese labels in place of internal codes.
+- A menu narrowed by a small window returns to the width the person chose.
+- Pages no longer jump while they load on a phone: the numbers, the sentence of the day and the privacy notice keep their place from the start.
+- The switches of the reminder settings no longer fail with a server error.
+- When the server fails, a page says so and offers to try again. Before, some pages asked to check the fields of a form, to sign in, or said that there were no exams.
+- Previewing an announcement again updates its draft and no longer leaves another one behind. A room that needs approval is reported as asked for, not as booked.
+- The audit log and the list of deleted records name the person, also one the account directory does not know.
+- Keyboard: Tab goes from the search box into the page. Before, the focus was lost in the closing list.
+- Phone: an open case or announcement starts below the top bar, with its back button in sight.
+- The first set-up of the local knowledge database passes the password through a pipe; no file with it is left behind.
+- A dialog with typed text stays open when the person taps outside it. A request sent from one device is shown as sent on another.
 - The assistant answers an older cohort from the documents the school lists for it, reads exam weeks from the calendar of the asked cohort, and compares a stated time with the term of a rule in code.
 - Fewer ordinary questions are stopped by the safety rules, and fewer right statements are dropped from an answer. A request to certify a person's own standing gets a fixed refusal that names the office to ask.
 - Designed PDF pages are indexed in the order they are printed, and a merged table cell stays inside its group. The change takes effect after the RAG v2 index is rebuilt from the served release.

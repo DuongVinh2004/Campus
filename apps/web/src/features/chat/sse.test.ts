@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChatStream, ChatStreamError, SseParser, FAILED_GUIDANCE, DEPENDENCY_GUIDANCE, type SseFrame } from "./sse";
+import { ChatStream, ChatStreamError, SseParser, FAILED_GUIDANCE, DEPENDENCY_GUIDANCE, type SseFrame, UNKNOWN_GUIDANCE } from "./sse";
 
 // Oracle: approved stream-event.schema.json / API_CONVENTIONS 8.1, not the old UI.
 const CONVERSATION = "01923456-789a-7def-8123-456789abcdef";
@@ -98,15 +98,15 @@ describe("validated streaming lifecycle", () => {
     expect(stream.snapshot.text).toBe("kept");
   });
 
-  it.each(["message.error", "message.abstained", "future.event"])("maps unknown event %s to explicit UNKNOWN", (event) => {
+  it.each(["message.error", "message.abstained", "future.event"])("maps unknown event %s to the unknown-content guidance", (event) => {
     const stream = new ChatStream(CONVERSATION);
     stream.accept(started());
-    expect(() => stream.accept(frame(event, {}))).toThrow("UNKNOWN");
+    expect(() => stream.accept(frame(event, {}))).toThrow(UNKNOWN_GUIDANCE);
   });
 
   it.each(["future-status", "toString", "__proto__"])("fails safely on unknown finish status %s", (status) => {
     const stream = new ChatStream(CONVERSATION); stream.accept(started());
-    expect(() => stream.accept(completed(status))).toThrow("UNKNOWN");
+    expect(() => stream.accept(completed(status))).toThrow(UNKNOWN_GUIDANCE);
   });
 
   it("does not accept EOF, wrong message ID, malformed JSON or schema-incompatible completion as success", () => {
@@ -150,7 +150,7 @@ describe("validated streaming lifecycle", () => {
     const stream = new ChatStream(CONVERSATION); stream.accept(started());
     expect(() => stream.accept(frame("message.completed", {
       ...JSON.parse(completed().data), response_class: responseClass,
-    }))).toThrow("UNKNOWN");
+    }))).toThrow(UNKNOWN_GUIDANCE);
   });
 
   it("rejects a problem correlated to a different request", () => {

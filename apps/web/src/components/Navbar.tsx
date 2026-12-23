@@ -68,7 +68,7 @@ export function Navbar() {
           <div className="w-8 h-8 rounded-lg bg-[var(--color-primary)] flex items-center justify-center text-[var(--color-on-primary)] shadow-sm group-hover:bg-[var(--color-primary-hover)] transition-colors">
             <GraduationCap className="w-4.5 h-4.5" />
           </div>
-          <span className="font-bold text-[15px] text-[var(--text-primary)] tracking-tight">
+          <span className="font-bold text-sm text-[var(--text-primary)] tracking-tight">
             Campus 24/7
           </span>
         </Link>
@@ -115,7 +115,7 @@ export function Navbar() {
               className="relative z-50 flex min-h-11 items-center gap-2 px-2 py-1.5 rounded-[4px] border border-[var(--border-color)] hover:bg-[var(--surface-subtle)] transition-colors"
             >
               <div
-                className={`w-7 h-7 rounded-md flex items-center justify-center text-[var(--color-on-primary)] text-[11px] font-bold ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center text-[var(--color-on-primary)] text-xs font-bold ${
                   isStudent
                     ? "bg-[var(--color-primary)]"
                     : "bg-[var(--color-secondary)]"
@@ -125,10 +125,10 @@ export function Navbar() {
               </div>
 
               <div className="hidden sm:block text-left">
-                <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-tight">
+                <div className="text-xs font-semibold text-[var(--text-primary)] leading-tight">
                   {currentUser.name}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-xs text-[var(--text-muted)]">
                   {isStudent ? currentUser.mssv || currentUser.id : currentUser.id}
                 </div>
               </div>
@@ -142,20 +142,20 @@ export function Navbar() {
                   className="fixed inset-0 z-40"
                   onClick={() => setUserDropdownOpen(false)}
                 />
-                <div id="account-panel" ref={accountPanelRef} role="region" aria-label="Tùy chọn tài khoản" className="fixed left-4 right-4 top-[72px] max-h-[calc(100dvh-88px)] overflow-y-auto overscroll-contain rounded-[4px] bg-[var(--surface-card)] border border-[var(--border-color)] shadow-lg z-50 p-2 text-[13px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
+                <div id="account-panel" ref={accountPanelRef} role="region" aria-label="Tùy chọn tài khoản" className="fixed left-4 right-4 top-[72px] max-h-[calc(100dvh-88px)] overflow-y-auto overscroll-contain rounded-[4px] bg-[var(--surface-card)] border border-[var(--border-color)] shadow-lg z-50 p-2 text-xs sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
                   {/* Current user */}
                   <div className="p-3 rounded-[4px] bg-[var(--surface-subtle)] mb-2">
                     <div className="mb-2 text-xs font-medium text-[var(--text-muted)]">Tài khoản đang đăng nhập</div>
                     <div className="font-semibold text-[var(--text-primary)] break-words">
                       {currentUser.name}
                     </div>
-                    <div className="text-[12px] text-[var(--text-muted)] mt-0.5 break-words">
+                    <div className="text-xs text-[var(--text-muted)] mt-0.5 break-words">
                       {currentUser.email}
                     </div>
-                    <div className="text-[12px] text-[var(--text-secondary)] mt-1 break-words">
+                    <div className="text-xs text-[var(--text-secondary)] mt-1 break-words">
                       {isStudent ? "Mã sinh viên" : "Mã cán bộ"}: {isStudent ? currentUser.mssv || currentUser.id : currentUser.id}
                     </div>
-                    <div className="text-[12px] text-gray-600 dark:text-gray-300 mt-0.5 break-words">
+                    <div className="text-xs text-gray-600 dark:text-gray-300 mt-0.5 break-words">
                       {isStudent ? "Sinh viên" : "Cán bộ"}{affiliation ? ` · ${affiliation}` : ""}
                     </div>
                   </div>

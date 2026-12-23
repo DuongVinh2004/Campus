@@ -140,6 +140,7 @@ class LearningStudyAssistant:
             result["manage"] = self.study_configured()
             result["settings"] = _settings_view(settings)
             result["real_materials_allowed"] = self.study_real_materials
+            result["can_enable"] = self.study_real_materials or self.study_fixture(actor, version)
         return result
 
     # ------------------------------------------------------------------ lecturer settings (preview + confirm + audit)

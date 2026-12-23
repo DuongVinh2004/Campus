@@ -27,7 +27,7 @@ export function loopNumbers(quality: AnswerQualityReport | null, reports: Studen
   };
 }
 
-const STEPS = ["Đọc câu hỏi còn thiếu", "Thêm văn bản chính thức", "Duyệt và phát hành", "Ghi nhận đã xử lý kèm bản phát hành"];
+const STEPS = ["Đọc câu hỏi còn thiếu", "Thêm văn bản chính thức", "Duyệt và phát hành", "Ghi nhận đã xử lý"];
 
 /** Where the loop stands this week, and the four steps that close a gap. Hidden for people who may not read the numbers. */
 export function GapLoopSummary() {
@@ -50,29 +50,22 @@ export function GapLoopSummary() {
   }, [load]);
   if (loaded && !numbers) return null;
   const tiles: [string, number | string, string][] = [
-    ["Khoảng trống đang mở", numbers?.open ?? "…", "gap-loop-open"],
-    ["Đã đóng trong 7 ngày", numbers?.closedWeek ?? "…", "gap-loop-closed"],
-    ["Báo cáo mới của sinh viên (7 ngày)", numbers?.reportsWeek ?? "…", "gap-loop-reports"],
-    ["Lần từ chối (7 ngày)", numbers?.refusalsWeek ?? "…", "gap-loop-refusals"],
+    ["Còn thiếu câu trả lời", numbers?.open ?? "…", "gap-loop-open"],
+    ["Đã xử lý trong 7 ngày", numbers?.closedWeek ?? "…", "gap-loop-closed"],
+    ["Sinh viên báo thiếu, 7 ngày", numbers?.reportsWeek ?? "…", "gap-loop-reports"],
+    ["Không trả lời được, 7 ngày", numbers?.refusalsWeek ?? "…", "gap-loop-refusals"],
   ];
   return (
-    <section aria-labelledby="gap-loop-heading" aria-busy={!loaded} className="campus-panel space-y-4 p-4 sm:p-5" data-testid={loaded ? "gap-loop" : "gap-loop-loading"}>
-      <h2 id="gap-loop-heading" className="text-lg font-semibold">Vòng bổ sung tri thức</h2>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-labelledby="gap-loop-heading" aria-busy={!loaded} className="campus-panel" data-testid={loaded ? "gap-loop" : "gap-loop-loading"}>
+      <h2 id="gap-loop-heading">Bổ sung điều trợ lý còn thiếu</h2>
+      <div className="campus-figures">
         {tiles.map(([label, value, testId]) => (
-          <div key={testId} className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-3">
-            <dt className="text-xs font-medium text-[var(--text-secondary)]">{label}</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums" data-testid={loaded ? testId : undefined}>{value}</dd>
-          </div>
+          <div key={testId} className="campus-figure"><span>{label}</span><strong data-testid={loaded ? testId : undefined}>{value}</strong></div>
         ))}
-      </dl>
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-secondary)]" aria-label="Các bước đóng một khoảng trống">
+      </div>
+      <ol className="campus-steps" aria-label="Các bước bổ sung một câu trả lời">
         {STEPS.map((step, index) => (
-          <li key={step} className="flex items-center gap-2">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-primary-light)] font-semibold text-[var(--color-primary)]">{index + 1}</span>
-            {index === 1 ? <Link className="inline-flex min-h-6 items-center underline" href="/knowledge/documents">{step}</Link> : <span>{step}</span>}
-            {index < STEPS.length - 1 ? <span aria-hidden="true">→</span> : null}
-          </li>
+          <li key={step}><span>{index + 1}</span>{index === 1 ? <Link href="/knowledge/documents">{step}</Link> : step}</li>
         ))}
       </ol>
     </section>

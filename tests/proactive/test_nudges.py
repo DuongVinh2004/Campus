@@ -8,6 +8,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "announcements"))
 from ann_helpers import demo_accounts, make_service  # noqa: E402,F401
@@ -47,6 +48,24 @@ def engine(tmp_path, providers, subjects, clock, name="ops.sqlite3", **kw):
 
 def sent(store):
     return store.query("SELECT key, sent_at FROM ops_reminders_sent WHERE key LIKE 'nudge:%' ORDER BY sent_at, key")
+
+
+def test_reminder_and_nudge_switches_share_one_table_in_any_order(tmp_path):
+    """Both features created `ops_reminder_prefs`, one without `updated_at`: whichever switch was used second answered 500."""
+    from campus247.application.campus_ops.service import CampusOpsService
+    who = SimpleNamespace(subject_id="s1")
+    for name, nudges_first in (("a.sqlite3", True), ("b.sqlite3", False)):
+        store = CampusOpsStore(tmp_path / name)
+        if not nudges_first:
+            with store.tx() as c:  # what an older run of the reminder job left behind
+                c.execute("CREATE TABLE ops_reminder_prefs(subject_id TEXT NOT NULL, kind TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY(subject_id, kind))")
+                c.execute("INSERT INTO ops_reminder_prefs VALUES('s1','exam',0)")
+        eng = ProactiveEngine(store, [], subjects=lambda: ["s1"], clock=Clock(START))
+        ops = CampusOpsService(store)
+        assert ops.reminder_preferences(who)["exam"] is nudges_first  # the older choice is kept
+        eng.set_preference("s1", "EXAM", False)
+        ops.set_reminder_preferences(who, {"exam": True})
+        assert ops.reminder_preferences(who)["exam"] is True and eng.preferences("s1")["EXAM"] is False
 
 
 def test_urgency_levels_and_ordering():

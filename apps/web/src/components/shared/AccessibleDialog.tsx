@@ -7,9 +7,12 @@ interface AccessibleDialogProps {
   open: boolean;
   onClose: () => void;
   preventClose?: boolean;
+  /** False when the dialog holds typed text a stray tap outside must not throw away. */
+  closeOnBackdrop?: boolean;
   labelledBy: string;
   describedBy?: string;
   className?: string;
+  testId?: string;
   children: React.ReactNode;
 }
 
@@ -25,15 +28,17 @@ const FOCUSABLE_SELECTOR = [
 /**
  * Small shared modal primitive for the prototype and UAT surfaces.
  * It keeps the background inert to keyboard users, moves focus into the
- * dialog, traps Tab/Shift+Tab, closes on Escape and restores the trigger focus.
+ * dialog (to the element marked data-autofocus, if any), traps Tab/Shift+Tab, closes on Escape and restores the trigger focus.
  */
 export function AccessibleDialog({
   open,
   onClose,
   preventClose = false,
+  closeOnBackdrop = true,
   labelledBy,
   describedBy,
   className = "",
+  testId,
   children,
 }: AccessibleDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -69,7 +74,7 @@ export function AccessibleDialog({
       .filter((element) => element.getClientRects().length > 0 && !element.closest("[inert]"));
 
     const focusable = getFocusable();
-    (focusable[0] || dialog).focus();
+    (dialog.querySelector<HTMLElement>("[data-autofocus]") || focusable[0] || dialog).focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -120,7 +125,7 @@ export function AccessibleDialog({
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in"
       onMouseDown={(event) => {
-        if (!preventClose && event.target === event.currentTarget) onClose();
+        if (closeOnBackdrop && !preventClose && event.target === event.currentTarget) onClose();
       }}
     >
       <div
@@ -130,6 +135,7 @@ export function AccessibleDialog({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         tabIndex={-1}
+        data-testid={testId}
         className={`campus-dialog w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${className}`}
       >
         {children}

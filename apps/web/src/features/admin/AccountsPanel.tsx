@@ -1,153 +1,142 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Lock, LockOpen, Search } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Search, Users } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
+import { ROLE_LABEL } from "@/lib/role-labels";
 
-// Names of the UAM roles (services/api/src/campus247/domain/access_matrix.py ROLE_LABELS).
-const ROLE_LABEL: Record<string, string> = {
-  STUDENT: "Sinh viên", LECTURER: "Giảng viên", SUPPORT_OFFICER: "Cán bộ", KNOWLEDGE_CONTRIBUTOR: "Cộng tác viên tri thức",
-  KNOWLEDGE_ADMIN: "Quản trị tri thức", SYSTEM_ADMIN: "Quản trị hệ thống",
-  TRAINING_OFFICER: "Chuyên viên Phòng Quản lý đào tạo", ACADEMIC_BOARD: "Ban giám hiệu", DEPARTMENT_HEAD: "Trưởng bộ môn",
-};
 
-export function AccountsPanel() {
+export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, name: string) => void }) {
   const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
-  const [query, setQuery] = useState({ q: "", role: "" });
-  const [items, setItems] = useState<AdminAccount[]>([]);
+  const [items, setItems] = useState<AdminAccount[] | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [note, setNote] = useState("");
-  const [state, setState] = useState<"loading" | "ready" | "error" | "hidden">("loading");
-  const [message, setMessage] = useState("");
+  const [failure, setFailure] = useState<{ kind: "none" | "error"; text: string } | null>(null);
   const [pending, setPending] = useState<AdminAccount | null>(null);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
     try {
-      const page = await adminApi.accounts(query.q, query.role);
-      setItems(page.items); setRoles(page.roles); setTotal(page.total); setNote(page.note); setState("ready");
+      const page = await adminApi.accounts(query, role);
+      if (request !== latest.current) return;
+      setItems(page.items); setRoles(page.roles); setTotal(page.total); setNote(page.note); setFailure(null);
     } catch (error) {
+      if (request !== latest.current) return;
       const status = (error as { status?: number })?.status;
-      if (status === 403 || status === 503 || status === 404) { setState("hidden"); return; }
-      setState("error"); setMessage(problemMessage(error, "Không tải được danh sách tài khoản."));
+      if (status === 403 || status === 503 || status === 404) setFailure({ kind: "none", text: status === 403 ? "Tài khoản của bạn không xem được danh sách này." : "Máy chủ này chưa nối với danh bạ tài khoản." });
+      else setFailure({ kind: "error", text: problemMessage(error, "Không tải được danh sách tài khoản.") });
     }
-  }, [query]);
+  }, [query, role]);
 
+  useEffect(() => { const timer = setTimeout(() => setQuery(q.trim()), 300); return () => clearTimeout(timer); }, [q]);
   useEffect(() => { void load(); }, [load]);
-  if (state === "hidden") return null;
 
-  const confirm = async () => {
-    if (!pending) return;
-    setBusy(true);
-    try {
-      const locking = !pending.locked;
-      await adminApi.setLock(pending.subject_id, locking, reason.trim());
-      setNotice(`${locking ? "Đã khóa" : "Đã mở khóa"} tài khoản ${pending.display_name}.`);
-      setPending(null); setReason("");
-      await load();
-    } catch (error) {
-      setMessage(problemMessage(error, "Không thực hiện được."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const locking = pending ? !pending.locked : false;
-  return (
-    <section aria-labelledby="accounts-heading" className="campus-panel space-y-4" data-testid="accounts-panel">
-      <div>
-        <h2 id="accounts-heading" className="text-lg font-semibold text-[var(--text-primary)]">Tài khoản</h2>
-        <p className="text-xs text-[var(--text-secondary)]">{note}</p>
+  if (failure && !items) {
+    return (
+      <div role={failure.kind === "error" ? "alert" : "status"} className="campus-panel campus-empty-state" data-tone={failure.kind === "error" ? "danger" : undefined} data-testid="accounts-panel">
+        {failure.kind === "error" ? <AlertTriangle aria-hidden="true" /> : <Users aria-hidden="true" />}
+        <h2>{failure.kind === "error" ? "Chưa tải được tài khoản" : "Chưa có danh sách tài khoản"}</h2>
+        <p>{failure.text}</p>
+        {failure.kind === "error" && <button type="button" className="fluent-btn-secondary" onClick={() => void load()}>Thử lại</button>}
       </div>
-      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setQuery({ q: q.trim(), role }); }} aria-label="Tìm tài khoản">
-        <label className="text-xs font-medium text-[var(--text-secondary)]">Tên, mã hoặc tên đăng nhập
-          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} className="campus-input mt-1 block w-64" />
-        </label>
-        <label className="text-xs font-medium text-[var(--text-secondary)]">Vai trò
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="campus-input mt-1 block">
+    );
+  }
+
+  return (
+    <section aria-label="Tài khoản" className="adm" data-testid="accounts-panel">
+      {note && <p className="campus-data-note">{note}</p>}
+      <div className="adm-filters">
+        <div className="campus-field">
+          <label htmlFor="account-q">Tìm tài khoản</label>
+          <span className="desk-search"><Search size={18} aria-hidden="true" /><input id="account-q" type="search" value={q} onChange={(event) => setQ(event.target.value)} maxLength={80} placeholder="Tên, mã hoặc tên đăng nhập" /></span>
+        </div>
+        <div className="campus-field">
+          <label htmlFor="account-role">Vai trò</label>
+          <select id="account-role" value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">Tất cả</option>
-            {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}
+            {roles.map((key) => <option key={key} value={key}>{ROLE_LABEL[key] ?? key}</option>)}
           </select>
-        </label>
-        <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)]">
-          <Search className="h-4 w-4" aria-hidden="true" /> Tìm
-        </button>
-      </form>
-      {notice && <p role="status" className="text-sm text-[var(--color-status-success)]">{notice}</p>}
-      {state === "error" && <p role="alert" className="text-sm text-[var(--color-danger)]">{message}</p>}
-      {state === "loading" && <p role="status" className="text-sm text-[var(--text-secondary)]">Đang tải…</p>}
-      {state === "ready" && (
-        <>
-          <p className="text-xs text-[var(--text-secondary)]">{items.length < total ? `Hiện ${items.length}/${total} tài khoản` : `${total} tài khoản`}</p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-color)] text-xs text-[var(--text-secondary)]">
-                  <th scope="col" className="px-3 py-2">Họ tên</th>
-                  <th scope="col" className="px-3 py-2">Vai trò</th>
-                  <th scope="col" className="px-3 py-2">Mã</th>
-                  <th scope="col" className="px-3 py-2">Tên đăng nhập</th>
-                  <th scope="col" className="px-3 py-2">Trạng thái</th>
-                  <th scope="col" className="px-3 py-2"><span className="sr-only">Thao tác</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-color)]">
-                {items.map((a) => (
-                  <tr key={a.subject_id}>
-                    <td className="px-3 py-2 font-medium">{a.display_name}</td>
-                    <td className="px-3 py-2">{a.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}</td>
-                    <td className="px-3 py-2 text-xs">{a.code || "—"}{a.class_code ? ` · ${a.class_code}` : ""}</td>
-                    <td className="px-3 py-2 text-xs">{a.username || "—"}</td>
-                    <td className="px-3 py-2">
-                      {a.locked
-                        ? <span className="text-[var(--color-danger)]" title={a.lock_reason ?? ""}>Đã khóa</span>
-                        : <span className="text-[var(--text-secondary)]">Đang hoạt động</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {a.lockable && (
-                        <button type="button" onClick={() => { setPending(a); setReason(""); setMessage(""); }}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border-color)] px-2 text-xs">
-                          {a.locked ? <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> : <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
-                          {a.locked ? "Mở khóa" : "Khóa"}<span className="sr-only"> {a.display_name}</span>
-                        </button>
-                      )}
+        </div>
+      </div>
+      {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
+      {failure && <p role="alert" className="campus-field-error">{failure.text}</p>}
+      <div className="campus-panel adm-accounts">
+        {!items ? (
+          <div role="status"><span className="sr-only">Đang tải tài khoản…</span>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="campus-skeleton adm-row-skeleton" aria-hidden="true" />)}</div>
+        ) : items.length === 0 ? <p className="case-none">Không có tài khoản nào khớp.</p> : (
+          <>
+            <table className="campus-table adm-table">
+              <caption>{items.length < total ? `${items.length} tài khoản đầu trong ${total}. Tìm theo tên để thấy tài khoản khác.` : `${total} tài khoản`}</caption>
+              <thead><tr><th scope="col">Họ tên</th><th scope="col">Vai trò</th><th scope="col">Mã và lớp</th><th scope="col">Tên đăng nhập</th><th scope="col"><span className="sr-only">Thao tác</span></th></tr></thead>
+              <tbody>
+                {items.map((account) => (
+                  <tr key={account.subject_id}>
+                    <th scope="row">{account.display_name}{account.locked && <span className="campus-pill" data-tone="danger">Đã khóa</span>}{account.locked && account.lock_reason && <small>Lý do: {account.lock_reason}</small>}</th>
+                    <td>{account.roles.map((key) => ROLE_LABEL[key] ?? key).join(", ")}</td>
+                    <td>{[account.code, account.class_code].filter(Boolean).join(", ")}</td>
+                    <td>{account.username}</td>
+                    <td>
+                      <div>
+                        {onShowLog && <button type="button" className="campus-text-button" onClick={() => onShowLog(account.subject_id, account.display_name)}>Nhật ký<span className="sr-only"> của {account.display_name}</span></button>}
+                        {account.lockable && <button type="button" className="campus-text-button" data-tone={account.locked ? undefined : "danger"} onClick={() => { setPending(account); setNotice(""); }}>{account.locked ? "Mở khóa" : "Khóa"}<span className="sr-only"> {account.display_name}</span></button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        </>
-      )}
-      {pending && (
-        <AccessibleDialog open onClose={() => setPending(null)} labelledBy="lock-title" describedBy="lock-desc"
-          className="relative w-full max-w-md rounded-xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-lg">
-          <h3 id="lock-title" className="text-lg font-semibold">{locking ? "Khóa tài khoản?" : "Mở khóa tài khoản?"}</h3>
-          <p id="lock-desc" className="mt-2 text-sm text-[var(--text-secondary)]">
-            {locking
-              ? `${pending.display_name} sẽ bị đăng xuất ngay và không đăng nhập được cho đến khi mở khóa. Dữ liệu của tài khoản được giữ nguyên.`
-              : `${pending.display_name} sẽ đăng nhập lại được.`}
-          </p>
-          {locking && (
-            <label className="mt-4 block text-sm font-medium">Lý do (bắt buộc, được ghi vào nhật ký)
-              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={3} className="campus-input mt-1 w-full" />
-            </label>
-          )}
-          {message && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{message}</p>}
-          <div className="mt-6 flex justify-end gap-3">
-            <button type="button" className="fluent-btn-secondary" onClick={() => setPending(null)}>Hủy</button>
-            <button type="button" disabled={busy || (locking && reason.trim().length < 5)} onClick={() => void confirm()}
-              className={locking ? "btn-danger rounded-lg px-4 py-2 text-sm font-medium" : "fluent-btn-primary"}>
-              {locking ? "Khóa tài khoản" : "Mở khóa"}
-            </button>
-          </div>
-        </AccessibleDialog>
-      )}
+          </>
+        )}
+      </div>
+      {pending && <LockDialog key={pending.subject_id} account={pending} onClose={() => setPending(null)} onDone={async (text) => { setPending(null); setNotice(text); await load(); }} />}
     </section>
+  );
+}
+
+function LockDialog({ account, onClose, onDone }: { account: AdminAccount; onClose: () => void; onDone: (text: string) => Promise<void> }) {
+  const locking = !account.locked;
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (locking && reason.trim().length < 5) { setError("Ghi lý do khóa (ít nhất 5 ký tự)."); return; }
+    try {
+      setBusy(true);
+      setError("");
+      await adminApi.setLock(account.subject_id, locking, reason.trim());
+      await onDone(`${locking ? "Đã khóa" : "Đã mở khóa"} tài khoản ${account.display_name}.`);
+    } catch (err) {
+      setError(problemMessage(err, "Không thực hiện được."));
+      setBusy(false);
+    }
+  };
+  return (
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="lock-title" describedBy="lock-desc" className="campus-sheet">
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <div className="campus-sheet-head"><h2 id="lock-title">{locking ? "Khóa tài khoản này?" : "Mở khóa tài khoản này?"}</h2></div>
+        <p id="lock-desc" className="campus-sheet-lead">
+          <strong>{account.display_name}</strong> {locking ? "sẽ bị đăng xuất ngay và không đăng nhập được cho đến khi mở khóa. Dữ liệu của tài khoản được giữ nguyên." : "sẽ đăng nhập lại được."}
+        </p>
+        {locking && (
+          <div className="campus-field">
+            <label htmlFor="lock-reason">Lý do khóa</label>
+            <textarea id="lock-reason" data-autofocus value={reason} onChange={(event) => { setReason(event.target.value); setError(""); }} maxLength={300} rows={3} aria-invalid={Boolean(error) || undefined} />
+            <small>Lý do được ghi vào nhật ký.</small>
+          </div>
+        )}
+        {error && <p role="alert" className="campus-field-error">{error}</p>}
+        <div className="campus-sheet-foot">
+          <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={onClose}>Quay lại</button>
+          <button type="submit" className={locking ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{busy ? "Đang lưu…" : locking ? "Khóa tài khoản" : "Mở khóa"}</button>
+        </div>
+      </form>
+    </AccessibleDialog>
   );
 }

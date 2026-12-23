@@ -88,3 +88,4 @@ def test_old_exam_reminder_stops_when_nudges_turn_on():
     assert off.job_enabled("exam_reminders")
     on = FeatureService(profile_values={"announcements.publish": False, "proactive.nudges": True})
     assert not on.job_enabled("exam_reminders") and on.job_enabled("proactive_nudges") is True
+    assert not on.job_enabled("exit_ticket_reminders")  # the nudge for a closing exit ticket replaces it the same way

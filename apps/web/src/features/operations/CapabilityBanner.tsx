@@ -122,7 +122,7 @@ export function CapabilityBanner({ status, onDismiss }: CapabilityBannerProps) {
             {status.affectedServices.map((svc) => (
               <span
                 key={svc}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
                   isCritical
                     ? "border-rose-300 bg-rose-100 text-rose-950 dark:border-rose-800 dark:bg-rose-900/50 dark:text-rose-200"
                     : "border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
@@ -166,7 +166,7 @@ export function CapabilityBanner({ status, onDismiss }: CapabilityBannerProps) {
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900 dark:text-slate-100">{metric.name}</span>
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badge.badgeClass}`}
+                    className={`rounded-full border px-2 py-0.5 text-xs font-bold ${badge.badgeClass}`}
                   >
                     {badge.label}
                   </span>
@@ -179,7 +179,7 @@ export function CapabilityBanner({ status, onDismiss }: CapabilityBannerProps) {
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex flex-col gap-0.5 text-xs text-slate-500 dark:text-slate-400">
                   <div>
                     Khung thời gian: <strong className="text-slate-700 dark:text-slate-300">{metric.timeWindow}</strong>
                   </div>

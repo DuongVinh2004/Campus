@@ -25,6 +25,17 @@ describe("Typed API Client & Problem Mapping (TASK-WEB-API-001)", () => {
     );
   });
 
+  it("says what a status means when the problem body has no sentence, and blames the form only for a refused form", async () => {
+    const said = async (status: number, body: unknown) => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status, headers: new Headers(), json: async () => body });
+      return (await new ApiClient().get("/v1/rooms").catch((error: ApiClientError) => error) as ApiClientError).message;
+    };
+    expect(await said(500, { title: "Internal Server Error", status: 500 })).toBe("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.");
+    expect(await said(503, { detail: "" })).toBe("Máy chủ đang tạm nghỉ. Hãy thử lại sau ít phút.");
+    expect(await said(422, { detail: [{ loc: ["body", "title"], msg: "too short" }] })).toBe("Hãy kiểm tra lại các ô trong biểu mẫu.");
+    expect(await said(409, { detail: "Phòng đã có người đặt." })).toBe("Phòng đã có người đặt.");
+  });
+
   it("safely maps RFC 9457 Problem Details error response", async () => {
     const problem: ProblemDetails = {
       type: "https://campus247.example/problems/validation-failed",
@@ -85,7 +96,16 @@ describe("Typed API Client & Problem Mapping (TASK-WEB-API-001)", () => {
     });
     const error = await new ApiClient({ baseUrl: "https://api.example.com" }).get("/v1/policy-simulator/topics").catch((e: unknown) => e) as ApiClientError;
     expect(error).toBeInstanceOf(ApiClientError);
-    expect(error.problem.detail).toBe("Máy chủ gặp lỗi. Vui lòng thử lại sau.");
+    expect(error.problem.detail).toBe("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.");
     expect(error.message).not.toMatch(/Internal Server Error/);
+  });
+
+  it("words a 429 in Vietnamese, and keeps the limit that already explains itself", async () => {
+    const answer = (detail: string) => { global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 429, detail }), { status: 429 })); };
+    const message = () => new ApiClient().get("/v1/tickets/t-1").catch((e: Error) => e.message);
+    answer("Rate limit exceeded. Maximum 20 requests per 60s.");
+    expect(await message()).toBe("Bạn thao tác quá nhanh. Hãy chờ một phút rồi thử lại.");
+    answer("Đã quá số thông báo cho phép trong ngày.");
+    expect(await message()).toBe("Đã quá số thông báo cho phép trong ngày.");
   });
 });

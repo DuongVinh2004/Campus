@@ -7,6 +7,7 @@ import { OperationalPrivacy } from "./OperationalPrivacy";
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("@/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/lib/api/client", () => ({
+  ApiClientError: class extends Error {},
   ApiClient: class {
     async get(path: string) {
       if (path.endsWith("/notice")) {
@@ -23,14 +24,14 @@ afterEach(() => { cleanup(); document.cookie = "lang=; path=/; max-age=0"; });
 describe("privacy page in English", () => {
   it("translates headings and the code labels", async () => {
     render(<LanguageProvider><OperationalPrivacy /></LanguageProvider>);
-    expect(await screen.findByRole("heading", { name: "Privacy & personal data" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Privacy" })).toBeInTheDocument();
     expect(screen.getByText("Account information")).toBeInTheDocument();
     expect(screen.getByText("Service delivery")).toBeInTheDocument();
     expect(screen.getByText("Improving answer quality")).toBeInTheDocument();
     expect(screen.getByText("Agreed")).toBeInTheDocument();
     // The period is shown; the internal rule id (R1) is not, it tells a student nothing.
-    expect(screen.getByText("Audit log: 1y")).toBeInTheDocument();
+    expect(screen.getByText("Audit log").closest("div")).toHaveTextContent("Audit log1y");
     expect(screen.queryByText(/R1/)).toBeNull();
-    expect(screen.getByText("My requests")).toBeInTheDocument();
+    expect(screen.getByText("My cases")).toBeInTheDocument();
   });
 });

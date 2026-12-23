@@ -132,7 +132,7 @@ describe("ChatPage Authentication & Session Boundary (TASK-WEB-AUTH-002)", () =>
     fireEvent.click(screen.getByRole("button", { name: /Gửi/i }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Hệ thống đang bận, thử lại sau ít giây/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Trợ lý đang có nhiều người hỏi/).length).toBeGreaterThan(0);
     });
     expect(screen.queryByText(/Phiên đăng nhập đã hết hạn/i)).toBeNull();
   });
@@ -203,7 +203,7 @@ describe("ChatPage approved streaming lifecycle", () => {
     const request = JSON.parse(String(submitted?.[1]?.body));
     expect(request.client_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(screen.queryByText("PROVISIONAL_SYNTHETIC")).toBeNull();
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
   });
 
   it("withdraws rejected provisional text on abstention", async () => {
@@ -232,15 +232,15 @@ describe("ChatPage approved streaming lifecycle", () => {
     mockStream(startedEvent() + streamEvent("message.delta", { seq: 1, delta: "PROVISIONAL_SYNTHETIC" }) + tail);
     render(<ChatPage />); sendQuestion();
     await waitFor(() => { expect(screen.queryByText("PROVISIONAL_SYNTHETIC")).toBeNull();
-      expect(screen.getAllByText(/Nội dung tạm đã được thu hồi|Không thể xác nhận câu trả lời/i).length).toBeGreaterThan(0); });
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+      expect(screen.getAllByText(/nên đã được ẩn|phần dở dang đã được ẩn/).length).toBeGreaterThan(0); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
   });
 
   it("keeps earlier turns when a later attempt fails", async () => {
     mockStream(startedEvent() + completionEvent());
     render(<ChatPage />); sendQuestion();
     await waitFor(() => { expect(screen.getByText("Kết quả đã xác nhận")).toBeDefined(); });
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
     vi.mocked(globalThis.fetch).mockRejectedValueOnce(new Error("SYNTHETIC_PRIVATE_TRANSPORT_ERROR"));
     sendQuestion();
     await waitFor(() => { expect(screen.getAllByText(FAILED_GUIDANCE).length).toBeGreaterThan(0); });
@@ -263,9 +263,9 @@ describe("ChatPage approved streaming lifecycle", () => {
     render(<ChatPage />); sendQuestion();
     await waitFor(() => { expect(screen.getByText("CANCELLED_PROVISIONAL_SYNTHETIC")).toBeDefined(); });
     fireEvent.click(screen.getByRole("button", { name: /Dừng trả lời/i }));
-    await waitFor(() => { expect(screen.getByText(/Đã dừng — câu trả lời chưa được xác nhận/i)).toBeDefined(); });
+    await waitFor(() => { expect(screen.getByText(/Bạn đã dừng câu trả lời này/)).toBeDefined(); });
     expect(screen.queryByText("CANCELLED_PROVISIONAL_SYNTHETIC")).toBeNull();
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: /Nguồn trích dẫn/i })).toBeNull();
   });
@@ -285,7 +285,7 @@ describe("ChatPage approved streaming lifecycle", () => {
     await waitFor(() => { expect(screen.getAllByText(FAILED_GUIDANCE).length).toBeGreaterThan(0); });
     expect(screen.queryByText("FAULT_PROVISIONAL_SYNTHETIC")).toBeNull();
     expect(screen.queryByText("SYNTHETIC_PRIVATE_LATE_TRANSPORT_FAULT")).toBeNull();
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -306,8 +306,8 @@ describe("ChatPage approved streaming lifecycle", () => {
     await waitFor(() => { expect(screen.getByText("PENDING_CLEANUP_PROVISIONAL_SYNTHETIC")).toBeDefined(); });
     fireEvent.click(screen.getByRole("button", { name: /Dừng trả lời/i }));
     expect(screen.queryByText("PENDING_CLEANUP_PROVISIONAL_SYNTHETIC")).toBeNull();
-    expect(screen.getByText(/Đã dừng — câu trả lời chưa được xác nhận/i)).toBeDefined();
-    expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull();
+    expect(screen.getByText(/Bạn đã dừng câu trả lời này/)).toBeDefined();
+    expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull();
     expect(cancel).toHaveBeenCalledTimes(1);
 
     const nextBody = new ReadableStream<Uint8Array>({
@@ -319,7 +319,7 @@ describe("ChatPage approved streaming lifecycle", () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), body: nextBody } as Response);
     sendQuestion();
     await waitFor(() => { expect(screen.getByText("Kết quả đã xác nhận")).toBeDefined(); });
-    expect(screen.getByText(/Đã dừng — câu trả lời chưa được xác nhận/i)).toBeDefined();
+    expect(screen.getByText(/Bạn đã dừng câu trả lời này/)).toBeDefined();
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
@@ -331,12 +331,12 @@ describe("ChatPage approved streaming lifecycle", () => {
       .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveNew = resolve; }));
     render(<ChatPage />); sendQuestion();
     fireEvent.click(screen.getByRole("button", { name: /Dừng trả lời/i }));
-    expect(screen.getByText(/Đã dừng — câu trả lời chưa được xác nhận/i)).toBeDefined();
-    expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull();
+    expect(screen.getByText(/Bạn đã dừng câu trả lời này/)).toBeDefined();
+    expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull();
     sendQuestion();
     const lateJson = vi.fn(async () => ({ id: "01923456-789a-7def-8123-456789abcdeb" }));
     resolveOld!({ ok: true, status: 201, json: lateJson } as unknown as Response);
-    await waitFor(() => { expect(screen.getByText(/Trợ lý đang trả lời/i)).toBeDefined(); });
+    await waitFor(() => { expect(screen.getByText(/Đang tìm câu trả lời|Đang viết/)).toBeDefined(); });
     expect(lateJson).not.toHaveBeenCalled();
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 
@@ -352,7 +352,7 @@ describe("ChatPage approved streaming lifecycle", () => {
     expect(globalThis.fetch).toHaveBeenLastCalledWith(
       expect.stringContaining(`/v1/conversations/${STREAM_CONVERSATION}/messages:stream`), expect.anything(),
     );
-    await waitFor(() => { expect(screen.queryByText(/Trợ lý đang trả lời/i)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/Đang tìm câu trả lời|Đang viết/)).toBeNull(); });
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 

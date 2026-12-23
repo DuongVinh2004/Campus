@@ -7,6 +7,7 @@ import {
   type LearningOcrAnchor, type LearningOcrBlock, type LearningOcrRelease, type LearningPreview,
 } from "../../lib/data/api/learning-gateway";
 import { AccessibleTextReview, type ConfirmOcrWrite } from "./AccessibleTextReview";
+import { Field } from "@/components/shared/fields";
 import styles from "./learning.module.css";
 
 const api = new LearningGateway();
@@ -50,8 +51,8 @@ function ReadingBlock({ block }: { block: LearningOcrBlock }) {
 export function OcrReleasePreview({ value }: { value: NonNullable<LearningPreview["ocr_release"]> }) {
   const t = useT();
   return <div className={styles.stack}>
-    <p>{value.operation === "PUBLISH" ? t("atx.5") : t("atx.6")} · {value.pages.join(", ")}.</p>
-    <p>{value.pages.length}/{value.page_count} trang trong phiên bản PDF này.</p>
+    <p>{value.operation === "PUBLISH" ? t("atx.5") : t("atx.6")}: {value.pages.join(", ")}.</p>
+    <p>{t("atx.inPdf", { n: value.pages.length, total: value.page_count })}</p>
     {value.operation === "PUBLISH" && value.pages.length < value.page_count && <p>{t("atx.7")}</p>}
   </div>;
 }
@@ -200,46 +201,46 @@ export function AccessibleText({ actorId, versionId, pageCount, sourcePage, canR
   const currentSearch = search?.release_id === releaseId ? search : undefined;
   const split = visibleMode !== "PDF";
   return <div className={styles.stack}>
-    <nav aria-label={t("atx.8")} className={styles.row}>
+    {(release || canManage) && <nav aria-label={t("atx.8")} className={styles.row}>
+      <div className="campus-segments">
       <button type="button" aria-pressed={visibleMode === "PDF"} aria-controls={originalId} onClick={() => show("PDF")}>{t("atx.9")}</button>
       {release && <button type="button" aria-pressed={visibleMode === "TEXT"} aria-controls={panelId} onClick={() => show("TEXT")}>{t("atx.10")}</button>}
       {canManage && <button type="button" aria-pressed={visibleMode === "REVIEW"} onClick={() => show("REVIEW")}>{t("atx.11")}</button>}
+      </div>
       {split && mobilePane === "original" && <button type="button" className={styles.ocrMobileOnly} onClick={() => show(visibleMode)}>
         {visibleMode === "TEXT" ? t("atx.12") : t("atx.13")}
       </button>}
-    </nav>
-    {canRead && published && release === null && <p role="status">{t("atx.14")}</p>}
+    </nav>}
+    {canManage && canRead && published && release === null && <p role="status" className={styles.muted}>{t("atx.14")}</p>}
     {manifestFailure && canRead && published && <p role="alert">{manifestFailure}</p>}
     {failure && visibleMode === "TEXT" && <p role="alert">{failure}</p>}
     <div className={split ? styles.ocrColumns : undefined} data-ocr-pane={split ? mobilePane : undefined}>
       <div id={originalId} className={styles.ocrOriginal}>{children}</div>
       {visibleMode === "TEXT" && release && <section id={panelId} className={`${styles.panel} ${styles.stack} ${styles.ocrTextPane}`} aria-label={t("atx.15")} lang="vi">
         <h3 tabIndex={-1} ref={heading}>{t("atx.10")}</h3>
-        <p>{release.available_pages.length}/{release.page_count} trang đã công bố. {release.missing_page_count > 0 && t("atx.16")}</p>
-        <label>{t("atx.17")}<select value={pageNo} onChange={event => selectPage(Number(event.target.value))}>
-          {!pageAvailable && <option value={pageNo}>Trang {pageNo} · Chưa có bản chữ</option>}
-          {release.available_pages.map(page => <option key={page} value={page}>Trang {page}</option>)}
-        </select></label>
-        <button type="button" onClick={() => sourceAt(pageNo)}>Mở ảnh gốc trang {pageNo}</button>
-        <form className={styles.stack} onSubmit={event => void find(event)}>
-          <label>{t("atx.18")}<input type="search" value={query} maxLength={120} onChange={event => setQuery(event.target.value)} /></label>
-          <button disabled={searching || !query.trim()}>{t("atx.19")}</button>
+        <p className="campus-note">{t("atx.published", { n: release.available_pages.length, total: release.page_count })} {release.missing_page_count > 0 && t("atx.16")}</p>
+        <Field label={t("atx.17")}><select value={pageNo} onChange={event => selectPage(Number(event.target.value))}>
+          {!pageAvailable && <option value={pageNo}>{t("atx.pageNone", { p: pageNo })}</option>}
+          {release.available_pages.map(page => <option key={page} value={page}>{t("atx.page", { p: page })}</option>)}
+        </select></Field>
+        <button type="button" className="campus-text-button" onClick={() => sourceAt(pageNo)}>{t("atx.openImage", { p: pageNo })}</button>
+        <form className={styles.ocrSearch} onSubmit={event => void find(event)}>
+          <Field label={t("atx.18")}><input type="search" required value={query} maxLength={120} onChange={event => setQuery(event.target.value)} /></Field>
+          <button className="fluent-btn-secondary" disabled={searching}>{t("atx.19")}</button>
         </form>
         {searching && <p role="status">{t("atx.20")}</p>}
         {currentSearch && <section aria-label={t("atx.21")}>
-          <p role="status">{currentSearch.hits.length} kết quả{currentSearch.limit_reached ? " đầu tiên" : ""}.</p>
+          <p role="status">{t(currentSearch.limit_reached ? "atx.hitsFirst" : "atx.hits", { n: currentSearch.hits.length })}</p>
           <ul className={styles.list}>{currentSearch.hits.map((hit, index) => <li key={`${hit.page_no}:${hit.block_id}`}>
-            <button type="button" onClick={() => selectPage(hit.page_no, hit)}>Kết quả {index + 1} · Trang {hit.page_no}</button>
+            <button type="button" className="campus-text-button" onClick={() => selectPage(hit.page_no, hit)}>{t("atx.hit", { n: index + 1, p: hit.page_no })}</button>
           </li>)}</ul>
         </section>}
-        {!pageAvailable && <p role="status">Trang {pageNo} chưa có bản chữ đã duyệt.</p>}
-        {pageAvailable && !currentPage && !failure && <p role="status">Đang đọc bản chữ trang {pageNo}…</p>}
+        {!pageAvailable && <p role="status">{t("atx.none", { p: pageNo })}</p>}
+        {pageAvailable && !currentPage && !failure && <p role="status">{t("atx.reading", { p: pageNo })}</p>}
         {currentPage?.blocks.length === 0 && <p>{t("atx.22")}</p>}
         {currentPage?.blocks.map((block, index) => <div key={block.id} id={textBlockId(pageNo, block.id)} tabIndex={-1} className={styles.ocrBlock}>
           <ReadingBlock block={block} />
-          <button type="button" onClick={() => sourceAt(pageNo, block.anchor)}>
-            Mở ảnh gốc trang {pageNo} · Khối {index + 1}
-          </button>
+          <button type="button" className="campus-text-button" onClick={() => sourceAt(pageNo, block.anchor)}>{t("atx.block", { n: index + 1, p: pageNo })}</button>
         </div>)}
       </section>}
       {visitedReview && canManage && <div className={styles.ocrTextPane} hidden={visibleMode !== "REVIEW"}>

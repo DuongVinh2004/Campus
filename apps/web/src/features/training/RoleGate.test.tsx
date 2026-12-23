@@ -6,6 +6,7 @@ import { ShellActorContext } from "@/lib/shell-actor";
 import { WeekSchedule } from "../schedule/WeekSchedule";
 import { TeachingAssignments } from "./TeachingAssignments";
 import { TrainingApprovals } from "./TrainingApprovals";
+import { TrainingOffice } from "./TrainingOffice";
 import { fakeApi, year } from "./test-api";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -13,13 +14,23 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const as = (node: React.ReactNode, roles: string[], loaded = true) =>
   <ShellActorContext.Provider value={{ loaded, roles }}><ConfirmProvider>{node}</ConfirmProvider></ShellActorContext.Provider>;
 
+describe("/training is the training office's own workspace", () => {
+  it.each(["DEPARTMENT_HEAD", "STUDENT", "ACADEMIC_BOARD"])("tells a %s so instead of nine tabs the API refuses", (role) => {
+    const api = fakeApi({});
+    render(as(<TrainingOffice />, [role]));
+    expect(screen.getByRole("alert").textContent).toContain("Phòng Đào tạo");
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(api.calls).toEqual([]);
+  });
+});
+
 describe("a training office officer opens pages that are not theirs", () => {
   it("/training/approvals says so without asking for the queue", async () => {
     const api = fakeApi({});
     const view = render(as(<TrainingApprovals />, [], false));
     expect(api.calls).toEqual([]);
     view.rerender(as(<TrainingApprovals />, ["TRAINING_OFFICER"]));
-    expect(screen.getByRole("alert").textContent).toContain("Ban giám hiệu");
+    expect(screen.getByRole("alert").textContent).toContain("Ban Giám hiệu");
     expect(api.calls).toEqual([]);
   });
 

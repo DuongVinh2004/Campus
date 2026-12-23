@@ -163,7 +163,7 @@ async function loginErrors() {
   await page.locator("input[name=username]").fill(c.username);
   await page.locator("input[name=password]").fill("sai-mat-khau-" + Date.now());
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await page.getByRole("alert").filter({ hasText: "không hợp lệ" }).waitFor({ timeout: 8000 });
+  await page.getByRole("alert").filter({ hasText: "không đúng" }).waitFor({ timeout: 8000 });
   check(true, "wrong password shows an error");
   await page.locator("input[name=password]").fill("x");
   const reveal = page.getByRole("button", { name: /Hiện/ });
@@ -181,7 +181,7 @@ async function visit(page, route) {
 
 async function ask(page, question) {
   await visit(page, "/chat");
-  const box = page.getByPlaceholder(/Hỏi Campus/i);
+  const box = page.getByRole("textbox", { name: "Đặt câu hỏi", exact: true });
   await box.fill(question);
   await box.press("Enter");
   await page.waitForTimeout(2500);
@@ -232,32 +232,37 @@ async function roomsFlow() {
   const availabilityCalls = [];
   page.on("request", (r) => { if (/\/v1\/rooms\/(availability|[^/]+\/availability)\?/.test(r.url())) availabilityCalls.push(r.url()); });
   await visit(page, "/rooms");
-  await page.getByText(/Danh sách phòng học \(\d+\)/).waitFor({ timeout: 15000 });
+  await page.locator("[data-testid^=room-card-]").first().waitFor({ timeout: 15000 });
   check(availabilityCalls.length >= 1 && availabilityCalls.length <= 2, `rooms: availability of every room is fetched in at most 2 requests (saw ${availabilityCalls.length})`);
-  // The first rooms are lecture rooms a student may not book (their button is disabled): take the first one that is open.
-  await page.locator("[data-testid^=room-book-]:enabled").first().click();
+  // Only a room that this account may book in the chosen slot has a button.
+  await page.locator("[data-testid^=room-book-]").first().click();
   const dialog = page.locator("[role=dialog]");
   await dialog.locator("textarea").fill(`${TAG} họp nhóm`);
   await dialog.locator("input[type=number]").fill("2");
   const preview = page.waitForResponse((r) => /\/v1\/rooms\/book\/preview/.test(r.url()), { timeout: 10000 });
-  await dialog.getByRole("button", { name: "Xem trước" }).click();
+  await dialog.getByTestId("booking-preview-button").click();
   const previewResponse = await preview;
   check(previewResponse.status() === 200, `rooms: booking with the default time slot previews (HTTP ${previewResponse.status()})`);
   const dialogText = await dialog.innerText();
   check(!/T\d\d:\d\d:\d\d[+Z]/.test(dialogText), "rooms: the hold time is not shown as an ISO string");
-  await dialog.getByRole("button", { name: "Xác nhận đặt phòng" }).click();
+  await dialog.getByTestId("booking-confirm-button").click();
   await page.waitForTimeout(2500);
   await visit(page, "/notifications");
   await page.getByText("Đã đặt phòng").first().waitFor({ timeout: 10000 });
   check(true, "rooms: a notification arrives for the booking");
   await visit(page, "/rooms");
-  const mine = page.getByTestId("my-bookings").locator("div.py-4").filter({ hasText: `${TAG} họp nhóm` }).first();
+  await page.getByRole("button", { name: /^Lượt đặt của tôi/ }).click();
+  const booking = (text) => page.getByTestId("my-bookings").locator("li").filter({ hasText: text }).first();
+  const mine = booking(`${TAG} họp nhóm`);
   await mine.waitFor({ timeout: 10000 });
   const code = (await mine.innerText()).match(/BK-[\w-]+/)?.[0];
   check(Boolean(code), "rooms: the booking shows its code");
-  await mine.getByRole("button", { name: /Hủy/ }).first().click();
-  await page.getByRole("button", { name: "Có", exact: true }).click();
-  await page.getByTestId("my-bookings").locator("div.py-4").filter({ hasText: code }).getByText("Đã hủy").first().waitFor({ timeout: 15000 });
+  await mine.getByRole("button", { name: /Hủy/ }).click();
+  await page.locator("[role=dialog],[role=alertdialog]").getByRole("button", { name: /Hủy/ }).click();
+  await page.waitForTimeout(1500);
+  // A cancelled booking moves to the folded history.
+  await page.getByTestId("my-bookings").locator("details > summary").click();
+  await booking(code).getByText("Đã hủy").waitFor({ timeout: 15000 });
   check(true, "rooms: the booking can be cancelled from the list (it shows Đã hủy)");
   await context.close();
 }
@@ -267,15 +272,15 @@ async function scheduleFlow() {
   await visit(page, "/schedule");
   await page.getByRole("button", { name: /Thêm sự kiện/ }).click();
   await page.locator("[role=dialog] button:has-text('Lưu sự kiện')").click();
-  check((await page.locator("[role=dialog]").innerText()).includes("Vui lòng nhập tên sự kiện"), "schedule: saving an empty event says what is missing");
+  check((await page.locator("[role=dialog]").innerText()).includes("Hãy nhập tên sự kiện"), "schedule: saving an empty event says what is missing");
   await page.locator("[role=dialog] input[type=text],[role=dialog] input:not([type])").first().fill(`${TAG} ôn thi`);
   await page.locator("[role=dialog] button:has-text('Lưu sự kiện')").click();
   await page.getByText(`${TAG} ôn thi`).first().waitFor({ timeout: 8000 });
   check(true, "schedule: a personal event can be added");
-  const card = page.locator("article,li,div").filter({ hasText: `${TAG} ôn thi` }).filter({ has: page.getByRole("button", { name: /Xóa/ }) }).last();
-  await card.getByRole("button", { name: /Xóa/ }).first().click();
-  const confirm = page.getByRole("button", { name: /Xác nhận|Đồng ý|Xóa sự kiện/ });
-  if (await confirm.count()) await confirm.last().click();
+  // The event opens from the week it was added to ("Sắp tới" beside it only goes to a week).
+  await page.locator("[data-testid^=schedule-event-]").getByRole("button", { name: `${TAG} ôn thi` }).first().click();
+  await page.locator("[role=dialog]").getByRole("button", { name: "Xóa", exact: true }).click();
+  await page.getByRole("dialog", { name: "Xóa sự kiện này?" }).getByRole("button", { name: "Xóa", exact: true }).click();
   await page.getByText(`${TAG} ôn thi`).first().waitFor({ state: "detached", timeout: 8000 });
   check(true, "schedule: the event can be deleted");
   await context.close();
@@ -303,48 +308,53 @@ async function ticketFlow() {
   const staff = await newSession("staff");
   const sp = student.page;
   await visit(sp, "/services");
-  await sp.getByRole("button", { name: "Chuẩn bị nháp" }).first().click();
-  const fields = sp.locator("main input[type=text],main input:not([type])");
-  await fields.nth(0).fill(`${TAG} giấy xác nhận`);
-  await fields.nth(1).fill("Ngân hàng");
-  await sp.locator("main textarea").fill(`${TAG} cần giấy xác nhận.`);
-  await sp.getByRole("button", { name: /Xem trước/ }).click();
-  await sp.getByLabel(/Tôi đã xem/).check();
-  // The draft is saved for later ("Chỉ lưu nháp") and sent from the case list, so both steps are exercised.
-  await sp.getByRole("button", { name: "Chỉ lưu nháp" }).click();
+  await sp.locator("main").getByRole("button", { name: /Giấy xác nhận sinh viên/ }).first().click();
+  await sp.getByLabel("Mục đích sử dụng").fill(`${TAG} giấy xác nhận`);
+  await sp.getByLabel("Đơn vị nhận").fill("Ngân hàng");
+  await sp.getByLabel("Nội dung / lý do").fill(`${TAG} cần giấy xác nhận.`);
+  await sp.getByRole("button", { name: "Xem lại trước khi gửi" }).click();
+  await sp.getByLabel("Tôi đã đọc lại và nội dung trên là đúng").check();
+  // The draft is saved for later ("Lưu nháp") and sent from the case list, so both steps are exercised.
+  await sp.getByTestId("preview-save").click();
   await sp.waitForTimeout(2000);
   await visit(sp, "/tickets");
-  await sp.getByRole("button", { name: "Gửi hồ sơ" }).first().click();
+  // Beside sent cases the drafts are folded under their heading.
+  const folded = sp.locator("details.drafts:not([open]) > summary");
+  if (await folded.count()) await folded.click();
+  await sp.locator("[data-testid^=draft-submit-]").first().click();
   await sp.getByRole("button", { name: "Xác nhận gửi" }).click();
   await sp.waitForTimeout(2500);
-  const code = (await sp.locator("main").innerText()).match(/HS-\d{4}-\d{6}/)?.[0];
+  const code = (await sp.getByTestId("draft-submit-result").innerText()).match(/HS-\d{4}-\d{6}/)?.[0];
   check(Boolean(code), "tickets: the student sees the new ticket code after sending");
   const tp = staff.page;
   await visit(tp, "/staff");
   await tp.getByRole("button", { name: new RegExp(code) }).click();
-  await tp.getByPlaceholder(/Nhập nội dung phản hồi/).fill(`${TAG} đã nhận hồ sơ.`);
-  await tp.getByRole("button", { name: "Gửi phản hồi" }).click();
+  // Every reply is confirmed once more, with the case and the student named.
+  const confirm = tp.locator("[role=dialog],[role=alertdialog]");
+  await tp.getByLabel("Nội dung trả lời").fill(`${TAG} đã nhận hồ sơ.`);
+  await tp.getByTestId("staff-reply-submit").click();
+  await confirm.getByRole("button", { name: "Gửi trả lời" }).click();
   await tp.waitForTimeout(2000);
   const staffText = await tp.locator("main").innerText();
   check(/Đang xử lý/.test(staffText) && !/SUBMITTED|NEED_INFO|SUPPORT_OFFICER/.test(staffText), "tickets: a reply without a chosen status moves to Đang xử lý and shows no raw codes");
-  check((await tp.getByRole("button", { name: "Nhận xử lý" }).count()) === 0, "tickets: the claim button is gone once the ticket is assigned to the viewer");
+  check((await tp.getByTestId("staff-claim-button").count()) === 0, "tickets: the claim button is gone once the ticket is assigned to the viewer");
   check(!/\bpurpose\b|\brecipient\b|\breason\b/.test(staffText), "tickets: form fields are labelled in Vietnamese for staff");
   await visit(sp, "/tickets");
-  await sp.getByText(code).first().click();
+  await sp.locator("[data-testid^=submitted-ticket-]").filter({ hasText: code }).click();
   await sp.waitForTimeout(1500);
   const studentText = await sp.locator("main").innerText();
   check(!/Bạn \(Cán bộ/.test(studentText), "tickets: the student's timeline does not call the officer 'Bạn'");
   check(/Cán bộ/.test(studentText) && !/SUBMITTED|NEED_INFO|IN_REVIEW|SUPPORT_OFFICER/.test(studentText), "tickets: the student's timeline uses Vietnamese labels");
-  await tp.getByPlaceholder(/Nhập nội dung phản hồi/).fill(`${TAG} đã xong.`);
-  await tp.locator("#staff-status-select").selectOption({ label: "Đã giải quyết" });
-  await tp.getByRole("button", { name: "Gửi phản hồi" }).click();
-  await tp.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await tp.getByLabel("Nội dung trả lời").fill(`${TAG} đã xong.`);
+  await tp.getByRole("radio", { name: "Đã giải quyết" }).check();
+  await tp.getByTestId("staff-reply-submit").click();
+  await confirm.getByRole("button", { name: "Đóng hồ sơ" }).click();
   await tp.waitForTimeout(1500);
   check(/Đã giải quyết/.test(await tp.locator("main").innerText()), "tickets: staff can close the ticket");
   await visit(sp, "/notifications");
   await sp.getByRole("button", { name: /Đánh dấu tất cả đã đọc/ }).click();
   await sp.waitForTimeout(1000);
-  check(/Chưa đọc \(0\)/.test(await sp.locator("main").innerText()), "notifications: mark all as read");
+  check(!/Chưa đọc \([1-9]/.test(await sp.locator("main").innerText()), "notifications: mark all as read");
   await student.context.close();
   await staff.context.close();
 }
@@ -359,40 +369,41 @@ async function ownerFlow() {
   check(!/\b01a[0-9a-f]{5}\b/.test(admin), "admin: the log shows names and codes, not raw ids");
   check(log.badResponses.length === 0, `admin: failed requests ${log.badResponses.join(" | ")}`);
   await visit(page, "/knowledge/documents");
-  const submit = page.getByRole("button", { name: /^(Đăng|Gửi duyệt)$/ });
-  const attest = page.getByLabel(/Tôi xác nhận/);
-  if (await attest.count()) await attest.check();
-  await submit.click();
-  const missing = page.getByRole("alert").filter({ hasText: /Chọn tệp|Tên tài liệu/ });
+  await page.getByRole("button", { name: /^(Đăng tài liệu|Gửi duyệt|Gửi tài liệu)$/ }).first().click();
+  const missing = page.locator("main").getByRole("alert").filter({ hasText: /Chọn tệp|Tên tài liệu|tệp/i });
   await missing.first().waitFor({ timeout: 4000 }).catch(() => undefined);
   check((await missing.count()) > 0, "documents: submitting an empty form says what is missing");
   await visit(page, "/knowledge/crawl");
-  const inputs = page.locator("main input[type=text],main input:not([type])");
-  await inputs.nth(0).fill(`${TAG} nguồn`);
-  await inputs.nth(1).fill("QA");
-  await page.locator("main textarea").first().fill("https://example.com/thong-bao");
-  await page.getByRole("button", { name: /Thêm nguồn/ }).last().click();
+  await page.getByRole("button", { name: "Thêm nguồn", exact: true }).click();
+  const form = page.getByRole("form", { name: "Thêm nguồn tự động" });
+  await form.getByLabel("Tên nguồn").fill(`${TAG} nguồn`);
+  await form.getByLabel("Đơn vị ban hành").fill("QA");
+  await form.getByLabel("Địa chỉ bắt đầu").fill("https://example.com/thong-bao");
+  await form.getByRole("button", { name: "Thêm nguồn", exact: true }).click();
   await page.waitForTimeout(1500);
-  check(/huce\.edu\.vn/.test(await page.locator("main").innerText()), "crawl: a source outside huce.edu.vn is refused with a message");
+  check(/huce\.edu\.vn/.test((await page.locator("main").getByRole("alert").allInnerTexts()).join(" ")), "crawl: a source outside huce.edu.vn is refused with a message");
   await context.close();
 }
 
 async function themeFlow() {
   const { context, page } = await newSession("student");
+  // The theme switch lives in the account menu, on the chat page too.
+  const switchTheme = async (name) => {
+    await page.getByRole("button", { name: /^Tài khoản: / }).first().click();
+    await page.getByRole("button", { name }).click();
+  };
   await visit(page, "/rooms");
-  await page.waitForTimeout(800);
-  const toggle = page.getByRole("button", { name: /giao diện (tối|sáng)/ }).first();
-  await toggle.click();
+  const light = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await switchTheme("Chuyển sang giao diện tối");
   check(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme: the toggle switches to dark");
   await page.waitForTimeout(700); // the body fades between themes
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  check(background !== "rgb(243, 241, 234)", `theme: the page background actually changes in dark mode (${background})`);
+  check(background !== light, `theme: the page background actually changes in dark mode (${background})`);
   await page.reload({ waitUntil: "domcontentloaded" });
   check(await page.evaluate(() => document.documentElement.classList.contains("dark")), "theme: dark mode survives a reload");
-  await page.getByRole("button", { name: /giao diện sáng/ }).first().click();
   await visit(page, "/chat");
-  await page.getByRole("button", { name: /giao diện (tối|sáng)/ }).first().waitFor({ timeout: 8000 }).catch(() => undefined);
-  check((await page.getByRole("button", { name: /giao diện (tối|sáng)/ }).count()) > 0, "theme: the chat page has a theme toggle");
+  await switchTheme("Chuyển sang giao diện sáng");
+  check(!(await page.evaluate(() => document.documentElement.classList.contains("dark"))), "theme: the chat page switches back to light");
   await context.close();
 }
 

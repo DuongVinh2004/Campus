@@ -19,7 +19,7 @@ describe("chat parts in English", () => {
 
   it("translates the citation drawer chrome and keeps the source's own text", () => {
     render(<LanguageProvider><CitationDrawer isOpen onClose={() => {}} citations={[{ id: "c", title: "Quy chế Đào tạo", documentRef: "QĐ-1", quote: "Nội dung điều khoản", validityStatus: "active" }]} /></LanguageProvider>);
-    expect(screen.getByText("Cited sources & evidence")).toBeInTheDocument();
+    expect(screen.getByText("Sources of this answer")).toBeInTheDocument();
     expect(screen.getByText("Quy chế Đào tạo")).toBeInTheDocument();
     expect(screen.getByText("Nội dung điều khoản", { exact: false })).toBeInTheDocument();
   });

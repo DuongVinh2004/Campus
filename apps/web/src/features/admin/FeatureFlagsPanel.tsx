@@ -1,25 +1,38 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { useT } from "@/lib/i18n";
+import { whenText } from "@/lib/vn-date";
 import { featuresApi, type FeatureAdminList, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
+import { searchKey } from "../knowledge/platform-model";
+import { UUID } from "./AdminOverviewPanel";
 
 type Filter = "all" | "off" | "override" | "restart";
+const FILTERS: { key: Filter; label: string; has: (item: FeatureItem) => boolean }[] = [
+  { key: "all", label: "Tất cả", has: () => true },
+  { key: "off", label: "Đang tắt", has: (item) => !item.effective_for_all },
+  { key: "override", label: "Quản trị đã đổi", has: (item) => item.configured.source === "override" },
+  { key: "restart", label: "Chờ khởi động lại", has: (item) => item.off_reasons.includes("NOT_WIRED_RESTART_REQUIRED") },
+];
+const MIN_REASON = 10;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Không thực hiện được. Thử lại sau.";
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  default: "Mặc định", profile: "Hồ sơ cấu hình", env: "Biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Lõi, luôn bật",
+  default: "Mặc định", profile: "Theo cấu hình máy chủ", env: "Theo biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Phần lõi, luôn bật",
 };
 // The registry's areas (campus247/features/registry.py AREAS) as section titles.
 const AREA_LABEL: Record<string, string> = {
   core: "Lõi hệ thống", chat: "Trò chuyện", assistant: "Trợ lý cá nhân", services: "Dịch vụ học vụ", campus: "Khuôn viên", learning: "Học liệu",
-  knowledge: "Kho tri thức", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
+  knowledge: "Nguồn tài liệu", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
   agent: "Trợ lý làm thủ tục", proactive: "Nhắc việc", input: "Nhập liệu", output: "Đầu ra", identity: "Danh tính", notifications: "Hộp thư",
   tickets: "Yêu cầu hỗ trợ", rooms: "Phòng học", schedule: "Lịch học", reminders: "Nhắc lịch", ops: "Vận hành",
 };
+const VARIANT_LABEL: Record<string, string> = { off: "Tắt", shadow: "Chạy ngầm để so sánh", on: "Bật" };
 
 /** The server's reason codes ("DEPENDENCY_OFF:chat.assistant") in words; a code we do not know stays readable, never raw. */
 export function reasonText(code: string, titles: Record<string, string> = {}): string {
@@ -29,31 +42,25 @@ export function reasonText(code: string, titles: Record<string, string> = {}): s
     case "EMERGENCY_OFF": return "tắt khẩn cấp";
     case "AUDIENCE_EXCLUDED": return "chỉ bật cho một nhóm";
     case "NOT_WIRED_RESTART_REQUIRED": return "cần khởi động lại";
-    case "DEPENDENCY_OFF": return `phụ thuộc "${titles[detail] ?? detail}" đang tắt`;
+    case "DEPENDENCY_OFF": return `cần “${titles[detail] ?? detail}”, đang tắt`;
     case "SYSTEM_STATE": return "hệ thống chưa sẵn sàng";
     default: return "tắt vì lý do khác";
   }
 }
 
-function statusLabel(item: FeatureItem): string {
-  if (item.locked) return "Luôn bật";
-  return item.effective_for_all ? "Bật" : "Tắt";
-}
+const valueText = (value: unknown): string => value === true ? "Bật" : value === false ? "Tắt" : typeof value === "string" ? VARIANT_LABEL[value] ?? value : "Mặc định";
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function FeatureFlagsPanel() {
+  const t = useT();
   const [data, setData] = useState<FeatureAdminList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const [tab, setTab] = useState<"flags" | "history">("flags");
-  const [audit, setAudit] = useState<FeatureAuditRow[]>([]);
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<"flags" | "history">("flags");
+  const [audit, setAudit] = useState<FeatureAuditRow[] | null>(null);
   const [editing, setEditing] = useState<FeatureItem | null>(null);
-  const [reason, setReason] = useState("");
-  const [target, setTarget] = useState<string>("false");
-  const [preview, setPreview] = useState<FeaturePreview | null>(null);
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const dialog = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -65,125 +72,178 @@ export function FeatureFlagsPanel() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (tab !== "history") return;
-    featuresApi.audit().then(r => setAudit(r.items)).catch(e => setError(errorText(e)));
-  }, [tab, data?.version]);
-
-  const close = () => {
-    setEditing(null); setPreview(null); setReason("");
-    opener.current?.focus();  // focus goes back to the "Đổi" button that opened the dialog
-  };
-  useEffect(() => {
-    if (!editing) return;
-    dialog.current?.querySelector<HTMLElement>("select, input, button")?.focus();
-  }, [editing]);
-
-  const startPreview = async (remove = false) => {
-    if (!editing || !data) return;
-    setBusy(true);
-    try {
-      const value: boolean | string = editing.variants.length ? target : target === "true";
-      setPreview(await featuresApi.preview(editing.key, { value: remove ? undefined : value, reason, expected_version: data.version, remove }));
-      setError(null);
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
-  };
-
-  const confirm = async () => {
-    if (!preview) return;
-    setBusy(true);
-    try {
-      await featuresApi.confirm(preview.preview_id, preview.confirmation_token, `ff-${preview.preview_id}`);
-      setNotice("Đã lưu thay đổi. Dữ liệu của tính năng được giữ nguyên.");
-      close();
-      await load();
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
-  };
+    if (view !== "history") return;
+    featuresApi.audit().then((r) => setAudit(r.items)).catch((e) => setError(errorText(e)));
+  }, [view, data?.version]);
 
   if (!data) {
-    return <div className="campus-card" role="status">{error ?? "Đang tải danh sách tính năng…"}</div>;
+    return error ? (
+      <div role="alert" className="campus-panel campus-empty-state" data-tone="danger"><AlertTriangle aria-hidden="true" /><h2>Chưa tải được danh sách tính năng</h2><p>{error}</p><button type="button" className="fluent-btn-secondary" onClick={() => void load()}>Thử lại</button></div>
+    ) : (
+      <div role="status" className="campus-panel"><span className="sr-only">Đang tải danh sách tính năng…</span>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="campus-skeleton adm-row-skeleton" aria-hidden="true" />)}</div>
+    );
   }
-  const items = data.items.filter(item =>
-    filter === "off" ? !item.effective_for_all : filter === "override" ? item.configured.source === "override"
-      : filter === "restart" ? item.off_reasons.includes("NOT_WIRED_RESTART_REQUIRED") : true);
-  const areas = Array.from(new Set(items.map(i => i.area)));
-  const titles = Object.fromEntries(data.items.map(i => [i.key, i.title]));
+
+  const titles = Object.fromEntries(data.items.map((item) => [item.key, item.title]));
+  const needle = searchKey(search.trim());
+  const found = data.items.filter((item) => !needle || searchKey(item.title).includes(needle) || item.key.includes(needle));
+  const shown = found.filter((item) => !item.locked && FILTERS.find((option) => option.key === filter)!.has(item));
+  const locked = filter === "all" ? found.filter((item) => item.locked) : [];
+  /** "Tắt" already says that a feature is set to off; only another cause is worth a line. */
+  const causes = (item: FeatureItem) => item.off_reasons.filter((code) => code !== "CONFIGURED_OFF").map((code) => reasonText(code, titles)).join("; ");
+  const areas = Array.from(new Set(shown.map((item) => item.area)));
 
   return (
-    <section className="space-y-4" aria-label="Cờ tính năng">
-      {error && <p role="alert" className="campus-alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {data.store_error && <p role="alert">Không đọc được kho cờ; đang dùng giá trị đã biết cuối cùng.</p>}
-      <div role="tablist" className="flex gap-2">
-        <button className="fluent-btn-secondary" role="tab" aria-selected={tab === "flags"} onClick={() => setTab("flags")}>Tính năng</button>
-        <button className="fluent-btn-secondary" role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Lịch sử</button>
+    <section className="adm" aria-label="Các tính năng">
+      {error && <p role="alert" className="campus-alert" data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><span>{error}</span></p>}
+      {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
+      {data.store_error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>Chưa đọc được các thay đổi đã lưu. Hệ thống đang dùng giá trị đã biết lần cuối.</span></p>}
+
+      <div className="adm-switchbar">
+        <div className="campus-quick" role="group" aria-label="Xem">
+          {FILTERS.map((option) => (
+            <button key={option.key} type="button" aria-pressed={view === "flags" && filter === option.key} onClick={() => { setView("flags"); setFilter(option.key); }}>
+              {option.label}<small>{data.items.filter(option.has).length}</small>
+            </button>
+          ))}
+          <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>Lịch sử thay đổi</button>
+        </div>
+        {view === "flags" && <span className="desk-search"><Search size={18} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm tính năng" placeholder="Tìm tính năng" /></span>}
       </div>
-      {tab === "history" ? (
-        audit.length === 0 ? <p>Chưa có thay đổi nào.</p> : (
-          <ul>{audit.map(row => (
-            <li key={row.id}>{row.at} · {row.key} → {row.after.removed ? "gỡ ghi đè" : String(row.after.value)} · {row.reason}</li>
-          ))}</ul>
-        )
+
+      {view === "history" ? (
+        <div className="campus-panel">
+          {!audit ? <p role="status" className="case-none">Đang tải…</p> : audit.length === 0 ? <p className="case-none">Chưa có thay đổi nào.</p> : (
+            <ul className="campus-entries">
+              {audit.map((row) => (
+                <li key={row.id} className="campus-entry">
+                  <div className="campus-entry-what">
+                    <strong>{titles[row.key] ?? row.key}</strong>
+                    <span>{row.after.removed ? "Trả về mặc định" : `Chuyển sang: ${valueText(row.after.value).toLowerCase()}`}. Lý do: {row.reason}</span>
+                    <small>{[UUID.test(row.by) ? null : row.by, whenText(row.at, t)].filter(Boolean).join(", ")}</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       ) : (
         <>
-          <label>Lọc{" "}
-            <select value={filter} onChange={e => setFilter(e.target.value as Filter)}>
-              <option value="all">Tất cả</option><option value="off">Đang tắt</option>
-              <option value="override">Có ghi đè</option><option value="restart">Cần khởi động lại</option>
-            </select>
-          </label>
-          {items.length === 0 && <p>Không có tính năng nào khớp bộ lọc.</p>}
-          {areas.map(area => (
-            <div key={area}>
-              <h2 className="text-base font-semibold">{AREA_LABEL[area] ?? "Khác"}</h2>
-              <table className="campus-table">
-                <thead><tr><th>Tính năng</th><th>Trạng thái</th><th>Nguồn</th><th>Lối vào</th><th /></tr></thead>
-                <tbody>{items.filter(i => i.area === area).map(item => (
-                  <tr key={item.key}>
-                    <td>{item.title}<br /><code>{item.key}</code>
-                      {item.limitation && <><br /><small className="campus-muted text-xs">Chưa có cài đặt đầy đủ: {item.limitation}</small></>}</td>
-                    <td>{statusLabel(item)}{item.off_reasons.length > 0 && !item.locked ? ` (${item.off_reasons.map(r => reasonText(r, titles)).join("; ")})` : ""}</td>
-                    <td>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}</td>
-                    <td>{[...item.entry_points.pages.map(p => "/" + p), ...item.entry_points.jobs].join(", ") || "—"}</td>
-                    <td>{item.locked ? null : (
-                      <button className="fluent-btn-secondary" aria-label={`Đổi ${item.title}`} onClick={e => { opener.current = e.currentTarget; setEditing(item); setPreview(null); setTarget(item.variants.length ? item.variants[0] : String(!item.effective_for_all)); }}>Đổi</button>
-                    )}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          ))}
+          {shown.length === 0 && locked.length === 0 && <p className="campus-panel case-none">{needle ? `Không có tính năng nào khớp “${search.trim()}”.` : "Không có tính năng nào ở mục này."}</p>}
+          <div className="adm-areas">{areas.map((area) => (
+            <section key={area} className="campus-panel adm-flags" aria-labelledby={`area-${area}`}>
+              <h2 id={`area-${area}`}>{AREA_LABEL[area] ?? "Khác"}</h2>
+              <ul className="campus-entries">
+                {shown.filter((item) => item.area === area).map((item) => (
+                  <li key={item.key} className="campus-entry">
+                    <div className="campus-entry-what">
+                      <strong>{item.title}</strong>
+                      {causes(item) && <span>{sentence(causes(item))}</span>}
+                      {item.limitation && <span>Chưa có cài đặt đầy đủ: {item.limitation}</span>}
+                      {item.configured.source !== "default" && <small>{SOURCE_LABEL[item.configured.source] ?? item.configured.source}</small>}
+                    </div>
+                    <div className="adm-flag-side">
+                      <span className="campus-pill" data-tone={item.effective_for_all ? "success" : "neutral"}>{item.effective_for_all ? (item.variants.length ? valueText(item.configured.value) : "Bật") : "Tắt"}</span>
+                      <button type="button" className="fluent-btn-secondary" aria-label={`Đổi ${item.title}`} onClick={() => { setNotice(null); setEditing(item); }}>Đổi</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}</div>
+          {locked.length > 0 && (
+            <details className="campus-more adm-locked">
+              <summary>Luôn bật, không đổi được ({locked.length})</summary>
+              <ul>{locked.map((item) => <li key={item.key}>{item.title}</li>)}</ul>
+            </details>
+          )}
         </>
       )}
-      {editing && (
-        <AccessibleDialog open onClose={close} labelledBy="feature-edit-title"
-          className="relative w-full max-w-lg space-y-3 rounded-2xl border border-[var(--border-color)] bg-[var(--surface-card)] p-6 text-[var(--text-primary)] shadow-2xl">
-          <div ref={dialog} className="space-y-3">
-          <h2 id="feature-edit-title" className="text-base font-semibold">Đổi: {editing.title}</h2>
-          {editing.limitation && <p role="note">Lưu ý: {editing.limitation}</p>}
-          {editing.variants.length ? (
-            <select className="fluent-input w-full px-3 py-2" aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}>{editing.variants.map(v => <option key={v}>{v}</option>)}</select>
-          ) : (
-            <select className="fluent-input w-full px-3 py-2" aria-label="Giá trị" value={target} onChange={e => setTarget(e.target.value)}><option value="true">Bật</option><option value="false">Tắt</option></select>
-          )}
-          <label className="block text-sm font-medium">Lý do (ít nhất 10 ký tự)
-            <input className="fluent-input mt-1 w-full px-3 py-2" value={reason} onChange={e => setReason(e.target.value)} maxLength={300} />
-          </label>
-          {preview && (
-            <div role="status" className="space-y-1 rounded-xl bg-[var(--surface-subtle)] p-3 text-sm">
-              <p>Dữ liệu được giữ nguyên.</p>
-              {preview.impact.also_off.length > 0 && <p>Cũng bị tắt theo: {preview.impact.also_off.map(k => titles[k] ?? k).join(", ")}</p>}
-              {preview.impact.restart_required && <p>Cần khởi động lại để tính năng này được dựng.</p>}
-            </div>
-          )}
-          <div className="flex gap-2">
-            {!preview && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview()}>Xem trước</button>}
-            {!preview && editing.configured.source === "override" && <button className="fluent-btn-secondary" disabled={busy || reason.trim().length < 10} onClick={() => void startPreview(true)}>Gỡ ghi đè</button>}
-            {preview && <button className="fluent-btn-primary" disabled={busy} onClick={() => void confirm()}>Xác nhận</button>}
-            <button className="fluent-btn-secondary" onClick={close}>Hủy</button>
-          </div>
-          </div>
-        </AccessibleDialog>
-      )}
+      {editing && <ChangeDialog key={editing.key} item={editing} version={data.version} titles={titles} onClose={() => setEditing(null)}
+        onDone={async () => { setEditing(null); setNotice(`Đã đổi “${editing.title}”. Dữ liệu của tính năng được giữ nguyên.`); await load(); }} />}
     </section>
+  );
+}
+
+/** Two steps, as the server asks: say what to change and why, then read what follows from it before it is saved. */
+function ChangeDialog({ item, version, titles, onClose, onDone }: { item: FeatureItem; version: number; titles: Record<string, string>; onClose: () => void; onDone: () => Promise<void> }) {
+  const options = item.variants.length ? item.variants : ["true", "false"];
+  const now = String(item.configured.value);
+  const [target, setTarget] = useState(options.find((option) => option !== now) ?? options[0]);
+  const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState<FeaturePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ field?: boolean; text: string } | null>(null);
+  const optionText = (option: string) => option === "true" ? "Bật" : option === "false" ? "Tắt" : valueText(option);
+
+  const look = async (remove = false) => {
+    if (reason.trim().length < MIN_REASON) { setError({ field: true, text: `Ghi lý do (ít nhất ${MIN_REASON} ký tự).` }); return; }
+    try {
+      setBusy(true);
+      setError(null);
+      const value: boolean | string = item.variants.length ? target : target === "true";
+      setPreview(await featuresApi.preview(item.key, { value: remove ? undefined : value, reason, expected_version: version, remove }));
+    } catch (e) { setError({ text: errorText(e) }); } finally { setBusy(false); }
+  };
+  const save = async () => {
+    if (!preview) return;
+    try {
+      setBusy(true);
+      setError(null);
+      await featuresApi.confirm(preview.preview_id, preview.confirmation_token, `ff-${preview.preview_id}`);
+      await onDone();
+    } catch (e) { setError({ text: errorText(e) }); setBusy(false); }
+  };
+
+  return (
+    <AccessibleDialog closeOnBackdrop={false} open onClose={onClose} preventClose={busy} labelledBy="feature-edit-title" className="campus-sheet">
+      <div className="campus-sheet-head"><h2 id="feature-edit-title">{item.title}</h2></div>
+      {preview ? (
+        <>
+          <p className="campus-sheet-lead">{preview.change.remove ? "Trả về giá trị mặc định." : <>Chuyển từ <strong>{valueText(preview.change.from).toLowerCase()}</strong> sang <strong>{valueText(preview.change.to).toLowerCase()}</strong>.</>} Dữ liệu được giữ nguyên.</p>
+          <div role="status" className="adm-impact">
+            {preview.impact.also_off.length > 0 && <p>Cũng bị tắt theo: {preview.impact.also_off.map((key) => titles[key] ?? key).join(", ")}</p>}
+            {preview.impact.restart_required && <p>Cần khởi động lại máy chủ thì thay đổi mới có tác dụng.</p>}
+            {preview.impact.also_off.length === 0 && !preview.impact.restart_required && <p>Không ảnh hưởng tính năng nào khác.</p>}
+          </div>
+          {error && <p role="alert" className="campus-field-error">{error.text}</p>}
+          <div className="campus-sheet-foot">
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setPreview(null); setError(null); }}>Sửa lại</button>
+            <button type="button" className="fluent-btn-primary" disabled={busy} autoFocus onClick={() => void save()}>{busy ? "Đang lưu…" : "Xác nhận đổi"}</button>
+          </div>
+        </>
+      ) : (
+        <form noValidate className="campus-form" onSubmit={(event) => { event.preventDefault(); void look(); }}>
+          {item.limitation && <p role="note" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{item.limitation}</span></p>}
+          <fieldset className="desk-outcome">
+            <legend>Chuyển sang</legend>
+            <div className="campus-options">
+              {options.map((option) => <label key={option}><input type="radio" name="feature-value" value={option} checked={target === option} onChange={() => setTarget(option)} />{optionText(option)}</label>)}
+            </div>
+          </fieldset>
+          <div className="campus-field">
+            <label htmlFor="feature-reason">Lý do</label>
+            <input id="feature-reason" value={reason} onChange={(event) => { setReason(event.target.value); setError(null); }} maxLength={300} aria-invalid={error?.field || undefined} />
+            <small>Ghi vào lịch sử thay đổi để người sau hiểu.</small>
+            {error && <p role="alert" className="campus-field-error">{error.text}</p>}
+          </div>
+          <details className="campus-more">
+            <summary>Thông tin kỹ thuật</summary>
+            <dl className="campus-facts">
+              <div><dt>Mã</dt><dd>{item.key}</dd></div>
+              <div><dt>Giá trị hiện tại</dt><dd>{valueText(item.configured.value)}, {(SOURCE_LABEL[item.configured.source] ?? item.configured.source).toLowerCase()}</dd></div>
+              {item.depends_on.length > 0 && <div><dt>Cần có</dt><dd>{item.depends_on.map((key) => titles[key] ?? key).join(", ")}</dd></div>}
+              {item.entry_points.pages.length > 0 && <div><dt>Trang</dt><dd>{item.entry_points.pages.map((page) => `/${page}`).join(", ")}</dd></div>}
+              {item.entry_points.jobs.length > 0 && <div><dt>Việc chạy nền</dt><dd>{item.entry_points.jobs.join(", ")}</dd></div>}
+            </dl>
+            {item.configured.source === "override" && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void look(true)}>Trả về mặc định</button>}
+          </details>
+          <div className="campus-sheet-foot">
+            <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={onClose}>Quay lại</button>
+            <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? "Đang kiểm tra…" : "Xem ảnh hưởng"}</button>
+          </div>
+        </form>
+      )}
+    </AccessibleDialog>
   );
 }

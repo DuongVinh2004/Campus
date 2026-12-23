@@ -2,14 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
+import { caseFacts } from "../tickets/TicketDetailView";
 import { proceduresApi, type ProcedureField, type ProcedureInfo, type ProcedurePreview, type ProcedureRun } from "../../lib/procedures-api";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
-
-const STEP_LABEL: Record<string, string> = {
-  fill: "Điền thông tin", fix_or_ask: "Chưa đủ điều kiện", preview: "Sẵn sàng xem trước", confirm: "Xác nhận gửi", track: "Đã gửi", none: "Đã kết thúc",
-};
-const ORIGIN_NOTE = "Trợ lý điền từ câu của bạn — kiểm tra lại";
-const INPUT = "fluent-input mt-1 w-full text-sm";
+import { DateInput } from "@/components/shared/DateInput";
+import { useT } from "@/lib/i18n";
 
 export const EXTRACTED_KEY = (runId: string) => `procedure-extracted:${runId}`;
 /** Values read from a chat question, kept until the student opens that procedure from the assistant's own link. */
@@ -40,38 +38,44 @@ function announce() {
 }
 
 function FieldInput({ field, value, assistant, onChange }: { field: ProcedureField; value: unknown; assistant: boolean; onChange: (v: unknown) => void }) {
+  const t = useT();
   const id = `proc-${field.key}`;
   const numeric = field.type === "integer" || field.type === "number";
+  const text = value === undefined ? "" : String(value);
+  const range = numeric && field.min != null && field.max != null ? t("proc.range", { min: field.min, max: field.max }) : null;
+  const common = { id, required: field.required, "aria-describedby": assistant || range ? `${id}-hint` : undefined };
   return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium">{field.label}
-        {field.required && <span aria-hidden="true" className="text-[var(--color-danger,#b91c1c)]"> *</span>}</label>
+    <div className="campus-field">
+      <label htmlFor={id}>{field.label}{!field.required && <small> {t("proc.optional")}</small>}</label>
       {field.type === "enum" ? (
-        <select id={id} className={INPUT} required={field.required} value={value === undefined ? "" : String(value)} onChange={e => onChange(e.target.value || undefined)}>
-          <option value="">Chọn…</option>
+        <select {...common} value={text} onChange={e => onChange(e.target.value || undefined)}>
+          <option value="">{t("proc.choose")}</option>
           {field.values.map(v => <option key={v} value={v}>{field.value_labels?.[v] ?? v}</option>)}
         </select>
+      ) : field.type === "date" ? (
+        <DateInput {...common} value={text} onChange={v => onChange(v || undefined)} />
+      ) : field.type === "text" ? (
+        <textarea {...common} rows={4} minLength={field.min || undefined} maxLength={field.max || undefined} value={text} onChange={e => onChange(e.target.value === "" ? undefined : e.target.value)} />
       ) : (
-        <input id={id} className={INPUT} type={numeric ? "number" : field.type === "date" ? "date" : "text"} required={field.required}
-          min={field.min ?? undefined} max={field.max ?? undefined}
-          value={value === undefined ? "" : String(value)} onChange={e => onChange(e.target.value === "" ? undefined : e.target.value)} />
+        <input {...common} type={numeric ? "number" : "text"} inputMode={numeric ? "numeric" : undefined} min={field.min ?? undefined} max={field.max ?? undefined}
+          value={text} onChange={e => onChange(e.target.value === "" ? undefined : e.target.value)} />
       )}
-      {assistant && <small className="mt-1 block text-xs text-[var(--text-secondary)]">{ORIGIN_NOTE}</small>}
+      {(assistant || range) && <small id={`${id}-hint`}>{assistant ? t("proc.assisted") : range}</small>}
     </div>
   );
 }
 
 /** Opened without a procedure: list what can be done here instead of a dead end. */
 function Picker({ items }: { items: ProcedureInfo[] }) {
+  const t = useT();
   return (
-    <section aria-labelledby="proc-pick" className="campus-card space-y-3">
-      <h2 id="proc-pick" className="text-lg font-semibold">Chọn thủ tục cần làm</h2>
-      <ul className="space-y-2">
+    <section aria-labelledby="proc-pick" className="campus-panel">
+      <h2 id="proc-pick">{t("proc.pick")}</h2>
+      <ul className="campus-choices">
         {items.map(p => (
           <li key={p.id}>
-            <a className="block rounded-xl border border-[var(--border-color)] px-4 py-3 hover:bg-[var(--surface-subtle)]"
-              href={`/services/procedures?procedure=${encodeURIComponent(p.id)}`}>
-              <strong>{p.title}</strong>{p.description ? <span className="block text-sm text-[var(--text-secondary)]">{p.description}</span> : null}
+            <a href={`/services/procedures?procedure=${encodeURIComponent(p.id)}`}>
+              <span><strong>{p.title}</strong>{p.description ? <small>{p.description}</small> : null}</span><ArrowRight size={18} aria-hidden="true" />
             </a>
           </li>
         ))}
@@ -84,6 +88,7 @@ function Picker({ items }: { items: ProcedureInfo[] }) {
  *  `onRun` gets the id of a run this component started, so the page can put it in the address: a reload then resumes it
  *  instead of starting another run. */
 export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string; procedureId?: string; onRun?: (id: string) => void }) {
+  const t = useT();
   const [run, setRun] = useState<ProcedureRun | null>(null);
   const [info, setInfo] = useState<ProcedureInfo | null>(null);
   const [catalog, setCatalog] = useState<ProcedureInfo[] | null>(null);
@@ -132,19 +137,20 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     try { await action(); announce(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
 
-  const save = () => act(async () => {
+  // One button carries the student on: it saves what was typed and, once nothing is missing, opens the preview.
+  const next = () => act(async () => {
     if (!run || !info) return;
     const clean: Record<string, unknown> = {};
     for (const f of info.fields) if (values[f.key] !== undefined) clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
-    const next = await proceduresApi.putFields(run.id, clean, run.row_version, [...assisted].filter(k => k in clean));
-    setRun(next); setAssisted(new Set()); setPreview(null);
+    const saved = await proceduresApi.putFields(run.id, clean, run.row_version, [...assisted].filter(k => k in clean));
+    setRun(saved); setAssisted(new Set()); setPreview(null);
     try { window.sessionStorage.removeItem(EXTRACTED_KEY(run.id)); } catch { /* storage is optional */ }
+    if (saved.state === "READY_FOR_PREVIEW" || saved.state === "PREVIEWED") setPreview(await proceduresApi.preview(saved.id));
   });
-  const showPreview = () => act(async () => { if (run) setPreview(await proceduresApi.preview(run.id)); });
   const confirm = async () => {
     if (!run || !preview) return;
-    if (!(await ask({ title: "Gửi hồ sơ thủ tục?", description: "Hồ sơ được chuyển tới đơn vị xử lý; sau khi gửi bạn không sửa được nội dung nữa.",
-      details: [{ label: "Thủ tục", value: info?.title ?? "" }], confirmLabel: "Gửi hồ sơ" }))) return;
+    if (!(await ask({ title: t("proc.sendAsk"), description: t("osw.12"),
+      details: [{ label: t("proc.procedure"), value: info?.title ?? "" }], confirmLabel: t("osw.38") }))) return;
     await submitRun();
   };
   const submitRun = () => act(async () => {
@@ -155,53 +161,87 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   });
   const cancel = async () => {
     if (!run) return;
-    if (!(await ask({ title: "Hủy thủ tục?", description: "Các thông tin đã nhập trong lần làm này sẽ dừng lại, không gửi đi đâu.",
-      details: [{ label: "Thủ tục", value: info?.title ?? "" }], confirmLabel: "Hủy thủ tục", cancelLabel: "Tiếp tục làm", destructive: true }))) return;
+    if (!(await ask({ title: t("proc.stopAsk"), description: t("proc.stopNote"),
+      details: [{ label: t("proc.procedure"), value: info?.title ?? "" }], confirmLabel: t("proc.stop"), cancelLabel: t("proc.keep"), destructive: true }))) return;
     await act(async () => { setRun(await proceduresApi.cancel(run.id)); });
   };
 
-  if (error && !run) return <p role="alert">{error}</p>;
+  if (error && !run) return <div role="alert" className="campus-panel campus-empty-state"><p>{error}</p><a className="fluent-btn-secondary" href="/services/procedures">{t("proc.other")}</a></div>;
   if (catalog && !runId && !procedureId) return <Picker items={catalog} />;
-  if (!run || !info) return <p role="status">Đang tải thủ tục…</p>;
+  if (!run || !info) return <div role="status" className="campus-panel case-placeholder"><span className="sr-only">{t("stx.5")}</span><span className="campus-skeleton case-skeleton" aria-hidden="true" /><span className="campus-skeleton case-skeleton" data-tall aria-hidden="true" /></div>;
   const editable = ["STARTED", "COLLECTING", "BLOCKED", "READY_FOR_PREVIEW", "PREVIEWED"].includes(run.state);
   const labelOf = (key: string) => info.fields.find(f => f.key === key)?.label ?? key;
 
-  return (
-    <section aria-labelledby="proc-title" className="campus-card space-y-3">
-      <h2 id="proc-title" className="text-lg font-semibold">{run.title}</h2>
-      <p role="status" className="text-sm">Bước hiện tại: {STEP_LABEL[run.next_step] ?? run.next_step}</p>
-      {run.state !== "SUBMITTED" && run.state !== "CANCELLED" && <OpenRequestNotice kind={run.service_kind} />}
-      {error && <p role="alert">{error}</p>}
-      {run.state === "BLOCKED" && (
-        <div role="alert">
-          <p>Theo quy định, bạn chưa đủ điều kiện để làm thủ tục này:</p>
-          <ul className="list-disc pl-5">{run.blocked.map((b, i) => {
-            const quote = b.source?.quote ?? b.quote;
-            return <li key={b.check ?? i}>{b.message ?? b.text ?? b.path}{quote ? <blockquote className="text-sm italic">“{quote}”</blockquote> : null}</li>;
-          })}</ul>
-          <p>Bạn có thể sửa thông tin nếu nhập nhầm, hoặc hỏi phòng chức năng.</p>
-        </div>
-      )}
-      {editable && (
-        <form onSubmit={e => { e.preventDefault(); void save(); }} className="space-y-3">
-          <p className="text-xs text-[var(--text-secondary)]">Ô có dấu * là bắt buộc.</p>
-          {info.fields.map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)}
-            onChange={v => { setValues(prev => ({ ...prev, [f.key]: v })); }} />)}
-          <button type="submit" className="fluent-btn-primary" disabled={busy}>Lưu thông tin</button>
-        </form>
-      )}
-      {run.missing.length > 0 && editable && <p>Còn thiếu: {run.missing.map(labelOf).join(", ")}. Điền rồi bấm “Lưu thông tin”.</p>}
-      {(run.state === "READY_FOR_PREVIEW" || run.state === "PREVIEWED") && !preview && <button className="fluent-btn-primary" onClick={() => void showPreview()} disabled={busy}>Xem trước hồ sơ</button>}
-      {preview && (
-        <div aria-label="Xem trước hồ sơ" className="space-y-2">
-          <h3 className="font-medium">{preview.ticket_preview.title}</h3>
-          <pre className="whitespace-pre-wrap text-sm">{preview.ticket_preview.summary}</pre>
-          <button className="fluent-btn-primary" onClick={() => void confirm()} disabled={busy}>Gửi hồ sơ</button>
-        </div>
-      )}
-      {run.state === "SUBMITTED" && <p role="status">Đã gửi hồ sơ{run.ticket?.code ? ` (mã ${run.ticket.code})` : ""}. Theo dõi tại <a href="/tickets">Hồ sơ của tôi</a>.</p>}
-      {run.state === "CANCELLED" && <p role="status">Đã hủy thủ tục này. <a href="/services/procedures">Chọn thủ tục khác</a></p>}
-      {editable && <button className="fluent-btn-secondary" onClick={() => void cancel()} disabled={busy}>Hủy thủ tục</button>}
+  if (run.state === "SUBMITTED") return (
+    <section className="campus-panel campus-done" role="status">
+      <CheckCircle2 size={44} aria-hidden="true" />
+      <h2>{run.ticket?.code ? t("proc.sentCode", { code: run.ticket.code }) : t("proc.sent")}</h2>
+      <p>{t("proc.sentNote")}</p>
+      <a className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</a>
     </section>
   );
+  if (!editable) return (
+    <section className="campus-panel campus-empty-state" role="status">
+      <h2>{run.title}</h2>
+      <p>{t(run.state === "CANCELLED" ? "proc.cancelled" : "proc.expired")}</p>
+      <a className="fluent-btn-primary" href="/services/procedures">{t("proc.other")}</a>
+    </section>
+  );
+
+  return (
+    <section aria-labelledby="proc-title" className="draft">
+      <header>
+        <h2 id="proc-title">{run.title}</h2>
+        <ol className="campus-steps">
+          <li aria-current={preview ? undefined : "step"} data-done={preview ? true : undefined}><span>1</span>{t("oswx.12")}</li>
+          <li aria-current={preview ? "step" : undefined}><span>2</span>{t("oswx.13")}</li>
+        </ol>
+      </header>
+      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {run.state === "BLOCKED" && (
+        <div role="alert" className="campus-alert" data-tone="warning">
+          <div>
+            <strong>{t("proc.blocked")}</strong>
+            <ul className="proc-blocked">{run.blocked.map((b, i) => {
+              const quote = b.source?.quote ?? b.quote;
+              return <li key={b.check ?? i}>{b.message ?? b.text ?? b.path}{quote ? <blockquote>“{quote}”</blockquote> : null}</li>;
+            })}</ul>
+            <p>{t("proc.blockedNote")}</p>
+          </div>
+        </div>
+      )}
+      <div className="campus-panel">
+        {!preview && <OpenRequestNotice kind={run.service_kind} />}
+        <form hidden={!!preview} onSubmit={e => { e.preventDefault(); void next(); }} className="campus-form">
+          {info.fields.map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)}
+            onChange={v => { setValues(prev => ({ ...prev, [f.key]: v })); }} />)}
+          {run.state !== "STARTED" && run.missing.length > 0 && <p className="draft-note">{t("proc.missing", { fields: run.missing.map(labelOf).join(", ") })}</p>}
+          <div className="draft-foot">
+            <button type="button" className="campus-text-button" data-tone="danger" onClick={() => void cancel()} disabled={busy}>{t("proc.stop")}</button>
+            <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? t("stx.5") : t("osw.21")}</button>
+          </div>
+        </form>
+        {preview && (
+          <section aria-label={t("osw.21")} className="campus-form">
+            <h3>{t("osw.22")}</h3>
+            <PreviewText title={preview.ticket_preview.title} summary={preview.ticket_preview.summary} />
+            <p className="draft-note">{t("proc.previewNote")}</p>
+            <div className="draft-foot">
+              <button type="button" className="campus-text-button" disabled={busy} onClick={() => setPreview(null)}>{t("oswx.18")}</button>
+              <button type="button" className="fluent-btn-primary" onClick={() => void confirm()} disabled={busy}>{t("osw.38")}</button>
+            </div>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The case text as it will be sent: "Mục đích: …" lines as name and value, anything else as written. */
+function PreviewText({ title, summary }: { title: string; summary: string }) {
+  const { rows, text } = caseFacts({ title, summary, fields: {} });
+  return <>
+    <p className="proc-preview-title">{title}</p>
+    {rows.length > 0 ? <dl className="campus-facts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="case-summary">{text}</p>}
+  </>;
 }

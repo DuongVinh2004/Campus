@@ -48,9 +48,9 @@ it("asks before archiving and shows archived conversations on request", async ()
   const card = await screen.findByRole("dialog");
   expect(within(card).getByText(/Nội dung được giữ nguyên/)).toBeDefined();
   fireEvent.click(within(card).getByRole("button", { name: "Lưu trữ" }));
-  await screen.findByText("Chưa có hội thoại đã lưu.");
+  await screen.findByText(/^Chưa có hội thoại nào/);
   expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ archived: true, pinned: true, expected_version: 2 });
-  fireEvent.click(screen.getByLabelText("Đã lưu trữ"));
+  fireEvent.click(screen.getByRole("button", { name: "Xem hội thoại đã lưu trữ" }));
   expect(await screen.findByRole("link", { name: "Lịch thi" })).toBeDefined();
   expect(fetcher.mock.calls[4][0]).toContain("&archived=true");
   fireEvent.click(screen.getByRole("button", { name: "Tùy chọn cho Lịch thi" }));

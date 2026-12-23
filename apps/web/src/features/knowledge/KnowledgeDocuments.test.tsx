@@ -39,7 +39,7 @@ it("cannot be sent before the account's publishing mode is known", async () => {
   vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
   render(inShell(["KNOWLEDGE_CONTRIBUTOR"]));
   const waiting = screen.getByRole("button", { name: "Đang tải…" }) as HTMLButtonElement;
-  expect(waiting.closest("fieldset")?.disabled).toBe(true);
+  expect(waiting.disabled).toBe(true);
   release(new Response(JSON.stringify(listing)));
   expect(await screen.findByRole("button", { name: "Gửi duyệt" })).toBeTruthy();
 });
@@ -65,25 +65,31 @@ it("draws nothing below the fields while neither the roles nor the listing are k
   expect(screen.getByRole("region", { name: "Tiến độ tài liệu" })).toBeTruthy();
 });
 
-it("a direct publisher must tick the attestation before Đăng is possible", async () => {
+const fillIn = (container: HTMLElement) => {
+  for (const [name, value] of [["title", "Quy định thử"], ["owner_unit", "Phòng thử"], ["canonical_uri", "https://huce.edu.vn/a"]])
+    fireEvent.change(container.querySelector(`input[name="${name}"]`)!, { target: { value } });
+  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [new File(["nội dung"], "a.txt", { type: "text/plain" })] } });
+};
+
+it("a direct publisher must tick the attestation before anything is sent", async () => {
   listing.can_publish_directly = true;
-  render(<KnowledgeDocuments />);
-  const button = await screen.findByRole("button", { name: "Đăng" });
-  expect((button as HTMLButtonElement).disabled).toBe(true);
+  const { container } = render(<KnowledgeDocuments />);
+  const button = await screen.findByRole("button", { name: "Đăng tài liệu" });
+  fillIn(container);
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain("ô xác nhận văn bản chính thức");
+  expect(calls.some(c => c.init?.method === "POST")).toBe(false);
   fireEvent.click(screen.getByRole("checkbox"));
-  expect((button as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(calls.some(c => c.init?.method === "POST")).toBe(true));
 });
 
 it("sends publish_directly only after attestation and carries an idempotency key", async () => {
   listing.can_publish_directly = true;
   const { container } = render(<KnowledgeDocuments />);
-  await screen.findByRole("button", { name: "Đăng" });
+  await screen.findByRole("button", { name: "Đăng tài liệu" });
   fireEvent.click(screen.getByRole("checkbox"));
-  const file = new File(["nội dung"], "a.txt", { type: "text/plain" });
-  fireEvent.change(container.querySelector('input[name="title"]')!, { target: { value: "Quy định thử" } });
-  fireEvent.change(container.querySelector('input[name="owner_unit"]')!, { target: { value: "Phòng thử" } });
-  fireEvent.change(container.querySelector('input[name="canonical_uri"]')!, { target: { value: "https://huce.edu.vn/a" } });
-  fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
+  fillIn(container);
   fireEvent.submit(container.querySelector("form")!);
   await waitFor(() => expect(calls.some(c => c.init?.method === "POST")).toBe(true));
   const post = calls.find(c => c.init?.method === "POST")!;
@@ -95,15 +101,17 @@ it("sends publish_directly only after attestation and carries an idempotency key
 it("shows approve only where the API allows it and sends the note", async () => {
   listing = { items: [item({ can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
   render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
-  fireEvent.change(await screen.findByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đã đối chiếu." } });
-  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt kèm ghi chú" }));
+  const form = screen.getByRole("form", { name: "Ghi chú cho Quy định thử" });
+  fireEvent.change(within(form).getByLabelText("Ghi chú khi duyệt"), { target: { value: "Đã đối chiếu." } });
+  fireEvent.click(within(form).getByRole("button", { name: "Duyệt kèm ghi chú" }));
   // The first click only asks, in a floating card: approving publishes to the chatbot.
   const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
   expect(calls.some(c => c.url.endsWith("/approve"))).toBe(false);
   fireEvent.click(within(card).getByRole("button", { name: "Quay lại" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận duyệt và phát hành" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Duyệt và phát hành" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Xác nhận duyệt và phát hành" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt và phát hành" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/approve"))!.init!.body))).toEqual({ note: "Đã đối chiếu." });
 });
@@ -122,17 +130,18 @@ it("shows the failing check and a retry for a document that needs attention, and
   render(<KnowledgeDocuments />);
   expect((await screen.findByRole("alert")).textContent).toContain("trùng nội dung");
   expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
-  expect(screen.getByText(/Chatbot dùng được từ/)).toBeTruthy();
+  expect(screen.getByText(/Trợ lý dùng được từ/)).toBeTruthy();
 });
 
 it("an administrator can revoke a published document, but only with a reason", async () => {
   listing = { items: [item({ state: "ACTIVE", label: "Chatbot đã dùng được", usable_at: "2026-11-16T10:05:00Z", can_revoke: true })], generation: 2, can_publish_directly: true };
   render(<KnowledgeDocuments />);
   fireEvent.click(await screen.findByRole("button", { name: "Thu hồi" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("lý do thu hồi");
+  fireEvent.click(await screen.findByRole("button", { name: "Thu hồi tài liệu" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Lý do thu hồi");
   expect(calls.some(c => c.url.endsWith("/revoke"))).toBe(false);
-  fireEvent.change(screen.getByLabelText("Ghi chú cho Quy định thử"), { target: { value: "Đăng nhầm văn bản." } });
-  fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
+  fireEvent.change(screen.getByLabelText("Lý do thu hồi"), { target: { value: "Đăng nhầm văn bản." } });
+  fireEvent.click(screen.getByRole("button", { name: "Thu hồi tài liệu" }));
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/knowledge/platform/documents/v1/revoke"))).toBe(true));
 });
 
@@ -141,6 +150,6 @@ it("submitting an empty form shows what is missing instead of doing nothing, and
   fireEvent.click(await screen.findByRole("button", { name: "Gửi duyệt" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Tên tài liệu");
-  expect(alert.textContent).toContain("Chọn tệp PDF hoặc TXT");
+  expect(alert.textContent).toContain("Tệp PDF hoặc TXT");
   expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
 });

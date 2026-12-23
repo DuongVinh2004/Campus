@@ -19,13 +19,13 @@ it("keeps the newly selected source editor open when an earlier source save comp
   });
   const instance = render(view(1));
   for (const name of ["Vấn đề", "Ý tưởng", "Cách kiểm chứng"]) fireEvent.change(screen.getByLabelText(name), { target: { value: "Submitted prose for page one" } });
-  fireEvent.click(screen.getByRole("button", { name: "Lưu phiếu ý tưởng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu phiếu" }));
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   instance.rerender(view(2));
-  expect(screen.getByText(/Nguồn · Trang 2/)).toBeVisible();
+  expect(screen.getByText(/Dẫn từ trang 2/)).toBeVisible();
   await act(async () => finish());
-  expect(screen.getByRole("heading", { name: "Lưu phiếu riêng" })).toBeVisible();
-  expect(screen.getByText(/Nguồn · Trang 2/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Ghi phiếu ý tưởng mới" })).toBeVisible();
+  expect(screen.getByText(/Dẫn từ trang 2/)).toBeVisible();
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
 });
 
@@ -68,22 +68,22 @@ it.each([false,true])("preserves the uncertain save key across route unmount (ch
   function Root({open=true}:{open?:boolean}){return <ChatDraftSessionProvider><ChatDraftActor value={chatDraftActorScope({user_id:actorId,roles:["STUDENT"]})}>{open&&view(1)}</ChatDraftActor></ChatDraftSessionProvider>;}
   const instance=render(<Root/>);
   for(const name of ["Vấn đề","Ý tưởng","Cách kiểm chứng"])fireEvent.change(screen.getByLabelText(name),{target:{value:"Uncertain submitted prose"}});
-  fireEvent.click(screen.getByRole("button",{name:"Lưu phiếu ý tưởng"}));
+  fireEvent.click(screen.getByRole("button",{name:"Lưu phiếu"}));
   await screen.findByRole("alert");
   instance.rerender(<Root open={false}/>);instance.rerender(<Root/>);
   if(changed)fireEvent.change(screen.getByLabelText("Ý tưởng"),{target:{value:"Explicitly changed prose"}});
-  fireEvent.click(screen.getByRole("button",{name:"Lưu phiếu ý tưởng"}));
+  fireEvent.click(screen.getByRole("button",{name:"Lưu phiếu"}));
   await waitFor(()=>expect(keys).toHaveLength(2));
   if(changed)expect(keys[1]).not.toBe(keys[0]);else expect(keys[1]).toBe(keys[0]);
-  await waitFor(()=>expect(screen.queryByRole("heading",{name:"Lưu phiếu riêng"})).toBeNull());
+  await waitFor(()=>expect(screen.queryByRole("heading",{name:"Ghi phiếu ý tưởng mới"})).toBeNull());
 });
 
 it("retains the unsent topic title across route unmount without a POST",()=>{
   const fetcher=vi.spyOn(globalThis,"fetch").mockImplementation(async()=>json({items:[]}));
   function Root({open=true}:{open?:boolean}){return <ChatDraftSessionProvider><ChatDraftActor value={chatDraftActorScope({user_id:actorId,roles:["STUDENT"]})}>{open&&view(1)}</ChatDraftActor></ChatDraftSessionProvider>;}
   const instance=render(<Root/>);
-  fireEvent.change(screen.getByLabelText("Tên đề tài"),{target:{value:"Unsent topic title"}});
+  fireEvent.change(screen.getByLabelText("Tên đề tài mới"),{target:{value:"Unsent topic title"}});
   instance.rerender(<Root open={false}/>);instance.rerender(<Root/>);
-  expect(screen.getByLabelText("Tên đề tài")).toHaveValue("Unsent topic title");
+  expect(screen.getByLabelText("Tên đề tài mới")).toHaveValue("Unsent topic title");
   expect(fetcher.mock.calls.some(([,init])=>init?.method==="POST")).toBe(false);
 });

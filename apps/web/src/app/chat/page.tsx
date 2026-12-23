@@ -15,11 +15,12 @@ import { type ChatMessage } from "../../features/chat/ChatPanel";
 import { type FeedbackRating } from "../../features/chat/AnswerFeedback";
 import { RouteDraftChatPanel, type DraftSendLifecycle } from "../../features/chat/route-drafts";
 import { CitationDrawer, type CitationItem } from "../../features/chat/CitationDrawer";
-import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
+import type { AsyncStatus } from "../../components/AsyncState";
 import { FileText } from "lucide-react";
 import { ChatStream, ChatStreamError, SseParser, FAILED_GUIDANCE,
   type StreamCitation, type StreamSnapshot } from "../../features/chat/sse";
 import { decodeHistoryPage } from "../../features/chat/history";
+import { takeAsk } from "@/lib/ask-handoff";
 import { clearLegacyLocalToken, sessionLoginHref } from "../../features/chat/local-session";
 import { ConversationHistory } from "../../features/chat/ConversationHistory";
 import { assistantClientId } from "../../lib/assistant-state-service";
@@ -40,9 +41,9 @@ function rememberConversation(id: string | null, mode: "push" | "replace" = "rep
 }
 
 function citationItems(citations: StreamCitation[], conversationId?: string | null, messageId?: string | null, answerText?: string): CitationItem[] {
-  return citations.map(({ citation }) => ({
+  return citations.map(({ citation, turn_citation_id }) => ({
     ...(answerText ? { answerText } : {}),
-    id: citation.citation_id, sourceId: citation.source_id, title: citation.source_title, documentRef: citation.version_label,
+    id: citation.citation_id, index: Number(turn_citation_id.slice(4)), sourceId: citation.source_id, title: citation.source_title, documentRef: citation.version_label,
     quote: citation.quote || "", isSimulation: citation.source_status === "SYNTHETIC",
     validityStatus: ["CURRENT", "SYNTHETIC"].includes(citation.source_status) ? "active" : "stale",
     locator: readableLocator(citation.locator, citation.source_title),
@@ -64,6 +65,7 @@ function UnifiedChatPage() {
 function ExistingChatPage() {
   const t = useT();
   const [initialDraft, setInitialDraft] = useState("");
+  const [askNow, setAskNow] = useState("");
   const [certificateIntent, setCertificateIntent] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
   const [certificateError, setCertificateError] = useState("");
@@ -72,6 +74,7 @@ function ExistingChatPage() {
   const [citations, setCitations] = useState<CitationItem[]>([]);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [openSource, setOpenSource] = useState<string | undefined>();
   const [status, setStatus] = useState<AsyncStatus>("success");
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -125,7 +128,10 @@ function ExistingChatPage() {
       const params = new URL(window.location.href).searchParams;
       const id = params.get("conversation_id");
       switchConversation(id, false);
-      if (!id) setInitialDraft(params.get("q")?.trim() || "");
+      const question = params.get("q")?.trim() || "";
+      if (id || !question) return;
+      if (takeAsk(question)) setAskNow(question); // typed and sent on another page of this tab
+      else setInitialDraft(question);
     };
     restoreLocation(); window.addEventListener("popstate", restoreLocation);
     return () => window.removeEventListener("popstate", restoreLocation);
@@ -171,8 +177,7 @@ function ExistingChatPage() {
                 status: !message.final ? "unknown" : message.final.finishStatus === "cancelled" ? "stopped"
                   : message.final.phase === "failed" ? "failed" : message.final.phase === "abstained" ? "abstained" : "success",
                 responseClass: message.final?.responseClass,
-                citations: mapped.map((item, index) => ({ id: item.id, title: item.title,
-                  index: Number(message.final!.citations[index].turn_citation_id.slice(4)) })),
+                citations: mapped.map(item => ({ id: item.id, title: item.title, index: item.index!, place: item.locator })),
               } : {}),
             });
             lastSequence = message.sequence;
@@ -254,7 +259,7 @@ function ExistingChatPage() {
     let stream: ChatStream | undefined;
     let createdConversation = false;
     const showAssistant = (text: string, messageStatus: ChatMessage["status"],
-      mapped: CitationItem[] = [], finalId?: string, references: StreamCitation[] = [], responseClass?: string,
+      mapped: CitationItem[] = [], finalId?: string, responseClass?: string,
       agentProgress?: StreamSnapshot["agentProgress"]) => {
       if (!current()) return;
       const targetId = assistantMsgId;
@@ -263,10 +268,7 @@ function ExistingChatPage() {
         id: nextId, role: "assistant", content: text, status: messageStatus, timestamp: userMessage.timestamp,
         responseClass,
         agentProgress,
-        citations: mapped.map((item, index) => ({
-          id: item.id, title: item.title,
-          index: references[index] ? Number(references[index].turn_citation_id.slice(4)) : index + 1,
-        })),
+        citations: mapped.map((item, index) => ({ id: item.id, title: item.title, index: item.index ?? index + 1, place: item.locator })),
       };
       setMessages((previous) => previous.some((item) => item.id === targetId)
         ? previous.map((item) => item.id === targetId ? message : item) : [...previous, message]);
@@ -275,12 +277,12 @@ function ExistingChatPage() {
     const showSnapshot = (snapshot: StreamSnapshot) => {
       if (!current()) return;
       if (snapshot.phase === "failed") {
-        showAssistant(snapshot.text, "failed", [], snapshot.messageId || undefined, [], snapshot.responseClass);
+        showAssistant(snapshot.text, "failed", [], snapshot.messageId || undefined, snapshot.responseClass);
         setStatus("error"); setErrorMessage(snapshot.text); setCitations([]);
         return;
       }
       if (snapshot.phase === "streaming") {
-        showAssistant(snapshot.text, "streaming", [], undefined, [], undefined, snapshot.agentProgress);
+        showAssistant(snapshot.text, "streaming", [], undefined, undefined, snapshot.agentProgress);
         return;
       }
       if (snapshot.responseClass === "clarification_request" && (snapshot.agentProgress?.runId || snapshot.runId)) {
@@ -290,7 +292,7 @@ function ExistingChatPage() {
       const mapped = citationItems(snapshot.citations, conversationIdRef.current, snapshot.messageId, snapshot.text);
       showAssistant(snapshot.text, snapshot.phase === "abstained" ? "abstained"
         : snapshot.finishStatus === "cancelled" ? "stopped" : "success", mapped,
-        snapshot.messageId || undefined, snapshot.citations, snapshot.responseClass);
+        snapshot.messageId || undefined, snapshot.responseClass);
       if (snapshot.messageId) citationSetsRef.current[snapshot.messageId] = mapped;
       setCitations(mapped);
     };
@@ -474,6 +476,12 @@ function ExistingChatPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!askNow) return;
+    setAskNow("");
+    void handleSendMessage(askNow);
+  }, [askNow, handleSendMessage]);
+
   function prepareCase(question: string, kind: CaseKind, answered: boolean) {
     if (question.trim()) leaveHandover({ question, answered });
     window.location.assign(`/tickets?kind=${kind}`);
@@ -481,37 +489,32 @@ function ExistingChatPage() {
 
   return (
     <AppShell activeNav="chat" publicKnowledge>
-      <div className="flex flex-col h-full w-full relative overflow-hidden bg-white dark:bg-[#212121]">
-        {waitingClarification && <p role="status" className="border-b bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">{t("cpage2.2")}</p>}
-        {SERVICE_DEMO && serviceIntent && <div className="p-3 border-b text-sm"><p>{t("cpage2.3")}</p>
-          <Link className="fluent-btn-primary mt-2" href={`/services?kind=${serviceIntent}`}>{serviceIntent === "GRADE_APPEAL" ? t("cpm.3") : t("cpm.4")}</Link></div>}
-        {CERTIFICATE_DEMO && (certificateIntent || certificateError) && <div className="p-3 border-b text-sm">
-          {certificateError && <p role="alert">{certificateError}</p>}
-          {certificateIntent && <><p>{t("cpage2.4")}</p>
-            <button className="fluent-btn-primary mt-2" onClick={() => setCertificateOpen(true)}>{t("cpage2.5")}</button></>}
-        </div>}
+      <div className="campus-chat-page">
+        {waitingClarification && <p role="status" className="campus-chat-strip">{t("cpage2.2")}</p>}
+        {SERVICE_DEMO && serviceIntent && <div className="campus-chat-strip"><p>{t("cpage2.3")}</p>
+          <Link className="fluent-btn-primary" href={`/services?kind=${serviceIntent}`}>{serviceIntent === "GRADE_APPEAL" ? t("cpm.3") : t("cpm.4")}</Link></div>}
+        {CERTIFICATE_DEMO && certificateError && <p role="alert" className="campus-chat-strip" data-tone="danger">{certificateError}</p>}
+        {CERTIFICATE_DEMO && certificateIntent && <div className="campus-chat-strip"><p>{t("cpage2.4")}</p>
+          <button type="button" className="fluent-btn-primary" onClick={() => setCertificateOpen(true)}>{t("cpage2.5")}</button></div>}
         {certificateOpen && <AccessibleDialog open onClose={() => setCertificateOpen(false)} labelledBy="chat-certificate-title" className="campus-request-dialog"><h2 id="chat-certificate-title" className="sr-only">{t("cpage2.6")}</h2>
-          <button className="fluent-btn-secondary m-4" onClick={() => setCertificateOpen(false)}>{t("cpage2.7")}</button>
+          <button type="button" className="fluent-btn-secondary m-4" onClick={() => setCertificateOpen(false)}>{t("cpage2.7")}</button>
           <CertificateWorkspace embedded />
         </AccessibleDialog>}
+        {status === "unauthorized" && <div className="campus-chat-strip" data-tone="warning">
+          <p role="alert">{errorMessage}</p><a className="fluent-btn-secondary" href={sessionLoginHref()}>{t("cpage2.8")}</a>
+        </div>}
 
-        {(status === "unauthorized" || status === "loading" || (status === "error" && historyBlockedRef.current)) && (
-          <div className="p-3 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-900 shrink-0">
-            {status === "unauthorized" ? <p role="alert" className="text-sm">
-              {errorMessage} <a className="underline" href={sessionLoginHref()}>{t("cpage2.8")}</a>
-            </p> : <AsyncState
-              status={status}
-              errorMessage={errorMessage || t("cpage.7")}
-              onRetry={() => {
-                if (historyBlockedRef.current) switchConversation(activeConversationId, false);
-                else { setStatus("success"); conversationIdRef.current = null; }
-              }}
-            />}
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 w-full h-full">
+        <div className="flex-1 min-h-0 w-full">
           <RouteDraftChatPanel
+            notice={status === "loading" ? <div role="status" className="chat-opening"><span className="sr-only">{t("chatx.opening")}</span><i className="campus-skeleton" /><i className="campus-skeleton" /><i className="campus-skeleton" /></div>
+              : status === "error" && historyBlockedRef.current ? <div className="campus-empty-state">
+                <FileText aria-hidden="true" />
+                <p role="alert">{errorMessage || t("cpage.2")}</p>
+                <div className="chat-opening-actions">
+                  <button type="button" className="fluent-btn-primary" onClick={() => switchConversation(activeConversationId, false)}>{t("chat.15")}</button>
+                  <button type="button" className="fluent-btn-secondary" onClick={() => switchConversation(null)}>{t("chat.5")}</button>
+                </div>
+              </div> : undefined}
             draftId={activeConversationId || "new"}
             initialDraft={activeConversationId ? "" : initialDraft}
             retainUntilAcknowledged
@@ -522,8 +525,6 @@ function ExistingChatPage() {
             isStreaming={isStreaming}
             onSendMessage={handleSendMessage}
             onStopStreaming={() => controllerRef.current?.abort()}
-            citationCount={citations.length}
-            onOpenCitations={() => setIsDrawerOpen(true)}
             onClearMessages={() => switchConversation(null)}
             onHandover={() => {
               // Not a dead end: open the case form that fits the last question, filled in; nothing is sent until the student confirms.
@@ -537,7 +538,7 @@ function ExistingChatPage() {
             onFeedbackSubmit={submitFeedback}
             onCitationClick={(citationId) => {
               const selected = Object.values(citationSetsRef.current).find((items) => items.some((item) => item.id === citationId));
-              if (selected) { setCitations(selected); setIsDrawerOpen(true); }
+              if (selected) { setCitations(selected); setOpenSource(citationId); setIsDrawerOpen(true); }
             }}
             onRetry={() => {
               const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
@@ -551,6 +552,7 @@ function ExistingChatPage() {
         <CitationDrawer
           isOpen={isDrawerOpen}
           citations={citations}
+          activeId={openSource}
           onClose={() => setIsDrawerOpen(false)}
         />
       </div>

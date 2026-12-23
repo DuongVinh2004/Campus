@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { KnowledgePlatform } from "./KnowledgePlatform";
 
@@ -18,7 +18,7 @@ function setup({ serving = false, denied = false, author = false, runtime = [] a
         review_state: "APPROVED", publication_state: "DRAFT", original_sha256: "hash", rendition_sha256: "rendition", revoked_at: null, index_version: "bge-index" }],
       jobs: [{ id: "job", version_id: "version", state: "SUCCEEDED", stage: "REVIEW", progress: 100 }],
       desired: { release_id: "release", generation: 2, policy_generation: 0 }, is_serving: serving,
-      serving: [], runtime, releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }] };
+      serving: [], runtime, releases: [{ id: "release", document_count: 1, membership_sha256: "hash" }, { id: "next", document_count: 2, membership_sha256: "hash-2", predecessor_id: "release" }, { id: "older", document_count: 1, membership_sha256: "hash-0", predecessor_id: null }] };
     else if (path.endsWith("/rendition")) value = { pages: [{ page: null, text: "Evidence nguyên văn." }], issues: [] };
     else if (path.endsWith("/previews")) value = { preview_id: "preview", confirmation_token: "signed", expires_at: "2030-01-01T00:00:00Z",
       payload: { operation: "activate", target_id: "release", generation: 2, members: [{ version_id: "version" }] } };
@@ -34,15 +34,32 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("Real knowledge administration", () => {
   it("waits for runtime acknowledgement after explicit preview and confirmation", async () => {
     const calls = setup(); render(<KnowledgePlatform />);
-    await screen.findByText("Chưa có xác nhận phục vụ còn hiệu lực");
-    fireEvent.change(screen.getByLabelText("Release"), { target: { value: "release" } });
-    fireEvent.click(screen.getByText("Xem trước xuất bản"));
-    await screen.findByText("Xác nhận activate");
+    await screen.findByText("Chưa có xác nhận trợ lý đang dùng bản phát hành này");
+    fireEvent.click(screen.getByRole("button", { name: "Phát hành" }));
+    fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value: "next" } });
+    fireEvent.click(screen.getByText("Phát hành bản này"));
+    const change = await screen.findByRole("region", { name: "Phát hành bản này?" });
     expect(calls.some(c => c.url.endsWith("/confirmations"))).toBe(false);
-    fireEvent.click(screen.getByText("Tôi xác nhận thao tác này"));
-    await screen.findByText("Đã ghi thay đổi; đang chờ xác nhận runtime.");
-    expect(screen.queryByText("Runtime đã xác nhận phục vụ release hiện tại")).toBeNull();
+    fireEvent.click(within(change).getByRole("button", { name: "Phát hành" }));
+    await screen.findByText(/Đã ghi thay đổi. Trợ lý chuyển sang bộ tài liệu mới khi hệ thống xác nhận/);
+    expect(screen.queryByText("Trợ lý đang trả lời từ bản phát hành hiện tại")).toBeNull();
   });
+  it("offers for each release only what the server would accept", async () => {
+    setup(); render(<KnowledgePlatform />);
+    fireEvent.click(await screen.findByRole("button", { name: "Phát hành" }));
+    const desk = () => within(screen.getByRole("region", { name: "Phát hành" }));
+    const choose = (value: string) => fireEvent.change(screen.getByLabelText("Bản phát hành"), { target: { value } });
+    choose("release");
+    expect(desk().getByText("Đây là bản đang được chọn cho trợ lý.")).toBeTruthy();
+    expect(desk().queryByRole("button", { name: /bản này/ })).toBeNull();
+    choose("older");
+    expect(desk().getByRole("button", { name: "Quay về bản này" })).toBeEnabled();
+    expect(desk().queryByRole("button", { name: "Phát hành bản này" })).toBeNull();
+    choose("next");
+    expect(desk().getByRole("button", { name: "Phát hành bản này" })).toBeEnabled();
+    expect(desk().queryByRole("button", { name: "Quay về bản này" })).toBeNull();
+  });
+
   it("shows a runtime error only for an instance that is still alive", async () => {
     setup({ runtime: [
       { instance_id: "old-dead-instance", error_code: "RELEASE_PREPARE_FAILED", live: false },
@@ -55,11 +72,11 @@ describe("Real knowledge administration", () => {
 
   it("names the review and publication state of each document in words, and still finds it by code", async () => {
     setup(); render(<KnowledgePlatform />);
-    expect(await screen.findByText("Đã duyệt · Bản nháp")).toBeTruthy();
-    expect(screen.queryByText(/APPROVED · DRAFT/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "ban nhap" } });
+    expect(await screen.findByText("Đã duyệt, chưa phát hành")).toBeTruthy();
+    expect(screen.queryByText(/APPROVED|DRAFT/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Tìm tài liệu"), { target: { value: "chua phat hanh" } });
     expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Lọc tên nguồn, tệp hoặc trạng thái"), { target: { value: "DRAFT" } });
+    fireEvent.change(screen.getByLabelText("Tìm tài liệu"), { target: { value: "DRAFT" } });
     expect(screen.getByRole("button", { name: /document.txt/ })).toBeTruthy();
   });
 
@@ -72,7 +89,7 @@ describe("Real knowledge administration", () => {
   it("shows authorization failure without mock sources", async () => {
     setup({ denied: true }); render(<KnowledgePlatform />);
     await screen.findByRole("alert");
-    expect(screen.queryByText("Upload tài liệu")).toBeNull();
+    expect(screen.queryByText("Tiếp nhận tài liệu")).toBeNull();
     expect(screen.queryByText("document.txt")).toBeNull();
   });
 
@@ -86,7 +103,8 @@ describe("Real knowledge administration", () => {
       return originalFetch(url, init);
     }));
     render(<KnowledgePlatform />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mở phiên bản để đối chiếu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tiếp nhận" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Mở để đối chiếu/ }));
     await screen.findByText("Evidence nguyên văn.");
     expect(calls.some(call => call.url.endsWith("/versions/version/rendition"))).toBe(true);
   });

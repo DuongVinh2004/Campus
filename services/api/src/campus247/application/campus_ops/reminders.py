@@ -21,7 +21,18 @@ except ZoneInfoNotFoundError:  # Windows runtimes without the tzdata package; Vi
     VN = timezone(timedelta(hours=7), "ICT")
 SCHEMA = "CREATE TABLE IF NOT EXISTS ops_reminders_sent(key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)"
 PREFS_SCHEMA = """CREATE TABLE IF NOT EXISTS ops_reminder_prefs(subject_id TEXT NOT NULL, kind TEXT NOT NULL, enabled INTEGER NOT NULL,
-                  updated_at TEXT NOT NULL, PRIMARY KEY(subject_id, kind))"""
+                  updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY(subject_id, kind))"""
+
+
+def ensure_prefs(c) -> None:
+    """The one table behind the reminder switches and the nudge switches.
+
+    Both features used to create it themselves, one of them without `updated_at`, so whichever switch was used second failed. A
+    database that still has the narrower table gets the column added; no row is touched.
+    """
+    c.execute(PREFS_SCHEMA)
+    if "updated_at" not in {row[1] for row in c.execute("PRAGMA table_info(ops_reminder_prefs)").fetchall()}:
+        c.execute("ALTER TABLE ops_reminder_prefs ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
 
 
 @dataclass(frozen=True)
@@ -68,7 +79,7 @@ def deliver(store, candidates: list[Candidate], *, now: datetime) -> int:
     sent = 0
     with store.tx() as c:
         c.execute(SCHEMA)
-        c.execute(PREFS_SCHEMA)
+        ensure_prefs(c)
         for candidate in candidates:
             due = applicable_offsets(candidate.deadline, now, candidate.offsets)
             if not due:
@@ -99,7 +110,7 @@ def exit_ticket_candidates(rows: list[dict[str, Any]]) -> list[Candidate]:
 
         for student in row["students"]:
             candidates.append(Candidate(item_key=f"exit_ticket:{row['ticket_id']}", recipient=student, kind="REMINDER", deadline=row["closes"],
-                                        describe=describe, link="/learning", pref_kind="exit_tickets"))
+                                        describe=describe, link=row.get("link", "/learning"), pref_kind="exit_tickets"))
     return candidates
 
 

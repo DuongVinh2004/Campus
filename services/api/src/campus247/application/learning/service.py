@@ -8,6 +8,7 @@ import json
 import re
 import sqlite3
 import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -213,6 +214,20 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
     def ai_allowed(self, actor, digest=None):
         return actor.is_synthetic and bool(self.ai_source_hashes) and self.ai_gateway is not None and self.ai_verifier is not None and (digest is None or digest in self.ai_source_hashes)
 
+    def material_counts(self, s, actor, offering_id):
+        """How many documents of each session this person can open, so the list of a class says where the lectures are."""
+        counts = Counter()
+        for link in s["links"].values():
+            if link["offering_id"] != offering_id or not link.get("active", True):
+                continue
+            try:
+                material, _, member = self.material(s, actor, link["material_id"])
+            except LearningError:
+                continue
+            published = s["versions"].get(material["current_published_version_id"]) or {}
+            counts[link["session_id"]] += member["role"] == "INSTRUCTOR" or published.get("publication_state") == "PUBLISHED"
+        return counts
+
     def dto_material(self, s, actor, material):
         material, _, member = self.material(s, actor, material["id"])
         versions = [v for v in s["versions"].values() if v["material_id"] == material["id"] and (member["role"] == "INSTRUCTOR" or v["publication_state"] == "PUBLISHED")]
@@ -323,9 +338,12 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                     self.admin(actor)
                 return [copy.deepcopy(x) for x in s["members"].values() if x["offering_id"] == target]
             if kind == "sessions":
-                if not self.schedule_sync(actor):
-                    self.access(s, actor, target)
-                return sorted([copy.deepcopy(x) for x in s["sessions"].values() if x["offering_id"] == target], key=lambda x: x["sequence_no"])
+                rows = sorted([copy.deepcopy(x) for x in s["sessions"].values() if x["offering_id"] == target], key=lambda x: x["sequence_no"])
+                if self.schedule_sync(actor):
+                    return rows
+                self.access(s, actor, target)
+                counts = self.material_counts(s, actor, target)
+                return [row | {"material_count": counts[row["id"]]} for row in rows]
             if kind == "materials":
                 session = s["sessions"].get(target)
                 require(session is not None)
@@ -638,7 +656,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             s["courses"][identifier] = row
             return row
         if action == "offering-create":
-            require(p["term_id"] in s["terms"] and p["course_id"] in s["courses"], 422, "INVALID_CATALOG", "Học kỳ hoặc môn chưa tồn tại.")
+            require(p["term_id"] in s["terms"] and p["course_id"] in s["courses"], 422, "INVALID_CATALOG", "Học kỳ hoặc học phần chưa tồn tại.")
             require(not any(all(r[k] == p[k] for k in ("term_id", "course_id", "section_code")) for r in s["offerings"].values()), 409, "DUPLICATE_OFFERING", "Lớp đã tồn tại.")
             row = base | p | {"status": "ACTIVE", "title": p.get("title") or s["courses"][p["course_id"]]["name"], "download_allowed": p.get("download_allowed", True)}
             s["offerings"][identifier] = row

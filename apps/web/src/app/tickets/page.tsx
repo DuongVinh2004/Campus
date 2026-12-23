@@ -515,7 +515,7 @@ function LegacyTicketsPage() {
                 <div className="flex flex-col gap-5 text-xs">
                   <dl className="flex flex-col gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface-subtle)] p-4">
                     <div>
-                      <dt className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase">
+                      <dt className="text-xs font-semibold text-[var(--text-secondary)] uppercase">
                         Loại giấy tờ
                       </dt>
                       <dd className="mt-0.5 font-bold text-[var(--text-primary)]">
@@ -524,7 +524,7 @@ function LegacyTicketsPage() {
                     </div>
 
                     <div>
-                      <dt className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase">
+                      <dt className="text-xs font-semibold text-[var(--text-secondary)] uppercase">
                         Phương thức nhận
                       </dt>
                       <dd className="mt-0.5 text-[var(--text-primary)]">
@@ -535,7 +535,7 @@ function LegacyTicketsPage() {
                     </div>
 
                     <div>
-                      <dt className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase">
+                      <dt className="text-xs font-semibold text-[var(--text-secondary)] uppercase">
                         Số lượng
                       </dt>
                       <dd className="mt-0.5 text-[var(--text-primary)]">
@@ -544,7 +544,7 @@ function LegacyTicketsPage() {
                     </div>
 
                     <div>
-                      <dt className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase">
+                      <dt className="text-xs font-semibold text-[var(--text-secondary)] uppercase">
                         Mục đích xin cấp
                       </dt>
                       <dd className="mt-0.5 font-medium text-[var(--text-primary)]">

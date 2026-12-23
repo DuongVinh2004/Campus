@@ -16,8 +16,11 @@ describe("VerificationPanel", () => {
   it("shows kept and dropped counts with a Vietnamese reason per code and reloads for another window", async () => {
     api.verification.mockResolvedValue(report);
     render(<VerificationPanel />);
-    expect(await screen.findByText(/8 ý được giữ lại · 2 ý bị loại \(20%/)).toBeTruthy();
+    expect(await screen.findByText(/20% số ý được kiểm/)).toBeTruthy();
+    expect(screen.getByText("Ý được giữ lại").parentElement).toHaveTextContent("8");
+    expect(screen.getByText("Ý bị bỏ").parentElement).toHaveTextContent("2");
     expect(screen.getByText("Số liệu không có trong nguồn")).toBeTruthy();
+    expect(screen.queryByText("Nguồn không nói như vậy")).toBeNull();      // a reason that never happened is not listed
     expect(screen.getByText(/37,5%|37.5%/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Khoảng thời gian/), { target: { value: "7" } });
     await waitFor(() => expect(api.verification).toHaveBeenLastCalledWith(7));
@@ -26,7 +29,7 @@ describe("VerificationPanel", () => {
   it("says so when nothing was dropped and reports a failure", async () => {
     api.verification.mockResolvedValueOnce({ ...report, rejected: {}, rejected_total: 0, rejected_share: 0 });
     render(<VerificationPanel />);
-    expect(await screen.findByText(/Chưa có ý nào bị loại/)).toBeTruthy();
+    expect(await screen.findByText(/Chưa có ý nào bị bỏ/)).toBeTruthy();
     cleanup();
     api.verification.mockImplementation(() => Promise.reject(new Error("Chỉ quản trị tri thức mới xem được.")));
     render(<VerificationPanel />);

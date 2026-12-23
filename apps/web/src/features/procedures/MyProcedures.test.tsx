@@ -15,13 +15,16 @@ describe("MyProcedures", () => {
   it("puts unfinished procedures first with a link to continue, and sent ones with their ticket code", async () => {
     api.list.mockResolvedValue({ items: [run("r1", "SUBMITTED", { ticket: { id: "t", code: "HS-2026-000213" } }), run("r2", "COLLECTING"), run("r3", "CANCELLED")] });
     render(<MyProcedures />);
-    let items = await screen.findAllByRole("listitem");
-    expect(items.map(i => i.textContent?.split(" · ")[1])).toEqual(["Đang điền", "Đã gửi"]);  // ended runs are hidden ...
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hiện cả 1 thủ tục đã hủy/ }));          // ... until asked for
-    items = screen.getAllByRole("listitem");
-    expect(items.map(i => i.textContent?.split(" · ")[1])).toEqual(["Đang điền", "Đã gửi", "Đã hủy"]);
+    const items = await screen.findAllByRole("listitem");
+    const state = (item: HTMLElement) => item.querySelector(".campus-pill")?.textContent;
+    expect(items.map(state)).toEqual(["Đang điền", "Đã gửi", "Đã bỏ"]);
+    // Ended runs are folded away until asked for.
+    const ended = screen.getByText("1 thủ tục đã bỏ hoặc hết hạn").closest("details")!;
+    expect(ended.open).toBe(false);
+    expect(ended).toContainElement(items[2]);
     expect(screen.getByRole("link", { name: "Làm tiếp" }).getAttribute("href")).toBe("/services/procedures?run=r2");
-    expect(items[1].textContent).toContain("mã hồ sơ HS-2026-000213");
+    expect(items[1].textContent).toContain("HS-2026-000213");
+    expect(screen.getByRole("link", { name: "Xem hồ sơ" }).getAttribute("href")).toBe("/tickets?id=t");
   });
 
   it("does not offer to continue the procedure that is open on the page", async () => {

@@ -23,7 +23,7 @@ describe("AnswerQualityPanel", () => {
     expect(await screen.findByText("Không tìm thấy nguồn phù hợp")).toBeTruthy();
     expect(screen.getByText("Nguồn liên quan: Thông báo học phí")).toBeTruthy();
     expect(screen.getByText("Mới tăng")).toBeTruthy();
-    expect(screen.getByText(/5 lần · 4 trong 7 ngày/)).toBeTruthy();
+    expect(screen.getByText(/5 lần trong 30 ngày, 4 lần trong 7 ngày qua/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Thêm nguồn" }).getAttribute("href")).toBe("/knowledge/documents");
   });
 
@@ -33,7 +33,7 @@ describe("AnswerQualityPanel", () => {
     render(<AnswerQualityPanel />);
     expect(await screen.findByTestId("gaps-empty")).toBeTruthy();
     expect(screen.getByText("Quy chế")).toBeTruthy();
-    expect(screen.getByText(/2 chưa hữu ích \/ 3 đánh giá \(67%\)/)).toBeTruthy();
+    expect(screen.getByText(/2 trong 3 lượt chưa hữu ích \(67%\)/)).toBeTruthy();
   });
 
   it("refuses people who may not read it", async () => {
@@ -56,12 +56,15 @@ describe("AnswerQualityPanel", () => {
     fetchMock.mockResolvedValueOnce(json(200, report({ gaps: { days: 30, minimum_count: 3, clusters: [cluster({ decision: { at: "2026-11-19T04:00:00Z", action: "NEEDS_SOURCE", note: "Cần thêm thông báo học phí", release_ref: "", actor: "u" } })] } })));
     render(<AnswerQualityPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Ghi nhận xử lý" }));
-    const save = screen.getByRole("button", { name: "Ghi nhận" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    const save = screen.getByRole("button", { name: "Ghi nhận" });
+    // What is missing is named and nothing is sent: first the note, then the release that a resolved gap must name.
+    fireEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent("Cần điền: Ghi chú.");
     fireEvent.change(screen.getByLabelText(/Ghi chú/), { target: { value: "Cần thêm thông báo học phí" } });
-    expect(save.disabled).toBe(false);
     fireEvent.change(screen.getByLabelText("Quyết định"), { target: { value: "RESOLVED" } });
-    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent("Cần điền: Bản phát hành đã trả lời được.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText("Quyết định"), { target: { value: "NEEDS_SOURCE" } });
     fireEvent.click(save);
     await waitFor(() => expect(screen.getByText(/Cần thêm nguồn \(.*\): Cần thêm thông báo học phí/)).toBeTruthy());

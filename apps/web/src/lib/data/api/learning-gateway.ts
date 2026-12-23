@@ -1,7 +1,8 @@
 /** Authenticated learning API. All calls stay on the Campus entry origin. */
 export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | null; has_more?: boolean; limit?: number } }
 export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean } }
-export interface LearningSession { id: string; offering_id: string; sequence_no: number; title: string; description: string; starts_at: string | null; revision: number }
+export interface LearningSession { id: string; offering_id: string; sequence_no: number; title: string; description: string; starts_at: string | null; revision: number;
+  /** Documents of the session this person can open. */ material_count?: number }
 export type LearningSessionContext = Pick<LearningSession, "id" | "offering_id" | "sequence_no" | "title">;
 export interface LearningVersion { id: string; version_id?: string; rendition_id?: string | null; source_media_type?: string; error_detail?: string; version_no: number; processing_state: string; publication_state: string; page_count: number; has_text_layer: boolean; revision: number; schedule_error?: string; capabilities?: { version_changes?: boolean } }
 export type LearningUploadAttempt = {intentKey:string;contentKey:string;completeKey:string;started?:boolean;intentId?:string;materialId?:string;file?:File};
@@ -22,7 +23,8 @@ export interface LearningPreview {
 export const STUDY_MODES = ["ask", "explain", "example", "summary", "quiz", "check", "hint"] as const;
 export type StudyMode = typeof STUDY_MODES[number];
 export interface StudySettings { enabled: boolean; modes: StudyMode[]; revision: number; updated_at?: string | null }
-export interface StudyCapability { available: boolean; modes: StudyMode[]; manage?: boolean; settings?: StudySettings; real_materials_allowed?: boolean }
+export interface StudyCapability { available: boolean; modes: StudyMode[]; manage?: boolean; settings?: StudySettings; real_materials_allowed?: boolean;
+  /** False when saving "on" would be refused for this document. */ can_enable?: boolean }
 export type StudyStatus = "ANSWERED" | "NOT_IN_MATERIAL" | "OUT_OF_SCOPE" | "UNVERIFIED";
 export interface StudyCitation { page_no: number; quote: string; kind: "PAGE" | "LECTURER_NOTE"; source: "PDF" | "OCR" | "LECTURER" }
 export interface StudyAnswer {
@@ -136,7 +138,12 @@ export class LearningGateway {
     }
     let response: Response;
     try { response = await this.transport(`${ROOT}${path}`, { ...init, headers, credentials: "include", cache: "no-store", redirect: "error" }); }
-    catch (error) { if (error && typeof error === "object" && "name" in error && error.name === "AbortError") throw error; throw new LearningApiError(0, "NETWORK_ERROR", "Mất kết nối. Chưa xác định được kết quả; hãy tải lại trạng thái trước khi gửi lại."); }
+    catch (error) {
+      if (error && typeof error === "object" && "name" in error && error.name === "AbortError") throw error;
+      // A read changed nothing, so asking again is safe; after a write nobody knows yet whether it went through.
+      throw new LearningApiError(0, "NETWORK_ERROR", (init.method ?? "GET") === "GET" ? "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại."
+        : "Mất kết nối. Chưa xác định được kết quả; hãy tải lại trạng thái trước khi gửi lại.");
+    }
     if (!response.ok) {
       let code = "HTTP_ERROR";
       let detail = "";

@@ -14,15 +14,15 @@ it("preserves source revision and page/image hashes and asks for independent rev
     return new Response(JSON.stringify(url.endsWith("correction-preview") ? { expected_revision: 3, expected_rendition_sha256: "c".repeat(64), intake_id: "intake", pages: [page] } : { items: [] }));
   }));
   render(<RenditionCorrection versionId="version" actorId="author" authorId="author" onCreated={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
-  await screen.findByLabelText("Toàn bộ chữ của trang đã đối chiếu");
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
+  await screen.findByLabelText("Toàn bộ chữ của trang sau khi sửa");
   const checkbox = screen.getByRole("checkbox", { name: /Tôi đã đối chiếu chữ với đúng ảnh/ });
   expect(checkbox).not.toBeChecked(); expect(checkbox).toBeRequired();
-  fireEvent.change(screen.getByLabelText("Toàn bộ chữ của trang đã đối chiếu"), { target: { value: "Corrected complete prose including its exception." } });
-  fireEvent.change(screen.getByLabelText("Căn cứ đề xuất sửa"), { target: { value: "Compared the original full page and all exception clauses." } });
+  fireEvent.change(screen.getByLabelText("Toàn bộ chữ của trang sau khi sửa"), { target: { value: "Corrected complete prose including its exception." } });
+  fireEvent.change(screen.getByLabelText("Sửa chỗ nào, căn cứ vào đâu"), { target: { value: "Compared the original full page and all exception clauses." } });
   fireEvent.click(checkbox);
-  fireEvent.submit(screen.getByRole("button", { name: "Lưu đề xuất để người khác đối chiếu" }).closest("form")!);
-  await screen.findByText(/Cần người khác đối chiếu độc lập/);
+  fireEvent.submit(screen.getByRole("button", { name: "Gửi đề xuất" }).closest("form")!);
+  await screen.findByText(/Đã gửi đề xuất sửa, cần một người khác đối chiếu/);
   expect(body).toMatchObject({ expected_revision: 3, expected_rendition_sha256: "c".repeat(64), confirmed_source_comparison: true,
     pages: [{ ...page, text: "Corrected complete prose including its exception." }] });
 });
@@ -36,18 +36,18 @@ it("does not offer self approval and lets an independent reviewer reject without
     return new Response(JSON.stringify({ correction_id: "proposal", created_by: "author", proposal_sha256: "d".repeat(64), revision: 0, intake_id: "intake", pages: [page], note: "Original proposal note." }));
   }));
   const first = render(<RenditionCorrection versionId="version" actorId="author" authorId="author" onCreated={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
   fireEvent.click(await screen.findByRole("button", { name: "Mở đề xuất để đối chiếu" }));
-  await screen.findByText(/Người đề xuất không được tự duyệt/);
-  expect(screen.queryByRole("button", { name: "Ghi quyết định độc lập" })).toBeNull();
+  await screen.findByText(/Bạn là người đề xuất nên không tự duyệt được/);
+  expect(screen.queryByRole("button", { name: "Lưu kết luận" })).toBeNull();
   first.unmount();
   render(<RenditionCorrection versionId="version" actorId="reviewer" authorId="author" onCreated={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ/OCR bằng bản mới" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sửa chữ đọc sai" }));
   fireEvent.click(await screen.findByRole("button", { name: "Mở đề xuất để đối chiếu" }));
   const confirm = await screen.findByRole("checkbox", { name: /Tôi đã đối chiếu toàn trang/ });
   expect(confirm).not.toBeRequired(); expect(confirm).not.toBeChecked();
-  fireEvent.change(screen.getByLabelText("Ghi nhận đối chiếu độc lập"), { target: { value: "Cannot verify the table or its shared exception from prose alone." } });
-  fireEvent.submit(screen.getByRole("button", { name: "Ghi quyết định độc lập" }).closest("form")!);
+  fireEvent.change(screen.getByLabelText("Bạn đã đối chiếu những gì"), { target: { value: "Cannot verify the table or its shared exception from prose alone." } });
+  fireEvent.submit(screen.getByRole("button", { name: "Lưu kết luận" }).closest("form")!);
   await waitFor(() => expect(submitted).toMatchObject({ verdict: "REJECTED", coverage: null, confirmed_full_page_and_conditions: false,
     expected_revision: 0, expected_proposal_sha256: "d".repeat(64) }));
 });

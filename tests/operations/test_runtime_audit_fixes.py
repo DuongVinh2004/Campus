@@ -79,6 +79,32 @@ def operational(monkeypatch, tmp_path):
     return app, actors, SQLiteConversationRepository(tmp_path / "conversations.sqlite3")
 
 
+def test_head_is_answered_for_pages_and_refused_for_the_api(operational, monkeypatch):
+    import knowledge_frontend_proxy as proxy
+    client_class = httpx.AsyncClient
+    monkeypatch.setattr(proxy.httpx, "AsyncClient", lambda **kwargs: client_class(transport=httpx.MockTransport(
+        lambda incoming: httpx.Response(200, content=b"<p>page</p>", headers={"Content-Type": "text/html"})), **kwargs))
+    monkeypatch.setattr(proxy, "_client", None)
+    with TestClient(operational[0], follow_redirects=False) as client:
+        assert client.head("/login").status_code == client.get("/login").status_code == 200
+        assert client.head("/").status_code == client.get("/").status_code == 200  # "Hôm nay", the page after sign-in
+        assert client.head("/knowledge").status_code == client.get("/knowledge").status_code == 307
+        assert client.head("/no-such-page").status_code == 404
+        for path in ("/v1/features", "/health/ready"):
+            refused = client.head(path)
+            assert refused.status_code == 405 and refused.headers["allow"] == "GET"
+
+
+def test_an_announcement_link_from_an_old_notice_opens_the_page_that_exists(operational):
+    """Notices stored /announcements/<id>, which was a 404; the page takes ?id= (audit 2026-12-22)."""
+    from campus247.application.announcements.service import _page_link
+    announcement = "01a22286-c8b9-7d9d-bf95-b984da964b80"
+    with TestClient(operational[0], follow_redirects=False) as client:
+        moved = client.get(f"/announcements/{announcement}")
+        assert moved.status_code == 307 and moved.headers["location"] == _page_link(announcement) == f"/announcements?id={announcement}"
+        assert client.get("/announcements/not-an-id").status_code == 404
+
+
 def test_login_uses_only_httponly_cookie(operational):
     app, actors, _ = operational
     with TestClient(app) as client:

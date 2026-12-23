@@ -31,6 +31,11 @@ describe("learning authenticated transport", () => {
     const gateway = new LearningGateway(async () => { throw new DOMException("aborted", "AbortError"); });
     await expect(gateway.capabilities()).rejects.toMatchObject({ name: "AbortError" });
   });
+  it("asks to try again after a lost read, and to check first after a lost write", async () => {
+    const gateway = new LearningGateway(async () => { throw new TypeError("Failed to fetch"); });
+    await expect(gateway.request("/offerings")).rejects.toThrow("Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.");
+    await expect(gateway.request("/offerings", { method: "POST" })).rejects.toThrow("Chưa xác định được kết quả");
+  });
   it("follows cursor pages and encodes the cursor", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(respond({ items: [{ id: "first" }], page: { next_cursor: "a&role=admin" } }))
       .mockResolvedValueOnce(respond({ items: [{ id: "second" }], page: { next_cursor: null } }));

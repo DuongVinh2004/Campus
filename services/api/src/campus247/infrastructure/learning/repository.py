@@ -327,6 +327,8 @@ Provision using migration0023 and provision_tenant; reads never auto-create rows
                     state['blobs'] = await rows('blobs', 'record_key=ANY($2::text[])', view_ids)
                 if kind == "materials":
                     state["links"] = await rows("links", "session_id=$2 AND offering_id=ANY($3::text[])", target, scope)
+                if kind == "sessions":
+                    state["links"] = await rows("links", "offering_id=ANY($2::text[])", scope)
                 if kind == "reader_state":
                     state["reader_states"] = await rows("reader_states", "record_key=$2 AND version_id=ANY($3::text[])", actor.subject_id + ":" + target, version_ids)
                 if kind in {"bookmarks", "notifications", "annotations"}:

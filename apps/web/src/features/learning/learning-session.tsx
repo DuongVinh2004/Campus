@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useT } from "@/lib/i18n";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 type SessionState = "ready" | "checking" | "changed" | "permissions_changed" | "expired" | "unavailable";
@@ -90,24 +91,25 @@ export function useLearningSession(actorId: string, roles?: readonly string[], c
   return { state, check, canAccess };
 }
 
-export function LearningSessionNotice({ state, onCheck, title = "Kiểm tra tài khoản học liệu", destination = "/learning", destinationLabel = "Mở học liệu bằng phiên hiện tại trong tab mới" }: {
+export function LearningSessionNotice({ state, onCheck, title, destination = "/learning", destinationLabel }: {
   state: SessionState; onCheck: () => void; title?: string; destination?: string; destinationLabel?: string;
 }) {
+  const t = useT();
   if (state === "ready") return null;
   return <main className="mx-auto flex min-h-[60dvh] max-w-xl items-center p-6">
     <section className="campus-panel w-full space-y-4">
-      <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{title}</h1>
-      <p role={state === "checking" ? "status" : "alert"} className="text-sm leading-relaxed text-[var(--text-secondary)]">{state === "checking" ? "Đang kiểm tra lại tài khoản…"
-        : state === "changed" ? "Tài khoản đăng nhập đã thay đổi. Nội dung của tài khoản trước đang được tạm ẩn."
-        : state === "permissions_changed" ? "Quyền truy cập của tài khoản đã thay đổi. Nội dung đã tải đang được tạm ẩn; hãy mở tab mới để tiếp tục với quyền hiện tại."
-        : state === "expired" ? "Phiên đăng nhập đã hết hạn. Nội dung riêng đang được tạm ẩn."
-        : "Chưa xác minh được phiên đăng nhập. Nội dung riêng đang được tạm ẩn."}</p>
-      <p className="text-xs text-[var(--text-muted)]">Bản nháp chưa gửi vẫn được giữ trong tab này.{state !== "permissions_changed" && " Đăng nhập lại tài khoản ban đầu để tiếp tục."}</p>
+      <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{title ?? t("sesx.title")}</h1>
+      <p role={state === "checking" ? "status" : "alert"} className="text-sm leading-relaxed text-[var(--text-secondary)]">{state === "checking" ? t("sesx.checking")
+        : state === "changed" ? t("sesx.changed")
+        : state === "permissions_changed" ? t("sesx.permissions")
+        : state === "expired" ? t("sesx.expired")
+        : t("sesx.unknown")}</p>
+      <p className="text-xs text-[var(--text-muted)]">{t("sesx.kept")}{state !== "permissions_changed" && ` ${t("sesx.again")}`}</p>
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <button type="button" className="fluent-btn-primary" disabled={state === "checking"} onClick={onCheck}>Kiểm tra lại tài khoản</button>
-        <a className="fluent-btn-secondary" href={`/login?redirect=${encodeURIComponent(destination)}`} target="_blank" rel="noopener noreferrer">Đăng nhập trong tab mới</a>
+        <button type="button" className="fluent-btn-primary" disabled={state === "checking"} onClick={onCheck}>{t("sesx.check")}</button>
+        <a className="fluent-btn-secondary" href={`/login?redirect=${encodeURIComponent(destination)}`} target="_blank" rel="noopener noreferrer">{t("sesx.signIn")}</a>
       </div>
-      <p className="text-xs"><a className="text-[var(--color-primary)] hover:underline" href={destination} target="_blank" rel="noopener noreferrer">{destinationLabel}</a></p>
+      <p className="text-xs"><a className="text-[var(--color-primary)] hover:underline" href={destination} target="_blank" rel="noopener noreferrer">{destinationLabel ?? t("sesx.open")}</a></p>
     </section>
   </main>;
 }

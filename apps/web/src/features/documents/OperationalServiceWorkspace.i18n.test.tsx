@@ -16,7 +16,7 @@ describe("service workspace in English", () => {
   it("shows the English heading, the notice about what the page does and the sign-in link", async () => {
     render(<LanguageProvider><OperationalServiceWorkspace /></LanguageProvider>);
     expect(await screen.findByRole("heading", { name: "Academic services" })).toBeInTheDocument();
-    expect(screen.getByText(/You can prepare, preview and save a private draft here/)).toBeInTheDocument();
+    expect(screen.getByText(/Cases go to the One-stop office inside Campus 24\/7/)).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument();
   });
 });

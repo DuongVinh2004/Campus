@@ -120,15 +120,17 @@ it("advances and focuses the next unreviewed page only after the server confirms
     throw new Error(`Unexpected request ${url}`);
   });
   const { onSource, confirmWrite } = await openReview();
-  expect(screen.getByRole("option", { name: "Trang 2 · Đã duyệt" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Trang 3 · Lỗi OCR" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Trang 2, đã duyệt" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Trang 3, gặp lỗi" })).toBeInTheDocument();
   const advance = () => {
     fireEvent.click(screen.getByLabelText(/Tôi đã đối chiếu nội dung và thứ tự đọc/));
     const button = screen.getByRole("button", { name: "Lưu và đến trang 4" });
     button.focus();
     fireEvent.click(button);
   };
-  expect(screen.getByRole("button", { name: "Lưu và đến trang 4" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu và đến trang 4" }));
+  expect(screen.getByRole("alert")).toHaveTextContent(/đánh dấu ô xác nhận đã đối chiếu/);
+  expect(patchBodies).toEqual([]);
   advance();
   expect(screen.getByLabelText("Bản chữ cần xem")).toBeDisabled();
   expect(screen.getByLabelText("Trang cần đối chiếu")).toHaveValue("1");
@@ -150,7 +152,7 @@ it("advances and focuses the next unreviewed page only after the server confirms
   const heading = screen.getByRole("heading", { name: "Duyệt trang 4" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(await screen.findByRole("group", { name: "Khối 1" })).toBeVisible();
-  expect(screen.getByText("2/4 trang đã duyệt.")).toBeVisible();
+  expect(screen.getByText("2/4 trang đã duyệt")).toBeVisible();
   expect(screen.queryByRole("button", { name: /Lưu và đến trang/ })).not.toBeInTheDocument();
   expect(loadedPages).toEqual(["1", "1", "4"]);
   expect(onSource).toHaveBeenLastCalledWith(4, undefined, false);
@@ -168,6 +170,6 @@ it("numbers text releases by creation order, not by where the server lists them"
   render(<AccessibleTextReview actorId="lecturer-test" versionId={versionId} pageCount={4} sourcePage={1} enabled published
     onSource={vi.fn()} onReleaseChange={vi.fn()} confirmWrite={vi.fn()} />);
   const select = await screen.findByLabelText("Bản chữ cần xem");
-  expect(within(select).getByText(/Bản nháp · Bản 2 · Lần 1/)).toBeInTheDocument();
-  expect(within(select).getByText(/Đã công bố · Bản 1 · Lần 2 · Hiện hành/)).toBeInTheDocument();
+  expect(within(select).getByText(/Bản 2, bản nháp, sửa lần 1/)).toBeInTheDocument();
+  expect(within(select).getByText(/Bản 1, đã công bố, sửa lần 2, sinh viên đang đọc/)).toBeInTheDocument();
 });

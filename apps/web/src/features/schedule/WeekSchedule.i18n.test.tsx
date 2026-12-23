@@ -21,8 +21,8 @@ describe("WeekSchedule in English", () => {
     expect(screen.getByRole("button", { name: "Next week" })).toBeInTheDocument();
     expect(screen.getByText("Monday")).toBeInTheDocument();
     expect(screen.getByText("Sunday")).toBeInTheDocument();
-    expect(await screen.findByText("No classes or events this week.")).toBeInTheDocument();
-    expect(screen.getByText(/^Week \d+ ·/)).toBeInTheDocument();
+    expect(await screen.findByText("Nothing scheduled this week.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Go to date")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Add event/ }));
     expect(await screen.findByText("Add personal event")).toBeInTheDocument();
     expect(screen.getByText("Event name")).toBeInTheDocument();
