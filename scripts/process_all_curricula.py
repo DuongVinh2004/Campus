@@ -177,11 +177,11 @@ def extract_curricula():
 
             # Check course pattern: STT Mã Tên SốTC KhốiKT or Mã - SốTC Tên
             # e.g.: "1 651601 Giới thiệu ngành kiến trúc 1 Kiến thức bổ trợ"
-            c_m1 = re.match(r"^\d+\s+(\d{6})\s+(.+?)\s+(\d{1,2})\s+([A-ZÀ-Ỹa-zà-ỹ\s]+)$", line)
+            c_m1 = re.match(r"^\d+\s+(\d{6})\s+(.+?)\s+(\d{1,2})\s+([A-Za-zÀ-ỹ\s]+)$", line)
             # e.g.: "950300 – 1 Chuyên đề..."
             c_m2 = re.match(r"^(\d{6})\s*[-–]\s*(\d{1,2})\s*(.+)$", line)
             # e.g.: "518801 Pháp luật đại cương 2 Giáo dục đại cương"
-            c_m3 = re.match(r"^(\d{6})\s+(.+?)\s+(\d{1,2})\s+([A-ZÀ-Ỹa-zà-ỹ\s]+)$", line)
+            c_m3 = re.match(r"^(\d{6})\s+(.+?)\s+(\d{1,2})\s+([A-Za-zÀ-ỹ\s]+)$", line)
 
             if c_m1:
                 code, name, cr, block = c_m1.groups()
