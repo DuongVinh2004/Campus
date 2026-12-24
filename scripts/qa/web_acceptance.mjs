@@ -199,7 +199,8 @@ async function ask(page, question) {
 async function chatFlow() {
   const { context, page } = await newSession("student");
   const answer = await ask(page, "Cảnh báo học tập bao nhiêu lần thì buộc thôi học?");
-  check(/Nguồn:|\[1\]/.test(answer) && !/Chưa đủ căn cứ/.test(answer), `chat: a grounded question gets an answer with a citation, got: ${answer.slice(0, 200)}`);
+  const sources = await page.locator(".campus-answer-sources").last().getByRole("button").count();
+  check(sources > 0 && !/Chưa đủ căn cứ/.test(answer), `chat: a grounded question gets an answer with a citation, got: ${answer.slice(0, 200)}`);
   const rate = page.getByRole("button", { name: "Chưa hữu ích" }).last();
   check((await rate.count()) > 0, "chat: the answer can be rated");
   if (await rate.count()) {
