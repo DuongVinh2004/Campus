@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -63,8 +64,9 @@ _ROWS = (
 
 
 def check(store: Any) -> list[str]:
-    """What does not add up, in words."""
-    found = [f"{what}: {row['id']}" for what, sql in _ROWS for row in store.query(sql)]
+    """What does not add up, in words. What rests on tables this store does not have yet is not asked."""
+    tables = {x["name"] for x in store.query("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+    found = [f"{what}: {row['id']}" for what, sql in _ROWS if set(re.findall(r"(?:FROM|JOIN) (\w+)", sql)) <= tables for row in store.query(sql)]
     # The office may take a week out of a class that has been called in it (it is warned): that week still belongs to a session of the class.
     meetings = {(x["section_id"], x["id"]) for x in store.query("SELECT id, section_id FROM trn_meetings")}
     for sheet in store.query("SELECT id, section_id, meeting_key FROM rec_attendance_sheets"):

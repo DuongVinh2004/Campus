@@ -15,6 +15,7 @@ import {
   type DayOff, type FreeRoom, type GridBy, type GridItem, type Meeting, type MeetingKind, type OutboxResult, type Period, type TrainingFinding, type TrainingGrid,
   type TrainingSection, type TrainingTerm,
 } from "@/lib/training-api";
+import { useFeature } from "@/lib/features";
 import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { changedOnly, FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
@@ -194,6 +195,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
 function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks, daysOff, onDone }: {
   item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; sections: TrainingSection[]; teachingWeeks: number[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
 }) {
+  const own = useFeature("training.teaching_changes");
   const write = useTrainingWrite();
   const [editing, setEditing] = useState(false);
   const unit = periodUnit(periods).toLowerCase();
@@ -229,7 +231,8 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
       </div>}
       {editing && section && meeting && <MeetingForm term={term} sections={[section]} editing={{ section, meeting }} weekday={meeting.weekday} period={meeting.period_from} periods={periods}
         teachingWeeks={teachingWeeks} daysOff={daysOff} unit={unit} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onDone(); }} />}
-      {item.made_up && <Link className="fluent-btn-secondary" href="/teaching">Đổi hoặc hủy buổi bù</Link>}
+      {item.made_up && own && <Link className="fluent-btn-secondary" href="/teaching">Đổi hoặc hủy buổi bù</Link>}
+      {item.made_up && !own && item.planned_week && <ChangeMeeting item={item} term={term} shownWeek={item.planned_week} periods={periods} plannedWeeks={[item.planned_week]} onDone={onDone} cancelOnly />}
       {term.status === "FINALIZED" && item.meetingId && !item.made_up && (
         <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods} plannedWeeks={planned ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
       )}
@@ -338,13 +341,14 @@ const MODES = [["MOVE", "Đổi phòng hoặc giờ"], ["CANCEL", "Hủy buổi"
 const MAX_CHANGE_WEEKS = 20;
 
 /** "Điều chỉnh buổi" (action `meeting.change`, Điều 6.6): for the chosen weeks only, change room or time, cancel, or restore a cancelled session. */
-function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, daysOff, onDone }: {
+function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, daysOff, onDone, cancelOnly }: {
   item: PlacedItem; term: TrainingTerm; shownWeek: number; periods: Period[]; plannedWeeks: number[]; daysOff?: DayOff[]; onDone: (outbox?: OutboxResult) => void;
+  /** A make-up session whose own page is switched off: all that is left here is to call it off. */ cancelOnly?: boolean;
 }) {
   const write = useTrainingWrite();
   const unit = periodUnit(periods).toLowerCase();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<ChangeMode>(item.cancelled ? "RESTORE" : "MOVE");
+  const [mode, setMode] = useState<ChangeMode>(cancelOnly ? "CANCEL" : item.cancelled ? "RESTORE" : "MOVE");
   const [picked, setWeeks] = useState<number[]>(planned.includes(shownWeek) ? [shownWeek] : planned.slice(0, 1));
   const [weekday, setWeekday] = useState(item.weekday);
   const [from, setFrom] = useState(item.from);
@@ -389,13 +393,13 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
     if (done) { setOpen(false); setReason(""); onDone(done.outbox ?? { deferred: true }); }
   };
 
-  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { write.clear(); setOpen(true); }}>Điều chỉnh buổi</button>;
+  if (!open) return <button type="button" className="fluent-btn-secondary" onClick={() => { write.clear(); setOpen(true); }}>{cancelOnly ? "Hủy buổi bù" : "Điều chỉnh buổi"}</button>;
   const periodOptions = periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>);
   return (
     <div className="tr-add">
       <CheckedForm label="Điều chỉnh buổi" title="Điều chỉnh buổi" submit={mode === "CANCEL" ? "Hủy buổi" : mode === "RESTORE" ? "Khôi phục buổi" : "Điều chỉnh buổi"} danger={mode === "CANCEL"} busy={write.busy} onSubmit={submit} onClose={() => setOpen(false)}>
         <fieldset className="campus-field" data-wide><legend>Việc cần làm</legend>
-          <div className="campus-options">{MODES.map(([value, text]) => (
+          <div className="campus-options">{MODES.filter(([value]) => !cancelOnly || value === "CANCEL").map(([value, text]) => (
             <label key={value}><input type="radio" name={`mode-${item.meetingId}`} checked={mode === value} onChange={() => { setMode(value); setProblem(null); }} />{text}</label>
           ))}</div>
         </fieldset>

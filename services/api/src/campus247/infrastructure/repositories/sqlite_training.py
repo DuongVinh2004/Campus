@@ -130,8 +130,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS trn_learning_links_key ON trn_learning_links(k
 CREATE INDEX IF NOT EXISTS trn_outbox_due ON trn_outbox(done_at, next_at);
 CREATE TABLE IF NOT EXISTS trn_makeups(
   id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL REFERENCES trn_meetings(id), week INTEGER NOT NULL, to_week INTEGER NOT NULL,
-  weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6), period_from INTEGER NOT NULL, period_to INTEGER NOT NULL, room_code TEXT NOT NULL, {COMMON},
-  CHECK(period_from <= period_to));
+  weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6), period_from INTEGER NOT NULL, period_to INTEGER NOT NULL, room_code TEXT NOT NULL,
+  reason TEXT NOT NULL, {COMMON}, CHECK(period_from <= period_to));
 CREATE UNIQUE INDEX IF NOT EXISTS trn_makeups_session ON trn_makeups(meeting_id, week) WHERE deleted_at IS NULL;
 CREATE TABLE IF NOT EXISTS trn_teaching_requests(
   id TEXT PRIMARY KEY, section_id TEXT NOT NULL REFERENCES trn_sections(id), meeting_id TEXT NOT NULL REFERENCES trn_meetings(id), week INTEGER NOT NULL,

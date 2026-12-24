@@ -36,9 +36,11 @@ def occurrence_changes(text: str | None) -> tuple[OccurrenceChange, ...]:
 
 
 def with_makeups(changes: tuple[OccurrenceChange, ...], held: Mapping[int, Mapping[str, Any]]) -> tuple[OccurrenceChange, ...]:
-    """The changes with the sessions that are made up put where they are held now. `held`: week of the cancelled session -> its trn_makeups row."""
+    """The changes with the sessions that are made up put where they are held now. `held`: week of the cancelled session -> its trn_makeups row.
+    The row counts only for the cancellation it was written with, known by its reason: an older version of the application restores or
+    cancels a session without touching the row."""
     return tuple(replace(c, cancelled=False, to_week=m["to_week"], weekday=m["weekday"], period_from=m["period_from"], period_to=m["period_to"], room_code=m["room_code"])
-                 if c.cancelled and (m := held.get(c.week)) else c for c in changes)
+                 if c.cancelled and (m := held.get(c.week)) and m["reason"] == c.reason else c for c in changes)
 
 
 def makeups(store: Any) -> dict[str, dict[int, dict[str, Any]]]:

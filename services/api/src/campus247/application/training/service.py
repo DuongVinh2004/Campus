@@ -2085,10 +2085,12 @@ class TrainingService:
         meeting = next(m for m in snapshot.meetings if m.id == row["id"])
         periods = snapshot.period_sets[term.period_set]
         current = {c.week: c for c in meeting.changes}
-        if made_up := [w for w in weeks if w in current and current[w].to_week is not None]:
-            raise _conflict("MADE_UP", f"Buổi tuần {', '.join(str(w) for w in made_up)} đã có lịch dạy bù. Đổi hoặc hủy buổi dạy bù ở mục Nghỉ dạy, dạy bù.")
+        # Cancelling is also how a make-up session is called off where its own page is switched off.
+        if (made_up := [w for w in weeks if w in current and current[w].to_week is not None]) and cancel is not True:
+            raise _conflict("MADE_UP", f"Buổi tuần {', '.join(str(w) for w in made_up)} đã có lịch dạy bù. Đổi buổi dạy bù ở mục Nghỉ dạy, dạy bù, hoặc hủy buổi đó.")
         for week in weeks:
-            old = current.get(week) or OccurrenceChange(week)
+            old = current.get(week) if week not in made_up else None
+            old = old or OccurrenceChange(week)
             new = replace(old, **fields, reason=reason.strip(), cancelled=bool(cancel) if cancel is not None else False)
             if new.as_dict().keys() <= {"reason"}:
                 current.pop(week, None)  # back to the planned session
@@ -2139,11 +2141,18 @@ class TrainingService:
     def _apply_meeting_change(self, c, r, identity, p, plan) -> dict:
         now, term_id, section_id = self._now(), plan.extra["term_id"], plan.extra["section_id"]
         self._update(c, "trn_meetings", p["id"], {"changes": json.dumps(plan.extra["changes"], ensure_ascii=False, sort_keys=True)})
+        self._retire_makeups(c, r, p["id"], p["weeks"])
         outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, now)
         outbox.enqueue(c, "LEARNING_SYNC", "section:" + section_id, {"term_id": term_id, "section_id": section_id}, now)
         outbox.enqueue(c, "NOTIFY", "change:" + uuid7(), {"term_id": term_id, "items": plan.extra["items"]}, now)
         return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks", "changes"),
                 "_audit": {"reason": p["reason"].strip(), "weeks": p["weeks"]}}
+
+    def _retire_makeups(self, c, r, meeting_id: str, weeks: Iterable[int]) -> None:
+        """Whatever is now said about these sessions replaces where they were to be made up."""
+        for old in r.query("SELECT id, week FROM trn_makeups WHERE meeting_id=? AND deleted_at IS NULL", (meeting_id,)):
+            if old["week"] in weeks:
+                self._update(c, "trn_makeups", old["id"], {"deleted_at": self._stamp()})
 
     @staticmethod
     def _term_finalized(r, term_id: str) -> bool:

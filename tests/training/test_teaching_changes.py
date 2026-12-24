@@ -203,3 +203,44 @@ def test_the_grid_of_the_office_knows_a_made_up_session(tw):
     tw.do("qldt", "teaching.decide", id=ask(tw, makeup={"day": "2027-09-03", "period_from": 1, "period_to": 3}), approve=True)
     cells = lambda week: [c for g in tw.service.grid(tw["qldt"], tw.hk1, "course", week)["groups"] for c in g["items"] if c["section_id"] == tw.ai]
     assert [(c.get("made_up"), c.get("planned_week")) for c in cells(5)] == [(None, None), (True, 3)] and cells(3) == [] and not cells(4)[0].get("made_up")
+
+
+def by_an_older_version(w, week, change):
+    """What the version before this one writes: the changes of the meeting, and nothing about make-up sessions."""
+    with w.store.tx() as c:
+        now = json.loads(c.execute("SELECT changes FROM trn_meetings WHERE id=?", (w.meeting,)).fetchone()[0])
+        now.pop(str(week), None)
+        c.execute("UPDATE trn_meetings SET changes=?, revision=revision+1 WHERE id=?", (json.dumps({**now, **({str(week): change} if change else {})}), w.meeting))
+
+
+@pytest.mark.parametrize("left", [None, {"cancelled": True, "reason": "Nghỉ vì trường tổ chức sự kiện"}])
+def test_a_make_up_session_does_not_come_back_after_an_older_version_ran(tw, left):
+    tw.do("qldt", "teaching.decide", id=ask(tw, makeup=FRIDAY), approve=True)
+    by_an_older_version(tw, 3, left)
+    assert (held(tw) is None) if left else held(tw).day == date(2027, 8, 16)
+    if left is None:
+        tw.do("qldt", "meeting.change", id=tw.meeting, weeks=[3], cancel=True, reason="Phòng học đang sửa chữa")
+        assert held(tw) is None and tw.store.one("SELECT count(*) AS n FROM trn_makeups WHERE deleted_at IS NULL")["n"] == 0
+    tw.do("qldt", "makeup.set", meeting_id=tw.meeting, week=3, reason="Giảng viên đã về", makeup=FRIDAY)
+    assert held(tw).day == date(2027, 8, 20)
+
+
+def test_the_personal_timetable_is_written_again_after_an_older_version_ran(tw):
+    from campus247.infrastructure.training.wiring import training_service
+    tw.do("qldt", "teaching.decide", id=ask(tw, makeup=FRIDAY), approve=True)
+    jobs = lambda: tw.store.one("SELECT count(*) AS n FROM trn_outbox WHERE kind='MATERIALIZE' AND done_at IS NULL")["n"]
+    before = jobs()
+    training_service(tw.store)
+    assert jobs() == before, "everything is there: nothing to do"
+    with tw.store.tx() as c:
+        c.execute("UPDATE ops_schedule SET deleted_at='2027-08-10T00:00:00+00:00' WHERE meeting_key=?", (f"{tw.meeting}:W03",))
+    training_service(tw.store)
+    assert jobs() == before + 1
+
+
+def test_a_make_up_session_can_be_called_off_from_the_timetable(tw):
+    tw.do("qldt", "teaching.decide", id=ask(tw, makeup=FRIDAY), approve=True)
+    tw.do("qldt", "meeting.change", id=tw.meeting, weeks=[3], cancel=True, reason="Phòng học đang sửa chữa")
+    assert held(tw) is None and [x["week"] for x in tw.service.teaching_changes(tw["qldt"])["to_make_up"]] == [3]
+    tw.do("qldt", "meeting.change", id=tw.meeting, weeks=[3], cancel=False, reason="Phòng đã sửa xong rồi")
+    assert held(tw).day == date(2027, 8, 16)

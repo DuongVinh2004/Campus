@@ -333,3 +333,20 @@ def test_a_midterm_promises_no_mark(ex):
     ex.exam_id = ex.exam(ex.web, kind="MIDTERM", day=(2027, 9, 20))
     preview = ex.ask("qldt", "exam_request.decide", id=ask(ex), approve=True)
     assert "(I)" not in " ".join(preview["effects"]) and "giữa kỳ" in " ".join(preview["effects"])
+
+
+def test_a_student_asks_only_about_their_own_classes(ex, monkeypatch):
+    """The page is opened by everybody the moment the lists are out: what it costs must not grow with the school."""
+    ready(ex)
+    asked = []
+    query, one = ex.store.query, ex.store.one
+    monkeypatch.setattr(ex.store, "query", lambda sql, *a: asked.append(sql) or query(sql, *a))
+    monkeypatch.setattr(ex.store, "one", lambda sql, *a: asked.append(sql) or one(sql, *a))
+    def count():
+        ex.records.exam_lists.mine(ex["sv003"])  # the timetable is read once and kept
+        asked.clear()
+        assert len(ex.records.exam_lists.mine(ex["sv003"])["items"]) == 1
+        return len(asked)
+    before = count()
+    ex.exam(ex.ml)  # sv003 is not in ML-01
+    assert count() == before <= 10

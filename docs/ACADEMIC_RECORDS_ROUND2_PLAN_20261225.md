@@ -86,6 +86,7 @@ Hàm thuần ở `domain/records/{programme,assignments,exam_rooms}.py`.
 - Tình trạng mỗi học phần, xét theo lần học chính thức: đã đạt; chưa đạt, cần học lại; đang chờ kết quả (I, X hoặc đang học); đã đăng ký kỳ tới; chưa học. Học phần chưa đạt hoặc chưa học ở học kỳ đã qua thì ghi "chậm so với kế hoạch".
 - Đã tích lũy ÷ tổng tín chỉ của chương trình. Học phần tự chọn tách riêng khỏi bắt buộc.
 - Học kỳ thứ mấy: đếm học kỳ chính từ học kỳ đầu tiên có dữ liệu trong ứng dụng (đề xuất; ứng dụng chưa có ngày nhập học).
+- Khóa n nhập học năm 1955 + n (kế hoạch giảng dạy K71 bắt đầu 2026–2027). Khóa cũ hơn năm học đầu tiên trong ứng dụng thì thiếu kết quả các kỳ trước: trang nói rõ chỉ tính từ kỳ nào, không suy ra trình độ năm. Chương trình mô phỏng coi như đủ lịch sử.
 
 ### 6.2 Cảnh báo học tập
 
@@ -93,6 +94,7 @@ Hàm thuần ở `domain/records/{programme,assignments,exam_rooms}.py`.
 - Chỉ xét học kỳ chính gần nhất đã có kết quả công bố.
 - Đủ kết quả mọi học phần của kỳ: kết luận "chạm điều kiện" hoặc "không chạm", kèm từng điều kiện và con số.
 - Chưa đủ kết quả: chỉ kết luận "chạm" khi điều kiện đã chắc chắn dù phần còn lại đạt hết (không đạt quá 50%; nợ đọng quá 24). Còn lại ghi "chưa đủ kết quả, còn n học phần".
+- Thiếu kết quả các kỳ trước hoặc thiếu chương trình: chỉ nói "chạm" khi chắc chắn, còn lại là "chưa xét được" kèm lý do. Danh sách của cố vấn dùng đúng các chữ này, không gọi ai là "bình thường" khi chưa đối chiếu.
 - Chữ dùng: "chạm điều kiện cảnh báo theo Điều 11.1", không viết "bị cảnh báo". **Hệ thống không ra quyết định**, không tự gửi gì cho sinh viên về việc này.
 
 ### 6.3 Cố vấn
@@ -105,20 +107,20 @@ Hàm thuần ở `domain/records/{programme,assignments,exam_rooms}.py`.
 
 `DRAFT → OPEN → CLOSED`; bài chưa ai nộp thì hủy được.
 
-- Hạn nộp bắt buộc. Nộp muộn mặc định **không nhận**; giảng viên cho phép thì đặt hạn chót nộp muộn và mức trừ (phần trăm số điểm, trừ một lần). Đúng giờ hạn vẫn là đúng hạn; so giờ của máy chủ.
+- Hạn nộp bắt buộc. Nộp muộn mặc định **không nhận**; giảng viên cho phép thì đặt hạn chót nộp muộn và mức trừ (phần trăm số điểm, trừ một lần). Đúng giờ hạn vẫn là đúng hạn; so giờ của máy chủ. Lùi hạn thì bài đã nộp cũng được tính theo hạn mới.
 - Nộp lại được đến khi hết hạn, tối đa số lần đã đặt (mặc định 3). **Lần nộp sau cùng được chấm**; các lần trước giữ nguyên.
 - Bài nộp có chữ, có tệp, hoặc cả hai. Tối đa 5 tệp, mỗi tệp 10 MB; nhận PDF, PNG, JPG, và DOCX, XLSX, PPTX, ZIP. Loại tệp xác định theo nội dung. Không có dịch vụ quét thì không nhận tệp. Máy chủ không giải nén, không mở tệp.
 - Chấm theo thang 10 một chữ số thập phân, kèm nhận xét. Sinh viên chỉ thấy điểm khi giảng viên bấm **trả bài**; sửa điểm sau khi trả thì sinh viên được báo.
-- **Vào sổ điểm**: giảng viên chọn một thành phần quá trình. Điểm thành phần = trung bình có trọng số của các bài đã trả gắn với thành phần đó. Người thiếu bài: mặc định bỏ trống để giảng viên xem, hoặc giảng viên chọn tính 0. Kết quả là một bản xem trước của thao tác `grades.save` đã có, nên mọi luật của sổ điểm (trạng thái, phiên bản, người có quyền) giữ nguyên.
+- **Vào sổ điểm**: giảng viên chọn một thành phần quá trình. Điểm thành phần = trung bình có trọng số của các bài đã trả gắn với thành phần đó. Người thiếu bài: mặc định bỏ trống để giảng viên xem, hoặc giảng viên chọn tính 0 (người vào lớp sau khi bài hết hạn thì không bị tính 0, được nêu tên). Kết quả là một bản xem trước của thao tác `grades.save` đã có, nên mọi luật của sổ điểm (trạng thái, phiên bản, người có quyền) giữ nguyên.
 - Đổi giảng viên thì người mới tiếp quản toàn bộ. Sinh viên rời lớp thì bài đã nộp giữ lại; đăng ký lại thì nối lại theo mã.
 
 ### 6.5 Danh sách dự thi (đề xuất)
 
 - Lập từ danh sách lớp hiện tại và các phòng của lịch thi. Thiếu chỗ thì không lập được và nêu số thiếu. Xếp theo tên (mặc định), theo mã, hoặc xáo trộn cố định.
 - Số báo danh: tiền tố tùy chọn và số thứ tự trong danh sách, từ 001.
-- Giám thị: đề nghị 2 người mỗi phòng, thiếu chỉ cảnh báo. Chặn người đang coi phòng khác cùng giờ; cảnh báo người có giờ dạy cùng lúc và người dạy chính lớp đó.
+- Giám thị: đề nghị 2 người mỗi phòng, thiếu chỉ cảnh báo. Chặn người đang coi phòng khác cùng giờ, xét lại khi công bố và khi lập lại danh sách đã công bố; cảnh báo người có giờ dạy cùng lúc và người dạy chính lớp đó.
 - Công bố rồi sinh viên và giám thị mới thấy. Lập lại sau công bố phải có lý do và báo lại mọi người.
-- Người vắng quá 20% chỉ **được đánh dấu**, vẫn có số báo danh. Người mới vào lớp hoặc đã rời lớp, giờ hay phòng thi đã đổi sau khi chia: báo "danh sách cần lập lại".
+- Người vắng quá 20% chỉ **được đánh dấu**, vẫn có số báo danh. Người mới vào lớp hoặc đã rời lớp, giờ hay phòng thi đã đổi sau khi chia: báo "danh sách cần lập lại". Phòng đã đổi thì sinh viên và giám thị không còn thấy phòng cũ; giám thị của phòng bị bỏ được báo thôi coi thi.
 - Vắng thi do giám thị hoặc QLĐT ghi, từ giờ bắt đầu; giám thị sửa được trong 24 giờ, sau đó chỉ QLĐT. Khi giảng viên gửi bảng điểm, người có biên bản vắng thi mà có điểm thi lớn hơn 0 (hoặc ngược lại) được nêu trong phần cần xem; không tự đổi điểm.
 
 ## 7. API và công tắc
@@ -195,11 +197,11 @@ Một người phản biện độc lập (tác tử AI, chỉ đọc) đi qua m
 | Hoãn thi, phúc khảo tới đúng người | Màn hình chỉ sang thủ tục hoãn thi không tồn tại; hồ sơ phúc khảo không tới giảng viên dù giảng viên phải nhập mã hồ sơ | Đơn hoãn thi do QLĐT trả lời, giảng viên thấy trong bảng điểm. Phúc khảo hiện ở bảng điểm của lớp: sửa điểm, hoặc đề nghị giữ nguyên để QLĐT xác nhận; hồ sơ tự có trả lời và đóng |
 | Tình hình tuần cho Ban giám hiệu | Vai trò này chỉ có một trang duyệt kế hoạch | Một trang chỉ đọc: buổi dạy, điểm danh, bảng điểm, thi, cảnh báo, hồ sơ; không có tên, nhóm dưới 5 sinh viên chỉ ghi "dưới 5" |
 
-**Quy tắc của buổi bù.** Buổi bù giữ khóa của buổi nó thay, nên sổ điểm danh, lớp học liệu và mẫu số của mức 20% không đổi. Trong kho, buổi gốc ghi là đã hủy và bảng `trn_makeups` ghi nơi dạy bù: bản mã cũ đọc thành buổi đã hủy chứ không lỗi. Trùng phòng, trùng giờ giảng viên, trùng giờ sinh viên được kiểm bằng đúng bộ luật xếp lịch; với giảng viên là lời nhắc, với QLĐT là chặn.
+**Quy tắc của buổi bù.** Buổi bù giữ khóa của buổi nó thay, nên sổ điểm danh, lớp học liệu và mẫu số của mức 20% không đổi. Trong kho, buổi gốc ghi là đã hủy và bảng `trn_makeups` ghi nơi dạy bù: bản mã cũ đọc thành buổi đã hủy chứ không lỗi. Trùng phòng, trùng giờ giảng viên, trùng giờ sinh viên được kiểm bằng đúng bộ luật xếp lịch, thêm: trùng buổi khác của chính lớp, trùng giờ thi của sinh viên, trùng giờ giảng viên coi thi; buổi bù ngắn hơn buổi nghỉ thì nhắc; với giảng viên là lời nhắc, với QLĐT là chặn.
 
 **Hoãn thi.** Nhận đơn tới 3 ngày sau buổi thi (đề xuất), khi bảng điểm chưa gửi. Được duyệt không tự đổi điểm: bảng điểm nhắc giảng viên ghi `I`, và cũng nhắc khi ghi `I` mà không có đơn được duyệt.
 
-**Giữ nguyên điểm sau phúc khảo** cần hai người: giảng viên đề nghị, QLĐT xác nhận.
+**Giữ nguyên điểm sau phúc khảo** cần hai người: giảng viên đề nghị, QLĐT xác nhận. Trong lúc chờ xác nhận thì không sửa được kết quả đó, và kết quả đã đổi thì không xác nhận được. Hồ sơ chỉ tự đóng khi kết quả sửa đúng là của lớp ghi trong hồ sơ.
 
 | Khóa mới | Ai |
 |---|---|

@@ -70,8 +70,8 @@ class ExamRequests:
         can_ask = []
         if not office:
             open_ones = {x["exam_id"] for x in rows if x["status"] in (PENDING, APPROVED)}
-            for exam, info in exams.values():
-                if exam.id not in open_ones and self._in_time(exam) and k.own_enrolment(r, identity, info["id"]) and not self._sent(r, info["id"]):
+            for exam, info, _ in self.lists.own(r, identity):
+                if exam.id not in open_ones and self._in_time(exam) and not self._sent(r, info["id"]):
                     can_ask.append({"exam_id": exam.id, "course_name": info["course_name"], "section_code": info["section_code"],
                                     "kind_label": EXAM_LABELS.get(exam.kind, exam.kind), "starts_at": iso(exam.starts_at)})
         return {"items": items, "can_decide": office, "can_ask": sorted(can_ask, key=lambda x: x["starts_at"]), "basis": BASIS, "label": SIMULATED_LABEL}
@@ -156,7 +156,7 @@ class ExamRequests:
         plan = Plan(effects=[f"Cho {who} hoãn {name}. " + ("Giảng viên được nhắc ghi “hoãn thi (I)” trong bảng điểm." if final else "Giảng viên được báo để cho thi giữa kỳ vào dịp khác.") if approve
                              else f"{'Rút lại quyết định cho' if row['status'] == APPROVED else 'Không cho'} {who} hoãn {name}. Sinh viên thấy lý do bạn ghi."],
                     expect={"request": row["revision"]},
-                    data={"row": row, "approve": approve, "note": reason_of(payload, "note", required=not approve, label="Lý do không cho hoãn")})
+                    data={"row": row, "approve": approve, "note": reason_of(payload, "note", required=not approve, label="Ghi chú" if approve else "Lý do không cho hoãn")})
         if self.k.now() > datetime.fromisoformat(row["created_at"]) + timedelta(days=30):
             plan.warnings.append("Đơn đã gửi hơn 30 ngày trước.")
         seat = r.one("""SELECT s.presence FROM rec_exam_seats s JOIN rec_exam_lists l ON l.id = s.list_id WHERE l.exam_id = ? AND s.student_code = ?""", (row["exam_id"], row["student_code"]))

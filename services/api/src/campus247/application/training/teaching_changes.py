@@ -122,10 +122,9 @@ class TrainingOffice(TrainingService):
     def _write_shift(self, c: Any, r: Any, w: Mapping[str, Any]) -> None:
         now = self._now()
         self._update(c, "trn_meetings", w["meeting_id"], {"changes": json.dumps(w["changes"], ensure_ascii=False, sort_keys=True)})
-        for old in r.query("SELECT id FROM trn_makeups WHERE meeting_id=? AND week=? AND deleted_at IS NULL", (w["meeting_id"], w["week"])):
-            self._update(c, "trn_makeups", old["id"], {"deleted_at": self._stamp()})
+        self._retire_makeups(c, r, w["meeting_id"], [w["week"]])
         if w["place"]:
-            self._insert(c, "trn_makeups", {"meeting_id": w["meeting_id"], "week": w["week"], **w["place"]})
+            self._insert(c, "trn_makeups", {"meeting_id": w["meeting_id"], "week": w["week"], "reason": w["changes"][str(w["week"])]["reason"], **w["place"]})
         outbox.enqueue(c, "MATERIALIZE", "term:" + w["term_id"], {"term_id": w["term_id"]}, now)
         outbox.enqueue(c, "LEARNING_SYNC", "section:" + w["section_id"], {"term_id": w["term_id"], "section_id": w["section_id"]}, now)
         outbox.enqueue(c, "NOTIFY", "change:" + uuid7(), {"term_id": w["term_id"], "items": w["items"]}, now)

@@ -46,6 +46,14 @@ class ExamLists:
         infos = {i["id"]: i for i in self.k.classes_where(r)}
         return {e.id: (e, infos[e.section_id]) for e in self.k.snapshot(r).exams if e.section_id in infos}
 
+    def own(self, r: Any, identity: IdentityContext) -> list[tuple[Exam, Row, Row]]:
+        """(exam, class, enrolment) of every exam of the classes a student is in."""
+        codes = self.k.codes_of(identity)
+        mine = {e["section_id"]: e for e in r.query(f"""SELECT * FROM trn_enrolments WHERE status = 'ACTIVE' AND deleted_at IS NULL
+                AND (subject_id = ? OR student_code IN ({','.join('?' * len(codes)) or 'NULL'}))""", (identity.subject_id, *codes))}
+        infos = {i["id"]: i for i in self.k.classes_where(r, f" AND s.id IN ({','.join('?' * len(mine)) or 'NULL'})", tuple(mine))}
+        return [(e, infos[e.section_id], mine[e.section_id]) for e in self.k.snapshot(r).exams if e.section_id in infos] if infos else []
+
     def _exam(self, r: Any, exam_id: Any) -> tuple[Exam, Row]:
         found = self._exams(r).get(exam_id) if isinstance(exam_id, str) else None
         if found is None:
@@ -191,14 +199,11 @@ class ExamLists:
         """A student's exams, with number and room once the list is published."""
         k, r = self.k, self.k.store
         k.require(identity, OWN)
-        lists, rows = {h["exam_id"]: h for h in r.query("SELECT * FROM rec_exam_lists WHERE status = 'PUBLISHED'")}, []
-        codes = set(k.codes_of(identity))
-        for e, info in self._exams(r).values():
-            enrolment = k.own_enrolment(r, identity, info["id"])
-            if enrolment is None:
-                continue
+        exams, rows = self.own(r, identity), []
+        lists = {h["exam_id"]: h for h in r.query(f"SELECT * FROM rec_exam_lists WHERE status = 'PUBLISHED' AND exam_id IN ({','.join('?' * len(exams)) or 'NULL'})", tuple(e.id for e, _, _ in exams))}
+        for e, info, enrolment in exams:
             h = lists.get(e.id)
-            seat = next((s for s in self.seats_of(r, h) if s["student_code"] in codes | {enrolment["student_code"]}), None)
+            seat = r.one("SELECT * FROM rec_exam_seats WHERE list_id = ? AND student_code = ?", (h["id"], enrolment["student_code"])) if h else None
             moved = h is not None and seat is not None and self._moved(e, h, seat["room_code"])
             rows.append({**{key: v for key, v in self._head(e, info, None).items() if key not in ("status", "status_label", "revision")}, "published": h is not None,
                          "candidate_no": seat["candidate_no"] if seat else None, "room_code": seat["room_code"] if seat and not moved else None, "moved": moved, "rooms": [c for c, _ in e.rooms],
