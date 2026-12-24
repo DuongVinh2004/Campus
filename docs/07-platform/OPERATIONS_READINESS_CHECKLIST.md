@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Operations readiness checklist
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Usage
 
 Status values: `not_started`, `in_progress`, `passed`, `failed`, `blocked`, `not_applicable`. `passed` requires immutable/reproducible evidence and approver. Narrative intent is not evidence. Production result is `go` only when every blocking item passed or has a valid approved time-bound exception permitted by policy.
@@ -134,4 +138,3 @@ operational_readiness_review:
   decision: "go|no_go|conditional_nonproduction_only"
   approved_by: []
 ```
-

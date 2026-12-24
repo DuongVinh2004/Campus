@@ -4,11 +4,13 @@ version: "1.0.0"
 status: "draft"
 owner: "Architecture Lead"
 approvers: ["Product Owner", "Backend Lead", "Operations Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "amended"
 ---
 
 # ADR-001 — Modular monolith với ba runtime deployable
+
+> **24/12/2026.** Vẫn là một khối mô-đun. Khác với phần dưới: các việc nền nhẹ chạy trong một tiến trình API được bầu làm leader, không phải trong một worker riêng ([ADR-020](ADR-020_BACKGROUND_JOBS.md)).
 
 ## Context
 

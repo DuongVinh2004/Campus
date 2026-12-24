@@ -23,7 +23,7 @@ const ROLES = {
   contributor: "ctv.demo01", kadmin: "knowledge-owner", sysadmin: "learning-admin", training: "qldt.demo01", board: "bgh.demo01", guest: "",
 };
 const PAGES = ["chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "notifications", "announcements",
-  "announcements/manage", "policy/simulator", "privacy", "learning", "memory", "staff", "admin", "admin/features", "training",
+  "announcements/manage", "policy/simulator", "privacy", "help", "learning", "memory", "staff", "admin", "admin/features", "training",
   "training/approvals", "training/assignments", "knowledge", "knowledge/documents", "knowledge/sources", "knowledge/freshness",
   "knowledge/quality", "knowledge/crawl", "knowledge/policy-rules", "knowledge/policy-graph", "knowledge/policy-impact", "offline", "login",
   "khong-co-trang-nay"];

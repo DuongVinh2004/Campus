@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # SLO, SLI and error budgets
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+> Mức cam kết thật: mất tối đa 24 giờ dữ liệu (sao lưu mỗi ngày); chưa cam kết thời gian dựng lại máy.
+
 ## 1. Status
 
 Các mục tiêu dưới đây là **engineering design targets**, không phải SLA thương mại. `ASM-006` duyệt mục tiêu 99.9% tháng cho AI/read-only; các target chi tiết phải được load/pilot telemetry và Service Owner phê duyệt trước cam kết.
@@ -146,4 +150,3 @@ Monthly report includes target/status, numerator/denominator, exclusions, budget
 - Alert fixtures verify fast/slow burn and recovery.
 - Dashboard links each SLO to runbook and release annotations.
 - Restore objective only changes to `verified` with drill artifact, measured timestamps and approver.
-

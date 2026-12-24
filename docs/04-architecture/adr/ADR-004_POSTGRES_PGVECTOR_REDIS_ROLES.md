@@ -4,11 +4,13 @@ version: "1.0.0"
 status: "draft"
 owner: "Data Architect"
 approvers: ["Architecture Lead", "Backend Lead", "Security Lead", "Operations Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "amended"
 ---
 
 # ADR-004 — PostgreSQL + pgvector là source of truth; Redis là ephemeral
+
+> **24/12/2026.** PostgreSQL giữ kho tri thức và học liệu. Hội thoại, hồ sơ, đặt phòng, đào tạo và danh tính nằm trong SQLite; Redis không chạy. Xem [ADR-018](ADR-018_WHERE_STATE_LIVES.md).
 
 ## Context
 

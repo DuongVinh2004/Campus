@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "Product Architect"
 approvers: ["Product Owner", "Architecture Lead", "Security Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-013 — Single institution; không multi-tenancy V1

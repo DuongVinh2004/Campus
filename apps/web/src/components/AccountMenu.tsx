@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog } from "lucide-react";
+import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog, CircleHelp } from "lucide-react";
 import { useLanguage, type MessageKey } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -71,6 +71,7 @@ export function AccountMenu({ name, detail, code, waiting = false, signedIn, can
   );
   const choices = (
     <>
+      <Link href="/help" className="campus-account-action" onClick={leave}><CircleHelp size={18} aria-hidden="true" />{label("nav.help")}</Link>
       <Link href="/privacy" className="campus-account-action" onClick={leave}><ShieldCheck size={18} aria-hidden="true" />{label("nav.privacy")}</Link>
       {switchable && <button type="button" className="campus-account-action" onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
         aria-label={language === "vi" ? t("lang.switchToEnglish") : t("lang.switchToVietnamese")}>

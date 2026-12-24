@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Campus 24/7 — Platform & Operations package
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Mục đích
 
 Gói này là đặc tả triển khai và vận hành cho Campus 24/7 V1. Phạm vi là **một trường duy nhất**, nhãn `HUCE Demo`, dữ liệu tổng hợp, ba runtime `web`, `api`, `worker`, AWS Region tham chiếu `ap-southeast-1`. Tài liệu không cấp quyền tạo tài nguyên trả phí, đưa dữ liệu thật lên AWS hoặc deploy production.
@@ -100,4 +104,3 @@ Markdown giải thích intent và quy trình; YAML là input máy đọc. Nếu 
 Upstream: `DEC-001`–`DEC-021`, `ASM-001`–`ASM-010`, `OQ-001`–`OQ-008`, `ADR-001`–`ADR-016`, `ARCH-004`–`ARCH-009`, `SEC-ARCH-*`, `SEC-CRYPTO-*`, `SEC-AUDIT-*`, `SEC-SDLC-*`, `PRIV-RET-*`.
 
 Contract: `contracts/openapi/v1/openapi.yaml`, đặc biệt `API-SYS-001`, `API-SYS-002`, `API-CONV-004`, `API-ACTION-*`, `API-OPS-001`.
-

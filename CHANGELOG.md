@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.
+- A daily number of assistant questions, images and recordings for each person (100 questions in the cloud profile).
+- `infra/cloud/deploy.py`: pack a commit, install it with a backup and a migration, check it from outside (`smoke.py`), and take it back by itself when a check fails. Terraform can watch the site from outside and send an e-mail (off until a domain and an address are set).
+- A help page (`/help`) for each role, open without an account; the sign-in page links to it and to the privacy notice.
+- CI: lint, types and import layers; tests on a real PostgreSQL; the deployed application in user journeys, through the API and in a browser; a floor for line coverage; known vulnerabilities and licences. The lists of exceptions may only get shorter.
+- `contracts/openapi/v1/runtime.json`, generated from the deployed application and compared in CI.
 - The server kit installs the knowledge worker: a unit of its own (`campus247-worker`), an entry in `/health/ready`, a watchdog alert when it stops, and Tesseract for scanned pages. Before, nothing on a Linux server processed the documents added there.
 - Approving many documents at once, the differences between a new version and the one in force, and the recognised text beside its page, on the page for adding documents.
 - The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
@@ -33,6 +39,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The privacy notice (version 1.1.0) says where a question goes: what is sent to the outside model provider, what is stopped before it, that images and voice stay on the server, and that conversations stop opening after 30 days but are not deleted by themselves.
+- Every error has one shape and one request id, which is also on each log line. Failures that were worked around in silence are written down. The journal keeps 30 days.
+- The safety gate runs the graph that answers people, with a fake model, instead of a copy of its rules.
+- The decision records say what runs: one Google Cloud server (ADR-017), where data lives (018), RAG v2 and the agents (019), background jobs (020). The AWS design is marked as never deployed.
 - Pages send far less before they work. The prototype's sample data, the English text, the chat's Markdown renderer, the sources workspace, the PDF viewer and the demo screens are no longer part of every page; each is downloaded where it is used. "Hôm nay" went from 389 KB of compressed script to 229 KB, sign-in from 416 KB to 193 KB, and `apps/web/src/test/page-weight.test.ts` fails if one of them comes back.
 - Browsers keep the fonts (30 days) and the icons (a day) between visits, and ask whether other static files changed instead of downloading them again. A new version of a font needs a new file name.
 - The document itself asks who is signed in and which features are on, before the page's code has arrived. "Yêu cầu của tôi" and "Dịch vụ học vụ" read the account, the drafts and the cases together instead of one after the other.
@@ -69,6 +79,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A person whose case waited for them more than once: every pause is taken off the deadline. Practising again before the due day keeps the next review day.
+- A key used again for another booking or announcement is refused with 409 instead of answering with the first one.
+- Help desk: an unsent answer waits in the tab, and a case is not decided over a message the student has just sent. Requests end after 30 seconds and say when it is not known whether something was saved.
+- While the database is away an answer is 503 with `Retry-After`; it was 500.
+- Answer receipts and gap reports past their promised age are deleted; they were kept for ever.
+- The edge of a field, example text and tick boxes can be seen in both themes (3:1 and 4.5:1).
 - `seed_demo_campus.py align` also moves the training office's imported exams and lessons when the simulated semester changes. It moved only the people's timetables, so the two showed different rooms and the next publication would have put the old rooms back. What the office changed itself is left alone.
 - Every request body has a size limit: small before sign-in, 4 MB after it, and the upload routes keep their own. A student may attach 200 MB of files a day, and a file refused after its scan is not kept. A sign-in name with accents is refused like any other wrong name, not with a server error.
 - An announcement that needs a second person is not approved by whoever changed its draft last or sent it for approval; before, only its author was refused. Those people are no longer told that it waits for them.

@@ -40,7 +40,7 @@ const PAGES = {
   staff: ["/staff", "/tickets", "/chat", "/rooms", "/notifications"],
   owner: ["/admin", "/knowledge/sources", "/knowledge/documents", "/knowledge/freshness", "/knowledge/quality", "/knowledge/crawl"],
 };
-const PUBLIC_PAGES = ["/login", "/offline"];
+const PUBLIC_PAGES = ["/login", "/help", "/offline"];
 // Pages behind a feature flag that is off by default: they must stay hidden (404) until the flag is turned on.
 const FLAGGED_OFF = { owner: ["/knowledge/policy-graph", "/knowledge/policy-rules", "/knowledge/policy-impact"], student: ["/policy/simulator", "/services/procedures"] };
 // Requests that are expected to be refused for a role (the page shows its own message for them).

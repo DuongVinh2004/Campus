@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # AWS CDK TypeScript stack design
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Contract
 
 Infrastructure code MUST nằm trong `infra/cdk/**`, dùng AWS CDK TypeScript và synthesize CloudFormation. Tài liệu này không tạo mã CDK; nó định nghĩa module, dependencies, input/output, policy và gate cho task sau.
@@ -183,4 +187,3 @@ Policy tools MAY gồm CDK assertions và cdk-nag/security scanner, nhưng suppr
 - `cdk synth` twice with same input MUST produce semantically identical template.
 - Diff parser MUST classify CloudFormation replacement (`UpdateReplacePolicy`, `DeletionPolicy`) and stop unsafe change.
 - Restore/recreate test MUST prove CDK source can reconstruct stateless topology without console state.
-

@@ -51,6 +51,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  CircleHelp,
 } from "lucide-react";
 import { AccountMenu } from "./AccountMenu";
 import { useT, type MessageKey } from "../lib/i18n";
@@ -155,7 +156,7 @@ const TAB_LABELS: Record<string, MessageKey> = {
   notifications: "nav.notificationsShort", services: "nav.services",
 };
 // Pages with something for a visitor: the assistant asks for the sign-in itself, the rest shows its public part.
-const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy"]);
+const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy", "help"]);
 // What each role starts most often, offered by the search box before anything is typed: [page it belongs to, words, address].
 const QUICK_ACTIONS: Record<Role, [string, MessageKey, string][]> = {
   student: [["services", "quick.newTicket", "/services"], ["rooms", "quick.bookRoom", "/rooms"], ["schedule", "quick.addEvent", "/schedule?add=1"]],
@@ -182,7 +183,7 @@ const PAGE_TITLES: Record<string, MessageKey> = {
   home: "nav.today", chat: "nav.assistantSourced", services: "nav.servicesAcademic", tickets: "nav.myTickets", schedule: "week.1",
   rooms: "nav.rooms", learning: "nav.learning", registration: "nav.registration", notifications: "nav.notifications",
   announcements: "nav.announcements", announcementsManage: "nav.announcementsManage", policySimulator: "nav.policySimulator",
-  memory: "memory.title", privacy: "nav.privacy", staff: "nav.staffQueue", admin: "nav.adminOverview",
+  memory: "memory.title", privacy: "nav.privacy", help: "nav.help", staff: "nav.staffQueue", admin: "nav.adminOverview",
   knowledge: "nav.knowledgeSources", documents: "nav.documents", crawl: "nav.crawl",
   training: "nav.training", trainingApprovals: "nav.trainingApprovals", trainingAssignments: "nav.trainingAssignments",
 };
@@ -458,7 +459,8 @@ export function AppShell({
             <GlobalSearch
               askHere={activeNav !== "home"}
               pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon, also: alsoCalled(item.key) })),
-                ...(operational ? [{ label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
+                ...(operational ? [{ label: t("nav.help"), href: "/help", icon: CircleHelp, also: alsoCalled("help") },
+                  { label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
               inner={navItems.flatMap(item => innerPages(item.key, actorRoles).filter(page => page.features?.some(featureOn) ?? true).map(page => ({ ...page, icon: item.icon })))}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.

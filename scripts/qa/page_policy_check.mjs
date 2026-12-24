@@ -10,7 +10,7 @@ import { chromium } from "../../apps/web/node_modules/@playwright/test/index.mjs
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const BASE = arg("--base", "http://127.0.0.1:8015"), READER = arg("--reader", "");
-const PAGES = arg("--pages", "login,chat,schedule,rooms,registration,announcements,notifications,services,tickets,learning,knowledge,training,staff,admin,privacy,offline").split(",");
+const PAGES = arg("--pages", "login,help,chat,schedule,rooms,registration,announcements,notifications,services,tickets,learning,knowledge,training,staff,admin,privacy,offline").split(",");
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 let failed = 0;
 const check = (ok, message) => { console.log(ok ? "ok  " : "FAIL", message); if (!ok) failed += 1; };

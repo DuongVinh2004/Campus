@@ -364,9 +364,9 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 /* Choosing one of a few things: each row is a link with a name and one line about it. */
 .campus-choices { display: grid; margin: 6px -10px -8px; padding: 0; list-style: none; }
 .campus-choices li + li { border-top: 1px solid var(--border-color); }
-.campus-choices a { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: 12px; color: var(--text-primary); text-decoration: none; }
+.campus-choices :is(a, li > div) { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: 12px; color: var(--text-primary); text-decoration: none; }
 .campus-choices a:hover { background: var(--surface-subtle); }
-.campus-choices a > span { min-width: 0; }
+.campus-choices :is(a, li > div) > span { min-width: 0; }
 .campus-choices a > svg { flex-shrink: 0; color: var(--text-muted); }
 .campus-choices strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; }
 .campus-choices small { display: block; margin-top: 2px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }

@@ -91,6 +91,7 @@ export function OwnerLogin() {
             <span>{t("login.openChat")}</span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>
+          <p className="campus-login-help">{t("login.forgot")} <a href="/help">{t("nav.help")}</a> · <a href="/privacy">{t("nav.privacy")}</a></p>
         </div>
       </section>
     </main>

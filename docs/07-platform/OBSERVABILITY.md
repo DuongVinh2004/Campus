@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Observability specification
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Mục tiêu
 
 Observability phải trả lời được availability, latency, traffic, errors, saturation, dependency/degradation, AI quality proxy, queue/outbox health, release/config và cost mà không biến telemetry thành kho chứa transcript/PII/secret.
@@ -175,4 +179,3 @@ Every paging alarm MUST have actionable runbook, stable owner, dedup key and rec
 - Alarm notification reaches tested synthetic destination with timestamps.
 - Audit sink outage triggers documented fail-closed behavior.
 - Release/config/image digest visible and matches release manifest.
-

@@ -57,5 +57,5 @@ export function innerPages(navKey: string, roles: readonly string[]): InnerPage[
 export const ALSO_CALLED: Record<string, MessageKey> = {
   schedule: "gsearch.also.schedule", registration: "gsearch.also.registration", services: "gsearch.also.services", tickets: "gsearch.also.tickets",
   learning: "gsearch.also.learning", rooms: "gsearch.also.rooms", notifications: "gsearch.also.notifications", policySimulator: "gsearch.also.policySimulator",
-  privacy: "gsearch.also.privacy", trainingAssignments: "gsearch.also.trainingAssignments", trainingApprovals: "gsearch.also.trainingApprovals", staff: "gsearch.also.staff",
+  privacy: "gsearch.also.privacy", help: "gsearch.also.help", trainingAssignments: "gsearch.also.trainingAssignments", trainingApprovals: "gsearch.also.trainingApprovals", staff: "gsearch.also.staff",
 };

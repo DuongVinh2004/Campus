@@ -4,11 +4,14 @@ version: "1.0.0"
 status: "draft"
 owner: "Reliability Architect"
 approvers: ["Architecture Lead", "Operations Lead", "Security Lead", "Finance Owner"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "superseded"
+superseded_by: "ADR-017"
 ---
 
 # ADR-012 — Single-region Multi-AZ và backup/restore DR
+
+> **24/12/2026.** Chưa từng dựng. Một máy, sao lưu mỗi ngày; mức cam kết thật ở [ADR-017](ADR-017_ONE_GCP_VM.md).
 
 ## Context
 

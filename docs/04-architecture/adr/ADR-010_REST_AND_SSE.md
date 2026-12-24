@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "API Architect"
 approvers: ["Architecture Lead", "Web Lead", "Backend Lead", "Operations Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-010 — REST/JSON và Server-Sent Events; không WebSocket baseline

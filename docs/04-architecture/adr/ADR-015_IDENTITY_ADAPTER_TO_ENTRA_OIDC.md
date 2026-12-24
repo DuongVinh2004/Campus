@@ -4,11 +4,13 @@ version: "1.0.0"
 status: "draft"
 owner: "Identity Architect"
 approvers: ["Architecture Lead", "Security Lead", "Identity Owner", "Privacy Owner"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-015 — Internal identity contract; simulated auth tới Microsoft Entra OIDC
+
+> **24/12/2026.** Mã đăng nhập OIDC đã có và tắt sẵn; bản đang chạy dùng tài khoản cấp riêng ([hướng dẫn bật](../../OIDC_SIGN_IN_SETUP_20261117.md)).
 
 ## Context
 
