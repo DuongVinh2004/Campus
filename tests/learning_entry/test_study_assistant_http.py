@@ -312,3 +312,39 @@ def test_a_provider_failure_is_reported_as_busy_not_as_a_crash(room):
 
     room.gateway.generate = checker_fails
     assert ask(room).json()["status"] == "UNVERIFIED"                     # an unchecked answer is never shown
+
+
+def test_a_lecture_whose_embedding_failed_once_is_embedded_a_minute_later(room, monkeypatch):
+    calls, now = [], [1000.0]
+
+    class Embedder:
+        async def passages(self, digest, texts):
+            calls.append(len(texts))
+            if len(calls) == 1:
+                raise ConnectionError("the embedding service is restarting")
+            return [[1.0] for _ in texts]
+    snapshot = {"version_id": "v", "storage_key": "k", "sha256": "s", "byte_size": 1, "page_count": 1, "ocr_key": "r", "ocr": {}, "notes": {}}
+
+    async def verify(*args):
+        return None
+
+    async def extract_pages(storage_key, page_count):
+        return ["Định luật Hooke: ứng suất tỉ lệ với biến dạng."]
+
+    room.service.blobs.verify, room.service.blobs.extract_pages = verify, extract_pages
+    room.service.study_embedder = Embedder()
+    room.service.__dict__.pop("_study_indexes", None)
+    monkeypatch.setattr(study.time, "monotonic", lambda: now[0])
+
+    async def index_vectors():
+        index = await room.service.study_index(snapshot)
+        await asyncio.gather(*room.service.__dict__.get("_study_tasks", ()))
+        return index.vectors
+
+    async def run():
+        assert await index_vectors() is None
+        assert await index_vectors() is None and len(calls) == 1  # not again at once
+        now[0] += study.EMBED_RETRY_S
+        assert await index_vectors() and len(calls) == 2
+        assert await index_vectors() and len(calls) == 2
+    asyncio.run(run())

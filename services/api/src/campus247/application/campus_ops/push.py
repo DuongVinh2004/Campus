@@ -6,6 +6,7 @@ tried until its browser checks in again; a network error, 429 or 5xx says nothin
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from collections.abc import Callable
@@ -85,18 +86,30 @@ class PushDispatcher:
     def __init__(self, store: CampusOpsStorePort, sender: PushSender, *, batch: int = 50):
         self.store, self.sender, self.batch = store, sender, batch
 
+    # The database is shared with every other writer and may be locked for seconds: always in a thread, never on the event loop.
+    async def _write(self, sql: str, params: tuple) -> None:
+        def write():
+            with self.store.tx() as c:
+                c.execute(sql, params)
+        await asyncio.to_thread(write)
+
+    def _pending(self, now: datetime) -> list[dict]:
+        """The alerts to send. Nothing is written when nothing waits, which is what most runs find."""
+        if self.store.one("SELECT 1 FROM ops_push_outbox WHERE sent_at IS NULL LIMIT 1") is None:
+            return []
+        with self.store.tx() as c:  # stale alerts are dropped, not sent a day late
+            c.execute("UPDATE ops_push_outbox SET sent_at=? WHERE sent_at IS NULL AND created_at<?",
+                      ("expired", (now - OUTBOX_MAX_AGE).isoformat(timespec="seconds")))
+        return self.store.query("SELECT * FROM ops_push_outbox WHERE sent_at IS NULL AND attempts<? ORDER BY id LIMIT ?", (MAX_ATTEMPTS, self.batch))
+
     async def run_once(self, now: datetime | None = None) -> int:
         """Send the pending alerts once. Returns how many were delivered to at least one device."""
-        now = now or datetime.now(timezone.utc)
-        oldest = (now - OUTBOX_MAX_AGE).isoformat(timespec="seconds")
-        with self.store.tx() as c:  # stale alerts are dropped, not sent a day late
-            c.execute("UPDATE ops_push_outbox SET sent_at=? WHERE sent_at IS NULL AND created_at<?", ("expired", oldest))
-        rows = self.store.query("SELECT * FROM ops_push_outbox WHERE sent_at IS NULL AND attempts<? ORDER BY id LIMIT ?",
-                                (MAX_ATTEMPTS, self.batch))
+        rows = await asyncio.to_thread(self._pending, now or datetime.now(timezone.utc))
         delivered = 0
         refused: set[str] = set()  # one failure per device per run, however many alerts were waiting
         for row in rows:
-            subs = self.store.query("SELECT * FROM ops_push_subscriptions WHERE subject_id=? AND failures<?", (row["subject_id"], MAX_FAILURES))
+            subs = await asyncio.to_thread(self.store.query, "SELECT * FROM ops_push_subscriptions WHERE subject_id=? AND failures<?",
+                                           (row["subject_id"], MAX_FAILURES))
             payload = json.dumps({"title": row["title"], "link": row["link"] or "/notifications", "tag": f"campus247-{row['id']}"},
                                  ensure_ascii=False).encode()
             ok = False
@@ -105,26 +118,24 @@ class PushDispatcher:
                     status = await self.sender.send(sub["endpoint"], sub["p256dh"], sub["auth"], payload)
                 except Exception:  # network failure: the alert is retried next run
                     status = 0
-                with self.store.tx() as c:
-                    if status in (200, 201, 202):
-                        ok = True
-                        c.execute("UPDATE ops_push_subscriptions SET last_success_at=?, failures=0 WHERE endpoint_hash=?", (now_iso(), sub["endpoint_hash"]))
-                    elif status in (404, 410):
-                        c.execute("DELETE FROM ops_push_subscriptions WHERE endpoint_hash=?", (sub["endpoint_hash"],))
-                    elif status and status != 429 and status < 500 and sub["endpoint_hash"] not in refused:
-                        refused.add(sub["endpoint_hash"])
-                        c.execute("UPDATE ops_push_subscriptions SET failures=failures+1 WHERE endpoint_hash=?", (sub["endpoint_hash"],))
-            with self.store.tx() as c:
-                if ok or not subs:
-                    c.execute("UPDATE ops_push_outbox SET sent_at=?, attempts=attempts+1 WHERE id=?", (now_iso(), row["id"]))
-                else:
-                    c.execute("UPDATE ops_push_outbox SET attempts=attempts+1 WHERE id=?", (row["id"],))
+                device = (sub["endpoint_hash"],)
+                if status in (200, 201, 202):
+                    ok = True
+                    await self._write("UPDATE ops_push_subscriptions SET last_success_at=?, failures=0 WHERE endpoint_hash=?", (now_iso(), *device))
+                elif status in (404, 410):
+                    await self._write("DELETE FROM ops_push_subscriptions WHERE endpoint_hash=?", device)
+                elif status and status != 429 and status < 500 and sub["endpoint_hash"] not in refused:
+                    refused.add(sub["endpoint_hash"])
+                    await self._write("UPDATE ops_push_subscriptions SET failures=failures+1 WHERE endpoint_hash=?", device)
+            if ok or not subs:
+                await self._write("UPDATE ops_push_outbox SET sent_at=?, attempts=attempts+1 WHERE id=?", (now_iso(), row["id"]))
+            else:
+                await self._write("UPDATE ops_push_outbox SET attempts=attempts+1 WHERE id=?", (row["id"],))
             delivered += ok
         return delivered
 
 
 async def run_push_dispatch(dispatcher: PushDispatcher, *, interval_seconds: float = 20.0) -> None:
-    import asyncio
     import logging
     log = logging.getLogger("campus247.push")
     while True:

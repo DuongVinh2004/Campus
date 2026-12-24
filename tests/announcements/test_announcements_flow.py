@@ -340,3 +340,17 @@ def test_preview_promises_a_knowledge_copy_only_when_an_adapter_is_wired(tmp_pat
     wired, _, _ = make_service(tmp_path / "b", knowledge_sync=Adapter())
     second = wired.create_draft(OFFICER, open_to_all)
     assert wired.publish_preview(OFFICER, second["id"])["summary"]["knowledge_sync"] is True
+
+
+def test_a_key_used_for_one_announcement_does_not_answer_for_another(tmp_path):
+    svc, _, _ = make_service(tmp_path)
+    previews = []
+    for title in ("Lịch nộp học phí học kỳ 2", "Lịch nghỉ Tết của trường"):
+        created = svc.create_draft(ADMIN, draft(title=title))
+        previews.append((created["id"], svc.publish_preview(ADMIN, created["id"])))
+    (first, one), (second, two) = previews
+    sent = svc.publish_confirm(ADMIN, one["preview_id"], one["confirmation_token"], "k")
+    assert sent["id"] == first
+    assert svc.publish_confirm(ADMIN, one["preview_id"], one["confirmation_token"], "k")["replayed"] is True
+    assert code_of(lambda: svc.publish_confirm(ADMIN, two["preview_id"], two["confirmation_token"], "k")) == "IDEMPOTENCY_KEY_REUSED"
+    assert svc.publish_confirm(ADMIN, two["preview_id"], two["confirmation_token"], "k2")["id"] == second
