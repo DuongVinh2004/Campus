@@ -3,10 +3,15 @@
 //   node scripts/qa/role_crawl.mjs look  <out-dir> <role,role|all> [page,page]   open every page, record text, controls, layout, errors
 //   node scripts/qa/role_crawl.mjs press <out-dir> <role,role|all> [page,page]   press every button once and record what it did
 //
+//   node scripts/qa/role_crawl.mjs strain <out-dir> <role,role|all> [page,page]  the same pages under strain (below)
+//
 // look:  desktop 1360, phone 375, and dark desktop; prints one line per page that has something to judge, writes <role>.json and texts/.
 // press: the page is opened again whenever a press changed it, so each button is pressed from the page's first state. A press that
 //        changes nothing is reported as "dead". The second step (the confirm card) is never pressed: that is a person's or a flow's job.
-// Passwords are read from the local credential files and never printed. env: BASE, CHROMIUM_PATH, CONTEXTS (parallel roles, default 3).
+// strain: a 320 px screen, text twice as large, the keyboard alone, and a server that answers 500, a proxy that answers for it, or nobody at all.
+//        A page must neither run off the screen nor cut words, show where the keyboard is, and say what went wrong instead of staying empty.
+// Passwords are read from the local credential files and never printed. env: BASE, CHROMIUM_PATH, CONTEXTS (parallel roles, default 3),
+// FOLLOW=n (look and press go on through the links they find in the page, tabs and records included, n of each kind of address).
 import { chromium } from "../../apps/web/node_modules/@playwright/test/index.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,16 +21,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const base = process.env.BASE || "http://127.0.0.1:8015";
 if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base)) throw new Error("local runtime only");
 const [mode, out, roleArg = "all", pageArg = ""] = process.argv.slice(2);
-if (!["look", "press"].includes(mode) || !out) throw new Error("usage: role_crawl.mjs look|press <out-dir> <roles|all> [pages]");
+if (!["look", "press", "strain"].includes(mode) || !out) throw new Error("usage: role_crawl.mjs look|press|strain <out-dir> <roles|all> [pages]");
 
 const ROLES = {
   student: "sv.demo01", lecturer: "gv.demo07", teacher: "gv.demo01", head: "gv.demo08", officer: "nv.demo01",
   contributor: "ctv.demo01", kadmin: "knowledge-owner", sysadmin: "learning-admin", training: "qldt.demo01", board: "bgh.demo01", guest: "",
 };
-const PAGES = ["chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "notifications", "announcements",
+const PAGES = ["", "chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "notifications", "announcements",
   "announcements/manage", "policy/simulator", "privacy", "help", "learning", "memory", "staff", "admin", "admin/features", "training",
   "training/approvals", "training/assignments", "knowledge", "knowledge/documents", "knowledge/sources", "knowledge/freshness",
   "knowledge/quality", "knowledge/crawl", "knowledge/policy-rules", "knowledge/policy-graph", "knowledge/policy-impact", "offline", "login",
+  "classes", "grades", "grades/approvals", "programme", "exams", "advising", "teaching", "overview", "student-records", "account",
   "khong-co-trang-nay"];
 const LOGOUT = /đăng xuất|sign out|log out/i;
 
@@ -47,6 +53,23 @@ function accounts() {
 const passwords = accounts();
 const roles = (roleArg === "all" ? Object.keys(ROLES).filter((r) => r === "guest" || ROLES[r]) : roleArg.split(","));
 const pages = pageArg ? pageArg.split(",").map((p) => p.replace(/^\/+/, "")) : PAGES;
+const FOLLOW = Number(process.env.FOLLOW || 0);
+/** The pages a role goes through: the given ones, then what their links lead to. */
+function route() {
+  const queue = [...pages], kinds = new Map(), known = new Set(queue);
+  return { queue, async add(page) {
+    if (!FOLLOW) return;
+    const found = await page.evaluate(() => [...document.querySelectorAll("main a[href^='/']")].map((a) => a.getAttribute("href").split("#")[0].slice(1)));
+    for (const where of found) {
+      if (!where || known.has(where) || /^(v1|_next)\//.test(where) || /\.(ics|pdf|csv|xlsx)$/.test(where)) continue;
+      const kind = where.replace(/[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|%[0-9A-F]{2}|[^=&?/]*\d[^=&?/]*/gi, "#");
+      if ((kinds.get(kind) || 0) >= FOLLOW) continue;
+      kinds.set(kind, (kinds.get(kind) || 0) + 1);
+      known.add(where); queue.push(where);
+    }
+  } };
+}
+const file = (where) => (where || "trang-chu").replace(/[^\w.=-]+/g, "_").slice(0, 110);
 fs.mkdirSync(path.join(out, "texts"), { recursive: true });
 fs.mkdirSync(path.join(out, "shots"), { recursive: true });
 
@@ -136,22 +159,23 @@ async function settle(page, log, where) {
 
 async function look(ctx, role) {
   const report = [];
-  const page = await ctx.newPage(), log = listen(page);
-  for (const where of pages) {
+  const page = await ctx.newPage(), log = listen(page), way = route();
+  for (const where of way.queue) {
     const item = { page: where, views: {} };
     try {
       await page.setViewportSize({ width: 1360, height: 900 });
       await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       item.limited = await settle(page, log, where) || undefined;
       const desk = await page.evaluate(inspect);
-      fs.writeFileSync(path.join(out, "texts", `${role}__${where.replaceAll("/", "_")}.txt`), desk.text);
-      await page.screenshot({ path: path.join(out, "shots", `${role}__${where.replaceAll("/", "_")}__desk.png`), fullPage: true });
+      fs.writeFileSync(path.join(out, "texts", `${role}__${file(where)}.txt`), desk.text);
+      await page.screenshot({ path: path.join(out, "shots", `${role}__${file(where)}__desk.png`), fullPage: true });
+      await way.add(page);
       item.console = [...log.console]; item.failed = [...log.failed];
       item.views.desk = desk;
       await page.setViewportSize({ width: 375, height: 812 });
       await page.waitForTimeout(300);
       item.views.phone = await page.evaluate(inspect);
-      await page.screenshot({ path: path.join(out, "shots", `${role}__${where.replaceAll("/", "_")}__phone.png`), fullPage: true });
+      await page.screenshot({ path: path.join(out, "shots", `${role}__${file(where)}__phone.png`), fullPage: true });
       await page.setViewportSize({ width: 1360, height: 900 });
       await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
       await page.waitForTimeout(600); // colours fade from one theme to the other; measured earlier they are in between
@@ -176,7 +200,7 @@ async function look(ctx, role) {
 const PRESSABLE = "button,[role=button],[role=tab],[role=switch],summary";
 async function press(ctx, role) {
   const report = [], page = await ctx.newPage(), log = listen(page);
-  const seen = new Set();
+  const seen = new Set(), way = route();
   // Everything a press can visibly change; the clock and other moving text are left out by comparing without digits.
   const state = () => page.evaluate(() => {
     const flags = [...document.querySelectorAll("[aria-expanded],[aria-selected],[aria-pressed],[aria-checked],[aria-current],[open],[data-state]")]
@@ -186,10 +210,11 @@ async function press(ctx, role) {
   });
   const handles = () => page.locator(PRESSABLE).filter({ visible: true });
   const label = (h) => h.evaluate((el) => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").trim().replace(/\s+/g, " ").slice(0, 80));
-  for (const where of pages) {
+  for (const where of way.queue) {
     try {
       await settle(page, log, where);
-      if (new URL(page.url()).pathname !== "/" + where) { report.push({ page: where, redirected: new URL(page.url()).pathname }); continue; }
+      await way.add(page);
+      if (new URL(page.url()).pathname !== "/" + where.split("?")[0]) { report.push({ page: where, redirected: new URL(page.url()).pathname }); continue; }
       const total = await handles().count();
       const done = new Map();
       for (let i = 0; i < Math.min(total, 80); i++) {
@@ -212,7 +237,7 @@ async function press(ctx, role) {
         if (after === before) { await page.waitForTimeout(900); after = await state(); }
         const dialog = await page.evaluate(() => { const d = [...document.querySelectorAll("[role=dialog],[role=alertdialog],dialog[open]")].at(-1); return d ? { text: d.innerText.replace(/\s+/g, " ").slice(0, 260), named: !!(d.getAttribute("aria-label") || d.getAttribute("aria-labelledby")), focusIn: d.contains(document.activeElement) } : null; });
         const limited = log.failed.some((f) => f.startsWith("429"));
-        const item = { page: where, name, dead: after === before && !log.writes.length && !error || undefined, error, dialog: dialog || undefined, went: new URL(page.url()).pathname !== "/" + where ? page.url().replace(base, "") : undefined,
+        const item = { page: where, name, dead: after === before && !log.writes.length && !error || undefined, error, dialog: dialog || undefined, went: page.url() !== `${base}/${where}` ? page.url().replace(base, "") : undefined,
           writes: log.writes.length ? [...log.writes] : undefined, failed: log.failed.length ? [...log.failed] : undefined, console: log.console.length ? [...log.console] : undefined };
         if (dialog) {
           await page.keyboard.press("Escape"); await page.waitForTimeout(200);
@@ -229,6 +254,79 @@ async function press(ctx, role) {
   for (const o of odd) lines.push({ role, ...o, dialog: o.dialog && { ...o.dialog, text: o.dialog.text.slice(0, 80) } });
 }
 
+const TROUBLE = [["500", { status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "x", status: 500, code: "INTERNAL_ERROR", detail: "Có lỗi" }) }],
+  ["502 of a proxy", { status: 502, contentType: "text/html", body: "<html><body><h1>502 Bad Gateway</h1></body></html>" }], ["unreachable", null]];
+const KEEP = /\/v1\/(knowledge\/platform\/session|features|users|auth|capabilities)/; // who is signed in and what is switched on stay known
+async function strain(ctx, role) {
+  const page = await ctx.newPage(), log = listen(page);
+  const say = (where, what, detail) => lines.push({ role, page: where, what, detail });
+  for (const where of pages) {
+    try {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await settle(page, log, where);
+      if (new URL(page.url()).pathname !== "/" + where || (await page.locator("main h1").count()) === 0) continue;
+      const closed = await page.evaluate(() => /không có quyền|không dành cho|không mở được trang này/i.test(document.querySelector("main")?.innerText.slice(0, 600) || ""));
+      if (closed) continue;
+      counted.pages += 1;
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      await page.waitForTimeout(250);
+      const measure = () => page.evaluate(() => {
+        const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth, cut = [];
+        for (const el of document.querySelectorAll("main *")) {
+          const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(" ").trim(), s = getComputedStyle(el);
+          if (own && el.checkVisibility() && el.clientWidth > 1 && !el.closest("[aria-hidden=true]") && s.textOverflow !== "ellipsis"
+            && ((s.overflowX === "hidden" && el.scrollWidth > el.clientWidth + 2) || (s.overflowY === "hidden" && el.scrollHeight > el.clientHeight + 6 && s.webkitLineClamp === "none"))) cut.push(own.slice(0, 60));
+        }
+        return { wide: wide > 1 ? wide : 0, cut: [...new Set(cut)].slice(0, 5) };
+      });
+      const big = await measure();
+      if (big.wide || big.cut.length) { say(where, "text 200%", big); await page.screenshot({ path: path.join(out, "shots", `strain__${role}__${file(where)}__200.png`) }); }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.waitForTimeout(250);
+      const small = await measure();
+      if (small.wide || small.cut.length) { say(where, "320 px", small); await page.screenshot({ path: path.join(out, "shots", `strain__${role}__${file(where)}__320.png`) }); }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      // the keyboard: from the top of the page, every stop must be seen, and the walk must go on
+      await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+      let last = "", stuck = 0; const hidden = new Set();
+      for (let i = 0; i < 70; i++) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate(() => {
+          const el = document.activeElement; if (!el || el === document.body) return null;
+          el.dataset.walk ||= String(Math.random());
+          const s = getComputedStyle(el), b = el.getBoundingClientRect(), host = el.closest("label,.fluent-input,[data-focus-ring],li,div"), h = host && getComputedStyle(host);
+          const ring = (c) => c && ((c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== "none");
+          return { id: el.dataset.walk, name: (el.getAttribute("aria-label") || el.innerText || el.getAttribute("name") || el.tagName).trim().slice(0, 50), ring: ring(s) || ring(h) || (el.type === "checkbox" || el.type === "radio"),
+            inView: b.bottom > 0 && b.top < innerHeight && b.width > 0 };
+        });
+        if (!at) break;
+        stuck = at.id === last ? stuck + 1 : 0; last = at.id;
+        if (stuck >= 5) { say(where, "keyboard trap", at.name); break; }
+        if (!at.ring) hidden.add("no ring: " + at.name);
+        if (!at.inView) { await page.waitForTimeout(350); const seen = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight && b.width > 0; }); if (!seen) hidden.add("off screen: " + at.name); }
+      }
+      if (hidden.size) say(where, "keyboard", [...hidden].slice(0, 6));
+      if (role !== "guest") for (const [name, answer] of TROUBLE) {
+        let asked = 0;
+        const hook = (r) => { if (KEEP.test(r.request().url()) || r.request().method() !== "GET") return r.fallback(); asked += 1; return answer ? r.fulfill(answer) : r.abort("connectionrefused"); };
+        await page.route("**/v1/**", hook);
+        log.console.length = 0;
+        await page.goto(`${base}/${where}`, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
+        await page.waitForTimeout(3500);
+        const seen = await page.evaluate(() => { const m = document.querySelector("main"), text = (m?.innerText || "").trim();
+          return { chars: text.length, h1: document.querySelectorAll("h1").length, busy: [...document.querySelectorAll("main [aria-busy=true],main [class*=skeleton],main [class*=animate-pulse]")].filter((e) => e.checkVisibility()).length,
+            told: /chưa (tải|đọc|lấy|mở|kết nối|kiểm|xem)|không (tải|đọc|lấy|mở|kết nối|xem)|thử lại|tạm thời|gián đoạn|lỗi|sự cố/i.test(text), crash: /Application error|client-side exception|Đã xảy ra lỗi ngoài dự kiến/i.test(document.body.innerText), text: text.slice(0, 160) }; });
+        const faults = log.console.filter((x) => x.startsWith("pageerror") || /TypeError|is not a function|Cannot read/.test(x));
+        if (asked && (seen.crash || faults.length || seen.h1 === 0 || seen.chars < 40 || seen.busy || !seen.told))
+          { say(where, "server " + name, { ...seen, faults: faults.slice(0, 2) }); await page.screenshot({ path: path.join(out, "shots", `strain__${role}__${file(where)}__${name}.png`) }); }
+        await page.unroute("**/v1/**", hook);
+      }
+    } catch (e) { say(where, "failed", String(e).slice(0, 200)); }
+  }
+}
+
+const counted = { pages: 0 };
 const lines = [];
 // The browser build of the pinned Playwright may not be downloaded here; the installed Chrome serves as well.
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chrome" });
@@ -238,11 +336,11 @@ async function lane() {
     const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh" });
     const status = await signIn(ctx, role);
     if (status >= 400) lines.push({ role, signIn: status });
-    else await (mode === "look" ? look : press)(ctx, role);
+    else await ({ look, press, strain })[mode](ctx, role);
     await ctx.close();
   }
 }
 await Promise.all(Array.from({ length: Number(process.env.CONTEXTS || 3) }, lane));
 await browser.close();
 fs.writeFileSync(path.join(out, `summary-${mode}-${roles.length > 3 ? "all" : roles.join("-")}.jsonl`), lines.map((l) => JSON.stringify(l)).join("\n"));
-console.log(`${mode}: ${roles.length} roles, ${lines.length} lines in ${out}`);
+console.log(`${mode}: ${roles.length} roles, ${mode === "strain" ? counted.pages + " pages, " : ""}${lines.length} lines in ${out}`);

@@ -6,7 +6,7 @@ import path from "node:path";
 
 const [base, out] = process.argv.slice(2);
 if (!base || !out) throw new Error("usage: ui_guest.mjs <base> <out-dir>");
-const PAGES = ["", "login", "chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "notifications", "announcements", "announcements/manage",
+const PAGES = ["", "login", "chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "classes", "exams", "grades", "grades/approvals", "programme", "student-records", "teaching", "overview", "advising", "account", "notifications", "announcements", "announcements/manage",
   "policy/simulator", "privacy", "help", "learning", "memory", "staff", "admin", "admin/features", "training", "training/approvals", "training/assignments", "knowledge",
   "knowledge/documents", "knowledge/sources", "knowledge/freshness", "knowledge/quality", "knowledge/crawl", "knowledge/policy-rules", "knowledge/policy-graph",
   "knowledge/policy-impact", "offline", "khong-co-trang-nay"];

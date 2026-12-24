@@ -42,6 +42,13 @@ MODULES = (  # code, name, path pattern
     ("DANGKY", "Đăng ký học phần", r"/v1/registration.*"),
     ("DAOTAO", "Phòng Đào tạo", r"/v1/training.*"),
     ("HOCLIEU", "Học liệu", r"/v1/learning.*"),
+    ("TAIKHOAN", "Hồ sơ cá nhân, mật khẩu, phiên của tôi", r"/v1/account/.*"),
+    ("LOPHOCPHAN", "Lớp học phần, điểm danh, xin nghỉ", r"/v1/classes.*"),
+    ("DIEM", "Bảng điểm, phúc khảo, hồ sơ học tập, chương trình đào tạo", r"/v1/(grades|student-records|programme).*"),
+    ("COVAN", "Cố vấn học tập, cảnh báo", r"/v1/advising.*"),
+    ("BAITAP", "Bài tập và bài nộp", r"/v1/assignments.*"),
+    ("DUTHI", "Danh sách thi, hoãn thi", r"/v1/exam-lists.*"),
+    ("TONGQUAN", "Tổng quan tuần", r"/v1/overview.*"),
 )
 HOSTILE = {"SQL": "' OR 1=1; DROP TABLE ops_tickets; --", "HTML": "<script>alert(1)</script><img src=x onerror=alert(1)>", "NUL": "a\u0000b",
            "Unicode": "Đặng Thị Ánh 👩‍🎓 \u202e tre\u0302n"}
@@ -78,12 +85,25 @@ def role_cases():
              "deny": "Bị từ chối: 403, hoặc 404, 410 khi hệ thống không cho biết bản ghi có tồn tại; không ghi gì",
              "signin": "Bị đòi đăng nhập: 401, không lộ dữ liệu", "closed": "Đường dẫn không được mở trên bản deploy: không bao giờ trả 2xx"}
     for method, path, _ in operations():
-        for identity in rights.IDENTITIES:
+        for identity in rights.IDENTITIES if path not in rights.ACTIONS else ():  # there the right depends on the act: action_cases
             want = rights.expected(method, path, identity)
             says = "Sai tên hoặc mật khẩu: 401, cùng một câu trả lời cho mọi tên" if path == SIGN_IN else texts[want]
             yield {"kind": "QUYEN", "module": module(path), "priority": "P0" if want in ("deny", "signin") and method != "get" else priority(method, path),
                    "role": identity, "title": f"{rights.LABELS[identity]} gọi {method.upper()} {path}", "data": "Biểu mẫu đúng, định danh giả",
                    "expected": says, "do": {"type": "role", "method": method, "path": path, "identity": identity, "want": want}}
+
+
+def action_cases():
+    """Every act of an address that does several, asked by every role. An act without a line in rights.ACTIONS is an error."""
+    for path in rights.ACTIONS:
+        form = resolve(DOCUMENT["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"])
+        for action in form["properties"]["action"]["enum"]:
+            for identity in rights.IDENTITIES:
+                want = rights.expected("post", path, identity, action)
+                yield {"kind": "QUYEN", "module": module(path), "priority": "P0" if want != "allow" else "P1", "role": identity,
+                       "title": f"{rights.LABELS[identity]} làm {action} qua POST {path}", "data": f"Thao tác {action}, nội dung trống",
+                       "expected": {"allow": "Được vào: không bị trả 401 hay 403", "deny": "403, không ghi gì", "signin": "401"}[want],
+                       "do": {"type": "role", "method": "post", "path": path, "identity": identity, "want": want, "set": {"action": action, "payload": {}}}}
 
 
 def resolve(schema: dict) -> dict:
@@ -225,7 +245,7 @@ def numbered(cases) -> list[dict]:
 
 
 def generated() -> list[dict]:
-    return numbered([*role_cases(), *field_cases(), *protocol_cases()])
+    return numbered([*role_cases(), *field_cases(), *protocol_cases(), *action_cases()])
 
 
 if __name__ == "__main__":
