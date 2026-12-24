@@ -976,13 +976,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # office was wired at startup.
     from campus247.application.agents.timetable import TimetableAnswers
     from campus247.application.agents.my_records import MyRecords
+    from campus247.application.agents.my_study import MyStudy, OwnRecords
     training = getattr(app.state, "training", None)
     timetable_answers = TimetableAnswers(training, ops_service.list_schedule) if training is not None else None
     class_records = app.state.academic_records
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
                                        timetable=timetable_answers,
-                                       records=(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled)
+                                       records=(OwnRecords(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled),
+                                                           MyStudy(class_records, enabled=feature_service.enabled))
                                                 if class_records is not None and timetable_answers is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools

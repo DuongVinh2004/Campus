@@ -22,7 +22,8 @@ def _script(name):
 
 check, seed = _script("check_academic_records"), _script("seed_academic_records")
 MIDDLE, AFTER = datetime(2027, 9, 20, 5, tzinfo=UTC), datetime(2028, 1, 20, 5, tzinfo=UTC)
-TABLES = ("rec_attendance_sheets", "rec_attendance_marks", "rec_leave_requests", "rec_grade_schemes", "rec_grade_sheets", "rec_scores", "rec_standings", "rec_results", "acc_profiles")
+TABLES = ("rec_attendance_sheets", "rec_attendance_marks", "rec_leave_requests", "rec_grade_schemes", "rec_grade_sheets", "rec_scores", "rec_standings", "rec_results", "acc_profiles",
+          "rec_advisors", "rec_assignments", "rec_submissions", "rec_assignment_marks", "rec_exam_lists", "rec_exam_seats", "rec_exam_proctors", "rec_exam_requests")
 
 
 @pytest.fixture()

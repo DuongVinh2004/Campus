@@ -40,7 +40,7 @@ SOURCE_READ = "source.read"  # one row for every cited source opened; the plain 
 # Writes about a whole table.
 TABLES = {"ops_audit": "Nhật ký vận hành", "ops_rooms": "Phòng", "ops_tickets": "Hồ sơ", "acc_people": "Danh sách tài khoản"}
 # Writes about rows of the training office: its own, and what the class records note about a class or a term.
-OF_TRAINING = ("training.", "classes.", "attendance.", "leave.", "grades.")
+OF_TRAINING = ("training.", "classes.", "attendance.", "leave.", "grades.", "assignment.", "exam_list.", "exam_request.")
 _CHUNK = 500  # under SQLite's limit of variables in one statement
 
 

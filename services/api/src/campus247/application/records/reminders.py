@@ -8,16 +8,19 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from campus247.application.campus_ops.reminders import SCHEMA
+from campus247.application.records.assignments import NOTIFY as COURSEWORK
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.gradebook import NOTIFY
 from campus247.application.records.service import AcademicRecords
 from campus247.application.two_step import Row
 from campus247.domain.records import states as st
+from campus247.domain.records.assignments import SOON
 from campus247.domain.records.attendance import FREE_EDIT
 from campus247.domain.training.model import ICT
+from campus247.domain.training.timetable import iso
 
 LOG = logging.getLogger("campus247.records")
 FREE_DAYS = FREE_EDIT.days
@@ -61,9 +64,28 @@ def due_reminders(records: AcademicRecords) -> list[Row]:
     return found
 
 
+def due_coursework(records: AcademicRecords) -> list[Row]:
+    """Students who have not handed in what is due within a day; each piece once."""
+    k = records.k
+    if not k.enabled("classes.assignments"):
+        return []
+    r, now, people, found = k.store, k.now(), k.students(), list[Row]()
+    for row in r.query("SELECT * FROM rec_assignments WHERE status = 'OPEN' AND due_at > ? AND due_at <= ?", (iso(now), iso(now + SOON))):
+        info = k.class_info(r, row["section_id"])
+        if info is None:
+            continue
+        sent, due = records.assignments.attempts(r, row["id"]), datetime.fromisoformat(row["due_at"]).astimezone(ICT)
+        for e in k.class_list(r, info["id"]):
+            to = k.account_of(e, people)
+            if e["student_code"] not in sent and to and k.is_active(to):
+                found.append({"key": f"records:assignment:{row['id']}:{row['due_at']}|{to}", "to": to, "kind": COURSEWORK, "title": f"Bài tập sắp hết hạn: {info['course_name']}",
+                              "body": f"“{row['title']}”, lớp {info['section_code']}. Hạn nộp {due:%H:%M ngày %d/%m/%Y}. Bạn chưa nộp.", "link": records.assignments.link(info, row["id"])})
+    return found
+
+
 def remind(records: AcademicRecords) -> int:
     """Send what was not said before. Several unrecorded sessions of one lecturer are one message."""
-    said, waiting = 0, due_reminders(records)
+    said, waiting = 0, [*due_reminders(records), *due_coursework(records)]
     if not waiting:
         return 0
     with records.k.store.tx() as c:
@@ -92,6 +114,7 @@ async def run_records_reminders(records: AcademicRecords, *, every_s: float = 18
     while passes is None or done < passes:
         try:
             sent = await asyncio.to_thread(remind, records)
+            await asyncio.to_thread(records.files.sweep)
             if sent:
                 LOG.info("records_reminders_sent count=%d", sent)
         except asyncio.CancelledError:

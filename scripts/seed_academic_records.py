@@ -1,4 +1,4 @@
-"""Sample attendance, leave requests, marks, results and contact details for the simulated semester.
+"""Sample attendance, leave requests, marks, results, contact details, advisors, coursework and exam lists for the simulated semester.
 
     python scripts/seed_academic_records.py plan       # what would be written, writes nothing
     python scripts/seed_academic_records.py apply      # copies the store first (infra/local/seed-backup-<stamp>/), then writes
@@ -37,6 +37,8 @@ from campus247.domain.training.timetable import iso  # noqa: E402
 from campus247.infrastructure.records.wiring import academic_records  # noqa: E402
 from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema  # noqa: E402
 from campus247.infrastructure.training.simulated_grades import passes  # noqa: E402
+
+from demo import round2  # noqa: E402
 
 SOURCE, NOBODY = "SIMULATED", "system:sample-data"
 IMPORTED = "IMPORTED_DEMO"  # the classes of the simulated semester (scripts/demo/campus_2026hk1.py)
@@ -270,6 +272,7 @@ class Seeder:
             self.r = ConnectionStore(c)  # reads that see what this transaction has written
             for step in (self.schemes, self.attendance, self.sheets, self.profiles):
                 step(c)
+            round2.run(self, c, pick)
             if self.done:
                 self.k.store.audit(c, NOBODY, "classes.sample_data", self.taught[0]["term_id"] if self.taught else "", {"rows": sum(self.done.values())})
         return dict(self.done)
@@ -290,6 +293,10 @@ def summary(store: Any) -> dict[str, Any]:
             "bảng điểm": count("SELECT status AS k, count(*) AS n FROM rec_grade_sheets GROUP BY 1"),
             "kết quả đang công bố": count("SELECT letter AS k, count(*) AS n FROM rec_results WHERE superseded_by IS NULL GROUP BY 1"),
             "sửa sau công bố": count("SELECT status AS k, count(*) AS n FROM rec_grade_changes GROUP BY 1"),
+            "chương trình": count("SELECT program_code || ' ' || cohort AS k, semesters AS n FROM trn_curricula WHERE deleted_at IS NULL"),
+            "cố vấn": count("SELECT CASE WHEN ended_at IS NULL THEN 'đang phụ trách' ELSE 'đã thôi' END AS k, count(*) AS n FROM rec_advisors GROUP BY 1"),
+            "bài tập": count("SELECT status AS k, count(*) AS n FROM rec_assignments GROUP BY 1"),
+            "danh sách dự thi": count("SELECT status AS k, count(*) AS n FROM rec_exam_lists GROUP BY 1"),
             "hồ sơ liên hệ": count("SELECT source AS k, count(*) AS n FROM acc_profiles GROUP BY 1")}
 
 
