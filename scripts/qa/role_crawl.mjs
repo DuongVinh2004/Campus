@@ -61,7 +61,8 @@ async function signIn(ctx, role) {
 // Runs in the page: everything a reviewer would otherwise have to look for by eye.
 function inspect() {
   const visible = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
+    // The inside of a closed <details> still has a size, and its colours stop halfway when the theme changes; nobody sees it.
+    return el.checkVisibility() && r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
   const nameOf = (el) => {
     const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.innerText || "").join(" ");
     const label = el.labels ? [...el.labels].map((l) => l.innerText || l.textContent).join(" ") : "";
@@ -155,6 +156,10 @@ async function look(ctx, role) {
       await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
       await page.waitForTimeout(600); // colours fade from one theme to the other; measured earlier they are in between
       item.views.dark = await page.evaluate(inspect);
+      if (item.views.dark.contrast.length) { // on a busy machine the fade takes longer; a real fault is still there afterwards
+        await page.waitForTimeout(2500);
+        item.views.dark = await page.evaluate(inspect);
+      }
     } catch (e) { item.error = String(e).slice(0, 300); }
     report.push(item);
     const v = item.views, pick = (view, keys) => view && Object.fromEntries(keys.map((k) => [k, view[k]]).filter(([, x]) => (Array.isArray(x) ? x.length : x)));

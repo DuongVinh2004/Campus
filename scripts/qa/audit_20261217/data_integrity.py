@@ -16,7 +16,7 @@ import json
 import sqlite3
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -218,9 +218,13 @@ def main() -> int:
         check("timetable courses exist in the catalogue", sorted({r["course_code"] for r in rows if r["course_code"] not in catalogue_codes}), len(rows))
         room_codes = {r["code"] for r in rooms.values()}
         check("timetable rooms exist in the room list", sorted({c["location"] for c in classes if c["location"] not in room_codes}), len(classes))
-        term_bad = [c["starts_at"][:10] for c in classes
-                    if not any(t.start.isoformat() <= c["starts_at"][:10] <= t.end.isoformat() for t in cat.TERMS)]
-        check("classes/exams inside a term (HK1 or HK2)", term_bad, len(classes))
+        terms = [(t.start.isoformat(), t.end.isoformat()) for t in cat.TERMS]
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trn_terms'").fetchone():  # terms the training office finalized
+            terms += [(t["starts_on"], t["ends_on"]) for t in q("""SELECT starts_on, date(starts_on, (7 * (teaching_weeks + exam_weeks) - 1) || ' days') AS ends_on
+                FROM trn_terms WHERE deleted_at IS NULL AND status='FINALIZED'""")]
+        days = [(ts(c["starts_at"]) + timedelta(hours=7)).date().isoformat() for c in classes]  # the day in Vietnam: 06:30 is still yesterday in UTC
+        term_bad = [day for day in days if not any(start <= day <= end for start, end in terms)]
+        check("classes/exams inside a term", term_bad, len(classes))
     except Exception as exc:  # pragma: no cover - reported, not hidden
         check("single source catalogue import", [str(exc)[:200]])
 

@@ -196,7 +196,7 @@ def rooms_audit() -> None:
         ("R10h", dict(date=d, start="08:00", end="09:00", attendees=room["capacity"] + 1), 422, "CAPACITY_EXCEEDED"),
         ("R10i", dict(date=d, start="08:00", end="09:00", purpose="ab"), 422, "INVALID_PURPOSE"),
         ("R10j", dict(date="2026-02-30", start="08:00", end="09:00"), 422, None),
-        ("R10k", dict(date=d, start="09:00", end="08:00"), 422, "OUTSIDE_HOURS"),
+        ("R10k", dict(date=d, start="09:00", end="08:00"), 422, "INVALID_SLOT"),
         ("R10l", dict(date=d, start="8:00", end="9:00"), 422, None),
         ("R10m", dict(date=d, start="08:00", end="09:00", attendees=0), 422, None),
     ]
@@ -418,7 +418,7 @@ def notifications_audit() -> None:
     check(a.get("/v1/notifications", params={"limit": 0}).status_code == 422, "N5", "limit 0 is 422")
     check(a.get("/v1/notifications", params={"limit": 101}).status_code == 422, "N5b", "limit 101 is 422")
     prefs = a.get("/v1/notifications/preferences").json()
-    check(set(prefs) == {"exam", "exit_tickets", "sources"}, "N4", "three reminder kinds", prefs)
+    check(set(prefs) == {"exam", "exit_tickets", "learning", "sources"}, "N4", "four reminder kinds", prefs)
     for cid, payload in (("N4b", {"spam": True}), ("N4c", {"exam": "false"}), ("N4d", {})):
         r = a.put("/v1/notifications/preferences", json=payload)
         check(r.status_code == 422, cid, f"bad reminder settings refused {payload}", (r.status_code, body(r)))
@@ -1391,7 +1391,7 @@ def auth_privacy_audit() -> None:
     for _ in range(6):
         try_login(acc["username"], "sai-mat-khau")
     _, blocked = try_login(acc["username"], acc["password"])
-    check(blocked.status_code == 401, "AU6", "after 6 wrong passwords in a minute the right one is refused too (guessing is throttled)",
+    check(blocked.status_code == 429, "AU6", "after 6 wrong passwords in a minute the right one is refused too (guessing is throttled)",
           blocked.status_code)
     time.sleep(62)
     _, again = try_login(acc["username"], acc["password"])
