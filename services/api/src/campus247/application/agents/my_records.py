@@ -5,7 +5,7 @@ Code recognises the question, reads the same views as the pages (application/rec
 the answer. No mark and no absence is ever given to a language model: the answer is code's own text, and it starts with one of
 PRIVATE_HEADINGS (my_schedule.py), so the layer drops it from the history that a model reads on later turns.
 A question is taken only when every word of it is understood. "Nghỉ quá bao nhiêu buổi thì bị cấm thi" asks for the rule and
-goes to the documents. Another student's marks are refused. Nothing here writes.
+goes to the documents. Another student's marks, and those of a whole class, are refused; a lecturer is shown the page of the class. Nothing here writes.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from campus247.domain.records.grading import mark_text
 from campus247.domain.records.transcript import average_text
 from campus247.domain.training.model import ICT, Snapshot
 
-ABSENCE, MARKS, AVERAGE, SIZE, REFUSED = "MY_ABSENCE", "MY_MARKS", "MY_AVERAGE", "CLASS_SIZE", "OTHER_STUDENT"
+ABSENCE, MARKS, AVERAGE, SIZE, REFUSED, PAGE = "MY_ABSENCE", "MY_MARKS", "MY_AVERAGE", "CLASS_SIZE", "OTHER_STUDENT", "CLASS_PAGE"
 _PRE, _POST = r"(?<![a-z0-9])(?:", r")(?![a-z0-9])"
 
 
@@ -33,7 +33,7 @@ def _words(pattern: str) -> re.Pattern[str]:
 
 _COUNT = r"(?:may|bao nhieu)"
 _ASKS_ABSENCE = _words(rf"(?:nghi|vang)(?: hoc| mat)? (?:het |mat |tong |tat ca )?{_COUNT} (?:buoi|tiet|lan|phan tram)|(?:so )?(?:buoi|tiet|lan) (?:da )?(?:nghi|vang)(?: mat| hoc)?|"
-                       r"(?:ty|ti) le (?:nghi|vang)(?: mat| hoc)?|tinh hinh diem danh|diem danh")
+                       rf"(?:ty|ti) le (?:nghi|vang)(?: mat| hoc)?|tinh hinh diem danh|diem danh|(?:di|den|vao) (?:muon|tre) {_COUNT} (?:buoi|tiet|lan)")
 _ASKS_AVERAGE = _words(rf"(?:diem )?(?:trung binh|tb)(?: chung)?(?: tich luy| hoc ky| ky| mon)?|diem (?:trung binh |tb )?tich luy|gpa|cpa|"
                        rf"tich luy (?:duoc )?{_COUNT} tin chi|{_COUNT} tin chi tich luy|(?:so )?tin chi (?:da )?tich luy|xep loai hoc luc|hoc luc")
 _ASKS_MARKS = _words(r"diem|ket qua hoc tap|ket qua mon|ket qua hoc phan|(?:qua|dat) (?:mon|hoc phan)|truot (?:mon|hoc phan)")
@@ -45,9 +45,12 @@ _LEFT = _words(r"con (?:duoc|co the|duoc phep)")
 # A transcript on paper is a request to the office, and training points are not marks of a course.
 _ELSEWHERE = _words(r"(?:xin|cap|lay|in|nop|lam) (?:\w+ ){0,3}bang diem|ren luyen|phuc khao|diem (?:chuan|san|cong|thuong|xet)|khao sat")
 _RULE = _words(r"quy dinh|quy che|dieu kien|neu|xu ly|bi|cam thi|the nao la|cach tinh|tinh nhu|cong thuc|co duoc|hoc bong|tot nghiep|toi da|toi thieu|thi ho|chep bai|gian lan")
+# "Xem điểm", "cho em xem điểm danh": whoever asks to be shown marks without a name asks for their own.
+_SHOW = re.compile(r"^(?:cho (?:em |minh |toi |tui )?|(?:em |minh |toi |tui )?muon |giup (?:em |minh |toi |tui )?)?(?:xem|tra cuu|tra|kiem tra) ")
+_EVERYONE = _words(r"cua (?:\w+ )?(?:ca lop|moi nguoi|cac ban|(?:tat ca |cac |nhung |moi )(?:sinh vien|sv))|diem (?:danh )?ca lop")
 _ALSO = ("trung binh", "tich luy", "tin chi", "diem danh", "tinh hinh", "ket qua", "hoc tap", "hoc luc", "xep loai", "bang diem", "phan tram",
          "ty le", "ti le", "vang mat", "si so", "sinh vien", "so luong", "qua trinh", "ca nam", "hien gio", "tong cong", "tat ca", "tu truoc", "bao cao",
-         "duoc phep", "co the", "hoc vien", "bat dau", "den gio", "toi gio", "tong ket")
+         "duoc phep", "co the", "di muon", "di tre", "den muon", "den tre", "vao muon", "vao tre", "tra cuu", "kiem tra", "nhap diem", "ca lop", "hoc vien", "bat dau", "den gio", "toi gio", "tong ket")
 _MORE = frozenset("diem nghi vang mat buoi lan gpa cpa tb phep het tong so luong sv chua roi qua dat truot thanh chung nam khoa dao ban nguoi le "
                   "duoc co con sao the nhu bang ca do nay toi gio kia".split())
 _FOLLOW = re.compile(r"^(?:(?:the|vay|con|roi|a|u|da|vang|ok)(?![a-z0-9]) ?)+|(?: (?:sao|the nao|nhu nao|a|ah|nhi|ha|nua|thi sao|em|minh|ban|oi|ad))+$")
@@ -73,7 +76,8 @@ class MyRecords:
         if MySchedule.view(identity) is None or not text or len(text.split()) > 40 or not self.enabled("classes.workspace", identity):
             return None
         asks = [p for p in _ANY if p.search(text)]
-        if asks and not _RULE.search(text) and self.names_other(identity, question) and asks != [_ASKS_SIZE]:
+        if asks and not _RULE.search(text) and asks != [_ASKS_SIZE] and (
+                self.names_other(identity, question) or MySchedule.view(identity) == "STUDY" and _EVERYONE.search(text)):
             return self._refused(identity)
         if _ELSEWHERE.search(text):
             return None
@@ -90,7 +94,7 @@ class MyRecords:
                 return None
             return self._recognised(identity, text[:back.start()] + " " + text[back.end():], named, snapshot, classes)
         course, rest = self._named(question, text, snapshot, classes)
-        return self._recognised(identity, rest, course, snapshot, classes)
+        return self._recognised(identity, _SHOW.sub("", rest.strip()), course, snapshot, classes, bool(_SHOW.search(text)))
 
     def _same_question(self, identity, question, text, earlier, snapshot, classes) -> Answer | None:
         """"Còn môn Triết thì sao?" after a question of these kinds."""
@@ -133,11 +137,11 @@ class MyRecords:
                 return (min(found)[0], _without(text, min(found)[1])) if len({code for code, _ in found}) == 1 else (None, text)
         return None, text
 
-    def _recognised(self, identity, text: str, named: str | None, snapshot: Snapshot, classes) -> Answer | None:
+    def _recognised(self, identity, text: str, named: str | None, snapshot: Snapshot, classes, shown: bool = False) -> Answer | None:
         period, rest = find(" ".join(text.split()), self._today())
         if period is not None and period.kind != "TERM" or not self._understood(rest):
             return None
-        mine = bool(_SELF.search(_POLITE.sub(" ", text)))
+        mine = bool(_SELF.search(_POLITE.sub(" ", text))) or shown
         if not (mine or named):
             return None
         chosen = [i for i in classes if named in (i["id"], i["course_code"])] if named else []
@@ -150,7 +154,7 @@ class MyRecords:
         if _ASKS_SIZE.search(rest):
             return self._size(identity, chosen, classes, term, bool(named))
         if MySchedule.view(identity) != "STUDY" or named and not study:
-            return None
+            return self._class_page(chosen, _ASKS_ABSENCE.search(rest) is not None, identity)
         if _ASKS_ABSENCE.search(rest):
             if not named and _ALLOWANCE.search(rest) and not _LEFT.search(rest) or not self.enabled("classes.attendance", identity):
                 return None
@@ -186,6 +190,15 @@ class MyRecords:
                else "Bạn xem điểm và điểm danh của chính mình ở trang [Kết quả học tập](/grades) và [Lớp của tôi](/classes).")
         return Answer(REFUSED, "Trợ lý không cung cấp điểm, điểm danh hay kết quả học tập của sinh viên khác. " + own, {"refused": True})
 
+    def _class_page(self, chosen: Sequence[Mapping[str, Any]], absence: bool, identity) -> Answer | None:
+        """Where a lecturer reads the marks or the attendance of a class they teach. No figure of a student goes through the chat."""
+        info = next((i for i in chosen if "TEACHES" in i["ties"]), None)
+        if info is None or not self.enabled("classes.attendance" if absence else "grades.book", identity):
+            return None
+        what, tab = ("Điểm danh", "attendance") if absence else ("Bảng điểm", "grades")
+        return Answer(PAGE, f"{what} của lớp {self._title(info)} có ở [trang của lớp](/classes?id={info['id']}&tab={tab}). "
+                            "Trợ lý không đọc điểm hay điểm danh của từng sinh viên trong khung chat.", {"class": info["id"]}, (info["term_id"],))
+
     def _source(self, page: str) -> str:
         return f"\nNguồn: {page}. Đây là dữ liệu mô phỏng trong Campus 24/7, chưa nối hệ thống điểm của HUCE."
 
@@ -218,10 +231,10 @@ class MyRecords:
         rows = []
         for info in study:
             s = self.records.attendance.own(identity, info["id"])["summary"]
-            rows.append((s["percent_x10"], info["course_name"], s["unexcused"], s["excused"]))
+            rows.append((s["percent_x10"], info["course_name"], s["unexcused"], s["excused"], s["late"]))
         lines = [f"**Điểm danh của bạn: {self.records.k.term_title(study[0]['term_name'], study[0]['year_code'])}**"]
-        lines += [f"- {name}: vắng không phép {without} buổi ({_percent(x10)} thời lượng), có phép {allowed} buổi"
-                  for x10, name, without, allowed in sorted(rows, key=lambda r: (-r[0], r[1]))]
+        lines += [f"- {name}: vắng không phép {without} buổi ({_percent(x10)} thời lượng), có phép {allowed} buổi" + (f", đi muộn {late} buổi" if late else "")
+                  for x10, name, without, allowed, late in sorted(rows, key=lambda r: (-r[0], r[1]))]
         lines += [f"Vắng không phép quá {rules.LIMIT_PCT}% thời lượng một học phần thì học phần đó nhận điểm F ({rules.BASIS}).", self._source("trang [Lớp của tôi](/classes)")]
         return Answer(ABSENCE, "\n".join(lines), {"classes": [i["id"] for i in study]}, (wanted,) if wanted else ())
 

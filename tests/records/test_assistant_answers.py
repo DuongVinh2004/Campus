@@ -31,6 +31,10 @@ def aw(rw):
     ("em vắng bao nhiêu buổi", "MY_ABSENCE", ("vắng không phép 2 buổi (13,3% thời lượng), có phép 0 buổi", "Học máy: vắng không phép 0 buổi")),
     ("điểm môn Trí tuệ nhân tạo của em", "MY_MARKS", ("7,6 (B)", "Điểm quá trình (40%): 7,0")),
     ("kỳ này em được mấy điểm", "MY_MARKS", ("7,6 (B)",)),
+    ("cho em xem điểm", "MY_MARKS", ("7,6 (B)",)),
+    ("em muốn xem điểm thi", "MY_MARKS", ("7,6 (B)",)),
+    ("Tra cứu điểm danh", "MY_ABSENCE", ("vắng không phép 2 buổi",)),
+    ("em đi muộn mấy buổi", "MY_ABSENCE", ("vắng không phép 2 buổi",)),
     ("Trung bình tích lũy của em là bao nhiêu", "MY_AVERAGE", ("3,00", "Tín chỉ tích lũy: 3")),
 ])
 def test_a_student_is_told_their_own_records(aw, question, kind, shown):
@@ -41,7 +45,7 @@ def test_a_student_is_told_their_own_records(aw, question, kind, shown):
 @pytest.mark.parametrize("question", [
     "Nghỉ quá bao nhiêu buổi thì bị cấm thi?", "Em được nghỉ tối đa mấy buổi?", "Điểm trung bình tích lũy là gì?", "Cho em xin bảng điểm",
     "Em cần bao nhiêu điểm để qua môn Trí tuệ nhân tạo?", "Điểm rèn luyện của em được bao nhiêu", "Tuần này em nghỉ mấy buổi",
-    "Điểm môn trí tuệ nhân tạo tính như thế nào nếu em thi lại"])
+    "Điểm môn trí tuệ nhân tạo tính như thế nào nếu em thi lại", "Xem điểm chuẩn năm nay", "Xem cách tính điểm", "Xem quy định điểm danh", "Xem điểm rèn luyện"])
 def test_a_question_about_a_rule_or_a_paper_is_left_to_the_documents(aw, question):
     assert aw.say("sv001", question) is None
 
@@ -51,6 +55,18 @@ def test_another_students_records_are_refused(aw, question):
     for who in ("sv001", "gv_khmt"):
         found = aw.say(who, question)
         assert found.kind == "OTHER_STUDENT" and "không cung cấp" in found.text and "8,0" not in found.text
+
+
+def test_the_marks_of_a_whole_class_are_refused_to_a_student_and_shown_to_its_lecturer_on_the_page_only(aw):
+    for question in ("Điểm của cả lớp AI-01", "Điểm của mọi người lớp trí tuệ nhân tạo", "điểm danh của các bạn lớp AI-01"):
+        assert aw.say("sv001", question).kind == "OTHER_STUDENT", question
+    for question, tab in (("Điểm của lớp AI-01", "grades"), ("Lớp AI-01 đã nhập điểm chưa", "grades"), ("Điểm danh lớp AI-01", "attendance")):
+        found = aw.say("gv_khmt", question)
+        assert found.kind == "CLASS_PAGE" and f"tab={tab}" in found.text and "7,6" not in found.text, question
+    assert aw.say("gv_cnpm", "Điểm của lớp AI-01") is None, "a class of somebody else"
+    assert aw.say("sv001", "cả lớp AI-01 có bao nhiêu sinh viên").kind == "CLASS_SIZE"
+    aw.off = {"grades.book"}
+    assert aw.say("gv_khmt", "Điểm của lớp AI-01") is None
 
 
 def test_the_next_question_keeps_the_subject_or_the_kind_of_the_one_before(aw):
