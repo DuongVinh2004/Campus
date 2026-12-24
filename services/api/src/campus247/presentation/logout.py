@@ -31,6 +31,9 @@ def create_logout_router(logout_service: LogoutService, session_service=None) ->
                 else:
                     actor = get_current_identity(request)
                     response = JSONResponse(session_service.revoke_session(token,actor_id=actor.subject_id))
+                    closed = getattr(request.app.state, "session_closed", None)  # the list of one's own sessions
+                    if callable(closed):
+                        closed(actor)
                 response.delete_cookie("auth_token",path="/")
                 return response
             logout_service.logout(token)

@@ -1,6 +1,33 @@
 {
  "components": {
   "schemas": {
+   "AccountActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "account.create",
+       "account.update",
+       "account.reset_password",
+       "account.clear_contact"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 12,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "AccountActionBody",
+    "type": "object"
+   },
    "AnalyzeBody": {
     "properties": {
      "new_release": {
@@ -198,6 +225,33 @@
      "expected_version"
     ],
     "title": "ChangeBody",
+    "type": "object"
+   },
+   "ClassActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "attendance.save",
+       "leave.create",
+       "leave.cancel",
+       "leave.decide"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 10,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "ClassActionBody",
     "type": "object"
    },
    "ClassBody": {
@@ -1576,6 +1630,41 @@
     "title": "GapReportBody",
     "type": "object"
    },
+   "GradeActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "grades.scheme",
+       "grades.save",
+       "grades.share",
+       "grades.recognise",
+       "grades.submit",
+       "grades.approve",
+       "grades.return",
+       "grades.publish",
+       "grades.due",
+       "grades.change_propose",
+       "grades.change_decide",
+       "grades.change_apply"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 12,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "GradeActionBody",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -2375,6 +2464,29 @@
     "title": "PageCorrection",
     "type": "object"
    },
+   "PasswordBody": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Current",
+      "type": "string"
+     },
+     "new": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "New",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current",
+     "new"
+    ],
+    "title": "PasswordBody",
+    "type": "object"
+   },
    "PrefsBody": {
     "properties": {
      "preferences": {
@@ -2496,6 +2608,30 @@
      "expected_generation"
     ],
     "title": "PreviewInput",
+    "type": "object"
+   },
+   "ProfileBody": {
+    "additionalProperties": false,
+    "properties": {
+     "changes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 6,
+      "title": "Changes",
+      "type": "object"
+     },
+     "revision": {
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "changes"
+    ],
+    "title": "ProfileBody",
     "type": "object"
    },
    "PushEndpointBody": {
@@ -4746,6 +4882,149 @@
     "summary": "Mcp"
    }
   },
+  "/v1/account/password": {
+   "post": {
+    "operationId": "new_password_v1_account_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "New Password",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/profile": {
+   "get": {
+    "operationId": "my_profile_v1_account_profile_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Profile",
+    "tags": [
+     "account"
+    ]
+   },
+   "patch": {
+    "operationId": "update_profile_v1_account_profile_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProfileBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Update Profile",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/sessions": {
+   "get": {
+    "operationId": "my_sessions_v1_account_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Sessions",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/sessions/{session_row}": {
+   "delete": {
+    "operationId": "close_session_v1_account_sessions__session_row__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_row",
+      "required": true,
+      "schema": {
+       "title": "Session Row",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Close Session",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/sessions:sign-out-others": {
+   "post": {
+    "operationId": "sign_out_others_v1_account_sessions_sign_out_others_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sign Out Others",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/v1/admin/accounts": {
    "get": {
     "operationId": "admin_accounts_v1_admin_accounts_get",
@@ -4786,6 +5065,149 @@
     "summary": "Admin Accounts",
     "tags": [
      "Campus operations"
+    ]
+   }
+  },
+  "/v1/admin/accounts/import-preview": {
+   "post": {
+    "operationId": "import_accounts_v1_admin_accounts_import_preview_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Import Accounts",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/admin/accounts/import-template": {
+   "get": {
+    "operationId": "import_template_v1_admin_accounts_import_template_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Import Template",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/admin/accounts/previews": {
+   "post": {
+    "operationId": "preview_v1_admin_accounts_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccountActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/admin/accounts/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_admin_accounts_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/admin/accounts/{subject_id}": {
+   "get": {
+    "operationId": "one_account_v1_admin_accounts__subject_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "subject_id",
+      "required": true,
+      "schema": {
+       "title": "Subject Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "One Account",
+    "tags": [
+     "account"
     ]
    }
   },
@@ -6672,6 +7094,393 @@
     ]
    }
   },
+  "/v1/classes": {
+   "get": {
+    "operationId": "my_classes_v1_classes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "term_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Term Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Classes",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/leave-requests": {
+   "get": {
+    "operationId": "leave_requests_v1_classes_leave_requests_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "section_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Section Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Leave Requests",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/previews": {
+   "post": {
+    "operationId": "preview_v1_classes_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClassActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_classes_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}": {
+   "get": {
+    "operationId": "one_class_v1_classes__section_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "One Class",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/attendance": {
+   "get": {
+    "operationId": "class_attendance_v1_classes__section_id__attendance_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Class Attendance",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/attendance/me": {
+   "get": {
+    "operationId": "my_attendance_v1_classes__section_id__attendance_me_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Attendance",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/sessions": {
+   "get": {
+    "operationId": "class_sessions_v1_classes__section_id__sessions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Class Sessions",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/sessions/{meeting_key}/attendance": {
+   "get": {
+    "operationId": "session_attendance_v1_classes__section_id__sessions__meeting_key__attendance_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "meeting_key",
+      "required": true,
+      "schema": {
+       "title": "Meeting Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Session Attendance",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/students": {
+   "get": {
+    "operationId": "class_students_v1_classes__section_id__students_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Class Students",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/students:export": {
+   "get": {
+    "operationId": "export_students_v1_classes__section_id__students_export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export Students",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
   "/v1/conversations": {
    "post": {
     "operationId": "create_conversation_endpoint_v1_conversations_post",
@@ -7134,6 +7943,307 @@
     "summary": "Features",
     "tags": [
      "Feature flags"
+    ]
+   }
+  },
+  "/v1/grades/me": {
+   "get": {
+    "operationId": "my_transcript_v1_grades_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Transcript",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/previews": {
+   "post": {
+    "operationId": "preview_v1_grades_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GradeActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_grades_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/queue": {
+   "get": {
+    "operationId": "queue_v1_grades_queue_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "term_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Term Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Queue",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/schemes": {
+   "get": {
+    "operationId": "schemes_v1_grades_schemes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "term_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Term Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Schemes",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/sections/{section_id}": {
+   "get": {
+    "operationId": "sheet_v1_grades_sections__section_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sheet",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/sections/{section_id}/me": {
+   "get": {
+    "operationId": "my_marks_v1_grades_sections__section_id__me_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Marks",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/sections/{section_id}:export": {
+   "get": {
+    "operationId": "export_sheet_v1_grades_sections__section_id__export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export Sheet",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/grades/sections/{section_id}:import-preview": {
+   "post": {
+    "operationId": "import_marks_v1_grades_sections__section_id__import_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "maximum": 1000000,
+       "minimum": 0,
+       "title": "Revision",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Import Marks",
+    "tags": [
+     "grades"
     ]
    }
   },
@@ -16122,6 +17232,68 @@
     "summary": "Discard",
     "tags": [
      "Student preparation"
+    ]
+   }
+  },
+  "/v1/student-records": {
+   "get": {
+    "operationId": "find_students_v1_student_records_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 80,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Find Students",
+    "tags": [
+     "grades"
+    ]
+   }
+  },
+  "/v1/student-records/{student_code}": {
+   "get": {
+    "operationId": "student_record_v1_student_records__student_code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "student_code",
+      "required": true,
+      "schema": {
+       "title": "Student Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Student Record",
+    "tags": [
+     "grades"
     ]
    }
   },

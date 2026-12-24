@@ -180,12 +180,15 @@ def test_a_locked_account_is_out_at_once(app, visitor, person):
     lecturer = person("lecturer")
     ok(lecturer.get("/v1/users/me"))
     ok(admin.post(f"/v1/admin/accounts/{account['subject_id']}/lock", json={"locked": True, "reason": "kiểm tra khóa tài khoản"}))
+    credentials = {"username": "lecturer", "password": deployed_app.PASSWORD}
     try:
         assert lecturer.get("/v1/users/me").status_code == 403  # the session still names somebody: the page says "locked"
-        credentials = {"username": "lecturer", "password": deployed_app.PASSWORD}
         assert visitor.post(smoke.SESSION, json=credentials).status_code >= 400
     finally:
         ok(admin.post(f"/v1/admin/accounts/{account['subject_id']}/lock", json={"locked": False}))
+        came_back = lecturer.get("/v1/users/me").status_code
+        ok(lecturer.post(smoke.SESSION, json=credentials))  # the tests after this one use this session
+    assert came_back == 401  # whoever held the old session has to sign in again
 
 
 @pytest.mark.parametrize("path", ["/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/sign-ins", "/v1/admin/operations/status", "/v1/admin/features"])

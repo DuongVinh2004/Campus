@@ -20,6 +20,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.token_codec import decode_segment
@@ -66,8 +67,14 @@ class LocalDirectoryIdentityAdapter:
         self.path, self.tenant = path, tenant
         self._attempts: list[tuple[float, str]] = []
         self._cache: tuple[float, dict] | None = None
+        self.overlay: Any = None  # AccountOverlay: what the web changed about these accounts
 
     def directory(self) -> dict:
+        value = self.file()
+        return value if self.overlay is None else self.overlay.over(value, "directory")
+
+    def file(self) -> dict:
+        """The account file as it is on disk."""
         stamp = self.path.stat().st_mtime_ns
         if self._cache is not None and self._cache[0] == stamp:
             return self._cache[1]

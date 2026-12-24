@@ -50,10 +50,34 @@ class IdentityMiddleware(BaseHTTPMiddleware):
             except Exception:  # noqa: BLE001
                 identity = None
 
+        if identity is not None and _needs_own_password(request) and must_change_password(request, identity):
+            from campus247.presentation.errors import create_problem_details
+            response = create_problem_details(request=request, status=403, code="PASSWORD_CHANGE_REQUIRED", title="Cần đổi mật khẩu",
+                detail="Bạn đang dùng mật khẩu tạm. Đổi mật khẩu trước khi dùng các chức năng khác.")
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
         request.state.identity = identity
         # Request-local closure only: never serialized in run/task state.
         request.state.revalidate_identity = revalidate_identity
         return await call_next(request)
+
+
+# What a session opened with a temporary password reaches: the password change, the sign-out, and the two reads the pages start with.
+WITH_TEMPORARY_PASSWORD = frozenset({"/v1/account/password", "/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
+READ_WITH_TEMPORARY_PASSWORD = frozenset({"/v1/users/me", "/v1/features", "/v1/account/profile"})
+
+
+def _needs_own_password(request: Request) -> bool:
+    path = request.url.path.rstrip("/")
+    if path in WITH_TEMPORARY_PASSWORD or request.method in ("GET", "HEAD") and path in READ_WITH_TEMPORARY_PASSWORD:
+        return False
+    return path.startswith(("/v1/", "/mcp"))
+
+
+def must_change_password(request: Request, identity: IdentityContext) -> bool:
+    must = getattr(getattr(request.scope.get("app"), "state", None), "must_change_password", None)
+    return callable(must) and bool(must(identity.subject_id))
 
 
 def is_account_locked(request: Request, subject_id: str) -> bool:
@@ -144,6 +168,8 @@ def create_identity_router(adapter: Any | None = None, environment: str = "local
             content["faculty_code"] = identity.faculty_code
         if identity.student_code:
             content["student_code"] = identity.student_code
+        if must_change_password(request, identity):
+            content["must_change_password"] = True
 
         return JSONResponse(
             status_code=200,

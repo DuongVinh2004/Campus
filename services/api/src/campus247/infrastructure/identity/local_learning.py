@@ -9,6 +9,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.local_directory import account_roles, account_units, training_fields_valid
@@ -24,8 +25,14 @@ class LocalLearningIdentityAdapter:
     def __init__(self, path: Path, tenant: str):
         self.path, self.tenant = path, tenant
         self._attempts: list[tuple[float, str]] = []
+        self.overlay: Any = None  # AccountOverlay: what the web changed about these accounts
 
     def directory(self):
+        value = self.file()
+        return value if self.overlay is None else self.overlay.over(value, "learning")
+
+    def file(self):
+        """The account file as it is on disk."""
         value = json.loads(self.path.read_text(encoding="utf-8"))
         if value.get("schema") != "local-learning-v1" or value.get("tenant") != self.tenant:
             raise ValueError("Learning identity scope mismatch")

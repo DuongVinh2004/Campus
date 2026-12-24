@@ -78,6 +78,7 @@ class LocalCampusIdentityAdapter:
     """An unverified issuer only selects a verifier; each verifier checks its own signature."""
     def __init__(self, owner, student, learning=None, staff=None, directory=None, throttle=None):
         self.owner, self.student = owner, student
+        self.accounts = None
         self.throttle = throttle  # shared across API processes, by name and address
         if throttle is not None:  # one count is enough, and the adapters count by name alone
             for adapter in (owner, student, learning, staff, directory):
@@ -99,6 +100,13 @@ class LocalCampusIdentityAdapter:
             reserved.update(a["username"] for a in learning.directory()["accounts"])
         if self.directory is not None and reserved.intersection(self.directory.usernames()):
             raise ValueError("Directory accounts must not replace existing accounts")
+
+    def use_accounts(self, overlay):
+        """Lay what the web changed (AccountOverlay) over the account files, and refuse the sessions it closed."""
+        self.accounts = overlay
+        for adapter in (self.owner, self.learning, self.staff, self.directory):  # never the local student: its file is its only source
+            if adapter is not None:
+                adapter.overlay = overlay
 
     def _known_name(self, typed):
         """The account name a person meant: a phone keyboard writes a capital first letter or a space after it. Only the
@@ -122,6 +130,12 @@ class LocalCampusIdentityAdapter:
         return next((p["subject_id"] for p in self.people() if p["username"] == name), "")
 
     def authenticate(self, username, password, address=""):
+        token = self._counted(username, password, address)
+        if self.accounts is not None:
+            self.accounts.refuse_expired(json.loads(decode_segment(token.split(".")[0]))["sub"])
+        return token
+
+    def _counted(self, username, password, address):
         if isinstance(username, str) and len(username) <= 100:
             username = self._known_name(username)
         if self.throttle is None:
@@ -173,7 +187,7 @@ class LocalCampusIdentityAdapter:
         if self.staff is not None and self.staff.path.is_file():
             one = self.staff.directory()
             rows.append(person(one, one.get("display_name") or "Cán bộ local", ("SUPPORT_OFFICER",), "local", one["staff_code"], staff_code=one["staff_code"]))
-        rows += [person(a, a["display_name"], account_roles(a), source, a.get("student_code") or a.get("staff_code") or "",
+        rows += [person(a, a["display_name"], account_roles(a), "app" if a.get("origin") == "APP" else source, a.get("student_code") or a.get("staff_code") or "",
                         **{key: a[key] for key in fields if key in a}) for a, source in listed]
         seen: set[str] = set()
         return [r for r in rows if not (r["subject_id"] in seen or seen.add(r["subject_id"]))]
@@ -194,6 +208,12 @@ class LocalCampusIdentityAdapter:
         return rows
 
     def resolve_token(self, token):
+        identity = self._resolve(token)
+        if self.accounts is not None:
+            self.accounts.check(identity)
+        return identity
+
+    def _resolve(self, token):
         if not isinstance(token,str) or len(token) > 4096:
             raise ValueError("Invalid local session")
         claims = json.loads(decode_segment(token.split(".")[0]))

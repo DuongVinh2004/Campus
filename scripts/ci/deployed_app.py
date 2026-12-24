@@ -29,6 +29,7 @@ for folder in ("scripts", "services/api/src", "packages/synthetic/src"):
     if str(ROOT / folder) not in sys.path:
         sys.path.insert(0, str(ROOT / folder))
 CONTRACT = ROOT / "contracts/openapi/v1/runtime.json"
+ALSO_ON = ("classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management")
 PASSWORD = "only-for-this-throwaway-folder"  # noqa: S105 -- the accounts below exist in a temporary folder only
 # name -> role; every one of them signs in with PASSWORD
 ACCOUNTS = {"admin": "KNOWLEDGE_OWNER", "student": "STUDENT", "student-two": "STUDENT", "lecturer": "LECTURER", "head": "LECTURER",
@@ -104,11 +105,15 @@ def assemble(folder: Path, environment: dict[str, str] | None = None, *, fronten
 
     async def create_pool(**_):
         return pool
+    # The class records and the accounts pages are off in the profile until the owner turns them on; the description and the
+    # journeys cover them all the same.
+    from campus247.infrastructure import feature_profile
+    load, feature_profile.load_feature_profile = feature_profile.load_feature_profile, lambda *a, **kw: {**load(*a, **kw), **dict.fromkeys(ALSO_ON, True)}
     original, asyncpg.create_pool = asyncpg.create_pool, create_pool
     try:
         return asyncio.run(platform.make_app(frontend_port=frontend_port, api_port=api_port))
     finally:
-        asyncpg.create_pool, pool.assembled = original, True
+        asyncpg.create_pool, pool.assembled, feature_profile.load_feature_profile = original, True, load
 
 
 def answering(routes) -> list:

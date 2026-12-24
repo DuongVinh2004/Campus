@@ -198,6 +198,8 @@ def test_every_section_reads_the_tables_it_names(tmp_path):
     from campus247.application.announcements.service import AnnouncementService
     from campus247.application.campus_ops.reminders import ensure_prefs
     from campus247.application.procedures.service import ProcedureService
+    from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema
+    from campus247.infrastructure.repositories.sqlite_records import ensure_records_schema
     from campus247.infrastructure.repositories.sqlite_training import (
         ensure_training_schema,
     )
@@ -206,6 +208,8 @@ def test_every_section_reads_the_tables_it_names(tmp_path):
     AnnouncementService(world.ops.store, None, enabled=lambda key: True, signing_key="k" * 32)
     ProcedureService(world.ops.store, world.ops, {})
     ensure_training_schema(world.ops.store)
+    ensure_records_schema(world.ops.store)
+    ensure_accounts_schema(world.ops.store)
     with world.ops.store.tx() as c:
         ensure_prefs(c)
     copy = copy_of(PersonalDataExport(world.ops.store), STUDENT)

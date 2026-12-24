@@ -413,7 +413,7 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
                   "lockable": set(a["roles"]) <= ACCOUNT_LOCKABLE_ROLES and a["subject_id"] != identity.subject_id}
                  for a in rows[:500]]
         return _json({"items": items, "total": len(rows), "roles": sorted({x for a in _accounts() for x in a["roles"]}),
-                      "note": "Tài khoản mô phỏng; vai trò lấy từ tệp danh bạ, không đổi được trên trang này."})
+                      "note": "Tài khoản mô phỏng, chưa nối danh sách tài khoản của HUCE."})
 
     @r.get("/v1/admin/sign-ins")
     def admin_sign_ins(request: Request, before: Optional[float] = Query(None, gt=0), limit: int = Query(50, ge=1, le=200)):

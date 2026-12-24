@@ -22,6 +22,7 @@ class LocalStaffIdentityAdapter:
     def __init__(self, path, tenant):
         self.path, self.tenant = path, tenant
         self._attempts = {}
+        self.overlay = None  # AccountOverlay: a password changed on the web
 
     def directory(self):
         value = json.loads(self.path.read_text(encoding="utf-8"))
@@ -31,7 +32,7 @@ class LocalStaffIdentityAdapter:
                 or not is_valid_uuid7(value.get("subject_id", ""))
                 or not value.get("staff_code", "").startswith("LOCAL-STAFF-")):
             raise ValueError("Local staff scope mismatch")
-        return value
+        return value if self.overlay is None else self.overlay.entry(value, value["subject_id"])
 
     def authenticate(self, username, password):
         now = time.monotonic()

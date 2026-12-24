@@ -8,10 +8,11 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from campus247.application.campus_ops.audit_names import SOURCE_READ, TABLES, training_names
+from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
@@ -152,6 +153,9 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
+        # Not at the lock: until then its open pages are told that the account is locked, not only that nobody is signed in.
+        self.on_unlock: Callable[[Any, str], None] | None = None
         # With a configured business calendar the resolution target counts working time (SLA_CATALOG §6) and rooms close
         # on its closed days; without one the older rule applies (SLA_DAYS calendar days, rooms open every day).
         self.calendar = calendar if calendar is not None and calendar.configured else None
@@ -1238,10 +1242,11 @@ class CampusOpsService:
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_rooms")})
         if self.store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ann_announcements'"):
             codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ann_announcements")})
-        codes.update(training_names(self.store, (r["resource"] for r in rows if str(r["action"]).startswith("training."))))
+        codes.update(training_names(self.store, (r["resource"] for r in rows if str(r["action"]).startswith(OF_TRAINING))))
         codes.update(TABLES)
         kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
-                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"),
+                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"), ("grades.", "Điểm"), ("attendance.", "Điểm danh"),
+                 ("leave.", "Đơn xin nghỉ"), ("classes.", "Lớp học phần"), ("account.", "Tài khoản"),
                  ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"), ("source.", "Nguồn trích dẫn"))
 
         def resource(row: dict[str, Any]) -> str:
@@ -1556,6 +1561,8 @@ class CampusOpsService:
                 c.execute("DELETE FROM ops_push_outbox WHERE subject_id=? AND sent_at IS NULL", (account["subject_id"],))
             else:
                 c.execute("DELETE FROM ops_account_locks WHERE subject_id=?", (account["subject_id"],))
+                if self.on_unlock is not None:
+                    self.on_unlock(c, account["subject_id"])
             self.store.audit(c, identity.subject_id, "account.lock" if locked else "account.unlock", account["subject_id"],
                              {"reason": reason} if locked else {})
         return {"subject_id": account["subject_id"], "locked": locked}

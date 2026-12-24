@@ -8,6 +8,7 @@ import json
 import secrets
 import time
 from datetime import UTC, datetime
+from typing import Any
 
 from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -23,6 +24,7 @@ class LocalOwnerIdentityAdapter:
         # Failed attempts per username over the last minute. Per username, not one shared counter: unknown usernames
         # end here too, so a shared counter let anyone lock the owner out with five wrong guesses a minute.
         self._attempts: dict[str, list[float]] = {}
+        self.overlay: Any = None  # AccountOverlay: a password a contributor changed on the web; never the owner's
 
     def directory(self):
         value = json.loads(self.path.read_text(encoding="utf-8"))
@@ -46,6 +48,8 @@ class LocalOwnerIdentityAdapter:
         principals = [(value["owner_id"], value), *((entry["id"], entry) for entry in value.get("contributors", []))]
         subject, entry = next(((who, entry) for who, entry in principals
                                if hmac.compare_digest(username.encode(), entry["username"].encode())), (None, value))
+        if subject is not None and entry is not value and self.overlay is not None:
+            entry = self.overlay.entry(entry, subject)
         actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(entry["salt"]), n=16384, r=8, p=1).hex()
         if subject is None or not hmac.compare_digest(actual, entry["password_hash"]):
             raise ValueError("Invalid credentials")

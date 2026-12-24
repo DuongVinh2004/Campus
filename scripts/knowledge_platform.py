@@ -713,10 +713,37 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                                   reason="" if vapid else "Máy chủ chưa bật gửi thông báo đẩy. Thông báo vẫn hiện trong ứng dụng.")
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
+    # Accounts (docs/ACADEMIC_RECORDS_PLAN_20261224.md sections 5.2 and 6.8): the JSON files stay as they are, what the web changed is
+    # laid over them. Always on, whatever the switches say: with it off, a password somebody had replaced would work again.
+    from campus247.application.accounts.profile import Profiles
+    from campus247.application.accounts.service import Accounts
+    from campus247.infrastructure.identity.account_overlay import AccountOverlay
+    from campus247.infrastructure.identity.sign_in_log import network_of
+    from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema
+    ensure_accounts_schema(ops_service.store)
+    account_overlay = AccountOverlay(ops_service.store)
+    campus_adapter.use_accounts(account_overlay)
+
+    def department_names():  # the training office's tables are there only once it has been wired
+        rows = ops_service.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL ORDER BY name") if app.state.training else []
+        return {r["code"]: r["name"] for r in rows}
+
+    app.state.training = None
+    account_service = Accounts(ops_service.store, people=campus_adapter.people, authenticate=campus_adapter.authenticate, network_of=network_of,
+                               can_create=lambda: campus_adapter.directory is not None, departments=department_names)
+    account_profiles = Profiles(account_service)
+    ops_service.on_unlock = account_service.end_sessions
+    app.state.must_change_password = account_overlay.must_change
+    app.state.session_closed = account_service.closed
+
+    def session_opened(actor, request):
+        account_service.opened(actor, request.client.host if request.client else "", request.headers.get("user-agent", ""), account_service.mark())
+    app.state.session_opened = session_opened
+
     def admin_accounts():
         """Every account for the administrator page and for UAM sole_approver: names, roles and codes, never a hash or a key."""
-        return [{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")}
-                for a in campus_adapter.people()]
+        return [{**{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")},
+                 **account_service.describe(a)} for a in campus_adapter.people()]
 
     # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
     ops_service.accounts = admin_accounts
@@ -842,6 +869,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         from campus247.infrastructure.training.simulated_grades import SimulatedGrades
 
         def grades_for(student_code, term_id):
+            if feature_service.enabled("grades.book"):  # the marks published here (docs/ACADEMIC_RECORDS_PLAN_20261224.md section 6.7)
+                from campus247.infrastructure.training.recorded_grades import RecordedGrades
+                return RecordedGrades.from_store(ops_service.store, student_code, before_term_id=term_id)
             return SimulatedGrades.from_store(ops_service.store, student_code, before=term_id)
         # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
         roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
@@ -863,6 +893,22 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             training_sync = LearningSync(ops_service.store, learning_service, tenant_id=TENANT)
 
     feature_service.wire_at_startup("training.office", wire_training)
+
+    # Classes, attendance, marks (docs/ACADEMIC_RECORDS_PLAN_20261224.md): reads the timetable of the training office, writes rec_* only.
+    def wire_classes():
+        from campus247.infrastructure.records.wiring import academic_records
+        from campus247.infrastructure.records.workbook import read_table, write_table
+        from campus247.presentation.classes import create_classes_router
+        from campus247.presentation.grades import create_grades_router
+        records = academic_records(
+            ops_service.store, people=campus_adapter.people, is_active=lambda subject_id: not ops_service.is_locked(subject_id),
+            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact)
+        app.include_router(create_classes_router(records, write_table))
+        app.include_router(create_grades_router(records, write_table, read_table))
+        app.state.academic_records = records
+
+    app.state.academic_records = None
+    feature_service.wire_at_startup("classes.workspace", wire_classes)
 
     # Answer receipts (F4.2): the owner re-checks an answer against the current release. Writing them from the chat path waits for F4.1.
     from campus247.application.answer_evidence.receipts import AnswerReceiptService
@@ -924,11 +970,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Timetable answers (CAMPUS247_AGENT_TIMETABLE) read the published timetable, so they exist only when the training
     # office was wired at startup.
     from campus247.application.agents.timetable import TimetableAnswers
+    from campus247.application.agents.my_records import MyRecords
     training = getattr(app.state, "training", None)
+    timetable_answers = TimetableAnswers(training, ops_service.list_schedule) if training is not None else None
+    class_records = app.state.academic_records
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
-                                       timetable=(TimetableAnswers(training, ops_service.list_schedule)
-                                                  if training is not None else None))
+                                       timetable=timetable_answers,
+                                       records=(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled)
+                                                if class_records is not None and timetable_answers is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
@@ -1195,6 +1245,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     alert_manager = AlertManager(STATE / "ops-alerts", build_notifier(os.environ))
                     jobs.append(gated("alerts", lambda: run_alerts(
                         alert_manager, lambda: build_status(ops_config, client=alert_client, cache=alert_cache))))
+                    if getattr(application.state, "academic_records", None) is not None:
+                        from campus247.application.records.reminders import run_records_reminders
+                        jobs.append(gated("records_reminders", lambda: run_records_reminders(application.state.academic_records)))
                     if getattr(application.state, "training", None) is not None:
                         # Outbox of the training office: jobs a stopped process left, then the learning sync (plan §5).
                         from campus247.application.training.outbox import run_outbox
@@ -1243,9 +1296,47 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from concurrent.futures import ThreadPoolExecutor
     from campus247.presentation.fair_queue import FairQueue, QueueFull
     from campus247.application.identity.sign_in import PasswordSignIn
-    from campus247.ports.identity import AccountLocked, LoginRateLimited
+    from campus247.ports.identity import AccountLocked, LoginRateLimited, TemporaryPasswordExpired
+    EXPIRED_PASSWORD = "Mật khẩu tạm đã hết hạn. Liên hệ quản trị hệ thống để được cấp mật khẩu mới."  # noqa: S105 -- a message
     sign_in = FairQueue(ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in"))
-    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log)
+    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log, account_service)
+
+    def too_many_sign_ins():
+        return HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"})
+
+    def too_many_guesses():
+        return HTTPException(429, "Bạn đã nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn chờ thêm hoặc liên hệ quản trị hệ thống.",
+                             headers={"Retry-After": "60"})
+
+    def signed_in(token, actor, request):
+        response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
+            "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False,
+            "must_change_password": account_overlay.must_change(actor.subject_id)}, headers={"Cache-Control":"no-store"})
+        # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
+        response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
+        return response
+
+    async def change_password(request, actor, current, new):
+        """Check the current password, write the new one, and sign in again: both hash, so both wait in the sign-in queue."""
+        address, agent = request.client.host if request.client else "", request.headers.get("user-agent", "")
+
+        def change_and_enter():
+            return password_sign_in(account_service.change_password(actor, current, new, address), new, address, agent)
+        try:
+            return signed_in(*await sign_in.run(address, change_and_enter), request)
+        except QueueFull:
+            raise too_many_sign_ins() from None
+        except LoginRateLimited:
+            raise too_many_guesses() from None
+        except TemporaryPasswordExpired:
+            raise HTTPException(403, EXPIRED_PASSWORD) from None
+        except ValueError:
+            raise OpsError(422, "WRONG_PASSWORD", "Mật khẩu hiện tại không đúng.") from None
+
+    from campus247.infrastructure.records.workbook import read_table as read_accounts_table, write_table as write_accounts_table
+    from campus247.presentation.account import create_account_router
+    from campus247.ports.campus_ops import OpsError
+    app.include_router(create_account_router(account_service, account_profiles, change_password, write_accounts_table, read_accounts_table))
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1259,21 +1350,18 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             raise HTTPException(401)
         try:
             address = request.client.host if request.client else ""
-            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address)
+            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address, request.headers.get("user-agent", ""))
         except QueueFull:
-            raise HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"}) from None
+            raise too_many_sign_ins() from None
         except AccountLocked:
             raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.") from None
         except LoginRateLimited:
-            raise HTTPException(429, "Bạn đã nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn chờ thêm hoặc liên hệ quản trị hệ thống.",
-                                headers={"Retry-After": "60"}) from None
+            raise too_many_guesses() from None
+        except TemporaryPasswordExpired:
+            raise HTTPException(403, EXPIRED_PASSWORD) from None
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
-        response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
-            "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False}, headers={"Cache-Control":"no-store"})
-        # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
-        response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
-        return response
+        return signed_in(token, actor, request)
 
     from campus247.application.assistance.state_storage import StateScope
     from campus247.presentation.identity import get_current_identity
