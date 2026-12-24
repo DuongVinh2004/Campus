@@ -172,6 +172,27 @@ def test_every_answer_carries_a_request_id_and_the_security_headers(person, visi
         assert "content-security-policy" in answer.headers
 
 
+def test_a_request_refused_before_its_route_has_an_id_too(app, visitor, person, caplog):
+    """The size limit, the session and the limit a minute answer first; what they say must be findable in the log as well."""
+    too_big = person("student").post("/v1/tickets", content=b"x" * (5 << 20), headers={"Content-Type": "application/json"})
+    signed_out = visitor.post("/v1/tickets", content=b"x" * (1 << 20), headers={"Content-Type": "application/json"})
+    app.state.daily_usage.store.check_and_increment, count = _away, app.state.daily_usage.store.check_and_increment
+    try:
+        outage = person("student").get("/v1/tickets")
+    finally:
+        app.state.daily_usage.store.check_and_increment = count
+    for answer, status, code in ((too_big, 413, "PAYLOAD_TOO_LARGE"), (signed_out, 401, "AUTHENTICATION_REQUIRED"),
+                                 (outage, 503, "DEPENDENCY_UNAVAILABLE")):
+        body = answer.json()
+        assert (answer.status_code, body["code"]) == (status, code), answer.text
+        assert body["request_id"] == answer.headers["x-request-id"]
+    assert "handled_failure where=rate_limit.count" in caplog.text
+
+
+def _away(*_args, **_kwargs):
+    raise ConnectionError("database away")
+
+
 def test_the_smoke_test_asks_what_this_application_answers(app, visitor):
     """infra/cloud/smoke.py runs after every deploy: a wrong field there would take a good version back."""
     account = {"username": "student-two", "password": deployed_app.PASSWORD}

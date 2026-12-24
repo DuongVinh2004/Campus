@@ -378,7 +378,7 @@ export const vi = {
   "cpage.4": "Chưa chuẩn bị được hồ sơ. Hãy đăng nhập lại hoặc mở mục Dịch vụ học vụ.",
   "cpage.5": "Bạn đã dừng câu trả lời này. Phần đang viết dở đã được ẩn vì chưa kiểm xong.",
   "cpage.6": "Mất kết nối khi đang nhận câu trả lời. Hãy hỏi lại.",
-  "cpage2.1": "Trợ lý đang có nhiều người hỏi. Câu hỏi của bạn chưa được gửi, hãy thử lại sau ít giây.",
+  "cpage2.1": "Trợ lý đang bận hoặc tạm gián đoạn. Câu hỏi của bạn chưa được gửi, hãy thử lại sau ít phút.",
   "cpage2.2": "Bạn trả lời tiếp ở ô bên dưới để làm rõ câu hỏi đang chờ.",
   "cpage2.3": "Đề xuất dịch vụ chưa gửi. Chọn thông tin cần chia sẻ, sửa bản nháp rồi xem trước và xác nhận.",
   "cpage2.4": "Bạn cần giấy xác nhận để làm gì và nộp cho đơn vị nào? Chuẩn bị bản nháp để xem và sửa trước khi gửi.",

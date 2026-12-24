@@ -7,6 +7,7 @@ from __future__ import annotations
 import inspect
 from typing import Any
 
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import OpsError
 
 DAY_SECONDS = 86_400
@@ -24,7 +25,8 @@ class DailyUsage:
             outcome = self.store.check_and_increment(key=f"day:{subject_id}:{kind}", max_requests=limit, window_seconds=DAY_SECONDS)
             allowed, remaining, _ = await outcome if inspect.isawaitable(outcome) else outcome
         except Exception:  # the same store guards the requests a minute, and refuses too when it cannot count  # noqa: BLE001
-            raise OpsError(503, "DEPENDENCY_UNAVAILABLE", "Máy chủ đang quá tải. Hãy thử lại sau ít giây.") from None
+            note_failure("daily_usage.count")
+            raise OpsError(503, "DEPENDENCY_UNAVAILABLE", "Kho dữ liệu đang gián đoạn, yêu cầu của bạn chưa được nhận. Hãy thử lại sau ít phút.") from None
         if not allowed:
             raise OpsError(429, code, message)
         return remaining

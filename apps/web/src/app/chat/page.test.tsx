@@ -146,7 +146,7 @@ describe("ChatPage Authentication & Session Boundary (TASK-WEB-AUTH-002)", () =>
     fireEvent.click(screen.getByRole("button", { name: /Gửi/i }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Trợ lý đang có nhiều người hỏi/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Trợ lý đang bận hoặc tạm gián đoạn\. Câu hỏi của bạn chưa được gửi/).length).toBeGreaterThan(0);
     });
     expect(screen.queryByText(/Phiên đăng nhập đã hết hạn/i)).toBeNull();
   });

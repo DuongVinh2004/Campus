@@ -7,9 +7,11 @@ import threading
 from typing import Any
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.responses import JSONResponse, Response
+from starlette.responses import Response
 
+from campus247.observability.logs import note_failure
 from campus247.observability.ops_metrics import OPS, route_group
+from campus247.presentation.errors import create_problem_details
 
 
 @dataclass(frozen=True)
@@ -105,32 +107,23 @@ class AbuseLimiterMiddleware(BaseHTTPMiddleware):
                 outcome = await outcome
             allowed, remaining, retry_after = outcome
         except Exception:  # noqa: BLE001
+            note_failure("rate_limit.count")
             # AC-TASK-API-ABUSE-001-03: Fail-closed on expensive endpoints, bounded-safe otherwise
-            if rule.fail_closed:
-                return JSONResponse(
-                    status_code=503,
-                    content={
-                        "type": "urn:problem-type:service-unavailable",
-                        "title": "Service Unavailable",
-                        "status": 503,
-                        "detail": "Máy chủ đang quá tải. Hãy thử lại sau ít giây.",
-                    },
-                    headers={"Retry-After": "30"},
-                )
+            if rule.fail_closed:  # the store that counts is away: an outage, not a crowd
+                return create_problem_details(
+                    503, "DEPENDENCY_UNAVAILABLE", "Kho dữ liệu đang gián đoạn",
+                    "Kho dữ liệu đang gián đoạn, yêu cầu của bạn chưa được nhận. Hãy thử lại sau ít phút.",
+                    request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "30"})
             return await call_next(request)
 
         if not allowed:
             OPS.record_rate_limited(route_group(rule.path_prefix))
             # AC-TASK-API-ABUSE-001-01: Excess requests rejected before expensive work
-            return JSONResponse(
-                status_code=429,
-                content={
-                    "type": "urn:problem-type:rate-limit-exceeded",
-                    "title": "Too Many Requests",
-                    "status": 429,
-                    "detail": f"Rate limit exceeded. Maximum {rule.max_requests} requests per {rule.window_seconds}s.",
-                },
-                headers={
+            return create_problem_details(
+                429, "RATE_LIMITED", "Too Many Requests",
+                f"Rate limit exceeded. Maximum {rule.max_requests} requests per {rule.window_seconds}s.",
+                request, retryable=True, headers={
+                    "Cache-Control": "no-store",
                     "Retry-After": str(retry_after),
                     "X-RateLimit-Limit": str(rule.max_requests),
                     "X-RateLimit-Remaining": "0",

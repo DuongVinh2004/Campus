@@ -235,9 +235,6 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     app.state.retrieval_profile = retrieval_profile
     app.state.runtime_settings = settings
 
-    # 1. Request ID Middleware
-    app.add_middleware(RequestIdMiddleware)
-
     # Body size, inside the identity and rate limit middleware added below: it knows who asks, and a refused call reads nothing.
     from campus247.presentation.middleware.body_limits import BodyLimitMiddleware
     app.add_middleware(BodyLimitMiddleware)
@@ -347,6 +344,8 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last, so it is the outermost: a request the layers above refuse has its id too, in the answer and in the log.
+    app.add_middleware(RequestIdMiddleware)
 
     # Initialize shared services and stores for demo mode
     from campus247.infrastructure.llm.egress_policy import EgressPolicy, EgressViolationError

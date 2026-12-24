@@ -379,7 +379,7 @@ export const en: Record<MessageKey, string> = {
   "cpage.4": "The case could not be prepared. Sign in again or open Academic services.",
   "cpage.5": "You stopped this answer. The unfinished part is hidden because it was not checked.",
   "cpage.6": "The connection was lost while the answer was arriving. Please ask again.",
-  "cpage2.1": "The assistant is busy. Your question was not sent; try again in a few seconds.",
+  "cpage2.1": "The assistant is busy or away for a moment. Your question was not sent; try again in a minute.",
   "cpage2.2": "Reply below to clarify the pending question.",
   "cpage2.3": "A service suggestion that has not been sent. Choose what to share, edit the draft, then preview and confirm.",
   "cpage2.4": "What do you need the certificate for, and for which organisation? Prepare a draft to review and edit before sending.",

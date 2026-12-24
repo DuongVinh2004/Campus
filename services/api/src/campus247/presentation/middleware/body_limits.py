@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import re
 
+from fastapi import Request
 from starlette.responses import JSONResponse
+
+from campus247.presentation.errors import create_problem_details
 
 KIB, MIB = 1024, 1024 * 1024
 ANONYMOUS_BYTES = 64 * KIB
@@ -34,15 +37,11 @@ def body_limit(path: str, signed_in: bool) -> int:
     return next((limit for pattern, limit in UPLOAD_ROUTES if pattern.fullmatch(path)), DEFAULT_BYTES)
 
 
-def _refusal(path: str, signed_in: bool) -> JSONResponse:
-    if not signed_in and path != SIGN_IN:  # most often a session that ended while the person was writing or recording
-        return JSONResponse(status_code=401, content={
-            "type": "urn:problem-type:authentication-required", "title": "Authentication Required", "status": 401,
-            "code": "AUTHENTICATION_REQUIRED", "detail": "Phiên đăng nhập đã hết. Bạn đăng nhập lại rồi gửi."},
-            headers={"Cache-Control": "no-store", "Connection": "close"})
-    return JSONResponse(status_code=413, content={
-        "type": "urn:problem-type:payload-too-large", "title": "Payload Too Large", "status": 413, "code": "PAYLOAD_TOO_LARGE",
-        "detail": "Nội dung gửi lên quá lớn."}, headers={"Cache-Control": "no-store", "Connection": "close"})
+def _refusal(scope, signed_in: bool) -> JSONResponse:
+    status, code, title, detail = 413, "PAYLOAD_TOO_LARGE", "Payload Too Large", "Nội dung gửi lên quá lớn."
+    if not signed_in and scope["path"] != SIGN_IN:  # most often a session that ended while the person was writing or recording
+        status, code, title, detail = 401, "AUTHENTICATION_REQUIRED", "Authentication Required", "Phiên đăng nhập đã hết. Bạn đăng nhập lại rồi gửi."
+    return create_problem_details(status, code, title, detail, Request(scope), headers={"Cache-Control": "no-store", "Connection": "close"})
 
 
 class BodyLimitMiddleware:
@@ -55,7 +54,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         signed_in = (scope.get("state") or {}).get("identity") is not None
-        limit, refusal = body_limit(scope["path"], signed_in), _refusal(scope["path"], signed_in)
+        limit, refusal = body_limit(scope["path"], signed_in), _refusal(scope, signed_in)
         declared = next((value for name, value in scope["headers"] if name == b"content-length"), None)
         if declared is not None and (not declared.isdigit() or int(declared) > limit):
             return await refusal(scope, receive, send)

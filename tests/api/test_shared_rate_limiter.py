@@ -119,6 +119,9 @@ def test_middleware_fails_closed_when_the_shared_store_is_down():
     client = TestClient(app_with(Broken()))
     reply = client.get("/v1/x")
     assert reply.status_code == 503 and reply.headers["retry-after"] == "30"
+    body = reply.json()  # an outage with an id somebody can look up, not "too many people"
+    assert body["code"] == "DEPENDENCY_UNAVAILABLE" and body["retryable"] and "gián đoạn" in body["detail"]
+    assert body["request_id"] == reply.headers["x-request-id"]
 
 
 def test_missing_pool_fails_closed():
