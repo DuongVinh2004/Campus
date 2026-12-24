@@ -30,6 +30,7 @@ from campus247.infrastructure.knowledge.repository import public_row, json_value
 from campus247.infrastructure.retrieval.postgres_vector import authorized_rows_to_candidates
 from campus247.infrastructure.retrieval.public_knowledge import normalized
 from campus247.infrastructure.retrieval.tei import _identity, _json
+from campus247.observability.logs import note_failure
 from campus247.ports.citation_source import CitationSourceExcerpt
 from campus247.ports.reranker import RerankRequest
 
@@ -149,6 +150,7 @@ class KnowledgeReleaseRuntime:
             try:
                 await self.refresh()
             except Exception:
+                note_failure("knowledge.heartbeat")
                 self.current = None  # Existing ack expires; never retain a false serving claim.
 
     async def refresh(self):
@@ -182,6 +184,7 @@ class KnowledgeReleaseRuntime:
                                 _identity(info, adapter.profile.model_id, adapter.profile.model_revision, kind)
                     self.current = desired
             except Exception:
+                note_failure("knowledge.release_prepare")
                 error = "RELEASE_PREPARE_FAILED"
                 self.current = None
             async with self.repo.transaction() as conn:

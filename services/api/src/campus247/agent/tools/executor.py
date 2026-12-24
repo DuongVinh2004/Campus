@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 from campus247.agent.state import ExecutionContext, ToolPhase
 from campus247.domain.shared.values import generate_uuid7
+from campus247.observability.logs import note_failure
 
 
 class BlindRetryBlockedError(Exception):
@@ -172,6 +173,7 @@ class IdempotentToolExecutionCoordinator:
         except (TimeoutError, ConnectionError, BrokenPipeError):
             result = self._unknown(idempotency_key, action_name, correlation_id)
         except Exception:
+            note_failure(f"tool.{action_name}")
             result = self._failed_no_effect(idempotency_key, action_name, correlation_id)
 
         with self._lock:

@@ -22,6 +22,7 @@ from campus247.application.conversation.generation_policy import (
 from campus247.application.retrieval.citations import CitationBundle
 from campus247.application.retrieval.evidence_gate import parse_grounded_claims
 from campus247.domain.retrieval import RetrievalContext
+from campus247.observability.logs import note_failure
 from campus247.ports.llm import LlmGateway, LlmRequest, LlmResponse, LlmResponseStatus
 
 
@@ -36,6 +37,7 @@ async def sensitive_classifier_node(state: AgentState, gateway: LlmGateway | Non
     try:
         response = await _generate(gateway, nodes.classifier_request(state))
     except Exception:
+        note_failure("chat.safety_model")
         return nodes.sensitive_classifier_node(state)
     return nodes.sensitive_classifier_node(state, _response=response)
 
@@ -49,6 +51,7 @@ async def route_intent_node(state: AgentState, gateway: LlmGateway | None = None
     try:
         response = await _generate(gateway, nodes.intent_request(state))
     except Exception:
+        note_failure("chat.route_model")
         return nodes.route_intent_node(state)
     return nodes.route_intent_node(state, _response=response)
 

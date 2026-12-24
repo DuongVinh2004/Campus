@@ -21,7 +21,8 @@ from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsSto
 from campus247.ports.campus_ops import OpsError  # noqa: E402
 from campus247.ports.identity import IdentityRole  # noqa: E402
 from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
-from campus247.presentation.procedures import create_procedures_router, register_procedure_errors  # noqa: E402
+from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
+from campus247.presentation.procedures import create_procedures_router  # noqa: E402
 
 UNITS = RagV2Units(ROOT / "data" / "rag_v2_index")
 PROCS = load_procedures(ROOT / "config" / "procedures", service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text, strict=True)
@@ -164,7 +165,7 @@ def test_http_flow_and_text_recognition(svc):
     s, _, _ = svc
     app = FastAPI()
     register_ops_errors(app)
-    register_procedure_errors(app)
+    register_ops_errors(app)
     app.include_router(create_procedures_router(s))
 
     @app.middleware("http")

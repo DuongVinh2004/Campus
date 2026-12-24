@@ -42,7 +42,7 @@ sudo CAMPUS247_ROOT=/opt/campus247 CAMPUS247_DOMAIN=chat.example.edu.vn /opt/cam
 
 Idempotent. It installs packages, the dedicated Postgres cluster on 55437 (role and database created, password written only to
 `local-connection.json`, mode 0600), Node.js with a verified checksum, the Python 3.12 environment from `uv.lock`, a 2 GB swap file
-(safety net only), the systemd units rendered from the profile, Caddy, logrotate, the daily backup timer and a firewall that allows
+(safety net only), the systemd units rendered from the profile, Caddy, the log retention limits, the daily backup timer and a firewall that allows
 only 22 and 443. It starts nothing that calls the paid provider.
 
 ## First start (in this order)
@@ -119,7 +119,13 @@ The gateway writes two small files per provider call and the model server two or
 `infra/cloud/compact_ledgers.py` archives old records into one tar.gz per day, verified byte for byte before an original is removed
 (dry run by default; never run it on the local evidence set). `campus247-compact.timer` runs it daily at 04:20 over every
 model-server state directory (`--models-root`); the gateway ledger is left to a manual run, because a restart reads unsettled
-reservations by number however old they are. Service logs rotate weekly (`logrotate.conf`).
+reservations by number however old they are. Service logs are in the systemd journal, kept for 30 days
+and at most 2 GB (`journald-campus247.conf`).
+
+**Finding one request in the log.** An error answer carries `request_id` (and every answer the header `X-Request-Id`); the same id stands
+in brackets on every line written while that request was served, in the API and in the gateway:
+`journalctl -u campus247-api -u campus247-gateway --since today | grep <request id>`. A lookup that failed and was worked around is one
+line `handled_failure where=… error=… at=file:line repeated=N`, at most once a minute for each place; it never quotes what was asked.
 
 ## Malware scanning
 

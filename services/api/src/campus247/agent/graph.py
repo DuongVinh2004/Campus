@@ -46,6 +46,7 @@ from campus247.domain.retrieval import RetrievalContext
 from campus247.infrastructure.llm.fake import DeterministicFakeProvider
 from campus247.ports.llm import LlmGateway
 from campus247.agent.nodes import async_io
+from campus247.observability.logs import note_failure
 from campus247.rag_v2.understanding.normalize import fold as _fold
 
 import re as _re
@@ -518,6 +519,7 @@ class CampusAgentWorkflow:
             )
             return self._finish(raw_res, initial_state, turn)
         except Exception:
+            note_failure("chat.turn_sync")
             return self._failure(initial_state)
 
     async def arun(self, input_val: NormalizedTurn | str, *, retrieval_context: RetrievalContext | None = None) -> AgentState:
@@ -565,7 +567,7 @@ class CampusAgentWorkflow:
                 decision=str(final_state.terminal) if final_state.terminal else None,
                 tool_phase=str(final_state.tool_phase) if final_state.tool_phase else None)
         except Exception:
-            pass
+            note_failure("chat.trace")
         return final_state
 
     @staticmethod

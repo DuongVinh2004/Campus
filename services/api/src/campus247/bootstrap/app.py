@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response, JSONResponse
 
@@ -29,8 +31,12 @@ from campus247.bootstrap.telemetry import extract_trace_context
 from campus247.application.action.idempotency import IdempotencyLedger
 from campus247.presentation.errors import (
     http_exception_handler,
+    refusal,
+    sqlite_exception_handler,
+    unexpected_exception_handler,
     validation_exception_handler,
 )
+from campus247.observability.logs import REQUEST_ID, note_failure
 from campus247.application.audit.writer import AuditWriter
 from campus247.application.booking.availability import ExistingBooking, RoomInfo
 from campus247.application.conversation.messages import ConversationMessageService, ConversationRepository, ConversationStorageUnavailable
@@ -73,7 +79,7 @@ from campus247.presentation.capabilities import CapabilityManager
 from campus247.presentation.identity import IdentityMiddleware
 
 
-REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+PLAIN_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
@@ -82,8 +88,9 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         # The caller's own id is kept only when it is short and plain: it is repeated in the answer and in error records.
         given = request.headers.get("x-request-id", "")
-        request_id = given if REQUEST_ID.fullmatch(given) else generate_uuid7()
+        request_id = given if PLAIN_ID.fullmatch(given) else generate_uuid7()
         request.state.request_id = request_id
+        REQUEST_ID.set(request_id)
         response = await call_next(request)
         response.headers["X-Request-Id"] = request_id
         return response
@@ -99,6 +106,7 @@ async def lifespan(app: FastAPI):
         engine = get_engine(settings.DATABASE_URL)
         app.state.db_engine = engine
     except Exception:
+        note_failure("startup.database")
         app.state.database_initialization_failed = True
     knowledge_runtime = getattr(app.state, "knowledge_runtime", None)
     if knowledge_runtime is not None:
@@ -140,7 +148,7 @@ async def lifespan(app: FastAPI):
         try:
             await engine.dispose()
         except Exception:
-            pass
+            note_failure("shutdown.database")
 
 
 def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = None,
@@ -236,7 +244,10 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
 
     # Register RFC 9457 Problem Details Exception Handlers
     app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # an unknown address: the router's own class
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(sqlite3.OperationalError, sqlite_exception_handler)
+    app.add_exception_handler(Exception, unexpected_exception_handler)
 
     @app.exception_handler(ConversationStorageUnavailable)
     async def conversation_storage_failure(request: Request, exc):
@@ -592,6 +603,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
                 context = create_current_context(turn, identity)
             except Exception:
                 # Missing/stale server scope never falls back to fabricated grants.
+                note_failure("chat.retrieval_scope")
                 context = None
         if multi_agent_store is not None:
             def refresh_context():
@@ -682,8 +694,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         from campus247.application.knowledge.platform_models import PlatformError
         @app.exception_handler(PlatformError)
         async def knowledge_error(request, error):
-            return JSONResponse({"code": error.code, "detail": error.detail}, status_code=error.status,
-                                headers={"Cache-Control": "no-store"})
+            return refusal(request, error.status, error.code, error.detail)
         def platform_context(actor):
             turn = NormalizedTurn(session_id=actor.session_id, turn_id=generate_uuid7(), user_id=actor.subject_id, query="preview")
             return create_current_context(turn, actor)

@@ -11,7 +11,7 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from campus247.application.campus_ops.audit_names import TABLES, training_names
+from campus247.application.campus_ops.audit_names import SOURCE_READ, TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
@@ -415,9 +415,13 @@ class CampusOpsService:
         with self.store.tx() as c:
             replay = c.execute("SELECT * FROM ops_room_bookings WHERE owner_subject_id=? AND idempotency_key=?",
                                (identity.subject_id, idempotency_key)).fetchone()
-            if replay is not None:
-                return {**self._booking_view(dict(replay)), "replayed": True}
             preview = c.execute("SELECT * FROM ops_booking_previews WHERE id=?", (preview_id,)).fetchone()
+            if replay is not None:
+                asked = json.loads(preview["payload"]) if preview is not None and preview["owner_subject_id"] == identity.subject_id else None
+                # The same key for another room or hour is another booking: the first one is not its answer.
+                if asked is not None and any(asked[k] != replay[k] for k in ("room_id", "starts_at", "ends_at")):
+                    raise OpsError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một lượt đặt khác. Hãy xem trước lại rồi xác nhận.")
+                return {**self._booking_view(dict(replay)), "replayed": True}
             if preview is None or preview["owner_subject_id"] != identity.subject_id:
                 raise OpsError(404, "PREVIEW_NOT_FOUND", "Không tìm thấy bản xem trước; hãy xem trước lại.")
             if preview["used_at"] is not None:
@@ -802,20 +806,31 @@ class CampusOpsService:
             return t["due_at"]
         return _iso(self._shifted_due(_parse(t["due_at"], "due_at"), _parse(t["paused_at"], "paused_at"), datetime.now(timezone.utc)))
 
+    def _after_pause(self, due_at: str | None, paused_at: str, paused_seconds: int, until: datetime) -> tuple[int, str | None]:
+        """(pause total, due time) once the pause that began at `paused_at` is counted up to `until`."""
+        began = _parse(paused_at, "paused_at")
+        seconds = paused_seconds + int(max(until - began, timedelta(0)).total_seconds())
+        return seconds, _iso(self._shifted_due(_parse(due_at, "due_at"), began, until)) if due_at else due_at
+
+    def count_missed_pauses(self) -> int:
+        """Cases resolved straight from "waiting for the student" before 24/12/2026 kept that wait out of their pause, so the
+        service figures called them late. Such a row has a pause that began before it was resolved; running this again changes nothing."""
+        rows = self.store.query("SELECT id, due_at, paused_at, paused_seconds, resolved_at FROM ops_tickets_live WHERE status='RESOLVED' AND paused_at<resolved_at")
+        if rows:
+            with self.store.tx() as c:
+                for r in rows:
+                    seconds, due_at = self._after_pause(r["due_at"], r["paused_at"], int(r["paused_seconds"] or 0), _parse(r["resolved_at"], "resolved_at"))
+                    c.execute("UPDATE ops_tickets SET paused_seconds=?, due_at=?, paused_at=resolved_at WHERE id=? AND paused_at=?",
+                              (seconds, due_at, r["id"], r["paused_at"]))
+        return len(rows)
+
     def _set_status(self, c, t: dict[str, Any], status: str, *, assignee: tuple[str | None, str | None] | None = None) -> None:
         """One place that changes a ticket's status and keeps the SLA clock, the pause total and resolved_at right."""
         now = datetime.now(timezone.utc)
         paused_at, paused_seconds, due_at = t.get("paused_at"), int(t.get("paused_seconds") or 0), t["due_at"]
-        was_stopped, stops = t["status"] in CLOCK_STOPPED, status in CLOCK_STOPPED
-        if stops and not (was_stopped and paused_at):
-            paused_at = _iso(now)
-        elif was_stopped and not stops:
-            if paused_at:
-                span = max(now - _parse(paused_at, "paused_at"), timedelta(0))
-                paused_seconds += int(span.total_seconds())
-                if due_at:
-                    due_at = _iso(self._shifted_due(_parse(due_at, "due_at"), _parse(paused_at, "paused_at"), now))
-            paused_at = None
+        if t["status"] in CLOCK_STOPPED and paused_at:  # also from one stopped status to another: waiting for the student, then resolved
+            paused_seconds, due_at = self._after_pause(due_at, paused_at, paused_seconds, now)
+        paused_at = _iso(now) if status in CLOCK_STOPPED else None
         resolved_at = _iso(now) if status in ("RESOLVED", "REJECTED") else (None if status in TICKET_OPEN else t.get("resolved_at"))
         who = assignee if assignee is not None else (t["assignee_subject_id"], t["assignee_display"])
         c.execute("""UPDATE ops_tickets SET status=?, assignee_subject_id=?, assignee_display=?, paused_at=?, paused_seconds=?,
@@ -841,9 +856,22 @@ class CampusOpsService:
                  "visibility": e["visibility"], "created_at": e["created_at"]} for e in self.store.query(sql, (ticket_id,))]
 
     @staticmethod
-    def _add_event(c, ticket_id: str, identity: IdentityContext, kind: str, body: str, visibility: str = "PUBLIC") -> None:
-        c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                  (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, kind, body, visibility, now_iso()))
+    def _add_event(c, ticket_id: str, identity: IdentityContext, kind: str, body: str, visibility: str = "PUBLIC", key: str = "") -> None:
+        c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at,client_key) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, kind, body, visibility, now_iso(), key or None))
+
+    @staticmethod
+    def _reply_kept(c, ticket_id: str, identity: IdentityContext, text: str, key: str) -> bool:
+        """True when this very reply is already on the case: the first answer was lost on the way and the person sent it again."""
+        if len(key) > 120:
+            raise OpsError(422, "INVALID_BODY", "Khóa chống gửi trùng dài quá 120 ký tự.")
+        kept = key and c.execute("SELECT body FROM ops_ticket_events WHERE ticket_id=? AND actor_subject_id=? AND client_key=?",
+                                 (ticket_id, identity.subject_id, key)).fetchone()
+        if not kept:
+            return False
+        if kept["body"] != text:
+            raise OpsError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một phản hồi khác. Hãy tải lại trang rồi gửi lại.")
+        return True
 
     def submit_ticket(self, identity: IdentityContext, body: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         code = require_student(identity)
@@ -948,7 +976,7 @@ class CampusOpsService:
         if t["assignee_subject_id"]:
             self.store.notify(c, t["assignee_subject_id"], "TICKET", title, body, f"/staff?id={t['id']}")
 
-    def student_reply(self, identity: IdentityContext, ticket_id: str, text: str) -> dict[str, Any]:
+    def student_reply(self, identity: IdentityContext, ticket_id: str, text: str, key: str = "") -> dict[str, Any]:
         text = text.strip()
         if not 1 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Nội dung phản hồi cần từ 1 đến 2000 ký tự.")
@@ -956,14 +984,15 @@ class CampusOpsService:
             t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
-            if t["status"] not in TICKET_OPEN:
-                raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm phản hồi được.")
-            t = dict(t)
-            self._add_event(c, ticket_id, identity, "STUDENT_REPLY", text)
-            new_status = "IN_REVIEW" if t["status"] == "NEED_INFO" else t["status"]
-            self._set_status(c, t, new_status)
-            self._notify_assignee(c, t, f"Sinh viên phản hồi hồ sơ {t['code']}", text[:140])
-            self.store.audit(c, identity.subject_id, "ticket.student_reply", ticket_id, {})
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                if t["status"] not in TICKET_OPEN:
+                    raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm phản hồi được.")
+                t = dict(t)
+                self._add_event(c, ticket_id, identity, "STUDENT_REPLY", text, key=key)
+                new_status = "IN_REVIEW" if t["status"] == "NEED_INFO" else t["status"]
+                self._set_status(c, t, new_status)
+                self._notify_assignee(c, t, f"Sinh viên phản hồi hồ sơ {t['code']}", text[:140])
+                self.store.audit(c, identity.subject_id, "ticket.student_reply", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
     def resume_after_file(self, c, t: dict[str, Any], identity: IdentityContext) -> None:
@@ -1080,7 +1109,17 @@ class CampusOpsService:
                 self.store.audit(c, identity.subject_id, "ticket.claim", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
-    def staff_reply(self, identity: IdentityContext, ticket_id: str, text: str, set_status: str | None) -> dict[str, Any]:
+    @staticmethod
+    def _heard_since(c, t: dict[str, Any], last_event: str) -> bool:
+        """The student wrote or sent a file after the last event the officer had on screen."""
+        return c.execute("SELECT 1 FROM ops_ticket_events WHERE ticket_id=? AND actor_subject_id=? AND rowid > "
+                         "COALESCE((SELECT rowid FROM ops_ticket_events WHERE id=? AND ticket_id=?), 0) LIMIT 1",
+                         (t["id"], t["owner_subject_id"], last_event, t["id"])).fetchone() is not None
+
+    def staff_reply(self, identity: IdentityContext, ticket_id: str, text: str, set_status: str | None, key: str = "",
+                    last_event: str = "") -> dict[str, Any]:
+        """Answer the student and, when asked, move the case. `last_event` is the newest line the officer had read: a
+        decision is not taken over something the student sent in the meantime, because a refused case never reopens."""
         require_staff(identity)
         text = text.strip()
         if not 1 <= len(text) <= 2000:
@@ -1088,17 +1127,20 @@ class CampusOpsService:
         if set_status is not None and set_status not in STAFF_TARGETS:
             raise OpsError(422, "INVALID_STATUS", "Trạng thái đích không hợp lệ.")
         with self.store.tx() as c:
-            t = self._workable(c, identity, ticket_id)
-            self._add_event(c, ticket_id, identity, "STAFF_REPLY", text)
-            status = set_status or ("IN_REVIEW" if t["status"] == "SUBMITTED" else t["status"])
-            assignee = (identity.subject_id, identity.display_name) if t["assignee_subject_id"] is None else (t["assignee_subject_id"], t["assignee_display"])
-            t = dict(t)
-            self._set_status(c, t, status, assignee=assignee)
-            if status != t["status"]:
-                self._add_event(c, ticket_id, identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS[status]}")
-            title = REPLY_TITLES.get(set_status or "", "Phản hồi mới cho hồ sơ {code}").format(code=t["code"])
-            self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
-            self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
+            # Before the checks below: the first sending may have closed the case, and that is a success, not a refusal.
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                t = dict(self._workable(c, identity, ticket_id))
+                if set_status is not None and last_event and self._heard_since(c, t, last_event):
+                    raise OpsError(409, "TICKET_CHANGED", "Sinh viên vừa gửi thêm nội dung cho hồ sơ này. Đọc phần mới rồi hãy đổi trạng thái.")
+                self._add_event(c, ticket_id, identity, "STAFF_REPLY", text, key=key)
+                status = set_status or ("IN_REVIEW" if t["status"] == "SUBMITTED" else t["status"])
+                assignee = (identity.subject_id, identity.display_name) if t["assignee_subject_id"] is None else (t["assignee_subject_id"], t["assignee_display"])
+                self._set_status(c, t, status, assignee=assignee)
+                if status != t["status"]:
+                    self._add_event(c, ticket_id, identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS[status]}")
+                title = REPLY_TITLES.get(set_status or "", "Phản hồi mới cho hồ sơ {code}").format(code=t["code"])
+                self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
+                self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
         return self.ticket_detail(identity, ticket_id)
 
     def staff_takeover(self, identity: IdentityContext, ticket_id: str, reason: str) -> dict[str, Any]:
@@ -1199,7 +1241,7 @@ class CampusOpsService:
         codes.update(TABLES)
         kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
                  ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"),
-                 ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"))
+                 ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"), ("source.", "Nguồn trích dẫn"))
 
         def resource(row: dict[str, Any]) -> str:
             value = row["resource"]
@@ -1223,7 +1265,7 @@ class CampusOpsService:
         bookings = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_room_bookings_live GROUP BY status")}
         upcoming = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE status='CONFIRMED' AND starts_at>?", (now,))["n"]
         rooms = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_rooms_live GROUP BY status")}
-        audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit ORDER BY id DESC LIMIT 20")
+        audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit WHERE action<>? ORDER BY id DESC LIMIT 20", (SOURCE_READ,))
         audit = self._readable_audit(identity, audit)
         return {"tickets": {"by_status": statuses, "overdue": overdue, "total": sum(statuses.values())},
                 "bookings": {"by_status": bookings, "upcoming": upcoming},
@@ -1411,6 +1453,9 @@ class CampusOpsService:
         if action:
             clauses.append("action LIKE ?")
             args.append(action.replace("%", "") + "%")  # prefix match ("ticket." finds every case action)
+        elif not actor and not resource:
+            clauses.append("action<>?")
+            args.append(SOURCE_READ)
         if resource:
             clauses.append("resource=?")
             args.append(resource)

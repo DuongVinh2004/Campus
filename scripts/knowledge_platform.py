@@ -442,7 +442,7 @@ def models_probe(url="http://127.0.0.1:18081/info", *, keep_seconds=15.0):
 async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247_worker.knowledge import KnowledgeIngestionWorker
     from knowledge_worker_loop import ErrorLog, serve_worker
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stderr)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", stream=sys.stderr)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per embedded passage otherwise
     if heartbeat_file:
         heartbeat_file = checked_path(Path(heartbeat_file).absolute(), ROOT)
@@ -618,6 +618,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     print(json.dumps({"gate_diagnostic": value}), flush=True)
         gate_logger = logging.getLogger("campus247.evidence_gate")
         gate_logger.setLevel(logging.INFO)
+        gate_logger.propagate = False  # its handler writes the whole line
         gate_logger.addHandler(GateDiagnostics())
         from campus247.application.retrieval.semantic_support import SemanticClaimVerifier
         if os.environ.get("CAMPUS247_GATEWAY_URL"):
@@ -666,7 +667,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     feature_runtime.install(feature_service)
     os.environ["CAMPUS247_IDEMPOTENCY_DB"] = str(bundle["action-idempotency.sqlite3"] if bundle else checked_path(STATE / "action-idempotency.sqlite3", ROOT))
     conversations = SQLiteConversationRepository(bundle["conversations.sqlite3"] if bundle else checked_path(STATE / "conversations.sqlite3", ROOT))
-    app = create_app(runtime_settings=settings, synthetic_tenant_id=TENANT, retrieval_context_factory=factory,
+    from campus247.infrastructure.repositories.source_read_audit import SourceReadAudit
+    from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
+    ops_store = CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT))
+    app = create_app(runtime_settings=settings, citation_source_audit_writer=SourceReadAudit(ops_store), synthetic_tenant_id=TENANT, retrieval_context_factory=factory,
         knowledge_runtime=runtime, llm_gateway=gateway, claim_verifier=verifier,
         conversation_repository=conversations,
         identity_adapter_override=campus_adapter, feature_service=feature_service)
@@ -681,11 +685,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Durable campus operations (rooms, timetable, notifications, tickets, staff queue, admin overview).
     # The older in-memory demo routes for the same paths are removed so nothing writes to a volatile store.
     from campus247.application.campus_ops.service import CampusOpsService
-    from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
     from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
     from campus247.infrastructure.repositories.business_calendar_file import load_business_calendar
     # Business calendar (SLA_CATALOG §6): working-time SLA and room closures. A demo calendar until a unit approves one.
-    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)),
+    ops_service = CampusOpsService(ops_store,
                                    calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"))
     # Case attachments: scanned by the shared malware scanner before they are kept; no scanner = no file accepted.
     from campus247.application.campus_ops.attachments import TicketAttachmentService
@@ -873,8 +876,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         body = rag_units.text(unit_id)
         return None if body is None else hashlib.sha256(body.encode("utf-8")).hexdigest()
 
+    receipt_store = AnswerReceiptStore(checked_path(identity_root / "answer-receipts.sqlite3", ROOT))
     receipt_service = AnswerReceiptService(
-        AnswerReceiptStore(checked_path(identity_root / "answer-receipts.sqlite3", ROOT)), current_unit_sha=current_unit_sha,
+        receipt_store, current_unit_sha=current_unit_sha,
         current_release=lambda: rag_units.release()["release_id"], enabled=lambda: feature_service.enabled("chat.evidence_receipts"),
         version_state=rag_units.version_state)
     app.include_router(create_answer_receipts_router(receipt_service))
@@ -901,13 +905,12 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.campus_ops.service import SERVICE_KINDS
     from campus247.application.procedures.service import ProcedureService
     from campus247.domain.procedures import load_procedures
-    from campus247.presentation.procedures import create_procedures_router, register_procedure_errors
+    from campus247.presentation.procedures import create_procedures_router
     procedure_service = ProcedureService(
         ops_service.store, ops_service,
         load_procedures(ROOT / "config/procedures", service_kinds=set(SERVICE_KINDS), unit_text=rag_units.text),
         signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled)
     app.include_router(create_procedures_router(procedure_service))
-    register_procedure_errors(app)
     app.state.procedures = procedure_service
 
     # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
@@ -1053,8 +1056,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3",
-        sender_key=settings.CONFIRMATION_SIGNING_KEY.encode()), release_time=freshness_service.release_served_at))
+    gap_reports = GapReportStore(STATE / "gap-reports.sqlite3", sender_key=settings.CONFIRMATION_SIGNING_KEY.encode())
+    app.include_router(create_gap_report_router(gap_reports, release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):
@@ -1125,6 +1128,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
+                    from campus247.application.privacy.retention_job import run_retention
+                    jobs.append(gated("retention", lambda: run_retention({
+                        "gap_reports": lambda now: gap_reports.purge(now=now),
+                        "answer_receipts": lambda now: receipt_store.purge_expired(now.isoformat(timespec="seconds"))})))
+                    await asyncio.to_thread(ops_service.count_missed_pauses)
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
                     jobs.append(gated("room_request_expiry", lambda: run_room_request_expiry(ops_service)))
                     if push_dispatcher is not None:
@@ -1401,12 +1409,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
 
 def _log_config():
-    from copy import deepcopy
-
-    import uvicorn
-    logs = deepcopy(uvicorn.config.LOGGING_CONFIG)
-    logs["loggers"]["campus247.learning.metrics"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
-    return logs
+    from campus247.observability.logs import log_config
+    return log_config()
 
 
 async def serve(port, generation=False, frontend_port=None, *, rehearsal=None, learning_rehearsal=None):

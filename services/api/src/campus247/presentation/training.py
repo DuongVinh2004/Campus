@@ -23,6 +23,7 @@ from campus247.application.training.service import (
     TrainingService,
 )
 from campus247.ports.identity import IdentityContext
+from campus247.presentation.errors import refusal
 from campus247.presentation.identity import get_current_identity
 from campus247.presentation.middleware.abuse_limits import RateLimitRule
 
@@ -124,9 +125,7 @@ def register_training_errors(app: FastAPI) -> None:
     """problem+json for a refusal backed by rule findings (OpsError itself is handled by register_ops_errors)."""
     @app.exception_handler(TrainingError)
     async def training_error(request: Request, exc: TrainingError):
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content={
-            "type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail,
-            "status": exc.status, "detail": exc.detail, "code": exc.code, "retryable": False, "findings": exc.findings})
+        return refusal(request, exc.status, exc.code, exc.detail, extra={"findings": exc.findings}, retryable=False)
 
 
 def _json(content: Any, status: int = 200) -> JSONResponse:

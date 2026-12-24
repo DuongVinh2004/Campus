@@ -17,7 +17,9 @@ import argparse
 import hmac
 import json
 import logging
+import logging.config
 import os
+import re
 import secrets
 import sys
 import time
@@ -34,12 +36,14 @@ from fastapi.responses import JSONResponse  # noqa: E402
 
 from campus247.infrastructure.llm.gateway_wire import (  # noqa: E402
     MAX_BODY_BYTES, WireError, request_from_json, response_to_json)
+from campus247.observability.logs import REQUEST_ID, log_config  # noqa: E402
 
 STATE = ROOT / "infra/local/public-rag-20261013"
 TOKEN_FILE = STATE / "gateway-sidecar.token"
 CAP_FILE = STATE / "gateway-daily-cap.json"
 ICT = timezone(timedelta(hours=7))
 LOG = logging.getLogger("campus247.gateway")
+PLAIN_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class CapReached(Exception):
@@ -124,6 +128,8 @@ def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
     async def generate(request: Request):
         if not authorized(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+        given = request.headers.get("x-request-id", "")
+        REQUEST_ID.set(given if PLAIN_ID.fullmatch(given) else "-")
         raw = await request.body()
         if len(raw) > MAX_BODY_BYTES:
             return JSONResponse({"error": "body too large"}, status_code=413)
@@ -185,7 +191,7 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.concurrency <= 200 or args.daily_call_cap < 0 or Decimal(args.daily_usd_cap) < 0:
         raise SystemExit("invalid limits")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.config.dictConfig(log_config())
     import uvicorn
     gateway = build_gateway(args.concurrency)  # takes the ledger lease first: a second sidecar fails closed here
     try:
@@ -193,7 +199,7 @@ def main() -> None:
         cap = DailySpendCap(CAP_FILE, gateway.budget.snapshot, usd_cap=Decimal(args.daily_usd_cap), call_cap=args.daily_call_cap)
         LOG.warning("gateway_sidecar_started port=%d concurrency=%d daily_usd_cap=%s daily_call_cap=%d", args.port,
                     args.concurrency, args.daily_usd_cap, args.daily_call_cap)
-        uvicorn.run(create_sidecar_app(gateway, token, cap), host="127.0.0.1", port=args.port, log_level="warning")
+        uvicorn.run(create_sidecar_app(gateway, token, cap), host="127.0.0.1", port=args.port, log_level="warning", log_config=None)
     finally:
         gateway.close()
 

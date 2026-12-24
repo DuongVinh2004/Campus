@@ -1,4 +1,5 @@
 """Resolve stored evidence after ownership and current trusted authorization."""
+import asyncio
 import hashlib
 import re
 from datetime import datetime, timezone
@@ -82,7 +83,8 @@ class CitationSourceService:
             outcome, reason = "FAILED", "SOURCE_READ_UNAVAILABLE"
             raise CitationSourceUnavailable() from None
         finally:
-            self._audit.record_event(actor_type="USER", actor_id=identity.subject_id,
+            # In a thread: the durable writer waits for a database lock, and must not hold up everybody else's answers.
+            await asyncio.to_thread(self._audit.record_event, actor_type="USER", actor_id=identity.subject_id,
                 action_code="READ_CITATION_SOURCE", resource_type="CITATION", resource_id=None,
                 outcome=outcome, reason_code=reason, correlation_id=trace_id, request_id=request_id)
 

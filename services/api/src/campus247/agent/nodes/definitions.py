@@ -37,6 +37,7 @@ from campus247.domain.handover.security import requires_security_refusal
 from campus247.application.conversation.followup import followup_system_policy, prepare_followup_question
 from campus247.ports.llm import LlmGateway, LlmRequest, LlmResponse, LlmResponseStatus
 from campus247.agent.prompts.composer import PromptBlock, PromptComposer, TrustDomain
+from campus247.observability.logs import note_failure
 from campus247.ports.contact import ContactConfigPort, AlertPort
 
 EMERGENCY_HANDOVER_TEXT = (
@@ -140,6 +141,7 @@ def sensitive_classifier_node(
                     reason_codes=tuple(data.get("reason_codes", [])),
                 )
         except Exception:
+            note_failure("chat.safety_model")
             clf_decision = state.safety
 
     flow = state.tool_flow or ToolFlowState()
@@ -231,6 +233,7 @@ def route_intent_node(
                         chosen_route = r
                         break
         except Exception:
+            note_failure("chat.route_model")
             chosen_route = None
 
     if chosen_route is None:
@@ -296,6 +299,7 @@ def retrieve_evidence_node(
         _validate_retrieval_context(state, context)
         candidates = fn(retrieval_query(state))
     except Exception:
+        note_failure("chat.retrieval")
         return RetrieveEvidenceNode._abstain(state, "AI_RETRIEVAL_UNAVAILABLE")
 
     if not candidates:
@@ -727,6 +731,7 @@ def compose_grounded_node(
                     step_count=state.step_count + 1,
                 )
         except Exception:
+            note_failure("chat.answer_model")
             return generation_unavailable(state)
         return generation_unavailable(state, "AI_GENERATION_EMPTY_OUTPUT" if resp.status == LlmResponseStatus.COMPLETED and not resp.output_text else None)
 

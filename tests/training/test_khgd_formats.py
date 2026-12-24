@@ -49,7 +49,7 @@ def real_pdf(catalog_id: str) -> Path:
 
 def printed_numbers(path: Path) -> dict:
     """What the document prints, read with regular expressions over pypdf's plain text only."""
-    logging.disable(logging.CRITICAL)
+    logging.getLogger("pypdf").setLevel(logging.ERROR)  # it warns once per font; silencing every logger would hide other tests' lines
     text = "\n".join((page.extract_text() or "") for page in PdfReader(path).pages)
     codes = CODE_TEXT.findall(text)
     rows = [[int(n) for n in line.split()] for line in text.splitlines() if re.fullmatch(r"\s*\d{1,2}(?:\s+\d{1,2}){5,}\s*", line)]

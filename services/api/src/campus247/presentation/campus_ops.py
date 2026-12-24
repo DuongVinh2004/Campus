@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse, Response
 
 from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.errors import refusal
 from campus247.presentation.fields import MAX_STORED_INT
 from campus247.presentation.identity import get_current_identity
 from campus247.features import runtime as feature_runtime
@@ -65,6 +66,7 @@ class TicketBody(_Body):
 class TextBody(_Body):
     body: str = Field(max_length=3000)
     set_status: Optional[str] = Field(default=None, max_length=20)
+    last_event: str = Field(default="", max_length=64)  # the newest line of the case the officer had read
 
 
 class StatusBody(_Body):
@@ -110,9 +112,7 @@ class LockBody(_Body):
 def register_ops_errors(app: FastAPI) -> None:
     @app.exception_handler(OpsError)
     async def ops_error(request: Request, exc: OpsError):
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content={
-            "type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail,
-            "status": exc.status, "detail": exc.detail, "code": exc.code, "retryable": exc.status in (503, 429)})
+        return refusal(request, exc.status, exc.code, exc.detail, errors=getattr(exc, "errors", None) or None)
 
 
 def _json(content: Any, status: int = 200) -> JSONResponse:
@@ -279,8 +279,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.ticket_detail(get_current_identity(request), ticket_id))
 
     @r.post("/v1/tickets/{ticket_id}/reply")
-    def ticket_reply(ticket_id: str, body: TextBody, request: Request):
-        return _json(service.student_reply(get_current_identity(request), ticket_id, body.body))
+    def ticket_reply(ticket_id: str, body: TextBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.student_reply(get_current_identity(request), ticket_id, body.body, idempotency_key or ""))
 
     @r.post("/v1/tickets/{ticket_id}/cancel")
     def ticket_cancel(ticket_id: str, body: ReasonBody, request: Request):
@@ -357,8 +357,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.staff_takeover(get_current_identity(request), ticket_id, body.reason))
 
     @r.post("/v1/staff/tickets/{ticket_id}/reply")
-    def staff_reply(ticket_id: str, body: TextBody, request: Request):
-        return _json(service.staff_reply(get_current_identity(request), ticket_id, body.body, body.set_status))
+    def staff_reply(ticket_id: str, body: TextBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.staff_reply(get_current_identity(request), ticket_id, body.body, body.set_status, idempotency_key or "", body.last_event))
 
     @r.post("/v1/staff/tickets/{ticket_id}/status")
     def staff_status(ticket_id: str, body: StatusBody, request: Request):

@@ -126,12 +126,15 @@ fi
 log "systemd units from profile $PROFILE"
 "$ROOT/.venv/bin/python" "$ROOT/infra/cloud/render_units.py" --profile "$PROFILE" --root "$ROOT" --user "$RUN_USER" \
   --python "$ROOT/.venv/bin/python" --node /usr/local/bin/node --out /etc/systemd/system
-install -m 0644 "$ROOT/infra/cloud/logrotate.conf" /etc/logrotate.d/campus247
+install -d -m 0755 /etc/systemd/journald.conf.d
+install -m 0644 "$ROOT/infra/cloud/journald-campus247.conf" /etc/systemd/journald.conf.d/campus247.conf
+rm -f /etc/logrotate.d/campus247  # an earlier version of this kit rotated files that no service writes
 install -m 0755 "$ROOT/infra/cloud/backup.sh" /usr/local/sbin/campus247-backup
 install -m 0755 "$ROOT/infra/cloud/restore.sh" /usr/local/sbin/campus247-restore
 install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehearse
 if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
+  systemctl restart systemd-journald  # reads the retention limits
   systemctl enable campus247-models campus247-gateway campus247-api campus247-worker campus247-frontend campus247-asr >/dev/null
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/

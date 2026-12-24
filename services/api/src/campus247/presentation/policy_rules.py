@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from campus247.application.policy_rules.service import PolicyInputInvalid
 from campus247.domain.access_matrix import allows
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.errors import refusal
 from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
@@ -63,9 +64,7 @@ class ConfirmBody(BaseModel):
 def register_policy_rule_errors(app) -> None:
     @app.exception_handler(PolicyInputInvalid)
     async def invalid(request: Request, exc: PolicyInputInvalid):
-        return JSONResponse(status_code=422, headers=NO_STORE, content={
-            "type": "https://campus247.example/problems/policy-input-invalid", "title": exc.detail, "status": 422,
-            "detail": exc.detail, "code": "POLICY_INPUT_INVALID", "errors": exc.errors, "retryable": False})
+        return refusal(request, 422, "POLICY_INPUT_INVALID", exc.detail, errors=exc.errors)
 
 
 def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:

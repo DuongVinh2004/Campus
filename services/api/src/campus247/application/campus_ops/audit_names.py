@@ -36,6 +36,7 @@ _TRAINING = (
      "trn_withdrawals x JOIN trn_enrolments e ON e.id = x.enrolment_id JOIN trn_sections s ON s.id = e.section_id"),
     ("x.student_code || ', học phần ' || x.course_code", "trn_wishes x"),
 )
+SOURCE_READ = "source.read"  # one row for every cited source opened; the plain list of the log leaves them out
 # Writes about a whole table.
 TABLES = {"ops_audit": "Nhật ký vận hành", "ops_rooms": "Phòng", "ops_tickets": "Hồ sơ"}
 _CHUNK = 500  # under SQLite's limit of variables in one statement

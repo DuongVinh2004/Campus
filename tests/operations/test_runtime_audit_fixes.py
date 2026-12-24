@@ -59,6 +59,7 @@ def operational(monkeypatch, tmp_path):
     def create_app(**kwargs):
         app = FastAPI()
         app.state.actor_state_store = SimpleNamespace(get=lambda *a: None)
+        app.state.daily_usage = app.state.ai_turn_limit = None
         app.add_middleware(IdentityMiddleware, adapter=Adapter(),
             session_service=SimpleNamespace(is_revoked=lambda token: token == "revoked"))
         return app
