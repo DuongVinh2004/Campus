@@ -11,6 +11,7 @@ import { searchKey } from "@/features/knowledge/platform-model";
 import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { StaffCase, focusReply } from "./StaffCase";
 import { dueText } from "./due-text";
+import { useDeskDrafts } from "./desk-drafts";
 
 export interface StaffTicketsConsoleProps {
   initialId?: string | null;
@@ -41,6 +42,8 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   // 403: this account may not work the queue. Retrying or polling cannot change that.
   const [queueForbidden, setQueueForbidden] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // The last quiet refresh failed: what is on screen is older than it looks.
+  const [stale, setStale] = useState(false);
 
   const [filter, setFilter] = useState<FilterKey>("open");
   const [mineOnly, setMineOnly] = useState(false);
@@ -52,8 +55,10 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const [chosen, setChosen] = useState(initialId !== null);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  // What an officer has typed stays with its case: opening another one to compare must not lose it.
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // What an officer has typed stays with its case: opening another one to compare, or another page, must not lose it.
+  const [drafts, setDraft] = useDeskDrafts();
+  // The student wrote while the case was open: the officer is told, because their half-written answer may no longer fit.
+  const [news, setNews] = useState<string | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const latestQueue = useRef(0);
   const latestDetail = useRef(0);
@@ -65,10 +70,11 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       if (request !== latestQueue.current) return;
       setQueue(result);
       setQueueError(null);
+      setStale(false);
     } catch (err) {
       if (request !== latestQueue.current) return;
       if (err instanceof ApiClientError && err.status === 403) setQueueForbidden(true);
-      if (!quiet) setQueueError(problemMessage(err));
+      if (quiet) setStale(true); else setQueueError(problemMessage(err));
     }
   }, [mineOnly, query, unit]);
 
@@ -83,17 +89,34 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     }
   }, []);
 
+  // The open case is read again with the queue, quietly: a failure leaves it as it is.
+  const shownDetail = useRef(detail);
+  shownDetail.current = detail;
+  const refreshDetail = useCallback(async () => {
+    const before = shownDetail.current;
+    if (!before) return;
+    const request = latestDetail.current;
+    try {
+      const next = await staffApi.detail(before.id);
+      if (request !== latestDetail.current || shownDetail.current !== before) return; // opened, changed or left meanwhile
+      const seen = new Set(before.events.map((event) => event.id));
+      if (next.events.every((event) => seen.has(event.id)) && next.status === before.status && next.assignee_display === before.assignee_display) return;
+      if (next.events.some((event) => !seen.has(event.id) && event.actor_role === "STUDENT")) setNews(next.id);
+      setDetail(next);
+    } catch { /* the queue's own refresh says when the screen is behind */ }
+  }, []);
+
   useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
 
   useEffect(() => {
     if (queueForbidden) return;
     void loadQueue();
-    const interval = setInterval(() => void loadQueue(true), 30000);
+    const interval = setInterval(() => { void loadQueue(true); void refreshDetail(); }, 30000);
     return () => clearInterval(interval);
-  }, [loadQueue, queueForbidden]);
+  }, [loadQueue, refreshDetail, queueForbidden]);
 
   useEffect(() => { if (initialId) { setSelectedId(initialId); setChosen(true); } }, [initialId]);
-  useEffect(() => { if (selectedId) void loadDetail(selectedId); }, [selectedId, loadDetail]);
+  useEffect(() => { setNews(null); if (selectedId) void loadDetail(selectedId); }, [selectedId, loadDetail]);
 
   const found = useMemo(() => {
     const needle = searchKey(search.trim());
@@ -132,7 +155,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     await Promise.all([loadQueue(), selectedId ? loadDetail(selectedId) : undefined]);
     setRefreshing(false);
   };
-  const reload = async (id: string) => { await Promise.all([loadQueue(true), loadDetail(id)]); };
+  const reload = async (id: string) => { setNews(null); await Promise.all([loadQueue(true), loadDetail(id)]); };
 
   const open = queue && !queueForbidden ? Object.entries(queue.counts).reduce((sum, [status, n]) => sum + (isOpenStatus(status as TicketStatus) ? n : 0), 0) : null;
   const current = detail && detail.id === selectedId ? detail : null;
@@ -190,6 +213,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 </div>
               </div>
               {queueError && <p role="alert" className="campus-field-error">{queueError}{queueError === SESSION_EXPIRED_MESSAGE && <> <a href={sessionLoginHref()}>Đăng nhập lại</a></>}</p>}
+              {stale && queue && !queueError && <p role="status" className="desk-stale">Chưa cập nhật được hàng đợi, danh sách có thể đã cũ. Trang sẽ tự thử lại.</p>}
               {!queue ? (
                 <div role="status">
                   <span className="sr-only">Đang tải hàng đợi…</span>
@@ -214,7 +238,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
               {!selectedId ? (
                 <div className="campus-panel campus-empty-state"><MessageSquareText aria-hidden="true" /><p>Chọn một hồ sơ để xem nội dung và trả lời.</p></div>
               ) : current ? (
-                <StaffCase key={current.id} detail={current} draft={drafts[current.id] ?? ""} onDraft={(text) => setDrafts((all) => ({ ...all, [current.id]: text }))}
+                <StaffCase key={current.id} detail={current} news={news === current.id} draft={drafts[current.id] ?? ""} onDraft={(text) => setDraft(current.id, text)}
                   onReload={() => reload(current.id)} onReplaced={(next) => { setDetail(next); void loadQueue(true); }} onBack={() => setChosen(false)} />
               ) : detailError ? (
                 <div role="alert" className="campus-panel campus-empty-state" data-tone="danger">

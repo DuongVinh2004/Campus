@@ -130,6 +130,9 @@ describe("Design Tokens & Global Styles (TASK-WEB-DESIGN-001)", () => {
         ["--color-info", "--surface-card"],
         ["--color-info", "--color-info-subtle"],
         ["--text-muted", "--surface-subtle"],
+        ["--text-muted", "--surface-card"], // the example text of an empty field
+        ["--color-on-success", "--color-success"],
+        ["--color-on-primary", "--color-primary"],
       ]) {
         const fgHex = getVal(block, fg);
         const bgHex = getVal(block, bg);
@@ -138,6 +141,17 @@ describe("Design Tokens & Global Styles (TASK-WEB-DESIGN-001)", () => {
         expect(contrast(fgHex, bgHex)).toBeGreaterThanOrEqual(4.5);
       }
     }
+
+    // The edge of a field is the only thing that says where it starts (WCAG 1.4.11).
+    for (const block of [lightBlock, darkBlock]) {
+      for (const surface of ["--surface-card", "--surface-subtle", "--bg-page"]) {
+        expect(contrast(getVal(block, "--color-border-control"), getVal(block, surface))).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // No rule may weaken those pairs again: a faded example text, white on a light green or light blue.
+    const sheets = ["identity.css", "screens.css", "stitch.css"].map(name => fs.readFileSync(path.resolve(__dirname, name), "utf-8")).join("\n");
+    expect(sheets).not.toMatch(/::placeholder\s*\{[^}]*opacity:\s*0?\.\d/);
+    expect(sheets).not.toMatch(/background: var\(--color-(success|primary)\); color: #fff/);
 
     // Operational typography & dark mode fallbacks
     expect(globals).not.toMatch(/\.knowledge-operational[^}]*"Segoe UI"/);

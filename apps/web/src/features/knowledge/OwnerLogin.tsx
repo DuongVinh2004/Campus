@@ -6,6 +6,7 @@ import { LanguageToggle } from "../../components/LanguageToggle";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { ownPage } from "../../lib/app-pages";
 import { useT } from "../../lib/i18n";
+import { say } from "@/lib/api/page-language";
 
 export function OwnerLogin() {
   const t = useT();
@@ -60,7 +61,7 @@ export function OwnerLogin() {
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: String(data.get("username") ?? "").trim(), password: data.get("password") }) });
               if (response.status === 403) {  // the server says when an administrator locked the account; any other 403 is a refusal like a wrong password
                 const detail = (await response.json().catch(() => null))?.detail;
-                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? detail : t("login.badCredentials"));
+                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? say(detail, "This account has been locked. Please contact the administrator.") : t("login.badCredentials"));
               }
               if (!response.ok) throw new Error(response.status === 401
                 ? t("login.badCredentials")

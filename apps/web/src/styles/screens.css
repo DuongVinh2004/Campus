@@ -154,7 +154,7 @@ html [data-campus-ui] .today-common h3 { margin: 0 0 4px; font-size: 15px; font-
 .campus-login-mark { flex-shrink: 0; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--gradient-primary); color: #fff; }
 .campus-login h1 { margin: 0; font-weight: 700; letter-spacing: -.028em; font-size: 32px; line-height: 1.18; }
 .campus-login-label { display: block; font-size: 15px; font-weight: 600; color: var(--text-primary); }
-html .campus-login .campus-login-input { display: block; width: 100%; margin-top: 7px; min-height: 52px; padding: 0 16px; font-size: 16px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--surface-card); }
+html .campus-login .campus-login-input { display: block; width: 100%; margin-top: 7px; min-height: 52px; padding: 0 16px; font-size: 16px; border: 1px solid var(--color-border-control); border-radius: 14px; background: var(--surface-card); }
 html .campus-login .campus-login-input:focus { border-color: var(--color-primary); outline: 0; box-shadow: var(--ring); }
 .campus-login-password { position: relative; display: block; }
 html .campus-login .campus-login-password input { padding-right: 88px; }
@@ -194,7 +194,7 @@ html [data-campus-ui] .campus-chat-log { overflow-anchor: none; }
 html [data-campus-ui] .campus-chat-log > div { max-width: 780px; }
 html [data-campus-ui] .campus-composer { padding: 8px 24px 14px; }
 html [data-campus-ui] .campus-composer > div { max-width: 780px; }
-html [data-campus-ui] .campus-composer form { min-height: 60px; padding: 7px 8px 7px 20px; border: 1px solid var(--color-border-strong); border-radius: 22px; background: var(--surface-card); box-shadow: var(--shadow-md); }
+html [data-campus-ui] .campus-composer form { min-height: 60px; padding: 7px 8px 7px 20px; border: 1px solid var(--color-border-control); border-radius: 22px; background: var(--surface-card); box-shadow: var(--shadow-md); }
 html [data-campus-ui] .campus-composer .campus-composer-send { border-radius: 15px; }
 html [data-campus-ui] .campus-composer .campus-composer-send:disabled { opacity: 1; background: var(--surface-subtle); color: var(--text-muted); }
 html [data-campus-ui] .campus-composer .campus-input-icon { border-radius: 13px; }
@@ -256,7 +256,7 @@ html .chat-history-menu > button { display: flex; align-items: center; justify-c
 .chat-history-menu svg { color: var(--text-muted); }
 .chat-history-group:last-child:not(:first-child) .chat-history-row:nth-last-child(-n+2):not(:first-of-type) > .chat-history-menu { top: auto; bottom: calc(100% + 4px); }
 .chat-history-rename { display: grid; gap: 8px; margin: 4px 0; padding: 10px; border: 1px solid var(--color-primary-border); border-radius: 14px; background: var(--surface-card); }
-html .chat-history-rename input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-border-strong); border-radius: 11px; background: var(--surface-card); color: var(--text-primary); font-size: 15px; }
+html .chat-history-rename input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-border-control); border-radius: 11px; background: var(--surface-card); color: var(--text-primary); font-size: 15px; }
 .chat-history-rename > div { display: flex; gap: 8px; }
 html .chat-history-rename > div > button { flex: 1; min-height: 42px; padding: 6px 10px; }
 .chat-history-wait { display: grid; gap: 10px; padding: 14px 8px; }
@@ -1017,7 +1017,7 @@ html .rule-result .rule-part h3 { margin: 0; font-size: 16px; font-weight: 650; 
 .reg-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 6px; }
 .reg-search { position: relative; flex: 1 1 280px; }
 .reg-search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
-html [data-campus-ui] .reg-search > input { width: 100%; min-height: 46px; padding: 10px 14px 10px 42px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--surface-card); font-size: 15px; }
+html [data-campus-ui] .reg-search > input { width: 100%; min-height: 46px; padding: 10px 14px 10px 42px; border: 1px solid var(--color-border-control); border-radius: 12px; background: var(--surface-card); font-size: 15px; }
 .reg-course { padding: 18px 0 4px; }
 .reg-course + .reg-course { border-top: 1px solid var(--border-color); }
 html .reg .reg-course h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0 0 10px; font-size: 16.5px; font-weight: 650; }
@@ -1093,16 +1093,16 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 :is(.desk-tools, .adm) > .campus-quick > button[aria-pressed=true] { background: var(--color-primary-light); border-color: var(--color-primary); }
 .desk-search { position: relative; }
 .desk-search > svg { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
-html [data-campus-ui] .desk-search input { width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--surface-card); font-size: 15px; }
+html [data-campus-ui] .desk-search input { width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--color-border-control); border-radius: 12px; background: var(--surface-card); font-size: 15px; }
 .desk-narrow { display: flex; align-items: center; gap: 12px; }
-html [data-campus-ui] .desk-narrow select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border-color: var(--color-border-strong); font-size: 15px; }
+html [data-campus-ui] .desk-narrow select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border-color: var(--color-border-control); font-size: 15px; }
 .desk-mine { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .desk-mine input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-primary); }
 .campus-quick > button small { margin-left: 6px; font-size: 13.5px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .desk-list > .campus-field-error { padding: 0 10px; }
 .desk-empty { padding: 28px 12px; }
 .desk-due { font-size: 14px; color: var(--text-secondary); align-self: center; }
-.desk-rest { margin: 12px 10px 6px; font-size: 14px; color: var(--text-muted); }
+:is(.desk-rest, .desk-stale) { margin: 12px 10px 6px; font-size: 14px; color: var(--text-muted); }
 .desk-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin: 0; padding: 16px 18px; border-radius: 14px; background: var(--surface-subtle); }
 @container case (min-width: 600px) { .desk-facts { grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 12px 16px; } }
 .desk-facts dt { font-size: 14px; color: var(--text-muted); }
@@ -1125,7 +1125,7 @@ html [data-campus-ui] .desk-narrow select { flex: 1; min-width: 0; min-height: 4
 html [data-campus-ui] .desk-composer[data-mode=note] textarea { background: var(--color-warning-subtle); }
 .desk-field-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 .desk-templates { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-html [data-campus-ui] .desk-templates select { width: auto; max-width: 230px; min-height: 40px; padding-block: 6px; border-radius: 12px; border-color: var(--color-border-strong); font-size: 14.5px; }
+html [data-campus-ui] .desk-templates select { width: auto; max-width: 230px; min-height: 40px; padding-block: 6px; border-radius: 12px; border-color: var(--color-border-control); font-size: 14.5px; }
 .desk-outcome .campus-options { display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; }
 .desk-outcome { margin: 0; padding: 0; border: 0; }
 .desk-outcome legend { margin-bottom: 8px; padding: 0; font-size: 15px; font-weight: 600; }
@@ -1399,7 +1399,7 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 .tr-steps strong ~ span:not(.sr-only) { font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 .tr-steps > li[data-state=DONE] strong { font-weight: 500; color: var(--text-secondary); }
 .tr-step-mark { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--color-border-strong); border-radius: 50%; }
-.tr-steps > li[data-state=DONE] .tr-step-mark { border-color: var(--color-success); background: var(--color-success); color: #fff; }
+.tr-steps > li[data-state=DONE] .tr-step-mark { border-color: var(--color-success); background: var(--color-success); color: var(--color-on-success); }
 .tr-steps > li[data-state=LATE] .tr-step-mark { border: 0; color: var(--color-danger); }
 .tr-steps > li[data-next] { margin-inline: -16px; padding: 16px; border: 1px solid var(--color-primary-border); border-radius: 14px; background: var(--color-primary-subtle); }
 .tr-steps > li[data-next] + li { border-top: 0; }
@@ -1479,7 +1479,7 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 .tr-stages > li:last-child { padding-bottom: 0; }
 .tr-stages > li:not(:last-child)::before { content: ""; position: absolute; top: 42px; bottom: 6px; left: 17px; width: 2px; background: var(--border-color); }
 .tr-stage-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--color-primary-light); font-size: 16px; font-weight: 700; color: var(--brand-ink); }
-.tr-stages > li[data-done] .tr-stage-mark { background: var(--color-success); color: #fff; }
+.tr-stages > li[data-done] .tr-stage-mark { background: var(--color-success); color: var(--color-on-success); }
 .tr-stages > li > div { display: grid; gap: 12px; justify-items: start; min-width: 0; }
 .tr-stages > li > div > * { min-width: 0; }
 .tr-stages > li > div > :is(.findings, .campus-alert) { justify-self: stretch; }
@@ -1490,7 +1490,7 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 /* Timetable: toolbar, grid, side panel */
 .tr-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .tr-weeknav { display: flex; align-items: center; gap: 6px; }
-html [data-campus-ui] .tr-toolbar select { border: 1px solid var(--color-border-strong); background-color: var(--surface-card); min-height: 44px; padding: 8px 34px 8px 13px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+html [data-campus-ui] .tr-toolbar select { border: 1px solid var(--color-border-control); background-color: var(--surface-card); min-height: 44px; padding: 8px 34px 8px 13px; border-radius: 12px; font-size: 15px; font-weight: 600; }
 .tr-toolbar > .tr-key { flex: 0 1 320px; min-width: 0; }
 .tr-timetable { display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 20px; align-items: start; }
 .tr-timetable > div { display: grid; gap: 12px; min-width: 0; }
@@ -1507,7 +1507,7 @@ html [data-campus-ui] .tr-toolbar select { border: 1px solid var(--color-border-
 .tr-add { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--border-color); }
 .tr-add .campus-fields { grid-template-columns: 1fr 1fr; gap: 14px 12px; }
 .tr-weekpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-html [data-campus-ui] .tr-weekpick label { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--surface-card); font-size: 15px; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; cursor: pointer; }
+html [data-campus-ui] .tr-weekpick label { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--color-border-control); border-radius: 10px; background: var(--surface-card); font-size: 15px; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; cursor: pointer; }
 html [data-campus-ui] .tr-weekpick label > input[type=checkbox] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } /* the number is the control: outweighs the drawn checkbox of stitch.css */
 html [data-campus-ui] .tr-weekpick label:has(:checked) { border-color: var(--color-primary); background: var(--color-primary); font-weight: 600; color: var(--color-on-primary); }
 .tr-weekpick label:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }

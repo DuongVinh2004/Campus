@@ -4,7 +4,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/api/client";
-import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { isSessionExpired } from "@/lib/api/session-message";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertCircle, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Download, GraduationCap, Info, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -524,7 +524,7 @@ export function WeekSchedule() {
               <div role="alert" className="week-message">
                 <AlertCircle size={28} aria-hidden="true" />
                 <p>{errorMessage}</p>
-                {errorMessage === SESSION_EXPIRED_MESSAGE
+                {isSessionExpired(errorMessage)
                   ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a>
                   : !forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
               </div>

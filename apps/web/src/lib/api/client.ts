@@ -1,4 +1,6 @@
-import { SESSION_EXPIRED_MESSAGE } from "./session-message";
+import { say } from "./page-language";
+import { SESSION_EXPIRED_MESSAGE, sessionExpiredMessage } from "./session-message";
+import { answerWithin, isTimeout, noConnection, unanswered } from "./timeout";
 
 export interface FieldError {
   code: string;
@@ -28,7 +30,7 @@ export class ApiClientError extends Error {
 
   constructor(problem: ProblemDetails) {
     super(problem.status === 401 || problem.code === "AUTHENTICATION_REQUIRED"
-      ? SESSION_EXPIRED_MESSAGE
+      ? sessionExpiredMessage()
       : problem.status === 429 ? limitMessage(problem.detail)
       // A server fault explained in English is for the log, not for the reader.
       : problem.status >= 500 && !VIETNAMESE.test(`${problem.detail ?? ""} ${problem.title ?? ""}`) ? plainStatusDetail(problem.status)
@@ -49,26 +51,26 @@ export interface ApiClientConfig {
   defaultHeaders?: Record<string, string>;
 }
 
-export const RATE_LIMITED = "Bạn thao tác quá nhanh. Hãy chờ một phút rồi thử lại.";
+export const rateLimited = () => say("Bạn thao tác quá nhanh. Hãy chờ một phút rồi thử lại.", "You are going too fast. Wait a minute, then try again.");
 
 /** A 429 in words: a daily limit explains itself in Vietnamese and is kept; the shared rate limiter answers in English for every route. */
 export function limitMessage(detail: unknown): string {
-  return typeof detail === "string" && VIETNAMESE.test(detail) ? detail : RATE_LIMITED;
+  return typeof detail === "string" && VIETNAMESE.test(detail) ? detail : rateLimited();
 }
 
 /** What to show when an error response carries no problem body (a proxy page, a plain-text error). */
 export function plainStatusDetail(status: number): string {
-  if (status === 404) return "Không tìm thấy nội dung yêu cầu hoặc tính năng đang tắt.";
-  if (status === 429) return RATE_LIMITED;
-  if (status === 502 || status === 503 || status === 504) return "Máy chủ đang tạm nghỉ. Hãy thử lại sau ít phút.";
-  if (status >= 500) return "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.";
-  return "Máy chủ phản hồi lỗi không xác định.";
+  if (status === 404) return say("Không tìm thấy nội dung yêu cầu hoặc tính năng đang tắt.", "Nothing was found here, or this feature is switched off.");
+  if (status === 429) return rateLimited();
+  if (status === 502 || status === 503 || status === 504) return say("Máy chủ đang tạm nghỉ. Hãy thử lại sau ít phút.", "The server is resting. Please try again in a few minutes.");
+  if (status >= 500) return say("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.", "The server ran into a problem. Please try again in a few minutes.");
+  return say("Máy chủ phản hồi lỗi không xác định.", "The server gave an answer this page does not understand.");
 }
 
 /** The sentence of a problem body: the server's own words, the form's fields when it lists them, or what the status means. */
 function problemDetail(status: number, detail: unknown): string {
   if (typeof detail === "string" && detail.trim()) return detail;
-  return Array.isArray(detail) || status === 422 ? "Hãy kiểm tra lại các ô trong biểu mẫu." : plainStatusDetail(status);
+  return Array.isArray(detail) || status === 422 ? say("Hãy kiểm tra lại các ô trong biểu mẫu.", "Please check the boxes of the form.") : plainStatusDetail(status);
 }
 
 export class ApiClient {
@@ -117,6 +119,14 @@ export class ApiClient {
       reqBody = JSON.stringify(body);
     }
 
+    const lost = (err: unknown) => new ApiClientError({
+      type: "https://campus247.example/problems/network-error",
+      title: "Lỗi kết nối",
+      status: 0,
+      detail: isTimeout(err) ? unanswered(method) : noConnection(),
+      code: "NETWORK_ERROR",
+      retryable: true,
+    });
     let response: Response;
     try {
       response = await fetch(url, {
@@ -124,16 +134,10 @@ export class ApiClient {
         headers: reqHeaders,
         body: reqBody,
         credentials: "include",
+        signal: answerWithin(path),
       });
     } catch (err: unknown) {
-      throw new ApiClientError({
-        type: "https://campus247.example/problems/network-error",
-        title: "Lỗi kết nối",
-        status: 0,
-        detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.",
-        code: "NETWORK_ERROR",
-        retryable: true,
-      });
+      throw lost(err);
     }
 
     if (!response.ok) {
@@ -169,6 +173,10 @@ export class ApiClient {
       throw new ApiClientError(problem);
     }
 
-    return (await response.json()) as T;
+    try {
+      return (await response.json()) as T;
+    } catch (err: unknown) {
+      throw isTimeout(err) ? lost(err) : err; // the time limit also covers an answer that stops half-way
+    }
   }
 }

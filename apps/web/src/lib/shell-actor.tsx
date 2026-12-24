@@ -9,6 +9,7 @@ import { createContext, useContext } from "react";
  */
 export interface ShellActor {
   loaded: boolean;
+  id?: string;
   roles: readonly string[];
   displayName?: string;
 }

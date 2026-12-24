@@ -170,7 +170,8 @@ export const ticketsApi = {
   mine: () => client().get<{ items: Ticket[] }>("/v1/tickets"),
   detail: (id: string) => client().get<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}`),
   submit: (body: SubmitTicketInput, idempotencyKey: string = newKey()) => client().post<Ticket>("/v1/tickets", body, { "Idempotency-Key": idempotencyKey }),
-  reply: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }),
+  /** `key` stays the same while the same text is sent again, so a reply whose answer was lost is not kept twice. */
+  reply: (id: string, text: string, key: string = newKey()) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }, { "Idempotency-Key": key }),
   cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
   reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
   nudge: (id: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/nudge`, {}),
@@ -190,8 +191,10 @@ export const staffApi = {
   detail: (id: string) => client().get<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}`),
   claim: (id: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/claim`, {}),
   takeover: (id: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/takeover`, { reason }),
-  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED") =>
-    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`, { body: text, ...(setStatus ? { set_status: setStatus } : {}) }),
+  /** `lastEvent` is the newest line the officer had read: the server does not decide a case over something newer from the student. */
+  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", sent: { key?: string; lastEvent?: string } = {}) =>
+    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`,
+      { body: text, ...(setStatus ? { set_status: setStatus } : {}), ...(sent.lastEvent ? { last_event: sent.lastEvent } : {}) }, { "Idempotency-Key": sent.key ?? newKey() }),
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/status`, { status, reason }),
   note: (id: string, text: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }),
@@ -305,7 +308,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
+  "audit.export": "Xuất nhật ký", "source.read": "Mở nguồn trích dẫn", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
   "push.release": "Gỡ thông báo trên máy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",

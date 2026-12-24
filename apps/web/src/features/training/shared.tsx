@@ -7,7 +7,7 @@ import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import {
-  TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, trainingErrorMessage,
+  TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, newIdempotencyKey, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
 
@@ -142,8 +142,21 @@ export function useTrainingWrite() {
         details: card.details,
       });
       if (!ok) return null;
-      const result = await action.confirm(preview.preview_id);
+      // The answer can be lost after the server has saved. Asking once more with the same key brings that same answer
+      // back (or does the work now); starting again from a new preview would do it a second time.
+      const key = newIdempotencyKey();
+      const unknown = (caught: unknown) => caught instanceof TrainingApiError && caught.status === 0;
+      const result = await action.confirm(preview.preview_id, key).catch(async (caught: unknown) => {
+        if (!unknown(caught)) throw caught;
+        setError("Mất kết nối. Đang kiểm tra kết quả…");
+        try { return await action.confirm(preview.preview_id, key); } catch (again) {
+          if (!unknown(again)) throw again;
+          setError("Mất kết nối nên chưa rõ đã ghi hay chưa. Hãy tải lại trang để xem trước khi làm lại.");
+          return null;
+        }
+      });
       setFindings([]);
+      if (result !== null) setError(null);
       return result;
     } catch (caught) {
       setError(trainingErrorMessage(caught));
@@ -191,10 +204,14 @@ export function useLoad<R>(key: string | null, load: () => Promise<R>) {
   const [tick, setTick] = useState(0);
   const loader = React.useRef(load);
   loader.current = load;
+  const loaded = React.useRef(key);
   React.useEffect(() => {
     if (key === null) return;
     let active = true;
-    setState(previous => ({ ...previous, loading: true, error: null }));
+    // Rows of the term or year shown before must not stand under the new heading; asking again for the same one keeps them.
+    const same = loaded.current === key;
+    loaded.current = key;
+    setState(previous => ({ ...previous, data: same ? previous.data : null, loading: true, error: null }));
     loader.current()
       .then(data => { if (active) setState({ data, error: null, forbidden: false, loading: false }); })
       .catch(caught => {

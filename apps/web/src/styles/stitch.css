@@ -310,7 +310,7 @@
 [data-campus-ui] .campus-composer button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
 /* Text buttons inside the composer (voice and photo input) keep the secondary/primary look; the rule above is for icon buttons. */
 [data-campus-ui] .campus-composer button:is(.fluent-btn-secondary, .fluent-btn-primary) { width: auto; height: auto; min-width: 0; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-card); font-size: 14px; }
-[data-campus-ui] .campus-composer button.fluent-btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+[data-campus-ui] .campus-composer button.fluent-btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
 [data-campus-ui] .campus-composer button:hover { background: var(--surface-subtle); }
 [data-campus-ui] .campus-composer .campus-composer-settings { gap: 6px; border-radius: 12px; padding: 0 8px; color: var(--text-secondary); font-size: 15px; }
 [data-campus-ui] .campus-composer .campus-composer-send { width: 44px; background: var(--color-primary); color: var(--color-on-primary); }

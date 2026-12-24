@@ -17,6 +17,7 @@ import { releaseForeignPush, removeBrowserPush } from "../features/notifications
 
 import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
+import { forgetOthers, forgetPerson } from "../lib/signed-out";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -272,6 +273,7 @@ export function AppShell({
     } catch {
       // Leave anyway: the login page below makes the state visible and the session still expires on its own.
     }
+    forgetPerson();
     window.location.assign("/login");
   }, []);
 
@@ -292,7 +294,7 @@ export function AppShell({
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
   const signedInId = localActor?.user_id || localActor?.subject_id;
-  useEffect(() => { if (operational && signedInId) void releaseForeignPush(); }, [operational, signedInId]);
+  useEffect(() => { if (operational && signedInId) { void releaseForeignPush(); forgetOthers(signedInId); } }, [operational, signedInId]);
   // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
   const teachingLabel = (item: NavigationItem): NavigationItem =>
     userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
@@ -428,7 +430,7 @@ export function AppShell({
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
     <ShellRoleContext.Provider value={pending ? null : userRole}>
-    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name } : null}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
     <title>{`${pageTitle} · Campus 24/7`}</title>

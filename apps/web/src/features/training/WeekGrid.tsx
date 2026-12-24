@@ -40,6 +40,16 @@ function level(entries: GridEntry[]): "BLOCK" | "WARN" | null {
   return all.some(f => f.level === "BLOCK") ? "BLOCK" : all.some(f => f.level === "WARN") ? "WARN" : null;
 }
 
+/** What a cell holds, for a screen reader: every class with its room and lecturer, then the rules it breaks. */
+function spoken(entries: GridEntry[]): string {
+  if (!entries.length) return "trống";
+  const classes = entries.map(e => [e.title, ...[e.subtitle ?? []].flat()].join(", ")).join(entries.some(e => e.subtitle) ? "; " : ", ");
+  const worst = level(entries);
+  if (!worst) return classes;
+  const rules = [...new Set(entries.flatMap(e => e.findings ?? []).map(f => findingLabel(f.code)))].join(", ");
+  return `${classes}, ${worst === "BLOCK" ? "có lỗi phải sửa" : "có điều nên xem lại"}: ${rules}`;
+}
+
 const hm = (value: string) => value.slice(0, 5);
 const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 
@@ -128,7 +138,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, dates, days = 
                   <td key={col} role="gridcell" data-level={worst ?? undefined} data-testid={`cell-${col}-${period.no}`}
                     data-off={daysOff[col] ? "" : undefined} data-busy={here.length ? "" : undefined}
                     aria-selected={selected?.weekday === col && selected?.period === period.no}
-                    aria-label={`${WEEKDAY_LABEL[col]}, ${unit.toLowerCase()} ${period.no}: ${here.length ? here.map(e => e.title).join(", ") : "trống"}${worst ? `, ${worst === "BLOCK" ? "có lỗi phải sửa" : "có điều nên xem lại"}` : ""}`}
+                    aria-label={`${WEEKDAY_LABEL[col]}, ${unit.toLowerCase()} ${period.no}: ${spoken(here)}`}
                     tabIndex={focus.row === row && focus.col === col ? 0 : -1}
                     ref={node => { if (node) cells.current.set(`${row}:${col}`, node); else cells.current.delete(`${row}:${col}`); }}
                     onFocus={() => setFocus({ row, col })}

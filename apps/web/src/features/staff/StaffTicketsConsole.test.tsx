@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StaffTicketsConsole } from "./StaffTicketsConsole";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { ShellActorContext } from "@/lib/shell-actor";
 import { staffApi, type StaffQueue, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async () => {
@@ -237,7 +238,8 @@ describe("StaffTicketsConsole", () => {
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
-      expect(staffApi.reply).toHaveBeenCalledWith("t-1", "Đã xử lý xong và cấp bảng điểm.", "RESOLVED");
+      // with the newest line the officer had read, and a key that stays the same if this is sent again
+      expect(staffApi.reply).toHaveBeenCalledWith("t-1", "Đã xử lý xong và cấp bảng điểm.", "RESOLVED", { key: expect.any(String), lastEvent: "ev-2" });
     });
   });
 
@@ -250,6 +252,52 @@ describe("StaffTicketsConsole", () => {
     expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value).toBe("");
     fireEvent.click(screen.getByTestId("staff-ticket-t-1"));
     await waitFor(() => expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value).toBe("Em chờ thêm một ngày nhé."));
+  });
+
+  it("says that a refusal is final and that a solved case can be reopened for 14 days", async () => {
+    render(<ConfirmProvider><StaffTicketsConsole initialId="t-1" /></ConfirmProvider>);
+    fireEvent.change(await screen.findByTestId("staff-reply-input"), { target: { value: "Kết quả hồ sơ." } });
+    for (const [outcome, says] of [["Từ chối", /không mở lại được/], ["Đã giải quyết", /mở lại được trong 14 ngày/]] as const) {
+      fireEvent.click(screen.getByRole("radio", { name: outcome }));
+      fireEvent.click(screen.getByTestId("staff-reply-submit"));
+      const card = await screen.findByRole("dialog");
+      expect(card.textContent).toMatch(says);
+      fireEvent.click(screen.getByRole("button", { name: "Quay lại" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
+  it("tells the officer when the student writes while the case is open, and when the queue could not be refreshed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<StaffTicketsConsole initialId="t-1" />);
+      fireEvent.change(await screen.findByTestId("staff-reply-input"), { target: { value: "Từ chối vì thiếu giấy." } });
+      expect(screen.queryByText(/Sinh viên vừa gửi thêm nội dung/)).toBeNull();
+      vi.mocked(staffApi.detail).mockResolvedValue({ ...sampleDetail1, events: [...sampleDetail1.events,
+        { id: "ev-3", kind: "STUDENT_REPLY", actor_role: "STUDENT", actor_display: "Nguyễn Văn A", body: "Em gửi giấy xác nhận.", visibility: "PUBLIC", created_at: "2025-02-15T10:00:00Z" }] });
+      vi.mocked(staffApi.queue).mockRejectedValue(new Error("503"));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await screen.findByText(/Sinh viên vừa gửi thêm nội dung/)).toBeDefined();
+      expect(screen.getByText("Em gửi giấy xác nhận.")).toBeDefined();
+      expect((screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value).toBe("Từ chối vì thiếu giấy.");
+      expect(await screen.findByText(/Chưa cập nhật được hàng đợi/)).toBeDefined();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("keeps an unsent answer for the same officer when they leave the page and come back", async () => {
+    window.sessionStorage.clear();
+    const desk = (id: string) => <ShellActorContext.Provider value={{ loaded: true, id, roles: ["SUPPORT_OFFICER"] }}><StaffTicketsConsole initialId="t-1" /></ShellActorContext.Provider>;
+    const value = () => (screen.getByTestId("staff-reply-input") as HTMLTextAreaElement).value;
+    const first = render(desk("can-bo-1"));
+    fireEvent.change(await screen.findByTestId("staff-reply-input"), { target: { value: "Đang viết dở" } });
+    first.unmount();
+    const second = render(desk("can-bo-1"));
+    await screen.findByTestId("staff-reply-input");
+    expect(value()).toBe("Đang viết dở");
+    second.unmount();
+    render(desk("can-bo-2"));
+    await screen.findByTestId("staff-reply-input");
+    expect(value()).toBe("");
   });
 
   it("says what is missing instead of sending an empty reply", async () => {

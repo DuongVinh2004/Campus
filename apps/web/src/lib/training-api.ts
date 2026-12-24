@@ -11,6 +11,7 @@
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
+import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
 
 export { ApiClientError };
 
@@ -40,12 +41,13 @@ export async function trainingRequest<T>(method: Method, path: string, body?: un
     method, credentials: "include",
     headers: { Accept: "application/json, application/problem+json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: answerWithin(path),
   };
   let response: Response;
   try {
     response = await fetch(`${CAMPUS_API_BASE_URL}${path}`, init);
-  } catch {
-    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.", code: "NETWORK_ERROR", retryable: true });
+  } catch (error) {
+    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: isTimeout(error) ? unanswered(method) : noConnection(), code: "NETWORK_ERROR", retryable: true });
   }
   if (!response.ok) {
     let json: Record<string, unknown> = {};

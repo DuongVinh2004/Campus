@@ -6,7 +6,9 @@
 // person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
 // get a success message, specific for the actions people care about and generic otherwise.
 
-import { RATE_LIMITED, limitMessage } from "./api/client";
+import { limitMessage, rateLimited } from "./api/client";
+import { say } from "./api/page-language";
+import { isTimeout, noConnection, unanswered } from "./api/timeout";
 
 export type MutationOutcome =
   | { kind: "success"; message: string }
@@ -182,19 +184,19 @@ function pathOf(url: string): string {
 
 /** The problem detail of an error response, in the words the API already uses for people. */
 export async function errorMessage(response: Response): Promise<string> {
-  if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+  if (response.status === 401) return say("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.", "Your session has ended. Please sign in again.");
   try {
     const body = await response.clone().json();
     if (response.status === 429) return limitMessage(body?.detail);
     if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
     if (typeof body?.message === "string" && body.message.trim()) return body.message;
   } catch { /* not JSON */ }
-  if (response.status === 429) return RATE_LIMITED;
-  if (response.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
-  if (response.status === 404) return "Không tìm thấy nội dung hoặc tính năng đang tắt.";
-  if (response.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";
-  if (response.status >= 500) return "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.";
-  return "Chưa thực hiện được. Hãy kiểm tra lại.";
+  if (response.status === 429) return rateLimited();
+  if (response.status === 403) return say("Bạn không có quyền thực hiện thao tác này.", "Your account may not do this.");
+  if (response.status === 404) return say("Không tìm thấy nội dung hoặc tính năng đang tắt.", "Nothing was found, or this feature is switched off.");
+  if (response.status === 409) return say("Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.", "This has just changed. Reload, then try again.");
+  if (response.status >= 500) return say("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.", "The server ran into a problem. Please try again in a few minutes.");
+  return say("Chưa thực hiện được. Hãy kiểm tra lại.", "This was not done. Please check and try again.");
 }
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -221,7 +223,7 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
       }
       return response;
     } catch (error) {
-      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại." });
+      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() });
       throw error;
     }
   };

@@ -62,10 +62,13 @@ it("also conceals a private portal dialog while retaining its unsent input", asy
 it("signs out through the server so the session cookie is revoked, then returns to the login page", async () => {
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, assign });
+  window.localStorage.setItem("campus247.lecture-tutor.v1:owner:v1", "[]");
   render(<AppShell activeNav="tickets"><p>Nội dung</p></AppShell>);
   fireEvent.click(await screen.findByRole("button", { name: /^Tài khoản: Synthetic owner/ }));
   fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
   const logout = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/v1/auth/logout"));
   expect(logout?.[1]).toMatchObject({ method: "POST", credentials: "include" });
+  // nothing personal stays behind on a shared computer
+  expect(Object.keys(window.localStorage).filter(key => key.startsWith("campus247.lecture-tutor"))).toEqual([]);
 });

@@ -1405,7 +1405,7 @@ a {
   :where(#main-content, [role="dialog"]) :where(label):not([class]) { display: grid; gap: .3rem; font-size: .875rem; font-weight: 500; color: var(--text-secondary); }
   :where(#main-content, [role="dialog"]) :where(label):not([class]):has(> input[type="checkbox"], > input[type="radio"]) { display: flex; align-items: center; gap: .5rem; font-weight: 400; color: var(--text-primary); }
   :where(#main-content, [role="dialog"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), select, textarea):not([class]) {
-    width: 100%; min-width: 0; min-height: 40px; border: 1px solid var(--color-border-strong, var(--border-color)); border-radius: 10px;
+    width: 100%; min-width: 0; min-height: 40px; border: 1px solid var(--color-border-control, var(--border-color)); border-radius: 10px;
     padding: .5rem .7rem; font: inherit; font-size: .875rem; color: var(--text-primary); background: var(--surface-card);
   }
   :where(#main-content, [role="dialog"]) :where(textarea):not([class]) { min-height: 5rem; resize: vertical; }
