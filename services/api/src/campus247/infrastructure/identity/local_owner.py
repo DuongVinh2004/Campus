@@ -16,6 +16,8 @@ ISSUER = "urn:campus247:issuer:local-owner"
 
 
 class LocalOwnerIdentityAdapter:
+    limit_attempts = True  # LocalCampusIdentityAdapter turns this off when the shared count by name and address is in use
+
     def __init__(self, path, tenant):
         self.path, self.tenant = path, tenant
         # Failed attempts per username over the last minute. Per username, not one shared counter: unknown usernames
@@ -33,7 +35,7 @@ class LocalOwnerIdentityAdapter:
         self._attempts = {name: recent for name, attempts in self._attempts.items()
                           if (recent := [at for at in attempts if now - at < 60])}
         attempts = self._attempts.setdefault(username, [])
-        if len(attempts) >= 5:
+        if self.limit_attempts and len(attempts) >= 5:
             raise ValueError("Login rate limited")
         attempts.append(now)
         value = self.directory()

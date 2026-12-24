@@ -58,7 +58,11 @@ export function OwnerLogin() {
             try {
               const response = await fetch("/v1/knowledge/platform/session", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: String(data.get("username") ?? "").trim(), password: data.get("password") }) });
-              if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+              if (response.status === 403) {  // the server says when an administrator locked the account; any other 403 is a refusal like a wrong password
+                const detail = (await response.json().catch(() => null))?.detail;
+                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? detail : t("login.badCredentials"));
+              }
+              if (!response.ok) throw new Error(response.status === 401
                 ? t("login.badCredentials")
                 : response.status === 429 ? t("login.rateLimited")
                 : t("login.unavailable"));

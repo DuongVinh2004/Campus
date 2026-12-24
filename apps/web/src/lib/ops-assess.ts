@@ -26,6 +26,7 @@ export const THRESHOLDS = {
   diskWarnPct: 15,
   diskCritPct: 5,
   backupMaxAgeHours: 26,
+  signInRefusedWarn: 30,
 } as const;
 
 // What the two local models do for a question, in words.
@@ -121,6 +122,13 @@ export function assessStatus(status: OpsStatus): Finding[] {
     findings.push({ id: "backup", label: "Sao lưu", level: worst([lastLevel, failed ? "warn" : "ok"]),
       value: backup.last ? `${backup.last.age_hours ?? "?"} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "Chưa có bản nào",
       detail: backup.offsite ? undefined : "Chưa có bản sao ngoài máy." });
+  }
+  const signIn = status.sign_in;
+  if (signIn?.minutes) {
+    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0);
+    findings.push({ id: "sign_in", label: `Đăng nhập sai trong ${signIn.minutes} phút`, value: `${refused} lần`,
+      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network ? "warn" : "ok",
+      detail: signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
   }
   const features = status.features;
   if (features) {

@@ -8,6 +8,7 @@ import pytest
 
 from campus247.infrastructure.identity.local_student import LocalCampusIdentityAdapter
 from campus247.infrastructure.identity.login_throttle import SharedLoginThrottle
+from campus247.ports.identity import LoginRateLimited
 
 
 class Clock:
@@ -64,6 +65,48 @@ def test_a_success_clears_the_count_and_other_names_are_not_affected(tmp_path):
         with pytest.raises(ValueError):
             worker.authenticate("khong-ton-tai", "x")
     assert worker.authenticate("sv.demo39", "dung")
+
+
+def test_wrong_passwords_typed_elsewhere_do_not_count_against_a_person(tmp_path):
+    clock = Clock()
+    worker = process(tmp_path / "t.sqlite3", clock)
+    entered = 0
+    for _ in range(60):
+        for _ in range(5):
+            with pytest.raises(ValueError):
+                worker.authenticate("sv.demo39", "sai", "203.0.113.7")
+        entered += worker.authenticate("sv.demo39", "dung", "198.51.100.4") == "token-sv.demo39"
+        clock.now += 60
+    assert entered == 60
+
+
+def test_one_address_gets_forty_guesses_an_hour_however_slowly_it_goes(tmp_path):
+    clock = Clock()
+    worker = process(tmp_path / "t.sqlite3", clock)
+    outcomes = []
+    for _ in range(55):
+        try:
+            worker.authenticate("sv.demo39", "sai", "203.0.113.7")
+        except LoginRateLimited:
+            outcomes.append("limited")
+        except ValueError:
+            outcomes.append("wrong")
+        clock.now += 60
+    assert outcomes == ["wrong"] * 40 + ["limited"] * 15
+
+
+def test_another_spelling_of_a_name_shares_its_count(tmp_path):
+    worker = process(tmp_path / "t.sqlite3", Clock())
+    for name in ("khong-co", "KHONG-CO", " khong-co", "Khong-Co ", "khong-cO"):
+        with pytest.raises(ValueError, match="Invalid credentials"):
+            worker.authenticate(name, "x", "203.0.113.7")
+    with pytest.raises(LoginRateLimited):
+        worker.authenticate("khong-co", "x", "203.0.113.7")
+
+
+def test_the_adapters_do_not_count_by_name_alone_when_the_shared_count_is_in_use(tmp_path):
+    adapter = process(tmp_path / "t.sqlite3", Clock())
+    assert adapter.owner.limit_attempts is False and adapter.directory.limit_attempts is False
 
 
 def test_the_file_never_holds_a_username(tmp_path):

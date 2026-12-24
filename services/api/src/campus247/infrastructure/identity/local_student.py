@@ -18,6 +18,8 @@ ISSUER = "urn:campus247:issuer:local-student"
 
 
 class LocalStudentIdentityAdapter:
+    limit_attempts = True  # LocalCampusIdentityAdapter turns this off when the shared count by name and address is in use
+
     def __init__(self, path, tenant):
         self.path, self.tenant = path, tenant
         self._attempts = {}
@@ -37,7 +39,7 @@ class LocalStudentIdentityAdapter:
         self._attempts = {name: recent for name, attempts in self._attempts.items()
             if (recent := [at for at in attempts if now-at < 60])}
         attempts = self._attempts.setdefault(username, [])
-        if len(attempts) >= 5:
+        if self.limit_attempts and len(attempts) >= 5:
             raise ValueError("Login rate limited")
         attempts.append(now)
         value = self.directory()
@@ -76,7 +78,11 @@ class LocalCampusIdentityAdapter:
     """An unverified issuer only selects a verifier; each verifier checks its own signature."""
     def __init__(self, owner, student, learning=None, staff=None, directory=None, throttle=None):
         self.owner, self.student = owner, student
-        self.throttle = throttle  # shared across API processes; each adapter below still keeps its own count
+        self.throttle = throttle  # shared across API processes, by name and address
+        if throttle is not None:  # one count is enough, and the adapters count by name alone
+            for adapter in (owner, student, learning, staff, directory):
+                if adapter is not None:
+                    adapter.limit_attempts = False
         self.learning = learning
         self.staff = staff
         self.directory = directory if directory is not None and directory.path.is_file() else None
@@ -108,16 +114,23 @@ class LocalCampusIdentityAdapter:
         meant = [n for n in names if n.casefold() == typed.strip().casefold()]
         return meant[0] if len(meant) == 1 else typed
 
-    def authenticate(self, username, password):
+    def subject_of(self, username) -> str:
+        """The account a typed name belongs to, for the sign-in log; "" when nobody has that name."""
+        if not isinstance(username, str) or len(username) > 100:
+            return ""
+        name = self._known_name(username)
+        return next((p["subject_id"] for p in self.people() if p["username"] == name), "")
+
+    def authenticate(self, username, password, address=""):
         if isinstance(username, str) and len(username) <= 100:
             username = self._known_name(username)
         if self.throttle is None:
             return self._authenticate(username, password)
         if not isinstance(username, str) or len(username) > 100:
             raise ValueError("Invalid credentials")
-        self.throttle.record(username)
+        self.throttle.record(username, address)
         token = self._authenticate(username, password)
-        self.throttle.clear(username)
+        self.throttle.clear(username, address)
         return token
 
     def _authenticate(self, username, password):
@@ -149,6 +162,9 @@ class LocalCampusIdentityAdapter:
         listed += [(a, "learning") for a in (self.learning.directory()["accounts"] if self.learning is not None else [])]
         owner = self.owner.directory()
         rows = [person({**owner, "subject_id": owner["owner_id"]}, owner.get("display_name") or "Chủ dự án", ("KNOWLEDGE_ADMIN",), "owner")]
+        # Contributors live in the owner's file (scripts/provision_knowledge_contributor.py) and sign in like everybody else.
+        rows += [person({**one, "subject_id": one["id"]}, one.get("display_name") or "Người đóng góp tri thức", ("KNOWLEDGE_CONTRIBUTOR",), "owner")
+                 for one in owner.get("contributors", [])]
         if self.student.path.is_file():  # it studies in the class its timetable comes from
             one = self.student.directory()
             faculty = next((a.get("faculty_code") for a, _ in listed if a.get("class_code") == LOCAL_STUDENT_CLASS), None)

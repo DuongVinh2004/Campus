@@ -48,7 +48,9 @@ def operational(monkeypatch, tmp_path):
             pass
         def directory(self):
             return {}
-        def authenticate(self, username, password):
+        def subject_of(self, username):
+            return username if username in actors else ""
+        def authenticate(self, username, password, address):
             if username not in actors or password != "test-password":
                 raise ValueError("Invalid credentials")
             return username

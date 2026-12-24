@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Search, Users } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
 import { ROLE_LABEL } from "@/lib/role-labels";
+import { SignInLog } from "./SignInLog";
 
 
 export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, name: string) => void }) {
@@ -94,6 +95,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
           </>
         )}
       </div>
+      <SignInLog />
       {pending && <LockDialog key={pending.subject_id} account={pending} onClose={() => setPending(null)} onDone={async (text) => { setPending(null); setNotice(text); await load(); }} />}
     </section>
   );

@@ -356,7 +356,8 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
             raise ValueError("Database identity mismatch")
     scoped_settings = ({"rag_engine": "v1", "parallel_classify": False, "AGENT_RUN_STORAGE_MODE": "disabled",
                         "AGENT_RUN_SQLITE_PATH": None, "CONVERSATION_STORAGE_MODE": "ephemeral",
-                        "CONVERSATION_SQLITE_PATH": None, "CONFIRMATION_SIGNING_KEY": secrets.token_hex(32)}
+                        "CONVERSATION_SQLITE_PATH": None, "CONFIRMATION_SIGNING_KEY": secrets.token_hex(32),
+                        "IDENTITY_SECRET_KEY": secrets.token_hex(32)}
                        if learning_rehearsal else {})
     settings = Settings(_env_file=None, ENVIRONMENT="development", DEMO_MODE=True,
         OPENAI_API_KEY=None, GEMINI_API_KEY=None, DEEPSEEK_API_KEY=None,
@@ -364,7 +365,9 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
             password=value["password"], host=value["host"], port=value["port"], database=value["database"]).render_as_string(hide_password=False),
         # Every API process of the runtime must verify the confirmation tokens any other minted, so the key is one
         # persistent random secret in the runtime state directory (the built-in default is a fixed public string).
-        **{"CONFIRMATION_SIGNING_KEY": shared_secret("confirmation-signing.key"), **scoped_settings})
+        **{"CONFIRMATION_SIGNING_KEY": shared_secret("confirmation-signing.key"),
+           "IDENTITY_SECRET_KEY": shared_secret("identity-secret.key"), **scoped_settings})
+    settings.refuse_default_keys()
     repository = KnowledgeRepository(pool, TENANT)
     bundle = ({"artifacts": learning_rehearsal.directory / "artifacts"} if learning_rehearsal
               else rehearsal_bundle_paths(rehearsal))
@@ -571,6 +574,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     campus_adapter = LocalCampusIdentityAdapter(owner_adapter,
         LocalStudentIdentityAdapter(checked_path(student_path, ROOT), TENANT), learning=learning_adapter, staff=staff_adapter,
         directory=directory_adapter, throttle=SharedLoginThrottle(checked_path(identity_root / "login-throttle.sqlite3", ROOT)))
+    from campus247.infrastructure.identity.sign_in_log import SignInLog
+    sign_in_log = SignInLog(checked_path(identity_root / "sign-in-log.sqlite3", ROOT))
     if learning_service is not None:
         learning_service.directory = campus_adapter.learning_directory
     from campus247.infrastructure.repositories.sqlite_actor_state import SQLiteActorStateStore
@@ -712,7 +717,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
-    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
+    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service,
+                                                sign_ins=sign_in_log.recent))
     from campus247.application.campus_ops.records import RecordsService
     from campus247.presentation.admin_records import create_admin_records_router
     records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
@@ -1022,7 +1028,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         model_urls={"embedding": "http://127.0.0.1:18081/info", "reranker": "http://127.0.0.1:18082/info"},
         gateway_url=gateway_url,
         gateway_token=read_token(gateway_token_file) if gateway_url and gateway_token_file else None,
-        features=lambda: feature_service.summary(),
+        features=lambda: feature_service.summary(), sign_in=sign_in_log.summary,
         background=lambda: {"leader": bool(getattr(getattr(app.state, "background_leader", None), "is_leader", False)),
                             "learning_worker": getattr(app.state, "learning_worker_status", "disabled")})
     app.include_router(create_admin_ops_router(ops_config))
@@ -1221,7 +1227,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # process. One thread: the adapters' attempt counters are not thread safe, and a flood of guesses gets one core at most.
     from concurrent.futures import ThreadPoolExecutor
     from campus247.presentation.fair_queue import FairQueue, QueueFull
+    from campus247.application.identity.sign_in import PasswordSignIn
+    from campus247.ports.identity import AccountLocked, LoginRateLimited
     sign_in = FairQueue(ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in"))
+    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log)
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1234,14 +1243,17 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if len(body.username)>100 or len(body.password)>200:
             raise HTTPException(401)
         try:
-            token = await sign_in.run(request.client.host if request.client else "", campus_adapter.authenticate, body.username, body.password)
+            address = request.client.host if request.client else ""
+            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address)
         except QueueFull:
             raise HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"}) from None
+        except AccountLocked:
+            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.") from None
+        except LoginRateLimited:
+            raise HTTPException(429, "Bạn đã nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn chờ thêm hoặc liên hệ quản trị hệ thống.",
+                                headers={"Retry-After": "60"}) from None
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
-        actor = campus_adapter.resolve_token(token)
-        if ops_service.is_locked(actor.subject_id):
-            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.")
         response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
             "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False}, headers={"Cache-Control":"no-store"})
         # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).

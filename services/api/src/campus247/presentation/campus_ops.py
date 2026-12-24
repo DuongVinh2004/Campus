@@ -2,6 +2,7 @@
 
 No ``from __future__ import annotations`` here: FastAPI resolves the request models by annotation.
 """
+from datetime import datetime, timezone
 from typing import Any, Callable, Literal, Optional
 from urllib.parse import quote, unquote
 
@@ -136,9 +137,10 @@ async def _bounded_body(request: Request) -> bytes:
 
 
 def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = None,
-                             accounts: Optional[Callable[[], list[dict[str, Any]]]] = None, push: Any = None) -> APIRouter:
+                             accounts: Optional[Callable[[], list[dict[str, Any]]]] = None, push: Any = None,
+                             sign_ins: Optional[Callable[..., list[dict[str, Any]]]] = None) -> APIRouter:
     """`attachments` is a TicketAttachmentService (None: file routes answer 503); `accounts` lists the simulated
-    directory accounts for the administrator page (None: the account routes answer 503)."""
+    directory accounts for the administrator page (None: the account routes answer 503); `sign_ins` is SignInLog.recent."""
     r = APIRouter(tags=["Campus operations"])
 
     # ------------------------------------------------------------------ rooms
@@ -412,6 +414,20 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
                  for a in rows[:500]]
         return _json({"items": items, "total": len(rows), "roles": sorted({x for a in _accounts() for x in a["roles"]}),
                       "note": "Tài khoản mô phỏng; vai trò lấy từ tệp danh bạ, không đổi được trên trang này."})
+
+    @r.get("/v1/admin/sign-ins")
+    def admin_sign_ins(request: Request, before: Optional[float] = Query(None, gt=0), limit: int = Query(50, ge=1, le=200)):
+        """Who signed in and who was refused. A name nobody owns is never shown: a person may have typed a password there."""
+        from campus247.application.campus_ops.service import require_admin
+        require_admin(get_current_identity(request))
+        if sign_ins is None:
+            raise OpsError(503, "SIGN_IN_LOG_UNAVAILABLE", "Máy chủ này chưa ghi nhật ký đăng nhập.")
+        names = {a["subject_id"]: a["display_name"] for a in _accounts()}
+        rows = sign_ins(limit=limit, before=before)
+        items = [{"at": datetime.fromtimestamp(r["at"], timezone.utc).isoformat().replace("+00:00", "Z"), "cursor": r["at"], "outcome": r["outcome"],
+                  "subject_id": r["subject"] or None, "display_name": names.get(r["subject"]), "network": r["network"], "admin": r["admin"]}
+                 for r in rows]
+        return _json({"items": items, "next": rows[-1]["at"] if len(rows) == limit else None})
 
     @r.post("/v1/admin/accounts/{subject_id}/lock")
     def admin_account_lock(subject_id: str, body: LockBody, request: Request):

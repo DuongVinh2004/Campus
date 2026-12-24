@@ -242,6 +242,11 @@ export interface AdminAccount {
   subject_id: string; display_name: string; username: string; roles: string[]; code: string; source: string; class_code?: string | null;
   locked: boolean; lock_reason: string | null; lockable: boolean;
 }
+/** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
+export interface SignInEntry {
+  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED";
+  subject_id: string | null; display_name: string | null; network: string; admin: boolean;
+}
 export interface AdminRecord {
   kind: string; kind_label: string; id: string; code: string; title: string; note: string;
   deleted_at: string | null; deleted_by?: string; reason?: string;
@@ -259,6 +264,7 @@ export const adminApi = {
     client().get<AuditPage>(`/v1/admin/audit${auditQuery(filters, beforeId ? { before_id: String(beforeId) } : {})}`),
   auditCsvHref: (filters: AuditFilters = {}) => `${CAMPUS_API_BASE_URL}/v1/admin/audit.csv${auditQuery(filters)}`,
   accounts: (q = "", role = "") => client().get<{ items: AdminAccount[]; total: number; roles: string[]; note: string }>(`/v1/admin/accounts${auditQuery({}, { q, role })}`),
+  signIns: (before?: number) => client().get<{ items: SignInEntry[]; next: number | null }>(`/v1/admin/sign-ins${before ? `?before=${before}` : ""}`),
   setLock: (subjectId: string, locked: boolean, reason = "") =>
     client().post<{ subject_id: string; locked: boolean }>(`/v1/admin/accounts/${encodeURIComponent(subjectId)}/lock`, { locked, reason }),
   records: (state: "live" | "deleted", kind = "", q = "") =>

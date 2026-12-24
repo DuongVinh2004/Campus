@@ -145,6 +145,10 @@ It prints every measurement; put them into the design document. Longer runs: `sc
 
 - API, gateway, models and Postgres bind to loopback only; the firewall allows 22 and 443.
 - The API holds no provider key; the gateway holds it and enforces the cap; the cap is checked before every call.
-- `ENVIRONMENT=development` in the env file keeps the demo guards the code expects; changing it is the owner's decision and requires
-  setting real secrets for the settings that refuse insecure defaults.
+- `ENVIRONMENT=development` in the env file keeps the demo guards the code expects; changing it is the owner's decision. The API makes
+  its own random keys (`confirmation-signing.key`, `identity-secret.key` in the state folder) and refuses to start with a public default.
+- Leaked password, lost laptop, copied backup: `python scripts/rotate_identity.py password --identity <account file> --username <name>`
+  gives a new password and signs everyone of that file out; `signing-key --identity <account file>` only signs them out. No restart.
+- Who signed in, and who was refused: Quản trị, Tài khoản, Nhật ký đăng nhập (90 days). The server alert channel reports 30 refused
+  sign-ins in 10 minutes and an administrator who signs in from a network never used before.
 - Updating: stop the API and the worker, deploy the new tree, `systemctl start`; the supervisor restarts a dead worker, another worker takes over the background jobs.

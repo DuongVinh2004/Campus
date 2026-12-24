@@ -19,6 +19,8 @@ ISSUER = "urn:campus247:issuer:local-learning"
 
 
 class LocalLearningIdentityAdapter:
+    limit_attempts = True  # LocalCampusIdentityAdapter turns this off when the shared count by name and address is in use
+
     def __init__(self, path: Path, tenant: str):
         self.path, self.tenant = path, tenant
         self._attempts: list[tuple[float, str]] = []
@@ -58,7 +60,7 @@ class LocalLearningIdentityAdapter:
             raise ValueError("Invalid credentials")
         now = time.monotonic()
         self._attempts = [(at, name) for at, name in self._attempts if now - at < 60]
-        if len(self._attempts) >= 30 or sum(name == username for _, name in self._attempts) >= 5:
+        if self.limit_attempts and (len(self._attempts) >= 30 or sum(name == username for _, name in self._attempts) >= 5):
             raise ValueError("Login rate limited")
         self._attempts.append((now, username))
         directory = self.directory()

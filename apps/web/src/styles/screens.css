@@ -1214,6 +1214,9 @@ html [data-campus-ui] .adm-calendar h3 { margin: 0 0 6px; font-size: 16px; }
 html [data-campus-ui] .adm-filters :is(.desk-search input, select, .campus-date input) { min-height: 46px; }
 .adm-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -6px 0 0; }
 .adm-chosen > button:not(.campus-text-button) { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px 6px 15px; border: 1px solid var(--color-primary); border-radius: 999px; background: var(--color-primary-light); font-size: 14.5px; font-weight: 600; color: var(--brand-ink); cursor: pointer; }
+.adm-signins { margin-top: 16px; }
+.adm-signins > summary { display: flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; cursor: pointer; }
+.adm-signins > .campus-table { margin-top: 12px; }
 .adm-log > section + section { margin-top: 18px; }
 html [data-campus-ui] .adm-log section > h2 { margin: 0 0 4px; font-size: 16px; }
 .adm-log ul { margin: 0; padding: 0; list-style: none; }

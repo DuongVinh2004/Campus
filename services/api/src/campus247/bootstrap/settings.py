@@ -117,14 +117,16 @@ class Settings(BaseSettings):
     def _reject_default_keys_in_production(self) -> "Settings":
         """Block startup with default insecure keys in production/staging."""
         if self.ENVIRONMENT in ("production", "staging"):
-            for field_name in ("IDENTITY_SECRET_KEY", "CONFIRMATION_SIGNING_KEY"):
-                value = getattr(self, field_name, "")
-                if value in self._INSECURE_DEFAULTS:
-                    raise ValueError(
-                        f"{field_name} uses an insecure default value in {self.ENVIRONMENT}. "
-                        f"Set a secure secret via environment variable."
-                    )
+            self.refuse_default_keys()
         return self
+
+    def refuse_default_keys(self) -> None:
+        """ValueError while a key still has its public default. The knowledge runtime calls it whatever ENVIRONMENT says:
+        it runs as "development" on the server too, where the check above never applies."""
+        for field_name in ("IDENTITY_SECRET_KEY", "CONFIRMATION_SIGNING_KEY"):
+            if getattr(self, field_name, "") in self._INSECURE_DEFAULTS:
+                raise ValueError(f"{field_name} uses an insecure default value in {self.ENVIRONMENT}. "
+                                 f"Set a secure secret via environment variable.")
 
 
 def get_settings() -> Settings:

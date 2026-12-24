@@ -71,6 +71,8 @@ export interface OpsStatus {
   storage: { data_free_pct: number | null; backup_free_pct: number | null };
   backup: { configured: boolean; last?: OpsBackupRecord | null; offsite?: OpsBackupRecord | null; rehearsal?: OpsBackupRecord | null };
   quality?: OpsQuality;
+  /** Counts of the sign-in log for the last minutes; absent or empty when the server keeps none. */
+  sign_in?: { minutes?: number; ok?: number; wrong?: number; throttled?: number; locked?: number; names_refused?: number; admin_new_network?: number };
   series: { minute: number[]; turns: number[]; errors: number[]; p95_s_le: Array<number | null> };
 }
 

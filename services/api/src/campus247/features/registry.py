@@ -140,7 +140,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("knowledge.policy_graph", "Đồ thị quy chế", "knowledge", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-graph",), pages=("knowledge/policy-graph",),
        limitation="Chưa nối với dữ liệu đang chạy: bật lên trang vẫn báo chưa dùng được."),
     # ---- admin, identity, web
-    _f("admin.overview", "Tổng quan vận hành", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts", "/v1/admin/records"), pages=("admin",), nav_keys=("admin",)),
+    _f("admin.overview", "Tổng quan vận hành", "admin", api_prefixes=("/v1/admin/overview", "/v1/admin/audit", "/v1/admin/accounts", "/v1/admin/sign-ins", "/v1/admin/records"), pages=("admin",), nav_keys=("admin",)),
     _f("admin.operations", "Tình trạng máy chủ", "admin", depends_on=("admin.overview",), api_prefixes=("/v1/admin/operations/",)),
     _f("ops.alerts", "Cảnh báo vận hành", "ops", kind="ops", jobs=("alerts",)),
     _f("identity.oidc", "Đăng nhập tài khoản trường", "identity", default=False, startup_wired=True, env_alias="CAMPUS247_OIDC_CONFIG", api_prefixes=("/v1/auth/oidc", "/v1/auth/providers"), limitation="Đường đăng nhập bằng tài khoản trường vẫn bị chặn ở lớp ngoài của máy chủ này theo quyết định có sẵn: bật lên chưa mở được đăng nhập."),

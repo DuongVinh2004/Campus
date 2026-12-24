@@ -6,6 +6,7 @@ the page itself.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import time
@@ -34,6 +35,7 @@ class OpsConfig:
     gateway_token: str | None = None
     background: Callable[[], dict[str, Any]] | None = None  # {"leader": bool, "learning_worker": str}
     features: Callable[[], dict[str, Any]] | None = None  # {"off": n, "overrides": n, "restart_required": n, "store_error": bool}
+    sign_in: Callable[[], dict[str, Any]] | None = None  # SignInLog.summary: counts only, no names or addresses
     quality_dir: Path | None = None  # where evals/runners/nightly_retrieval.py writes LATEST.json
 
 
@@ -174,6 +176,7 @@ async def build_status(config: OpsConfig, *, client: httpx.AsyncClient, cache: P
         "gateway": gateway,
         "background": config.background() if config.background else {},
         "features": config.features() if config.features else {},
+        "sign_in": await asyncio.to_thread(config.sign_in) if config.sign_in else {},
         "storage": {"data_free_pct": _free_pct(config.data_dir), "backup_free_pct": _free_pct(config.backup_dir)},
         "backup": backup_state(config.backup_dir, now=now),
         "quality": quality_state(config.quality_dir, now=now),
