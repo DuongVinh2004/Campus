@@ -117,3 +117,4 @@ Version 0.1.0 was tagged on 19 December 2026; only `main` is supported. It is de
 - Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - Released under the [MIT License](LICENSE).
+- Fonts and packages keep their own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
