@@ -58,7 +58,7 @@ curl -sf "http://127.0.0.1:$GATEWAY_PORT/health" >/dev/null || { echo "gateway d
 echo "== API ($API_WORKERS workers)"
 # CAMPUS_LEARNING_ENABLED=false: the learning-materials module scans uploads with a Windows ClamAV build that is not ported yet.
 as_app "${COMMON_ENV[@]}" CAMPUS_LEARNING_ENABLED=false CAMPUS247_RAG_ENGINE=v2 "CAMPUS247_RAG_V2_INDEX=$ROOT/data/rag_v2_index/embedded2" \
-  "CAMPUS247_CHAT_MAX_IN_FLIGHT=$MAX_IN_FLIGHT" CAMPUS247_RATE_LIMIT_STORE=postgres \
+  "CAMPUS247_CHAT_MAX_IN_FLIGHT=$MAX_IN_FLIGHT" CAMPUS247_RATE_LIMIT_STORE=postgres "CAMPUS247_AI_TURNS_PER_PERSON=$AI_TURNS_PER_PERSON" \
   "CAMPUS247_GATEWAY_URL=http://127.0.0.1:$GATEWAY_PORT" "CAMPUS247_GATEWAY_TOKEN_FILE=$ROOT/infra/local/public-rag-20261013/gateway-sidecar.token" \
   "$PY" -B -u scripts/knowledge_platform.py serve --generation --port 8015 --frontend-port 3015 --workers "$API_WORKERS" \
   > /var/log/api.log 2>&1 &

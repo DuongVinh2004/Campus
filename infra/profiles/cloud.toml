@@ -17,6 +17,9 @@ max_connections = 40
 port = 8025
 daily_usd_cap = "5.00"
 daily_call_cap = 2000
+# Questions one person may ask the assistant in 24 hours; 0 = no limit. A question makes 4 to 5 calls, so one
+# account can use about a quarter of the calls above and never all of them.
+ai_turns_per_person = 100
 
 [memory]
 reserve_mb = 768

@@ -938,7 +938,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
                                     mode=lambda: agent_mode("staff_brief")),
         mcp_tool_runner=mcp_tool, admission=getattr(app.state, "chat_admission", None),
-        chat_enabled=lambda actor: feature_service.enabled("chat.assistant", actor)))
+        chat_enabled=lambda actor: feature_service.enabled("chat.assistant", actor), turn_limit=app.state.ai_turn_limit))
     # AG1 reports written by the worker; retrieval and conflicts are checked here, against the serving index.
     from campus247.application.agents.knowledge_ops import retrieval_checker, served_documents
     from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
@@ -955,7 +955,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.input_media.voice import VoiceService
     app.include_router(create_input_media_router(
         ImageOcrService(configured_engine(ROOT), temp_root=checked_path(STATE / "input-image-tmp", ROOT)),
-        VoiceService(os.environ.get("CAMPUS247_ASR_URL", "http://127.0.0.1:18083"), STATE / "asr-sidecar.token")))
+        VoiceService(os.environ.get("CAMPUS247_ASR_URL", "http://127.0.0.1:18083"), STATE / "asr-sidecar.token"),
+        usage=app.state.daily_usage))
 
     # Policy change impact (F3): per-release unit snapshots, diff, dependants, fact conflicts. Admin-only, counts and unit paths only.
     from campus247.application.policy_impact.service import ImpactService, SnapshotStore

@@ -113,6 +113,7 @@ def start(args) -> None:
         serving, 240,
         {**ANSWER_SETTINGS, "CAMPUS247_PROFILE": "local", "CAMPUS247_RAG_V2_INDEX": str(ROOT / args.index), "CAMPUS247_RAG_V2_HOT_RELOAD": "0",
          "CAMPUS247_CHAT_MAX_IN_FLIGHT": str(profile.max_in_flight_per_worker), "CAMPUS247_RATE_LIMIT_STORE": "postgres",
+         "CAMPUS247_AI_TURNS_PER_PERSON": "0",  # one account asks the whole set
          "CAMPUS247_GATEWAY_URL": f"http://127.0.0.1:{RECORDER}", "CAMPUS247_GATEWAY_TOKEN_FILE": str(launcher.GATEWAY_TOKEN),
          "CAMPUS_LEARNING_ENABLED": "false", "CAMPUS247_EVAL_SOURCE": str(code),
          "CAMPUS247_EVAL_MAIN_SOURCE": str(ROOT / "services/api/src"),

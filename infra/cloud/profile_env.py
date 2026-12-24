@@ -20,7 +20,8 @@ def main() -> None:
     p = load_profile(args.profile)
     for key, value in (("API_WORKERS", p.api_workers), ("MAX_IN_FLIGHT", p.max_in_flight_per_worker),
                        ("PROVIDER_CONCURRENCY", p.provider_concurrency), ("GATEWAY_PORT", p.gateway_port),
-                       ("DAILY_USD_CAP", p.daily_usd_cap), ("DAILY_CALL_CAP", p.daily_call_cap)):
+                       ("DAILY_USD_CAP", p.daily_usd_cap), ("DAILY_CALL_CAP", p.daily_call_cap),
+                       ("AI_TURNS_PER_PERSON", p.ai_turns_per_person)):
         print(f"{key}={value}")
 
 

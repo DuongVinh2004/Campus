@@ -223,8 +223,11 @@ class ImageOcrService:
             raise OpsError(429, "IMAGE_RATE", "Bạn đã dùng hết lượt đọc ảnh hôm nay.")
         window.append(now)
 
-    def ocr(self, subject_id: str, png: bytes) -> dict:
+    def check(self, png: bytes) -> None:
         inspect_png(png)
+
+    def ocr(self, subject_id: str, png: bytes) -> dict:
+        self.check(png)
         self._limit(subject_id)
         if self.temp_root:
             self.temp_root.mkdir(parents=True, exist_ok=True)

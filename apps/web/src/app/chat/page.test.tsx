@@ -113,6 +113,20 @@ describe("ChatPage Authentication & Session Boundary (TASK-WEB-AUTH-002)", () =>
     expect(vi.mocked(globalThis.fetch).mock.calls[1][0]).toContain("/v1/conversations/01923456-789a-7def-8123-456789abcdef/messages:stream");
   });
 
+  it.each([
+    ["the day's limit in the server's words", "Bạn đã hỏi trợ lý đủ 100 lượt trong 24 giờ qua.", /đủ 100 lượt/],
+    ["the limit of a minute in our words", "Rate limit exceeded. Maximum 30 requests per 60s.", /thao tác quá nhanh/],
+  ])("says why a question was not taken: %s", async (_name, detail, shown) => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "01923456-789a-7def-8123-456789abcdef" }) } as unknown as Response)
+      .mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers(), json: async () => ({ detail }) } as unknown as Response);
+    render(<ChatPage />);
+    fireEvent.change(screen.getByLabelText(/Đặt câu hỏi/i), { target: { value: "Xin chào" } });
+    fireEvent.click(screen.getByRole("button", { name: /Gửi/i }));
+    await waitFor(() => expect(screen.getAllByText(shown).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/429|Rate limit/)).toBeNull();
+  });
+
   it("tells the student the system is busy when admission control refuses the turn (503 + Retry-After)", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce({

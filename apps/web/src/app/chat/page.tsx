@@ -1,6 +1,7 @@
 "use client";
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
+import { limitMessage } from "@/lib/api/client";
 import { ApiCertificateGateway, CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
 import { ApiServiceGateway, SERVICE_DEMO, type ServiceKind } from "../../lib/data/api/service-gateway";
 import { caseIntent, leaveHandover, type CaseKind } from "../../features/chat/case-intent";
@@ -426,6 +427,17 @@ function ExistingChatPage() {
         setErrorMessage(t("cpage2.1"));
         setCitations([]);
         showAssistant(t("cpage2.1"), "failed");
+        return;
+      }
+
+      if (response.status === 429) {
+        // Refused before anything was saved, too: the limit of a minute, or of a day, which says so itself.
+        const limit = limitMessage((await response.json().catch(() => null))?.detail);
+        if (!current()) return;
+        setStatus("error");
+        setErrorMessage(limit);
+        setCitations([]);
+        showAssistant(limit, "failed");
         return;
       }
 

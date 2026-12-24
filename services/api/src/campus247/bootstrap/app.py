@@ -303,6 +303,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     else:
         limiter_store = InMemoryRateLimiterStore()
     app.add_middleware(AbuseLimiterMiddleware, store=limiter_store, rules=abuse_rules)
+    from campus247.application.daily_usage import AiTurnLimit, DailyUsage
+    app.state.daily_usage = DailyUsage(limiter_store)
+    app.state.ai_turn_limit = AiTurnLimit(app.state.daily_usage, settings.ai_turns_per_person)
 
     # 3. Synthetic Identity Middleware for Demo Mode
     identity_adapter = identity_adapter_override or SyntheticIdentityAdapter(
@@ -633,7 +636,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
                       if settings.chat_max_in_flight else None)
     app.state.chat_admission = chat_admission
     chat_router = chat.create_chat_router(
-        admission=chat_admission,
+        admission=chat_admission, turn_limit=app.state.ai_turn_limit,
         conv_service=conv_service, trusted_agent_runner=run_trusted_agent,
         history_service=history_service, turn_preparer=prepare_assistant_turn,
         agent_progress=multi_agent_store is not None,
