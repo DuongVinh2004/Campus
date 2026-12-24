@@ -1,6 +1,10 @@
-# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 22/12/2026
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 24/12/2026
 
-## 0a. Cập nhật 22/12/2026 (mới nhất)
+## 0b. Cập nhật 24/12/2026 (mới nhất)
+
+`main` `0d6b44b4` là bản đang chạy trên máy chủ từ 00:09 ngày 24/12. Đợt kiểm định và nâng cấp cùng ngày nằm trên nhánh `chore/audit-20261224`, chưa push và chưa deploy: điểm theo 16 tiêu chí, bằng chứng, việc còn lại và hai thay đổi cần biết trước khi deploy ở [báo cáo 24/12](08-quality/AUDIT_REPORT_20261224.md).
+
+## 0a. Cập nhật 22/12/2026
 
 Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy từ 08:00 đến 09:00 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
 
