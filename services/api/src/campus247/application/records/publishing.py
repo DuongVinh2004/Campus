@@ -510,8 +510,12 @@ class Publishing:
         self.book.put_standing(c, r, now["sheet_id"], now["enrolment_id"], after["standing"], d["waiver"], row["proposed_by"])
         self.k.update(c, "rec_grade_changes", row["id"], {"status": st.APPLIED, "applied_by": identity.subject_id, "applied_at": self.k.stamp()})
         self.k.update(c, "rec_grade_sheets", now["sheet_id"], {})
+        self.after_apply(c, identity, row, d["info"])
         return {"id": row["id"], "status": st.APPLIED, "_audit": {"resource": d["info"]["id"], "change": row["id"], "version": now["version"] + 1,
                                                                   "sole_approver": d["alone"]}}
+
+    def after_apply(self, c: Any, identity: IdentityContext, change: Mapping[str, Any], info: Mapping[str, Any]) -> None:
+        """Whoever follows up on an applied correction puts themself here (appeals.py answers the case it came from)."""
 
     # --------------------------------------------------------------------------------------------------------- queue
     @staticmethod

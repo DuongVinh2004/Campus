@@ -895,9 +895,19 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         from campus247.infrastructure.records.workbook import read_table, write_table
         from campus247.presentation.classes import create_classes_router
         from campus247.presentation.grades import create_grades_router
+        from campus247.application.records.programme import rule_judge
+        from campus247.presentation.assignments import create_assignments_router
+        from campus247.presentation.exam_lists import create_exam_lists_router
+        from campus247.presentation.study_progress import create_progress_router
         records = academic_records(
             ops_service.store, people=campus_adapter.people, is_active=lambda subject_id: not ops_service.is_locked(subject_id),
-            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact)
+            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact,
+            # The rules are loaded further down; they are asked when somebody opens a page.
+            judge=lambda *asked: rule_judge(app.state.policy_rules.vocab, app.state.policy_rules.records)(*asked),
+            storage=FileAttachmentStorage(checked_path(identity_root / "assignment-files", ROOT)), scanner=ops_scanner(), close_case=ops_service.close_from_records)
+        app.include_router(create_progress_router(records, write_table))
+        app.include_router(create_assignments_router(records))
+        app.include_router(create_exam_lists_router(records, write_table))
         app.include_router(create_classes_router(records, write_table))
         app.include_router(create_grades_router(records, write_table, read_table))
         app.state.academic_records = records

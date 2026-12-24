@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from campus247.application.training.service import TrainingService
+from campus247.application.training.teaching_changes import TrainingOffice
 from campus247.infrastructure.repositories.sqlite_training import ensure_training_schema
 from campus247.infrastructure.training.class_records import class_records
 from campus247.infrastructure.training.khgd_pdf import CatalogKhgdReader
@@ -17,4 +18,4 @@ def training_service(store: CampusOpsStorePort, *, document_roots: Sequence[Path
     ensure_training_schema(store)
     kwargs.setdefault("khgd", CatalogKhgdReader(document_roots) if document_roots else None)
     kwargs.setdefault("class_records", class_records)
-    return TrainingService(store, **kwargs)
+    return TrainingOffice(store, **kwargs)

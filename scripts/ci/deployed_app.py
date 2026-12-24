@@ -29,7 +29,8 @@ for folder in ("scripts", "services/api/src", "packages/synthetic/src"):
     if str(ROOT / folder) not in sys.path:
         sys.path.insert(0, str(ROOT / folder))
 CONTRACT = ROOT / "contracts/openapi/v1/runtime.json"
-ALSO_ON = ("classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management")
+ALSO_ON = ("classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management",
+           "grades.programme", "advising.workspace", "classes.assignments", "exams.lists", "exams.deferrals", "grades.appeals", "training.teaching_changes", "overview.weekly")
 PASSWORD = "only-for-this-throwaway-folder"  # noqa: S105 -- the accounts below exist in a temporary folder only
 # name -> role; every one of them signs in with PASSWORD
 ACCOUNTS = {"admin": "KNOWLEDGE_OWNER", "student": "STUDENT", "student-two": "STUDENT", "lecturer": "LECTURER", "head": "LECTURER",

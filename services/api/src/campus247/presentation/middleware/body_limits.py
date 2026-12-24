@@ -26,6 +26,7 @@ UPLOAD_ROUTES = (
     (re.compile(r"/v1/input/image:ocr"), 4 * MIB + FORM_ROOM),
     (re.compile(r"/v1/input/voice:transcribe"), 2 * MIB + FORM_ROOM),
     (re.compile(r"/v1/tickets/[^/]+/attachments"), 10 * MIB + FORM_ROOM),
+    (re.compile(r"/v1/assignments/[^/]+/files"), 10 * MIB + FORM_ROOM),
     (re.compile(r"/v1/knowledge/platform/(uploads|documents|intakes)"), 50 * MIB + FORM_ROOM),
     (re.compile(r"/v1/learning/upload-intents/[^/]+/content"), 50 * MIB + FORM_ROOM),
 )

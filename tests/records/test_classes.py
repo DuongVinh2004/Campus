@@ -67,11 +67,11 @@ def test_when_the_lecturer_changes_the_class_changes_hands_at_once(rw):
 
 def test_the_detail_page_says_what_the_person_may_do(rw):
     can = lambda who, section: {k for k, v in rw.records.classes.one(rw[who], section)["can"].items() if v}
-    assert can("sv001", rw.ai) == {"attendance", "ask_leave", "grades"}
-    assert can("gv_khmt", rw.ai) == {"export", "attendance", "record_attendance", "decide_leave", "grades", "enter_grades"}
+    assert can("sv001", rw.ai) == {"attendance", "ask_leave", "grades", "assignments"}
+    assert can("gv_khmt", rw.ai) == {"export", "attendance", "record_attendance", "decide_leave", "grades", "enter_grades", "assignments", "set_assignments"}
     assert can("head_khmt", rw.ai) == {"export", "attendance", "grades", "set_scheme"}
     assert can("qldt", rw.ai) == {"export", "attendance", "record_attendance", "grades", "set_scheme"}
-    rw.off |= {"classes.attendance", "grades.book"}
+    rw.off |= {"classes.attendance", "grades.book", "classes.assignments"}
     assert can("gv_khmt", rw.ai) == {"export"}
 
 

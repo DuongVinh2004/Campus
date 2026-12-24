@@ -1,0 +1,126 @@
+"""Where a student stands in the programme and the conditions of the academic warning (round 2 plan, sections 6.1 and 6.2)."""
+import json
+import random
+from pathlib import Path
+
+import pytest
+
+from campus247.domain.records import programme as p
+from campus247.domain.records.grading import PASSED
+from campus247.domain.records.transcript import Attempt
+from records_helpers import refused
+
+ROOT = Path(__file__).resolve().parents[2]
+RULE = json.loads((ROOT / "config/policy/rules/academic-warning.json").read_text(encoding="utf-8"))
+
+
+def attempt(code, letter, credits=3, term="2027-08-02", counts=True, score=None):
+    return Attempt(f"{code}{term}", code, credits, term, letter, score, counts)
+
+
+@pytest.mark.parametrize("stands, running, ahead, state", [
+    (attempt("A", "B"), False, False, p.DONE), (attempt("A", "B"), True, False, p.DONE), (attempt("A", "F"), False, False, p.FAILED), (attempt("A", "F"), True, False, p.STUDYING),
+    (attempt("A", "F"), False, True, p.REGISTERED), (attempt("A", "I"), False, False, p.WAITING), (attempt("A", "X"), False, False, p.WAITING), (attempt("A", "R"), False, False, p.DONE),
+    (None, False, False, p.TODO), (None, True, False, p.STUDYING), (None, False, True, p.REGISTERED)])
+def test_the_state_of_a_course(stands, running, ahead, state):
+    assert p.state_of(stands, running=running, ahead=ahead) == state
+
+
+@pytest.mark.parametrize("earned, level", [(0, 1), (39, 1), (40, 2), (79, 2), (80, 3), (120, 4), (160, 5), (400, 5)])
+def test_the_year_goes_by_credits_as_in_article_10_5(earned, level):
+    assert p.year_level(earned, 180, 9) == level  # M = 40 credits a year
+
+
+def judged(rw, **figures):
+    """The published rule on these figures: {code: touched}."""
+    base = {"registered_credits": 20, "failed_credits": 0, "waiting": 0, "debt_credits": 0, "term_average_x100": 200, "total_average_x100": 250, "earned": 20, "first_term": False, "level": 1}
+    f = p.TermFigures(**{**base, **figures})
+    answer = rw.records.programme.judge(f.inputs(), "71", "KHMT")
+    return p.verdict(answer["outcome"], f.waiting), {c["code"]: c["touched"] for c in p.conditions(answer["when"], answer["values"])}
+
+
+@pytest.mark.parametrize("figures, code, status", [
+    ({"failed_credits": 10}, None, p.CLEAR), ({"failed_credits": 11}, "FAILED_RATIO", p.TOUCHED), ({"debt_credits": 24}, None, p.CLEAR), ({"debt_credits": 25}, "DEBT", p.TOUCHED),
+    ({"first_term": True, "term_average_x100": 80}, None, p.CLEAR), ({"first_term": True, "term_average_x100": 79}, "TERM_AVERAGE", p.TOUCHED),
+    ({"term_average_x100": 100}, None, p.CLEAR), ({"term_average_x100": 99}, "TERM_AVERAGE", p.TOUCHED),
+    ({"total_average_x100": 120}, None, p.CLEAR), ({"total_average_x100": 119}, "TOTAL_AVERAGE", p.TOUCHED), ({"level": 2, "total_average_x100": 139}, "TOTAL_AVERAGE", p.TOUCHED),
+    ({"level": 2, "total_average_x100": 140}, None, p.CLEAR), ({"level": 3, "total_average_x100": 159}, "TOTAL_AVERAGE", p.TOUCHED), ({"level": 3, "total_average_x100": 160}, None, p.CLEAR),
+    ({"level": 4, "total_average_x100": 179}, "TOTAL_AVERAGE", p.TOUCHED), ({"level": 5, "total_average_x100": 180}, None, p.CLEAR),
+    # Results still missing: only what they cannot change is said.
+    ({"waiting": 1, "failed_credits": 11}, "FAILED_RATIO", p.TOUCHED), ({"waiting": 1, "failed_credits": 10, "term_average_x100": 50}, None, p.OPEN), ({"waiting": 2, "debt_credits": 25}, "DEBT", p.TOUCHED)])
+def test_every_condition_at_its_limit(rw, figures, code, status):
+    found, touched = judged(rw, **figures)
+    assert found == status and [c for c, on in touched.items() if on] == ([code] if code else [])
+
+
+def test_the_figures_agree_with_a_plain_recount():
+    draw = random.Random(7)
+    terms = ["2025-08-04", "2026-01-05", "2026-08-03"]
+    for _ in range(300):
+        attempts, held = [], {}
+        for term in terms:
+            for code in draw.sample("ABCDEFGH", 4):
+                a = attempt(code, draw.choice(["A", "B", "C", "D", "F", "F", "I", "P"]), draw.randint(1, 4), term, draw.random() > .1)
+                attempts.append(a)
+                old = held.get(code)
+                points = {"A": 40, "B": 30, "C": 20, "D": 10, "F": 0}
+                if a.letter == "I":
+                    held.setdefault(code, a)
+                elif old is None or old.letter not in PASSED or a.letter in PASSED and points.get(a.letter, -1) > points.get(old.letter, -1):
+                    held[code] = a
+        f = p.figures(attempts, [], terms[-1], first_term=False, total_credits=180, semesters=9)
+        here = [a for a in attempts if a.term_order == terms[-1] and a.counts]
+        assert f.registered_credits == sum(a.credits for a in here) and f.failed_credits == sum(a.credits for a in here if a.letter == "F")
+        again = {a.course_code for a in here if a.letter == "I"}
+        assert f.debt_credits == sum(a.credits for a in held.values() if a.letter == "F" and a.counts and a.course_code not in again)
+        assert f.earned == sum(a.credits for a in held.values() if a.letter in PASSED and a.counts)
+
+
+def test_the_page_of_a_student(rw):
+    rw.published(marks={"sv002": ("2", "2")})
+    view = rw.records.programme.mine(rw["sv001"])
+    assert view["programme"]["semesters"] == 9 and view["programme"]["total_credits"] == 180 and view["earned_credits"] == 3 and view["percent"] == 1 and view["semester_now"] == 1
+    states = {x["course_code"]: x["state"] for s in view["semesters"] for x in s["items"]}
+    assert states["608825"] == p.DONE and states["478802"] == p.STUDYING and p.TODO in states.values()
+    assert view["warning"]["status"] == p.OPEN and view["warning"]["waiting"] == 2 and view["outside"] == []
+    assert view["required_left"] == sum(x["credits"] for s in view["semesters"] for x in s["items"] if x["required"] and x["counts"] and x["state"] != p.DONE)
+    failed = rw.records.programme.mine(rw["sv002"])
+    assert {x["course_code"]: x["state"] for s in failed["semesters"] for x in s["items"]}["608825"] == p.FAILED and failed["failed"] == 1
+    assert refused(rw.records.programme.mine, rw["gv_khmt"]) == (403, "FORBIDDEN")
+
+
+def test_a_whole_term_failed_touches_the_conditions_and_nothing_is_sent(rw):
+    rw.published(marks={"sv003": ("1", "1")})
+    rw.published(rw.web, marks={"sv003": ("1", "1")}, lecturer="gv_cnpm", head="head_cnpm")
+    before = len(rw.notices("sv003"))
+    warning = rw.records.programme.mine(rw["sv003"])["warning"]
+    assert warning["status"] == p.TOUCHED and warning["waiting"] == 0 and warning["first_term"]
+    assert {c["code"] for c in warning["conditions"] if c["touched"]} == {"FAILED_RATIO", "TERM_AVERAGE", "TOTAL_AVERAGE"}
+    assert rw.records.programme.mine(rw["sv004"])["warning"]["status"] == p.CLEAR
+    assert len(rw.notices("sv003")) == before, "the page tells, the application sends nothing and decides nothing"
+
+
+def test_a_student_without_a_programme_and_one_without_the_rule(rw):
+    rw.join("sv_other", rw.ai)
+    rw.published()
+    view = rw.records.programme.mine(rw["sv_other"])
+    assert view["programme"] is None and view["semesters"] == [] and view["total_credits"] is None and view["earned_credits"] == 3
+    from campus247.application.records.programme import no_rule
+    rw.records.programme.judge = no_rule
+    warning = rw.records.programme.mine(rw["sv001"])["warning"]
+    assert warning["status"] == p.UNKNOWN and warning["conditions"] == []
+
+
+def test_a_course_behind_the_plan(rw):
+    rw.published(marks={"sv002": ("2", "2")})
+    item = lambda who: next(x for s in rw.records.programme.mine(rw[who])["semesters"] for x in s["items"] if x["course_code"] == "608825")
+    semester = next(s["semester_no"] for s in rw.records.programme.mine(rw["sv002"])["semesters"] if any(x["course_code"] == "608825" for x in s["items"]))
+    assert not item("sv002")["behind"]
+    assert p.is_behind(p.FAILED, semester, semester + 1) and not p.is_behind(p.DONE, semester, 9) and not p.is_behind(p.TODO, semester, None)
+
+
+def test_reading_many_equals_reading_one(rw):
+    rw.published(marks={"sv002": ("2", "2")})
+    people = {c: x for c, x in rw.records.k.students().items() if c <= "22710006"}
+    together = rw.records.programme.many(rw.store, people)
+    assert together == {c: rw.records.programme.of(rw.store, x, (c,)) for c, x in people.items()} and len(together) == 6

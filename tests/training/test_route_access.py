@@ -45,6 +45,10 @@ BODIES = {
     ("POST", "/v1/training/sections/{section_id}/exams"): {"kind": "MIDTERM", "starts_at": "2027-09-20T08:00:00+07:00",
                                                            "ends_at": "2027-09-20T09:00:00+07:00", "rooms": [{"room_code": "H3-203", "seats": 40}]},
     ("POST", "/v1/training/sections/{section_id}/enrol-class"): {"class_code": "71CS1"},
+    ("POST", "/v1/training/teaching-requests"): {"meeting_id": "missing", "week": 3, "reason": "Giảng viên đi công tác"},
+    ("POST", "/v1/training/teaching-requests/{request_id}:decide"): {"approve": True},
+    ("POST", "/v1/training/makeups"): {"meeting_id": "missing", "week": 3, "reason": "Giảng viên đi công tác", "makeup": {"day": "2027-08-20", "period_from": 1, "period_to": 3}},
+    ("POST", "/v1/training/makeups:cancel"): {"meeting_id": "missing", "week": 3, "reason": "Giảng viên đi công tác"},
     ("POST", "/v1/training/withdrawals/{withdrawal_id}:decide"): {"decision": "REJECTED", "note": "Quá hạn nộp minh chứng"},
     ("POST", "/v1/training/terms/{term_id}/wishes:open-section"): {"course_code": "608807", "section_code": "NV-01", "capacity": 40},
     ("POST", "/v1/training/terms/{term_id}/wishes:decline"): {"course_code": "608807", "reason": "Không đủ số sinh viên"},
@@ -54,7 +58,7 @@ BODIES = {
     ("POST", "/v1/registration/wishes"): {"term_id": "term", "course_code": "608807"},
 }
 QUERIES = {"/v1/training/terms/{term_id}/grid": "?by=room&week=1", "/v1/training/rooms/free": "?term={term_id}&weekday=0&from=1&to=3",
-           "/v1/training/assignments": "?term={term_id}"}
+           "/v1/training/assignments": "?term={term_id}", "/v1/training/makeups/rooms": "?term={term_id}&day=2027-08-20&period_from=1&period_to=3"}
 
 
 @pytest.fixture()

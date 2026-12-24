@@ -81,7 +81,7 @@ STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create"
 # Writes whose outbox jobs (MATERIALIZE, NOTIFY) run right after the commit; the learning sync runs in the background.
 # Registrations after finalization are left to the background job: it folds a rush of them into one pass over the term,
 # instead of one pass (and one write lock) per student.
-AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide"})
+AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide", "teaching.decide", "makeup.set", "makeup.cancel"})
 # What an edit is called on the confirm card: the person reads which boxes change, never the column names.
 YEAR_STATE = {"DRAFT": "đang là bản nháp", "SUBMITTED": "đang chờ Ban Giám hiệu duyệt", "APPROVED": "đã được duyệt"}
 FIELD_LABELS = {
@@ -191,6 +191,12 @@ ACTIONS: dict[str, Action] = {
     "withdrawal.retract": Action("registration.enrol", "Rút lại yêu cầu rút bớt"),
     "wish.create": Action("registration.enrol", "Gửi nguyện vọng mở lớp"),
     "wish.retract": Action("registration.enrol", "Rút lại nguyện vọng mở lớp"),
+    # application/training/teaching_changes.py
+    "teaching.request": Action("teaching.request", "Gửi đơn xin nghỉ dạy"),
+    "teaching.retract": Action("teaching.request", "Rút lại đơn xin nghỉ dạy"),
+    "teaching.decide": Action("training.schedule", "Trả lời đơn xin nghỉ dạy"),
+    "makeup.set": Action("training.schedule", "Xếp buổi dạy bù"),
+    "makeup.cancel": Action("training.schedule", "Hủy buổi dạy bù"),
 }
 
 
@@ -2063,6 +2069,8 @@ class TrainingService:
         meeting = next(m for m in snapshot.meetings if m.id == row["id"])
         periods = snapshot.period_sets[term.period_set]
         current = {c.week: c for c in meeting.changes}
+        if made_up := [w for w in weeks if w in current and current[w].to_week is not None]:
+            raise _conflict("MADE_UP", f"Buổi tuần {', '.join(str(w) for w in made_up)} đã có lịch dạy bù. Đổi hoặc hủy buổi dạy bù ở mục Nghỉ dạy, dạy bù.")
         for week in weeks:
             old = current.get(week) or OccurrenceChange(week)
             new = replace(old, **fields, reason=reason.strip(), cancelled=bool(cancel) if cancel is not None else False)
@@ -2076,8 +2084,9 @@ class TrainingService:
             self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
                                                  period_to=effective.period_to or meeting.period_to), week)
         planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
-        before = {s.week: s for s in sessions(term, meeting, periods)}
-        after = {s.week: s for s in sessions(term, changed, periods)}
+        week_of = {meeting.key(w): w for w in meeting.weeks}  # a made-up session is held in another week than the one it counts for
+        before = {week_of[s.meeting_key]: s for s in sessions(term, meeting, periods)}
+        after = {week_of[s.meeting_key]: s for s in sessions(term, changed, periods)}
         same = [w for w in weeks if before.get(w) == after.get(w)]
         if same:  # nothing to write, and people must not be told of a change that is none
             raise _conflict("NOTHING_CHANGED", f"Tuần {', '.join(str(w) for w in sorted(same))} không có gì thay đổi: buổi học đã đúng như vậy."

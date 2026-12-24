@@ -51,7 +51,7 @@ REPLY_TITLES = {"NEED_INFO": "Hồ sơ {code} cần bạn bổ sung thông tin",
 STATUS_LABELS = {"SUBMITTED": "Đã gửi, chờ tiếp nhận", "IN_REVIEW": "Đang xử lý", "NEED_INFO": "Cần bổ sung thông tin",
                  "RESOLVED": "Đã giải quyết", "REJECTED": "Từ chối", "CANCELLED": "Đã hủy"}
 ROLE_LABELS = {"STUDENT": "Sinh viên", "SUPPORT_OFFICER": "Cán bộ Một cửa", "SYSTEM_ADMIN": "Quản trị hệ thống",
-               "KNOWLEDGE_ADMIN": "Quản trị tri thức"}
+               "KNOWLEDGE_ADMIN": "Quản trị tri thức", "TRAINING_OFFICER": "Phòng Đào tạo"}
 SLA_DAYS = 7
 # The resolution clock stops while the student owes information and while the case stands resolved; reopening or answering
 # starts it again and pushes the due time by the stopped span (SLA_CATALOG §5: pause only for waiting_student, reopen continues).
@@ -1147,6 +1147,21 @@ class CampusOpsService:
                 self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
                 self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
         return self.ticket_detail(identity, ticket_id)
+
+    def close_from_records(self, c, code: str, identity: IdentityContext, text: str) -> bool:
+        """The class records answered what a case asked for (a new marking): the student reads the answer in the case and it closes.
+        Runs in the caller's transaction; False when the case is closed already. Who holds the case keeps it and is told."""
+        t = c.execute("SELECT * FROM ops_tickets_live WHERE code=?", (code,)).fetchone()
+        if t is None or t["status"] not in TICKET_OPEN:
+            return False
+        t = dict(t)
+        self._add_event(c, t["id"], identity, "STAFF_REPLY", text)
+        self._set_status(c, t, "RESOLVED")
+        self._add_event(c, t["id"], identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS['RESOLVED']}")
+        self.store.notify(c, t["owner_subject_id"], "TICKET", REPLY_TITLES["RESOLVED"].format(code=t["code"]), "Phòng Đào tạo đã trả lời hồ sơ của bạn.", f"/tickets?id={t['id']}")
+        self._notify_assignee(c, t, f"Hồ sơ {t['code']} đã được giải quyết", "Phòng Đào tạo đã trả lời từ bảng điểm; bạn không cần làm gì thêm.")
+        self.store.audit(c, identity.subject_id, "ticket.closed_from_records", t["id"], {"status": "RESOLVED"})
+        return True
 
     def staff_takeover(self, identity: IdentityContext, ticket_id: str, reason: str) -> dict[str, Any]:
         """Another officer holds the case (absent, overloaded, wrong unit): take it over with a reason, both people told."""

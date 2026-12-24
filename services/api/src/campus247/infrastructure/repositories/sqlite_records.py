@@ -70,7 +70,58 @@ CREATE TABLE IF NOT EXISTS rec_previews(
   id TEXT PRIMARY KEY, actor TEXT NOT NULL, session_id TEXT NOT NULL, action TEXT NOT NULL, payload TEXT NOT NULL, payload_hash TEXT NOT NULL,
   expect TEXT NOT NULL DEFAULT '{{}}', expires_at TEXT NOT NULL, used_at TEXT, idempotency_key TEXT, result TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS rec_previews_actor ON rec_previews(actor, expires_at);
-CREATE UNIQUE INDEX IF NOT EXISTS rec_previews_idempotency ON rec_previews(actor, idempotency_key) WHERE idempotency_key IS NOT NULL
+CREATE UNIQUE INDEX IF NOT EXISTS rec_previews_idempotency ON rec_previews(actor, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS rec_advisors(
+  id TEXT PRIMARY KEY, class_code TEXT NOT NULL, advisor_subject_id TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+  assigned_by TEXT NOT NULL, starts_at TEXT NOT NULL, ended_at TEXT, ended_by TEXT, {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS rec_advisors_current ON rec_advisors(class_code) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS rec_advisors_person ON rec_advisors(advisor_subject_id, ended_at);
+CREATE TABLE IF NOT EXISTS rec_assignments(
+  id TEXT PRIMARY KEY, section_id TEXT NOT NULL REFERENCES trn_sections(id), title TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '',
+  component_key TEXT NOT NULL DEFAULT '', weight INTEGER NOT NULL DEFAULT 1 CHECK(weight BETWEEN 1 AND 100), due_at TEXT NOT NULL, late_until TEXT,
+  late_penalty_pct INTEGER NOT NULL DEFAULT 0 CHECK(late_penalty_pct BETWEEN 0 AND 100), max_attempts INTEGER NOT NULL CHECK(max_attempts BETWEEN 1 AND 20),
+  accepts_text INTEGER NOT NULL, accepts_files INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('DRAFT','OPEN','CANCELLED')),
+  opened_at TEXT, returned_at TEXT, set_by TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', {COMMON}, CHECK(accepts_text + accepts_files > 0));
+CREATE INDEX IF NOT EXISTS rec_assignments_section ON rec_assignments(section_id, status);
+CREATE TABLE IF NOT EXISTS rec_submissions(
+  id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES rec_assignments(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
+  student_code TEXT NOT NULL, subject_id TEXT NOT NULL, attempt INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '', submitted_at TEXT NOT NULL,
+  late INTEGER NOT NULL DEFAULT 0, {COMMON}, UNIQUE(assignment_id, student_code, attempt));
+CREATE INDEX IF NOT EXISTS rec_submissions_student ON rec_submissions(student_code);
+CREATE TABLE IF NOT EXISTS rec_submission_files(
+  id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES rec_assignments(id), submission_id TEXT REFERENCES rec_submissions(id),
+  owner_subject_id TEXT NOT NULL, filename TEXT NOT NULL, media_type TEXT NOT NULL, byte_size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+  storage_key TEXT NOT NULL, scan TEXT NOT NULL, {COMMON});
+CREATE INDEX IF NOT EXISTS rec_submission_files_of ON rec_submission_files(assignment_id, submission_id);
+CREATE INDEX IF NOT EXISTS rec_submission_files_owner ON rec_submission_files(owner_subject_id, created_at);
+CREATE TABLE IF NOT EXISTS rec_assignment_marks(
+  id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES rec_assignments(id), student_code TEXT NOT NULL,
+  score_x10 INTEGER NOT NULL CHECK(score_x10 BETWEEN 0 AND 100), feedback TEXT NOT NULL DEFAULT '', attempt INTEGER NOT NULL DEFAULT 0,
+  marked_by TEXT NOT NULL, returned_at TEXT, {COMMON}, UNIQUE(assignment_id, student_code));
+CREATE TABLE IF NOT EXISTS rec_exam_lists(
+  id TEXT PRIMARY KEY, exam_id TEXT NOT NULL UNIQUE REFERENCES trn_exams(id), status TEXT NOT NULL CHECK(status IN ('DRAFT','PUBLISHED')),
+  sort TEXT NOT NULL CHECK(sort IN ('NAME','CODE','SHUFFLE')), prefix TEXT NOT NULL DEFAULT '', seen TEXT NOT NULL, published_at TEXT, published_by TEXT,
+  set_by TEXT NOT NULL, {COMMON});
+CREATE TABLE IF NOT EXISTS rec_exam_seats(
+  id TEXT PRIMARY KEY, list_id TEXT NOT NULL REFERENCES rec_exam_lists(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
+  student_code TEXT NOT NULL, candidate_no TEXT NOT NULL, room_code TEXT NOT NULL, presence TEXT CHECK(presence IN ('PRESENT','ABSENT')),
+  note TEXT NOT NULL DEFAULT '', recorded_by TEXT, recorded_at TEXT, {COMMON}, UNIQUE(list_id, student_code), UNIQUE(list_id, candidate_no));
+CREATE INDEX IF NOT EXISTS rec_exam_seats_student ON rec_exam_seats(student_code);
+CREATE TABLE IF NOT EXISTS rec_exam_proctors(
+  id TEXT PRIMARY KEY, list_id TEXT NOT NULL REFERENCES rec_exam_lists(id), room_code TEXT NOT NULL, subject_id TEXT NOT NULL,
+  duty TEXT NOT NULL CHECK(duty IN ('CHIEF','ASSISTANT')), {COMMON}, UNIQUE(list_id, subject_id));
+CREATE INDEX IF NOT EXISTS rec_exam_proctors_person ON rec_exam_proctors(subject_id);
+CREATE TABLE IF NOT EXISTS rec_exam_requests(
+  id TEXT PRIMARY KEY, exam_id TEXT NOT NULL REFERENCES trn_exams(id), section_id TEXT NOT NULL REFERENCES trn_sections(id),
+  enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id), student_code TEXT NOT NULL, subject_id TEXT NOT NULL, reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('PENDING','APPROVED','REJECTED','CANCELLED')), decided_by TEXT, decided_at TEXT, note TEXT NOT NULL DEFAULT '', {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS rec_exam_requests_open ON rec_exam_requests(exam_id, student_code) WHERE status IN ('PENDING','APPROVED');
+CREATE INDEX IF NOT EXISTS rec_exam_requests_section ON rec_exam_requests(section_id, status);
+CREATE TABLE IF NOT EXISTS rec_appeal_answers(
+  id TEXT PRIMARY KEY, ticket_code TEXT NOT NULL, section_id TEXT NOT NULL REFERENCES trn_sections(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
+  student_code TEXT NOT NULL, reason TEXT NOT NULL, proposed_by TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('PROPOSED','CONFIRMED','RETURNED')),
+  decided_by TEXT, decided_at TEXT, note TEXT NOT NULL DEFAULT '', {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS rec_appeal_answers_open ON rec_appeal_answers(ticket_code) WHERE status = 'PROPOSED'
 """
 
 

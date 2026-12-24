@@ -135,6 +135,35 @@ class Gradebook:
         """enrolment -> absences, or None while attendance is not kept here: then nobody is asked about an F for absence."""
         return self.attendance.absences(r, info) if self.k.enabled("classes.attendance") else None
 
+    def exam_facts(self, r: Any, info: Mapping[str, Any]) -> tuple[dict[str, str], set[str]]:
+        """(student -> PRESENT or ABSENT as written in the exam room, students allowed to sit the final exam later). Shown beside the marks
+        and compared when the sheet is handed in; no mark is ever set from them."""
+        came = {x["student_code"]: x["presence"] for x in r.query("""SELECT s.student_code, s.presence FROM rec_exam_seats s JOIN rec_exam_lists l ON l.id = s.list_id
+                    JOIN trn_exams e ON e.id = l.exam_id WHERE e.section_id = ? AND e.kind = 'FINAL' AND e.deleted_at IS NULL AND s.presence IS NOT NULL""", (info["id"],))} \
+            if self.k.enabled("exams.lists") else {}
+        later = {x["student_code"] for x in r.query("""SELECT q.student_code FROM rec_exam_requests q JOIN trn_exams e ON e.id = q.exam_id
+                    WHERE q.section_id = ? AND e.kind = 'FINAL' AND q.status = 'APPROVED'""", (info["id"],))} if self.k.enabled("exams.deferrals") else set()
+        return came, later
+
+    def exam_doubts(self, r: Any, info: Mapping[str, Any], components: Sequence[g.Component], enrolled: Iterable[Row], marks: Mapping[str, Mapping[str, int]],
+                    standings: Mapping[str, Row], people: Mapping[str, Mapping[str, Any]]) -> list[str]:
+        """Where the marks say something else than the exam room or the training office."""
+        (came, later), found = self.exam_facts(r, info), []
+        exams = [c.key for c in components if c.kind == g.EXAM]
+        for e in enrolled:
+            code, held = e["student_code"], standings.get(e["id"])
+            standing = held["standing"] if held else g.NORMAL
+            sat = standing == g.NORMAL and any(marks.get(e["id"], {}).get(key) for key in exams)
+            if came.get(code) == "ABSENT" and sat:
+                found.append(f"{self.who(e, people)}: biên bản phòng thi ghi vắng nhưng có điểm thi.")
+            elif came.get(code) == "PRESENT" and standing in (g.ABSENT_EXAM, g.DEFERRED):
+                found.append(f"{self.who(e, people)}: biên bản phòng thi ghi có mặt nhưng bảng điểm ghi “{g.STANDINGS[standing].lower()}”.")
+            if code in later and standing not in (g.DEFERRED, g.ABSENCE_F, g.RECOGNISED):
+                found.append(f"{self.who(e, people)}: Phòng Đào tạo đã cho hoãn thi nhưng bảng điểm chưa ghi “hoãn thi (I)”.")
+            elif self.k.enabled("exams.deferrals") and standing == g.DEFERRED and code not in later:
+                found.append(f"{self.who(e, people)}: ghi hoãn thi nhưng chưa có đơn được Phòng Đào tạo duyệt (QĐ 1486 Điều 9.2).")
+        return found
+
     def absence_problems(self, r: Any, info: Mapping[str, Any], enrolled: Iterable[Row], standings: Mapping[str, Row],
                          people: Mapping[str, Mapping[str, Any]], then: str = "") -> list[Row]:
         """Where a sheet and the attendance behind it disagree. Asked when the sheet is handed in, and again when it is approved and
@@ -230,6 +259,7 @@ class Gradebook:
         components, visible = g.components_from(scheme["components"]) if scheme else (), teaches or status in SENT
         marks, standings = self.marks_of(r, sheet)
         absences = self.absence_of(r, info) or {}
+        came, later = self.exam_facts(r, info)
         results = {x["enrolment_id"]: x for x in r.query("""SELECT x.* FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id
                                                             WHERE s.section_id = ? AND x.superseded_by IS NULL""", (info["id"],))}
         rows, done = [], 0
@@ -245,7 +275,8 @@ class Gradebook:
             if visible:
                 row |= {"marks": {c.key: own.get(c.key) for c in components}, "standing": standing, "waiver": held["waiver"] if held else "",
                         "score_x10": outcome.score_x10 if outcome else None, "letter": outcome.letter if outcome else None,
-                        "absence": absence.as_dict() if absence else None, "f_suggested": asks_f,
+                        "absence": absence.as_dict() if absence else None, "f_suggested": asks_f, "exam_room": came.get(e["student_code"]),
+                        "exam_later": e["student_code"] in later,
                         "version": results[e["id"]]["version"] if e["id"] in results else None}
             rows.append(row)
         editable = teaches and status in EDITABLE
@@ -633,6 +664,7 @@ class Gradebook:
                 plan.problems.append({"code": "MARKS_MISSING", "ref": e["id"], "message":
                                       f"{self.who(e, people)}: thiếu {', '.join(c.label.lower() for c in lacking)}. Nhập điểm hoặc chọn tình trạng thay điểm."})
         plan.problems += self.absence_problems(r, info, enrolled, standings, people)
+        plan.warnings += self.exam_doubts(r, info, components, enrolled, marks, standings, people)
         lessons = self.k.lessons(r, info)
         taken = self.attendance.sheets_of(r, info["id"])
         untaken = sum(1 for x in lessons if not x.cancelled and x.session.starts_at <= self.k.now() and x.key not in taken)

@@ -35,6 +35,20 @@ def occurrence_changes(text: str | None) -> tuple[OccurrenceChange, ...]:
     return tuple(OccurrenceChange(int(week), **value) for week, value in sorted(data.items(), key=lambda item: int(item[0])))
 
 
+def with_makeups(changes: tuple[OccurrenceChange, ...], held: Mapping[int, Mapping[str, Any]]) -> tuple[OccurrenceChange, ...]:
+    """The changes with the sessions that are made up put where they are held now. `held`: week of the cancelled session -> its trn_makeups row."""
+    return tuple(replace(c, cancelled=False, to_week=m["to_week"], weekday=m["weekday"], period_from=m["period_from"], period_to=m["period_to"], room_code=m["room_code"])
+                 if c.cancelled and (m := held.get(c.week)) else c for c in changes)
+
+
+def makeups(store: Any) -> dict[str, dict[int, dict[str, Any]]]:
+    """meeting -> week of the cancelled session -> where it is made up."""
+    found: dict[str, dict[int, dict[str, Any]]] = {}
+    for m in store.query("SELECT * FROM trn_makeups WHERE deleted_at IS NULL"):
+        found.setdefault(m["meeting_id"], {})[m["week"]] = m
+    return found
+
+
 def normal_cohort(value: Any) -> str:
     """One spelling of a cohort for comparing: "k66", " K66 " and a bare "66" are all "K66"."""
     text = str(value or "").strip().upper()
@@ -85,9 +99,10 @@ def load_snapshot(store: CampusOpsStorePort, term_ids: Sequence[str] | None = No
                                 WHERE s.deleted_at IS NULL ORDER BY s.term_id, s.section_code""")
         if r["term_id"] in wanted)
     section_ids = {s.id for s in sections}
+    made_up = makeups(store)
     meetings = tuple(
         Meeting(r["id"], r["section_id"], r["code"], r["weekday"], r["period_from"], r["period_to"], r["room_code"],
-                tuple(json.loads(r["weeks"])), r["kind"], occurrence_changes(r.get("changes")))
+                tuple(json.loads(r["weeks"])), r["kind"], with_makeups(occurrence_changes(r.get("changes")), made_up.get(r["id"], {})))
         for r in store.query("SELECT * FROM trn_meetings WHERE deleted_at IS NULL ORDER BY section_id, code")
         if r["section_id"] in section_ids)
     exams = tuple(

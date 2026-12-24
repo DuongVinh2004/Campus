@@ -115,6 +115,7 @@ class Classes:
                     "attendance": can("classes.attendance", "attendance.view"), "record_attendance": can("classes.attendance", "attendance.record", "attendance.correct"),
                     "ask_leave": can("classes.attendance", "leave.request"), "decide_leave": can("classes.attendance", "leave.decide"),
                     "grades": can("grades.book", "grades.enter", "grades.approve", "grades.publish", "grades.view_own"),
+                    "assignments": can("classes.assignments", "assignments.manage", "assignments.submit"), "set_assignments": can("classes.assignments", "assignments.manage"),
                     "enter_grades": can("grades.book", "grades.enter"), "set_scheme": can("grades.book", "grades.scheme")},
         }
 

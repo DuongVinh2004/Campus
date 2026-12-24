@@ -29,6 +29,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _G + "/me"): ("grades.view_own",),
     ("GET", _G + "/schemes"): ("grades.scheme",),
     ("GET", _G + "/queue"): ("grades.approve", "grades.publish"),
+    ("GET", _G + "/appeals"): ("grades.enter", "grades.publish"),
     ("POST", _G + "/previews"): None,
     ("POST", _G + "/previews/{preview_id}:confirm"): None,
     ("GET", _G + "/sections/{section_id}"): ("grades.enter", "grades.approve", "grades.publish"),
@@ -44,7 +45,7 @@ class GradeActionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
                     "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_withdraw", "grades.change_decide",
-                    "grades.change_apply"]
+                    "grades.change_apply", "grades.appeal_keep", "grades.appeal_confirm"]
     payload: dict[str, Any] = Field(max_length=12)
 
 
@@ -67,6 +68,10 @@ def create_grades_router(records: AcademicRecords, write_table: WriteTable, read
     @router.get(_G + "/queue")
     def queue(request: Request, term_id: str | None = Query(default=None, max_length=64)):
         return _json(records.publishing.queue(identity(request), term_id))
+
+    @router.get(_G + "/appeals")
+    def appeals(request: Request):
+        return _json(records.appeals.listed(identity(request)))
 
     @router.post(_G + "/previews")
     def preview(body: GradeActionBody, request: Request):

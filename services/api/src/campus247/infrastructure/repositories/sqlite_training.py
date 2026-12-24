@@ -127,12 +127,23 @@ CREATE TABLE IF NOT EXISTS trn_learning_links(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('TERM','COURSE','OFFERING','MEMBER','SESSION')), key TEXT NOT NULL,
   learning_id TEXT NOT NULL, fingerprint TEXT NOT NULL DEFAULT '', {COMMON});
 CREATE UNIQUE INDEX IF NOT EXISTS trn_learning_links_key ON trn_learning_links(kind, key) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS trn_outbox_due ON trn_outbox(done_at, next_at)
+CREATE INDEX IF NOT EXISTS trn_outbox_due ON trn_outbox(done_at, next_at);
+CREATE TABLE IF NOT EXISTS trn_makeups(
+  id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL REFERENCES trn_meetings(id), week INTEGER NOT NULL, to_week INTEGER NOT NULL,
+  weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6), period_from INTEGER NOT NULL, period_to INTEGER NOT NULL, room_code TEXT NOT NULL, {COMMON},
+  CHECK(period_from <= period_to));
+CREATE UNIQUE INDEX IF NOT EXISTS trn_makeups_session ON trn_makeups(meeting_id, week) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS trn_teaching_requests(
+  id TEXT PRIMARY KEY, section_id TEXT NOT NULL REFERENCES trn_sections(id), meeting_id TEXT NOT NULL REFERENCES trn_meetings(id), week INTEGER NOT NULL,
+  lecturer_subject_id TEXT NOT NULL, reason TEXT NOT NULL, makeup TEXT, status TEXT NOT NULL CHECK(status IN ('PENDING','APPROVED','REJECTED','RETRACTED')),
+  decided_by TEXT, decided_at TEXT, note TEXT, {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_teaching_requests_open ON trn_teaching_requests(meeting_id, week) WHERE status = 'PENDING' AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS trn_teaching_requests_lecturer ON trn_teaching_requests(lecturer_subject_id, status)
 """
 # What load_snapshot reads apart from registrations. Any write to them gives trn_timetable_stamp a new value, so a reader can
 # keep the timetable until it really changes (TimetableReader). Random, not a count: a rolled-back write leaves no value
 # that a later one could reach again.
-TIMETABLE_TABLES = ("trn_years", "trn_terms", "trn_period_sets", "trn_courses", "trn_sections", "trn_meetings", "trn_exams")
+TIMETABLE_TABLES = ("trn_years", "trn_terms", "trn_period_sets", "trn_courses", "trn_sections", "trn_meetings", "trn_exams", "trn_makeups")
 NEW_STAMP = "lower(hex(randomblob(16)))"
 OPS_SCHEDULE_COLUMNS = ("section_id", "meeting_key", "exam_id", "materialized_key")
 # 2026-12-21 (phase 3-4): a preview keeps the request it judged, the revisions it saw and, once confirmed, the
