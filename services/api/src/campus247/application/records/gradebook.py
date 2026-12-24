@@ -59,19 +59,25 @@ def column_of(component: g.Component, titles: Sequence[str]) -> list[int]:
     return []
 
 
+# A sheet with everybody who wrote in it. Recognised credit is the office's own entry, not a mark of the class.
+SHEETS = """SELECT s.*, (SELECT group_concat(who) FROM (
+              SELECT entered_by AS who FROM rec_scores WHERE sheet_id = s.id
+              UNION SELECT set_by FROM rec_standings WHERE sheet_id = s.id AND standing <> 'RECOGNISED' AND (standing <> 'NORMAL' OR waiver <> ''))) AS authors
+            FROM rec_grade_sheets s"""
+
+
 class Gradebook:
     def __init__(self, k: Records, attendance: Attendance):
         self.k, self.attendance = k, attendance
         k.steps["grades.scheme"] = Step(("grades.scheme",), "Đã đặt cơ cấu điểm", self._plan_scheme, self._scheme)
         k.steps["grades.save"] = Step(("grades.enter",), "Đã lưu điểm", self._plan_save, self._save)
         k.steps["grades.share"] = Step(("grades.enter",), "Đã cho sinh viên xem điểm quá trình", self._plan_share, self._share)
-        k.steps["grades.recognise"] = Step(("grades.publish",), "Đã ghi công nhận tín chỉ", self._plan_recognise, self._recognise)
         k.steps["grades.submit"] = Step(("grades.enter",), "Đã gửi bảng điểm", self._plan_submit, self._submit)
 
     # --------------------------------------------------------------------------------------------------------- shared
     @staticmethod
     def sheet_of(r: Any, section_id: str) -> Row | None:
-        return r.one("SELECT * FROM rec_grade_sheets WHERE section_id = ?", (section_id,))
+        return r.one(SHEETS + " WHERE s.section_id = ?", (section_id,))
 
     @staticmethod
     def live_scheme(r: Any, course_code: str, term_id: str) -> Row | None:
@@ -97,12 +103,18 @@ class Gradebook:
 
     @staticmethod
     def involved(info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> set[str | None]:
-        """Who may not decide on a sheet: the one who teaches the class now and the one who handed it in (the class may have changed hands)."""
-        return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet is not None and sheet.get("status", SUBMITTED) in SENT else None}
+        """Who may not decide on a sheet: the one who teaches the class now, the one who handed it in and whoever wrote a mark in it (the
+        class may have changed hands)."""
+        if sheet is None:
+            return {info["lecturer_subject_id"]}
+        return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet.get("status", SUBMITTED) in SENT else None, *(sheet.get("authors") or "").split(",")} - {""}
+
+    def needs_another(self, identity: IdentityContext, *parties: str | None) -> bool:
+        """Whether somebody else has to take the last step, because this person took part before and another officer is there."""
+        return identity.subject_id in parties and bool(self.k.holders("grades.publish", without=identity.subject_id))
 
     def approver_route(self, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, heads: Iterable[str] | None = None) -> str:
-        """HEAD when the department has an active head who neither teaches the class nor handed the sheet in, else OFFICE (plan
-        section 4.1). `heads`: the heads of the department, from whoever asks about many of its classes."""
+        """HEAD when the department has an active head who had no part in the sheet (`involved`), else OFFICE (plan section 4.1). `heads`: the heads of the department, from whoever asks about many of its classes."""
         found = self.k.heads_of(info["department_code"]) if heads is None else heads
         return "HEAD" if set(found) - self.involved(info, sheet) else "OFFICE"
 
@@ -232,13 +244,14 @@ class Gradebook:
             "can": {"edit": editable, "submit": editable,
                     "share": editable and any(process & set(own) for eid, own in marks.items() if eid in listed),
                     "decide": status == SUBMITTED and self.may_decide(identity, info, sheet),
-                    "publish": status == "APPROVED" and k.reaches_all(identity, "grades.publish"),
+                    "publish": status == "APPROVED" and k.reaches_all(identity, "grades.publish")
+                    and not self.needs_another(identity, (sheet or {}).get("approved_by"), *self.involved(info, sheet)),
                     "send_back": status == "APPROVED" and (k.reaches_all(identity, "grades.publish") or self.may_decide(identity, info, sheet)),
-                    "recognise": status in EDITABLE and k.reaches_all(identity, "grades.publish"),
+                    "recognise": status in (*EDITABLE, PUBLISHED) and k.reaches_all(identity, "grades.publish"),
                     "propose_change": teaches and status == PUBLISHED, "set_scheme": k.may(r, identity, info, "grades.scheme")}}
 
     def may_decide(self, identity: IdentityContext, info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> bool:
-        """Whether this person approves the sheet: never the one who teaches the class or handed the sheet in."""
+        """Whether this person approves the sheet: never one who had a part in it."""
         if identity.subject_id in self.involved(info, sheet):
             return False
         if self.approver_route(info, sheet) == "HEAD":
@@ -314,16 +327,22 @@ class Gradebook:
             raise conflict("SCHEME_IN_USE", f"Bảng điểm của lớp {', '.join(sent)} đã gửi duyệt nên không đổi được cơ cấu điểm.")
         if scored and not office:
             raise conflict("SCHEME_IN_USE", "Đã có điểm nhập theo cơ cấu này. Cần đổi thì đề nghị Phòng Đào tạo mở lại.")
-        words = ", ".join(f"{c.label} {c.weight_pct}%" for c in components)
+        words, hide = ", ".join(f"{c.label} {c.weight_pct}%" for c in components), list[str]()
         plan.effects = [f"Đặt cơ cấu điểm của {classes[0]['course_name']} trong {classes[0]['term_name']}: {words}.",
                         f"Áp dụng cho {len(classes)} lớp: {', '.join(i['section_code'] for i in classes)}."]
         if scored:
             plan.warnings.append(f"Đã có {scored} điểm nhập theo cơ cấu cũ. Giảng viên phải xem lại; điểm của thành phần bị bỏ không còn được tính.")
+            # What students see is "the marks before the exam": another list of those may be a mark they are not to see yet.
+            before = {x["key"] for x in live["components"] if x["kind"] == g.PROCESS} if live else set()
+            if before != {x.key for x in components if x.kind == g.PROCESS}:
+                hide = [s["id"] for i in classes if (s := self.sheet_of(r, i["id"])) and s["shared_at"]]
+            if hide:
+                plan.warnings.append("Điểm quá trình đang cho sinh viên xem sẽ ẩn lại, đến khi giảng viên xem lại và cho xem lần nữa.")
             plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Cơ cấu điểm đã đổi: {classes[0]['course_name']}",
                              "body": "Phòng Đào tạo đã mở lại cơ cấu điểm. Bạn xem lại bảng điểm của lớp trước khi gửi duyệt.",
                              "link": self.k.class_link(next(i for i in classes if i["lecturer_subject_id"] == to), "grades")}
                             for to in sorted({i["lecturer_subject_id"] for i in classes if i["lecturer_subject_id"]})]
-        plan.data = {"code": code, "term_id": term_id, "grading": grading, "components": components, "had": live is not None, "reason": reason}
+        plan.data = {"code": code, "term_id": term_id, "grading": grading, "components": components, "had": live is not None, "reason": reason, "hide": hide}
         return plan
 
     def _scheme(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
@@ -334,6 +353,8 @@ class Gradebook:
             self.k.update(c, "rec_grade_schemes", row["id"], values)
         else:
             self.k.insert(c, "rec_grade_schemes", {"course_code": d["code"], "term_id": d["term_id"], **values})
+        for sheet_id in d["hide"]:
+            self.k.update(c, "rec_grade_sheets", sheet_id, {"shared_at": None})
         return {"course_code": d["code"], "_audit": {"resource": d["term_id"], "course": d["code"], "changed": d["had"], "reason": d["reason"],
                                                      "weights": {x.key: x.weight_pct for x in d["components"]}}}
 
@@ -551,7 +572,7 @@ class Gradebook:
         self.k.update(c, "rec_grade_sheets", plan.data["sheet"]["id"], {"shared_at": self.k.stamp()})
         return {"section_id": plan.data["info"]["id"], "_audit": {"resource": plan.data["info"]["id"]}}
 
-    def _plan_recognise(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+    def plan_recognise(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"section_id", "enrolment_id", "recognised", "reason"})
         info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.publish")
         enrolled = {e["id"]: e for e in self.k.class_list(r, info["id"])}
@@ -568,7 +589,7 @@ class Gradebook:
         return Plan(effects=[f"Ghi công nhận tín chỉ (R) cho {name}: không cần điểm thành phần." if on else f"Bỏ công nhận tín chỉ của {name}."],
                     expect=self._expect(sheet, scheme, len(enrolled)), data={"info": info, "sheet": sheet, "e": e, "on": on, "reason": reason})
 
-    def _recognise(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+    def recognise(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         d = plan.data
         sheet_id = self.ensure_sheet(c, d["info"]["id"], d["sheet"])
         self.put_standing(c, r, sheet_id, d["e"]["id"], g.RECOGNISED if d["on"] else g.NORMAL, "", identity.subject_id)

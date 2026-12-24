@@ -82,7 +82,8 @@ def create_grades_router(records: AcademicRecords, write_table: WriteTable, read
     @router.post(_G + "/sections/{section_id}:import-preview")
     async def import_marks(section_id: str, request: Request, revision: int = Query(ge=0, le=10**6)):
         actor = identity(request)
-        records.k.require(actor, "grades.enter")  # before a byte of the file is read
+        # The class before a byte of the file is read.
+        await run_in_threadpool(lambda: records.k.staff_class(records.k.store, actor, section_id, "grades.enter"))
         data = await table_bytes(request)
         return _json(await run_in_threadpool(lambda: records.gradebook.import_preview(actor, section_id, revision, read_table(data))))
 

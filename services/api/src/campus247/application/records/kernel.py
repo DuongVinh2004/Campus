@@ -137,6 +137,14 @@ class Records(TwoStep):
                           WHERE section_id = ? AND status = 'ACTIVE' AND deleted_at IS NULL ORDER BY student_code""", (section_id,))
 
     @staticmethod
+    def now_of(r: Any, section_id: str) -> dict[str, str]:
+        """Every enrolment of the class, ended ones too -> the running enrolment of that student. Leaving a class and registering again
+        does not wipe what was recorded in between."""
+        rows = r.query("SELECT id, student_code, status = 'ACTIVE' AND deleted_at IS NULL AS active FROM trn_enrolments WHERE section_id = ?", (section_id,))
+        current = {x["student_code"]: x["id"] for x in rows if x["active"]}
+        return {x["id"]: current[x["student_code"]] for x in rows if x["student_code"] in current}
+
+    @staticmethod
     def joined_at(enrolment: Mapping[str, Any]) -> datetime | None:
         """When the student joined the class; None for a class list that was imported: the import's time says nothing about it."""
         return None if enrolment["source"] == "IMPORTED_DEMO" else datetime.fromisoformat(enrolment["created_at"])
@@ -145,6 +153,11 @@ class Records(TwoStep):
     def was_in(enrolment: Mapping[str, Any], starts_at: datetime) -> bool:
         joined = Records.joined_at(enrolment)
         return joined is None or joined <= starts_at
+
+    @classmethod
+    def anyone_in(cls, enrolled: Iterable[Mapping[str, Any]], starts_at: datetime) -> bool:
+        """Whether a session had anybody to call: before the first student joined there is nothing to record."""
+        return any(cls.was_in(e, starts_at) for e in enrolled)
 
     def account_of(self, enrolment: Mapping[str, Any], students: Mapping[str, Mapping[str, Any]]) -> str | None:
         """Who to tell about this enrolment; None when no account carries the code."""

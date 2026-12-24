@@ -1,13 +1,16 @@
 """Tables to and from spreadsheet files (.xlsx, and .csv for reading).
 
 A file somebody uploads is untrusted. openpyxl does not guard against XML bombs, so the archive is judged before openpyxl opens
-it: size, number of parts, unpacked size, no document type or entity in any part, no macro. Cells are read as they were typed;
-a formula comes out as its text ("=A1+1"), so whoever checks the value refuses it by its row.
+it: size, number of parts, unpacked size, no document type or entity in any part, no macro, no more markup than a class list
+needs (openpyxl keeps an object for each style). One file is read at a time. Cells are read as they were typed; a formula comes out
+as its text ("=A1+1"), so whoever checks the value refuses it by its row.
 """
 from __future__ import annotations
 
 import csv
 import io
+import re
+import threading
 import zipfile
 import zlib
 from collections.abc import Mapping
@@ -22,6 +25,11 @@ from campus247.ports.campus_ops import OpsError
 
 MAX_BYTES = 1024 * 1024
 MAX_PARTS, MAX_UNPACKED = 200, 20 * 1024 * 1024
+MAX_CELLS, MAX_CELL_TAGS = 10 * 1024 * 1024, 400_000  # a page of cells or the texts of the cells: bytes, markup
+MAX_PART, MAX_TAGS = 2 * 1024 * 1024, 40_000  # any other part; openpyxl keeps an object for each style
+STYLES = "xl/styles.xml"  # read by this name, whatever its first element is
+_CELLS = re.compile(rb"<(?:\w+:)?(?:worksheet|sst)[\s>]")
+ONE_AT_A_TIME, WAIT_SECONDS = threading.Lock(), 10
 MAX_ROWS, MAX_COLUMNS = 600, 40  # rows with the title and the heading; the caller has its own limit of people
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _RUNS = ("=", "+", "-", "@", "\t", "\r")
@@ -78,11 +86,16 @@ def _check_archive(data: bytes) -> None:
             if any(p.flag_bits & 1 for p in parts):
                 raise _refuse("Tệp đặt mật khẩu nên không đọc được.")
             for part in parts:
-                if part.filename.lower().endswith((".xml", ".rels", ".vml")):
-                    text = archive.read(part)
-                    # A part in UTF-16 or UTF-32 could hide the two words below; Excel writes UTF-8.
-                    if b"\x00" in text or b"<!DOCTYPE" in text or b"<!ENTITY" in text:
-                        raise _refuse("Tệp có nội dung không được phép. Mở bằng Excel, lưu lại rồi thử lại.")
+                text = archive.read(part)
+                # A part is what its first character says, not its name: a page of cells may be called anything.
+                if not text.lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n").startswith(b"<"):
+                    continue
+                # A part in UTF-16 or UTF-32 could hide the two words below; Excel writes UTF-8.
+                if b"\x00" in text or b"<!DOCTYPE" in text or b"<!ENTITY" in text:
+                    raise _refuse("Tệp có nội dung không được phép. Mở bằng Excel, lưu lại rồi thử lại.")
+                cells = part.filename != STYLES and _CELLS.search(text, 0, 2000) is not None
+                if len(text) > (MAX_CELLS if cells else MAX_PART) or text.count(b"<") > (MAX_CELL_TAGS if cells else MAX_TAGS):
+                    raise _refuse("Tệp có quá nhiều định dạng hoặc quá nhiều ô. Chép bảng điểm sang một tệp mới rồi thử lại.")
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, ValueError, zlib.error) as exc:
         raise _refuse("Không đọc được tệp. Hãy dùng tệp Excel (.xlsx) hoặc .csv.") from exc
 
@@ -120,9 +133,11 @@ def read_table(data: bytes) -> list[list[Any]]:
         raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 1 MB.")
     if data[:4] != b"PK\x03\x04":
         rows = _csv_rows(data)
+    elif not ONE_AT_A_TIME.acquire(timeout=WAIT_SECONDS):
+        raise OpsError(503, "BUSY", "Đang có nhiều người nhập tệp. Thử lại sau ít phút.")
     else:
-        _check_archive(data)
         try:
+            _check_archive(data)
             book = load_workbook(io.BytesIO(data), read_only=True, data_only=False, keep_links=False)
             rows = []
             for row in book.worksheets[0].iter_rows(max_row=MAX_ROWS + 1, max_col=MAX_COLUMNS, values_only=True):
@@ -132,6 +147,8 @@ def read_table(data: bytes) -> list[list[Any]]:
             raise
         except Exception as exc:  # noqa: BLE001 -- openpyxl raises many kinds of errors for a damaged file; all mean "not readable"
             raise _refuse("Không đọc được bảng tính. Mở bằng Excel, lưu lại rồi thử lại.") from exc
+        finally:
+            ONE_AT_A_TIME.release()
     while rows and not any(v not in (None, "") for v in rows[-1]):
         rows.pop()
     if len(rows) > MAX_ROWS:

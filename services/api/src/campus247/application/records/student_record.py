@@ -62,13 +62,13 @@ class StudentRecords:
         office = k.reaches_all(identity, KEY)
         contact = dict(self.contact(str(person["subject_id"]))) if self.contact and person.get("subject_id") else {}
         view: Row = {"person": {key: person.get(key) for key in PLACE}, "contact": contact if office else {f: contact.get(f, "") for f in FOR_EVERY_UNIT},
-                     "classes": self._classes(r, student_code), "transcript": self.transcript.of(r, [student_code]) if office else None,
+                     "classes": self._classes(r, student_code, k.enabled("classes.attendance") and k.reaches_all(identity, "attendance.view")), "transcript": self.transcript.of(r, [student_code]) if office else None,
                      "label": SIMULATED_LABEL}
         with k.store.tx() as c:
             k.store.audit(c, identity.subject_id, KEY, student_code, {"grades": office})
         return view
 
-    def _classes(self, r: Any, code: str) -> list[Row]:
+    def _classes(self, r: Any, code: str, attendance: bool) -> list[Row]:
         """The classes of the student's latest term, with the share of lessons missed."""
         mine = {x["section_id"]: x["id"] for x in r.query(
             "SELECT id, section_id FROM trn_enrolments WHERE student_code = ? AND status = 'ACTIVE' AND deleted_at IS NULL", (code,))}
@@ -77,7 +77,7 @@ class StudentRecords:
         rows = []
         for i in infos:
             if i["term_id"] == term:
-                absence = self.attendance.absences(r, i).get(mine[i["id"]]) if self.k.enabled("classes.attendance") else None
+                absence = self.attendance.absences(r, i).get(mine[i["id"]]) if attendance else None
                 rows.append({"id": i["id"], "section_code": i["section_code"], "course_name": i["course_name"], "credits": i["credits"],
                              "term_name": i["term_name"], "lecturer_name": i["lecturer_name"], "absence": absence.as_dict() if absence else None})
         return rows

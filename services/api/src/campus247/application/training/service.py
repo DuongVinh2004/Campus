@@ -127,7 +127,7 @@ class TrainingError(OpsError):
 class Plan:
     findings: list[Finding] = field(default_factory=list)
     effects: list[str] = field(default_factory=list)
-    expect: dict[str, int] = field(default_factory=dict)  # "table:id" -> revision seen by the preview
+    expect: dict[str, int | str] = field(default_factory=dict)  # "table:id" -> revision seen by the preview
     extra: dict[str, Any] = field(default_factory=dict)  # values the write reuses (computed again at confirmation)
     view: dict[str, Any] = field(default_factory=dict)  # extra preview fields for the screen (for example the KHGD rows)
     notices: list[dict[str, str]] = field(default_factory=list)  # {to, kind, title, body, link}: people told when it is written
@@ -519,6 +519,12 @@ class TrainingService:
                 and (weeks is None or int(k.rsplit("W", 1)[1]) in weeks)]
         return [rules.finding("CLASS_RECORDED", f"{len(keys)} buổi sẽ bỏ của lớp {section['section_code']} đã được điểm danh; "
                               "phần điểm danh đó không còn được tính.", meeting_id)] if keys else []
+
+    def _moved(self, r, section: Mapping[str, Any], meeting_id: str, weeks: Collection[int]) -> list[Finding]:
+        """A warning when sessions that already have attendance would be shown on another day or at another hour."""
+        held = [k for k in self.class_records(r, section["id"]).get("sessions", ()) if k.startswith(f"{meeting_id}:") and int(k.rsplit("W", 1)[1]) in weeks]
+        return [rules.finding("CLASS_RECORDED", f"{len(held)} buổi đã điểm danh của lớp {section['section_code']} sẽ hiện theo ngày giờ mới, "
+                              "kể cả buổi đã dạy. Chỉ dời các buổi sắp tới thì dùng Đổi buổi của những tuần đó.", meeting_id)] if held else []
 
     # ---------------------------------------------------------------------------------------- rule context
     def _context(self, r, snapshot: Snapshot) -> report.ReportContext:
@@ -1227,6 +1233,12 @@ class TrainingService:
             if n:
                 findings.append(Finding("CREDITS_CHANGED", WARN, f"{n} lượt đăng ký đang có của {course['code']} sẽ tính theo số tín chỉ mới.",
                                         "—", course["id"]))
+        if "hours" in fields:
+            called = [s["section_code"] for s in r.query("SELECT id, section_code FROM trn_sections WHERE course_id=? AND deleted_at IS NULL ORDER BY section_code",
+                                                         (course["id"],)) if self.class_records(r, s["id"]).get("sessions")]
+            if called:
+                findings.append(rules.finding("CLASS_RECORDED", f"Lớp {', '.join(called[:5])}{' và các lớp khác' if len(called) > 5 else ''} đã điểm danh: "
+                                              "tỉ lệ vắng sẽ tính lại theo số giờ mới.", course["id"]))
         return Plan(findings, [f"Sửa {course['name']} ({course['code']}): " + _changed(fields)], _rev("trn_courses", course), fields)
 
     def _apply_course_update(self, c, r, identity, p, plan) -> dict:
@@ -1608,6 +1620,8 @@ class TrainingService:
         self._check_periods(r, term, meeting)
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(meeting if m.id == row["id"] else m for m in s.meetings)))
         findings += self._dropped(r, section, row["id"], set(json.loads(row["weeks"])) - set(weeks))
+        if any(merged[key] != row[key] for key in ("weekday", "period_from", "period_to")):
+            findings += self._moved(r, section, row["id"], set(weeks))
         plan = Plan(findings, [f"Sửa buổi {row['code']} của lớp {section['section_code']}: " + _changed(fields)], _rev("trn_meetings", row), fields)
         before, after = {**row, "weeks": json.loads(row["weeks"])}, {**merged, "weeks": weeks}
         if all(before[k] == after[k] for k in ("weekday", "period_from", "period_to", "room_code", "weeks")):
@@ -1866,8 +1880,18 @@ class TrainingService:
         lessons = snapshot_sessions(load_snapshot(r, [term.id])).get(row["id"], [])
         held = {s.meeting_key for s in lessons if s.starts_at <= now}
         ahead = [s for s in lessons if s.starts_at > now]
-        if not ahead:
+        if not ahead and not self.class_records(r, row["id"]):
             raise _conflict("SECTION_TAUGHT", f"Lớp {row['section_code']} đã dạy hết các buổi, không còn buổi nào để đổi giảng viên.")
+        if not ahead:  # marks are kept here: they outlast the lessons, so somebody has to be able to finish them
+            items = [{"to": lecturer["subject_id"], "kind": "TRAINING_ASSIGN", "title": f"Phụ trách lớp {row['section_code']}",
+                      "body": f"Bạn phụ trách {name} từ hôm nay để nhập, gửi duyệt và sửa điểm. Lý do: {reason}", "link": "/classes"}]
+            if previous:
+                items.append({"to": previous, "kind": "TRAINING_ASSIGN", "title": f"Thay đổi phân công lớp {row['section_code']}",
+                              "body": f"{lecturer['display_name']} phụ trách {name} từ hôm nay. Lý do: {reason}", "link": "/schedule"})
+            return Plan([f for f in findings if f.code != "LECTURER_CLASH"],
+                        [f"{lecturer['display_name']} phụ trách {name} từ hôm nay, thay {row['lecturer_name']}: nhập, gửi duyệt và sửa điểm. "
+                         "Các buổi đã dạy giữ nguyên.", f"Lý do: {reason}"],
+                        {**_rev("trn_sections", row), **_rev("trn_terms", term_row)}, extra, notices=items, refresh_term=term.id)
         # Where the new lecturer was while someone else held the lesson does not matter any more.
         findings = [f for f in findings if f.code != "LECTURER_CLASH" or not held & set(f.ref.split("|"))]
         people = {x["subject_id"] for x in self._section_students(r, term.id, row["id"]).get(row["id"], []) if x["subject_id"]}
@@ -2184,7 +2208,8 @@ class TrainingService:
             effects = [f"Đăng ký chuyển sang đã rút; sinh viên còn {credits} tín chỉ trong học kỳ."]
         return Plan(findings, [f"{verb} yêu cầu rút {self._course_name(r, enrolment['course_code'])} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
                     + effects,
-                    {**_rev("trn_withdrawals", row), **_rev("trn_enrolments", enrolment)}, {"enrolment": enrolment})
+                    {**_rev("trn_withdrawals", row), **_rev("trn_enrolments", enrolment), "sheet": self.class_records(r, enrolment["section_id"]).get("sheet") or ""},
+                    {"enrolment": enrolment})
 
     def _apply_withdrawal_decide(self, c, r, identity, p, plan) -> dict:
         enrolment = plan.extra["enrolment"]

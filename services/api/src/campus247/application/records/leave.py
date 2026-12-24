@@ -154,7 +154,8 @@ class Leave:
         person = self.k.students().get(row["student_code"]) or {}
         who = f"{row['student_code']} {person.get('display_name') or ''}".strip()
         recorded = r.query(f"""SELECT m.* FROM rec_attendance_marks m JOIN rec_attendance_sheets s ON s.id = m.sheet_id
-                               WHERE m.enrolment_id = ? AND s.meeting_key IN ({','.join('?' * len(keys))})""", (row["enrolment_id"], *keys)) if approve else []
+                               WHERE m.student_code = ? AND s.section_id = ? AND s.meeting_key IN ({','.join('?' * len(keys))})""",
+                           (row["student_code"], row["section_id"], *keys)) if approve else []
         marks, came = [m for m in recorded if m["state"] == UNEXCUSED], [m for m in recorded if m["state"] in (PRESENT, LATE)]
         if marks and self.attendance.grades_sent(r, info["id"]):
             raise conflict("ATTENDANCE_CLOSED", "Bảng điểm của lớp đã gửi duyệt nên không sửa được điểm danh theo đơn này.")

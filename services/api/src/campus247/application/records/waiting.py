@@ -7,6 +7,7 @@ from typing import Any
 
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.classes import Classes
+from campus247.application.records.gradebook import SHEETS
 from campus247.application.records.kernel import HEADS, OFFICE, STUDIES, TEACHES, Records
 from campus247.application.records.leave import STILL_IN
 from campus247.application.records.publishing import Publishing
@@ -52,7 +53,8 @@ class Waiting:
             for info in infos:
                 status = sheets.get(info["id"], st.DRAFT)
                 if status == st.RETURNED:
-                    say("GRADES_RETURNED", info)
+                    if k.class_list(r, info["id"]):  # everybody left: nothing can be handed in any more
+                        say("GRADES_RETURNED", info)
                     continue
                 due = self.publishing.due_of(r, info, exams) if status in st.EDITABLE and k.class_list(r, info["id"]) else None
                 if due and (due - k.today()).days <= DUE_SOON_DAYS:
@@ -69,8 +71,9 @@ class Waiting:
             for info in open_ones:
                 held = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at <= now]
                 taken = Attendance.sheets_of(r, info["id"]) if held else {}
-                count = sum(x.key not in taken for x in held)
-                if count and k.class_list(r, info["id"]):
+                enrolled = k.class_list(r, info["id"]) if held else []
+                count = sum(x.key not in taken and k.anyone_in(enrolled, x.session.starts_at) for x in held)
+                if count:
                     say("NOT_TAKEN", info, count=count)
 
     def _studying(self, r: Any, identity: IdentityContext, infos: list[Row], say: Any) -> None:
@@ -93,9 +96,11 @@ class Waiting:
         k = self.k
         if not infos or not k.allows(identity, "grades.approve", "grades.publish"):
             return
-        sheets = [s for s in r.query("SELECT * FROM rec_grade_sheets WHERE status IN (?, ?)", (st.SUBMITTED, st.APPROVED)) if s["section_id"] in infos]
-        to_approve = sum(s["status"] == st.SUBMITTED and self.publishing.book.may_decide(identity, infos[s["section_id"]], s) for s in sheets)
-        to_publish = sum(s["status"] == st.APPROVED for s in sheets) if k.reaches_all(identity, "grades.publish") else 0
+        book = self.publishing.book
+        sheets = [(s, infos[s["section_id"]]) for s in r.query(SHEETS + " WHERE s.status IN (?, ?)", (st.SUBMITTED, st.APPROVED)) if s["section_id"] in infos]
+        to_approve = sum(s["status"] == st.SUBMITTED and book.may_decide(identity, info, s) for s, info in sheets)
+        to_publish = sum(bool(s["status"] == st.APPROVED and not book.needs_another(identity, s["approved_by"], *book.involved(info, s))
+                         and k.class_list(r, info["id"])) for s, info in sheets) if k.reaches_all(identity, "grades.publish") else 0
         changes = sum(info is not None and any(self.publishing.may_act(identity, info, x))
                       for x in self.publishing.open_changes(r) for info in [infos.get(x["section_id"])])
         for kind, count in (("TO_APPROVE", to_approve), ("TO_PUBLISH", to_publish), ("TO_CORRECT", changes)):

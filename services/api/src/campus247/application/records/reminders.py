@@ -43,7 +43,7 @@ def due_reminders(records: AcademicRecords) -> list[Row]:
             recent = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at + AFTER_CLASS <= now < x.session.ends_at + FREE_EDIT]
             taken = Attendance.sheets_of(r, info["id"]) if recent else {}
             for lesson in recent:
-                if lesson.key not in taken and k.class_list(r, info["id"]):
+                if lesson.key not in taken and k.anyone_in(k.class_list(r, info["id"]), lesson.session.starts_at):
                     day = lesson.session.starts_at.astimezone(ICT)
                     say(info, f"attendance:{info['id']}:{lesson.key}", "CLASS_ATTENDANCE", f"Chưa điểm danh: {info['course_name']}",
                         f"Lớp {info['section_code']}, buổi {day:%H:%M ngày %d/%m/%Y}. Sau {FREE_DAYS} ngày, việc ghi phải kèm lý do.", "attendance")

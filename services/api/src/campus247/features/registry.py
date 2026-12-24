@@ -191,7 +191,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        depends_on=("training.office",), api_prefixes=("/v1/classes",), pages=("classes",), nav_keys=("classes",), jobs=("records_reminders",),
        limitation="Lớp và danh sách lớp là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
     _f("classes.attendance", "Điểm danh, tỉ lệ vắng và đơn xin nghỉ buổi học", "classes", default=False, depends_on=("classes.workspace",),
-       api_patterns=(r"^/v1/classes/[^/]+/(sessions/.+/)?attendance(/me)?$", r"^/v1/classes/leave-requests(/.*)?$", r"^/v1/classes/previews(/.*)?$")),
+       api_patterns=(r"^/v1/classes/[^/]+/(sessions/.+/)?attendance(/me|:export)?$", r"^/v1/classes/leave-requests(/.*)?$", r"^/v1/classes/previews(/.*)?$")),
     _f("grades.book", "Bảng điểm: nhập, duyệt, công bố", "grades", default=False, depends_on=("classes.workspace",),
        api_prefixes=("/v1/grades",), pages=("grades/approvals",), nav_keys=("gradeApprovals",),
        limitation="Điểm nhập ở đây chưa chuyển sang hệ thống của HUCE."),

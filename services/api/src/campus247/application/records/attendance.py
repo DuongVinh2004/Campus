@@ -71,12 +71,12 @@ class Attendance:
     def absences(self, r: Any, info: Mapping[str, Any], *, lessons: list[Lesson] | None = None) -> dict[str, Absence]:
         """enrolment -> what was missed so far. A session that was cancelled after it had been marked counts for nobody."""
         held = {x.key for x in (lessons if lessons is not None else self.k.lessons(r, info)) if not x.cancelled}
-        designed = self.k.designed(r, info)
+        designed, now_of = self.k.designed(r, info), self.k.now_of(r, info["id"])
         found: dict[str, Absence] = {e["id"]: Absence(designed) for e in self.k.class_list(r, info["id"])}
         for m in r.query("""SELECT m.enrolment_id, m.state, m.minutes_missed, s.meeting_key, s.minutes FROM rec_attendance_marks m
                             JOIN rec_attendance_sheets s ON s.id = m.sheet_id WHERE s.section_id = ?""", (info["id"],)):
-            if m["meeting_key"] in held and m["enrolment_id"] in found:
-                absence = found[m["enrolment_id"]]
+            if m["meeting_key"] in held and (eid := now_of.get(m["enrolment_id"])) in found:
+                absence = found[eid]
                 absence.missed += rules.missed_minutes(m["state"], m["minutes"], m["minutes_missed"])
                 absence.counts[m["state"]] += 1
         return found
@@ -95,12 +95,12 @@ class Attendance:
     def grades_sent(self, r: Any, section_id: str) -> bool:
         return self.sent_state(r, section_id) is not None
 
-    @staticmethod
-    def leaves_for(r: Any, section_id: str, meeting_key: str) -> dict[str, str]:
+    def leaves_for(self, r: Any, section_id: str, meeting_key: str) -> dict[str, str]:
         """enrolment -> its approved request that names this session."""
-        return {x["enrolment_id"]: x["id"] for x in r.query(
+        now_of = self.k.now_of(r, section_id)
+        return {now_of[x["enrolment_id"]]: x["id"] for x in r.query(
             "SELECT id, enrolment_id, meeting_keys FROM rec_leave_requests WHERE section_id = ? AND status = 'APPROVED'", (section_id,))
-            if meeting_key in json.loads(x["meeting_keys"])}
+            if x["enrolment_id"] in now_of and meeting_key in json.loads(x["meeting_keys"])}
 
     def lesson(self, r: Any, info: Mapping[str, Any], meeting_key: Any) -> Lesson:
         found = next((x for x in self.k.lessons(r, info) if x.key == meeting_key), None)
@@ -159,7 +159,7 @@ class Attendance:
         rows = []
         for no, e in enumerate(self.k.class_list(r, info["id"]), 1):
             person, mark = people.get(e["student_code"]) or {}, marks.get(e["id"])
-            inside = self.k.was_in(e, lesson.session.starts_at)
+            inside = mark is not None or self.k.was_in(e, lesson.session.starts_at)
             rows.append({
                 "no": no, "enrolment_id": e["id"], "student_code": e["student_code"], "display_name": person.get("display_name"),
                 "class_code": person.get("class_code"), "joined": inside,
@@ -174,11 +174,11 @@ class Attendance:
                 "can_save": state in ("FREE", "REASON", "OFFICE") and (office or (teaches and state != "OFFICE")),
                 "reason_needed": office and not teaches or state == "REASON"}
 
-    @staticmethod
-    def _marks(r: Any, sheet: Row | None) -> dict[str, Row]:
+    def _marks(self, r: Any, sheet: Row | None) -> dict[str, Row]:
         if sheet is None:
             return {}
-        return {m["enrolment_id"]: m for m in r.query("SELECT * FROM rec_attendance_marks WHERE sheet_id = ?", (sheet["id"],))}
+        now_of = self.k.now_of(r, sheet["section_id"])
+        return {now_of.get(m["enrolment_id"], m["enrolment_id"]): m for m in r.query("SELECT * FROM rec_attendance_marks WHERE sheet_id = ?", (sheet["id"],))}
 
     def _history(self, r: Any, sheet: Row | None, people: Mapping[str, Mapping[str, Any]]) -> list[Row]:
         """What was changed on a sheet after it was first saved, by whom and why; the last one first."""
@@ -214,14 +214,15 @@ class Attendance:
         lessons, people = self.k.lessons(r, info), self.k.students()
         absences, sent, sheets = self.absences(r, info, lessons=lessons), self.grades_sent(r, info["id"]), self.sheets_of(r, info["id"])
         marks: dict[str, dict[str, str]] = {}
+        now_of = self.k.now_of(r, info["id"])
         for m in r.query("""SELECT m.enrolment_id, m.state, s.meeting_key FROM rec_attendance_marks m JOIN rec_attendance_sheets s ON s.id = m.sheet_id
                             WHERE s.section_id = ?""", (info["id"],)):
-            marks.setdefault(m["enrolment_id"], {})[m["meeting_key"]] = m["state"]
+            marks.setdefault(now_of.get(m["enrolment_id"], ""), {})[m["meeting_key"]] = m["state"]
         return {
             "sessions": [{**self.session_view(x), "state": self.state_of(x, sent), "taken": x.key in sheets} for x in lessons],
             "items": [{"no": no, "enrolment_id": e["id"], "student_code": e["student_code"],
                        "display_name": (people.get(e["student_code"]) or {}).get("display_name"),
-                       "not_yet": [x.key for x in lessons if not self.k.was_in(e, x.session.starts_at)],
+                       "not_yet": [x.key for x in lessons if x.key not in marks.get(e["id"], {}) and not self.k.was_in(e, x.session.starts_at)],
                        "marks": marks.get(e["id"], {}), "absence": absences[e["id"]].as_dict()}
                       for no, e in enumerate(self.k.class_list(r, info["id"]), 1)],
             "can_record": self.can_record(r, identity, info), "states": STATES, "by_timetable": self.k.class_hours(info) == 0,
@@ -237,9 +238,10 @@ class Attendance:
         lessons = self.k.lessons(r, info)
         marks = {m["meeting_key"]: m for m in r.query(
             """SELECT s.meeting_key, m.state, m.minutes_missed, m.updated_at FROM rec_attendance_marks m JOIN rec_attendance_sheets s ON s.id = m.sheet_id
-               WHERE m.enrolment_id = ?""", (mine["id"],))}
+               WHERE m.student_code = ? AND s.section_id = ?""", (mine["student_code"], info["id"]))}
         asked: dict[str, str] = {}
-        for x in r.query("SELECT meeting_keys, status FROM rec_leave_requests WHERE enrolment_id = ? ORDER BY created_at", (mine["id"],)):
+        for x in r.query("SELECT meeting_keys, status FROM rec_leave_requests WHERE student_code = ? AND section_id = ? ORDER BY created_at",
+                         (mine["student_code"], info["id"])):
             asked |= {key: x["status"] for key in json.loads(x["meeting_keys"])}
         absence, now = self.absences(r, info, lessons=lessons).get(mine["id"]) or Absence(self.k.designed(r, info)), self.k.now()
         items = []
@@ -287,16 +289,19 @@ class Attendance:
             if mark["minutes_missed"] > lesson.session.minutes:
                 raise invalid(f"Số phút đi muộn không quá {lesson.session.minutes} phút của buổi học.")
             if mark["state"] == UNEXCUSED and eid in leaves and not (before and before["state"] == UNEXCUSED):
-                who = (people.get(e["student_code"]) or {}).get("display_name") or ""
-                plan.problems.append({"code": "ON_LEAVE", "ref": e["student_code"],
-                                      "message": f"{e['student_code']} {who}: đơn xin nghỉ buổi này đã được duyệt, chọn “Vắng có phép”."})
+                who = f"{e['student_code']} {(people.get(e['student_code']) or {}).get('display_name') or ''}".strip()
+                if office:  # the one way out when a session was moved after the request was approved; the reason is kept
+                    plan.warnings.append(f"{who}: có đơn xin nghỉ buổi này đã được duyệt. Lưu là ghi vắng không phép.")
+                else:
+                    plan.problems.append({"code": "ON_LEAVE", "ref": e["student_code"],
+                                          "message": f"{who}: đơn xin nghỉ buổi này đã được duyệt, chọn “Vắng có phép”. Buổi đã dời ngày thì đề nghị Phòng Đào tạo ghi."})
             counts[mark["state"]] += 1
             if before is None or any(before[k] != mark[k] for k in ("state", "minutes_missed", "note")):
                 after[eid] = {**mark, "leave_id": leaves.get(eid) if mark["state"] == EXCUSED else None}
         if sheet is not None and not after:
             plan.problems.append({"code": "NOTHING_CHANGED", "message": "Không có gì thay đổi để lưu."})
         plan.effects = [", ".join(f"{counts[s]} {STATES[s].lower()}" for s in STATES if counts[s] or s == PRESENT)]
-        plan.expect = {"sheet": seen, "section": len(here)}
+        plan.expect = {"sheet": seen, "section": len(here), "leaves": len(leaves)}
         plan.view = {"counts": {s: counts[s] for s in STATES}, "changed": len(after)}
         plan.data = {"info": info, "lesson": lesson, "sheet": sheet, "saved": saved, "after": after, "here": here, "reason": reason, "counts": counts}
         plan.data["told"] = self._warn(r, info, plan, {
@@ -344,7 +349,7 @@ class Attendance:
                 continue
             new = [f"absence:{eid}:{n}" for n in range(1, level + 1)]
             fresh = [key for key in new if r.one("SELECT 1 AS x FROM rec_told WHERE key = ?", (key,)) is None]
-            if level <= absence.level or new[-1] not in fresh:
+            if not new or new[-1] not in fresh:  # a level that came from a shorter course is told with the next absence
                 continue
             told += fresh
             to = self.k.account_of(enrolled[eid], people)

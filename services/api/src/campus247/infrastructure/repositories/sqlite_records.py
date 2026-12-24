@@ -60,7 +60,7 @@ CREATE INDEX IF NOT EXISTS rec_results_student ON rec_results(student_code, term
 CREATE TABLE IF NOT EXISTS rec_grade_changes(
   id TEXT PRIMARY KEY, sheet_id TEXT NOT NULL REFERENCES rec_grade_sheets(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
   student_code TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, reason TEXT NOT NULL,
-  origin TEXT NOT NULL CHECK(origin IN ('ERROR','APPEAL','COMPLETION')), ticket_code TEXT NOT NULL DEFAULT '',
+  origin TEXT NOT NULL CHECK(origin IN ('ERROR','APPEAL','COMPLETION','RECOGNITION')), ticket_code TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK(status IN ('PROPOSED','APPROVED','APPLIED','REJECTED','WITHDRAWN')), proposed_by TEXT NOT NULL,
   approved_by TEXT, approved_at TEXT, applied_by TEXT, applied_at TEXT, note TEXT NOT NULL DEFAULT '', {COMMON});
 CREATE UNIQUE INDEX IF NOT EXISTS rec_grade_changes_open ON rec_grade_changes(sheet_id, enrolment_id) WHERE status IN ('PROPOSED','APPROVED');

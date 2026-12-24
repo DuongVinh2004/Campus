@@ -159,7 +159,7 @@ class MyRecords:
             if not named and _ALLOWANCE.search(rest) and not _LEFT.search(rest) or not self.enabled("classes.attendance", identity):
                 return None
             return self._absence(identity, study[0]) if named else self._absences(identity, classes, term)
-        if not self.enabled("grades.book", identity):
+        if not self.enabled("grades.book" if named else "grades.transcript", identity):
             return None
         if _ASKS_AVERAGE.search(rest) and not named:
             return self._average(identity)

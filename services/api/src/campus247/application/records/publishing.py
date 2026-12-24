@@ -11,12 +11,12 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
 
-from campus247.application.records.gradebook import LECTURER_STANDINGS, NOTIFY, SEND_BACK, Gradebook
+from campus247.application.records.gradebook import LECTURER_STANDINGS, NOTIFY, SEND_BACK, SHEETS, Gradebook
 from campus247.application.records.kernel import TEACHES, Records
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, only, reason_of, text_of
 from campus247.domain.records import grading as g
 from campus247.domain.records import states as st
-from campus247.domain.records.attendance import OVER_LIMIT
+from campus247.domain.records.attendance import BASIS, OVER_LIMIT
 from campus247.domain.records.deadlines import APPEAL_DAYS, GRADES_DUE_DAYS, working_days_after
 from campus247.domain.shared.plain_text import plain
 from campus247.domain.training.model import ICT, Snapshot
@@ -35,6 +35,7 @@ class Publishing:
         k.steps["grades.return"] = Step(decide, "Đã trả lại bảng điểm", self._plan_return, self._return)
         k.steps["grades.publish"] = Step(("grades.publish",), "Đã công bố điểm", self._plan_publish, self._publish)
         k.steps["grades.publish_many"] = Step(("grades.publish",), "Đã công bố điểm", self._plan_publish_many, self._publish_many)
+        k.steps["grades.recognise"] = Step(("grades.publish",), "Đã ghi công nhận tín chỉ", self._plan_recognise, self._recognise)
         k.steps["grades.due"] = Step(("grades.publish",), "Đã đặt hạn nhập điểm", self._plan_due, self._due)
         k.steps["grades.change_propose"] = Step(("grades.enter",), "Đã gửi đề nghị sửa điểm", self._plan_propose, self._propose)
         k.steps["grades.change_withdraw"] = Step(("grades.enter",), "Đã rút đề nghị sửa điểm", self._plan_withdraw, self._withdraw)
@@ -59,18 +60,19 @@ class Publishing:
         if self.book.may_decide(identity, info, sheet):
             return
         if identity.subject_id in self.book.involved(info, sheet):
-            raise OpsError(403, "OWN_CLASS", "Bạn dạy lớp này hoặc đã gửi bảng điểm này nên không tự duyệt được.")
+            raise OpsError(403, "OWN_CLASS", "Bạn dạy lớp này, đã nhập điểm hoặc đã gửi bảng điểm này nên không tự duyệt được.")
         if self.book.approver_route(info, sheet) == "HEAD":
             raise OpsError(403, "HEAD_DECIDES", "Bảng điểm này do trưởng bộ môn duyệt.")
         raise OpsError(403, "OFFICE_DECIDES", "Bảng điểm này do Phòng Đào tạo duyệt.")
 
-    def _second_person(self, identity: IdentityContext, approved_by: str | None, plan: Plan) -> bool:
-        """Two people for approving and publishing. True when one person does both because nobody else can."""
-        if approved_by != identity.subject_id:
+    def _second_person(self, identity: IdentityContext, plan: Plan, *parties: str | None) -> bool:
+        """The last step belongs to an officer who took no part before: did not write, hand in or approve. True when one person does both
+        because nobody else can."""
+        if self.book.needs_another(identity, *parties):
+            raise OpsError(403, "SECOND_PERSON", "Bạn đã nhập, gửi hoặc duyệt điểm này; bước cuối phải do một chuyên viên khác làm.")
+        if identity.subject_id not in parties:
             return False
-        if self.k.holders("grades.publish", without=identity.subject_id):
-            raise OpsError(403, "SECOND_PERSON", "Bạn đã duyệt bảng điểm này; người công bố phải là một chuyên viên khác.")
-        plan.warnings.append("Bạn là chuyên viên duy nhất đang hoạt động nên được vừa duyệt vừa công bố; nhật ký ghi rõ điều này.")
+        plan.warnings.append("Bạn là chuyên viên duy nhất đang hoạt động nên được làm cả bước trước và bước cuối; nhật ký ghi rõ điều này.")
         return True
 
     def _tell(self, to: str | None, title: str, body: str, link: str) -> list[dict[str, str]]:
@@ -120,7 +122,7 @@ class Publishing:
         info, sheet = self._sheet(r, identity, payload.get("section_id"), "grades.publish")
         self._move(sheet, "publish")
         plan = Plan(expect={"sheet": sheet["revision"]})
-        alone = self._second_person(identity, sheet["approved_by"], plan)
+        alone = self._second_person(identity, plan, sheet["approved_by"], *self.book.involved(info, sheet))
         scheme = json.loads(sheet["scheme"])
         components, (marks, standings) = g.components_from(scheme["components"]), self.book.marks_of(r, sheet)
         enrolled, people, results = self.k.class_list(r, info["id"]), self.k.students(), []
@@ -131,7 +133,8 @@ class Publishing:
                 plan.problems.append({"code": "MARKS_MISSING", "ref": e["id"], "message":
                                       f"{self.book.who(e, people)}: chưa đủ điểm, có thể vào lớp sau khi gửi duyệt." + SEND_BACK})
             else:
-                results.append((e, marks.get(e["id"], {}), standing, outcome))
+                # Only what counts: a component that was taken out of the scheme leaves its marks on the sheet.
+                results.append((e, {c.key: marks[e["id"]][c.key] for c in components if c.key in marks.get(e["id"], {})}, standing, outcome))
         if not enrolled:
             raise conflict("NOBODY_IN_CLASS", "Lớp không còn sinh viên nào.")
         plan.problems += self.book.absence_problems(r, info, enrolled, standings, people, SEND_BACK)
@@ -259,6 +262,43 @@ class Publishing:
         if absence is not None and absence.level != OVER_LIMIT:
             raise conflict("NOT_OVER_LIMIT", "Sinh viên chưa vắng quá 20% nên không ghi điểm F do nghỉ học. Điểm danh ghi sai thì Phòng Đào tạo sửa trước.")
 
+    def _waiver(self, r: Any, info: Mapping[str, Any], now: Mapping[str, Any], standing: str, reason: str, plan: Plan) -> str:
+        """Why an F for absence is not applied, after this correction. Somebody over the limit who gets a mark needs one, as on the sheet:
+        the one written there, else the reason of the correction, and everybody who takes a step on it is told."""
+        if standing in (g.ABSENCE_F, g.RECOGNISED):
+            return ""
+        held = r.one("SELECT waiver FROM rec_standings WHERE sheet_id = ? AND enrolment_id = ?", (now["sheet_id"], now["enrolment_id"]))
+        if held and held["waiver"]:
+            return str(held["waiver"])
+        absence = (self.book.absence_of(r, info) or {}).get(now["enrolment_id"])
+        if absence is None or absence.level != OVER_LIMIT:
+            return ""
+        plan.warnings.append(f"Sinh viên vắng quá 20% ({BASIS}). Lý do của đề nghị này được ghi làm lý do không áp dụng điểm F.")
+        return reason
+
+    # ------------------------------------------------------------------------------------------------- recognised credit
+    def _plan_recognise(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        """Written straight on a sheet that is still open. After the publication it is a correction like any other: proposed by the
+        office, approved, applied by a second officer."""
+        info = self.k.staff_class(r, identity, payload.get("section_id"), "grades.publish")
+        sheet = self.book.sheet_of(r, info["id"])
+        if sheet is None or sheet["status"] != st.PUBLISHED:
+            return self.book.plan_recognise(r, identity, payload)
+        only(payload, {"section_id", "enrolment_id", "recognised", "reason"})
+        now = self._result_to_change(r, sheet, payload)
+        if type(payload.get("recognised")) is not bool:
+            raise invalid("Chọn công nhận hoặc bỏ công nhận tín chỉ.")
+        reason, on = reason_of(payload), payload["recognised"]
+        if on == (now["standing"] == g.RECOGNISED):
+            raise conflict("NOTHING_CHANGED", "Tình trạng của sinh viên này không đổi.")
+        scheme, marks = json.loads(sheet["scheme"]), json.loads(now["marks"])
+        components = list(g.components_from(scheme["components"]))
+        standing = g.RECOGNISED if on else g.NORMAL if g.outcome(components, marks, g.NORMAL, scheme["grading"]) else g.MISSING
+        return self._proposal(r, identity, info, sheet, now, marks, standing, "RECOGNITION", "", reason, [])
+
+    def _recognise(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        return self._propose(c, r, identity, payload, plan) if "origin" in plan.data else self.book.recognise(c, r, identity, payload, plan)
+
     def _appeal_case(self, r: Any, info: Mapping[str, Any], components: list[g.Component], now: Mapping[str, Any], case: Mapping[str, Any]) -> list[str]:
         """A new marking rests on a request that was sent in time and not refused. The course in it is the student's own words, so a
         different one is said to the lecturer instead of being refused."""
@@ -282,12 +322,7 @@ class Publishing:
             raise missing("lớp học phần")
         if sheet["status"] != st.PUBLISHED:
             raise conflict("NOT_PUBLISHED", "Bảng điểm chưa công bố; sửa trực tiếp trong bảng điểm.")
-        now = self.current(r, text_of(payload, "enrolment_id", "sinh viên", max_len=64))
-        if now is None or now["sheet_id"] != sheet["id"]:
-            raise missing("kết quả của sinh viên trong lớp này")
-        if r.one("SELECT 1 AS x FROM rec_grade_changes WHERE sheet_id = ? AND enrolment_id = ? AND status IN ('PROPOSED','APPROVED')",
-                 (sheet["id"], now["enrolment_id"])):
-            raise conflict("CHANGE_OPEN", "Sinh viên này đang có một đề nghị sửa điểm chưa xong.")
+        now = self._result_to_change(r, sheet, payload)
         scheme = json.loads(sheet["scheme"])
         components = {c.key: c for c in g.components_from(scheme["components"])}
         origin, reason, ticket, doubts = payload.get("origin"), reason_of(payload), "", list[str]()
@@ -316,7 +351,22 @@ class Publishing:
         if not isinstance(standing, str) or standing not in LECTURER_STANDINGS or now["standing"] == g.RECOGNISED:
             raise invalid("Tình trạng điểm này do Phòng Đào tạo ghi.", "OFFICE_ONLY")
         self._absence_f(r, info, now, standing)
-        outcome = g.outcome(list(components.values()), marks, standing, scheme["grading"])
+        return self._proposal(r, identity, info, sheet, now, marks, standing, origin, ticket, reason, doubts)
+
+    def _result_to_change(self, r: Any, sheet: Mapping[str, Any], payload: Row) -> Row:
+        now = self.current(r, text_of(payload, "enrolment_id", "sinh viên", max_len=64))
+        if now is None or now["sheet_id"] != sheet["id"]:
+            raise missing("kết quả của sinh viên trong lớp này")
+        if r.one("SELECT 1 AS x FROM rec_grade_changes WHERE sheet_id = ? AND enrolment_id = ? AND status IN ('PROPOSED','APPROVED')",
+                 (sheet["id"], now["enrolment_id"])):
+            raise conflict("CHANGE_OPEN", "Sinh viên này đang có một đề nghị sửa điểm chưa xong.")
+        return now
+
+    def _proposal(self, r: Any, identity: IdentityContext, info: Row, sheet: Row, now: Row, marks: Mapping[str, int], standing: str, origin: str,
+                  ticket: str, reason: str, doubts: list[str]) -> Plan:
+        """The correction itself: what stands now, what would stand, who is asked."""
+        scheme = json.loads(sheet["scheme"])
+        outcome = g.outcome(list(g.components_from(scheme["components"])), marks, standing, scheme["grading"])
         if outcome is None:
             raise invalid("Chưa đủ điểm thành phần để tính kết quả.", "MARKS_MISSING")
         before = {"marks": json.loads(now["marks"]), "standing": now["standing"], "score_x10": now["score_x10"], "letter": now["letter"]}
@@ -332,6 +382,7 @@ class Publishing:
                              "Kết quả chỉ đổi sau khi người có thẩm quyền duyệt và Phòng Đào tạo áp dụng."],
                     expect={"result": now["version"]}, warnings=doubts,
                     data={"info": info, "sheet": sheet, "now": now, "before": before, "after": after, "origin": origin, "ticket": ticket, "reason": reason})
+        self._waiver(r, info, now, standing, reason, plan)
         plan.notices = [n for person in self.book.deciders(info, {"submitted_by": identity.subject_id}, identity.subject_id)
                         for n in self._tell(person, f"Đề nghị sửa điểm: {info['section_code']}",
                                             f"Có một đề nghị sửa điểm của lớp {info['section_code']} chờ bạn duyệt.", "/grades/approvals")]
@@ -378,13 +429,15 @@ class Publishing:
         approve = payload["approve"]
         # The office may still stop a correction it is asked to apply; otherwise the same people decide as for the sheet.
         if not (row["status"] == st.AGREED and not approve and self.k.reaches_all(identity, "grades.publish")):
-            self._refuse_decider(identity, info, {**sheet, "submitted_by": row["proposed_by"]})
+            self._refuse_decider(identity, info, {"submitted_by": row["proposed_by"]})
             if row["status"] != st.PROPOSED:
                 raise conflict("ALREADY_DECIDED", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}”.")
         note, name = reason_of(payload, "note", required=not approve, label="Lý do không duyệt"), self.book.who(row, self.k.students())
         plan = Plan(effects=[f"{'Duyệt' if approve else 'Không duyệt'} đề nghị sửa điểm của {name}, lớp {info['section_code']}."
                              + (" Phòng Đào tạo sẽ áp dụng." if approve else "")],
                     expect={"change": row["revision"]}, data={"row": row, "info": info, "approve": approve, "note": note})
+        if approve and (now := self.current(r, row["enrolment_id"])):
+            self._waiver(r, info, now, json.loads(row["after"])["standing"], row["reason"], plan)
         plan.notices = self._tell(row["proposed_by"], f"Đề nghị sửa điểm {'được duyệt' if approve else 'không được duyệt'}: {info['section_code']}",
                                   f"Đề nghị sửa điểm của lớp {info['section_code']} đã được trả lời.", self.k.class_link(info, "grades"))
         if approve:
@@ -403,7 +456,7 @@ class Publishing:
         if row["status"] != st.AGREED:
             raise conflict("WRONG_STEP", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}” nên chưa áp dụng được.")
         plan = Plan(expect={"change": row["revision"]})
-        alone = self._second_person(identity, row["approved_by"], plan)
+        alone = self._second_person(identity, plan, row["approved_by"], row["proposed_by"], info["lecturer_subject_id"])
         now, people = self.current(r, row["enrolment_id"]), self.k.students()
         if now is None:
             raise missing("kết quả đang công bố")
@@ -411,7 +464,8 @@ class Publishing:
         name = self.book.who(row, people)
         plan.effects = [f"Áp dụng sửa điểm cho {name}, lớp {info['section_code']}: tạo bản kết quả thứ {now['version'] + 1}, giữ bản cũ."]
         plan.expect["result"] = now["version"]
-        plan.data = {"row": row, "info": info, "sheet": sheet, "now": now, "alone": alone}
+        plan.data = {"row": row, "info": info, "sheet": sheet, "now": now, "alone": alone,
+                     "waiver": self._waiver(r, info, now, json.loads(row["after"])["standing"], row["reason"], plan)}
         to = self.k.account_of({"subject_id": None, "student_code": row["student_code"]}, people)
         plan.notices = (self._tell(to, f"Kết quả học phần đã cập nhật: {info['course_name']}",
                                    f"Kết quả lớp {info['section_code']} đã được cập nhật. Mở Kết quả học tập để xem.", self.k.class_link(info, "grades"))
@@ -427,7 +481,7 @@ class Publishing:
                                after["marks"], after["standing"], g.Outcome(after["score_x10"], after["letter"]), identity.subject_id)
         c.execute("UPDATE rec_results SET superseded_by = ? WHERE id = ?", (new, now["id"]))
         self.book.put_marks(c, r, now["sheet_id"], now["enrolment_id"], after["marks"], row["proposed_by"])
-        self.book.put_standing(c, r, now["sheet_id"], now["enrolment_id"], after["standing"], "", row["proposed_by"])
+        self.book.put_standing(c, r, now["sheet_id"], now["enrolment_id"], after["standing"], d["waiver"], row["proposed_by"])
         self.k.update(c, "rec_grade_changes", row["id"], {"status": st.APPLIED, "applied_by": identity.subject_id, "applied_at": self.k.stamp()})
         self.k.update(c, "rec_grade_sheets", now["sheet_id"], {})
         return {"id": row["id"], "status": st.APPLIED, "_audit": {"resource": d["info"]["id"], "change": row["id"], "version": now["version"] + 1,
@@ -437,14 +491,15 @@ class Publishing:
     @staticmethod
     def open_changes(r: Any) -> list[Row]:
         """The corrections that still wait for somebody, the oldest first."""
-        found: list[Row] = r.query(f"""SELECT x.*, s.section_id FROM rec_grade_changes x JOIN rec_grade_sheets s ON s.id = x.sheet_id
-                                       WHERE x.status IN ('PROPOSED','APPROVED') ORDER BY x.created_at LIMIT {MAX_QUEUE}""")
+        found: list[Row] = r.query("""SELECT x.*, s.section_id FROM rec_grade_changes x JOIN rec_grade_sheets s ON s.id = x.sheet_id
+                                       WHERE x.status IN ('PROPOSED','APPROVED') ORDER BY x.created_at""")
         return found
 
     def may_act(self, identity: IdentityContext, info: Mapping[str, Any], change: Mapping[str, Any]) -> tuple[bool, bool]:
         """(decides on this correction, applies it)."""
         return (change["status"] == st.PROPOSED and self.book.may_decide(identity, info, {"submitted_by": change["proposed_by"]}),
-                change["status"] == st.AGREED and self.k.reaches_all(identity, "grades.publish"))
+                change["status"] == st.AGREED and self.k.reaches_all(identity, "grades.publish")
+                and not self.book.needs_another(identity, change["approved_by"], change["proposed_by"], info["lecturer_subject_id"]))
 
     def queue(self, identity: IdentityContext, term_id: str | None = None) -> Row:
         """What waits for this person, and how far every class of the term is."""
@@ -452,13 +507,11 @@ class Publishing:
         k.require(identity, "grades.approve", "grades.publish")
         office = k.reaches_all(identity, "grades.publish")
         infos = [i for i in k.classes_where(r) if office or i["department_code"] in identity.unit_ids]
-        sheets = {s["section_id"]: s for s in r.query("SELECT * FROM rec_grade_sheets")}
+        sheets = {s["section_id"]: s for s in r.query(SHEETS)}
         by_id, exams, today, people = {i["id"]: i for i in infos}, self.last_exams(k.snapshot(r)), k.today(), k.students()
         heads = {d: k.heads_of(d) for d in {i["department_code"] for i in infos}}  # the account files are read once a department, not once a class
         sizes = {x["section_id"]: x["n"] for x in r.query(
             "SELECT section_id, count(*) AS n FROM trn_enrolments WHERE status = 'ACTIVE' AND deleted_at IS NULL GROUP BY 1")}
-
-        others = office and bool(k.holders("grades.publish", without=identity.subject_id))
 
         def line(info: Mapping[str, Any]) -> Row:
             sheet = sheets.get(info["id"])
@@ -468,13 +521,14 @@ class Publishing:
                     "submitted_at": sheet["submitted_at"] if sheet else None, "approved_at": sheet["approved_at"] if sheet else None,
                     "due_on": due.isoformat() if due else None, "overdue": bool(due and today > due and status in st.EDITABLE),
                     "approver": self.book.approver_route(info, sheet, heads[info["department_code"]]),
-                    "second_person": bool(sheet and status == st.APPROVED and sheet["approved_by"] == identity.subject_id and others)}
+                    "second_person": bool(office and sheet and status == st.APPROVED
+                                          and self.book.needs_another(identity, sheet["approved_by"], *self.book.involved(info, sheet)))}
 
-        changes = []
+        changes: list[Row] = []
         for x in self.open_changes(r):
             info = by_id.get(x["section_id"])
             decide, apply = self.may_act(identity, info, x) if info else (False, False)
-            if info and (decide or apply):
+            if info and (decide or apply) and len(changes) < MAX_QUEUE:
                 changes.append({**self.book.change_view(x, people), "section_id": info["id"], "section_code": info["section_code"],
                                 "course_name": info["course_name"], "can_decide": decide, "can_apply": apply})
         chosen = term_id or k.current_term(infos)
