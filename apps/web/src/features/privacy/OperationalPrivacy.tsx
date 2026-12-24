@@ -32,7 +32,7 @@ const LABELS: Record<string, MessageKey> = {
  *  infrastructure/llm/egress_policy.py (what is refused), application/agents/staff_brief.py, application/input_media. */
 const OUTSIDE: MessageKey[] = ["privx.out1", "privx.out2", "privx.out3", "privx.out4", "privx.out5"];
 /** The server states the periods in Vietnamese; these are the same words for an English reader. */
-const KEPT_EN: Record<string, MessageKey> = { CONVERSATION_CONTENT: "privx.keptChat", ACCOUNT_CONTEXT: "privx.ruleOnly", AUDIT_METADATA: "privx.keptAudit" };
+const KEPT_EN: Record<string, MessageKey> = { CONVERSATION_CONTENT: "privx.keptChat", ACCOUNT_CONTEXT: "privx.ruleOnly", REQUEST_METADATA: "privx.keptRequest", AUDIT_METADATA: "privx.keptAudit" };
 const VIETNAMESE = /[à-ỹđ]/i;
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
 const label = (code: string, t: T) => (LABELS[code] ? t(LABELS[code]) : code.toLowerCase().replace(/_/g, " "));

@@ -417,12 +417,15 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             if knowledge_runtime is not None else "Bản trình diễn: chỉ dùng dữ liệu mô phỏng, không có dữ liệu thật của HUCE.")},
         data_categories=["ACCOUNT_CONTEXT", "CONVERSATION_CONTENT", "REQUEST_METADATA", "AUDIT_METADATA"],
         purposes=["SERVICE_DELIVERY", "SAFETY_HANDOVER", "QUALITY_FEEDBACK", "SECURITY_AUDIT"],
-        # The 30 days are what ConversationService enforces (retention_days must be 30), the 90 days what sign_in_log.py deletes.
+        # The 30 days are what ConversationService enforces (retention_days must be 30), the 90 days what sign_in_log.py deletes, and the
+        # 30 days of the technical log what infra/cloud/journald-campus247.conf keeps.
         # Nothing deletes an old conversation or an account by itself, and the notice says so. The page shows the English words
         # (privx.kept*, privx.ruleOnly): change both together.
         retention_summary=[{"data_class": "CONVERSATION_CONTENT",
                             "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu; sau đó không mở được nữa nhưng chưa tự xóa"},
                            {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"},
+                           {"data_class": "REQUEST_METADATA",
+                            "retention": "nhật ký kỹ thuật giữ nhiều nhất 30 ngày, không ghi nội dung câu hỏi"},
                            {"data_class": "AUDIT_METADATA",
                             "retention": "các lần đăng nhập giữ 90 ngày; nhật ký thao tác chưa đặt thời hạn xóa"}],
     )

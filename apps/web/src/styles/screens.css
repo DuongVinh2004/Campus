@@ -459,7 +459,7 @@ html .campus-citation-source h4 { margin: 8px 0 8px; font-size: 15px; font-weigh
   html [data-campus-ui]:has(.campus-tabbar) .campus-workspace > .campus-menu-trigger { display: none; }
   html [data-campus-ui] .campus-chat-header { min-height: 58px; flex-wrap: nowrap; padding: 6px 10px; gap: 4px; border-bottom: 1px solid var(--border-color); }
   html [data-campus-ui] .campus-chat-header > div:first-child { flex: 1; min-width: 0; gap: 0; }
-  html [data-campus-ui] .campus-chat-pill { min-height: 40px; padding: 6px 12px; font-size: 14.5px; }
+  html [data-campus-ui] .campus-chat-pill { min-height: 44px; padding: 6px 12px; font-size: 14.5px; }
   /* Empty conversation: the suggestions get all the room between header and composer, which stays where the thumb is. */
   html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-chat-header { margin-bottom: 0; }
   html [data-campus-ui] .campus-chat-panel[data-empty=true] .campus-chat-log { flex: 1 1 auto; max-height: none; }
@@ -1840,4 +1840,5 @@ html [data-campus-ui] .kb .kb-raw > .campus-more { margin: -10px 0; border: 0; }
   html [data-campus-ui] .campus-composer .campus-input-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .today-link { min-height: 44px; margin-block: -6px; }
   a.today-task-title, .campus-steps a { padding-block: 10px; margin-block: -10px; }
+  .campus-login-help a { padding-block: 10px; }
 }

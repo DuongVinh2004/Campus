@@ -86,8 +86,8 @@ function inspect() {
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
     if (size < 12) tiny.add(`${size}px ${own.slice(0, 40)}`);
     if (el.scrollWidth > el.clientWidth + 2 && s.overflowX === "hidden" && s.textOverflow !== "ellipsis" && el.clientWidth > 1) cut.push(own.slice(0, 60));
-    const bg = under(el), fg = rgb(s.color);
-    if (bg && fg[3] > 0.98 && !el.closest("[disabled],[aria-disabled=true]")) {
+    const bg = under(el), fg = rgb(s.color), box = el.getBoundingClientRect();
+    if (bg && box.width > 1 && box.height > 1 && fg[3] > 0.98 && !el.closest("[disabled],[aria-disabled=true]")) {
       const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
       const need = size >= 24 || (size >= 18.6 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
       if (ratio < need - 0.05) contrast.push(`${ratio.toFixed(2)} ${own.slice(0, 40)}`);
@@ -140,7 +140,7 @@ async function look(ctx, role) {
     const item = { page: where, views: {} };
     try {
       await page.setViewportSize({ width: 1360, height: 900 });
-      await page.emulateMedia({ colorScheme: "light" });
+      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       item.limited = await settle(page, log, where) || undefined;
       const desk = await page.evaluate(inspect);
       fs.writeFileSync(path.join(out, "texts", `${role}__${where.replaceAll("/", "_")}.txt`), desk.text);
@@ -152,8 +152,8 @@ async function look(ctx, role) {
       item.views.phone = await page.evaluate(inspect);
       await page.screenshot({ path: path.join(out, "shots", `${role}__${where.replaceAll("/", "_")}__phone.png`), fullPage: true });
       await page.setViewportSize({ width: 1360, height: 900 });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.waitForTimeout(300);
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      await page.waitForTimeout(600); // colours fade from one theme to the other; measured earlier they are in between
       item.views.dark = await page.evaluate(inspect);
     } catch (e) { item.error = String(e).slice(0, 300); }
     report.push(item);

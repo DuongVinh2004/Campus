@@ -2093,6 +2093,7 @@ export const en: Record<MessageKey, string> = {
   "privx.out4": "In Learning, your questions, your practice answers and the relevant lecture passages are sent in the same way.",
   "privx.out5": "Images and voice are read on the Campus 24/7 server, are not sent outside and are not kept. The text found in them is sent only when you send the question.",
   "privx.keptChat": "can be read and continued for 30 days from the start; after that it no longer opens, but is not deleted automatically",
+  "privx.keptRequest": "the technical log is kept for at most 30 days and never holds the text of a question",
   "privx.keptAudit": "sign-ins are kept for 90 days; no deletion date is set for the activity log",
   "privx.version": "Privacy notice version {v}, in effect from {d}.",
   "mcx.offNote": "The assistant does not currently keep your preferences or personal details for later conversations.",

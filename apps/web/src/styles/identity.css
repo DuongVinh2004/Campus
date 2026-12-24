@@ -369,7 +369,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 .campus-choices :is(a, li > div) > span { min-width: 0; }
 .campus-choices a > svg { flex-shrink: 0; color: var(--text-muted); }
 .campus-choices strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; }
-.campus-choices small { display: block; margin-top: 2px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+.campus-choices small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--text-secondary); }
 
 /* Adding a file: a button that looks like the others, over the native file field. */
 .campus-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

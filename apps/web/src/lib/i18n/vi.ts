@@ -2092,6 +2092,7 @@ export const vi = {
   "privx.out4": "Trong Học liệu, câu hỏi, câu trả lời bài luyện tập và đoạn bài giảng liên quan cũng được gửi như vậy.",
   "privx.out5": "Ảnh và giọng nói được đọc ngay trên máy chủ của Campus 24/7, không gửi ra ngoài và không giữ lại. Chữ đọc được chỉ được gửi khi bạn bấm gửi câu hỏi.",
   "privx.keptChat": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu; sau đó không mở được nữa nhưng chưa tự xóa",
+  "privx.keptRequest": "nhật ký kỹ thuật giữ nhiều nhất 30 ngày, không ghi nội dung câu hỏi",
   "privx.keptAudit": "các lần đăng nhập giữ 90 ngày; nhật ký thao tác chưa đặt thời hạn xóa",
   "privx.version": "Thông báo quyền riêng tư phiên bản {v}, áp dụng từ {d}.",
   "mcx.offNote": "Trợ lý hiện không lưu sở thích hay thông tin cá nhân của bạn để dùng lại ở cuộc trò chuyện sau.",
