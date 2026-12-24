@@ -106,7 +106,7 @@ Ba lựa chọn cần chú ý:
 
 1. **Quản trị hệ thống không xem được điểm và điểm danh.** Người lo máy chủ không cần dữ liệu học tập của sinh viên. Đây là điểm khác với module đào tạo hiện tại, nơi quản trị có mọi quyền.
 2. **Giảng viên không xem được bảng điểm toàn khóa** của sinh viên, chỉ điểm trong lớp mình.
-3. **Trưởng bộ môn dạy lớp nào thì không duyệt được lớp đó.** Bảng điểm lớp này đi thẳng tới QLĐT; người duyệt và người công bố phải là hai người khác nhau. Nếu cả hệ thống chỉ còn một người QLĐT đang hoạt động thì áp dụng ngoại lệ "người duyệt duy nhất" đã có, có ghi nhật ký.
+3. **Trưởng bộ môn dạy lớp nào thì không duyệt được lớp đó.** Bảng điểm lớp này đi thẳng tới QLĐT. Ai đã nhập điểm, gửi, đề nghị sửa hay duyệt thì không làm bước cuối (công bố, áp dụng sửa điểm), kể cả khi sau đó đổi vai trò hoặc lớp đã đổi giảng viên. Nếu cả hệ thống chỉ còn một người QLĐT đang hoạt động thì áp dụng ngoại lệ "người duyệt duy nhất" đã có, có ghi nhật ký.
 
 ### 4.2 Sinh viên thấy gì về bạn cùng lớp
 
@@ -122,6 +122,7 @@ Module đào tạo đã cho đổi giảng viên từ buổi chưa dạy. Quy t�
 
 - Giảng viên mới xem và sửa được toàn bộ sổ điểm danh, sổ điểm của lớp kể từ lúc đổi.
 - Giảng viên cũ mất quyền sửa ngay. Sổ đã ghi giữ tên người ghi.
+- Lớp đã dạy hết các buổi vẫn đổi được giảng viên: người mới nhập, gửi duyệt và sửa điểm; các buổi đã dạy giữ nguyên người dạy.
 - Quyền luôn tính lại trong giao dịch ghi, nên người vừa bị đổi mà còn mở trang cũ sẽ bị từ chối khi bấm lưu.
 
 ---
@@ -176,7 +177,7 @@ Hệ quả phải xử lý: phần **đọc** bảng chồng (mật khẩu mới
 - Tạo bảng bằng `ensure_records_schema` và `ensure_accounts_schema`, chạy lại nhiều lần không đổi gì.
 - `rec_*` chỉ được tạo khi API khởi động với công tắc bật, giống module đào tạo. `acc_credentials`, `acc_people`, `acc_sessions` và `acc_stamp` luôn được tạo.
 - Gỡ: tắt công tắc rồi khởi động lại; bảng nằm yên, không xóa.
-- **Lùi về bản mã cũ** thì mật khẩu cũ trong tệp có hiệu lực trở lại và mốc hủy phiên bị bỏ qua. Trước khi lùi phải khóa các tài khoản đã đổi hoặc cấp lại mật khẩu. Kịch bản lùi in ra danh sách này (chỉ mã định danh).
+- **Lùi về bản mã cũ** thì mật khẩu cũ trong tệp có hiệu lực trở lại và mốc hủy phiên bị bỏ qua. Trước khi lùi phải khóa các tài khoản đã đổi hoặc cấp lại mật khẩu. Vai trò, khoa và các phiên đã đóng cũng trở lại như cũ. `deploy.py rollback` in danh sách này trước khi lùi (chỉ mã định danh).
 
 ---
 
@@ -206,7 +207,9 @@ Toàn bộ mục này nằm ở `domain/records/`, là hàm thuần, không đ�
 | Tình huống | Xử lý |
 |---|---|
 | Buổi bị hủy | Không có sổ, không ai vắng. Nếu đã điểm danh rồi mới hủy: sổ giữ lại, đánh dấu "buổi đã hủy", không tính vào tử số |
-| Buổi bị dời ngày, đổi phòng | `meeting_key` không đổi nên sổ đi theo |
+| Buổi bị dời ngày, đổi phòng | `meeting_key` không đổi nên sổ đi theo. Đổi thứ hoặc tiết của lịch tuần đã có buổi điểm danh thì QLĐT được cảnh báo. Đơn đã duyệt cũng đi theo buổi; sinh viên không đến buổi mới thì QLĐT ghi vắng không phép được |
+| Sinh viên hủy đăng ký rồi đăng ký lại đúng lớp đó | Điểm danh và đơn đã duyệt của lượt trước vẫn tính |
+| Số giờ của học phần đổi khi lớp đã điểm danh | Cảnh báo lúc sửa; tỉ lệ tính lại; mức nhắc mới được báo ở lần vắng kế tiếp |
 | Sinh viên vào lớp muộn | Buổi trước ngày ghi danh hiện "chưa vào lớp", không tính vắng; mẫu số giữ nguyên |
 | Sinh viên rút học phần | Dòng cũ giữ lại, ẩn khỏi sổ các buổi sau, không gửi cảnh báo |
 | Giảng viên quên điểm danh | Buổi đã dạy mà chưa có sổ thì tính là "chưa có dữ liệu", không coi là có mặt; nhắc giảng viên |
@@ -225,7 +228,8 @@ Toàn bộ mục này nằm ở `domain/records/`, là hàm thuần, không đ�
 
 - Trưởng bộ môn đặt theo học phần và học kỳ, trước khi giảng viên nhập điểm đầu tiên. Quy chế nói trọng số nằm trong đề cương học phần nên giảng viên không tự đổi.
 - Kiểm: tổng 100%; ít nhất 2 thành phần, trừ học phần 1 tín chỉ; bài thi kết thúc học phần từ 50% trở lên; phần đánh giá trực tuyến không quá 50% (Điều 9.1; ngoại lệ cho bảo vệ đồ án chưa làm trong đợt này).
-- Đã có điểm thì không đổi được cơ cấu nữa. Muốn đổi phải do QLĐT mở lại, có lý do, và giảng viên xem lại bảng điểm.
+- Mỗi học phần có đúng một bài thi kết thúc học phần; không chia thành nhiều phần dưới 50%.
+- Đã có điểm thì không đổi được cơ cấu nữa. Muốn đổi phải do QLĐT mở lại, có lý do, và giảng viên xem lại bảng điểm. Nếu tập thành phần quá trình thay đổi thì điểm đang cho sinh viên xem được ẩn lại.
 - Mẫu có sẵn cho dữ liệu mô phỏng: quá trình 40%, thi cuối kỳ 60%. Đây không phải số của HUCE.
 
 ### 6.4 Sổ điểm
@@ -242,10 +246,10 @@ DRAFT → SUBMITTED → APPROVED → PUBLISHED
 | Cho sinh viên xem điểm quá trình | Giảng viên của lớp | Tùy chọn, trước kỳ thi, để sinh viên kịp phản hồi |
 | Gửi duyệt | Giảng viên của lớp | Mọi sinh viên có đủ điểm hoặc có trạng thái thay thế; mọi đề nghị F đã được trả lời |
 | Duyệt, trả lại | Trưởng bộ môn khác người dạy | Mục 4.1 |
-| Công bố | QLĐT khác người duyệt | Sổ đã duyệt |
+| Công bố | QLĐT chưa tham gia bước nào trước đó | Sổ đã duyệt |
 | Sửa sau công bố | Giảng viên đề nghị → trưởng bộ môn duyệt → QLĐT áp dụng | Có lý do; sinh bản kết quả mới, giữ bản cũ |
 
-Trạng thái thay điểm: vắng thi không lý do (điểm thi 0), hoãn thi (`I`), thiếu dữ liệu (`X`), F do nghỉ quá 20%, miễn hoặc công nhận tín chỉ (`R`, chỉ QLĐT đặt).
+Trạng thái thay điểm: vắng thi không lý do (điểm thi 0), hoãn thi (`I`), thiếu dữ liệu (`X`), F do nghỉ quá 20%, miễn hoặc công nhận tín chỉ (`R`, chỉ QLĐT đặt). Sau công bố, `R` đi qua luồng sửa điểm: QLĐT đề nghị, trưởng bộ môn duyệt, một chuyên viên khác áp dụng. Lý do không áp dụng điểm F được giữ qua các lần sửa điểm; bỏ điểm F của người vắng quá 20% thì lý do của đề nghị trở thành lý do đó.
 
 Hạn nhập điểm là tham số của từng học kỳ do QLĐT đặt. Quá hạn thì nhắc giảng viên và hiện ở bảng theo dõi của QLĐT, không khóa việc nhập.
 
@@ -255,8 +259,8 @@ Hạn nhập điểm là tham số của từng học kỳ do QLĐT đặt. Quá
 2. Điểm học phần = Σ(trọng số × điểm), làm tròn 1 chữ số, nửa làm tròn lên. Quy chế không nói cách làm tròn nửa, đây là đề xuất.
 3. Điểm chữ: A 8,5–10; B+ 8,0–8,4; B 7,0–7,9; C+ 6,5–6,9; C 5,5–6,4; D+ 5,0–5,4; D 4,0–4,9; F dưới 4,0. Học phần chỉ yêu cầu đạt: P từ 5,0.
 4. Thang 4: A 4,0; B+ 3,5; B 3,0; C+ 2,5; C 2,0; D+ 1,5; D 1,0; F 0.
-5. Trung bình = Σ(điểm thang 4 × tín chỉ) ÷ Σ tín chỉ, làm tròn 2 chữ số. Bỏ qua P, I, X, R và học phần ngoài chương trình đào tạo.
-6. Lần chính thức, xét theo thứ tự thời gian: lần trước **trượt** thì lần sau thay thế; lần trước **đạt** thì giữ lần cao nhất.
+5. Trung bình = Σ(điểm thang 4 × tín chỉ) ÷ Σ tín chỉ, làm tròn 2 chữ số. Bỏ qua P, I, X, R, điểm F của học phần chỉ yêu cầu đạt và học phần ngoài chương trình đào tạo (chưa có chương trình của ngành đó thì coi mọi học phần là trong chương trình).
+6. Lần chính thức, xét theo thứ tự thời gian: lần trước **trượt** thì lần sau thay thế; lần trước **đạt** (kể cả P, R) thì chỉ lần cao hơn mới thay.
 7. Trung bình học kỳ dùng điểm của chính học kỳ đó; trung bình tích lũy dùng lần chính thức.
 8. Tín chỉ tích lũy: các học phần đã đạt, mỗi học phần tính một lần, gồm cả `R`.
 
@@ -278,7 +282,7 @@ Dùng lại hồ sơ `GRADE_APPEAL` đang có, thêm liên kết tới đúng k�
 
 - Nút "Phúc khảo" chỉ hiện trong 10 ngày làm việc từ khi công bố, và chỉ khi hình thức thi không phải vấn đáp hay thực hành (ST tr. 61). Ngày làm việc lấy từ lịch nghỉ đã có trong `config/ops/business-calendar.json`; lịch này có đủ ngày nghỉ của năm 2027 và là lịch mô phỏng, chưa đơn vị nào duyệt.
 - Lệ phí: chỉ ghi "nộp theo hướng dẫn của trường", ứng dụng không thu tiền.
-- Kết quả phúc khảo đi qua luồng sửa điểm ở mục 6.4, có mã hồ sơ.
+- Kết quả phúc khảo đi qua luồng sửa điểm ở mục 6.4, có mã hồ sơ. Hồ sơ phải là của đúng học phần và nộp trong hạn; hạn tính từ lần công bố điểm thi, sửa thành phần khác không mở lại hạn.
 
 ### 6.7 Kiểm tiên quyết khi đăng ký
 
@@ -694,7 +698,8 @@ Chưa đo: người dùng thật dùng có thấy dễ không; tải nhiều ng�
 - **Tài khoản:** chỉ vai trò quản trị hệ thống tạo và sửa được tài khoản. Tài khoản chủ kho tri thức (`admin`) là vai trò quản trị tri thức nên không thấy các nút này.
 - **Người quản lý tài khoản có thể tự tạo một tài khoản Phòng Đào tạo rồi đọc điểm bằng tài khoản đó.** Mục 13 câu 2 chỉ chặn việc xem trực tiếp. Mỗi lần tạo hay cấp lại mật khẩu có dòng nhật ký, và chủ tài khoản được báo khi bị cấp lại mật khẩu; muốn chặn hẳn phải cần người thứ hai duyệt.
 - **Dữ liệu mẫu** chưa ghi vào kho nào đang chạy. Lệnh: `python scripts/seed_academic_records.py apply`; lệnh này tự sao lưu kho trước.
-- **Kiểm dữ liệu:** `python scripts/check_academic_records.py`. **Trước khi lùi mã:** thêm `--before-rollback` để lấy danh sách tài khoản phải khóa.
+- **Kiểm dữ liệu:** `python scripts/check_academic_records.py`. **Trước khi lùi mã:** thêm `--before-rollback` để lấy danh sách tài khoản phải khóa (`deploy.py rollback` tự in danh sách này).
+- **Bản sao lưu có mã băm mật khẩu:** kho chính giờ chứa `acc_credentials`, nên mọi bản sao lưu và bản gửi ra ngoài máy đều có. Giữ chúng như giữ máy chủ.
 
 ### 16.5 Kiểm định lại lần hai (24/12/2026)
 
@@ -739,6 +744,39 @@ Ngoài ra đã sửa cách đọc tệp điểm: tên cột có ngoặc, mã sin
 
 **Giới hạn còn lại**
 
-- Sinh viên bị xóa khỏi lớp rồi thêm lại là một lượt ghi danh mới; điểm danh và điểm cũ không tự nối sang.
+- Sinh viên bị xóa khỏi lớp rồi thêm lại là một lượt ghi danh mới; điểm cũ không tự nối sang (điểm danh thì có, từ lần kiểm định thứ ba).
 - Phần bên trong bảng điểm, duyệt điểm và điểm danh của giảng viên chưa có bản tiếng Anh. Trang của sinh viên có đủ.
 - Chưa đo với người dùng thật và chưa đo tải nhiều người cùng lúc trên máy chủ.
+
+### 16.6 Kiểm định lại lần ba bằng đội độc lập (24 và 25/12/2026)
+
+Sáu người soát độc lập, mỗi người một mảng, không sửa mã: quy chế, bảo mật, dữ liệu và logic, giao diện, độ chắc của kiểm thử, vận hành. Mỗi phát hiện phải kèm kịch bản chạy lại được. Người điều phối chạy lại từng kịch bản, sửa, thêm kiểm thử (phần lớn ở `tests/records/test_team_audit.py` và `test_regulation_audit.py`), rồi một nhóm khác soát lại chính bản sửa. Người soát là các tác tử AI; dữ liệu là dữ liệu tổng hợp.
+
+**Lỗi nặng đã sửa**
+
+| Lỗi | Hậu quả | Cách sửa |
+|---|---|---|
+| Lùi về bản mã cũ thì soạn, sửa, rút thông báo đều lỗi 500 | Lùi bản mà tính năng đang chạy bị hỏng | Phần dữ liệu mới nằm ở bảng riêng `ann_requests`; mã cũ ghi được như trước |
+| Lùi bản thì mật khẩu, vai trò, phiên cũ có hiệu lực lại mà danh sách cảnh báo bỏ sót | Người đã bị hạ quyền lấy lại quyền cũ | `--before-rollback` liệt kê đủ; `deploy.py rollback` in danh sách trước khi lùi |
+| Tệp Excel 16–48 KB làm API đứng hoặc hết bộ nhớ | Một giảng viên làm chậm cả hệ thống | Chặn theo nội dung từng phần, giới hạn số thẻ, đọc mỗi lúc một tệp |
+| Trưởng bộ môn duyệt được điểm do chính mình nhập sau khi giao lớp cho người khác | Mất nguyên tắc hai người | Người đã nhập điểm không duyệt, không công bố, không áp dụng |
+| Xuất Excel điểm danh không theo công tắc điểm danh | Tắt tính năng mà dữ liệu vẫn ra được | Thêm vào luật của công tắc |
+| Thi lại trượt thay thế lần đã đạt (P, R); F của học phần chỉ yêu cầu đạt bị tính 0 | Sai trung bình và tín chỉ | Theo đúng Điều 9.4, 9.5, 10 |
+| Sửa điểm phúc khảo nhận bất kỳ hồ sơ nào, không kiểm hạn | Sửa điểm ngoài hạn | Đúng học phần, đúng hạn |
+| Giảng viên nghỉ sau buổi dạy cuối thì không ai nhập hay sửa điểm được | Lớp kẹt | Cho đổi người phụ trách (mục 4.3) |
+| Sinh viên hủy đăng ký rồi đăng ký lại thì xóa được số buổi vắng của mình | Né điểm F do vắng | Điểm danh của lượt trước vẫn tính |
+| Công bố rồi thì không sửa được `R` sai | Kết quả sai vĩnh viễn | Đi qua luồng sửa điểm (mục 6.4) |
+| Lý do không áp dụng điểm F mất khi sửa một điểm khác | Mất căn cứ | Giữ lại |
+| Đóng hộp thoại lúc đang tạo tài khoản thì không ai thấy mật khẩu tạm | Tài khoản không dùng được | Giữ hộp thoại tới khi có kết quả |
+| Bấm sang trang khác khi chưa lưu điểm, điểm danh | Mất phần đã nhập, không báo | Hỏi trước khi rời trang |
+
+**Lỗi vừa và nhẹ đã sửa:** hạn phúc khảo mở lại sau mọi lần sửa; bài thi chia thành nhiều phần; tỉ lệ sát trên 20% hiện là 20%; dữ liệu mẫu ở trang cá nhân chưa có nhãn; học phần ngoài chương trình vẫn tính vào trung bình; cơ cấu mới làm lộ điểm thi sớm; cán bộ hỗ trợ xem được điểm danh; trợ lý trả lời điểm khi công tắc bảng điểm tắt; cài lần đầu rồi lùi còn sót lệnh; mức vắng mới không được báo khi đổi số giờ; "Hôm nay" giao việc không ai làm được; bản xem trước khác bản được ghi khi có đơn vừa duyệt; tải lại sau xung đột làm mất hoặc ghi đè lựa chọn; mất vị trí con trỏ bàn phím; ô đang chọn bị thanh dưới che; bản in thiếu tên.
+
+**Đã kiểm và đúng:** 30.000 dòng bảng điểm so với một bộ tính viết riêng, không lệch; 114.800 bước ngẫu nhiên trên 328 chuỗi so với một mô hình viết riêng; 20 cặp thao tác xung đột; ngắt giữa chừng ở 815 điểm, không có dữ liệu ghi dở; 37 địa chỉ đọc và 16 thao tác ghi với 13 loại tài khoản đúng như mục 4.1.
+
+**Chủ dự án cần biết, chưa đổi**
+
+- Giảng viên tự ghi "hoãn thi" (Điều 9.2 cần Phòng Đào tạo cho phép). Hiện lúc công bố QLĐT được cảnh báo kèm danh sách.
+- Không áp dụng điểm F khi vắng quá 20% chỉ cần lý do bằng chữ; quy chế không nói ai được cho phép.
+- Nhật ký ghi lý do công nhận tín chỉ, quản trị hệ thống đọc được dòng đó. Giữ nguyên vì đây là căn cứ của việc sửa kết quả.
+- Người đã ghi `R` hoặc sửa điểm danh vẫn có thể là người duyệt bảng điểm.
