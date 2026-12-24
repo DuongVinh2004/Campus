@@ -789,6 +789,8 @@ Sáu người soát độc lập, mỗi người một mảng, không sửa mã:
 
 **Soát lần cuối phần sửa này:** 10.417 cách ghép vai trò của 0–3 chuyên viên và 0–2 trưởng bộ môn, so với một luật viết riêng: danh sách chờ duyệt, "Hôm nay", nút trên màn hình và lệnh ghi khớp nhau, không việc nào chờ một người không tồn tại; 274 chuỗi rời lớp rồi quay lại và 302 chuỗi ghi, bỏ công nhận tín chỉ, sửa điểm, sửa điểm danh: không mất, không lẫn dữ liệu.
 
+**Kiểm thử sau cùng:** backend theo đúng danh sách CI 690 tệp, 10.066 đạt, 179 bỏ qua, 0 hỏng; web 1.762 đạt; trình duyệt 10/10 chuỗi; ruff, mypy, `tsc` sạch.
+
 **Đã kiểm và đúng:** 30.000 dòng bảng điểm so với một bộ tính viết riêng, không lệch; 114.800 bước ngẫu nhiên trên 328 chuỗi so với một mô hình viết riêng; 20 cặp thao tác xung đột; ngắt giữa chừng ở 815 điểm, không có dữ liệu ghi dở; 37 địa chỉ đọc và 16 thao tác ghi với 13 loại tài khoản đúng như mục 4.1.
 
 **Chủ dự án cần biết, chưa đổi**
