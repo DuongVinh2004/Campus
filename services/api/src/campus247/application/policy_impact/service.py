@@ -109,7 +109,7 @@ class ImpactService:
         return {"release_id": release, "created": True, "units": n}
 
     def _eval_cases(self, changed: set[str]) -> list[dict]:
-        out = []
+        out: list = []
         if not self.eval_dir or not Path(self.eval_dir).is_dir():
             return out
         for path in sorted(Path(self.eval_dir).rglob("*.jsonl")):

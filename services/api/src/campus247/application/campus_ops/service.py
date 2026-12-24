@@ -16,6 +16,7 @@ from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -398,7 +399,7 @@ class CampusOpsService:
         opens = datetime.combine(day, OPEN_TIME, tzinfo=ICT).astimezone(timezone.utc)
         closes = datetime.combine(day, CLOSE_TIME, tzinfo=ICT).astimezone(timezone.utc)
         now, step = datetime.now(timezone.utc), timedelta(minutes=STEP_MINUTES)
-        candidates = []
+        candidates: list = []
         k = 1
         while len(candidates) < 2 and k * step <= closes - opens:
             for s in (starts + k * step, starts - k * step):
@@ -1225,7 +1226,7 @@ class CampusOpsService:
         try:  # people who never sent or handled a case are known to the account directory only
             names.update({a["subject_id"]: a["display_name"] for a in (self.accounts() if self.accounts else [])})
         except Exception:  # noqa: BLE001 - an unreadable directory must not hide the log
-            pass
+            note_failure("audit.directory_names")
         names[identity.subject_id] = identity.display_name
         return names
 

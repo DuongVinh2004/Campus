@@ -156,7 +156,7 @@ class PublicHybridKnowledgeStore(PublicKnowledgeStore):
         self.term_df = Counter(term for counts in self.term_counts for term in counts)
         self.term_lengths = [sum(c.values()) for c in self.term_counts]
         self.average_length = sum(self.term_lengths) / max(1, len(self.term_lengths))
-        self._query_vectors = {}
+        self._query_vectors: dict = {}
         self._search_lock = asyncio.Lock()
 
     def load_vectors(self, manifest: dict):
@@ -309,7 +309,7 @@ class PublicHybridKnowledgeStore(PublicKnowledgeStore):
         # A source can become unavailable while an embedding call is in flight.
         # Revalidate before supplying any source excerpt to the cross-encoder.
         eligible &= self._eligible(context)
-        fused = {}
+        fused: dict = {}
         for branch in (lexical, vector):
             for rank, index in enumerate(branch, 1):
                 if self.children[index]["parent"] in eligible:

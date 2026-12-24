@@ -14,6 +14,7 @@ from typing import Any, Callable
 from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import OpsError, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -632,8 +633,8 @@ class AnnouncementService:
         if version_id and self.knowledge_sync is not None:
             try:
                 self.knowledge_sync.revoke(version_id, reason)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:  # noqa: BLE001 - the announcement is withdrawn all the same
+                note_failure("announcement.knowledge_revoke")
 
     def run_reconcile_once(self) -> int:
         """Add people who now match the audience (never remove anyone who already received it)."""

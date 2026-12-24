@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from campus247.domain.service_workflow import WORKFLOWS, TEMPLATE_VERSION, staff_transition
+from campus247.domain.service_workflow import WORKFLOWS, TEMPLATE_VERSION, staff_transition  # noqa: F401 - part of this module's names
 
 KINDS = {definition.kind for definition in WORKFLOWS}
 QUEUES = {definition.queue for definition in WORKFLOWS}

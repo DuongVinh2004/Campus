@@ -133,7 +133,7 @@ def without_cited_phone_numbers(content: str, citations=()) -> str:
     answer. Only quotations of a real source count; a synthetic one does not, and nothing else in the answer is exempted.
     Used for the history check only: the stored text keeps the number, and the model history filter still leaves it out."""
     import json
-    cited = set()
+    cited: set = set()
     for citation in citations:
         try:
             view = json.loads(citation.citation_json)

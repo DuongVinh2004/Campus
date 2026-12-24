@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
-from typing import Any
 
 from identities import generate_identities
 from campus247.infrastructure.identity.token_codec import decode_segment

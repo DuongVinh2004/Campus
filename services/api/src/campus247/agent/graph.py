@@ -443,7 +443,7 @@ class CampusAgentWorkflow:
         rag_v2_node: Any | None = None,
         parallel_classify: bool = False,
     ) -> None:
-        from campus247.agent.budget import BudgetTracker, RunBudget
+        from campus247.agent.budget import RunBudget
         self._search_fn = search_fn or (lambda q: [])
         self._gateway = llm_gateway or DeterministicFakeProvider.default()
         self._checkpointer = checkpointer
@@ -518,7 +518,7 @@ class CampusAgentWorkflow:
                 config={"recursion_limit": self._max_steps},
             )
             return self._finish(raw_res, initial_state, turn)
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.turn_sync")
             return self._failure(initial_state)
 
@@ -532,7 +532,7 @@ class CampusAgentWorkflow:
             async with asyncio.timeout(self._budget.max_latency_seconds):
                 raw_res = await app.ainvoke(initial_state, config={"recursion_limit": self._max_steps})
             return self._finish(raw_res, initial_state, turn)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logging.getLogger("campus247.agent").warning("graph_failure kind=%s", type(error).__name__)
             return self._failure(initial_state)
         finally:
@@ -566,7 +566,7 @@ class CampusAgentWorkflow:
                 event_type="terminal_transition", route=str(final_state.route) if final_state.route else None,
                 decision=str(final_state.terminal) if final_state.terminal else None,
                 tool_phase=str(final_state.tool_phase) if final_state.tool_phase else None)
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.trace")
         return final_state
 

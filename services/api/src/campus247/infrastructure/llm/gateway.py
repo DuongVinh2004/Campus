@@ -24,7 +24,7 @@ class EgressGuardedLlmGateway:
         clean_payload = self._policy.validate_and_minimize(payload)
         try:
             return await self._provider.generate(clean_payload)
-        except Exception:
+        except Exception:  # noqa: BLE001
             # Provider exceptions can echo request content; expose only a safe category.
             raise EgressProviderError() from None
 
@@ -38,5 +38,5 @@ class EgressGuardedLlmGateway:
             else:
                 result = await self._provider.generate(clean_payload)
                 yield result
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise EgressProviderError() from None

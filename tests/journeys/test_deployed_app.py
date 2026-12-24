@@ -1,0 +1,172 @@
+"""Journeys through the application as it is deployed: real assembly, sign-in, permissions, middleware and stores; no network.
+
+They catch what a test of one router cannot: a route that is not wired, a permission that only the assembly adds, a field that one
+side renamed. Answers of the assistant and the pages in a browser are not covered here.
+"""
+import json
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import deployed_app
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "infra/cloud"))
+import smoke  # noqa: E402
+
+SOON = (date.today() + timedelta(days=3)).isoformat()
+
+
+def ok(answer, status=200):
+    assert answer.status_code == status, f"{answer.request.method} {answer.request.url.path}: {answer.status_code} {answer.text[:300]}"
+    return answer.json() if answer.content else None
+
+
+def test_the_description_in_the_repository_is_what_the_application_offers(app):
+    now, written = deployed_app.described(app), json.loads(deployed_app.CONTRACT.read_text(encoding="utf-8"))
+    changed = {path for path in {*now["paths"], *written["paths"]} if now["paths"].get(path) != written["paths"].get(path)}
+    assert not changed and now == written, f"run scripts/ci/deployed_app.py --write; changed: {sorted(changed)[:10]}"
+
+
+def test_nothing_personal_is_readable_without_signing_in(app, visitor):
+    """Every GET of the description, asked without a session. What answers is listed here and holds nothing personal."""
+    public = {"/health/live", "/health/ready", "/v1/announcements/public", "/v1/privacy/notice", "/v1/features",
+              "/v1/knowledge/platform/availability"}  # whether the assistant can answer, for the sign-in page; needs the database
+    opened = set()
+    for path, operations in deployed_app.described(app)["paths"].items():
+        if "get" in operations:
+            answer = visitor.get(path.replace("{", "").replace("}", ""))
+            if answer.status_code < 400:
+                opened.add(path)
+            assert answer.status_code != 500, path
+    assert opened <= public, sorted(opened - public)
+
+
+def test_without_its_database_the_console_says_so_and_does_not_break(visitor):
+    answer = visitor.get("/v1/knowledge/platform/availability")
+    assert answer.status_code == 503 and answer.headers["retry-after"] == "15" and answer.json()["retryable"] is True
+
+
+def test_nothing_can_be_written_without_signing_in_or_from_another_site(app, visitor, person):
+    student = person("student")
+    for path, operations in deployed_app.described(app)["paths"].items():
+        for method in {"post", "put", "delete", "patch"} & set(operations):
+            url = path.replace("{", "").replace("}", "")
+            if path != smoke.SESSION:
+                assert visitor.request(method, url, json={}).status_code >= 400, f"{method} {path}"
+            answer = student.request(method, url, json={}, headers={"Origin": "https://elsewhere.example"})
+            assert answer.status_code in {403, 404}, f"{method} {path}: {answer.status_code}"
+
+
+def test_a_request_from_the_student_to_the_office_and_back(person):
+    student, other, officer = person("student"), person("student-two"), person("officer")
+    run = ok(student.post("/v1/procedures/runs", json={"procedure_id": "student-certificate"}), 201)
+    run = ok(student.put(f"/v1/procedures/runs/{run['id']}/fields",
+                         json={"fields": {"purpose": "Vay vốn", "copies": 2}, "row_version": run["row_version"]}))
+    preview = ok(student.post(f"/v1/procedures/runs/{run['id']}:submit-preview"))
+    assert ok(student.get("/v1/tickets"))["items"] == []  # a preview sends nothing
+    confirm = {"preview_id": preview["preview_id"], "confirmation_token": preview["confirmation_token"]}
+    sent = [ok(student.post("/v1/procedures/runs:submit-confirm", json=confirm, headers={"Idempotency-Key": "send-once"})) for _ in range(2)]
+    assert sent[0]["ticket"] == sent[1]["ticket"] and len(ok(student.get("/v1/tickets"))["items"]) == 1  # sent twice, filed once
+    ticket = sent[0]["ticket"]["id"]
+
+    assert other.get(f"/v1/tickets/{ticket}").status_code == 404
+    assert student.get(f"/v1/staff/tickets/{ticket}").status_code == 403
+    ok(officer.post(f"/v1/staff/tickets/{ticket}/claim"))
+    ok(officer.post(f"/v1/staff/tickets/{ticket}/note", json={"body": "Ghi chú nội bộ"}))
+    ok(officer.post(f"/v1/staff/tickets/{ticket}/reply", json={"body": "Mời em nhận giấy ở phòng 101.", "set_status": "RESOLVED"}))
+    seen = ok(student.get(f"/v1/tickets/{ticket}"))
+    assert "phòng 101" in json.dumps(seen, ensure_ascii=False) and "Ghi chú nội bộ" not in json.dumps(seen, ensure_ascii=False)
+    assert any(ticket in json.dumps(item) for item in ok(student.get("/v1/notifications"))["items"])
+    ok(student.post(f"/v1/tickets/{ticket}/rating", json={"score": 5}))
+
+
+def test_a_room_is_booked_once(person):
+    student, other = person("student"), person("student-two")
+    rooms = ok(student.get("/v1/rooms"))["items"]
+    room = next(item for item in rooms if item["booking_mode"])
+    wish = {"room_id": room["id"], "date": SOON, "start": "09:00", "end": "10:00", "attendees": 2, "purpose": "Họp nhóm đồ án"}
+    mine, theirs = (ok(browser.post("/v1/rooms/book/preview", json=wish)) for browser in (student, other))
+    assert mine["can_confirm"] and theirs["can_confirm"]
+
+    def confirm(browser, preview, key):
+        return browser.post("/v1/rooms/book", json={"preview_id": preview["preview_id"]}, headers={"Idempotency-Key": key})
+    assert ok(confirm(student, mine, "mine"), 201)["id"] == ok(confirm(student, mine, "mine"), 201)["id"]
+    assert confirm(other, theirs, "theirs").status_code == 409
+    booking = ok(student.get("/v1/rooms/bookings/mine"))["items"][0]
+    assert other.post(f"/v1/rooms/bookings/{booking['id']}/cancel", json={}).status_code == 404
+    ok(student.post(f"/v1/rooms/bookings/{booking['id']}/cancel", json={}))
+    hall = next(item for item in rooms if item["kind"] == "lecture")
+    assert student.post("/v1/rooms/book/preview", json={**wish, "room_id": hall["id"]}).status_code == 403
+
+
+def test_a_year_plan_needs_two_offices(person):
+    training, board = person("training"), person("board")
+    plan = {"code": "2031-2032", "name": "Năm học 2031-2032", "starts_on": "2031-09-08", "week1_monday": "2031-09-08"}
+
+    def confirmed(browser, preview, key):
+        return ok(browser.post(f"/v1/training/previews/{ok(preview)['preview_id']}:confirm", headers={"Idempotency-Key": key}))
+    year = confirmed(training, training.post("/v1/training/years", json=plan), "year")["year"]
+    assert year["status"] == "DRAFT"
+    assert person("student").post("/v1/training/years", json=plan).status_code == 403
+    assert training.post(f"/v1/training/years/{year['id']}:approve", json={"note": "tự duyệt"}).status_code == 403
+    assert board.post("/v1/training/years", json={**plan, "code": "2032-2033"}).status_code == 403
+
+
+def test_a_notice_reaches_the_people_it_names_and_nobody_else(person):
+    officer, student, lecturer = person("officer"), person("student"), person("lecturer")
+    until = (datetime.now().astimezone() + timedelta(days=20)).isoformat(timespec="seconds")
+    draft = ok(officer.post("/v1/announcements/drafts", json={
+        "title": "Lịch nộp hồ sơ học bổng", "body": "Hạn cuối là ngày 15.", "category": "ACADEMIC", "issuer_unit": "Phòng CTSV",
+        "audience": {"groups": [{"roles": ["STUDENT"]}]}, "expires_at": until}), 201)
+    assert ok(student.get("/v1/announcements/mine"))["items"] == []
+    preview = ok(officer.post(f"/v1/announcements/{draft['id']}:publish-preview"))
+    ok(officer.post("/v1/announcements:publish-confirm", headers={"Idempotency-Key": "publish"},
+                    json={"preview_id": preview["preview_id"], "confirmation_token": preview.get("confirmation_token")}))
+    assert "học bổng" in student.get("/v1/announcements/mine").text and "học bổng" not in lecturer.get("/v1/announcements/mine").text
+    assert student.get("/v1/announcements/authored").status_code == 403
+
+
+def test_a_person_can_take_their_data_and_ask_for_a_correction(person):
+    student, other = person("student"), person("student-two")
+    request = ok(student.post("/v1/privacy/requests", json={"request_type": "CORRECTION", "correction_summary": "Sai tên đệm"}), 201)
+    assert other.get(f"/v1/privacy/requests/{request['request_id']}").status_code == 404
+    assert request["request_id"] in student.get("/v1/privacy/requests").text and other.get("/v1/privacy/desk").status_code == 403
+    exported = ok(student.get("/v1/privacy/export"))
+    assert exported["account"]["student_code"] == "SIM-0001" and "SIM-0002" not in json.dumps(exported)
+
+
+def test_a_locked_account_is_out_at_once(app, visitor, person):
+    admin = person("admin")
+    account = next(item for item in ok(admin.get("/v1/admin/accounts"))["items"] if item["username"] == "lecturer")
+    lecturer = person("lecturer")
+    ok(lecturer.get("/v1/users/me"))
+    ok(admin.post(f"/v1/admin/accounts/{account['subject_id']}/lock", json={"locked": True, "reason": "kiểm tra khóa tài khoản"}))
+    try:
+        assert lecturer.get("/v1/users/me").status_code == 403  # the session still names somebody: the page says "locked"
+        credentials = {"username": "lecturer", "password": deployed_app.PASSWORD}
+        assert visitor.post(smoke.SESSION, json=credentials).status_code >= 400
+    finally:
+        ok(admin.post(f"/v1/admin/accounts/{account['subject_id']}/lock", json={"locked": False}))
+
+
+@pytest.mark.parametrize("path", ["/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/sign-ins", "/v1/admin/operations/status", "/v1/admin/features"])
+def test_the_administration_is_closed_to_everybody_else(person, path):
+    ok(person("admin").get(path))
+    for name in ("student", "lecturer", "head", "officer", "training", "board"):
+        assert person(name).get(path).status_code == 403, name
+
+
+def test_every_answer_carries_a_request_id_and_the_security_headers(person, visitor):
+    for answer in (person("student").get("/v1/rooms"), visitor.get("/v1/rooms"), visitor.get("/v1/none")):
+        assert answer.headers["x-request-id"] and answer.headers["x-content-type-options"] == "nosniff"
+        assert "content-security-policy" in answer.headers
+
+
+def test_the_smoke_test_asks_what_this_application_answers(app, visitor):
+    """infra/cloud/smoke.py runs after every deploy: a wrong field there would take a good version back."""
+    account = {"username": "student-two", "password": deployed_app.PASSWORD}
+    found = dict(smoke.signed_in(visitor, account, date.today()))
+    assert "0 nguồn" in found.pop("câu hỏi có trích nguồn")  # no model here: it answers, without a source
+    assert set(found.values()) == {None}, found

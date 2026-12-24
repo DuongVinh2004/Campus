@@ -1526,8 +1526,8 @@ SWEEP_SKIP = re.compile(r"^(POST /v1/auth/logout|POST /v1/knowledge/platform/ses
 PUBLIC = re.compile(r"^GET (/v1/features|/v1/announcements/public|/v1/privacy/notice|/v1/auth/providers|/health.*"
                     r"|/v1/knowledge/platform/availability)$")
 # The operating boundary answers 404 before anything else for paths this runtime does not offer; nothing is written.
-BOUNDARY_404 = ({"detail": "Not Found"}, {"detail": "Không tìm thấy tài nguyên."}, {"detail": "Chức năng này chưa kết nối dữ liệu vận hành."},
-                {"detail": "Đăng nhập thử không được dùng trong phiên vận hành."})
+BOUNDARY_404 = ("Not Found", "Không tìm thấy tài nguyên.", "Chức năng này chưa kết nối dữ liệu vận hành.",
+                "Đăng nhập thử không được dùng trong phiên vận hành.")
 JUNK_BODIES = ({}, {"x": "y" * 70000}, [1, 2], {"id": None, "title": 12, "body": {"a": [1]}, "limit": -1, "page_no": "một"})
 
 
@@ -1591,7 +1591,7 @@ def sweep_audit() -> None:
             open_doors.append((method, path, r.status_code))
         if method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/v1/"):
             rf = users["student"].client.request(method, url, json={}, headers={"Origin": "https://ke-gian.example"})
-            if rf.status_code != 403 and not (rf.status_code == 404 and body(rf) in BOUNDARY_404):
+            if rf.status_code != 403 and not (rf.status_code == 404 and (body(rf) or {}).get("detail") in BOUNDARY_404):
                 foreign.append((method, path, rf.status_code))
         for role, who in users.items():
             bodies = JUNK_BODIES if method in ("POST", "PUT", "PATCH") else (None,)

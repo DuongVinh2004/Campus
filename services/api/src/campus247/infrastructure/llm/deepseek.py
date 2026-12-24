@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import Any
-import httpx
 
 from campus247.ports.llm import (
     FinishReason,
     LlmEvent,
-    LlmEventType,
     LlmGateway,
     LlmRequest,
     LlmResponse,

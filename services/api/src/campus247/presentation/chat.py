@@ -259,7 +259,7 @@ def create_chat_router(
         except ConversationConflict as conflict:
             return JSONResponse({"code": str(conflict), "detail": "Read the existing receipt; no automatic regeneration.",
                 "receipt_path": f"/v1/conversations/{conversation_id}/receipts/{payload.client_id}"}, status_code=409)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return safe_problem()
 
         async def event_generator() -> AsyncGenerator[str, None]:
@@ -427,7 +427,7 @@ def create_chat_router(
             except TimeoutError:
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem("DEPENDENCY_UNAVAILABLE").body))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logging.getLogger("campus247.chat").warning("stream_exception kind=%s where=%s", type(exc).__name__,
                     exc.__traceback__.tb_next.tb_frame.f_code.co_name if exc.__traceback__ and exc.__traceback__.tb_next else "?")
                 if not await request.is_disconnected():

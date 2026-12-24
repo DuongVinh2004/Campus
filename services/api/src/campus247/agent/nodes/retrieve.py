@@ -68,7 +68,7 @@ class RetrieveEvidenceNode:
 
         try:
             candidates = self._search_fn(query)
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.retrieval")
             return self._abstain(state, "AI_RETRIEVAL_UNAVAILABLE")
 

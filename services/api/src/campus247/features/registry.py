@@ -58,7 +58,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("core.health", "Kiểm tra sức khỏe", "core", locked=True, api_prefixes=("/health",), client_visible=False),
     _f("core.privacy", "Quyền riêng tư", "core", locked=True, api_prefixes=("/v1/privacy/",), pages=("privacy",), nav_keys=("privacy",), client_visible=False),
     _f("core.features", "Trang bật, tắt tính năng", "core", locked=True, api_prefixes=("/v1/features", "/v1/admin/features"), pages=("admin/features",), client_visible=False),
-    _f("core.home", "Trang Hôm nay và trang khi mất mạng", "core", locked=True, pages=("", "offline"), nav_keys=("home",), client_visible=False),
+    _f("core.home", "Trang Hôm nay, trang trợ giúp và trang khi mất mạng", "core", locked=True, pages=("", "help", "offline"), nav_keys=("home",), client_visible=False),
     # ---- chat and assistant
     _f("chat.assistant", "Trợ lý học vụ", "chat", api_prefixes=("/v1/conversations",), pages=("chat",), nav_keys=("chat",), capability="chat_generation", cost="model_calls"),
     _f("chat.history", "Lịch sử hội thoại", "chat", depends_on=("chat.assistant",), api_prefixes=("/v1/assistant/conversations",)),

@@ -246,7 +246,7 @@ class ImageOcrService:
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
         text = "\n".join(line["text"] for line in lines)
-        warnings = []
+        warnings: list = []
         if len(text) > MAX_TEXT:
             text, warnings = text[:MAX_TEXT], warnings + ["TEXT_TRUNCATED"]
         mean = round(sum(line["confidence"] for line in lines) / len(lines), 3) if lines else 0.0

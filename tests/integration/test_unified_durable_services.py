@@ -238,7 +238,7 @@ def test_configured_main_consent_restores_and_fails_without_ephemeral_fallback(t
     identity = actor(); adapter = SyntheticIdentityAdapter(settings.IDENTITY_SECRET_KEY,environment="development",tenant_id="huce-local-public")
     headers = {"Authorization":"Bearer " + adapter.mint_token(identity.subject_id)}
     first = TestClient(app())
-    result = first.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"GRANTED","notice_version":"1.0.0"})
+    result = first.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"GRANTED","notice_version":first.get("/v1/privacy/notice").json()["version"]})
     assert result.status_code == 201
     second = TestClient(app())
     assert second.get("/v1/privacy/consents",headers=headers).json()["items"] == [result.json()]

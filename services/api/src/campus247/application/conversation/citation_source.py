@@ -79,7 +79,7 @@ class CitationSourceService:
             return result
         except ResourceNotFoundError:
             raise
-        except Exception:
+        except Exception:  # noqa: BLE001
             outcome, reason = "FAILED", "SOURCE_READ_UNAVAILABLE"
             raise CitationSourceUnavailable() from None
         finally:

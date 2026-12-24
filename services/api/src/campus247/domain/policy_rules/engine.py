@@ -192,14 +192,14 @@ def _decide_one(vocab, rec, values, pool, with_proof=True):
                 or (eff == "DEFER_TO_STAFF" and main != U)
             if flips:
                 maybe.append((eff, em))
-    final, reason, refer = main, None, False
+    final, reason = main, None
     if len(set(fired)) > 1:
         final, reason = U, "EXCEPTION_CONFLICT"
     elif fired:
         eff = fired[0]
         final = {"OVERRIDE_SATISFIED": T, "OVERRIDE_NOT_SATISFIED": F, "DEFER_TO_STAFF": U}[eff]
         if eff == "DEFER_TO_STAFF":
-            reason, refer = "DEFER_TO_STAFF", True
+            reason = "DEFER_TO_STAFF"
     elif maybe and main != U:
         final, reason = U, "MISSING_INPUT"
         missing = [x for _, em in maybe for x in em if x.startswith("exception:") is False] or missing
@@ -308,7 +308,6 @@ def find_thresholds(vocab: Vocabulary, records: list[dict], rec: dict, values: d
             var = vocab.get(b)
             if var and var.numeric and var.input in {"USER", "DERIVED"} and b not in keys                     and (vocab.expr(b) is None or b in inputs):
                 keys.append(b)
-    current = _decide_one(vocab, rec, values, records, with_proof=False)["value"]
     for key in keys:
         var = vocab.get(key)
         lo = var.min if var.min is not None else 0.0

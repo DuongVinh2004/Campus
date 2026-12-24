@@ -96,6 +96,13 @@ async def sqlite_exception_handler(request: Request, exc: sqlite3.OperationalErr
                                   request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "2"})
 
 
+async def database_away_handler(request: Request, exc: Exception) -> JSONResponse:
+    """No connection to the database: it restarts or is gone. The request can be repeated later; it is not a fault in the request."""
+    LOG.error("database_away route=%s error=%s", route_of(request), type(exc).__name__)
+    return create_problem_details(503, "DEPENDENCY_UNAVAILABLE", "Kho dữ liệu đang gián đoạn", "Kho dữ liệu đang gián đoạn. Hãy thử lại sau ít phút.",
+                                  request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "15"})
+
+
 async def unexpected_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """An error nobody foresaw: the person gets its request id, the log has the same id next to the traceback."""
     response = create_problem_details(500, "INTERNAL_ERROR", "Lỗi nội bộ hệ thống", "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.", request,

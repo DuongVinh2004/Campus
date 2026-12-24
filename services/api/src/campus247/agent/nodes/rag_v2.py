@@ -97,7 +97,7 @@ def notify_outcome(outcome, rows) -> None:
     for observer in tuple(OUTCOME_OBSERVERS):
         try:
             observer(outcome, rows)
-        except Exception:  # noqa: BLE001 -- an observer must never change an answer
+        except Exception:  # noqa: BLE001, S110 -- an observer must never change an answer
             pass
 
 

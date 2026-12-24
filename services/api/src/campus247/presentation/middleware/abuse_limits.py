@@ -104,7 +104,7 @@ class AbuseLimiterMiddleware(BaseHTTPMiddleware):
             if inspect.isawaitable(outcome):  # a shared (database) store is a coroutine
                 outcome = await outcome
             allowed, remaining, retry_after = outcome
-        except Exception:
+        except Exception:  # noqa: BLE001
             # AC-TASK-API-ABUSE-001-03: Fail-closed on expensive endpoints, bounded-safe otherwise
             if rule.fail_closed:
                 return JSONResponse(

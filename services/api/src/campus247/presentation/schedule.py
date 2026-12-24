@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.responses import JSONResponse
 
@@ -49,7 +48,7 @@ def create_schedule_router(
         try:
             starts_at = datetime.fromisoformat(from_time.replace("Z", "+00:00"))
             ends_at = datetime.fromisoformat(to_time.replace("Z", "+00:00"))
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise HTTPException(status_code=422, detail="Invalid date format for 'from' or 'to'")
 
         if starts_at >= ends_at:

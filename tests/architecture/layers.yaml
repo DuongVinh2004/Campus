@@ -57,3 +57,33 @@ forbidden_imports:
     - campus247.presentation
     - campus247.infrastructure
     - campus247.bootstrap
+
+# Directions the layers should not import in either, which some files still do. A file is on the list or it obeys: nothing new may be
+# added, and a file that no longer crosses must be taken off (test_known_crossings_only_get_fewer).
+no_new_imports:
+  domain: [application, agent, rag_v2]
+  ports: [application, agent, infrastructure, presentation, bootstrap, rag_v2]
+  application: [agent]
+  agent: [infrastructure, presentation, bootstrap]
+  infrastructure: [agent, bootstrap, rag_v2]
+  observability: [application, agent, infrastructure, presentation, bootstrap]
+known_crossings:
+  - agent/graph.py -> infrastructure
+  - application/agents/layer.py -> agent
+  - application/agents/tools.py -> agent
+  - application/assistance/grant_consumers.py -> agent
+  - application/assistance/preferences.py -> agent
+  - application/conversation/history.py -> agent
+  - application/conversation/history_presentation.py -> agent
+  - application/conversation/personal_context.py -> agent
+  - application/conversation/stream_result.py -> agent
+  - application/knowledge/answer_quality.py -> agent
+  - application/learning/tutor.py -> agent
+  - application/multi_agent/orchestrator.py -> agent
+  - application/multi_agent/service_adapter.py -> agent
+  - application/retrieval/fee_presentation.py -> agent
+  - application/retrieval/prompt_evidence.py -> agent
+  - application/retrieval/semantic_support.py -> agent
+  - application/single_agent/controller.py -> agent
+  - infrastructure/agent/checkpoints.py -> agent
+  - infrastructure/llm/factory.py -> bootstrap

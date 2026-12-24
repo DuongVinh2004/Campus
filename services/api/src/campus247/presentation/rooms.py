@@ -75,7 +75,7 @@ def create_rooms_router(
         try:
             starts_at = datetime.fromisoformat(from_time.replace("Z", "+00:00"))
             ends_at = datetime.fromisoformat(to_time.replace("Z", "+00:00"))
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise HTTPException(status_code=422, detail="Invalid date format for from/to")
 
         if starts_at >= ends_at:
@@ -112,7 +112,7 @@ def create_rooms_router(
         get_current_identity(request)
         try:
             body = await request.json()
-        except Exception:
+        except Exception:  # noqa: BLE001
             body = {}
 
         idempotency_key = (

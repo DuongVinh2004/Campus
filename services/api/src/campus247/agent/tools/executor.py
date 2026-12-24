@@ -172,7 +172,7 @@ class IdempotentToolExecutionCoordinator:
             result = self._success(idempotency_key, action_name, correlation_id, output)
         except (TimeoutError, ConnectionError, BrokenPipeError):
             result = self._unknown(idempotency_key, action_name, correlation_id)
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure(f"tool.{action_name}")
             result = self._failed_no_effect(idempotency_key, action_name, correlation_id)
 

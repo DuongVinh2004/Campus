@@ -36,7 +36,7 @@ async def sensitive_classifier_node(state: AgentState, gateway: LlmGateway | Non
         return nodes.sensitive_classifier_node(state)
     try:
         response = await _generate(gateway, nodes.classifier_request(state))
-    except Exception:
+    except Exception:  # noqa: BLE001
         note_failure("chat.safety_model")
         return nodes.sensitive_classifier_node(state)
     return nodes.sensitive_classifier_node(state, _response=response)
@@ -50,7 +50,7 @@ async def route_intent_node(state: AgentState, gateway: LlmGateway | None = None
         return nodes.route_intent_node(state)
     try:
         response = await _generate(gateway, nodes.intent_request(state))
-    except Exception:
+    except Exception:  # noqa: BLE001
         note_failure("chat.route_model")
         return nodes.route_intent_node(state)
     return nodes.route_intent_node(state, _response=response)
@@ -63,7 +63,7 @@ async def retrieve_evidence_node(state: AgentState, search_fn=None,
         candidates = search_fn(nodes.retrieval_query(state)) if search_fn is not None else []
         if inspect.isawaitable(candidates):
             candidates = await candidates
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         if getattr(error,"code",None)=="MODEL_BUDGET_UNAVAILABLE":
             result=nodes.RetrieveEvidenceNode._abstain(state,"AI_MODEL_BUDGET_UNAVAILABLE")
             return dataclasses.replace(result,draft=DraftResponse(
@@ -208,7 +208,7 @@ async def compose_grounded_node(state: AgentState, gateway: LlmGateway | None = 
                             errors=(*state.errors, "AI_SEMANTIC_SUPPORT_REJECTED"), step_count=state.step_count + 1)
     except TimeoutError:
         return nodes.generation_unavailable(state, "AI_GENERATION_TIMEOUT")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # Only finite classifications cross the diagnostic boundary. Never log
         # exception messages, provider payloads, raw drafts or tracebacks.
         kinds = {"ValueError": "VALUE_ERROR", "TypeError": "TYPE_ERROR", "KeyError": "KEY_ERROR",

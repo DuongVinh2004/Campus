@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Any
 
 from campus247.application.action.idempotency import IdempotencyLedger, ReservationStatus
 from campus247.application.audit.writer import AuditWriter
-from campus247.domain.handover.model import Handover, HandoverRiskLevel, HandoverStatus
+from campus247.domain.handover.model import Handover, HandoverRiskLevel
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.ports.identity import IdentityContext
 

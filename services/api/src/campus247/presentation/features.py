@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
-from campus247.ports.campus_ops import OpsError
 from campus247.presentation.fields import MAX_STORED_INT, StoredInt
 
 NO_STORE = {"Cache-Control": "no-store"}

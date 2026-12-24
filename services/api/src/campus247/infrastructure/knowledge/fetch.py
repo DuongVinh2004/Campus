@@ -9,7 +9,7 @@ import asyncio
 import ipaddress
 import socket
 from datetime import UTC, datetime
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import urljoin
 
 import httpcore
 import httpx

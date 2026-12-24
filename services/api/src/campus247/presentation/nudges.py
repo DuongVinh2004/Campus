@@ -1,7 +1,6 @@
 """F6 over HTTP: today's tasks, done / snooze / restore, and the nudge preferences of the signed-in person."""
 from __future__ import annotations
 
-from typing import Optional
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel

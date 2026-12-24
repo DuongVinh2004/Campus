@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "announcements"))
 from ann_helpers import NOW, person, sid  # noqa: E402
+from served_units import served_units  # noqa: E402
 
 from campus247.application.policy_rules.service import PolicyRulesService  # noqa: E402
 from campus247.domain.policy_rules.variables import load_vocabulary  # noqa: E402
@@ -22,10 +23,6 @@ from campus247.ports.identity import IdentityRole  # noqa: E402
 from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
 from campus247.presentation.policy_rules import create_policy_rules_router, register_policy_rule_errors  # noqa: E402
 
-UNITS = {}
-for line in (ROOT / "data" / "rag_v2_index" / "units.jsonl").read_text(encoding="utf-8").splitlines():
-    pass  # loaded lazily below to keep collection cheap
-
 ADMIN = person(sid(2000), IdentityRole.KNOWLEDGE_ADMIN)
 OTHER_ADMIN = person(sid(2001), IdentityRole.KNOWLEDGE_ADMIN)
 CONTRIB = person(sid(2002), IdentityRole.KNOWLEDGE_CONTRIBUTOR)
@@ -33,9 +30,8 @@ STUDENT = person(sid(1), IdentityRole.STUDENT)
 
 
 @pytest.fixture(scope="module")
-def units():
-    from campus247.infrastructure.knowledge.rag_v2_units import RagV2Units
-    return RagV2Units(ROOT / "data" / "rag_v2_index")
+def units(tmp_path_factory):
+    return served_units(tmp_path_factory.mktemp("units"))
 
 
 @pytest.fixture()

@@ -113,7 +113,7 @@ class ConfirmationExecutionManager:
         # 4. Stage 2: Execute controlled side-effect
         try:
             result = action_fn()
-        except Exception as exc:
+        except Exception:
             if self._audit_writer:
                 self._audit_writer.append_transition(
                     action_type=action_type,

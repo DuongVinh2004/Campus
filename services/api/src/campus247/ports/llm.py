@@ -121,7 +121,7 @@ class LlmGateway(Protocol):
     async def generate(self, request: LlmRequest) -> LlmResponse:
         ...
 
-    async def stream(self, request: LlmRequest) -> AsyncIterator[LlmEvent]:
+    def stream(self, request: LlmRequest) -> AsyncIterator[LlmEvent]:  # an async generator: iterated, not awaited
         ...
 
     def capabilities(self, provider_id: str, model_id: str) -> ModelCapabilities:

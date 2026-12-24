@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,13 +33,13 @@ from campus247.application.action.idempotency import IdempotencyLedger
 from campus247.presentation.errors import (
     http_exception_handler,
     refusal,
+    database_away_handler,
     sqlite_exception_handler,
     unexpected_exception_handler,
     validation_exception_handler,
 )
 from campus247.observability.logs import REQUEST_ID, note_failure
 from campus247.application.audit.writer import AuditWriter
-from campus247.application.booking.availability import ExistingBooking, RoomInfo
 from campus247.application.conversation.messages import ConversationMessageService, ConversationRepository, ConversationStorageUnavailable
 from campus247.application.conversation.history import ConversationHistoryService
 from campus247.application.conversations.feedback import FeedbackService
@@ -57,7 +58,6 @@ from campus247.infrastructure.llm.factory import create_llm_gateway
 from campus247.infrastructure.retrieval.hybrid import HybridSearchAdapter
 from campus247.infrastructure.retrieval.lexical import LexicalSearchAdapter
 from campus247.infrastructure.retrieval.vector import VectorSearchAdapter
-from campus247.infrastructure.schedule.synthetic import SyntheticScheduleAdapter
 from campus247.presentation import (
     capabilities,
     chat,
@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
     try:
         engine = get_engine(settings.DATABASE_URL)
         app.state.db_engine = engine
-    except Exception:
+    except Exception:  # noqa: BLE001
         note_failure("startup.database")
         app.state.database_initialization_failed = True
     knowledge_runtime = getattr(app.state, "knowledge_runtime", None)
@@ -147,7 +147,7 @@ async def lifespan(app: FastAPI):
     if engine is not None:
         try:
             await engine.dispose()
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("shutdown.database")
 
 
@@ -247,6 +247,8 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # an unknown address: the router's own class
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(sqlite3.OperationalError, sqlite_exception_handler)
+    for away in (ConnectionError, asyncpg.PostgresConnectionError, asyncpg.InterfaceError, asyncpg.CannotConnectNowError):
+        app.add_exception_handler(away, database_away_handler)
     app.add_exception_handler(Exception, unexpected_exception_handler)
 
     @app.exception_handler(ConversationStorageUnavailable)
@@ -406,19 +408,23 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
 
     notice = PrivacyNoticeConfig(
         notice_id=generate_uuid7(),
-        version="1.0.0",
+        version="1.1.0",
         # The day this text was last changed. Shown to people: change it together with the version, never "now".
-        effective_at=datetime(2026, 12, 14, tzinfo=timezone(timedelta(hours=7))),
+        effective_at=datetime(2026, 12, 24, tzinfo=timezone(timedelta(hours=7))),
         status="ACTIVE",
         disclaimer={"statement": ("Trợ lý chỉ trả lời từ tài liệu công khai của HUCE đã được kiểm tra trước khi đưa vào. "
                                   "Hệ thống chưa kết nối tài khoản trường (SSO) hay hồ sơ sinh viên của HUCE."
             if knowledge_runtime is not None else "Bản trình diễn: chỉ dùng dữ liệu mô phỏng, không có dữ liệu thật của HUCE.")},
         data_categories=["ACCOUNT_CONTEXT", "CONVERSATION_CONTENT", "REQUEST_METADATA", "AUDIT_METADATA"],
         purposes=["SERVICE_DELIVERY", "SAFETY_HANDOVER", "QUALITY_FEEDBACK", "SECURITY_AUDIT"],
-        # The 30 days are what ConversationService enforces (retention_days must be 30); the account rule has no
-        # duration configured, so none is stated.
-        retention_summary=[{"data_class": "CONVERSATION_CONTENT", "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu"},
-                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
+        # The 30 days are what ConversationService enforces (retention_days must be 30), the 90 days what sign_in_log.py deletes.
+        # Nothing deletes an old conversation or an account by itself, and the notice says so. The page shows the English words
+        # (privx.kept*, privx.ruleOnly): change both together.
+        retention_summary=[{"data_class": "CONVERSATION_CONTENT",
+                            "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu; sau đó không mở được nữa nhưng chưa tự xóa"},
+                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"},
+                           {"data_class": "AUDIT_METADATA",
+                            "retention": "các lần đăng nhập giữ 90 ngày; nhật ký thao tác chưa đặt thời hạn xóa"}],
     )
     consent_service = PrivacyConsentService(active_notice=notice, audit_writer=audit_writer,repository=consent_repository)
     app.state.consent_storage = consent_profile
@@ -536,7 +542,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             ]
         except TimeoutError:
             raise
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise RuntimeError("retrieval unavailable") from None
 
     workflow_kwargs = dict(
@@ -601,7 +607,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         if retrieval_context_factory is not None:
             try:
                 context = create_current_context(turn, identity)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # Missing/stale server scope never falls back to fabricated grants.
                 note_failure("chat.retrieval_scope")
                 context = None

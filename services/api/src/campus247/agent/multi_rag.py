@@ -183,7 +183,7 @@ class MultiAgentWorkflow(CampusAgentWorkflow):
             result = EvidenceController.stop(initial, "DEADLINE_EXCEEDED")
         except AgentStop as failure:
             result = EvidenceController.stop(initial, failure.code)
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.multi_agent")
             result = EvidenceController.stop(initial, "WORKFLOW_FAILURE")
         finally:

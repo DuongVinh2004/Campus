@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,19 +13,18 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "announcements"))
 from ann_helpers import NOW, Clock, person, sid  # noqa: E402
+from served_units import served_units  # noqa: E402
 
 from campus247.application.campus_ops.service import SERVICE_KINDS, CampusOpsService  # noqa: E402
 from campus247.application.procedures.service import ProcedureService  # noqa: E402
 from campus247.domain.procedures import StateError, advance, load_procedures, run_checks, validate_fields, verbatim_extraction  # noqa: E402
-from campus247.infrastructure.knowledge.rag_v2_units import RagV2Units  # noqa: E402
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore  # noqa: E402
 from campus247.ports.campus_ops import OpsError  # noqa: E402
 from campus247.ports.identity import IdentityRole  # noqa: E402
 from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
-from campus247.presentation.campus_ops import register_ops_errors  # noqa: E402
 from campus247.presentation.procedures import create_procedures_router  # noqa: E402
 
-UNITS = RagV2Units(ROOT / "data" / "rag_v2_index")
+UNITS = served_units(Path(tempfile.mkdtemp(prefix="campus-units-")))
 PROCS = load_procedures(ROOT / "config" / "procedures", service_kinds=set(SERVICE_KINDS), unit_text=UNITS.text, strict=True)
 
 

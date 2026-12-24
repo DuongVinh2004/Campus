@@ -116,7 +116,7 @@ class PushDispatcher:
             for sub in subs:
                 try:
                     status = await self.sender.send(sub["endpoint"], sub["p256dh"], sub["auth"], payload)
-                except Exception:  # network failure: the alert is retried next run
+                except Exception:  # network failure: the alert is retried next run  # noqa: BLE001
                     status = 0
                 device = (sub["endpoint_hash"],)
                 if status in (200, 201, 202):

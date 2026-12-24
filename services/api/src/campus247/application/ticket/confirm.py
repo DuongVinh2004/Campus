@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Any
 
 from campus247.application.action.idempotency import IdempotencyLedger, ReservationStatus
 from campus247.application.audit.writer import AuditWriter

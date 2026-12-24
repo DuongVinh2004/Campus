@@ -13,12 +13,11 @@ import math
 import re
 import time
 from contextlib import asynccontextmanager
-from dataclasses import asdict
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from campus247.application.knowledge.platform_models import (
-    EMBED_ARTIFACT, EMBED_MODEL, EMBED_REVISION, PlatformError, digest, metadata_binding,
+    EMBED_MODEL, EMBED_REVISION, PlatformError, digest, metadata_binding,
 )
 from campus247.application.knowledge.release_members import MEMBERS_SQL
 from campus247.application.knowledge.review_validity import VALID_REVIEWER_SQL
@@ -26,7 +25,7 @@ from campus247.application.retrieval.bm25 import bm25_order
 from campus247.application.retrieval.filters import RetrievalFilterCompiler
 from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.domain.retrieval import RetrievalContext, RetrievalQuery
-from campus247.infrastructure.knowledge.repository import public_row, json_value
+from campus247.infrastructure.knowledge.repository import json_value
 from campus247.infrastructure.retrieval.postgres_vector import authorized_rows_to_candidates
 from campus247.infrastructure.retrieval.public_knowledge import normalized
 from campus247.infrastructure.retrieval.tei import _identity, _json
@@ -149,7 +148,7 @@ class KnowledgeReleaseRuntime:
             await asyncio.sleep(5)
             try:
                 await self.refresh()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 note_failure("knowledge.heartbeat")
                 self.current = None  # Existing ack expires; never retain a false serving claim.
 
@@ -183,7 +182,7 @@ class KnowledgeReleaseRuntime:
                                 info = await _json(client, "GET", "/info", 5)
                                 _identity(info, adapter.profile.model_id, adapter.profile.model_revision, kind)
                     self.current = desired
-            except Exception:
+            except Exception:  # noqa: BLE001
                 note_failure("knowledge.release_prepare")
                 error = "RELEASE_PREPARE_FAILED"
                 self.current = None
@@ -473,7 +472,7 @@ class KnowledgeReleaseRuntime:
         search_query = expand_colloquial(search_query)
         # Applicability must be applied before each branch's LIMIT. Otherwise
         # closely related diagrams from another cohort consume all 20 slots.
-        from campus247.application.knowledge.source_snapshot import read_snapshot, scope_allows, read_release_snapshots
+        from campus247.application.knowledge.source_snapshot import scope_allows, read_release_snapshots
         async with self.repo.pool.acquire() as conn:
             versions = await self.repo.release_versions(conn, snapshot["release_id"])
             edition_versions, _ = await self._edition_selection(conn, snapshot["release_id"], query, context)
@@ -552,7 +551,7 @@ class KnowledgeReleaseRuntime:
             logging.getLogger("campus247.retrieval").warning(
                 "retrieval_pool lexical=%s semantic=%s chosen=%s", [label(r) for r in lexical],
                 [label(r) for r in semantic], [label(r) for r in chosen])
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         by_id = {str(row["id"]): row for row in chosen}
         issuers = {str(row["source_id"]): row["owner_unit"] for row in chosen}
@@ -583,7 +582,7 @@ class KnowledgeReleaseRuntime:
                 "retrieval_trace lexical=%d semantic=%d chosen=%d ranked=%d top=%s", len(lexical), len(semantic),
                 len(chosen), len(result.ranked), [(str(by_id[r.chunk_id]["section_path"])[-46:], round(float(r.score), 2))
                                                   for r in result.ranked[:8] if r.chunk_id in by_id])
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         async with self.repo.pool.acquire() as conn:
             after_models, _ = await self._edition_selection(conn, snapshot["release_id"], query, context)

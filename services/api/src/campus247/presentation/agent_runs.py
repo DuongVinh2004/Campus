@@ -52,7 +52,7 @@ def create_agent_run_router(*, workflow, conversations, history, context_factory
                         expected["binding_sha256"] != digest(record.get("binding")) or expected["state"] != record["status"] or
                         expected["version"] != record["version"]):
                     raise ValueError("run receipt mismatch")
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise HTTPException(403, "Current source scope unavailable") from None
         return actor, record, turn, context
 

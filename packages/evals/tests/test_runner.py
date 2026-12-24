@@ -1,7 +1,6 @@
 """Unit tests for offline fake-provider evaluation runner (TASK-EVAL-RUNNER-001)."""
 
 from pathlib import Path
-import pytest
 import yaml
 from packages.evals.src.runner import EvalRunner, RunConfig
 from packages.evals.src.validate import validate_result

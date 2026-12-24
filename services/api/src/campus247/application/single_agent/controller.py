@@ -5,8 +5,7 @@ import asyncio
 import inspect
 import json
 import time
-from dataclasses import asdict, replace
-from datetime import datetime
+from dataclasses import replace
 
 from campus247.agent.nodes import async_io, definitions as nodes
 from campus247.agent.state import DraftResponse, RetrievalState, Terminal, ToolFlowState
@@ -41,7 +40,7 @@ class EvidenceController:
             value = self.current_context()
             if inspect.isawaitable(value):
                 value = await value
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise AgentStop("AUTHORIZATION_UNAVAILABLE") from None
         if not isinstance(value, RetrievalContext):
             raise AgentStop("AUTHORIZATION_UNAVAILABLE")
@@ -113,7 +112,7 @@ class EvidenceController:
             raise AgentStop("SOURCE_TIMEOUT") from None
         except (PermissionError, ValueError):
             raise AgentStop("SOURCE_DENIED") from None
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise AgentStop("SOURCE_UNAVAILABLE") from None
         if excerpt is None:
             raise AgentStop("SOURCE_DENIED")
@@ -172,7 +171,7 @@ class EvidenceController:
             raise AgentStop("RETRIEVAL_TIMEOUT") from None
         except (PermissionError, ValueError):
             raise AgentStop("RETRIEVAL_DENIED") from None
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise AgentStop("RETRIEVAL_UNAVAILABLE") from None
         if (not isinstance(rows, list) or len(rows) > self.resources.policy.max_candidates or
                 any(not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not row[key]
@@ -349,6 +348,6 @@ class EvidenceController:
         except TimeoutError:
             self.event("stop", "DEADLINE_EXCEEDED", 0, {})
             return self.stop(state, "DEADLINE_EXCEEDED")
-        except Exception:
+        except Exception:  # noqa: BLE001
             self.event("stop", "MODEL_FAILURE", 0, {})
             return self.stop(state, "MODEL_FAILURE")

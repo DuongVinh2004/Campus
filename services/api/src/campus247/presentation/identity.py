@@ -47,7 +47,7 @@ class IdentityMiddleware(BaseHTTPMiddleware):
                     title="Không thể kiểm tra phiên",detail="Session storage chưa sẵn sàng; quyền truy cập chưa được xác nhận.")
                 response.headers["Cache-Control"] = "no-store"
                 return response
-            except Exception:
+            except Exception:  # noqa: BLE001
                 identity = None
 
         request.state.identity = identity

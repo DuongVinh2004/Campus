@@ -7,7 +7,7 @@ import hmac
 import json
 import secrets
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext, IdentityRole

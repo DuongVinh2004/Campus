@@ -20,7 +20,6 @@ from campus247.agent.state import (
     ToolFlowState,
     AgentState,
     DraftResponse,
-    NormalizedTurn,
     RetrievalState,
     Route,
     SafetyDecision,
@@ -140,7 +139,7 @@ def sensitive_classifier_node(
                     handover_recommended=bool(data.get("handover_recommended", False)),
                     reason_codes=tuple(data.get("reason_codes", [])),
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.safety_model")
             clf_decision = state.safety
 
@@ -232,7 +231,7 @@ def route_intent_node(
                     if r.value == r_val:
                         chosen_route = r
                         break
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.route_model")
             chosen_route = None
 
@@ -298,7 +297,7 @@ def retrieve_evidence_node(
     try:
         _validate_retrieval_context(state, context)
         candidates = fn(retrieval_query(state))
-    except Exception:
+    except Exception:  # noqa: BLE001
         note_failure("chat.retrieval")
         return RetrieveEvidenceNode._abstain(state, "AI_RETRIEVAL_UNAVAILABLE")
 
@@ -730,7 +729,7 @@ def compose_grounded_node(
                         is_grounded=True, grounded_claims=grounded.claims),
                     step_count=state.step_count + 1,
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001
             note_failure("chat.answer_model")
             return generation_unavailable(state)
         return generation_unavailable(state, "AI_GENERATION_EMPTY_OUTPUT" if resp.status == LlmResponseStatus.COMPLETED and not resp.output_text else None)
@@ -870,7 +869,7 @@ def authorize_tool_node(state: AgentState) -> AgentState:
             tool_flow=flow,
             step_count=state.step_count + 1,
         )
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001
         return dataclasses.replace(
             state,
             tool_phase=ToolPhase.FAILED,
