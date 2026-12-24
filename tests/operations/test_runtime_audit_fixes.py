@@ -48,6 +48,10 @@ def operational(monkeypatch, tmp_path):
             pass
         def directory(self):
             return {}
+        def use_accounts(self, overlay):   # what the web changed of the accounts; this stub has no account files
+            pass
+        def people(self):
+            return []
         def subject_of(self, username):
             return username if username in actors else ""
         def authenticate(self, username, password, address):
@@ -115,7 +119,8 @@ def test_login_uses_only_httponly_cookie(operational):
             json={"username": "first", "password": "test-password"})
         assert response.status_code == 200
         assert response.json() == {"user_id": actors["first"].subject_id, "roles": ["STUDENT"],
-            "is_synthetic_identity": False, "identity_provider": "local", "university_identity_verified": False}
+            "is_synthetic_identity": False, "identity_provider": "local", "university_identity_verified": False,
+            "must_change_password": False}
         cookie = response.headers["set-cookie"].lower()
         assert all(value in cookie for value in ("auth_token=", "httponly", "samesite=strict", "max-age=3600"))
         assert response.headers["cache-control"] == "no-store"

@@ -45,7 +45,8 @@ CI_SERVICES = [
     # HTTP routes, the training office, announcements, operations and the knowledge platform: SQLite files, fake HTTP and fake
     # clocks. Tests that need Redis, ClamAV, OCR or a retained document skip themselves; those that need
     # PostgreSQL skip here and run in the job postgres-tests.
-    "tests/api", "tests/training", "tests/announcements", "tests/operations", "tests/learning_entry", "tests/knowledge_platform",
+    "tests/api", "tests/training", "tests/records", "tests/accounts", "tests/announcements", "tests/operations", "tests/learning_entry",
+    "tests/knowledge_platform",
     "tests/integration", "tests/evals", "tests/architecture", "tests/features", "tests/proactive", "tests/procedures", "tests/policy_impact",
     "tests/policy_rules", "tests/input_media", "tests/release", "tests/platform", "tests/security", "tests/contract", "tests/contracts",
     "tests/learning_review", "tests/worker", "tests/chaos", "tests/load", "tests/performance", "tests/pilot",
