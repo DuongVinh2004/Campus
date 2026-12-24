@@ -509,7 +509,7 @@
 /* Answer footer: sources and actions in quiet, short rows (2026-12-15). With a mouse the targets are 30 px (WCAG 2.5.8 asks
    24 px); on touch screens they stay 40 px. The global 44 px rule (UX-A11Y-008) still applies everywhere else. */
 .campus-answer-sources button, .campus-answer-actions button { min-width: 30px; min-height: 30px; }
-@media (pointer: coarse) { .campus-answer-sources button, .campus-answer-actions button { min-width: 40px; min-height: 40px; } }
+@media (pointer: coarse) { .campus-answer-sources button, .campus-answer-actions button { min-width: 44px; min-height: 44px; } }
 /* Narrow screens: the sources stay on one line and scroll sideways instead of stacking. */
 @media (max-width: 640px) { .campus-answer-sources { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .campus-answer-sources > * { flex-shrink: 0; } }
 /* The bar itself shows focus (border and glow on :focus-within), so the field inside it draws no second ring. */
