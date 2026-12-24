@@ -107,7 +107,9 @@ def main() -> int:
             pass
     n += 1
     case(n, "P0", "Bảo mật", "Kết nối bằng TLS 1.0 và 1.1", "Bị từ chối", not old_tls, old_tls)
-    with socket.create_connection((host, 443), 10) as raw, ssl.create_default_context().wrap_socket(raw, server_hostname=host) as secure:
+    modern = ssl.create_default_context()
+    modern.minimum_version = ssl.TLSVersion.TLSv1_2
+    with socket.create_connection((host, 443), 10) as raw, modern.wrap_socket(raw, server_hostname=host) as secure:
         ends = datetime.fromtimestamp(ssl.cert_time_to_seconds(secure.getpeercert()["notAfter"]), timezone.utc)
         n += 1
         case(n, "P0", "Vận hành", "Chứng chỉ của trang", "Đúng tên miền, còn trên 14 ngày, TLS 1.2 trở lên", (ends - datetime.now(timezone.utc)).days > 14 and secure.version() in ("TLSv1.2", "TLSv1.3"), (ends, secure.version()))

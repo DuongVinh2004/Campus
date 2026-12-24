@@ -393,8 +393,11 @@ class Accounts(TwoStep):
         return {"subject_id": person["subject_id"], "_once": {"accounts": [once]}, "_audit": {"resource": person["subject_id"], "reason": plan.data["reason"]}}
 
     # ------------------------------------------------------------------------------------------------- one's own password
-    def change_password(self, identity: IdentityContext, current: str, new: str, address: str = "") -> str:
-        """Change one's own password and end every session of the person; returns the name to sign in with again."""
+    def sign_in_name(self, identity: IdentityContext) -> str:
+        return str(self._managed(identity.subject_id, password=True)["username"])
+
+    def change_password(self, identity: IdentityContext, current: str, new: str, address: str = "") -> None:
+        """Change one's own password and end every session of the person."""
         self.require(identity, "account.password")
         person = self._managed(identity.subject_id, password=True)
         problems = rules.password_problems(new, (person["username"], person["code"], identity.student_code))
@@ -415,7 +418,6 @@ class Accounts(TwoStep):
             self.store.audit(c, identity.subject_id, "account.password", person["subject_id"], {})
             self.store.notify(c, person["subject_id"], NOTIFY, "Mật khẩu của bạn vừa được đổi",
                               "Nếu không phải bạn đổi, hãy báo ngay cho quản trị hệ thống để khóa tài khoản.", "/account")
-        return str(person["username"])
 
     # ------------------------------------------------------------------------------------------------------- sessions
     def mark(self) -> int:

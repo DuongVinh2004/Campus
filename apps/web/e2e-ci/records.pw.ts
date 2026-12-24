@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.afterEach(async ({ browser }) => { for (const context of browser.contexts()) await context.close(); });
 
 const openClass = async (page: Page, part: string) => {
-  await page.getByRole("link", { name: new RegExp(`${COURSE.replace(/[()]/g, "\\$&")}.*PM-01`) }).first().click();
+  await page.getByRole("link", { name: COURSE }).filter({ hasText: "PM-01" }).first().click();
   await page.getByRole("navigation", { name: "Các phần của lớp" }).getByRole("link", { name: part, exact: true }).click();
 };
 const agree = (page: Page, name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
@@ -133,7 +133,7 @@ test("marks go from the lecturer to the head of department and back, then to the
 
   await student.goto("/grades");
   // 40% of 6,5 and 60% of 7.
-  const line = student.getByRole("row", { name: new RegExp(COURSE.replace(/[()]/g, "\\$&")) });
+  const line = student.getByRole("row", { name: COURSE });
   await expect(line).toContainText("6,8");
   await expect(line).toContainText("Đạt");
   await student.goto("/grades/approvals");

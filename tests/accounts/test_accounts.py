@@ -29,7 +29,8 @@ def test_a_reset_ends_every_session_in_both_processes_and_the_new_password_must_
     session = aw.enter("sv.an", temporary, process=aw.b)
     student = aw.ids["sv.an"]
     assert aw.a.overlay.must_change(student) and aw.b.overlay.must_change(student) and not aw.a.overlay.must_change(aw.ids["sv.binh"])
-    assert aw.b.accounts.change_password(session.identity, temporary, NEW) == "sv.an"
+    aw.b.accounts.change_password(session.identity, temporary, NEW)
+    assert aw.b.accounts.sign_in_name(session.identity) == "sv.an"
     assert not aw.lives(session), "the session of the temporary password ends with it"
     assert not aw.a.overlay.must_change(student)
     with pytest.raises(ValueError):

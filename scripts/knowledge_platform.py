@@ -1316,7 +1316,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         address, agent = request.client.host if request.client else "", request.headers.get("user-agent", "")
 
         def change_and_enter():
-            return password_sign_in(account_service.change_password(actor, current, new, address), new, address, agent)
+            account_service.change_password(actor, current, new, address)
+            return password_sign_in(account_service.sign_in_name(actor), new, address, agent)
         try:
             return signed_in(*await sign_in.run(address, change_and_enter), request)
         except QueueFull:
