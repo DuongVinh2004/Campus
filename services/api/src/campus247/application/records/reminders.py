@@ -47,8 +47,9 @@ def due_reminders(records: AcademicRecords) -> list[Row]:
                         f"Lớp {info['section_code']}, buổi {day:%H:%M ngày %d/%m/%Y}. Sau {FREE_DAYS} ngày, việc ghi phải kèm lý do.", "attendance")
     if k.enabled("grades.book"):
         sheets = {s["section_id"]: s["status"] for s in r.query("SELECT section_id, status FROM rec_grade_sheets")}
+        exams = records.publishing.last_exams(snapshot)
         for info in infos:
-            due = records.publishing.due_of(r, info, snapshot) if sheets.get(info["id"], st.DRAFT) in st.EDITABLE else None
+            due = records.publishing.due_of(r, info, exams) if sheets.get(info["id"], st.DRAFT) in st.EDITABLE else None
             left = (due - k.today()).days if due else None
             if due is None or left is None or not -LATE_DAYS <= left <= SOON_DAYS or not k.class_list(r, info["id"]):
                 continue

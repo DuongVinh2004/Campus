@@ -74,9 +74,11 @@ class Gradebook:
             marks.setdefault(s["enrolment_id"], {})[s["component_key"]] = s["score_x10"]
         return marks, {s["enrolment_id"]: s for s in r.query("SELECT * FROM rec_standings WHERE sheet_id = ?", (sheet["id"],))}
 
-    def approver_route(self, info: Mapping[str, Any]) -> str:
-        """HEAD when the department has an active head who does not teach this class, else OFFICE (plan section 4.1)."""
-        return "HEAD" if self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) else "OFFICE"
+    def approver_route(self, info: Mapping[str, Any], heads: list[str] | None = None) -> str:
+        """HEAD when the department has an active head who does not teach this class, else OFFICE (plan section 4.1).
+        `heads`: the heads of the department, from whoever asks about many of its classes."""
+        found = self.k.heads_of(info["department_code"]) if heads is None else heads
+        return "HEAD" if any(one != info["lecturer_subject_id"] for one in found) else "OFFICE"
 
     def ensure_sheet(self, c: Any, section_id: str, sheet: Mapping[str, Any] | None) -> str:
         if sheet is not None:

@@ -156,13 +156,23 @@ class Publishing:
                 "_audit": {"resource": d["info"]["id"], "students": len(d["results"]), "sole_approver": d["alone"]}}
 
     # ----------------------------------------------------------------------------------------------------------- due
-    def due_of(self, r: Any, info: Mapping[str, Any], snapshot: Snapshot | None = None) -> date | None:
-        """The day the marks of a class are due: what the office set for the term, else ten working days after the final exam."""
+    @staticmethod
+    def last_exams(snapshot: Snapshot) -> dict[str, datetime]:
+        """class -> when its final exam ends (the last one, when the class is examined in several rooms or sittings)."""
+        ends: dict[str, datetime] = {}
+        for x in snapshot.exams:
+            if x.kind == "FINAL":
+                ends[x.section_id] = max(x.ends_at, ends.get(x.section_id, x.ends_at))
+        return ends
+
+    def due_of(self, r: Any, info: Mapping[str, Any], last_exams: Mapping[str, datetime] | None = None) -> date | None:
+        """The day the marks of a class are due: what the office set for the term, else ten working days after the final exam.
+        Whoever asks about many classes hands in `last_exams`, so the timetable is gone through once."""
         row = r.one("SELECT grades_due_on FROM rec_term_settings WHERE term_id = ?", (info["term_id"],))
         if row and row["grades_due_on"]:
             return date.fromisoformat(row["grades_due_on"])
-        ends = [x.ends_at for x in (snapshot or self.k.snapshot(r)).exams if x.section_id == info["id"] and x.kind == "FINAL"]
-        return working_days_after(self.k.calendar, max(ends).astimezone(ICT).date(), GRADES_DUE_DAYS) if ends else None
+        end = (self.last_exams(self.k.snapshot(r)) if last_exams is None else last_exams).get(info["id"])
+        return working_days_after(self.k.calendar, end.astimezone(ICT).date(), GRADES_DUE_DAYS) if end else None
 
     def _plan_due(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"term_id", "due_on"})
@@ -343,18 +353,19 @@ class Publishing:
         office = k.reaches_all(identity, "grades.publish")
         infos = [i for i in k.classes_where(r) if office or i["department_code"] in identity.unit_ids]
         sheets = {s["section_id"]: s for s in r.query("SELECT * FROM rec_grade_sheets")}
-        by_id, snapshot, today, people = {i["id"]: i for i in infos}, k.snapshot(r), k.today(), k.students()
+        by_id, exams, today, people = {i["id"]: i for i in infos}, self.last_exams(k.snapshot(r)), k.today(), k.students()
+        heads = {d: k.heads_of(d) for d in {i["department_code"] for i in infos}}  # the account files are read once a department, not once a class
         sizes = {x["section_id"]: x["n"] for x in r.query(
             "SELECT section_id, count(*) AS n FROM trn_enrolments WHERE status = 'ACTIVE' AND deleted_at IS NULL GROUP BY 1")}
 
         def line(info: Mapping[str, Any]) -> Row:
             sheet = sheets.get(info["id"])
-            status, due = sheet["status"] if sheet else st.DRAFT, self.due_of(r, info, snapshot)
+            status, due = sheet["status"] if sheet else st.DRAFT, self.due_of(r, info, exams)
             return {"id": info["id"], "section_code": info["section_code"], "course_name": info["course_name"], "lecturer_name": info["lecturer_name"],
                     "term_name": info["term_name"], "student_count": sizes.get(info["id"], 0), "status": status, "status_label": st.SHEET_STATES[status],
                     "submitted_at": sheet["submitted_at"] if sheet else None, "approved_at": sheet["approved_at"] if sheet else None,
                     "due_on": due.isoformat() if due else None, "overdue": bool(due and today > due and status in st.EDITABLE),
-                    "approver": self.book.approver_route(info)}
+                    "approver": self.book.approver_route(info, heads[info["department_code"]])}
 
         changes = []
         for x in r.query(f"""SELECT x.*, s.section_id FROM rec_grade_changes x JOIN rec_grade_sheets s ON s.id = x.sheet_id

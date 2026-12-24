@@ -47,12 +47,13 @@ class Waiting:
         k, now, snapshot = self.k, self.k.now(), self.k.snapshot(r)
         if k.enabled("grades.book"):
             sheets = {s["section_id"]: s["status"] for s in r.query("SELECT section_id, status FROM rec_grade_sheets")}
+            exams = self.publishing.last_exams(snapshot)
             for info in infos:
                 status = sheets.get(info["id"], st.DRAFT)
                 if status == st.RETURNED:
                     say("GRADES_RETURNED", info)
                     continue
-                due = self.publishing.due_of(r, info, snapshot) if status in st.EDITABLE and k.class_list(r, info["id"]) else None
+                due = self.publishing.due_of(r, info, exams) if status in st.EDITABLE and k.class_list(r, info["id"]) else None
                 if due and (due - k.today()).days <= DUE_SOON_DAYS:
                     say("GRADES_DUE", info, due_on=due.isoformat(), days_left=(due - k.today()).days)
         if k.enabled("classes.attendance"):
