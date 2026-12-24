@@ -778,13 +778,16 @@ Sáu người soát độc lập, mỗi người một mảng, không sửa mã:
 | Hai chuyên viên cùng tham gia một đề nghị thì không còn ai áp dụng được; chuyên viên duy nhất không trả lời, không rút được đề nghị của mình | Không còn người chưa tham gia thì người đã tham gia làm tiếp, có cảnh báo và nhật ký |
 | Bỏ công nhận tín chỉ biến điểm F do vắng thành điểm thường, `I` thành `X` | Trả lại đúng tình trạng và lý do có trước |
 | Chỉ có chương trình đào tạo của khóa khác thì tín chỉ của sinh viên về 0 | Chỉ loại học phần theo chương trình của chính khóa đó |
-| Tệp nhỏ có một chuỗi rất dài dùng lại ở nhiều ô vẫn làm đầy bộ nhớ; một người gửi 50 tệp làm chậm mọi người | Từ chối ô quá 1.000 ký tự; mỗi người 12 tệp một phút; chờ lượt đọc tối đa 1 giây |
+| Tệp nhỏ có một chuỗi rất dài dùng lại ở nhiều ô vẫn làm đầy bộ nhớ; một người gửi 50 tệp làm chậm mọi người | Mỗi ô chỉ đọc 1.000 ký tự đầu, tối đa 150.000 thẻ cho một trang; mỗi người 12 tệp một phút; chờ lượt đọc tối đa 1 giây |
 | Đơn xin nghỉ đang chờ và điểm nháp mất khi sinh viên hủy rồi đăng ký lại | Nối theo sinh viên và lớp |
 | Lùi bản gặp lỗi giữa chừng thì in "không có gì thay đổi" trong khi trang đang dừng | Vẫn khởi động lại trang, in rõ là lùi lỗi, chạy lại được |
 | Máy tắt giữa lúc cài thì `rollback` lùi nhầm bản cũ hơn | Ghi "đã bắt đầu"; `rollback` xử lý bản dở trước, `install` từ chối khi còn bản dở |
+| Máy chủ thiếu `uv` thì trang dừng mà không lùi được; mất kết nối SSH lúc kiểm tra thì bản tốt bị lùi | Dò `uv` trước khi dừng; mất cửa sổ dòng lệnh không còn dừng việc cài |
 | Lùi bản xóa cả tệp người vận hành tự thêm sau đó | Chỉ xóa thứ bản cài tạo ra; cài đặt sửa sau đó được giữ riêng và nêu tên |
 
 **Độ chắc của kiểm thử:** đổi thử 272 chỗ trong mã rủi ro cao, 92 chỗ không kiểm thử nào phát hiện (mã đúng, thiếu kiểm thử). Đã thêm kiểm thử cho các chỗ quan trọng (`tests/records/test_guards.py`, `pages.test.tsx`, một chuỗi từ điểm danh tới điểm công bố trên ứng dụng lắp ráp đủ).
+
+**Soát lần cuối phần sửa này:** 10.417 cách ghép vai trò của 0–3 chuyên viên và 0–2 trưởng bộ môn, so với một luật viết riêng: danh sách chờ duyệt, "Hôm nay", nút trên màn hình và lệnh ghi khớp nhau, không việc nào chờ một người không tồn tại; 274 chuỗi rời lớp rồi quay lại và 302 chuỗi ghi, bỏ công nhận tín chỉ, sửa điểm, sửa điểm danh: không mất, không lẫn dữ liệu.
 
 **Đã kiểm và đúng:** 30.000 dòng bảng điểm so với một bộ tính viết riêng, không lệch; 114.800 bước ngẫu nhiên trên 328 chuỗi so với một mô hình viết riêng; 20 cặp thao tác xung đột; ngắt giữa chừng ở 815 điểm, không có dữ liệu ghi dở; 37 địa chỉ đọc và 16 thao tác ghi với 13 loại tài khoản đúng như mục 4.1.
 

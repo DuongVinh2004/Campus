@@ -25,12 +25,12 @@ from campus247.ports.campus_ops import OpsError
 
 MAX_BYTES = 1024 * 1024
 MAX_PARTS, MAX_UNPACKED = 200, 20 * 1024 * 1024
-MAX_CELLS, MAX_CELL_TAGS = 10 * 1024 * 1024, 400_000  # a page of cells or the texts of the cells: bytes, markup
+MAX_CELLS, MAX_CELL_TAGS = 10 * 1024 * 1024, 150_000  # a page of cells or the texts of the cells: bytes, markup (six for a full cell of 600 rows by 40)
 MAX_PART, MAX_TAGS = 2 * 1024 * 1024, 40_000  # any other part; openpyxl keeps an object for each style
 STYLES = "xl/styles.xml"  # read by this name, whatever its first element is
 _CELLS = re.compile(rb"<(?:\w+:)?(?:worksheet|sst)[\s>]")
 ONE_AT_A_TIME, WAIT_SECONDS = threading.Lock(), 1  # a longer wait would hold the threads every other request needs
-MAX_TEXT = 1000  # of one cell: many cells can point to one long text
+MAX_TEXT = 1000  # read of one cell, more than any field takes: many cells can point to one long text
 MAX_ROWS, MAX_COLUMNS = 600, 40  # rows with the title and the heading; the caller has its own limit of people
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _RUNS = ("=", "+", "-", "@", "\t", "\r")
@@ -120,9 +120,7 @@ def _cell(value: Any) -> Any:
         value = value.date()  # Excel keeps a day as midnight of that day
     if isinstance(value, (datetime, date)):
         return value.isoformat()
-    if isinstance(value, str) and len(value) > MAX_TEXT:
-        raise _refuse(f"Tệp có ô dài quá {MAX_TEXT} ký tự. Sửa lại rồi thử lại.")
-    return value.strip() if isinstance(value, str) else value
+    return value[:MAX_TEXT].strip() if isinstance(value, str) else value
 
 
 def _csv_rows(data: bytes) -> list[list[Any]]:

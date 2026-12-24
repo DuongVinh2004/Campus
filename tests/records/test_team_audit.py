@@ -1,6 +1,7 @@
 """What the specialists of 24-25/12 found (security, consistency): one test for each thing that was wrong."""
 import io
 import json
+import tracemalloc
 import zipfile
 
 import pytest
@@ -326,16 +327,25 @@ STRINGS = (b'<Override PartName="/xl/sharedStrings.xml" '
            b'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>')
 
 
-def test_a_long_text_many_cells_point_to_is_refused_before_it_is_copied():
+def test_a_long_text_many_cells_point_to_is_cut_not_copied():
     cells = "".join("<row>" + '<c t="s"><v>0</v></c>' * 40 + "</row>" for _ in range(25))
     data = table(xl__sharedStrings_xxml=b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t xml:space="preserve"> ' + b"a" * 10**6 + b"</t></si></sst>",
                  **{"[Content_Types]_xxml": lambda kept: kept["[Content_Types].xml"].replace(b"</Types>", STRINGS + b"</Types>")},
                  xl__worksheets__sheet1_xxml=f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{cells}</sheetData></worksheet>'.encode())
-    with pytest.raises(OpsError) as told:
-        workbook.read_table(data)
-    assert told.value.code == "FILE_REFUSED" and "ô dài quá" in str(told.value)
-    with pytest.raises(OpsError):
-        workbook.read_table(("Mã sinh viên;Ghi chú\n22710001;" + "a" * 1001).encode())
+    tracemalloc.start()
+    rows = workbook.read_table(data)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert {len(value) for row in rows for value in row} == {999} and peak < 50 * 10**6, "a thousand copies would be 1 GB"
+    assert workbook.read_table(("Mã sinh viên;Ghi chú\n22710001;" + "a" * 1001).encode())[1] == ["22710001", "a" * 1000]
+
+
+def test_a_page_with_more_cells_than_a_class_needs_is_refused_before_it_is_read():
+    page = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{}</sheetData></worksheet>'
+    full = "".join("<row>" + '<c t="inlineStr"><is><t>1</t></is></c>' * workbook.MAX_COLUMNS + "</row>" for _ in range(workbook.MAX_ROWS))
+    assert len(workbook.read_table(table(xl__worksheets__sheet1_xxml=page.format(full).encode()))) == workbook.MAX_ROWS
+    with pytest.raises(OpsError, match="quá nhiều ô"):
+        workbook.read_table(table(xl__worksheets__sheet1_xxml=page.format("<row>" + "<c/>" * workbook.MAX_CELL_TAGS + "</row>").encode()))
 
 
 def test_a_picture_with_a_document_type_does_not_stop_a_table_and_cannot_be_the_table():
