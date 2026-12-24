@@ -33,6 +33,14 @@ describe("assessStatus", () => {
     expect(overallLevel(findings)).toBe("ok");
   });
 
+  it("says so when the copy outside the server cannot be read back", () => {
+    const backup = { configured: true, last: { at: "x", ok: true, age_hours: 5 }, offsite: { at: "x", ok: true, age_hours: 5 }, rehearsal: null };
+    const found = (ok: boolean) => find(assessStatus(status({ backup: { ...backup, offsite_check: { at: "x", ok, age_hours: 9 } } })), "backup");
+    expect(found(true).level).toBe("ok");
+    expect(found(false).level).not.toBe("ok");
+    expect(found(false).detail).toContain("không đọc lại được");
+  });
+
   it("flags p95 above the threshold only when enough turns are behind it", () => {
     expect(find(assessStatus(status({ ten: { p95_s_le: 20, turns: 80 } })), "p95").level).toBe("warn");
     expect(find(assessStatus(status({ ten: { p95_s_le: 20, turns: 5 } })), "p95").level).toBe("unknown");
