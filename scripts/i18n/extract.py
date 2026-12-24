@@ -1,6 +1,6 @@
 import json, re, sys
 from pathlib import Path
-VI = re.compile(r"[à-ỹĐđÀ-Ỹ]")
+VI = re.compile(r"[À-ỹ]")
 res = {"literals": [], "lines": [], "mixed": []}
 for f in sys.argv[1:]:
     text = Path(f).read_text(encoding="utf-8")
@@ -8,7 +8,7 @@ for f in sys.argv[1:]:
     for m in re.finditer(r">([^<>{}\n]*)<", text):
         s = m.group(1).strip()
         if s and VI.search(s): lits.setdefault(s, "jsx")
-    for m in re.finditer(r'"((?:[^"\\n]|\.)*)"', text):
+    for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"', text):
         s = m.group(1)
         if VI.search(s) and not s.startswith(("@/", "./", "../")): lits.setdefault(s, "str")
     for s in lits: res["literals"].append([f, s])
