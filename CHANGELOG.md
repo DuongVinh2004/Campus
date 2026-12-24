@@ -83,7 +83,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - A key used again for another booking or announcement is refused with 409 instead of answering with the first one.
 - Help desk: an unsent answer waits in the tab, and a case is not decided over a message the student has just sent. Requests end after 30 seconds and say when it is not known whether something was saved.
 - While the database is away an answer is 503 with `Retry-After`; it was 500. The assistant and the request limiter call it an outage, no longer a crowd, and it is in the log.
-- A request refused before it reaches its route (session, size, rate) carries its request id in the answer and in the log.
+- `contracts/openapi/v1/runtime.json` describes the route that answers where two are registered for one address (seven of them, among them booking a room and sending a ticket); it showed the unused one.
+- A request refused before it reaches its route (session, size, rate, a feature that is off) carries its request id in the answer and in the log.
 - Links and buttons that were smaller than 44 px on a phone, on the sign-in page and in the assistant. The privacy notice names the technical log and its 30 days.
 - Answer receipts and gap reports past their promised age are deleted; they were kept for ever.
 - The edge of a field, example text and tick boxes can be seen in both themes (3:1 and 4.5:1).

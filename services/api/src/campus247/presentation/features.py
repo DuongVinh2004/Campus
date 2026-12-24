@@ -10,18 +10,18 @@ from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
+from campus247.presentation.errors import create_problem_details
 from campus247.presentation.fields import MAX_STORED_INT, StoredInt
 
 NO_STORE = {"Cache-Control": "no-store"}
 BLOCKED = {"total": 0, "by_key": {}}  # read by the ops metrics (F0.8)
 
 
-def disabled_response(key: str, path: str) -> JSONResponse:
+def disabled_response(key: str, request: Request) -> JSONResponse:
     BLOCKED["total"] += 1
     BLOCKED["by_key"][key] = BLOCKED["by_key"].get(key, 0) + 1
-    return JSONResponse(status_code=404, headers=NO_STORE, content={
-        "type": "https://campus247.example/problems/feature-disabled", "title": "Tính năng này đang tắt.", "status": 404,
-        "detail": "Tính năng này đang tắt.", "code": "FEATURE_DISABLED", "feature": key, "retryable": False})
+    return create_problem_details(404, "FEATURE_DISABLED", "Tính năng này đang tắt.", "Tính năng này đang tắt.", request,
+                                  extra={"feature": key}, headers=NO_STORE)
 
 
 class FeatureGateMiddleware(BaseHTTPMiddleware):
@@ -39,7 +39,7 @@ class FeatureGateMiddleware(BaseHTTPMiddleware):
             except Exception:  # noqa: BLE001 -- a broken flag lookup must not take the whole API down
                 blocked = None
             if blocked:
-                return disabled_response(blocked, path)
+                return disabled_response(blocked, request)
         return await call_next(request)
 
 

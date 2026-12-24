@@ -11,6 +11,8 @@ from pathlib import Path
 import deployed_app
 import pytest
 
+from tests.journeys import bodies
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "infra/cloud"))
 import smoke  # noqa: E402
@@ -27,6 +29,8 @@ def test_the_description_in_the_repository_is_what_the_application_offers(app):
     now, written = deployed_app.described(app), json.loads(deployed_app.CONTRACT.read_text(encoding="utf-8"))
     changed = {path for path in {*now["paths"], *written["paths"]} if now["paths"].get(path) != written["paths"].get(path)}
     assert not changed and now == written, f"run scripts/ci/deployed_app.py --write; changed: {sorted(changed)[:10]}"
+    # Two services register these addresses; the description shows the one that answers.
+    assert "requestBody" in now["paths"]["/v1/rooms/book"]["post"] and "requestBody" in now["paths"]["/v1/tickets"]["post"]
 
 
 def test_nothing_personal_is_readable_without_signing_in(app, visitor):
@@ -57,6 +61,39 @@ def test_nothing_can_be_written_without_signing_in_or_from_another_site(app, vis
                 assert visitor.request(method, url, json={}).status_code >= 400, f"{method} {path}"
             answer = student.request(method, url, json={}, headers={"Origin": "https://elsewhere.example"})
             assert answer.status_code in {403, 404}, f"{method} {path}: {answer.status_code}"
+
+
+def writes(app, *areas):
+    document = deployed_app.described(app)
+    for path, operations in document["paths"].items():
+        for method in sorted({"post", "put", "delete", "patch"} & set(operations)):
+            if path != smoke.SESSION and path.startswith(areas or "/"):
+                yield path, method, *bodies.fitting(document, path, method)
+
+
+CLOSED = {"/mcp", "/v1/auth/demo-session", "/v1/logout", "/v1/tickets/preview", "/v1/tickets/{preview_id}/confirm",
+          "/v1/staff/tickets/{ticket_id}/agent-brief"}  # not offered by this application, whoever asks
+
+
+def test_every_write_with_a_correct_form_asks_who_is_there(app, visitor):
+    """A wrong form is refused before the person is looked at, so only a correct one shows that the check of the person exists."""
+    wrong, asked = [], 0
+    for path, method, address, request in writes(app):
+        answer = visitor.request(method, address, **request)
+        switched_off = answer.status_code == 404 and (path in CLOSED or answer.json()["code"] == "FEATURE_DISABLED")
+        asked += answer.status_code == 401
+        if answer.status_code != 401 and not switched_off and path != "/v1/auth/logout":  # that one has no session to end: 400
+            wrong.append((method, path, answer.status_code, answer.text[:200]))
+    assert not wrong and asked > 150, (asked, wrong[:10])
+
+
+def test_every_write_of_the_offices_is_closed_to_a_student(app, person):
+    student = person("student")
+    areas = ("/v1/admin", "/v1/staff", "/v1/knowledge/platform", "/v1/training", "/v1/policy-rules", "/v1/policy-impact")
+    answers = [(method, path, student.request(method, address, **request).status_code) for path, method, address, request in writes(app, *areas)]
+    assert len(answers) > 80
+    confirms = {"/v1/training/curricula:import", "/v1/training/previews/{preview_id}:confirm"}  # of a preview only its author has: not found
+    assert not [(*answer,) for answer in answers if answer[2] != (404 if answer[1] in CLOSED | confirms else 403)]
 
 
 def test_a_request_from_the_student_to_the_office_and_back(person):

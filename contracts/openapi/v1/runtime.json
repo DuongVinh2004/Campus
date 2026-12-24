@@ -14980,35 +14980,41 @@
     "parameters": [
      {
       "in": "query",
-      "name": "cursor",
+      "name": "building",
       "required": false,
       "schema": {
        "anyOf": [
         {
+         "maxLength": 80,
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
-       "title": "Cursor"
+       "title": "Building"
       }
      },
      {
       "in": "query",
-      "name": "limit",
+      "name": "kind",
       "required": false,
       "schema": {
-       "default": 20,
-       "maximum": 100,
-       "minimum": 1,
-       "title": "Limit",
-       "type": "integer"
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
       }
      },
      {
       "in": "query",
-      "name": "minimum_capacity",
+      "name": "min_capacity",
       "required": false,
       "schema": {
        "anyOf": [
@@ -15021,7 +15027,24 @@
          "type": "null"
         }
        ],
-       "title": "Minimum Capacity"
+       "title": "Min Capacity"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
       }
      }
     ],
@@ -15037,7 +15060,7 @@
     },
     "summary": "List Rooms",
     "tags": [
-     "Rooms"
+     "Campus operations"
     ]
    }
   },
@@ -15085,7 +15108,35 @@
   },
   "/v1/rooms/book": {
    "post": {
-    "operationId": "book_room_v1_rooms_book_post",
+    "operationId": "confirm_booking_v1_rooms_book_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomConfirmBody"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "content": {
@@ -15096,9 +15147,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Book Room",
+    "summary": "Confirm Booking",
     "tags": [
-     "Rooms"
+     "Campus operations"
     ]
    }
   },
@@ -15264,7 +15315,7 @@
   },
   "/v1/rooms/{room_id}/availability": {
    "get": {
-    "operationId": "get_room_availability_v1_rooms__room_id__availability_get",
+    "operationId": "availability_v1_rooms__room_id__availability_get",
     "parameters": [
      {
       "in": "path",
@@ -15277,19 +15328,11 @@
      },
      {
       "in": "query",
-      "name": "from",
+      "name": "date",
       "required": true,
       "schema": {
-       "title": "From",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "to",
-      "required": true,
-      "schema": {
-       "title": "To",
+       "maxLength": 10,
+       "title": "Date",
        "type": "string"
       }
      }
@@ -15304,9 +15347,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Get Room Availability",
+    "summary": "Availability",
     "tags": [
-     "Rooms"
+     "Campus operations"
     ]
    }
   },
@@ -16082,13 +16125,14 @@
   },
   "/v1/students/me/schedule": {
    "get": {
-    "operationId": "list_my_schedule_v1_students_me_schedule_get",
+    "operationId": "my_schedule_v1_students_me_schedule_get",
     "parameters": [
      {
       "in": "query",
       "name": "from",
       "required": true,
       "schema": {
+       "maxLength": 40,
        "title": "From",
        "type": "string"
       }
@@ -16098,36 +16142,9 @@
       "name": "to",
       "required": true,
       "schema": {
+       "maxLength": 40,
        "title": "To",
        "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "cursor",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Cursor"
-      }
-     },
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 20,
-       "maximum": 100,
-       "minimum": 1,
-       "title": "Limit",
-       "type": "integer"
       }
      }
     ],
@@ -16141,9 +16158,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "List My Schedule",
+    "summary": "My Schedule",
     "tags": [
-     "Schedule"
+     "Campus operations"
     ]
    }
   },
@@ -16287,11 +16304,28 @@
   },
   "/v1/tickets": {
    "get": {
-    "operationId": "list_my_tickets_v1_tickets_get",
+    "operationId": "my_tickets_v1_tickets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Tickets",
+    "tags": [
+     "Campus operations"
+    ]
+   },
+   "post": {
+    "operationId": "submit_ticket_v1_tickets_post",
     "parameters": [
      {
-      "in": "query",
-      "name": "cursor",
+      "in": "header",
+      "name": "Idempotency-Key",
       "required": false,
       "schema": {
        "anyOf": [
@@ -16302,41 +16336,20 @@
          "type": "null"
         }
        ],
-       "title": "Cursor"
-      }
-     },
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 20,
-       "maximum": 100,
-       "minimum": 1,
-       "title": "Limit",
-       "type": "integer"
-      }
-     },
-     {
-      "in": "query",
-      "name": "status",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "items": {
-          "type": "string"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Status"
+       "title": "Idempotency-Key"
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TicketBody"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "content": {
@@ -16347,26 +16360,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "List My Tickets",
+    "summary": "Submit Ticket",
     "tags": [
-     "Tickets"
-    ]
-   },
-   "post": {
-    "operationId": "create_ticket_blocked_v1_tickets_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Create Ticket Blocked",
-    "tags": [
-     "Tickets"
+     "Campus operations"
     ]
    }
   },
@@ -16441,7 +16437,7 @@
   },
   "/v1/tickets/{ticket_id}": {
    "get": {
-    "operationId": "get_ticket_v1_tickets__ticket_id__get",
+    "operationId": "ticket_detail_v1_tickets__ticket_id__get",
     "parameters": [
      {
       "in": "path",
@@ -16463,9 +16459,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Get Ticket",
+    "summary": "Ticket Detail",
     "tags": [
-     "Tickets"
+     "Campus operations"
     ]
    }
   },
