@@ -18,6 +18,7 @@ from campus247.application.agents.my_schedule import _PHRASES, _POLITE, _SELF, _
 from campus247.application.agents.time_phrases import Period, find, plain
 from campus247.application.agents.timetable import Answer
 from campus247.application.records.service import AcademicRecords
+from campus247.domain.records import attendance as rules
 from campus247.domain.records.grading import mark_text
 from campus247.domain.records.transcript import average_text
 from campus247.domain.training.model import ICT, Snapshot
@@ -199,8 +200,8 @@ class MyRecords:
             lines.append("Lớp này chưa có buổi nào được điểm danh.")
         else:
             lines += [f"- Vắng không phép: {s['unexcused']} buổi", f"- Vắng có phép: {s['excused']} buổi", f"- Đi muộn: {s['late']} buổi",
-                      f"- Tổng thời gian vắng: {_percent(s['percent_x10'])} thời lượng học phần. Vắng quá {view['limit_pct']}% thì học phần nhận điểm F "
-                      f"({view['basis']}), tính cả vắng có phép."]
+                      f"- Thời gian vắng không phép: {_percent(s['percent_x10'])} thời lượng học phần. Quá {view['limit_pct']}% thì học phần nhận điểm F "
+                      f"({view['basis']}); vắng có phép không tính vào mức này."]
             if s["percent_x10"] <= view["limit_pct"] * 10 and s["left_sessions"] is not None:
                 lines.append(f"- Còn lại: khoảng {s['left_sessions']} buổi trước khi chạm mức này.")
             if unknown:
@@ -217,10 +218,11 @@ class MyRecords:
         rows = []
         for info in study:
             s = self.records.attendance.own(identity, info["id"])["summary"]
-            rows.append((s["percent_x10"], info["course_name"], s["unexcused"] + s["excused"]))
+            rows.append((s["percent_x10"], info["course_name"], s["unexcused"], s["excused"]))
         lines = [f"**Điểm danh của bạn: {self.records.k.term_title(study[0]['term_name'], study[0]['year_code'])}**"]
-        lines += [f"- {name}: vắng {count} buổi ({_percent(x10)} thời lượng)" for x10, name, count in sorted(rows, key=lambda r: (-r[0], r[1]))]
-        lines += ["Vắng quá 20% thời lượng một học phần thì học phần đó nhận điểm F (QĐ 1486 Điều 9.3).", self._source("trang [Lớp của tôi](/classes)")]
+        lines += [f"- {name}: vắng không phép {without} buổi ({_percent(x10)} thời lượng), có phép {allowed} buổi"
+                  for x10, name, without, allowed in sorted(rows, key=lambda r: (-r[0], r[1]))]
+        lines += [f"Vắng không phép quá {rules.LIMIT_PCT}% thời lượng một học phần thì học phần đó nhận điểm F ({rules.BASIS}).", self._source("trang [Lớp của tôi](/classes)")]
         return Answer(ABSENCE, "\n".join(lines), {"classes": [i["id"] for i in study]}, (wanted,) if wanted else ())
 
     def _marks(self, identity, info) -> Answer:

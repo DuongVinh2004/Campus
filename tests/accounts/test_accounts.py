@@ -332,3 +332,17 @@ def test_a_request_to_delete_personal_data_clears_what_the_person_wrote_and_keep
     assert aw.a.accounts.one(admin.identity, aw.ids["sv.an"])["has_contact"] is False and aw.a.profiles.mine(me)["display_name"] == "Nguyễn Văn An"
     assert aw.refused(lambda: aw.act(admin, "account.clear_contact", **clear)) == (409, "NOTHING_TO_CLEAR")
     assert aw.refused(lambda: aw.act(aw.enter("qldt"), "account.clear_contact", **clear))[0] == 403
+
+
+def test_the_accounts_to_lock_before_older_code_runs_again(aw):
+    """Older code reads the files only: whoever got a new password on the web has the old one back there."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("check_academic_records", Path(__file__).resolve().parents[2] / "scripts/check_academic_records.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    admin = aw.enter("admin")
+    aw.reset(admin, "sv.an")
+    with aw.a.store.tx() as c:
+        aw.a.accounts.end_sessions(c, aw.ids["sv.binh"])  # an unlock ends the sessions and keeps the password
+    assert script.passwords_changed(aw.a.store) == [aw.ids["sv.an"]]

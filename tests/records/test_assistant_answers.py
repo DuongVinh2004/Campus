@@ -28,7 +28,7 @@ def aw(rw):
 
 @pytest.mark.parametrize("question, kind, shown", [
     ("Em nghỉ mấy buổi môn trí tuệ nhân tạo rồi?", "MY_ABSENCE", ("Vắng không phép: 2 buổi", "13,3%", "khoảng 1 buổi")),
-    ("em vắng bao nhiêu buổi", "MY_ABSENCE", ("vắng 2 buổi (13,3% thời lượng)", "Học máy: vắng 0 buổi")),
+    ("em vắng bao nhiêu buổi", "MY_ABSENCE", ("vắng không phép 2 buổi (13,3% thời lượng), có phép 0 buổi", "Học máy: vắng không phép 0 buổi")),
     ("điểm môn Trí tuệ nhân tạo của em", "MY_MARKS", ("7,6 (B)", "Điểm quá trình (40%): 7,0")),
     ("kỳ này em được mấy điểm", "MY_MARKS", ("7,6 (B)",)),
     ("Trung bình tích lũy của em là bao nhiêu", "MY_AVERAGE", ("3,00", "Tín chỉ tích lũy: 3")),
