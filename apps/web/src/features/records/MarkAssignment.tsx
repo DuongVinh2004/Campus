@@ -56,8 +56,9 @@ function Cancel({ id, opened, onClose, onDone }: { id: string; opened: boolean; 
   );
 }
 
-interface Typed { value: string; feedback: string }
-const was = (row: SubmissionRow): Typed => ({ value: row.score_x10 === null ? "" : markText(row.score_x10), feedback: row.feedback });
+/** Only what was typed here, and the attempt that was on the screen then: a mark for one attempt is not one for the next. */
+interface Typed { value?: string; feedback?: string; attempt: number }
+const was = (row: SubmissionRow) => ({ value: row.score_x10 === null ? "" : markText(row.score_x10), feedback: row.feedback });
 const FILTERS = [["mark", "Chờ chấm"], ["all", "Cả lớp"], ["none", "Chưa nộp"]] as const;
 const toMark = (row: SubmissionRow) => !!row.submission && (row.score_x10 === null || row.newer);
 
@@ -67,14 +68,15 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
   const waiting = data.items.filter(toMark).length;
   const [shown, setShown] = useState<"mark" | "all" | "none">(waiting ? "mark" : "all");
   const [typed, setTyped] = useState<Record<string, Typed>>({});
-  const changed = data.items.filter(row => { const now = typed[row.student_code]; return now && (now.value.trim().replace(".", ",") !== was(row).value || now.feedback !== row.feedback); });
+  const mine = (row: SubmissionRow) => ({ ...was(row), ...(typed[row.student_code] ?? { attempt: row.submission?.attempt ?? 0 }) });
+  const changed = data.items.filter(row => row.student_code in typed && (mine(row).value.trim().replace(".", ",") !== was(row).value || mine(row).feedback !== row.feedback));
   useUnsaved(changed.length > 0);
   const { counts } = data;
   const unreturned = data.items.filter(row => row.score_x10 !== null && !row.returned_at).length;
   const rows = data.items.filter(row => shown === "all" || (shown === "mark" ? toMark(row) || row.student_code in typed : !row.submission));
-  const set = (row: SubmissionRow, part: Partial<Typed>) => { write.clear(); setTyped(now => ({ ...now, [row.student_code]: { ...was(row), ...now[row.student_code], ...part } })); };
+  const set = (row: SubmissionRow, part: Partial<Typed>) => { write.clear(); setTyped(now => ({ ...now, [row.student_code]: { ...now[row.student_code], ...part, attempt: row.submission?.attempt ?? 0 } })); };
   const save = async () => {
-    const marks = changed.map(row => ({ student_code: row.student_code, value: typed[row.student_code].value.trim(), feedback: typed[row.student_code].feedback, attempt: row.submission?.attempt ?? 0 }));
+    const marks = changed.map(row => { const now = mine(row); return { student_code: row.student_code, value: now.value.trim(), feedback: now.feedback, attempt: now.attempt }; });
     if (await write.run(assignmentsApi.mark(data.id, data.revision, marks), { title: `Lưu điểm của ${marks.length} sinh viên?`, confirmLabel: "Lưu điểm" })) { setTyped({}); onDone(); }
   };
   const giveBack = async () => { if (await write.run(assignmentsApi.giveBack(data.id, data.revision), { title: `Trả bài cho ${unreturned} sinh viên?`, confirmLabel: "Trả bài" })) onDone(); };
@@ -86,7 +88,7 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
       <div className="campus-quick" role="group" aria-label="Lọc bài nộp">{FILTERS.map(([key, label]) => <button key={key} type="button" aria-pressed={shown === key} onClick={() => setShown(key)}>{label} <small>{count[key]}</small></button>)}</div>
       {rows.length === 0 ? <Empty>{shown === "mark" ? "Không còn bài nào chờ chấm." : shown === "none" ? "Cả lớp đã nộp bài." : "Lớp chưa có sinh viên nào."}</Empty> : (
         <ul className="campus-entries rec-work">{rows.map(row => {
-          const now = typed[row.student_code] ?? was(row);
+          const now = mine(row);
           const bad = write.problems.find(p => p.ref === row.student_code);
           return (
             <li key={row.student_code} className="campus-entry" data-problem={bad ? true : undefined}>

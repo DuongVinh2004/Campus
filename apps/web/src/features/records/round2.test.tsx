@@ -124,6 +124,24 @@ it("saves marks with the attempt that was read, and keeps what was typed when th
   expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("8.5");
 });
 
+it("takes over what somebody else saved, except what was typed here, and never moves a mark to another attempt", async () => {
+  const fresh = submissions();
+  const [first, ...rest] = fresh.items;
+  let saved = false;
+  const api = fakeApi({ "GET /v1/assignments/a1": () => task({ can: { manage: true, submit: false } }), "GET /v1/grades/sections/s1": () => markSheet(),
+    "GET /v1/assignments/a1/submissions": () => saved ? { ...fresh, revision: 4, items: [{ ...first, feedback: "Lưu ở nơi khác", submission: { ...first.submission!, attempt: 3 } }, ...rest] } : fresh,
+    "POST /v1/assignments/previews": () => ({ status: 409, body: { status: 409, code: "STALE_ASSIGNMENT", detail: "Điểm bài tập vừa được lưu ở nơi khác." } }) });
+  show(<AssignmentsPanel section={teacher} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Điểm của Sinh viên 1"), { target: { value: "6" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  saved = true;
+  fireEvent.click(await screen.findByRole("button", { name: /Tải bài và điểm mới/ }));
+  await waitFor(() => expect((screen.getByLabelText("Nhận xét cho Sinh viên 1") as HTMLTextAreaElement).value).toBe("Lưu ở nơi khác"));
+  expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("6");
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(last(api.calls, "/v1/assignments/previews").payload).toEqual({ id: "a1", revision: 4, marks: [{ student_code: "SIM-1", value: "6", feedback: "Lưu ở nơi khác", attempt: 2 }] }));
+});
+
 it("sends the average to the mark sheet as a preview of the mark sheet", async () => {
   const api = fakeApi({ "GET /v1/assignments/a1": () => task({ can: { manage: true, submit: false } }), "GET /v1/assignments/a1/submissions": () => submissions(), "GET /v1/grades/sections/s1": () => markSheet(),
     "POST /v1/assignments/sections/s1:marks-preview": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });

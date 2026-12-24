@@ -229,4 +229,39 @@ Nguồn đối chiếu: [My HCMUTE](https://apps.apple.com/mm/app/my-hcmute/id67
 
 ## 14. Kết quả
 
-Bổ sung khi nghiệm thu.
+Người soát ở mục này là các tác tử AI độc lập, chỉ đọc và chạy thử; mỗi phát hiện có kịch bản chạy lại được. Chưa có người dùng HUCE dùng thử.
+
+### 14.1 Đội sáu chuyên gia
+
+| Mảng | Tìm thấy | Tiêu biểu |
+|---|---|---|
+| Quy chế và cách tính | 4 S2, 2 S4 | Sinh viên khóa cũ bị xét như năm thứ nhất; danh sách của cố vấn ghi "Bình thường" cho người chưa xét được |
+| Bảo mật và quyền | 2 S2, 4 S3, 3 S4 | Sửa điểm ở lớp này đóng hồ sơ phúc khảo về lớp khác; công tắc phúc khảo tắt mà hồ sơ vẫn tự đóng |
+| Nghiệp vụ và nhất quán dữ liệu | 8 S2, 7 S3, 1 nhóm S4 | Đổi phòng thi mà sinh viên vẫn thấy phòng cũ; một giám thị công bố ở hai phòng cùng giờ; bù một buổi đè lên buổi khác của chính lớp |
+| Giao diện và khả năng tiếp cận | 1 S1, 10 S3, 3 S4 | In danh sách thi chỉ ra trang đầu, thiếu thí sinh mà không báo |
+| Vận hành, deploy, lùi bản | 3 S2, 3 S3, 4 S4 | Lùi về bản cũ rồi tiến lại thì buổi bù đã hủy sống lại, lịch cá nhân mất buổi bù |
+| Độ chắc của kiểm thử | xem 14.3 | |
+
+Có bốn phát hiện trùng giữa các mảng. Mọi mục S1, S2, S3 đã sửa theo nguyên nhân gốc và có kiểm thử.
+
+### 14.2 Đội thứ hai soát bản sửa
+
+_Bổ sung khi có báo cáo._
+
+### 14.3 Kiểm thử
+
+_Bổ sung khi chạy trên commit cuối._
+
+### 14.4 Còn để lại
+
+- Câu máy chủ gửi cho sinh viên khi xem trước, bị từ chối đã có bản tiếng Anh cho bài tập và hoãn thi; tên học kỳ và các trang của cán bộ vẫn là tiếng Việt.
+- Tệp bài tập giữ lâu dài và nằm trong mỗi bản sao lưu; mới có giới hạn 200 MB mỗi sinh viên mỗi ngày, chưa có giới hạn tổng.
+- Với kho 3.000 sinh viên, trang điều kiện cảnh báo và trang tình hình tuần mất gần 3 giây (đo ở tầng nghiệp vụ, máy phát triển).
+- Bản sao dữ liệu cá nhân có các mục mới để trống khi tính năng chưa bật.
+
+### 14.5 Điều cần biết khi vận hành
+
+- Tám công tắc đều tắt sau khi cập nhật. Thứ tự bật: `grades.programme`, `advising.workspace`, `classes.assignments`, `exams.lists`, `exams.deferrals`, `grades.appeals`, `training.teaching_changes`, `overview.weekly`. `grades.programme` cần quy tắc cảnh báo học tập đã công bố, nếu không trang ghi "chưa xét được" kèm lý do.
+- Dữ liệu mẫu của đợt 2 nằm trong cùng lệnh `python scripts/seed_academic_records.py apply`; chạy lại không thêm dòng đã có.
+- Lùi về bản trước đợt 2: buổi dạy bù hiện là buổi nghỉ, các bảng mới nằm yên. Tiến lại thì buổi bù trở về đúng chỗ và lịch cá nhân được viết lại khi khởi động.
+- Bài nộp dạng tệp cần dịch vụ quét mã độc; không có thì chỉ nhận bài gõ chữ.
