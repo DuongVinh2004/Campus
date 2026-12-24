@@ -40,6 +40,28 @@ jobs:
           echo "Commit: ${{ github.sha }}"
           python -B tasks/tools/validate_catalog.py
 
+  static-checks:
+    name: "Lint, Types & Layers"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install from uv.lock
+        run: |
+          python -m pip install --upgrade pip uv
+          uv sync --frozen
+      # ruff.toml and mypy.toml say what is checked; tests/architecture keeps their lists of exceptions from growing.
+      - name: Lint
+        run: uv run --frozen ruff check
+      - name: Type check
+        run: uv run --frozen mypy --config-file mypy.toml
+      - name: Import boundaries and the lists of exceptions
+        run: uv run --frozen python -B -m pytest -q tests/architecture
+
   backend-tests:
     name: "Backend Unit & Integration Gates"
     runs-on: ubuntu-latest
@@ -61,13 +83,16 @@ jobs:
         # --ci prints the test directories it does not run; they need fixtures, model servers or databases CI does not have.
         run: |
           echo "Commit: ${{ github.sha }}"
-          uv run --frozen python -B evals/runners/run_full_regression.py --ci --part core --out .ci-evidence/regression
+          uv run --frozen python -B evals/runners/run_full_regression.py --ci --part core --coverage --out .ci-evidence/regression
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-regression-${{ github.run_id }}
-          path: .ci-evidence/regression
+          path: |
+            .ci-evidence/regression/*.txt
+            .ci-evidence/regression/*.log
+            .ci-evidence/regression/coverage-*.json
           retention-days: 14
 
   backend-services-tests:
@@ -89,13 +114,120 @@ jobs:
         # --ci prints the test directories it does not run; they need fixtures, model servers or databases CI does not have.
         run: |
           echo "Commit: ${{ github.sha }}"
-          uv run --frozen python -B evals/runners/run_full_regression.py --ci --part services --out .ci-evidence/regression
+          uv run --frozen python -B evals/runners/run_full_regression.py --ci --part services --coverage --out .ci-evidence/regression
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-services-regression-${{ github.run_id }}
-          path: .ci-evidence/regression
+          path: |
+            .ci-evidence/regression/*.txt
+            .ci-evidence/regression/*.log
+            .ci-evidence/regression/coverage-*.json
+          retention-days: 14
+
+  coverage-floor:
+    name: "Coverage of the Server Code"
+    needs: [backend-tests, backend-services-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Fetch the lines both halves ran
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "backend-*regression-${{ github.run_id }}"
+          path: .ci-evidence/halves
+      - name: Compare with the floor
+        run: python -B scripts/ci/line_coverage.py --floor 79 .ci-evidence/halves/*/coverage-*.json
+
+  deployed-app:
+    name: "The Deployed Application"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install from uv.lock
+        run: |
+          python -m pip install --upgrade pip uv
+          uv sync --frozen
+      # A process of its own: assembling the application changes settings that other tests read.
+      - name: Journeys of a student, a lecturer, the offices and the administrator
+        run: uv run --frozen python -B -m pytest -q --basetemp .ci-evidence/journeys tests/journeys
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.5"
+      - name: Build the web and fetch the browser that belongs to the locked Playwright
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: ""
+          NEXT_PUBLIC_KNOWLEDGE_PLATFORM: "true"
+          NEXT_PUBLIC_CAMPUS_OPERATIONS: "true"
+        run: |
+          npm install -g pnpm@9.12.0 --no-audit --no-fund
+          pnpm install --frozen-lockfile --filter 'web...' --ignore-scripts
+          pnpm --filter web build
+          pnpm --filter web exec playwright install --with-deps --only-shell chromium
+      - name: The same journeys in a browser
+        run: |
+          E2E_PYTHON="$PWD/.venv/bin/python" pnpm --filter web exec playwright test -c playwright.ci.config.ts
+      - name: Keep the screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-journeys-${{ github.run_id }}
+          path: .ci-evidence/browser
+          retention-days: 7
+
+  postgres-tests:
+    name: "Tests on a Real PostgreSQL"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A password for a server that lives as long as this job and is reachable from it only.
+      CI_POSTGRES_PASSWORD: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
+    services:
+      postgres:
+        # PostgreSQL 17 with pgvector, as infra/cloud/install.sh installs it.
+        image: pgvector/pgvector:1.0.0-pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
+        env:
+          POSTGRES_USER: knowledge_owner
+          POSTGRES_PASSWORD: "ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          POSTGRES_DB: postgres
+        ports: ["55437:5432"]
+        options: --health-cmd "pg_isready -U knowledge_owner -d postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install from uv.lock
+        run: |
+          python -m pip install --upgrade pip uv
+          uv sync --frozen
+      # Fails when one of these tests is skipped: elsewhere a missing database server only skips them.
+      - name: Run the tests that need a database server
+        run: |
+          echo "Commit: ${{ github.sha }}"
+          uv run --frozen python -B scripts/ci/postgres_tests.py --out .ci-evidence/postgres
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-tests-${{ github.run_id }}
+          path: |
+            .ci-evidence/postgres/*.log
+            .ci-evidence/postgres/*.xml
           retention-days: 14
 
   web-tests:

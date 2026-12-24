@@ -8,7 +8,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     maxWorkers: 4,
     // Playwright journeys under e2e/ and e2e-live/ run with Playwright, not vitest.
-    exclude: [...configDefaults.exclude, "e2e/**", "e2e-live/**"],
+    exclude: [...configDefaults.exclude, "e2e/**", "e2e-ci/**", "e2e-live/**"],
     // Use jsdom's isolated storage instead of Node's shared on-disk storage.
     execArgv: ["--no-experimental-webstorage"],
   },
