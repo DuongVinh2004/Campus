@@ -12,8 +12,8 @@ MOVES = {
     "publish": (frozenset({APPROVED}), PUBLISHED),
 }
 
-PROPOSED, AGREED, APPLIED, REFUSED = "PROPOSED", "APPROVED", "APPLIED", "REJECTED"
-CHANGE_STATES = {PROPOSED: "Chờ duyệt", AGREED: "Đã duyệt, chờ áp dụng", APPLIED: "Đã áp dụng", REFUSED: "Không chấp nhận"}
+PROPOSED, AGREED, APPLIED, REFUSED, TAKEN_BACK = "PROPOSED", "APPROVED", "APPLIED", "REJECTED", "WITHDRAWN"
+CHANGE_STATES = {PROPOSED: "Chờ duyệt", AGREED: "Đã duyệt, chờ áp dụng", APPLIED: "Đã áp dụng", REFUSED: "Không chấp nhận", TAKEN_BACK: "Người gửi đã rút"}
 CHANGE_ORIGINS = {"ERROR": "Nhập sai", "APPEAL": "Kết quả phúc khảo", "COMPLETION": "Bổ sung điểm còn thiếu (I, X)"}
 
 

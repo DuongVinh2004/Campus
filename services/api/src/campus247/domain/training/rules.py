@@ -78,6 +78,8 @@ RULES: dict[str, tuple[str, str]] = {
     "CURRICULUM_IN_USE": (WARN, NO_BASIS),
     "EXAM_CLASS_CLASH": (WARN, NO_BASIS),
     "ROOM_OUT_OF_SERVICE": (WARN, NO_BASIS),
+    "CLASS_GRADED": (BLOCK, NO_BASIS),
+    "CLASS_RECORDED": (WARN, NO_BASIS),
 }
 ROUND_LABELS = {"ENROL": "đăng ký học phần", "WISH_COLLECT": "lấy nguyện vọng", "WISH_ENROL": "đăng ký lớp nguyện vọng",
                 "WITHDRAW": "rút bớt học phần"}

@@ -5,13 +5,14 @@ Replaces simulated_grades.SimulatedGrades where the mark sheets are in use. A co
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from campus247.application.records.transcript import Transcript
 from campus247.application.training.reads import load_snapshot
 from campus247.domain.records.grading import PASSED
 from campus247.domain.records.transcript import NOT_FINAL, official_attempts
+from campus247.infrastructure.training.simulated_grades import SimulatedGrades
 from campus247.ports.campus_ops import CampusOpsStorePort
 
 
@@ -46,3 +47,12 @@ class RecordedGrades:
                 if e.student_code == student_code and e.status == "ACTIVE" and e.section_id in sections}
         letters = {code: a.letter for code, a in official_attempts(Transcript.attempt(x) for x in rows).items()}
         return cls(frozenset(held.values()) | frozenset(letters), letters, frozenset(code for section, code in held.items() if section not in settled))
+
+
+def grades_source(store: CampusOpsStorePort, recorded: Callable[[], bool]) -> Callable[[str, str], RecordedGrades | SimulatedGrades]:
+    """``grades_for`` of the training office: the marks published here while ``recorded()`` says the mark sheets are in use (asked at
+    every registration, the switch works without a restart), else the transcript simulated from the finalized earlier terms."""
+    def grades_for(student_code: str, term_id: str) -> RecordedGrades | SimulatedGrades:
+        source = RecordedGrades if recorded() else SimulatedGrades
+        return source.from_store(store, student_code, before=term_id)
+    return grades_for
