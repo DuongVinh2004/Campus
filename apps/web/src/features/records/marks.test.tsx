@@ -1,0 +1,88 @@
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { fakeApi, type Routes } from "../training/test-api";
+import { MarkSheet } from "./MarkSheet";
+import { away, markSheet, recordPreview } from "./test-data";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/classes", useSearchParams: () => new URLSearchParams() }));
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const open = async (sheet = markSheet(), routes: Routes = {}) => {
+  const api = fakeApi({ "GET /v1/grades/sections/s1": () => sheet, "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }), ...routes });
+  render(<ConfirmProvider><MarkSheet sectionId="s1" /></ConfirmProvider>);
+  await screen.findByRole("heading", { name: "Bảng điểm" });
+  return api;
+};
+const cell = (component: string, no: number) => screen.getByRole("textbox", { name: `${component}, SIM-${1000 + no} Sinh viên ${no}` }) as HTMLInputElement;
+const payload = (api: Awaited<ReturnType<typeof open>>) => api.writes()[0].body!.payload;
+
+it("sends only the cells that changed, with the version they were read from", async () => {
+  const api = await open();
+  expect(cell("Điểm quá trình", 1).value).toBe("8,0");
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "7.5" } });
+  fireEvent.change(cell("Điểm quá trình", 1), { target: { value: "8.0" } }); // the same mark, typed another way
+  expect(screen.getByText("1 chỗ chưa lưu")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(payload(api)).toEqual({ section_id: "s1", revision: 4, marks: [{ enrolment_id: "e2", component_key: "qt", value: "7.5" }], standings: [] });
+});
+
+it("goes down the column with Enter and fills it from a pasted one", async () => {
+  await open();
+  cell("Thi cuối kỳ", 1).focus();
+  fireEvent.keyDown(cell("Thi cuối kỳ", 1), { key: "Enter" });
+  expect(document.activeElement).toBe(cell("Thi cuối kỳ", 2));
+  fireEvent.keyDown(cell("Thi cuối kỳ", 2), { key: "Enter", shiftKey: true });
+  expect(document.activeElement).toBe(cell("Thi cuối kỳ", 1));
+  fireEvent.paste(cell("Điểm quá trình", 2), { clipboardData: { getData: () => "7,5\t6\r\n9\t8,5\r\n10\t10\r\n" } });
+  expect([cell("Điểm quá trình", 2).value, cell("Thi cuối kỳ", 2).value, cell("Điểm quá trình", 3).value, cell("Thi cuối kỳ", 3).value]).toEqual(["7,5", "6", "9", "8,5"]);
+  expect(screen.getByText(/Đã dán 4 điểm từ dòng 2; 2 ô nằm ngoài bảng/)).toBeTruthy();
+});
+
+it.each(["11", "8,555", "-1", "tám"])("does not send %s", async value => {
+  const api = await open();
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value } });
+  expect(cell("Điểm quá trình", 2).getAttribute("aria-invalid")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  expect(screen.getByText(/1 ô chưa đúng/)).toBeTruthy();
+  expect(api.writes()).toHaveLength(0);
+});
+
+it("puts what stops the sheet from being handed in next to the student it is about", async () => {
+  await open(markSheet(), { "POST /v1/grades/previews": () => recordPreview({ preview_id: "pv-1", can_confirm: false, problems: [{ code: "MARK_MISSING", ref: "e3", component_key: "thi", message: "SIM-1003 chưa có điểm thi cuối kỳ." }] }) });
+  fireEvent.click(screen.getByRole("button", { name: "Gửi duyệt" }));
+  const third = (await screen.findByRole("rowheader", { name: /Sinh viên 3/ }));
+  await waitFor(() => expect(third.textContent).toContain("chưa có điểm thi cuối kỳ"));
+  expect(cell("Thi cuối kỳ", 3).getAttribute("aria-invalid")).toBe("true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("asks for a decision about a student above the limit of absence", async () => {
+  const api = await open(markSheet({ items: markSheet().items.map(item => item.no === 2 ? { ...item, absence: away({ level: 3, percent_x10: 266 }) } : item) }));
+  const standing = screen.getByRole("combobox", { name: /SIM-1002/ }) as HTMLSelectElement;
+  expect([...standing.options].map(o => o.value)).toContain("ABSENCE_F");
+  expect([...(screen.getByRole("combobox", { name: /SIM-1001/ }) as HTMLSelectElement).options].map(o => o.value)).not.toContain("ABSENCE_F");
+  fireEvent.change(screen.getByLabelText(/ghi lý do không áp dụng/), { target: { value: "Có xác nhận của bệnh viện" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(payload(api)).toMatchObject({ marks: [], standings: [{ enrolment_id: "e2", standing: "NORMAL", waiver: "Có xác nhận của bệnh viện" }] }));
+});
+
+it("sends a sheet back only with a reason, and shows nothing to type to who decides", async () => {
+  const api = await open(markSheet({ status: "SUBMITTED", submitted_at: "2026-12-23T03:00:00+00:00", can: { edit: false, submit: false, decide: true } }));
+  expect(screen.queryByRole("textbox", { name: /Điểm quá trình/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Trả lại để sửa" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trả lại bảng điểm" }));
+  expect(api.writes()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText(/Lý do trả lại/), { target: { value: "Thiếu điểm của hai sinh viên" } });
+  fireEvent.click(screen.getByRole("button", { name: "Trả lại bảng điểm" }));
+  await waitFor(() => expect(api.writes()[0].body).toEqual({ action: "grades.return", payload: { section_id: "s1", reason: "Thiếu điểm của hai sinh viên" } }));
+});
+
+it("shows the office how far the sheet is, not the marks, until it is handed in", async () => {
+  await open(markSheet({ marks_visible: false, complete: 2, can: { edit: false, submit: false } }));
+  expect(screen.getByRole("heading", { name: "2/3 sinh viên đã đủ điểm" })).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});

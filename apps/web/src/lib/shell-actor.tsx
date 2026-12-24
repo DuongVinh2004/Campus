@@ -12,6 +12,8 @@ export interface ShellActor {
   id?: string;
   roles: readonly string[];
   displayName?: string;
+  /** Signed in with a temporary password: until it is changed the API opens nothing else. */
+  mustChangePassword?: boolean;
 }
 
 export const ShellActorContext = createContext<ShellActor | null>(null);

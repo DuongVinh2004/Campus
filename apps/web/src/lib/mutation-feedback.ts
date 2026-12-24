@@ -25,6 +25,12 @@ const RULES: Rule[] = [
   { test: /\/v1\/(training|registration)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
   { test: /\/v1\/training\/curricula:import$/, message: "Đã nhập chương trình đào tạo." },
   { test: /\/v1\/(training|registration)\//, message: null },
+  // ---- classes, attendance, marks, accounts: the same two steps, the toast named by the action
+  { test: /\/v1\/(classes|grades|admin\/accounts)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
+  { test: /\/v1\/(classes|grades)\/|\/v1\/admin\/accounts\/(previews|import-preview)$/, message: null },
+  { test: /\/v1\/account\/profile$/, message: "Đã lưu thông tin cá nhân." },
+  { test: /\/v1\/account\/password$/, message: "Đã đổi mật khẩu. Các phiên đăng nhập khác đã kết thúc." },
+  { test: /\/v1\/account\/sessions/, message: "Đã đăng xuất ở thiết bị kia." },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
   // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
@@ -137,7 +143,7 @@ const RULES: Rule[] = [
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];
 
-/** Toast of a confirmed training/registration write, by the `action` its confirmation returns. */
+/** Toast of a confirmed training, registration, class, grade or account write, by the `action` its confirmation returns. */
 export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.", "year.delete": "Đã bỏ kế hoạch năm học.",
   "year.submit": "Đã trình kế hoạch năm học lên Ban Giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
@@ -154,9 +160,14 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
+  "attendance.save": "Đã lưu điểm danh.", "leave.create": "Đã gửi đơn xin nghỉ.", "leave.cancel": "Đã hủy đơn xin nghỉ.", "leave.decide": "Đã trả lời đơn xin nghỉ.",
+  "grades.scheme": "Đã lưu cơ cấu điểm.", "grades.save": "Đã lưu điểm.", "grades.share": "Sinh viên đã xem được điểm quá trình.", "grades.recognise": "Đã ghi công nhận tín chỉ.",
+  "grades.submit": "Đã gửi duyệt bảng điểm.", "grades.approve": "Đã duyệt bảng điểm.", "grades.return": "Đã trả lại bảng điểm.", "grades.publish": "Đã công bố điểm.",
+  "grades.due": "Đã đặt hạn gửi điểm.", "grades.change_propose": "Đã gửi đề nghị sửa điểm.", "grades.change_decide": "Đã trả lời đề nghị sửa điểm.", "grades.change_apply": "Đã áp dụng điểm đã sửa.",
+  "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 
-const CONFIRMATION = /\/v1\/(training|registration)\/(previews\/[^/]+:confirm|curricula:import)$/;
+const CONFIRMATION = /\/v1\/((training|registration|classes|grades|admin\/accounts)\/previews\/[^/]+:confirm|training\/curricula:import)$/;
 
 /** The toast of a successful write, from the action a training confirmation reports when there is one. */
 async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {

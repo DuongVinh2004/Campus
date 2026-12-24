@@ -1,9 +1,11 @@
+import type { FeatureKey } from "@/lib/feature-registry.generated";
 import type { Language } from "@/lib/i18n";
 
 /** What the help page says. Kept with the page and not in the shared texts, so no other page downloads it. */
 export interface Step { title: string; text: string; href?: string }
 type Text = Record<Language, string>;
-type Entry = { title: Text; text: Text; href?: string };
+/** `feature`: the switch behind the page; the entry is left out while it is off. */
+type Entry = { title: Text; text: Text; href?: string; feature?: FeatureKey };
 
 const both = (vi: string, en: string): Text => ({ vi, en });
 
@@ -17,6 +19,10 @@ const ANNOUNCE: Entry = { href: "/announcements/manage", title: both("Gửi thô
   text: both("Soạn, chọn người nhận, xem trước rồi gửi hoặc hẹn giờ. Thông báo gửi rộng cần một người khác duyệt.",
     "Write it, choose who receives it, preview, then send or schedule it. A wide announcement needs a second person to approve.") };
 
+const PROFILE: Entry = { href: "/account", feature: "account.profile", title: both("Thông tin cá nhân và mật khẩu", "Your details and password"),
+  text: both("Xem mã của bạn, sửa email và số điện thoại, đổi mật khẩu và đăng xuất thiết bị lạ. Mở từ ảnh đại diện ở góc trên.",
+    "See your code, edit your e-mail and phone, change your password and sign out unknown devices. Open it from your picture in the top corner.") };
+
 /** What each kind of account does most, in the order it is needed. */
 export const BY_ROLE: Record<string, Entry[]> = {
   student: [
@@ -27,6 +33,9 @@ export const BY_ROLE: Record<string, Entry[]> = {
       text: both("Xem trạng thái, đọc trả lời của cán bộ và bổ sung khi được yêu cầu. Hồ sơ đã đóng có thể mở lại trong 14 ngày.",
         "See the status, read the staff's answers and add what they ask for. A closed case can be reopened within 14 days.") },
     SCHEDULE,
+    { href: "/classes", feature: "classes.workspace", title: both("Xem lớp, điểm danh và điểm", "See your classes, attendance and marks"),
+      text: both("Mở một lớp để xem bạn cùng lớp, các buổi đã vắng, gửi đơn xin nghỉ và xem điểm khi có. Kết quả học tập gộp điểm của mọi học kỳ.",
+        "Open a class to see your classmates, the sessions you missed, ask to be excused and read your marks. My results gathers every term.") },
     { href: "/registration", title: both("Đăng ký học phần", "Register for courses"),
       text: both("Trang này chỉ hiện khi đợt đăng ký đang mở. Hệ thống báo trùng lịch, thiếu điều kiện và lớp đã đầy trước khi ghi.",
         "This page appears while registration is open. Clashes, missing requirements and full classes are reported before anything is saved.") },
@@ -34,13 +43,17 @@ export const BY_ROLE: Record<string, Entry[]> = {
     { href: "/learning", title: both("Học với bài giảng", "Study with the lectures"),
       text: both("Đọc bài giảng của lớp, đánh dấu, ghi chú, hỏi ngay trên trang và làm bài luyện tập.",
         "Read your class's lectures, bookmark, take notes, ask about a page and practise.") },
+    PROFILE,
   ],
   lecturer: [
+    { href: "/classes", feature: "classes.workspace", title: both("Điểm danh và nhập điểm", "Take attendance and enter marks"),
+      text: both("Mở lớp rồi chọn buổi học: mọi người được đánh dấu có mặt sẵn, bạn chỉ chạm vào người vắng. Bảng điểm lưu nháp được; gửi duyệt xong thì trưởng bộ môn duyệt và Phòng Đào tạo công bố.",
+        "Open a class and choose a session: everyone starts as present, so you only tap those who are away. Marks can be saved as a draft; once handed in, the head of department approves and the Training Office publishes.") },
     SCHEDULE,
     { href: "/learning", title: both("Đưa bài giảng lên", "Publish a lecture"),
       text: both("Chọn lớp và buổi học, tải tệp PDF hoặc PPTX. Tệp được quét mã độc rồi mới hiện cho sinh viên.",
         "Choose the class and the session, then upload a PDF or PPTX. The file is scanned for malware before students see it.") },
-    ROOMS, ANNOUNCE,
+    ROOMS, ANNOUNCE, PROFILE,
   ],
   staff: [
     { href: "/staff", title: both("Xử lý hồ sơ", "Handle cases"),
@@ -52,6 +65,12 @@ export const BY_ROLE: Record<string, Entry[]> = {
     { href: "/training", title: both("Lập kế hoạch và xếp lịch", "Plan the year and the timetable"),
       text: both("Đi theo thứ tự các thẻ: kế hoạch năm, lớp học phần, phân công, thời khóa biểu, đăng ký, chốt kỳ. Kế hoạch gửi duyệt rồi thì muốn sửa phải tạo bản điều chỉnh.",
         "Follow the tabs in order: year plan, class sections, assignment, timetable, registration, closing the term. Once a plan is sent for approval, changes need an amendment.") },
+    { href: "/grades/approvals", feature: "grades.book", title: both("Công bố điểm", "Publish marks"),
+      text: both("Mở thẻ Chờ xử lý để công bố bảng điểm đã duyệt, đặt hạn nhập điểm và theo dõi lớp nào chưa gửi. Sinh viên thấy điểm ngay sau khi công bố.",
+        "Open the waiting tab to publish approved sheets, set the day marks are due and see which classes are late. Students see marks as soon as they are published.") },
+    { href: "/student-records", feature: "grades.student_record", title: both("Tra cứu sinh viên", "Look up a student"),
+      text: both("Tìm bằng mã sinh viên hoặc họ tên. Mỗi lần mở hồ sơ được ghi vào nhật ký.",
+        "Search by student code or name. Each time a record is opened, the log keeps it.") },
     ROOMS,
   ],
   board: [
@@ -67,8 +86,8 @@ export const BY_ROLE: Record<string, Entry[]> = {
   ],
   admin: [
     { href: "/admin?tab=accounts", title: both("Tài khoản", "Accounts"),
-      text: both("Khóa, mở khóa và xem các lần đăng nhập. Mật khẩu được đổi bằng công cụ trên máy chủ, không đổi trên trang.",
-        "Lock, unlock and read the sign-ins. Passwords are changed with a tool on the server, not on a page.") },
+      text: both("Khóa, mở khóa, xem các lần đăng nhập. Khi bật quản lý tài khoản, bạn tạo tài khoản, sửa thông tin và cấp mật khẩu tạm ngay trên trang; mật khẩu tạm chỉ hiện một lần.",
+        "Lock, unlock and read the sign-ins. With account management switched on you create accounts, edit them and issue temporary passwords here; a temporary password is shown once.") },
     { href: "/admin/features", title: both("Bật hoặc tắt tính năng", "Switch features on or off"),
       text: both("Tắt một tính năng là ẩn nó với mọi người và dừng việc nền của nó. Dữ liệu được giữ nguyên.",
         "Switching a feature off hides it from everyone and stops its background work. Its data stays.") },
@@ -93,8 +112,8 @@ export const ASSISTANT: Entry[] = [
 
 export const ACCOUNT: Entry[] = [
   { title: both("Quên mật khẩu", "Forgotten password"),
-    text: both("Liên hệ người đã cấp tài khoản cho bạn để được đặt mật khẩu mới. Campus 24/7 không gửi mật khẩu qua thư điện tử và không bao giờ hỏi mật khẩu của trường.",
-      "Contact the person who gave you the account to have a new password set. Campus 24/7 never e-mails passwords and never asks for your university password.") },
+    text: both("Liên hệ người đã cấp tài khoản cho bạn để nhận mật khẩu tạm; lần đăng nhập sau bạn đặt mật khẩu mới của mình. Campus 24/7 không gửi mật khẩu qua thư điện tử và không bao giờ hỏi mật khẩu của trường.",
+      "Contact the person who gave you the account for a temporary password; you choose your own at the next sign-in. Campus 24/7 never e-mails passwords and never asks for your university password.") },
   { title: both("Tài khoản bị khóa hoặc thử sai nhiều lần", "Locked account or too many attempts"),
     text: both("Thử sai nhiều lần thì đợi vài phút rồi thử lại. Nếu màn hình báo tài khoản đã bị khóa, chỉ quản trị hệ thống mở lại được.",
       "After too many wrong attempts, wait a few minutes and try again. If the page says the account is locked, only the system administrator can unlock it.") },
@@ -106,5 +125,5 @@ export const ACCOUNT: Entry[] = [
       "Try again after a few minutes. If it still fails, send the system administrator the error code on the page and the time: the code finds the right log line.") },
 ];
 
-export const read = (entries: Entry[], language: Language): Step[] =>
-  entries.map(entry => ({ title: entry.title[language], text: entry.text[language], href: entry.href }));
+export const read = (entries: Entry[], language: Language, on: (feature: FeatureKey) => boolean = () => true): Step[] =>
+  entries.filter(entry => !entry.feature || on(entry.feature)).map(entry => ({ title: entry.title[language], text: entry.text[language], href: entry.href }));

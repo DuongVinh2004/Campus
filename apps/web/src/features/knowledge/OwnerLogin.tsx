@@ -61,7 +61,8 @@ export function OwnerLogin() {
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: String(data.get("username") ?? "").trim(), password: data.get("password") }) });
               if (response.status === 403) {  // the server says when an administrator locked the account; any other 403 is a refusal like a wrong password
                 const detail = (await response.json().catch(() => null))?.detail;
-                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? say(detail, "This account has been locked. Please contact the administrator.") : t("login.badCredentials"));
+                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? say(detail, "This account has been locked. Please contact the administrator.")
+                  : typeof detail === "string" && detail.startsWith("Mật khẩu tạm đã hết hạn") ? say(detail, "The temporary password has expired. Please ask the administrator for a new one.") : t("login.badCredentials"));
               }
               if (!response.ok) throw new Error(response.status === 401
                 ? t("login.badCredentials")
@@ -69,6 +70,7 @@ export function OwnerLogin() {
                 : t("login.unavailable"));
               const result = await response.json();
               announceSessionChange();
+              if (result.must_change_password) { window.location.assign("/account"); return; }
               const asked = ownPage(new URLSearchParams(window.location.search).get("redirect") ?? "");
               window.location.assign(asked ?? (result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN", "STUDENT"].includes(role)) ? "/" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources"));
             } catch (e) { setError(e instanceof Error ? e.message : t("login.unavailable")); } finally { setBusy(false); }

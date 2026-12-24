@@ -5,6 +5,7 @@
 import React, { useCallback, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
+import { say } from "@/lib/api/page-language";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import {
   TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, newIdempotencyKey, trainingErrorMessage,
@@ -97,6 +98,26 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
   );
 }
 
+/**
+ * Sends a confirmation. The answer can be lost after the server has saved: asking once more with the same key brings that same
+ * answer back (or does the work now), while starting again from a new preview would do it a second time. Null when it is still
+ * not known whether anything was saved; `tell` then has said so.
+ */
+export async function confirmOnce<T>(send: (idempotencyKey: string) => Promise<T>, tell: (text: string) => void): Promise<T | null> {
+  const key = newIdempotencyKey();
+  const unknown = (caught: unknown) => caught instanceof TrainingApiError && caught.status === 0;
+  try { return await send(key); } catch (caught) {
+    if (!unknown(caught)) throw caught;
+    tell(say("Mất kết nối. Đang kiểm tra kết quả…", "Connection lost. Checking what happened…"));
+    try { return await send(key); } catch (again) {
+      if (!unknown(again)) throw again;
+      tell(say("Mất kết nối nên chưa rõ đã ghi hay chưa. Hãy tải lại trang để xem trước khi làm lại.",
+        "The connection was lost, so it is not known whether this was saved. Reload the page to check before trying again."));
+      return null;
+    }
+  }
+}
+
 export interface WriteCard extends Omit<ConfirmOptions, "description"> { description?: ReactNode }
 
 /**
@@ -142,19 +163,7 @@ export function useTrainingWrite() {
         details: card.details,
       });
       if (!ok) return null;
-      // The answer can be lost after the server has saved. Asking once more with the same key brings that same answer
-      // back (or does the work now); starting again from a new preview would do it a second time.
-      const key = newIdempotencyKey();
-      const unknown = (caught: unknown) => caught instanceof TrainingApiError && caught.status === 0;
-      const result = await action.confirm(preview.preview_id, key).catch(async (caught: unknown) => {
-        if (!unknown(caught)) throw caught;
-        setError("Mất kết nối. Đang kiểm tra kết quả…");
-        try { return await action.confirm(preview.preview_id, key); } catch (again) {
-          if (!unknown(again)) throw again;
-          setError("Mất kết nối nên chưa rõ đã ghi hay chưa. Hãy tải lại trang để xem trước khi làm lại.");
-          return null;
-        }
-      });
+      const result = await confirmOnce(key => action.confirm(preview.preview_id, key), setError);
       setFindings([]);
       if (result !== null) setError(null);
       return result;

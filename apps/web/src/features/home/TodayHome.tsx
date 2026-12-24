@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, ArrowUp, BookOpen, Building2, CalendarDays, CircleCheck, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
-  ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, Sparkles, type LucideIcon,
+  ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, CircleCheck, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
+  ContactRound, FileCheck2, ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, Sparkles, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import { FeatureGate, useNavEnabled } from "../../lib/features";
@@ -22,6 +22,7 @@ import { HeroFigures, HeroNext, HeroSignIn } from "./HeroSide";
 import { LoadProblem, Rows, useFlagsSettled, useLoaded, type Loaded } from "./loaded";
 import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
 import { TodayTasks } from "../proactive/TodayTasks";
+import { WaitingPanel } from "../records/WaitingPanel";
 import { CaseStatus } from "../tickets/CaseStatus";
 
 const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
@@ -35,15 +36,21 @@ const HINTS: Record<string, MessageKey> = {
   services: "today.hint.services", rooms: "today.hint.rooms", learning: "today.hint.learning", policySimulator: "today.hint.policy", schedule: "today.hint.schedule",
   announcements: "today.hint.news", staff: "today.hint.staff", announcementsManage: "today.hint.compose", admin: "today.hint.admin", knowledge: "today.hint.sources",
   documents: "today.hint.documents", training: "today.hint.training", trainingApprovals: "today.hint.approvals",
+  classes: "today.hint.classes", grades: "today.hint.grades", gradeApprovals: "today.hint.gradeApprovals", studentRecords: "today.hint.records",
 };
+const SHORTCUTS_SHOWN = 4; // the first of these that are switched on
+const CLASSES: Shortcut = { feature: "classes", label: "nav.classes", href: "/classes", icon: UsersRound };
 const SHORTCUTS: Record<string, Shortcut[]> = {
   student: [
     { feature: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList },
+    CLASSES,
+    { feature: "grades", label: "nav.grades", href: "/grades", icon: Award },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
     { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
     { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck },
   ],
   lecturer: [
+    CLASSES,
     { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
     { feature: "schedule", label: "rooms4.23", href: "/schedule", icon: CalendarDays },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
@@ -63,6 +70,8 @@ const SHORTCUTS: Record<string, Shortcut[]> = {
   ],
   training: [
     { feature: "training", label: "nav.training", href: "/training", icon: School },
+    { feature: "gradeApprovals", label: "nav.gradeApprovals", href: "/grades/approvals", icon: FileCheck2 },
+    { feature: "studentRecords", label: "nav.studentRecords", href: "/student-records", icon: ContactRound },
     { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
     { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
@@ -206,6 +215,8 @@ function TodayContent() {
   const held = <span className="campus-skeleton today-held" aria-hidden="true" />; // the place of a card that may be switched on
   const [now, setNow] = useState(0);
   useEffect(() => setNow(Date.now()), []);
+  const [classWork, setClassWork] = useState(false); // something waits in the classes, so "nothing to do today" would be wrong
+  const foundClassWork = useCallback(() => setClassWork(true), []);
 
   const loadSchedule = useCallback(() => {
     const at = Date.now();
@@ -236,7 +247,7 @@ function TodayContent() {
     return t("today.other");
   })();
 
-  const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature));
+  const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature)).slice(0, SHORTCUTS_SHOWN);
   const name = actor?.displayName;
   const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)).replace("Chủ Nhật", "Chủ nhật") : "";
 
@@ -296,8 +307,8 @@ function TodayContent() {
             {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
             {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
           </div>
-          <div data-tile="cases">{role === "student" && enabled("tickets") && <OpenCases />}</div>
-          <div data-tile="tasks"><FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person} /></FeatureGate></div>
+          <div data-tile="cases">{(person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} />}{role === "student" && enabled("tickets") && <OpenCases />}</div>
+          <div data-tile="tasks"><FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
           <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
         </div>
       )}

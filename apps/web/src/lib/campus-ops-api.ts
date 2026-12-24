@@ -243,7 +243,7 @@ export interface AuditPage { items: AuditEntry[]; next_before_id: number | null;
 export interface AuditFilters { actor?: string; action?: string; resource?: string; from?: string; to?: string }
 export interface AdminAccount {
   subject_id: string; display_name: string; username: string; roles: string[]; code: string; source: string; class_code?: string | null;
-  locked: boolean; lock_reason: string | null; lockable: boolean;
+  locked: boolean; lock_reason: string | null; lockable: boolean; editable?: boolean; can_reset?: boolean;
 }
 /** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
 export interface SignInEntry {
@@ -308,6 +308,13 @@ const AUDIT_LABELS: Record<string, string> = {
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
+  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_password": "Cấp mật khẩu tạm",
+  "account.clear_contact": "Xóa thông tin liên hệ của một người", "account.password": "Tự đổi mật khẩu", "account.profile": "Sửa thông tin liên hệ của mình", "account.sessions_closed": "Đăng xuất thiết bị khác",
+  "classes.export": "Tải danh sách lớp", "classes.sample_data": "Nạp dữ liệu lớp học mô phỏng", "attendance.save": "Ghi điểm danh",
+  "leave.create": "Gửi đơn xin nghỉ", "leave.cancel": "Hủy đơn xin nghỉ", "leave.decide": "Trả lời đơn xin nghỉ",
+  "grades.scheme": "Đặt cơ cấu điểm", "grades.save": "Nhập điểm", "grades.share": "Cho xem điểm quá trình", "grades.recognise": "Ghi công nhận tín chỉ", "grades.submit": "Gửi duyệt bảng điểm",
+  "grades.approve": "Duyệt bảng điểm", "grades.return": "Trả lại bảng điểm", "grades.publish": "Công bố điểm", "grades.due": "Đặt hạn gửi điểm", "grades.export": "Tải bảng điểm",
+  "grades.change_propose": "Đề nghị sửa điểm", "grades.change_decide": "Trả lời đề nghị sửa điểm", "grades.change_apply": "Áp dụng điểm đã sửa", "student_record.view": "Mở hồ sơ sinh viên",
   "audit.export": "Xuất nhật ký", "source.read": "Mở nguồn trích dẫn", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
   "push.release": "Gỡ thông báo trên máy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
@@ -345,7 +352,7 @@ export function auditActionLabel(action: string): string {
   // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
     knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
-    training: "Đào tạo", privacy: "Dữ liệu cá nhân" };
+    training: "Đào tạo", privacy: "Dữ liệu cá nhân", classes: "Lớp học", attendance: "Điểm danh", leave: "Đơn xin nghỉ", grades: "Điểm" };
   const prefix = action.split(".")[0];
   return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }

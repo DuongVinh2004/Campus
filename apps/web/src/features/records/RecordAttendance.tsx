@@ -1,0 +1,115 @@
+"use client";
+
+// One session's attendance, made for a phone held in one hand in front of a class: everybody starts as present (or excused, with an
+// approved request), so the lecturer touches only the ones who are not there, then saves.
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, MessageSquarePlus } from "lucide-react";
+import { Field, SearchField } from "@/components/shared/fields";
+import { useT } from "@/lib/i18n";
+import { classesApi, type ClassDetail, type AttendanceSheet, type AttendanceState, type SheetRow } from "@/lib/records-api";
+import { whenIn } from "@/lib/vn-date";
+import { AbsencePill, Empty, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, sessionDay, sessionTime, STATES, useLoad, useRecordWrite, useUnsaved } from "./shared";
+
+interface Draft { state: AttendanceState; minutes: string; note: string }
+const BUTTON: Record<AttendanceState, string> = { PRESENT: "Có mặt", LATE: "Muộn", EXCUSED: "Có phép", UNEXCUSED: "Vắng" };
+const SEARCH_FROM = 15;
+const draftOf = (row: SheetRow): Draft => ({ state: row.state ?? "PRESENT", minutes: row.minutes_missed ? String(row.minutes_missed) : "", note: row.note });
+
+export function RecordAttendance({ section, meetingKey, onSaved }: { section: Pick<ClassDetail, "id" | "course_name" | "section_code">; meetingKey: string; onSaved: () => void }) {
+  const sectionId = section.id;
+  const sheet = useLoad(`sheet:${sectionId}:${meetingKey}`, () => classesApi.sheet(sectionId, meetingKey));
+  const back = `/classes?id=${encodeURIComponent(sectionId)}&tab=attendance`;
+  const leave = <Link href={back} className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />Các buổi học</Link>;
+  if (sheet.error || sheet.forbidden) return <>{leave}<LoadError message={sheet.error ?? "Bạn không có quyền xem buổi học này."} onRetry={sheet.reload} /></>;
+  if (!sheet.data) return <>{leave}<Loading label="Đang tải danh sách lớp…" /></>;
+  return <>{leave}<Sheet key={sheet.data.revision} data={sheet.data} sectionId={sectionId} name={`${section.course_name}, lớp ${section.section_code}`} back={back} onSaved={onSaved} onStale={sheet.reload} /></>;
+}
+
+function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: AttendanceSheet; sectionId: string; name: string; back: string; onSaved: () => void; onStale: () => void }) {
+  const t = useT();
+  const router = useRouter();
+  const write = useRecordWrite();
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(data.items.filter(row => row.joined).map(row => [row.enrolment_id, draftOf(row)])));
+  const [noting, setNoting] = useState<Record<string, boolean>>({});
+  const [words, setWords] = useState("");
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [needReason, setNeedReason] = useState(false);
+  const counts = useMemo(() => Object.values(drafts).reduce((sum, d) => ({ ...sum, [d.state]: sum[d.state] + 1 }), { PRESENT: 0, LATE: 0, EXCUSED: 0, UNEXCUSED: 0 } as Record<AttendanceState, number>), [drafts]);
+  useUnsaved(touched);
+
+  const change = (id: string, part: Partial<Draft>) => { setDrafts(all => ({ ...all, [id]: { ...all[id], ...part } })); setTouched(true); };
+  const save = async () => {
+    if (data.reason_needed && reason.trim().length < NOTE_MIN) { setNeedReason(true); document.getElementById("attendance-reason")?.focus(); return; }
+    const done = await write.run(classesApi.saveAttendance({
+      section_id: sectionId, meeting_key: data.session.key, revision: data.revision, ...(data.reason_needed ? { reason: reason.trim() } : {}),
+      marks: Object.entries(drafts).map(([enrolment_id, d]) => ({ enrolment_id, state: d.state, ...(d.state === "LATE" && d.minutes ? { minutes_missed: Number(d.minutes) } : {}), ...(d.note.trim() ? { note: d.note.trim() } : {}) })),
+    }), { title: data.revision ? "Lưu thay đổi điểm danh?" : "Lưu điểm danh?", confirmLabel: "Lưu điểm danh" });
+    if (!done) return;
+    setTouched(false);
+    onSaved();
+    router.push(back);
+  };
+
+  const rows = data.items.filter(row => matches(words, row.student_code, row.display_name));
+  const closed = data.state === "UPCOMING" ? "Buổi học chưa bắt đầu nên chưa điểm danh được." : data.state === "CANCELLED" ? "Buổi học đã hủy nên không điểm danh."
+    : data.state === "OFFICE" ? "Bảng điểm của lớp đã gửi duyệt. Chỉ Phòng Đào tạo sửa được điểm danh." : "Bạn xem được điểm danh, chỉ giảng viên của lớp ghi được.";
+  return (
+    <>
+      <section className="campus-panel rec-panel" aria-label="Buổi học">
+        <p className="rec-roll-class">{name}</p>
+        <h2>{sessionDay(data.session, t)}, {sessionTime(data.session)}</h2>
+        <p className="campus-note">Tuần {data.session.week}{data.session.room && `, phòng ${data.session.room}`}. {data.taken_at ? `Đã lưu ${whenIn(data.taken_at, t)}.` : data.can_save ? "Mọi sinh viên đang để có mặt; chạm để đổi những bạn vắng hoặc đi muộn." : "Chưa điểm danh."}</p>
+        {!data.can_save && <div className="campus-alert" data-tone="info"><p>{closed}</p></div>}
+      </section>
+      <section className="campus-panel rec-panel" aria-label="Danh sách điểm danh">
+        {data.items.length >= SEARCH_FROM && <SearchField label="Tìm sinh viên" value={words} placeholder="Mã sinh viên hoặc họ tên" onChange={setWords} />}
+        {data.items.length === 0 ? <Empty>Lớp chưa có sinh viên.</Empty> : rows.length === 0 ? <Empty>Không có sinh viên nào khớp.</Empty> : (
+          <ul className="rec-roll">{rows.map(row => {
+            const d = drafts[row.enrolment_id];
+            const who = row.display_name ?? "Chưa có tên";
+            return (
+              <li key={row.enrolment_id} data-state={d?.state}>
+                <p className="rec-roll-who"><span>{row.student_code}</span><strong>{who}</strong>
+                  <small>{row.class_code}{row.on_leave && <span className="campus-pill" data-tone="info">Có đơn đã duyệt</span>}<AbsencePill absence={row.absence} /></small></p>
+                {!d ? <p className="campus-note">Chưa vào lớp ở buổi này.</p> : !data.can_save ? <p className="rec-roll-state">{row.saved ? BUTTON[d.state] : "Chưa ghi"}{row.saved && d.note && `: ${d.note}`}</p> : (
+                  <>
+                    <fieldset className="rec-states"><legend className="sr-only">{row.student_code} {who}</legend>
+                      {STATES.map(state => <label key={state} data-state={state}><input type="radio" name={`state-${row.enrolment_id}`} checked={d.state === state} onChange={() => change(row.enrolment_id, { state })} /><span>{BUTTON[state]}</span></label>)}
+                    </fieldset>
+                    {(d.state === "LATE" || noting[row.enrolment_id] || d.note) ? (
+                      <div className="rec-roll-more">
+                        {d.state === "LATE" && <Field label="Số phút muộn" hint="Để trống thì không tính vào tỉ lệ vắng."><input inputMode="numeric" maxLength={3} value={d.minutes} onChange={event => change(row.enrolment_id, { minutes: event.target.value.replace(/\D/g, "") })} /></Field>}
+                        <Field label="Ghi chú (không bắt buộc)"><input maxLength={200} value={d.note} onChange={event => change(row.enrolment_id, { note: event.target.value })} /></Field>
+                      </div>
+                    ) : d.state !== "PRESENT" && <button type="button" className="campus-text-button" onClick={() => setNoting(all => ({ ...all, [row.enrolment_id]: true }))}><MessageSquarePlus size={18} aria-hidden="true" />Ghi chú<span className="sr-only"> cho {who}</span></button>}
+                  </>
+                )}
+              </li>
+            );
+          })}</ul>
+        )}
+      </section>
+      {data.can_save && data.items.length > 0 && (
+        <>
+          {data.reason_needed && (
+            <section className="campus-panel rec-panel" aria-label="Lý do">
+              <Field label={`Lý do ghi hoặc sửa (ít nhất ${NOTE_MIN} ký tự)`} hint="Buổi học đã qua hơn 7 ngày, hoặc bạn sửa thay giảng viên. Lý do được giữ cùng lịch sử điểm danh.">
+                <textarea id="attendance-reason" rows={2} maxLength={REASON_MAX} value={reason} aria-invalid={needReason || undefined} onChange={event => { setReason(event.target.value); setNeedReason(false); }} />
+              </Field>
+              {needReason && <p role="alert" className="campus-field-error">Ghi lý do, ít nhất {NOTE_MIN} ký tự.</p>}
+            </section>
+          )}
+          <RecordOutcome write={write} />
+          {write.error && <button type="button" className="campus-text-button" onClick={onStale}>Tải lại danh sách</button>}
+          <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm danh">
+            <p aria-live="polite"><strong>{counts.PRESENT} có mặt</strong><span>{[counts.UNEXCUSED && `${counts.UNEXCUSED} vắng`, counts.EXCUSED && `${counts.EXCUSED} có phép`, counts.LATE && `${counts.LATE} muộn`].filter(Boolean).join(", ") || "Không ai vắng"}</span></p>
+            <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm danh"}</button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

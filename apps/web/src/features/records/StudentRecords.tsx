@@ -1,0 +1,93 @@
+"use client";
+
+// /student-records (Vietnamese only): one student's class, contact, courses and, for the training office, results. An officer of
+// another unit finds only students who have a case with that unit. Every opening is written to the log.
+import React, { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ChevronRight } from "lucide-react";
+import { SearchField } from "@/components/shared/fields";
+import { studentRecordsApi, type StudentRecord } from "@/lib/records-api";
+import { roleGate, useShellActor } from "@/lib/shell-actor";
+import { TranscriptView } from "./TranscriptView";
+import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, RecordsNote, useLoad } from "./shared";
+
+/** UAM student_record.view. */
+const READERS = ["TRAINING_OFFICER", "SUPPORT_OFFICER"];
+const WHO = "Phòng Đào tạo và cán bộ xử lý hồ sơ";
+const SHORTEST = 3;
+
+export function StudentRecords() {
+  const params = useSearchParams();
+  const gate = roleGate(useShellActor(), READERS);
+  if (gate === "deny") return <Forbidden who={WHO} />;
+  if (gate === "wait") return <Loading />;
+  const code = params.get("code");
+  return <div className="tr-office rec">{code ? <Opened key={code} code={code} words={params.get("q") ?? ""} /> : <Find key={params.get("q")} words={params.get("q") ?? ""} />}<RecordsNote /></div>;
+}
+
+const listHref = (words: string) => `/student-records${words ? `?q=${encodeURIComponent(words)}` : ""}`;
+
+function Find({ words }: { words: string }) {
+  const router = useRouter();
+  const [text, setText] = useState(words);
+  const [short, setShort] = useState(false);
+  const found = useLoad(words ? `find-student:${words}` : null, () => studentRecordsApi.search(words));
+  const search = (event: FormEvent) => {
+    event.preventDefault();
+    const asked = text.trim();
+    setShort(asked.length < SHORTEST);
+    if (asked.length >= SHORTEST) router.push(listHref(asked));
+  };
+  return (
+    <section className="campus-panel rec-panel" aria-label="Tìm sinh viên">
+      <form className="rec-find" role="search" onSubmit={search} noValidate>
+        <SearchField label="Mã sinh viên hoặc họ tên" value={text} placeholder="Ví dụ: 0212367 hoặc Nguyễn Văn A" onChange={value => { setText(value); setShort(false); }} />
+        <button type="submit" className="fluent-btn-primary">Tìm</button>
+      </form>
+      {short && <p role="alert" className="campus-field-error">Nhập ít nhất {SHORTEST} ký tự.</p>}
+      {found.forbidden ? <Forbidden who={WHO} /> : found.error ? <LoadError message={found.error} onRetry={found.reload} /> : !words ? <p className="campus-note">Mỗi lần mở hồ sơ đều được ghi nhật ký. Chỉ mở khi cần cho công việc.</p> : !found.data ? <Loading label="Đang tìm…" /> : (
+        <>
+          {found.data.items.length === 0 ? <Empty>{found.data.all_students ? "Không tìm thấy sinh viên nào." : "Không tìm thấy trong những sinh viên có hồ sơ gửi tới đơn vị của bạn."}</Empty> : (
+            <ul className="rec-sessions">{found.data.items.map(item => (
+              <li key={item.student_code}><Link className="rec-session" href={`/student-records?code=${encodeURIComponent(item.student_code)}&q=${encodeURIComponent(words)}`}>
+                <span><strong>{item.student_code} {item.display_name}</strong><span>{item.class_code ? `Lớp ${item.class_code}` : "Chưa có lớp"}</span></span><span className="rec-session-do">Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+            ))}</ul>
+          )}
+          {found.data.more && <p className="campus-note">Chỉ hiện {found.data.limit} người đầu tiên. Nhập thêm để thu hẹp.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+const CONTACT: [keyof StudentRecord["contact"], string][] = [["phone", "Điện thoại"], ["personal_email", "Email cá nhân"], ["address", "Địa chỉ liên hệ"], ["emergency_name", "Người liên hệ khi khẩn cấp"], ["emergency_relation", "Quan hệ"], ["emergency_phone", "Điện thoại người đó"]];
+
+function Opened({ code, words }: { code: string; words: string }) {
+  const record = useLoad(`student:${code}`, () => studentRecordsApi.open(code));
+  const back = <Link href={listHref(words)} className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />Tìm sinh viên khác</Link>;
+  if (record.forbidden) return <>{back}<Forbidden who={WHO} /></>;
+  if (record.error) return <>{back}<LoadError message={record.error} onRetry={record.reload} /></>;
+  if (!record.data) return <>{back}<Loading label="Đang mở hồ sơ…" /></>;
+  const { person, contact, classes, transcript } = record.data;
+  const reach = CONTACT.filter(([key]) => key in contact).map(([key, label]) => ({ label, value: contact[key] || "Chưa có" }));
+  return (
+    <>
+      {back}
+      <section className="campus-panel rec-panel" aria-label="Thông tin sinh viên">
+        <h2>{person.display_name ?? "Chưa có tên"}</h2>
+        <Facts items={[{ label: "Mã sinh viên", value: person.student_code }, { label: "Lớp", value: person.class_code || "Chưa có" }, { label: "Ngành", value: person.program_code || "Chưa có" }, { label: "Khóa", value: person.cohort || "Chưa có" }]} />
+        <h3>Liên hệ</h3>
+        <Facts items={reach} />
+        <p className="campus-note">Thông tin liên hệ do sinh viên tự khai, chưa được đối chiếu.</p>
+      </section>
+      <section className="campus-panel rec-panel" aria-label="Lớp học phần">
+        <h2>Lớp học phần</h2>
+        {classes.length === 0 ? <Empty>Sinh viên chưa có lớp học phần nào.</Empty> : (
+          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span>{item.section_code} · {item.credits} tín chỉ · {item.term_name} · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
+        )}
+      </section>
+      {transcript && <><h2 className="rec-part">Kết quả học tập</h2><TranscriptView data={transcript} /></>}
+    </>
+  );
+}

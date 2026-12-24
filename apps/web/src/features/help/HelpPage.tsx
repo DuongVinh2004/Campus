@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { useFeatureCheck } from "@/lib/features";
 import { useLanguage } from "@/lib/i18n";
 import { useShellRole } from "@/lib/shell-actor";
 import { ACCOUNT, ASSISTANT, BY_ROLE, read, type Step } from "./help-content";
@@ -23,10 +24,11 @@ function Steps({ title, steps }: { title: string; steps: Step[] }) {
 function Help() {
   const { language, t } = useLanguage();
   const role = useShellRole();
+  const on = useFeatureCheck();
   const mine = role ? BY_ROLE[role] : undefined;
   return (
     <>
-      {mine && <Steps title={t("help.yours")} steps={read(mine, language)} />}
+      {mine && <Steps title={t("help.yours")} steps={read(mine, language, on)} />}
       <Steps title={t("help.assistant")} steps={read(ASSISTANT, language)} />
       <Steps title={t("help.account")} steps={read(ACCOUNT, language)} />
     </>

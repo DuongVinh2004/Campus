@@ -122,6 +122,15 @@ describe("training office and registration toasts", () => {
     expect(TRAINING_ACTION_MESSAGES["meeting.change"]).toBe("Đã điều chỉnh buổi học.");
   });
 
+  it("has a sentence for every action of classes, marks and accounts, and is silent until it is confirmed", () => {
+    const actions = ["attendance.save", "leave.create", "leave.cancel", "leave.decide", "grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit",
+      "grades.approve", "grades.return", "grades.publish", "grades.due", "grades.change_propose", "grades.change_decide", "grades.change_apply",
+      "account.create", "account.import", "account.update", "account.reset_password", "account.clear_contact"];
+    expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
+    for (const url of ["/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview"]) expect(isSilent("POST", url), url).toBe(true);
+    for (const url of ["/v1/classes/previews/p1:confirm", "/v1/grades/previews/p1:confirm", "/v1/admin/accounts/previews/p1:confirm", "/v1/account/password"]) expect(isSilent("POST", url), url).toBe(false);
+  });
+
   it("names the confirmed action in the toast and stays silent on its preview", async () => {
     const original = window.fetch;
     const outcomes: MutationOutcome[] = [];

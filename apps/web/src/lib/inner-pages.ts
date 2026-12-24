@@ -44,6 +44,7 @@ export interface InnerPage { label: string; href: string; also?: string; feature
 /** What the search finds inside the page behind a menu entry (only while something is typed). The entry itself is not repeated. */
 export function innerPages(navKey: string, roles: readonly string[]): InnerPage[] {
   if (navKey === "training") return OFFICE_TABS.filter(tab => tab.key !== "overview").map(tab => ({ label: tab.label, href: `/training?tab=${tab.key}` }));
+  if (navKey === "gradeApprovals") return [{ label: "Tiến độ nhập điểm", href: "/grades/approvals?tab=progress", also: "hạn nhập điểm" }, { label: "Cơ cấu điểm", href: "/grades/approvals?tab=schemes", also: "trọng số, hình thức thi" }];
   if (navKey === "admin") return [
     ...ADMIN_TABS.filter(tab => tab.key !== "figures" && (!SYSTEM_ADMIN_TABS.has(tab.key) || roles.includes("SYSTEM_ADMIN"))).map(tab => ({ label: tab.label, href: `/admin?tab=${tab.key}` })),
     { label: "Tính năng", href: "/admin/features", also: "bật tắt tính năng" },
@@ -58,4 +59,5 @@ export const ALSO_CALLED: Record<string, MessageKey> = {
   schedule: "gsearch.also.schedule", registration: "gsearch.also.registration", services: "gsearch.also.services", tickets: "gsearch.also.tickets",
   learning: "gsearch.also.learning", rooms: "gsearch.also.rooms", notifications: "gsearch.also.notifications", policySimulator: "gsearch.also.policySimulator",
   privacy: "gsearch.also.privacy", help: "gsearch.also.help", trainingAssignments: "gsearch.also.trainingAssignments", trainingApprovals: "gsearch.also.trainingApprovals", staff: "gsearch.also.staff",
+  classes: "gsearch.also.classes", grades: "gsearch.also.grades", gradeApprovals: "gsearch.also.gradeApprovals", studentRecords: "gsearch.also.studentRecords", account: "gsearch.also.account",
 };

@@ -1,0 +1,198 @@
+"use client";
+
+// /account: who the school says one is (read only, with the student code), the contact details one keeps up to date, the password
+// and the places one is signed in. With a temporary password only the change of the password is open.
+import React, { useState } from "react";
+import Link from "next/link";
+import { Check, Copy, MonitorSmartphone } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { FeatureOff } from "@/features/training/TrainingPage";
+import { accountApi, type AccountProfile, type AccountSession, type ContactField, type EmergencyField } from "@/lib/account-api";
+import { useFeature } from "@/lib/features";
+import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
+import { ROLE_LABEL } from "@/lib/role-labels";
+import { useShellActor } from "@/lib/shell-actor";
+import { TrainingApiError, trainingErrorMessage } from "@/lib/training-api";
+import { fullDate, whenIn } from "@/lib/vn-date";
+import { Facts, Loading, LoadError, useLoad } from "@/features/records/shared";
+import { PasswordForm } from "./PasswordForm";
+
+export function AccountPageBody() {
+  const t = useT();
+  return (
+    <AppShell activeNav="account">
+      <div className="campus-page campus-training">
+        <header className="campus-page-heading"><div><h1>{t("nav.account")}</h1><p>{t("me.lead")}</p></div></header>
+        <Body />
+      </div>
+    </AppShell>
+  );
+}
+
+function Body() {
+  const on = useFeature("account.profile");
+  const actor = useShellActor();
+  // The change of a temporary password works even while the page itself is switched off: without it nobody could go on.
+  if (actor?.mustChangePassword) return <Forced />;
+  return on ? <Profile /> : <FeatureOff />;
+}
+
+function Forced() {
+  const t = useT();
+  const on = useFeature("account.profile");
+  const mine = useLoad(on ? "account" : null, accountApi.profile);
+  return (
+    <div className="tr-office rec">
+      <section className="campus-panel rec-panel" aria-label={t("pwd.title")}>
+        <h2>{t("pwd.forcedTitle")}</h2>
+        <p className="campus-note">{t("pwd.forced")}</p>
+        <PasswordForm forced rules={mine.data?.password.rules ?? [t("pwd.rules")]} username={mine.data?.username ?? ""} onDone={() => window.location.assign("/")} />
+      </section>
+    </div>
+  );
+}
+
+function Profile() {
+  const t = useT();
+  const mine = useLoad("account", accountApi.profile);
+  const [saved, setSaved] = useState<AccountProfile | null>(null);
+  if (mine.error || mine.forbidden) return <LoadError message={mine.error ?? t("me.noAccess")} onRetry={mine.reload} />;
+  const me = saved ?? mine.data;
+  if (!me) return <Loading label={t("me.loading")} />;
+  const reload = () => { setSaved(null); mine.reload(); };
+  return (
+    <div className="tr-office rec acc">
+      <Identity me={me} />
+      <Details key={`contact-${me.revision}`} me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={reload} />
+      {me.emergency && <Details key={`emergency-${me.revision}`} me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={reload} />}
+      <Password me={me} onDone={reload} />
+      <Sessions />
+      <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
+    </div>
+  );
+}
+
+const PLACE: Record<string, MessageKey> = { class_code: "me.class", program_code: "me.program", cohort: "me.cohort", department_code: "me.department", faculty_code: "me.faculty" };
+const ROLE_KEY: Record<string, MessageKey> = { STUDENT: "me.roleStudent", LECTURER: "me.roleLecturer", DEPARTMENT_HEAD: "me.roleHead", TRAINING_OFFICER: "me.roleOffice", SUPPORT_OFFICER: "me.roleOfficer", ACADEMIC_BOARD: "me.roleBoard" };
+
+function Identity({ me }: { me: AccountProfile }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const student = me.roles.includes("STUDENT");
+  const copy = async () => { try { await navigator.clipboard.writeText(me.code); setCopied(true); } catch { setCopied(false); } };
+  return (
+    <section className="campus-panel rec-panel" aria-label={t("me.identity")}>
+      <h2>{me.display_name}</h2>
+      {me.code && (
+        <p className="acc-code"><span>{t(student ? "me.studentCode" : "me.staffCode")}</span><strong>{me.code}</strong>
+          <button type="button" className="campus-text-button" onClick={() => void copy()}>{copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}{t(copied ? "me.copied" : "me.copy")}</button>
+          <span role="status" className="sr-only">{copied ? t("me.copied") : ""}</span></p>
+      )}
+      <Facts items={[
+        { label: t("me.role"), value: me.roles.map(role => ROLE_KEY[role] ? t(ROLE_KEY[role]) : ROLE_LABEL[role] ?? role).join(", ") },
+        ...me.place.map(item => ({ label: PLACE[item.key] ? t(PLACE[item.key]) : item.label, value: item.value })),
+        { label: t("me.birth"), value: me.birth_date ? fullDate(me.birth_date) : t("me.notRecorded") },
+        ...(me.username ? [{ label: t("me.username"), value: me.username }] : []),
+      ]} />
+      <p className="campus-note">{t("me.schoolData")} <Link href="/privacy#requests">{t("me.correct")}</Link></p>
+    </section>
+  );
+}
+
+type FieldName = ContactField | EmergencyField;
+interface FieldSpec { name: FieldName; label: MessageKey; type: "text" | "email" | "tel"; complete?: string; max: number; choice?: true }
+const CONTACT: FieldSpec[] = [
+  { name: "personal_email", label: "me.email", type: "email", complete: "email", max: 254 }, { name: "phone", label: "me.phone", type: "tel", complete: "tel", max: 30 },
+  { name: "address", label: "me.address", type: "text", complete: "street-address", max: 200 },
+];
+const EMERGENCY: FieldSpec[] = [
+  { name: "emergency_name", label: "me.emName", type: "text", max: 100 }, { name: "emergency_phone", label: "me.emPhone", type: "tel", max: 30 },
+  { name: "emergency_relation", label: "me.emRelation", type: "text", max: 30, choice: true },
+];
+const RELATION: Record<string, MessageKey> = { "Bố": "me.father", "Mẹ": "me.mother", "Anh chị em": "me.sibling", "Vợ hoặc chồng": "me.spouse", "Người giám hộ": "me.guardian", "Khác": "me.other" };
+
+/** One group of details: read until "Sửa" is pressed, then a form that sends only what changed. */
+function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountProfile; title: MessageKey; note: MessageKey; fields: FieldSpec[]; onSaved: (me: AccountProfile) => void; onStale: () => void }) {
+  const t = useT();
+  const now = { ...me.contact, ...me.emergency } as Record<FieldName, string>;
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
+  const shown = (field: FieldSpec) => { const value = now[field.name]; return !value ? t("me.empty") : field.choice && RELATION[value] ? t(RELATION[value]) : value; };
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const changes = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()]).filter(([name, value]) => value !== now[name as FieldName]));
+    if (!Object.keys(changes).length) { setEditing(false); return; }
+    setBusy(true); setError("");
+    try { onSaved(await accountApi.update(me.revision, changes)); } catch (caught) {
+      setStale(caught instanceof TrainingApiError && caught.code === "STALE_PROFILE");
+      setError(trainingErrorMessage(caught, t("me.saveFailed")));
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="campus-panel rec-panel" aria-label={t(title)}>
+      <div className="campus-panel-head"><h2>{t(title)}</h2>{!editing && <button type="button" className="campus-text-button" onClick={() => setEditing(true)}>{t("me.edit")}<span className="sr-only"> {t(title)}</span></button>}</div>
+      <p className="campus-note">{t(note)}</p>
+      {!editing ? <Facts items={fields.map(field => ({ label: t(field.label), value: shown(field) }))} /> : (
+        <form className="campus-checked-form" noValidate aria-label={t(title)} onSubmit={event => void save(event)}>
+          <div className="campus-fields">{fields.map((field, index) => (
+            <label key={field.name} className="campus-field" data-wide={field.max > 100 || undefined}><span>{t(field.label)}</span>
+              {field.choice ? <select name={field.name} defaultValue={now[field.name]}><option value="">{t("me.choose")}</option>{me.relations.map(value => <option key={value} value={value}>{RELATION[value] ? t(RELATION[value]) : value}</option>)}</select>
+                : <input name={field.name} type={field.type} autoComplete={field.complete ?? "off"} maxLength={field.max} defaultValue={now[field.name]} autoFocus={index === 0} />}</label>
+          ))}</div>
+          {error && <p role="alert" className="campus-field-error">{error}</p>}
+          <div className="campus-form-foot">
+            {stale ? <button type="button" className="fluent-btn-primary" onClick={onStale}>{t("me.reload")}</button> : <button type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
+            <button type="button" className="fluent-btn-secondary" onClick={() => { setEditing(false); setError(""); }}>{t("me.close")}</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function Password({ me, onDone }: { me: AccountProfile; onDone: () => void }) {
+  const { t, language } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const { changeable, changed_at, why, rules } = me.password;
+  return (
+    <section className="campus-panel rec-panel" aria-label={t("pwd.section")}>
+      <div className="campus-panel-head"><h2>{t("pwd.section")}</h2>{changeable && <button type="button" className="campus-text-button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t(open ? "me.close" : "pwd.title")}</button>}</div>
+      <p className="campus-note">{!changeable ? language === "en" ? t("pwd.elsewhere") : why : changed_at ? t("pwd.changed", { when: whenIn(changed_at, t) }) : t("pwd.neverChanged")}</p>
+      {open && changeable && <PasswordForm rules={rules} username={me.username} onDone={() => { setOpen(false); onDone(); }} />}
+    </section>
+  );
+}
+
+function Sessions() {
+  const t = useT();
+  const confirm = useConfirm();
+  const list = useLoad("account-sessions", accountApi.sessions);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true); setError("");
+    try { await work(); list.reload(); } catch (caught) { setError(trainingErrorMessage(caught, t("ses.failed"))); } finally { setBusy(false); }
+  };
+  const closeOthers = async () => { if (await confirm({ title: t("ses.othersAsk"), description: t("ses.othersNote"), confirmLabel: t("ses.others"), cancelLabel: t("rec.back"), destructive: true })) await act(accountApi.closeOthers); };
+  const items: AccountSession[] = list.data ?? [];
+  return (
+    <section className="campus-panel rec-panel" aria-label={t("ses.title")}>
+      <div className="campus-panel-head"><h2>{t("ses.title")}</h2>{items.some(item => !item.current) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void closeOthers()}>{t("ses.others")}</button>}</div>
+      {list.error ? <LoadError message={list.error} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
+        <ul className="campus-entries">{items.map(item => (
+          <li key={item.id} className="campus-entry"><MonitorSmartphone size={22} aria-hidden="true" />
+            <div className="campus-entry-what"><strong>{item.device || t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${t("ses.network", { network: item.network })}`}</span></div>
+            {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void act(() => accountApi.close(item.id))}>{t("ses.close")}<span className="sr-only"> {item.device}</span></button>}</li>
+        ))}</ul>
+      )}
+      {list.data && items.length === 0 && <p className="campus-note">{t("ses.none")}</p>}
+      <p className="campus-note">{t("ses.hint")}</p>
+      {error && <p role="alert" className="campus-field-error">{error}</p>}
+    </section>
+  );
+}
