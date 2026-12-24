@@ -1446,7 +1446,7 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 
 /* Folding rows: curricula, lecturers */
 .campus-folds { display: grid; }
-.campus-folds > details { border-top: 1px solid var(--border-color); }
+.campus-folds > details { min-width: 0; border-top: 1px solid var(--border-color); }
 .campus-folds > details:first-child { border-top: 0; }
 .campus-folds summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; margin-inline: -10px; padding: 9px 10px; border-radius: 12px; cursor: pointer; list-style: none; }
 .campus-folds summary::-webkit-details-marker { display: none; }

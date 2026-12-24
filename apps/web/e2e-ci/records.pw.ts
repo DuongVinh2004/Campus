@@ -38,6 +38,9 @@ test("a lecturer records a class of 50 on a phone: one tap for each absent stude
   expect(taps).toBe(away.length + 2);
   await page.getByRole("button", { name: /Đã điểm danh/ }).click();
   await expect(page.getByText(/47 có mặt, 3 không phép/)).toBeVisible();
+  await page.getByText("Bảng điểm danh cả học kỳ", { exact: true }).click(); // the wide table scrolls inside its card
+  const table = await page.getByRole("region", { name: /Bảng điểm danh/ }).last().boundingBox();
+  expect(table!.x + table!.width).toBeLessThanOrEqual(360);
 });
 
 test("a student sees their own attendance, asks leave, and the lecturer answers", async ({ browser }) => {
