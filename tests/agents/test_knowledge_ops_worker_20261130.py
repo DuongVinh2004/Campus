@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -167,6 +168,14 @@ async def test_the_report_view_checks_retrieval_once_the_document_is_served(tmp_
     assert len(agent.checked) == 1 and platform.admins == ["admin"] * 3
 
 
-def test_the_store_refuses_a_path_that_is_not_a_version_id(tmp_path):
+@pytest.mark.parametrize("name", ["../../etc/passwd", "..", "", V1 + "/x", V1 + "\\x", V1 + "\n", "C:" + V1, "/" + V1])
+def test_the_store_refuses_a_path_that_is_not_a_version_id(tmp_path, name):
     with pytest.raises(ValueError):
-        AgentReviewStore(tmp_path).load("../../etc/passwd")
+        AgentReviewStore(tmp_path).load(name)
+
+
+def test_the_store_keeps_its_files_in_its_folder_also_when_that_is_relative(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    AgentReviewStore(Path("reviews")).save(V1.upper(), {"ok": True})
+    assert [p.name for p in (tmp_path / "reviews").iterdir()] == [f"{V1}.json"]
+    assert AgentReviewStore(tmp_path / "reviews").load(V1) == {"ok": True}
