@@ -113,9 +113,10 @@ def scanner_answers(path: str) -> bool:
 
 def certificate_days(domain: str, now: datetime) -> float | None:
     """Days until the certificate the proxy on this machine shows for the domain ends; None when it shows no valid one."""
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
-        with socket.create_connection(("127.0.0.1", 443), timeout=3) as raw, \
-                ssl.create_default_context().wrap_socket(raw, server_hostname=domain) as secured:
+        with socket.create_connection(("127.0.0.1", 443), timeout=3) as raw, context.wrap_socket(raw, server_hostname=domain) as secured:
             return (ssl.cert_time_to_seconds(secured.getpeercert()["notAfter"]) - now.timestamp()) / 86400
     except (OSError, KeyError, ValueError):
         return None
