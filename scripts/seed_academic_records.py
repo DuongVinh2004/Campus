@@ -70,10 +70,15 @@ class Seeder:
         for x in self.snapshot.exams:
             if x.kind == "FINAL":
                 self.finals[x.section_id] = max(x.ends_at, self.finals.get(x.section_id, x.ends_at))
+        self.open = next((i for i in self.taught if self.enrolled[i["id"]] and not self.completes(i)), None)
         # The two people with the most absences: one who fails the course anyway goes over the limit, one who passes comes near it.
         full = [(i, e) for i in self.taught if i["credits"] > 2 for e in self.enrolled[i["id"]]]
         self.over = next((e["id"] for i, e in full if not passes(e["student_code"], i["course_code"])), None)
         self.near = next((e["id"] for i, e in full if passes(e["student_code"], i["course_code"])), None)
+
+    def completes(self, info: Mapping[str, Any]) -> bool:
+        """Whether this class gets a finished mark sheet: its exam is over, or it is one of the classes that show every step."""
+        return info["id"] in self.finals and self.finals[info["id"]] <= self.now or bool(self.showcase and info["credits"] == 2 and self.enrolled[info["id"]])
 
     def put(self, c: Any, table: str, written_at: datetime | None = None, **values: Any) -> str:
         """`written_at`: when somebody would have written it, for the rows whose page shows the time."""
@@ -96,12 +101,12 @@ class Seeder:
         return {keys[pick(len(keys), e["student_code"], info["section_code"], "buổi")]: state} if state and keys else {}
 
     def attendance(self, c: Any) -> None:
-        for at, info in enumerate(self.taught):
+        for info in self.taught:
             lessons = [x for x in self.lessons[info["id"]] if not x.cancelled]
             taken, teacher = self.records.attendance.sheets_of(self.r, info["id"]), info["lecturer_subject_id"] or NOBODY
             missed = {e["id"]: self.missed(info, e) for e in self.enrolled[info["id"]]}
-            # The last session of the first class stays open: the lecturer has something to do.
-            held = [x for x in (lessons[:-1] if at == 0 else lessons) if x.session.ends_at <= self.now and x.key not in taken]
+            # The last session of one class stays open: the lecturer has something to do.
+            held = [x for x in (lessons[:-1] if info is self.open else lessons) if x.session.ends_at <= self.now and x.key not in taken]
             for x in held if self.enrolled[info["id"]] else ():
                 sheet = self.put(c, "rec_attendance_sheets", x.session.ends_at, section_id=info["id"], meeting_key=x.key, week=x.session.week, held_at=iso(x.session.starts_at),
                                  minutes=x.session.minutes, taken_by=teacher)
@@ -131,6 +136,8 @@ class Seeder:
         if self.r.one("SELECT 1 AS x FROM rec_leave_requests WHERE status IN ('PENDING','REJECTED') AND source = ?", (SOURCE,)):
             return
         for info in self.taught:
+            if self.completes(info):
+                continue  # its mark sheet is on its way: nobody asks to be excused there any more
             near = [x for x in self.lessons[info["id"]] if not x.cancelled and x.session.starts_at > self.now - att.LEAVE_BACK + timedelta(hours=12)]
             here = [e for e in self.enrolled[info["id"]] if not self.missed(info, e)]
             if near and here and wanted:
@@ -165,8 +172,7 @@ class Seeder:
             if not enrolled or sheet is not None and not (sheet["source"] == SOURCE and sheet["status"] == st.DRAFT and sheet["revision"] == 1):
                 continue
             case = cases.index(info["id"]) if info["id"] in cases else None
-            over = info["id"] in self.finals and self.finals[info["id"]] <= self.now
-            complete = over or self.showcase and case is not None
+            complete = self.completes(info)
             if sheet is not None and (not complete or self.touched(sheet["id"])):
                 continue
             scheme = self.records.gradebook.live_scheme(self.r, info["course_code"], info["term_id"])
@@ -202,7 +208,7 @@ class Seeder:
                everyone: Mapping[str, tuple[dict[str, int], str]], case: int | None) -> None:
         stamp, teacher = self.k.stamp(), info["lecturer_subject_id"] or NOBODY
         office = [p for p in self.k.holders("grades.publish", without=teacher)]
-        head = (*self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]), *office, NOBODY)[0]
+        head = (*self.k.heads_of(info["department_code"], without=(info["lecturer_subject_id"],)), *office, NOBODY)[0]
         publisher = next((p for p in office if p != head), NOBODY)
         status = {SENT_BACK: st.RETURNED, WAITS_OFFICE: st.APPROVED, WAITS_HEAD: st.SUBMITTED}.get(case if case is not None else -1, st.PUBLISHED)
         values: dict[str, Any] = {"status": status, "scheme": json.dumps(dict(scheme), ensure_ascii=False), "submitted_by": teacher, "submitted_at": stamp}

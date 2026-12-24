@@ -695,3 +695,50 @@ Chưa đo: người dùng thật dùng có thấy dễ không; tải nhiều ng�
 - **Người quản lý tài khoản có thể tự tạo một tài khoản Phòng Đào tạo rồi đọc điểm bằng tài khoản đó.** Mục 13 câu 2 chỉ chặn việc xem trực tiếp. Mỗi lần tạo hay cấp lại mật khẩu có dòng nhật ký, và chủ tài khoản được báo khi bị cấp lại mật khẩu; muốn chặn hẳn phải cần người thứ hai duyệt.
 - **Dữ liệu mẫu** chưa ghi vào kho nào đang chạy. Lệnh: `python scripts/seed_academic_records.py apply`; lệnh này tự sao lưu kho trước.
 - **Kiểm dữ liệu:** `python scripts/check_academic_records.py`. **Trước khi lùi mã:** thêm `--before-rollback` để lấy danh sách tài khoản phải khóa.
+
+### 16.5 Kiểm định lại lần hai (24/12/2026)
+
+Cách làm: đọc lại toàn bộ mã của đợt 1 để tìm lỗi; gửi đầu vào lạ vào mọi thao tác ghi; cho các thao tác xung đột chạy cùng lúc; mở giao diện theo từng vai ở khổ 360px và 1360px, bản sáng, tối và tiếng Anh; sửa rồi soát tiếp chính phần vừa sửa. Mỗi lỗi dưới đây có ca kiểm thử giữ lại, phần lớn ở `tests/records/test_second_audit.py`.
+
+**Lỗi đã sửa, từ nặng đến nhẹ**
+
+| Lỗi | Hậu quả nếu bật tính năng | Cách sửa |
+|---|---|---|
+| Đăng ký học phần gọi nguồn điểm mới bằng sai tên tham số | Bật `grades.book` thì mọi sinh viên đăng ký học phần đều gặp lỗi hệ thống | `grades_source()` trong `recorded_grades.py`, có kiểm thử đi qua đúng đường nối này |
+| QLĐT vẫn thêm, rút, chuyển sinh viên hoặc hủy lớp sau khi bảng điểm đã gửi | Bảng điểm công bố lệch với danh sách lớp | Hai luật `CLASS_GRADED` (chặn) và `CLASS_RECORDED` (cảnh báo) |
+| QLĐT sửa điểm danh sau khi bảng điểm đã gửi, không ai đối chiếu lại | Công bố điểm F do nghỉ học cho người không vắng quá 20%, hoặc ngược lại | Đối chiếu lại lúc duyệt, lúc công bố và lúc áp dụng sửa điểm; giảng viên được báo |
+| Trưởng bộ môn gửi bảng điểm rồi lớp đổi giảng viên | Không còn ai duyệt được bảng điểm | Người đã gửi và người đang dạy đều không duyệt; hết người thì chuyển QLĐT |
+| Dữ liệu sai kiểu, tệp Excel hỏng, nửa ký tự Unicode | Lỗi 500 | Trả 422 kèm lời giải thích |
+| Tên, lý do chứa ký tự ẩn hoặc ký tự đảo chiều chữ | Tên hiển thị khác tên thật | Từ chối |
+| Đang tắt điểm danh mà gửi bảng điểm vẫn bị hỏi về nghỉ quá 20% | Không gửi được bảng điểm | Chỉ hỏi khi điểm danh đang bật |
+| Thiếu lý do khi sửa điểm danh: con trỏ không tới ô lý do | Người dùng bàn phím không biết phải điền ở đâu | Con trỏ tới đúng ô |
+| "Hôm nay" và lời nhắc vẫn đòi điểm danh lớp đã gửi bảng điểm | Giảng viên mở ra thì không ghi được | Bỏ các lớp đó khỏi danh sách |
+| Sinh viên vẫn thấy nút xin nghỉ ở lớp đã gửi bảng điểm | Điền xong mới bị từ chối | Thay nút bằng lời giải thích; đơn cũ vẫn xem được |
+
+Ngoài ra đã sửa cách đọc tệp điểm: tên cột có ngoặc, mã sinh viên bị Excel cắt số 0 ở đầu, ô kiểu ngày, số thập phân dài.
+
+**Phần thêm**
+
+- Công bố tối đa 40 lớp trong một lần, được hết hoặc không lớp nào; nhật ký vẫn ghi từng lớp.
+- Trang bảng điểm có danh sách đề nghị sửa điểm; người gửi rút được khi chưa ai trả lời. Đề nghị đang chờ hiện ở "Hôm nay".
+- Sổ điểm danh có lịch sử sửa: từ gì thành gì, ai sửa, lý do. Bảng cả kỳ tải được ra Excel; mỗi lần tải có dòng nhật ký.
+- Giảng viên được nhắc về đơn xin nghỉ chưa trả lời trước khi gửi bảng điểm.
+- Trợ lý hiểu thêm "xem điểm", "tra cứu điểm danh", "đi muộn mấy buổi"; từ chối câu hỏi điểm của cả lớp; chỉ đường cho giảng viên tới trang của lớp.
+- Trang cá nhân ghi tên bộ môn thay cho mã.
+
+**Số đo của lần này**
+
+| Việc | Kết quả |
+|---|---|
+| Backend, đúng danh sách CI chạy | 687 tệp: 9.968 đạt, 179 bỏ qua vì cần Postgres, Redis, ClamAV hoặc tài liệu lưu riêng, 0 hỏng |
+| Web (vitest), `tsc` | 1.742 đạt; `tsc` sạch |
+| Trình duyệt | 10/10 chuỗi; ngoài ra một kịch bản riêng mở trình duyệt đi qua các phần mới trên dữ liệu mẫu |
+| Đầu vào lạ | 1.628 biến thể cho 18 thao tác về lớp và điểm, 690 cho tài khoản: không còn lỗi 500 |
+| Ghi cùng lúc | 7 cặp xung đột (gửi, duyệt và trả lại, công bố, đề nghị, rút và duyệt, áp dụng, hủy đơn và duyệt đơn): mỗi lần đúng một thao tác thành công |
+| Thời gian phục vụ, 903 lớp, 524.299 dòng điểm danh | Lâu nhất 0,17 giây (mọi lớp, cho QLĐT) |
+
+**Giới hạn còn lại**
+
+- Sinh viên bị xóa khỏi lớp rồi thêm lại là một lượt ghi danh mới; điểm danh và điểm cũ không tự nối sang.
+- Phần bên trong bảng điểm, duyệt điểm và điểm danh của giảng viên chưa có bản tiếng Anh. Trang của sinh viên có đủ.
+- Chưa đo với người dùng thật và chưa đo tải nhiều người cùng lúc trên máy chủ.

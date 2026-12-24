@@ -8,9 +8,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Class records, behind seven switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_PLAN_20261224.md`):
   - "Lớp của tôi" (`/classes`): lecturers see the classes they teach with student codes, attendance and marks; students see their classes, classmates (code, name, home class) and their own records. Class lists export to Excel.
-  - Attendance for each session, the share of lessons missed against the 20% limit, and leave requests that the lecturer answers.
-  - Marks from the scheme of a course to publication: the lecturer enters them by hand, by pasting or from a file, the head of department approves, the training office publishes. A correction after publication keeps the old result.
-  - "Kết quả học tập" (`/grades`): published results, averages and credits. The prerequisite check of registration reads them.
+  - Attendance for each session, the share of lessons missed against the 20% limit, and leave requests that the lecturer answers. The sheet of a session lists its corrections, and the table of the term exports to Excel.
+  - Marks from the scheme of a course to publication: the lecturer enters them by hand, by pasting or from a file, the head of department approves, the training office publishes. A correction after publication keeps the old result, shows on the sheet, and can be taken back until somebody answers it. Up to 40 approved classes are published at once.
+  - "Kết quả học tập" (`/grades`): published results, averages and credits. The prerequisite check of registration reads them. Once a mark sheet is handed in, changes to the class list behind it are stopped or need a warning to be accepted.
   - "Hồ sơ sinh viên" (`/student-records`) for the training office, and without marks for officers who handle a request of the student. Each opening is logged.
   - "Thông tin cá nhân" (`/account`): code, class, contact details, one's own password and the sessions that are open.
   - The system administrator makes and changes accounts, one by one or from a file, and hands out temporary passwords that last 72 hours. A change ends the sessions of the account in every API process.
