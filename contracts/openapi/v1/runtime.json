@@ -130,6 +130,7 @@
     "properties": {
      "image": {
       "contentMediaType": "application/octet-stream",
+      "format": "binary",
       "title": "Image",
       "type": "string"
      }
@@ -144,6 +145,7 @@
     "properties": {
      "audio": {
       "contentMediaType": "application/octet-stream",
+      "format": "binary",
       "title": "Audio",
       "type": "string"
      }

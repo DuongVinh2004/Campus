@@ -134,6 +134,10 @@ def described(app) -> dict:
     for path in document["paths"].values():
         for operation in path.values():
             operation["responses"].pop("422", None)  # FastAPI writes the same one below every operation
+    for form in document["components"]["schemas"].values():
+        for field in form.get("properties", {}).values():
+            if "contentMediaType" in field:
+                field["format"] = "binary"  # the locked FastAPI says so, an older one on a developer's machine does not
     return json.loads(json.dumps(document, sort_keys=True))
 
 
