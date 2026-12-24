@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.
 - A daily number of assistant questions, images and recordings for each person (100 questions in the cloud profile).
-- `infra/cloud/deploy.py`: pack a commit, install it with a backup and a migration, check it from outside (`smoke.py`), and take it back by itself when a check fails. Terraform can watch the site from outside and send an e-mail (off until a domain and an address are set).
+- `infra/cloud/deploy.py`: pack a commit, install it with a backup and a migration, check it from outside (`smoke.py`), and take it back by itself when a check fails. It names settings that no code reads. Terraform can watch the site from outside and send an e-mail (off until a domain and an address are set).
 - A help page (`/help`) for each role, open without an account; the sign-in page links to it and to the privacy notice.
 - CI: lint, types and import layers; tests on a real PostgreSQL; the deployed application in user journeys, through the API and in a browser; a floor for line coverage; known vulnerabilities and licences. The lists of exceptions may only get shorter.
 - `contracts/openapi/v1/runtime.json`, generated from the deployed application and compared in CI.
@@ -82,7 +82,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - A person whose case waited for them more than once: every pause is taken off the deadline. Practising again before the due day keeps the next review day.
 - A key used again for another booking or announcement is refused with 409 instead of answering with the first one.
 - Help desk: an unsent answer waits in the tab, and a case is not decided over a message the student has just sent. Requests end after 30 seconds and say when it is not known whether something was saved.
-- While the database is away an answer is 503 with `Retry-After`; it was 500.
+- While the database is away an answer is 503 with `Retry-After`; it was 500. The assistant and the request limiter call it an outage, no longer a crowd, and it is in the log.
+- A request refused before it reaches its route (session, size, rate) carries its request id in the answer and in the log.
+- Links and buttons that were smaller than 44 px on a phone, on the sign-in page and in the assistant. The privacy notice names the technical log and its 30 days.
 - Answer receipts and gap reports past their promised age are deleted; they were kept for ever.
 - The edge of a field, example text and tick boxes can be seen in both themes (3:1 and 4.5:1).
 - `seed_demo_campus.py align` also moves the training office's imported exams and lessons when the simulated semester changes. It moved only the people's timetables, so the two showed different rooms and the next publication would have put the old rooms back. What the office changed itself is left alone.
