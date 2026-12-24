@@ -9,6 +9,7 @@ import { CaseThread } from "@/features/tickets/CaseThread";
 import { caseFacts } from "@/features/tickets/TicketDetailView";
 import { ApiClientError, ATTACHMENT_MAX_BYTES, problemMessage, staffApi, TICKET_STATUS_LABEL, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
+import { useSameKey } from "@/lib/same-key";
 import { whenIn } from "@/lib/vn-date";
 import { AgentBriefPanel } from "./AgentBriefPanel";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
@@ -26,6 +27,8 @@ const OUTCOMES: { value: Outcome; label: string; send: string }[] = [
 const changed = () => window.dispatchEvent(new Event("campus:notifications-changed"));
 
 type Props = {
+  /** The student wrote after this case was opened. */
+  news?: boolean;
   detail: TicketDetail; draft: string; onDraft: (text: string) => void;
   /** Reads the case and the queue again after a change. */
   onReload: () => Promise<void>;
@@ -35,7 +38,7 @@ type Props = {
 };
 
 /** One case at the officers' desk. Mount it with key={detail.id}. */
-export function StaffCase({ detail, draft, onDraft, onReload, onReplaced, onBack }: Props) {
+export function StaffCase({ detail, news, draft, onDraft, onReload, onReplaced, onBack }: Props) {
   const t = useT();
   const [uploading, setUploading] = useState(false);
   const [fileMessage, setFileMessage] = useState<FileMessage>(null);
@@ -91,6 +94,7 @@ export function StaffCase({ detail, draft, onDraft, onReload, onReplaced, onBack
           <section>
             <h3>Trao đổi</h3>
             <CaseThread events={detail.events} mine={(event) => event.is_mine ?? event.actor_role === "STAFF"} />
+            {news && <p role="status" className="campus-alert" data-tone="warning">Sinh viên vừa gửi thêm nội dung. Hãy đọc phần trao đổi ở trên trước khi trả lời.</p>}
             {(can("reply") || can("note")) && <Composer detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} canReply={can("reply")} canNote={can("note")} />}
           </section>
           {/* Nothing to read yet: the button to add a file waits below, so the conversation starts higher. */}
@@ -218,6 +222,7 @@ function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormP
 
 function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: string; onDraft: (text: string) => void }) {
   const confirm = useConfirm();
+  const keyOf = useSameKey();
   const [outcome, setOutcome] = useState<Outcome>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,11 +239,12 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     const text = draft.trim();
     if (!text) { setError("Viết nội dung trả lời trước khi gửi."); return; }
     const closing = outcome === "RESOLVED" || outcome === "REJECTED";
+    const lastEvent = detail.events[detail.events.length - 1]?.id; // what was on screen when the officer decided
     const ok = await confirm({
       title: outcome === "REJECTED" ? "Từ chối hồ sơ này?" : closing ? "Đóng hồ sơ?" : "Gửi trả lời cho sinh viên?",
       description: closing
         ? outcome === "REJECTED" ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên không mở lại được hồ sơ này, chỉ gửi được hồ sơ mới."
-          : "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên vẫn có thể mở lại nếu chưa hài lòng."
+          : "Hồ sơ sẽ đóng và sinh viên được thông báo. Nếu chưa hài lòng, sinh viên mở lại được trong 14 ngày."
         : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
       details: [
         { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
@@ -252,7 +258,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     try {
       setBusy(true);
       setError(null);
-      await staffApi.reply(detail.id, text, outcome || undefined);
+      await staffApi.reply(detail.id, text, outcome || undefined, { key: keyOf(`${detail.id} ${outcome} ${text}`), lastEvent });
       changed();
       onDraft("");
       setOutcome("");
@@ -260,7 +266,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     } catch (err) {
       const moved = err instanceof ApiClientError && err.status === 409;
       if (moved) await onReload();
-      setError(moved ? "Hồ sơ vừa được cán bộ khác thay đổi. Bạn đọc lại rồi gửi." : problemMessage(err));
+      setError(!moved ? problemMessage(err) : err.code === "TICKET_CHANGED" ? err.message : "Hồ sơ vừa được cán bộ khác thay đổi. Bạn đọc lại rồi gửi.");
     } finally {
       setBusy(false);
     }

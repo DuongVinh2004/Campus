@@ -89,12 +89,12 @@ def test_main_factory_http_consent_restore_and_dependency_503(tmp_path,monkeypat
     def app(repo):return create_app(runtime_settings=settings,synthetic_tenant_id=TENANT,consent_repository=repo,llm_gateway=DeterministicFakeProvider.default())
     first=TestClient(app(repository))
     assert first.app.state.consent_storage=={"mode":"sqlite","fallback":False,"grants_authority":False}
-    first_record=first.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"GRANTED","notice_version":"1.0.0"})
+    first_record=first.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"GRANTED","notice_version":first.get("/v1/privacy/notice").json()["version"]})
     assert first_record.status_code==201,first_record.text
     _,restarted_repository=make(path);second=TestClient(app(restarted_repository))
     items=second.get("/v1/privacy/consents",headers=headers).json()["items"]
     assert items==[first_record.json()]
-    withdrawn=second.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"WITHDRAWN","notice_version":"1.0.0"})
+    withdrawn=second.post("/v1/privacy/consents",headers=headers,json={"purpose":"QUALITY_FEEDBACK","decision":"WITHDRAWN","notice_version":first.get("/v1/privacy/notice").json()["version"]})
     assert withdrawn.status_code==201 and not restarted_repository.has_active_consent(OWNER,"QUALITY_FEEDBACK")
     other_headers={"Authorization":"Bearer "+adapter.mint_token(OTHER)}
     assert second.get("/v1/privacy/consents",headers=other_headers).json()["items"]==[]

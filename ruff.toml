@@ -1,0 +1,18 @@
+# What CI refuses (.github/workflows/ci.yml, job static-checks). Few rules on purpose: each finds a defect, none is about style.
+#   E9, F     broken or unused code
+#   BLE001    `except Exception` without a written reason (noqa) - an error that goes on unseen
+#   S110,S112 `except ...: pass/continue`
+#   S105-S107 a password in the code; S113 a call out without a timeout; S602 a shell command built from text
+target-version = "py312"
+line-length = 160
+include = ["services/**/*.py", "packages/**/*.py", "scripts/**/*.py", "infra/cloud/**/*.py", "tests/**/*.py", "evals/runners/**/*.py"]
+
+[lint]
+select = ["E9", "F", "BLE001", "S105", "S106", "S107", "S110", "S112", "S113", "S602"]
+
+[lint.per-file-ignores]
+# Tools and tests: broken code only. Finished one-off scripts are kept as they were run.
+"{scripts,evals,infra,tests}/**" = ["F401", "F811", "F841", "F541", "BLE001", "S"]
+"services/api/src/campus247/agent/prompts/__init__.py" = ["F401"]
+# The answering code changes only together with its own measurements.
+"services/api/src/campus247/rag_v2/**" = ["F401", "BLE001", "S110", "S112"]

@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NotificationsInbox } from "./NotificationsInbox";
 import { notificationsApi, type AppNotification } from "@/lib/campus-ops-api";
 
@@ -63,6 +63,17 @@ const sampleNotifications: AppNotification[] = [
 ];
 
 describe("NotificationsInbox", () => {
+  it("does not put the late answer of the other filter on screen", async () => {
+    let late: (value: { items: AppNotification[]; unread_count: number }) => void = () => {};
+    vi.mocked(notificationsApi.list).mockImplementation(({ unreadOnly } = {}) => unreadOnly
+      ? Promise.resolve({ items: [sampleNotifications[0]], unread_count: 1 }) : new Promise(resolve => { late = resolve; }));
+    render(<NotificationsInbox />);
+    fireEvent.click(screen.getByTestId("notifications-filter-unread"));
+    expect(await screen.findByText("Cập nhật yêu cầu học vụ")).toBeInTheDocument();
+    await act(async () => late({ items: sampleNotifications, unread_count: 1 }));
+    expect(screen.queryByText("Xác nhận đặt phòng H1-301")).toBeNull();
+  });
+
   it("renders notifications list and displays unread count", async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue({
       items: sampleNotifications,

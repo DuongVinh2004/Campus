@@ -93,6 +93,7 @@ SupplementaryGroups=clamav
 Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
+Environment=CAMPUS247_AI_TURNS_PER_PERSON={profile.ai_turns_per_person}
 # One BLAS thread per worker. numpy's OpenBLAS otherwise starts a spinning thread per core in every worker for the
 # query-vector product (a few ms on one core): at 1000 load-test users on 16 vCPU the API used 12-13 cores with
 # its default and 3-4 with this, and chat p95 fell from 10.5 s to 6.1 s (docs/LOAD_CAPACITY_PLAN_20261216.md).
@@ -146,6 +147,9 @@ KillMode=mixed
 Nice=10
 IOSchedulingClass=idle
 OOMScoreAdjust=500
+# When the kernel ends the process that reads one file, only that document fails: by default systemd would stop the whole worker, which
+# gives the document back to the queue and meets it again first at the next start.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

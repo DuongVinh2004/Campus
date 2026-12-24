@@ -4,6 +4,7 @@ from collections.abc import Callable
 import dataclasses
 from typing import Any
 from campus247.agent.state import AgentState, DraftResponse, RetrievalState, Route, Terminal
+from campus247.observability.logs import note_failure
 
 ABSTENTION_MESSAGE = (
     "Hiện tại tôi chưa tìm thấy tài liệu quy định chính thức về vấn đề này. "
@@ -67,7 +68,8 @@ class RetrieveEvidenceNode:
 
         try:
             candidates = self._search_fn(query)
-        except Exception:
+        except Exception:  # noqa: BLE001
+            note_failure("chat.retrieval")
             return self._abstain(state, "AI_RETRIEVAL_UNAVAILABLE")
 
         if not isinstance(candidates, (list, tuple)):

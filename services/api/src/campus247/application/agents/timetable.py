@@ -350,8 +350,11 @@ class TimetableAnswers:
         return getattr(identity, "student_code", None) if "STUDENT" in roles else None
 
     def _about_other_student(self, identity, question: str, folded: str) -> bool:
-        if not _has(folded, *_SCHEDULE_TOPIC):
-            return False
+        return _has(folded, *_SCHEDULE_TOPIC) and self.names_another_student(identity, question)
+
+    def names_another_student(self, identity, question: str) -> bool:
+        """The question speaks of a student who is not the asker: by code, by name, or as "bạn ấy"."""
+        folded = fold(question)
         own_code = (self._student_code(identity) or "").lower()
         students = list(self.service.students() if getattr(self.service, "students", None) else [])
         own_name = next((_fold_name(s.get("display_name") or "") for s in students if (s.get("student_code") or "").lower() == own_code), "")

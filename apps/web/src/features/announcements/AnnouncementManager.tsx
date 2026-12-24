@@ -5,6 +5,7 @@ import { ROLE_LABEL } from "../../lib/role-labels";
 import { Megaphone, X } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
+import { ApiClientError } from "@/lib/api/client";
 import { useT } from "@/lib/i18n";
 import { whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem, type PendingAck } from "../../lib/announcements-api";
@@ -325,6 +326,7 @@ export function AnnouncementManager({ show, approver = true, onApprovals, onEdit
   const secondApproval = useFeature("announcements.second_approval");
   const [authored, setAuthored] = useState<AuthoredItem[] | null>(null);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+  const [queueFailed, setQueueFailed] = useState(false); // "could not be read" is not "nothing waits"
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -332,8 +334,9 @@ export function AnnouncementManager({ show, approver = true, onApprovals, onEdit
     setFailed(null);
     announcementsApi.authored().then(r => { setAuthored(r.items); setError(null); }).catch(e => setError(message(e)));
     // The queue exists only while second approval is on (otherwise the route is closed, 404).
-    if (secondApproval && approver) announcementsApi.approvals().then(r => setApprovals(r.items)).catch(() => setApprovals([]));
-    else setApprovals([]);
+    if (secondApproval && approver) announcementsApi.approvals().then(r => { setApprovals(r.items); setQueueFailed(false); })
+      .catch(e => { setApprovals([]); setQueueFailed(!(e instanceof ApiClientError && (e.status === 403 || e.status === 404))); });
+    else { setApprovals([]); setQueueFailed(false); }
   }, [secondApproval, approver]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { onApprovals?.(approvals.length); }, [approvals.length, onApprovals]);
@@ -345,6 +348,7 @@ export function AnnouncementManager({ show, approver = true, onApprovals, onEdit
   const opened = authored?.find(item => item.id === open);
   return (
     <>
+      {queueFailed && <p role="alert" className="campus-alert" data-tone="warning"><span>Chưa tải được danh sách thông báo chờ duyệt.</span> <button type="button" className="campus-text-button" onClick={load}>Thử lại</button></p>}
       {approvals.length > 0 && (
         <section aria-label="Chờ duyệt" hidden={show === "sent"}>
           {!show && <h2 className="ann-heading">Chờ duyệt ({approvals.length})</h2>}

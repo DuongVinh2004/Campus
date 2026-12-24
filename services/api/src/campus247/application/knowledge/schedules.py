@@ -272,7 +272,7 @@ class KnowledgeSchedules:
                 for key, (actor, revalidate) in list(self._sessions.items()):
                     try:
                         await self.tick(actor, revalidate)
-                    except Exception:  # Fail closed; require an authenticated resume after dependency/auth failure.
+                    except Exception:  # Fail closed; require an authenticated resume after dependency/auth failure.  # noqa: BLE001
                         self._sessions.pop(key, None)
                 await asyncio.sleep(15)
         finally:

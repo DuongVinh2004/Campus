@@ -26,6 +26,7 @@ export const THRESHOLDS = {
   diskWarnPct: 15,
   diskCritPct: 5,
   backupMaxAgeHours: 26,
+  signInRefusedWarn: 30,
 } as const;
 
 // What the two local models do for a question, in words.
@@ -115,12 +116,20 @@ export function assessStatus(status: OpsStatus): Finding[] {
   if (!backup.configured) {
     findings.push({ id: "backup", label: "Sao lưu", value: "Chưa cấu hình", level: "unknown" });
   } else {
-    const records = [backup.last, backup.offsite, backup.rehearsal].filter((r): r is NonNullable<typeof r> => r != null);
+    const records = [backup.last, backup.offsite, backup.offsite_check, backup.rehearsal].filter((r): r is NonNullable<typeof r> => r != null);
     const lastLevel: Level = !backup.last ? "warn" : !backup.last.ok || (backup.last.age_hours ?? Infinity) > THRESHOLDS.backupMaxAgeHours ? "warn" : "ok";
     const failed = records.some((record) => !record.ok);
     findings.push({ id: "backup", label: "Sao lưu", level: worst([lastLevel, failed ? "warn" : "ok"]),
       value: backup.last ? `${backup.last.age_hours ?? "?"} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "Chưa có bản nào",
-      detail: backup.offsite ? undefined : "Chưa có bản sao ngoài máy." });
+      detail: !backup.offsite ? "Chưa có bản sao ngoài máy."
+        : backup.offsite_check && !backup.offsite_check.ok ? "Bản sao ngoài máy không đọc lại được." : undefined });
+  }
+  const signIn = status.sign_in;
+  if (signIn?.minutes) {
+    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0);
+    findings.push({ id: "sign_in", label: `Đăng nhập sai trong ${signIn.minutes} phút`, value: `${refused} lần`,
+      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network ? "warn" : "ok",
+      detail: signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
   }
   const features = status.features;
   if (features) {

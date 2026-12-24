@@ -9,7 +9,6 @@ class ResourceNotFoundError(Exception):
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
 
 from campus247.application.audit.writer import AuditWriter
 

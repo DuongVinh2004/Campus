@@ -83,6 +83,9 @@ def create_oidc_router(config: Any, client: Any, store: Any, sessions: Any, *, c
             LOG.warning("oidc_login_refused code=%s", failure.code)
             return _failure(failure.code)
         token = sessions.mint(account)
+        opened = getattr(request.app.state, "session_opened", None)  # the list of one's own sessions
+        if callable(opened):
+            opened(sessions.resolve_token(token), request)
         response = RedirectResponse(attempt["next_path"], status_code=302, headers=NO_STORE)
         response.delete_cookie(ATTEMPT_COOKIE, path=COOKIE_PATH)
         response.set_cookie("auth_token", token, max_age=3600, httponly=True, samesite="lax", secure=_secure(request), path="/")

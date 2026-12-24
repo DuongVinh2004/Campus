@@ -5,9 +5,8 @@ import hashlib
 import json
 import math
 import re
-import unicodedata
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -102,7 +101,7 @@ class PublicKnowledgeStore:
         versions = sorted({3, 4, 6, 7, *pipeline_versions})
         corrections_names = tuple(f"reviewed-corrections-20261021-v{v}.json"
                                   for v in versions if reviewed_corrections_version is None or v <= reviewed_corrections_version)
-        retired_correction_excerpts = set()
+        retired_correction_excerpts: set = set()
         correction_replacers = defaultdict(set)
         corrections_enabled = (include_reviewed_corrections and include_reviewed_expansion
                                and include_reviewed_services and include_reviewed_services_02

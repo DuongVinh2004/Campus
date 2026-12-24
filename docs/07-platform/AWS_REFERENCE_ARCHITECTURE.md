@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # AWS reference architecture
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Phạm vi
 
 Reference topology triển khai tại `ap-southeast-1`, single-region, ít nhất hai Availability Zones cho production. Nó hiện chỉ được phép dùng dữ liệu tổng hợp. Multi-region, EKS, NATless tuyệt đối, microservice và multi-tenancy không thuộc V1.
@@ -164,4 +168,3 @@ IAM implementation MUST include policy assertions and simulator/negative tests. 
 ## 9. Source of truth
 
 Resource IDs, stage, owner and properties: `infra/specs/stack-manifest.yaml`. Environment variance: `infra/specs/environments.yaml`. Implementation MUST stop if a required property is `null` at its `required_before` gate.
-

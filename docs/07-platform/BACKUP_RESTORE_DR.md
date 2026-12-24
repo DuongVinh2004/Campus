@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Backup, restore and disaster recovery
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+> Mức cam kết thật: mất tối đa 24 giờ dữ liệu (sao lưu mỗi ngày); chưa cam kết thời gian dựng lại máy.
+
 ## 1. Objectives and truth status
 
 | Objective | Target | Current evidence status |
@@ -154,4 +158,3 @@ restore_drill:
 ```
 
 Numbers are populated by execution, never prefilled as success.
-

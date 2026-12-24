@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, time
 from types import MappingProxyType
+from typing import Any
 
 from campus247.domain.training.model import (
     Course,
@@ -32,6 +33,22 @@ def occurrence_changes(text: str | None) -> tuple[OccurrenceChange, ...]:
     """trn_meetings.changes: {"<week>": {"cancelled"|"weekday"|"period_from"|"period_to"|"room_code"|"reason": ...}}."""
     data = json.loads(text) if text else {}
     return tuple(OccurrenceChange(int(week), **value) for week, value in sorted(data.items(), key=lambda item: int(item[0])))
+
+
+def normal_cohort(value: Any) -> str:
+    """One spelling of a cohort for comparing: "k66", " K66 " and a bare "66" are all "K66"."""
+    text = str(value or "").strip().upper()
+    return "K" + text if text.isdigit() else text
+
+
+def curriculum_of(store: Any, person: Mapping[str, Any], *, own_cohort: bool = False) -> dict[str, Any] | None:
+    """The curriculum a student follows: the one of their programme and cohort, else the newest of the programme. `own_cohort`: only the
+    former, for whoever takes something away from the student because of it."""
+    if not person.get("program_code"):
+        return None
+    cohort = normal_cohort(person.get("cohort"))
+    rows: list[dict[str, Any]] = store.query("SELECT * FROM trn_curricula WHERE program_code = ? AND deleted_at IS NULL ORDER BY created_at DESC", (person["program_code"],))
+    return next((x for x in rows if normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows and not own_cohort else None)
 
 
 def _dt(text: str | None) -> datetime | None:

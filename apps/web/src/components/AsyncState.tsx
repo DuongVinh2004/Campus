@@ -1,7 +1,7 @@
 "use client";
 
 import React, { type ReactNode, useEffect, useRef } from "react";
-import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { isSessionExpired } from "@/lib/api/session-message";
 import { useT } from "@/lib/i18n";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertTriangle, Inbox, LockKeyhole, SearchX, WifiOff } from "lucide-react";
@@ -108,7 +108,7 @@ export function AsyncState({
           <AlertTriangle aria-hidden="true" />
           <p>{errorMessage ?? t("asx.error")}</p>
           {/* Asking again without an account gets the same answer. */}
-          {errorMessage === SESSION_EXPIRED_MESSAGE ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a> : retry(t("asx.retry"))}
+          {isSessionExpired(errorMessage) ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a> : retry(t("asx.retry"))}
         </div>
       );
   }

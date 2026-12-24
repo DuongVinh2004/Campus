@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import re
 import sys
-import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "packages" / "synthetic" / "src"

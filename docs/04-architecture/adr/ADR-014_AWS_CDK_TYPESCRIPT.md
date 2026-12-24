@@ -4,11 +4,14 @@ version: "1.0.0"
 status: "draft"
 owner: "Platform Architect"
 approvers: ["Architecture Lead", "Platform Lead", "Security Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "superseded"
+superseded_by: "ADR-017"
 ---
 
 # ADR-014 — AWS CDK TypeScript cho infrastructure as code
+
+> **24/12/2026.** Chưa từng triển khai bằng CDK. Máy và mạng khai bằng Terraform trong `infra/gcp`, xem [ADR-017](ADR-017_ONE_GCP_VM.md).
 
 ## Context
 

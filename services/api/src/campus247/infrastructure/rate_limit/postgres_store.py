@@ -15,6 +15,7 @@ import asyncio
 import re
 from collections.abc import Callable
 from typing import Any
+from campus247.observability.logs import note_failure
 
 DEFAULT_TABLE = "app_rate_limit_hit"
 QUERY_TIMEOUT_S = 2.0  # a limiter that waits longer than this is as good as down: fail closed
@@ -81,4 +82,4 @@ class PostgresRateLimiterStore:
                 await conn.execute(f"DELETE FROM {self._table} WHERE hit_at < (extract(epoch from clock_timestamp())::double precision) - $1",
                                    float(max(86_400, window_seconds * 10)), timeout=QUERY_TIMEOUT_S)
         except Exception:  # noqa: BLE001 -- housekeeping must never fail a request
-            pass
+            note_failure("rate_limit.cleanup")

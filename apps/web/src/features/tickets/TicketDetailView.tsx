@@ -6,6 +6,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ATTACHMENT_MAX_BYTES, problemMessage, ticketsApi, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
+import { useSameKey } from "@/lib/same-key";
 import { fieldLabel } from "@/lib/ticket-labels";
 import { whenIn } from "@/lib/vn-date";
 import { CaseAttachments, type FileMessage } from "./CaseAttachments";
@@ -139,6 +140,7 @@ const changed = () => window.dispatchEvent(new Event("campus:notifications-chang
 function ReplyForm({ detail, onChange }: FormProps) {
   const t = useT();
   const confirm = useConfirm();
+  const keyOf = useSameKey();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +151,7 @@ function ReplyForm({ detail, onChange }: FormProps) {
     try {
       setBusy(true);
       setError(null);
-      onChange(await ticketsApi.reply(detail.id, text.trim()));
+      onChange(await ticketsApi.reply(detail.id, text.trim(), keyOf(text.trim())));
       setText("");
       changed();
     } catch (err) {

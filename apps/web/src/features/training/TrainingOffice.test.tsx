@@ -431,6 +431,22 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
   });
 
+  it("reopens a round that was closed by mistake", async () => {
+    const round = { id: "r1", term_id: "t1", kind: "ENROL", planned_from: "2026-11-23", planned_to: "2026-12-31", opened_at: "2026-11-23T00:00:00+00:00", closed_at: "2026-12-01T00:00:00+00:00", notice: {} };
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED" })],
+      "GET /v1/training/terms/t1/rounds": () => [round],
+      "POST /v1/training/rounds/r1:open": () => preview({ preview_id: "pv-o", effects: [] }),
+      "POST /v1/training/previews/pv-o:confirm": () => ({ id: "r1" }),
+    }));
+    show("rounds");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở lại đợt" }));
+    const card = await dialog();
+    expect(within(card).getByRole("heading", { name: /Mở lại đợt/ })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Mở lại đợt" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
+  });
+
   it("corrects or drops a planned round while the year plan is a draft, and leaves an opened one alone", async () => {
     const planned = { id: "r1", term_id: "t1", kind: "WITHDRAW", planned_from: "2026-11-23", planned_to: "2026-12-13", opened_at: null, closed_at: null, notice: { text: "Nhắn cũ", min_credits_after: 3 } };
     const opened = { ...planned, id: "r2", kind: "ENROL", opened_at: "2026-10-01T00:00:00+00:00", closed_at: "2026-10-20T00:00:00+00:00", notice: {} };

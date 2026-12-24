@@ -69,6 +69,18 @@ class IdentityContext:
         return any(r.value == target for r in self.roles)
 
 
+class AccountLocked(ValueError):
+    """The password was right, but an administrator locked the account."""
+
+
+class TemporaryPasswordExpired(ValueError):
+    """The password was right, but it was a temporary one and its time is over."""
+
+
+class LoginRateLimited(ValueError):
+    """Too many wrong passwords for this name from this address."""
+
+
 class IdentityProviderPort(Protocol):
     async def extract_identity(self, token: str) -> IdentityContext:
         ...

@@ -62,7 +62,7 @@ class ReusableConnections:
     def _safe_close(connection) -> None:
         try:
             connection.close()
-        except Exception:  # noqa: BLE001 -- closing must never mask the real error
+        except Exception:  # noqa: BLE001, S110 -- closing must never mask the real error
             pass
 
     def _close(self, slot) -> None:

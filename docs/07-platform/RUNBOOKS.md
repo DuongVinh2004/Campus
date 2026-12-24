@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Operations runbooks
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Runbook contract
 
 Mỗi runbook có trigger, severity, authority, safe diagnostics, containment, recovery, validation, escalation và evidence. Machine index ở `infra/specs/runbooks.yaml`.
@@ -138,4 +142,3 @@ Detailed procedure in `BACKUP_RESTORE_DR.md`:
 ## 13. Exit evidence
 
 Every runbook execution records incident ID, environment, alarm, start/ack/contain/recover times, release/config, actions/approvers, metrics before/after, verification, residual risk and follow-ups. Evidence references are restricted/hashed; no raw C2/C3 content.
-

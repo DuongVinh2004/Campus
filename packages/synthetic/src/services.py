@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
-import random
 from typing import Any
 
 from identities import canonical_checksum, deterministic_uuid7, generate_identities
@@ -30,7 +27,6 @@ def generate_service_records(
     if identity_data is None:
         identity_data = generate_identities(seed=seed, student_count=10, staff_count=5)
 
-    rng = random.Random(seed)
     students = identity_data["records"]["user_identity"][:5]
 
     schedules: list[dict[str, Any]] = []

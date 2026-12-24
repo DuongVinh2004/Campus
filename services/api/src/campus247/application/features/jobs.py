@@ -39,5 +39,5 @@ async def _stop(task: asyncio.Task) -> None:
         await task
     except asyncio.CancelledError:
         pass
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110
         pass

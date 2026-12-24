@@ -89,4 +89,4 @@ async def test_a_caller_that_leaves_or_a_job_that_fails_does_not_hold_up_the_lin
 def test_the_runtime_signs_people_in_through_this_queue():
     from pathlib import Path
     source = (Path(__file__).resolve().parents[2] / "scripts/knowledge_platform.py").read_text(encoding="utf-8")
-    assert "await sign_in.run(request.client.host" in source and "except QueueFull:" in source
+    assert "await sign_in.run(address, password_sign_in" in source and "except QueueFull:" in source

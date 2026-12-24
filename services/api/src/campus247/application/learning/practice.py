@@ -90,6 +90,8 @@ class ReviewState:
 def next_review(state: ReviewState, *, correct: bool, now: datetime) -> ReviewState:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
+    if correct and state.due_at is not None and now < state.due_at:
+        return state  # practised again before its day: what is remembered minutes later says nothing about next month
     if correct:
         ease = min(EASE_MAX, state.ease + 0.1)
         interval = min(MAX_INTERVAL_DAYS, max(1, round(state.interval_days * ease)))

@@ -50,7 +50,7 @@ def tables(path):
 def main_runtime(tmp_path):
     state,history = tmp_path / "actor.sqlite3",tmp_path / "history.sqlite3"
     SQLiteActorStateStore(state);repository = SQLiteConversationRepository(history)
-    settings = Settings(_env_file=None,OPENAI_API_KEY=None,GEMINI_API_KEY=None,DEEPSEEK_API_KEY=None,
+    settings = Settings(_env_file=None,ENVIRONMENT="development",OPENAI_API_KEY=None,GEMINI_API_KEY=None,DEEPSEEK_API_KEY=None,
         ACTOR_STATE_STORAGE_MODE="sqlite",ACTOR_STATE_SQLITE_PATH=state,
         CONSENT_STORAGE_MODE="sqlite",CONSENT_SQLITE_PATH=state)
     def app(tenant=TENANT):

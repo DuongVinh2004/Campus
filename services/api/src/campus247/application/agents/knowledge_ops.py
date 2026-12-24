@@ -190,7 +190,7 @@ def conflicts(metadata: dict, title: str, served: Sequence[ServedDocument]) -> l
 def served_documents(node) -> list[ServedDocument]:
     """Titles and families of the documents the serving RAG node holds (API process)."""
     current = getattr(node, "current", node)
-    seen = {}
+    seen: dict = {}
     for uid in current.index.all_ids():
         unit = current.index.get(uid)
         seen.setdefault(unit.document_id, ServedDocument(unit.doc_title, unit.doc_family))

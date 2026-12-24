@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "Domain Architecture Lead"
 approvers: ["Product Owner", "Architecture Lead", "Security Lead", "Service Owner"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-016 — Preview, explicit confirmation và idempotency cho mọi write action

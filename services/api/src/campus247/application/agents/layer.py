@@ -11,6 +11,8 @@ output guard. What the layer adds is server text (`DraftResponse.agent_blocks`),
     safety steps only (`screen`); a crisis, a sensitive case or a handover then takes the full graph as always. The answer
     needs no retrieval, so it takes about a second instead of a whole RAG turn. A turn the graph itself routes to
     PERSONAL_SCHEDULE gets the asker's own schedule in place of the pointer to the page.
+  - Own absences, marks and averages, and the size of a class (application/agents/my_records.py): the same way, whenever the
+    class records are on. These figures never reach a model: not in this turn, not as history of a later one.
 Mode per agent: off (nothing), shadow (log what would be added, change nothing), on (add it).
 """
 from __future__ import annotations
@@ -174,16 +176,18 @@ def _without_private_turns(turn):
 
 
 class AgentLayer:
-    def __init__(self, *, policy_rules=None, procedures=None, gateway=None, mode=agent_mode, timetable=None):
+    def __init__(self, *, policy_rules=None, procedures=None, gateway=None, mode=agent_mode, timetable=None, records=None):
         self.policy_rules = policy_rules
         self.procedures = procedures
         self.timetable = timetable  # TimetableAnswers over the training service, when the training office is wired
+        self.records = records  # MyRecords over the class records, when they are wired
         self.gateway = gateway
         self.mode = mode
 
     # ------------------------------------------------------------------ the turn
     async def run(self, turn, identity, base, screen=None):
-        answer = await self._timetable(turn, identity)
+        answer = await self._records(turn, identity) or await self._timetable(turn, identity)
+        turn = _without_private_turns(turn)  # only code reads those, and it has
         if answer is not None:
             screened = await (screen or base)(turn)
             # Asking for another student's timetable is often read as a sensitive case; the plain refusal says more than a
@@ -191,7 +195,6 @@ class AgentLayer:
             if not _reserved(screened) or answer.kind == "OTHER_STUDENT" and not _crisis(screened):
                 return _answered(screened, answer)
             return screened if screen is None else await base(turn)
-        turn = _without_private_turns(turn)
         planner_mode = self.mode("planner")
         plan = None
         reading = asyncio.ensure_future(self._read_rule(turn.query)) if self.mode("rules") != "off" else None
@@ -215,7 +218,20 @@ class AgentLayer:
                 _LOG.warning("agent_shadow agent=planner steps=%d blocks=%d", len(plan.steps), len(blocks))
         return await self._own_schedule(turn, identity, await self._rule_check(turn, state, reading))
 
-    # ------------------------------------------------------------------ timetable
+    # ------------------------------------------------------------------ own records, timetable
+    async def _records(self, turn, identity):
+        """The code answer to a question about the asker's own absences or marks, or None."""
+        if self.records is None:
+            return None
+        with span("execute_tool", "records", **{"gen_ai.tool.name": "records_answer"}) as out:
+            try:
+                answer = await asyncio.to_thread(self.records.answer, identity, turn.query, tuple(turn.history.turns) if turn.history else ())
+            except Exception:  # noqa: BLE001 -- the graph's own answer is better than none
+                _LOG.exception("records_answer_failed")
+                answer = None
+            out["matched"] = answer.kind if answer else "none"
+        return answer
+
     async def _timetable(self, turn, identity):
         """The code answer to a recognised timetable question, or None (also in shadow mode, which only logs it)."""
         timetable_mode = self.mode("timetable")

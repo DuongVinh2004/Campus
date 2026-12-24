@@ -4,6 +4,7 @@
 import React, { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { FileUp, Search } from "lucide-react";
 import { fileSize } from "@/lib/file-size";
+import { focusBack, focusLost, placeOf } from "./focus";
 
 /** A labelled control: the label above it, an optional hint below. */
 export function Field({ label, hint, wide, children }: {
@@ -107,6 +108,8 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
   const [message, setMessage] = useState("");
   const messageId = useId();
   const opened = !!onClose;
+  const [opener] = useState(() => onClose && typeof document !== "undefined" ? placeOf(document.activeElement) : null);
+  const close = () => { onClose?.(); setTimeout(() => { if (focusLost()) focusBack(opener); }, 0); };
   useEffect(() => {
     if (opened) form.current?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus();
   }, [opened]);
@@ -126,7 +129,7 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
       {message && <p id={messageId} role="alert" className="campus-field-error">{message}</p>}
       <div className="campus-form-foot">
         <button type="submit" className={danger ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{submit}</button>
-        {onClose && <button type="button" className="fluent-btn-secondary" onClick={onClose}>{closeLabel}</button>}
+        {onClose && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={close}>{closeLabel}</button>}
       </div>
     </form>
   );

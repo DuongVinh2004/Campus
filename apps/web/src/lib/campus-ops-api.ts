@@ -170,7 +170,8 @@ export const ticketsApi = {
   mine: () => client().get<{ items: Ticket[] }>("/v1/tickets"),
   detail: (id: string) => client().get<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}`),
   submit: (body: SubmitTicketInput, idempotencyKey: string = newKey()) => client().post<Ticket>("/v1/tickets", body, { "Idempotency-Key": idempotencyKey }),
-  reply: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }),
+  /** `key` stays the same while the same text is sent again, so a reply whose answer was lost is not kept twice. */
+  reply: (id: string, text: string, key: string = newKey()) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }, { "Idempotency-Key": key }),
   cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
   reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
   nudge: (id: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/nudge`, {}),
@@ -190,8 +191,10 @@ export const staffApi = {
   detail: (id: string) => client().get<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}`),
   claim: (id: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/claim`, {}),
   takeover: (id: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/takeover`, { reason }),
-  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED") =>
-    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`, { body: text, ...(setStatus ? { set_status: setStatus } : {}) }),
+  /** `lastEvent` is the newest line the officer had read: the server does not decide a case over something newer from the student. */
+  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", sent: { key?: string; lastEvent?: string } = {}) =>
+    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`,
+      { body: text, ...(setStatus ? { set_status: setStatus } : {}), ...(sent.lastEvent ? { last_event: sent.lastEvent } : {}) }, { "Idempotency-Key": sent.key ?? newKey() }),
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/status`, { status, reason }),
   note: (id: string, text: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }),
@@ -240,7 +243,12 @@ export interface AuditPage { items: AuditEntry[]; next_before_id: number | null;
 export interface AuditFilters { actor?: string; action?: string; resource?: string; from?: string; to?: string }
 export interface AdminAccount {
   subject_id: string; display_name: string; username: string; roles: string[]; code: string; source: string; class_code?: string | null;
-  locked: boolean; lock_reason: string | null; lockable: boolean;
+  locked: boolean; lock_reason: string | null; lockable: boolean; editable?: boolean; can_reset?: boolean;
+}
+/** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
+export interface SignInEntry {
+  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED";
+  subject_id: string | null; display_name: string | null; network: string; admin: boolean;
 }
 export interface AdminRecord {
   kind: string; kind_label: string; id: string; code: string; title: string; note: string;
@@ -259,6 +267,7 @@ export const adminApi = {
     client().get<AuditPage>(`/v1/admin/audit${auditQuery(filters, beforeId ? { before_id: String(beforeId) } : {})}`),
   auditCsvHref: (filters: AuditFilters = {}) => `${CAMPUS_API_BASE_URL}/v1/admin/audit.csv${auditQuery(filters)}`,
   accounts: (q = "", role = "") => client().get<{ items: AdminAccount[]; total: number; roles: string[]; note: string }>(`/v1/admin/accounts${auditQuery({}, { q, role })}`),
+  signIns: (before?: number) => client().get<{ items: SignInEntry[]; next: number | null }>(`/v1/admin/sign-ins${before ? `?before=${before}` : ""}`),
   setLock: (subjectId: string, locked: boolean, reason = "") =>
     client().post<{ subject_id: string; locked: boolean }>(`/v1/admin/accounts/${encodeURIComponent(subjectId)}/lock`, { locked, reason }),
   records: (state: "live" | "deleted", kind = "", q = "") =>
@@ -299,7 +308,14 @@ const AUDIT_LABELS: Record<string, string> = {
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "audit.export": "Xuất nhật ký", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
+  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_password": "Cấp mật khẩu tạm",
+  "account.clear_contact": "Xóa thông tin liên hệ của một người", "account.password": "Tự đổi mật khẩu", "account.profile": "Sửa thông tin liên hệ của mình", "account.sessions_closed": "Đăng xuất thiết bị khác",
+  "classes.export": "Tải danh sách lớp", "classes.sample_data": "Nạp dữ liệu lớp học mô phỏng", "attendance.save": "Ghi điểm danh", "attendance.export": "Tải bảng điểm danh",
+  "leave.create": "Gửi đơn xin nghỉ", "leave.cancel": "Hủy đơn xin nghỉ", "leave.decide": "Trả lời đơn xin nghỉ",
+  "grades.scheme": "Đặt cơ cấu điểm", "grades.save": "Nhập điểm", "grades.share": "Cho xem điểm quá trình", "grades.recognise": "Ghi công nhận tín chỉ", "grades.submit": "Gửi duyệt bảng điểm",
+  "grades.approve": "Duyệt bảng điểm", "grades.return": "Trả lại bảng điểm", "grades.publish": "Công bố điểm", "grades.due": "Đặt hạn gửi điểm", "grades.export": "Tải bảng điểm",
+  "grades.change_propose": "Đề nghị sửa điểm", "grades.change_decide": "Trả lời đề nghị sửa điểm", "grades.change_apply": "Áp dụng điểm đã sửa", "grades.change_withdraw": "Rút đề nghị sửa điểm", "grades.publish_many": "Công bố điểm nhiều lớp", "student_record.view": "Mở hồ sơ sinh viên",
+  "audit.export": "Xuất nhật ký", "source.read": "Mở nguồn trích dẫn", "push.subscribe": "Bật thông báo trên máy", "push.unsubscribe": "Tắt thông báo trên máy",
   "push.release": "Gỡ thông báo trên máy của tài khoản trước",
   "reminders.preferences": "Cài đặt nhắc nhở",
   "schedule.create": "Thêm lịch cá nhân", "schedule.update": "Sửa lịch cá nhân", "schedule.delete": "Xóa lịch cá nhân",
@@ -336,7 +352,7 @@ export function auditActionLabel(action: string): string {
   // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
     knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
-    training: "Đào tạo", privacy: "Dữ liệu cá nhân" };
+    training: "Đào tạo", privacy: "Dữ liệu cá nhân", classes: "Lớp học", attendance: "Điểm danh", leave: "Đơn xin nghỉ", grades: "Điểm" };
   const prefix = action.split(".")[0];
   return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }

@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[6]
 SYNTH_SRC = ROOT / "packages" / "synthetic" / "src"
@@ -16,7 +15,6 @@ from campus247.ports.schedule import (
     SchedulePage,
     SchedulePageMeta,
     ScheduleQuery,
-    ScheduleReadPort,
     StudentProfileSnapshot,
 )
 

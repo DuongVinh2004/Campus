@@ -530,7 +530,7 @@ def f3(serving_release: str) -> None:
     SECTION = "F3"
     print("\n==== F3 knowledge base closed loop")
     student, owner = session("sv.demo08"), session("owner")
-    consent = "p2-2026-11-21"
+    consent = "p2-2026-12-22"  # GAP_CONSENT_VERSION of the web and CONSENT_VERSION of the API
     question = f"{TAG} Phí gửi xe đạp điện theo tháng ở ký túc xá là bao nhiêu {uuid.uuid4().hex[:6]}"
     check(anonymous().post("/v1/answer-gap-reports", json={"question": question, "consent": True, "consent_version": consent}).status_code == 401,
           "F3-Z1", "no session: a report is refused (401)")

@@ -135,7 +135,7 @@ def test_thresholds_equal_the_ones_on_the_operations_page():
     pairs = {"p95SecondsWarn": "p95_seconds_warn", "errorRateWarn": "error_rate_warn", "admissionRateWarn": "admission_rate_warn",
              "minTurnsForRate": "min_turns_for_rate", "vectorFailedRateWarn": "vector_failed_rate_warn", "minRetrievalsForRate": "min_retrievals_for_rate",
              "loopBlockedMsWarn": "loop_blocked_ms_warn", "capNearFraction": "cap_near_fraction", "diskWarnPct": "disk_warn_pct",
-             "diskCritPct": "disk_crit_pct", "backupMaxAgeHours": "backup_max_age_hours"}
+             "diskCritPct": "disk_crit_pct", "backupMaxAgeHours": "backup_max_age_hours", "signInRefusedWarn": "sign_in_refused_warn"}
     assert set(web) == set(pairs)
     for web_name, py_name in pairs.items():
         assert web[web_name] == THRESHOLDS[py_name], web_name

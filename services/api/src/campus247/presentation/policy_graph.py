@@ -48,7 +48,7 @@ def create_policy_graph_router(service, *, context_factory, gateway=None, policy
         if hasattr(request.state, "revalidate_identity"):
             try:
                 actor = request.state.revalidate_identity()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 raise HTTPException(401, "Current session unavailable") from None
         if admin and not any(actor.has_role(role) for role in ("KNOWLEDGE_ADMIN", "SYSTEM_ADMIN")):
             raise HTTPException(403, "Graph review requires knowledge administrator")
@@ -59,7 +59,7 @@ def create_policy_graph_router(service, *, context_factory, gateway=None, policy
             if value is None or value.authorized_scope.actor_id != actor.subject_id:
                 raise ValueError()
             return value
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise HTTPException(403, "Current source scope unavailable") from None
 
     def response(value):
@@ -144,7 +144,7 @@ def create_policy_graph_router(service, *, context_factory, gateway=None, policy
         try:
             proposal = service.proposal(graph_id, current, review=True)
             records = {row.id: row for row in (*proposal.nodes, *proposal.edges)}
-            sources = []
+            sources: list = []
             for key in dict.fromkeys(body.target_ids):
                 row = records.get(key)
                 if row is None or await service.source(row.source, current) is None:

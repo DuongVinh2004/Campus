@@ -5,7 +5,6 @@ into this rendition or its evidence. Unmatched parents stay outside the release.
 """
 import io
 import json
-import re
 import unicodedata
 
 from campus247.application.knowledge.platform_models import IntakeMetadata, PlatformError, digest

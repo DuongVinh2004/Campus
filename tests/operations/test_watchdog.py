@@ -37,10 +37,10 @@ def space(free_pct):
     return lambda path: SimpleNamespace(free=free_pct, total=100)
 
 
-def run(tmp_path, minute, down=(), free_pct=40, ready=None):
+def run(tmp_path, minute, down=(), free_pct=40, ready=None, environ=None, restarts=None):
     # Disk space is injected: the real drive's free space must not decide whether a test passes.
-    return watchdog.check(tmp_path / "state", tmp_path, environ={}, client=client(down, ready), now=T0 + timedelta(minutes=minute),
-                          usage=space(free_pct))
+    return watchdog.check(tmp_path / "state", tmp_path, environ=environ or {}, client=client(down, ready), now=T0 + timedelta(minutes=minute),
+                          usage=space(free_pct), restarts=lambda: restarts or {})
 
 
 def ready_body(warm="ready", release="ready", snapshot="complete", stale=False, worker="ready"):
@@ -176,3 +176,49 @@ def test_systemd_files_run_as_the_service_user_every_minute_with_a_failure_hook(
     alert = unit("campus247-alert@.service")["Service"]
     assert alert["ExecStart"].endswith("watchdog.py unit-failed %i") and alert["User"] == "campus247"
     assert unit("campus247-onfailure.conf")["Unit"]["OnFailure"] == "campus247-alert@%n.service"
+
+
+NAMED = {"CAMPUS247_WATCH_FRONTEND": "http://127.0.0.1:3015/login", "CAMPUS247_WATCH_ASR": "http://127.0.0.1:18083/health",
+         "CAMPUS247_SCANNER_SOCKET": "/run/clamav/clamd.ctl", "CAMPUS247_DOMAIN": "chat.example"}
+
+
+def test_the_parts_an_installation_names_are_watched_too(tmp_path, monkeypatch):
+    monkeypatch.setattr(watchdog, "scanner_answers", lambda path: False)
+    monkeypatch.setattr(watchdog, "certificate_days", lambda domain, now: 3.0)
+    down = {3015, 18083, None}  # None: https://127.0.0.1, the proxy's own port
+    assert run(tmp_path, 0, down, environ=NAMED) == ["watchdog_certificate"]  # known for days, so it is said at once
+    run(tmp_path, 1, down, environ=NAMED)
+    assert set(run(tmp_path, 2, down, environ=NAMED)) == {"watchdog_frontend", "watchdog_asr", "watchdog_scanner", "watchdog_proxy"}
+
+
+def test_what_an_installation_does_not_name_is_not_missed(tmp_path):
+    for minute in range(4):
+        assert run(tmp_path, minute, {3015, 18083, None}) == []
+
+
+def test_the_proxy_is_asked_by_the_public_name(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append((str(request.url), request.headers["host"], request.extensions["sni_hostname"]))
+        return httpx.Response(200)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert watchdog.proxy_answers("chat.example", http)
+    assert seen == [("https://127.0.0.1/health/ready", "chat.example", "chat.example")]
+
+
+@pytest.mark.parametrize("counts,fires", [([0, 1, 2, 3], True), ([7, 7, 7, 7], False), ([0, 1, 1, 2], False), ([9, 0, 1, 2], False), ([9, 0, 1, 3], True)])
+def test_a_service_that_keeps_dying_is_reported_although_it_never_fails_for_good(tmp_path, counts, fires):
+    sent = [run(tmp_path, minute, restarts={"campus247-api.service": count, "campus247-worker.service": 1}) for minute, count in enumerate(counts)]
+    assert (sent[-1] == ["watchdog_restarts"]) is fires and not any(sent[:-1])
+
+
+def test_restarts_spread_over_hours_are_not_a_loop(tmp_path):
+    for hour in range(5):
+        assert run(tmp_path, hour * 60, restarts={"campus247-api.service": hour}) == []
+
+
+def test_the_restart_counts_come_from_systemd(monkeypatch):
+    monkeypatch.setattr(watchdog.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        stdout="NRestarts=4\nId=campus247-api.service\n\nId=campus247-worker.service\nNRestarts=0\n\nId=odd.service\nNRestarts=\n"))
+    assert watchdog.systemd_restarts() == {"campus247-api.service": 4, "campus247-worker.service": 0}

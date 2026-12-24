@@ -14,7 +14,8 @@ from campus247.presentation.identity import get_current_identity
 NO_STORE = {"Cache-Control": "no-store"}
 
 
-def create_input_media_router(image_service, voice_service=None) -> APIRouter:
+def create_input_media_router(image_service, voice_service=None, *, usage=None) -> APIRouter:
+    """`usage` (DailyUsage) counts a person's images and recordings over every API process; without it each service counts alone."""
     r = APIRouter(tags=["Input media"])
 
     @r.post("/v1/input/image:ocr")
@@ -24,6 +25,9 @@ def create_input_media_router(image_service, voice_service=None) -> APIRouter:
         if declared and declared.isdigit() and int(declared) > MAX_BYTES + 64 * 1024:
             raise OpsError(413, "IMAGE_TOO_LARGE", "Ảnh lớn hơn 4 MB.")
         data = await image.read(MAX_BYTES + 1)
+        if usage is not None:
+            image_service.check(data)  # a file that is refused anyway does not use up a turn
+            await usage.take("image", who.subject_id, image_service.daily_limit, code="IMAGE_RATE", message="Bạn đã dùng hết lượt đọc ảnh hôm nay.")
         result = await run_in_threadpool(image_service.ocr, who.subject_id, data)
         return JSONResponse(result, headers=NO_STORE)
 
@@ -37,6 +41,9 @@ def create_input_media_router(image_service, voice_service=None) -> APIRouter:
         if declared and declared.isdigit() and int(declared) > VOICE_MAX + 64 * 1024:
             raise OpsError(413, "VOICE_TOO_LARGE", "Đoạn ghi âm lớn hơn 2 MB.")
         data = await audio.read(VOICE_MAX + 1)
+        if usage is not None:
+            voice_service.check(data, audio.content_type or "")
+            await usage.take("voice", who.subject_id, voice_service.daily_limit, code="VOICE_RATE", message="Bạn đã dùng hết lượt nhận dạng giọng nói hôm nay.")
         result = await run_in_threadpool(voice_service.transcribe, who.subject_id, data, audio.content_type or "")
         return JSONResponse(result, headers=NO_STORE)
 

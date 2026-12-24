@@ -20,7 +20,7 @@ _HANDBOOK_ACQUISITION_SHA256 = "8cfa1cc2ebfdac86f1355d07e163a6fc42f8249ad0b8f1b0
 
 ATTACHMENT_CACHE_TTL_SECONDS = 30
 ATTACHMENT_CACHE_MAX_ENTRIES = 512
-_attachment_cache = {}
+_attachment_cache: dict = {}
 
 
 def clear_attachment_cache():

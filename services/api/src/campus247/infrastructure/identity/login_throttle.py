@@ -1,8 +1,10 @@
 """Password guesses counted across every API process that shares the port.
 
-Each identity adapter keeps its own in-memory count, but `--workers N` gives every process its own copy, so a name could
-take 5 x N guesses a minute. This store keeps the count in one SQLite file next to the identity files. Names are kept
-only as a keyed hash: the file never lists who tried to sign in."""
+An in-memory count gives every process of `--workers N` its own copy, so a name could take 5 x N guesses a minute. This
+store keeps the count in one SQLite file next to the identity files. The count belongs to a name typed from one address,
+so that wrong passwords typed elsewhere do not count against a person. Names and addresses are kept only as one keyed hash:
+the file never lists who tried to sign in. Guessing spread over many addresses is not refused
+here; the sign-in log counts it and an alert reports it."""
 from __future__ import annotations
 
 import hashlib
@@ -11,14 +13,19 @@ import sqlite3
 import time
 from pathlib import Path
 
+from campus247.ports.identity import LoginRateLimited
+
 WINDOW_SECONDS = 60
 PER_NAME = 5
+HOUR_SECONDS = 3600
+PER_HOUR = 40
 SETUP_SECONDS = 30
 
 
 class SharedLoginThrottle:
-    def __init__(self, path: Path, *, per_name: int = PER_NAME, window_seconds: int = WINDOW_SECONDS, clock=time.time):
-        self.path, self.per_name, self.window, self.clock = Path(path), per_name, window_seconds, clock
+    def __init__(self, path: Path, *, per_name: int = PER_NAME, window_seconds: int = WINDOW_SECONDS,
+                 per_hour: int = PER_HOUR, clock=time.time):
+        self.path, self.per_name, self.window, self.per_hour, self.clock = Path(path), per_name, window_seconds, per_hour, clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._salt = self._set_up()
 
@@ -53,31 +60,33 @@ class SharedLoginThrottle:
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=5, isolation_level=None)  # WAL is set once, in _set_up
 
-    def _key(self, username: str) -> str:
-        return hmac.new(self._salt, username.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
+    def _key(self, username: str, address: str) -> str:
+        typed = username.strip().casefold().encode("utf-8", "surrogatepass")
+        return hmac.new(self._salt, typed + b"\0" + address.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
-    def record(self, username: str) -> None:
-        """Count one attempt; ValueError when the name already used its guesses in this window."""
-        now, key = self.clock(), self._key(username)
+    def record(self, username: str, address: str = "") -> None:
+        """Count one attempt; LoginRateLimited when this name already used its guesses from this address."""
+        now, key = self.clock(), self._key(username, address)
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")  # one process at a time between the count and the insert
-            conn.execute("DELETE FROM login_attempt WHERE at < ?", (now - self.window,))
-            used = conn.execute("SELECT COUNT(*) FROM login_attempt WHERE name = ?", (key,)).fetchone()[0]
-            if used >= self.per_name:
+            conn.execute("DELETE FROM login_attempt WHERE at < ?", (now - HOUR_SECONDS,))
+            hour, minute = conn.execute("SELECT COUNT(*), COALESCE(SUM(at >= ?), 0) FROM login_attempt WHERE name = ?",
+                                        (now - self.window, key)).fetchone()
+            if minute >= self.per_name or hour >= self.per_hour:
                 conn.execute("COMMIT")
-                raise ValueError("Login rate limited")
+                raise LoginRateLimited("Login rate limited")
             conn.execute("INSERT INTO login_attempt VALUES (?, ?)", (key, now))
             conn.execute("COMMIT")
         except sqlite3.Error:
             conn.execute("ROLLBACK") if conn.in_transaction else None
-            raise ValueError("Login rate limited") from None  # fail closed: no count, no sign-in
+            raise LoginRateLimited("Login rate limited") from None  # fail closed: no count, no sign-in
         finally:
             conn.close()
 
-    def clear(self, username: str) -> None:
+    def clear(self, username: str, address: str = "") -> None:
         conn = self._connect()
         try:
-            conn.execute("DELETE FROM login_attempt WHERE name = ?", (self._key(username),))
+            conn.execute("DELETE FROM login_attempt WHERE name = ?", (self._key(username, address),))
         finally:
             conn.close()

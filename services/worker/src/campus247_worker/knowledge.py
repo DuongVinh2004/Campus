@@ -20,6 +20,7 @@ from campus247.application.knowledge.platform_models import (
 )
 from campus247.application.knowledge import extraction_notes
 from campus247.application.retrieval.profile import load_retrieval_profile
+from campus247.infrastructure.child_process import limit_memory
 from campus247.infrastructure.knowledge.repository import LeaseLost, json_value
 from campus247.infrastructure.knowledge.storage import checked_path
 from campus247.infrastructure.retrieval.public_knowledge import normalized, stable_id
@@ -31,6 +32,9 @@ from campus247_worker.knowledge_memory import available_memory, low_watermark as
 LOGGER = logging.getLogger("campus247.ingestion")
 MAX_OCR_PAGES = 200
 PARSE_SECONDS = 600
+# Address space of the process that reads one file (Linux; Windows has no such limit). A file that unfolds into more than this fails as
+# a document that cannot be read, instead of pushing the chat's model servers out of memory. Ordinary documents need a small part of it.
+PARSE_MEMORY_BYTES = 3 * 1024**3
 # Reasons the parser gives for refusing a file, as the job's error code; anything else stays DOCUMENT_EXTRACTION_FAILED.
 PARSER_REASONS = {"ENCRYPTED_PDF": "PDF_PASSWORD_REQUIRED", "PAGE_LIMIT": "PDF_PAGE_LIMIT", "EXTRACTION_LIMIT": "CHUNK_LIMIT", "DOCX_TEXT_TOO_LONG": "CHUNK_LIMIT",
                   "LEGACY_FONT": "LEGACY_FONT"}
@@ -116,7 +120,7 @@ class KnowledgeIngestionWorker:
             try:
                 if not await self.repo.heartbeat(job):
                     return False
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return False  # Ownership cannot be proved; stop this owned parser/batch.
 
     async def _parse(self, artifact, media_type):
@@ -127,6 +131,7 @@ class KnowledgeIngestionWorker:
             str(path), media_type, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             env=parser_environment, cwd=self.storage.workspace,
             creationflags=0x08000000 if sys.platform == "win32" else 0)
+        limit_memory(child.pid, PARSE_MEMORY_BYTES)
         try:
             try:
                 output, _ = await asyncio.wait_for(child.communicate(), timeout=PARSE_SECONDS)

@@ -223,8 +223,11 @@ class ImageOcrService:
             raise OpsError(429, "IMAGE_RATE", "Bạn đã dùng hết lượt đọc ảnh hôm nay.")
         window.append(now)
 
-    def ocr(self, subject_id: str, png: bytes) -> dict:
+    def check(self, png: bytes) -> None:
         inspect_png(png)
+
+    def ocr(self, subject_id: str, png: bytes) -> dict:
+        self.check(png)
         self._limit(subject_id)
         if self.temp_root:
             self.temp_root.mkdir(parents=True, exist_ok=True)
@@ -243,7 +246,7 @@ class ImageOcrService:
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
         text = "\n".join(line["text"] for line in lines)
-        warnings = []
+        warnings: list = []
         if len(text) > MAX_TEXT:
             text, warnings = text[:MAX_TEXT], warnings + ["TEXT_TRUNCATED"]
         mean = round(sum(line["confidence"] for line in lines) / len(lines), 3) if lines else 0.0

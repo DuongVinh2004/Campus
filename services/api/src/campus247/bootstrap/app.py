@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response, JSONResponse
 
@@ -29,10 +32,14 @@ from campus247.bootstrap.telemetry import extract_trace_context
 from campus247.application.action.idempotency import IdempotencyLedger
 from campus247.presentation.errors import (
     http_exception_handler,
+    refusal,
+    database_away_handler,
+    sqlite_exception_handler,
+    unexpected_exception_handler,
     validation_exception_handler,
 )
+from campus247.observability.logs import REQUEST_ID, note_failure
 from campus247.application.audit.writer import AuditWriter
-from campus247.application.booking.availability import ExistingBooking, RoomInfo
 from campus247.application.conversation.messages import ConversationMessageService, ConversationRepository, ConversationStorageUnavailable
 from campus247.application.conversation.history import ConversationHistoryService
 from campus247.application.conversations.feedback import FeedbackService
@@ -51,7 +58,6 @@ from campus247.infrastructure.llm.factory import create_llm_gateway
 from campus247.infrastructure.retrieval.hybrid import HybridSearchAdapter
 from campus247.infrastructure.retrieval.lexical import LexicalSearchAdapter
 from campus247.infrastructure.retrieval.vector import VectorSearchAdapter
-from campus247.infrastructure.schedule.synthetic import SyntheticScheduleAdapter
 from campus247.presentation import (
     capabilities,
     chat,
@@ -73,7 +79,7 @@ from campus247.presentation.capabilities import CapabilityManager
 from campus247.presentation.identity import IdentityMiddleware
 
 
-REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+PLAIN_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
@@ -82,8 +88,9 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         # The caller's own id is kept only when it is short and plain: it is repeated in the answer and in error records.
         given = request.headers.get("x-request-id", "")
-        request_id = given if REQUEST_ID.fullmatch(given) else generate_uuid7()
+        request_id = given if PLAIN_ID.fullmatch(given) else generate_uuid7()
         request.state.request_id = request_id
+        REQUEST_ID.set(request_id)
         response = await call_next(request)
         response.headers["X-Request-Id"] = request_id
         return response
@@ -98,7 +105,8 @@ async def lifespan(app: FastAPI):
     try:
         engine = get_engine(settings.DATABASE_URL)
         app.state.db_engine = engine
-    except Exception:
+    except Exception:  # noqa: BLE001
+        note_failure("startup.database")
         app.state.database_initialization_failed = True
     knowledge_runtime = getattr(app.state, "knowledge_runtime", None)
     if knowledge_runtime is not None:
@@ -139,8 +147,8 @@ async def lifespan(app: FastAPI):
     if engine is not None:
         try:
             await engine.dispose()
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001
+            note_failure("shutdown.database")
 
 
 def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = None,
@@ -227,16 +235,18 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     app.state.retrieval_profile = retrieval_profile
     app.state.runtime_settings = settings
 
-    # 1. Request ID Middleware
-    app.add_middleware(RequestIdMiddleware)
-
     # Body size, inside the identity and rate limit middleware added below: it knows who asks, and a refused call reads nothing.
     from campus247.presentation.middleware.body_limits import BodyLimitMiddleware
     app.add_middleware(BodyLimitMiddleware)
 
     # Register RFC 9457 Problem Details Exception Handlers
     app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # an unknown address: the router's own class
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(sqlite3.OperationalError, sqlite_exception_handler)
+    for away in (ConnectionError, asyncpg.PostgresConnectionError, asyncpg.InterfaceError, asyncpg.CannotConnectNowError):
+        app.add_exception_handler(away, database_away_handler)
+    app.add_exception_handler(Exception, unexpected_exception_handler)
 
     @app.exception_handler(ConversationStorageUnavailable)
     async def conversation_storage_failure(request: Request, exc):
@@ -288,8 +298,12 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         RateLimitRule(path_prefix="/mcp", max_requests=30, window_seconds=60, fail_closed=True),  # its tools run the same turns as the chat
     ]
     # Training office and registration (served only while their features are on; the limits are harmless otherwise).
+    from campus247.presentation.account import ACCOUNT_RATE_LIMITS
+    from campus247.presentation.classes import CLASS_RATE_LIMITS
+    from campus247.presentation.grades import GRADE_RATE_LIMITS
     from campus247.presentation.training import TRAINING_RATE_LIMITS
     abuse_rules.extend(TRAINING_RATE_LIMITS)
+    abuse_rules.extend((*CLASS_RATE_LIMITS, *GRADE_RATE_LIMITS, *ACCOUNT_RATE_LIMITS))
     if settings.remote_password_login:
         # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit (5 a minute).
         # 300 per 5 minutes lets a whole building behind one address sign in at the start of a class (owner, 2026-12-16).
@@ -303,6 +317,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     else:
         limiter_store = InMemoryRateLimiterStore()
     app.add_middleware(AbuseLimiterMiddleware, store=limiter_store, rules=abuse_rules)
+    from campus247.application.daily_usage import AiTurnLimit, DailyUsage
+    app.state.daily_usage = DailyUsage(limiter_store)
+    app.state.ai_turn_limit = AiTurnLimit(app.state.daily_usage, settings.ai_turns_per_person)
 
     # 3. Synthetic Identity Middleware for Demo Mode
     identity_adapter = identity_adapter_override or SyntheticIdentityAdapter(
@@ -331,6 +348,8 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last, so it is the outermost: a request the layers above refuse has its id too, in the answer and in the log.
+    app.add_middleware(RequestIdMiddleware)
 
     # Initialize shared services and stores for demo mode
     from campus247.infrastructure.llm.egress_policy import EgressPolicy, EgressViolationError
@@ -392,19 +411,26 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
 
     notice = PrivacyNoticeConfig(
         notice_id=generate_uuid7(),
-        version="1.0.0",
+        version="1.1.0",
         # The day this text was last changed. Shown to people: change it together with the version, never "now".
-        effective_at=datetime(2026, 12, 14, tzinfo=timezone(timedelta(hours=7))),
+        effective_at=datetime(2026, 12, 24, tzinfo=timezone(timedelta(hours=7))),
         status="ACTIVE",
         disclaimer={"statement": ("Trợ lý chỉ trả lời từ tài liệu công khai của HUCE đã được kiểm tra trước khi đưa vào. "
                                   "Hệ thống chưa kết nối tài khoản trường (SSO) hay hồ sơ sinh viên của HUCE."
             if knowledge_runtime is not None else "Bản trình diễn: chỉ dùng dữ liệu mô phỏng, không có dữ liệu thật của HUCE.")},
         data_categories=["ACCOUNT_CONTEXT", "CONVERSATION_CONTENT", "REQUEST_METADATA", "AUDIT_METADATA"],
         purposes=["SERVICE_DELIVERY", "SAFETY_HANDOVER", "QUALITY_FEEDBACK", "SECURITY_AUDIT"],
-        # The 30 days are what ConversationService enforces (retention_days must be 30); the account rule has no
-        # duration configured, so none is stated.
-        retention_summary=[{"data_class": "CONVERSATION_CONTENT", "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu"},
-                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"}],
+        # The 30 days are what ConversationService enforces (retention_days must be 30), the 90 days what sign_in_log.py deletes, and the
+        # 30 days of the technical log what infra/cloud/journald-campus247.conf keeps.
+        # Nothing deletes an old conversation or an account by itself, and the notice says so. The page shows the English words
+        # (privx.kept*, privx.ruleOnly): change both together.
+        retention_summary=[{"data_class": "CONVERSATION_CONTENT",
+                            "retention": "xem và tiếp tục được trong 30 ngày kể từ khi bắt đầu; sau đó không mở được nữa nhưng chưa tự xóa"},
+                           {"data_class": "ACCOUNT_CONTEXT", "configured_rule": "PRIV-RET-001"},
+                           {"data_class": "REQUEST_METADATA",
+                            "retention": "nhật ký kỹ thuật giữ nhiều nhất 30 ngày, không ghi nội dung câu hỏi"},
+                           {"data_class": "AUDIT_METADATA",
+                            "retention": "các lần đăng nhập giữ 90 ngày; nhật ký thao tác chưa đặt thời hạn xóa"}],
     )
     consent_service = PrivacyConsentService(active_notice=notice, audit_writer=audit_writer,repository=consent_repository)
     app.state.consent_storage = consent_profile
@@ -522,7 +548,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             ]
         except TimeoutError:
             raise
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise RuntimeError("retrieval unavailable") from None
 
     workflow_kwargs = dict(
@@ -587,8 +613,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         if retrieval_context_factory is not None:
             try:
                 context = create_current_context(turn, identity)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # Missing/stale server scope never falls back to fabricated grants.
+                note_failure("chat.retrieval_scope")
                 context = None
         if multi_agent_store is not None:
             def refresh_context():
@@ -633,7 +660,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
                       if settings.chat_max_in_flight else None)
     app.state.chat_admission = chat_admission
     chat_router = chat.create_chat_router(
-        admission=chat_admission,
+        admission=chat_admission, turn_limit=app.state.ai_turn_limit,
         conv_service=conv_service, trusted_agent_runner=run_trusted_agent,
         history_service=history_service, turn_preparer=prepare_assistant_turn,
         agent_progress=multi_agent_store is not None,
@@ -679,8 +706,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         from campus247.application.knowledge.platform_models import PlatformError
         @app.exception_handler(PlatformError)
         async def knowledge_error(request, error):
-            return JSONResponse({"code": error.code, "detail": error.detail}, status_code=error.status,
-                                headers={"Cache-Control": "no-store"})
+            return refusal(request, error.status, error.code, error.detail)
         def platform_context(actor):
             turn = NormalizedTurn(session_id=actor.session_id, turn_id=generate_uuid7(), user_id=actor.subject_id, query="preview")
             return create_current_context(turn, actor)

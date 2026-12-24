@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Environment strategy
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Môi trường chuẩn
 
 | Environment | Hạ tầng | Dữ liệu | Auth | LLM | HA | Mục đích |
@@ -143,4 +147,3 @@ Không nhúng account ID, secret, student identifier hoặc tenant ID vào tên.
 ## 9. Machine source
 
 `infra/specs/environments.yaml` là cấu hình môi trường chuẩn. CDK implementation MUST validate file đó, không tự suy diễn production defaults. Unknown environment MUST fail closed.
-

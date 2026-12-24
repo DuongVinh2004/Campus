@@ -5,6 +5,10 @@ import { AlertTriangle, CheckCircle2, Search, Users } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
 import { ROLE_LABEL } from "@/lib/role-labels";
+import { useFeature } from "@/lib/features";
+import { shellAllows, useShellActor } from "@/lib/shell-actor";
+import { AccountDialog, AddAccounts, type AccountWork } from "./AccountEditor";
+import { SignInLog } from "./SignInLog";
 
 
 export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, name: string) => void }) {
@@ -18,13 +22,19 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
   const [failure, setFailure] = useState<{ kind: "none" | "error"; text: string } | null>(null);
   const [pending, setPending] = useState<AdminAccount | null>(null);
   const [notice, setNotice] = useState("");
+  const [work, setWork] = useState<AccountWork | null>(null);
+  // UAM account.manage: only the system administrator; the other administrator sees the list.
+  const manages = useFeature("account.management") && shellAllows(useShellActor(), ["SYSTEM_ADMIN"]) !== false;
   const latest = useRef(0);
+  // Any account brings the roles and departments to choose from: one seen earlier serves while a search finds nobody.
+  const [anyone, setAnyone] = useState("");
 
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
       const page = await adminApi.accounts(query, role);
       if (request !== latest.current) return;
+      if (page.items[0]) setAnyone(page.items[0].subject_id);
       setItems(page.items); setRoles(page.roles); setTotal(page.total); setNote(page.note); setFailure(null);
     } catch (error) {
       if (request !== latest.current) return;
@@ -51,6 +61,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
   return (
     <section aria-label="Tài khoản" className="adm" data-testid="accounts-panel">
       {note && <p className="campus-data-note">{note}</p>}
+      {manages && anyone && <AddAccounts onWork={setWork} />}
       <div className="adm-filters">
         <div className="campus-field">
           <label htmlFor="account-q">Tìm tài khoản</label>
@@ -83,6 +94,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
                     <td>{account.username}</td>
                     <td>
                       <div>
+                        {manages && <button type="button" className="campus-text-button" onClick={() => { setWork({ kind: "open", subjectId: account.subject_id, name: account.display_name }); setNotice(""); }}>Mở<span className="sr-only"> tài khoản {account.display_name}</span></button>}
                         {onShowLog && <button type="button" className="campus-text-button" onClick={() => onShowLog(account.subject_id, account.display_name)}>Nhật ký<span className="sr-only"> của {account.display_name}</span></button>}
                         {account.lockable && <button type="button" className="campus-text-button" data-tone={account.locked ? undefined : "danger"} onClick={() => { setPending(account); setNotice(""); }}>{account.locked ? "Mở khóa" : "Khóa"}<span className="sr-only"> {account.display_name}</span></button>}
                       </div>
@@ -94,6 +106,8 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
           </>
         )}
       </div>
+      <SignInLog />
+      {work && <AccountDialog key={work.kind === "open" ? work.subjectId : work.kind} work={work} anyone={anyone} onClose={() => setWork(null)} onDone={() => void load()} />}
       {pending && <LockDialog key={pending.subject_id} account={pending} onClose={() => setPending(null)} onDone={async (text) => { setPending(null); setNotice(text); await load(); }} />}
     </section>
   );

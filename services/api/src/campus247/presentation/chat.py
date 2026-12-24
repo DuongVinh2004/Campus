@@ -25,6 +25,7 @@ from campus247.application.conversation.stream_result import (
 )
 from campus247.presentation.errors import create_problem_details
 from campus247.presentation.identity import get_current_identity
+from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityContext
 from campus247.observability.ops_metrics import OPS, TurnObserver
 from campus247.agent.state import AgentState
@@ -56,6 +57,7 @@ def create_chat_router(
     result_guard=None,
     authorize_conversation=None,
     admission=None,
+    turn_limit=None,
 ) -> APIRouter:
     router = APIRouter(tags=["Conversations"])
 
@@ -141,6 +143,16 @@ def create_chat_router(
         request: Request,
     ) -> StreamingResponse:
         identity = student(request)
+        if turn_limit is not None:  # before anything is saved, like the admission below
+            try:
+                await turn_limit.take(identity.subject_id)
+            except OpsError as refused:
+                answer = create_problem_details(
+                    status=refused.status, code=refused.code, request=request, retryable=refused.status == 503,
+                    title="Đã hết lượt hỏi" if refused.status == 429 else "Hệ thống đang bận", detail=refused.detail)
+                if refused.status == 503:
+                    answer.headers["Retry-After"] = "5"
+                return answer
         if admission is None:
             return await open_stream(conversation_id, payload, request, identity)
         # Admission control: a turn starts within the wait bound or is told at once that the system is busy.
@@ -247,7 +259,7 @@ def create_chat_router(
         except ConversationConflict as conflict:
             return JSONResponse({"code": str(conflict), "detail": "Read the existing receipt; no automatic regeneration.",
                 "receipt_path": f"/v1/conversations/{conversation_id}/receipts/{payload.client_id}"}, status_code=409)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return safe_problem()
 
         async def event_generator() -> AsyncGenerator[str, None]:
@@ -412,10 +424,11 @@ def create_chat_router(
                 logging.getLogger("campus247.chat").warning("stream_failure code=%s", getattr(failure, "code", "?"))
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem(failure.code).body))
-            except TimeoutError:
+            except (TimeoutError, ConnectionError) as exc:  # the model or the database is away: the page says so
+                logging.getLogger("campus247.chat").warning("stream_dependency_away kind=%s", type(exc).__name__)
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem("DEPENDENCY_UNAVAILABLE").body))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logging.getLogger("campus247.chat").warning("stream_exception kind=%s where=%s", type(exc).__name__,
                     exc.__traceback__.tb_next.tb_frame.f_code.co_name if exc.__traceback__ and exc.__traceback__.tb_next else "?")
                 if not await request.is_disconnected():

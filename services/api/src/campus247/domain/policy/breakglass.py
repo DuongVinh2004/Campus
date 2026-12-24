@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 
 from campus247.ports.identity import IdentityRole
 from campus247.ports.policy import (
-    AuthorizationPolicyPort,
     PolicyDecision,
     PolicyDecisionResult,
     PolicyEvaluationRequest,

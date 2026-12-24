@@ -44,7 +44,7 @@ def balanced_view(source: Path, destination: Path, workspace: Path):
             if key in page:
                 continue
             parent = page
-            visited = set()
+            visited: set = set()
             while key not in parent and parent.get('/Parent') is not None:
                 identity = id(parent)
                 if identity in visited or len(visited) >= 128:

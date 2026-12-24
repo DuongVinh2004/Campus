@@ -171,6 +171,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         if (!active) return;
         const params = new URLSearchParams(window.location.search);
         const requestId = params.get("request");
+        const course = params.get("course")?.trim();
         const kind = params.has("new") ? "STUDENT_CERTIFICATE" : params.get("kind");
         const requestedKind = !requestId && kind && Object.hasOwn(titles, kind) ? kind as Kind : null;
         const switchKind = requestedKind && (!hasDraft || form.kind !== requestedKind || selected !== null);
@@ -201,6 +202,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
           const handover = takeHandover();
           if (handover && !restored.form.reason.trim()) restored.form = { ...restored.form, reason: handoverReason(handover) };
+          // The mark page names the course the student wants marked again.
+          if (requestedKind === "GRADE_APPEAL" && course && !restored.form.course.trim()) restored.form = { ...restored.form, course: course.slice(0, 500) };
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }

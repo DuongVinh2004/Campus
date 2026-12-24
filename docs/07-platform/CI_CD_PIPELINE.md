@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # CI/CD pipeline specification
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Nguyên tắc
 
 - Contract-first, build once, promote immutable artifact.
@@ -148,4 +152,3 @@ Rollback target MUST be previous accepted digest/config pair. If migration incom
 ## 10. Evidence retention
 
 Retain release manifest, test summaries, SBOM, image/template digests, approval record, deploy events, smoke/rollback result and exception decisions according to approved audit retention. Raw prompt, token, secret and C2/C3 payload MUST không trở thành generic CI artifact.
-

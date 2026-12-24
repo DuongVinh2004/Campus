@@ -17,9 +17,12 @@ ISSUER = "urn:campus247:issuer:local-staff"
 
 
 class LocalStaffIdentityAdapter:
+    limit_attempts = True  # LocalCampusIdentityAdapter turns this off when the shared count by name and address is in use
+
     def __init__(self, path, tenant):
         self.path, self.tenant = path, tenant
         self._attempts = {}
+        self.overlay = None  # AccountOverlay: a password changed on the web
 
     def directory(self):
         value = json.loads(self.path.read_text(encoding="utf-8"))
@@ -29,14 +32,14 @@ class LocalStaffIdentityAdapter:
                 or not is_valid_uuid7(value.get("subject_id", ""))
                 or not value.get("staff_code", "").startswith("LOCAL-STAFF-")):
             raise ValueError("Local staff scope mismatch")
-        return value
+        return value if self.overlay is None else self.overlay.entry(value, value["subject_id"])
 
     def authenticate(self, username, password):
         now = time.monotonic()
         self._attempts = {name: recent for name, attempts in self._attempts.items()
                           if (recent := [at for at in attempts if now - at < 60])}
         attempts = self._attempts.setdefault(username, [])
-        if len(attempts) >= 5:
+        if self.limit_attempts and len(attempts) >= 5:
             raise ValueError("Login rate limited")
         attempts.append(now)
         value = self.directory()

@@ -18,7 +18,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from campus247.application.learning.practice_sets import MIN_CLASS_FOR_STATS, _stamp, practice_clock

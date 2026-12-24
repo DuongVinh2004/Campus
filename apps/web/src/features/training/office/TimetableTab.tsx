@@ -105,9 +105,12 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   const [key, setKey] = useState("");
   const [week, setWeek] = useState<number | null>(null);
   const [picked, setPicked] = useState<{ weekday: number; period: number } | null>(null);
-  // Kept here, not in the side panel: the grid reloads after a change and the panel unmounts while it loads.
+  // Kept here, not in the side panel: the part of the panel that made the change goes away with it.
   const [changed, setChanged] = useState<OutboxResult | null>(null);
   const panel = useRef<HTMLElement>(null);
+  const board = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const keyed = useRef(false); // the cell was picked with the keyboard: the focus goes on to what it opened
   const termId = term?.id;
   useEffect(() => { setChanged(null); setWeek(null); setPicked(null); }, [termId]);
   const allWeeks = weeks ? [...weeks.teaching, ...weeks.exam] : [];
@@ -118,6 +121,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   // Under 1100px the panel stands below the grid, out of sight: a pick brings it up.
   useEffect(() => {
     if (picked && window.matchMedia?.("(max-width: 1099px)").matches) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (picked && keyed.current) heading.current?.focus({ preventScroll: true });
   }, [picked]);
 
   if (!term || !weeks) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
@@ -133,6 +137,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   const here = picked ? placed.filter(p => p.weekday === picked.weekday && p.from <= picked.period && picked.period <= p.to) : [];
   const examWeek = weeks.exam.includes(shown);
   const go = (next: number) => { setWeek(next); setPicked(null); };
+  const unpick = () => { setPicked(null); board.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus({ preventScroll: true }); };
   const index = allWeeks.indexOf(shown);
   const nameOf = (k: string) => by === "course" ? `${data?.groups.find(g => g.key === k)?.items[0]?.course_name ?? ""} (${k})` : k;
 
@@ -152,9 +157,9 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
           {keys.map(k => <option key={k} value={k}>{nameOf(k)}</option>)}</select>}
       </div>
       {changed && <OutboxNote outbox={changed} what="Đã điều chỉnh buổi học" />}
-      {grid.loading ? <Loading label="Đang tải thời khóa biểu…" /> : grid.error ? <LoadError message={grid.error} onRetry={grid.reload} /> : data && (
-        <div className="tr-timetable">
-          <div>
+      {grid.loading && !data ? <Loading label="Đang tải thời khóa biểu…" /> : grid.error ? <LoadError message={grid.error} onRetry={grid.reload} /> : data && (
+        <div className="tr-timetable" aria-busy={grid.loading || undefined}>
+          <div ref={board} onKeyDownCapture={() => { keyed.current = true; }} onPointerDownCapture={() => { keyed.current = false; }}>
             {placed.length === 0 && <p className="campus-note" data-testid="empty">{keys.length ? `Tuần ${shown} chưa có buổi nào của ${nameOf(current)}.` : examWeek ? `Tuần ${shown} là tuần thi, không có buổi học.` : `Tuần ${shown} chưa có buổi học nào.`}</p>}
             <WeekGrid label={`Thời khóa biểu tuần ${shown} theo ${GRID_BY_LABEL[by].toLowerCase()}${current ? ` ${nameOf(current)}` : ""}`} periods={periods}
               entries={toEntries(placed, by)} daysOff={daysOff} dates={data.days} selected={picked}
@@ -165,12 +170,12 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
             {!picked ? <p className="tr-cellhint"><MousePointerClick size={22} aria-hidden="true" />{term.status === "FINALIZED" ? "Chọn một buổi trên lưới để xem chi tiết hoặc điều chỉnh." : "Chọn một ô trên lưới để xem buổi học hoặc thêm buổi mới."}</p> : (
               <>
                 <div className="campus-panel-head">
-                  <h3>{WEEKDAY_LABEL[picked.weekday]}{data.days[picked.weekday] ? ` ${shortDate(data.days[picked.weekday])}` : ""}, {unit} {picked.period}</h3>
-                  <IconButton label="Bỏ chọn ô" icon={<X size={20} />} onClick={() => setPicked(null)} />
+                  <h3 ref={heading} tabIndex={-1}>{WEEKDAY_LABEL[picked.weekday]}{data.days[picked.weekday] ? ` ${shortDate(data.days[picked.weekday])}` : ""}, {unit} {picked.period}</h3>
+                  <IconButton label="Bỏ chọn ô" icon={<X size={20} />} onClick={unpick} />
                 </div>
                 {daysOff[picked.weekday] && <p className="campus-warn">Ngày nghỉ: {daysOff[picked.weekday]}.</p>}
                 {here.map((item, i) => <MeetingDetail key={`${item.section_id}-${i}`} item={item} term={term} shownWeek={shown} periods={periods}
-                  sections={sections.data ?? []} teachingWeeks={weeks.teaching} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); grid.reload(); sections.reload(); }} />)}
+                  sections={sections.data ?? []} teachingWeeks={weeks.teaching} daysOff={off.data?.items} onDone={result => { if (result) setChanged(result); heading.current?.focus({ preventScroll: true }); grid.reload(); sections.reload(); }} />)}
                 {term.status === "FINALIZED" ? here.length === 0 && <p className="campus-note">Ô này trống. Học kỳ đã chốt nên chỉ điều chỉnh được các buổi đã có (Điều 6.6).</p>
                   : examWeek ? <p className="campus-note">Tuần thi không xếp buổi học. Xếp lịch thi ở thẻ <button type="button" className="campus-text-button" onClick={() => onOpenTab("exams")}>Lịch thi</button>.</p>
                   : <MeetingForm key={`${picked.weekday}:${picked.period}`} term={term} sections={sections.data ?? []} sectionsLoading={sections.loading && !sections.data} weekday={picked.weekday} period={picked.period}
@@ -279,7 +284,9 @@ function MeetingForm({ term, sections, sectionsLoading, editing, weekday: cellDa
       details: [{ label: "Lớp", value: `${section.course_name}, ${sectionName(section)}` }, { label: "Giờ", value: `${WEEKDAY_LABEL[weekday]}, ${unit} ${span(period, form.period_to)}` },
         { label: "Phòng", value: room }, { label: "Các tuần", value: weekRanges(weeks) }],
     });
-    if (done) onDone();
+    if (!done) return;
+    if (!old) setForm(now => ({ ...now, code: "" })); // the form stays for the next session, which has a code of its own
+    onDone();
   };
   const toggle = (w: number) => setWeeks(list => list.includes(w) ? list.filter(x => x !== w) : [...list, w].sort((a, b) => a - b));
   const presets: [string, number[]][] = [["Mọi tuần", teachingWeeks], ["Tuần lẻ của kỳ", termWeeks.filter((w, i) => i % 2 === 0 && !off.has(w))], ["Tuần chẵn của kỳ", termWeeks.filter((w, i) => i % 2 === 1 && !off.has(w))]];

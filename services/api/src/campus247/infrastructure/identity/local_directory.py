@@ -20,6 +20,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.token_codec import decode_segment
@@ -60,12 +61,20 @@ def account_units(account: dict) -> tuple[str, ...]:
 
 
 class LocalDirectoryIdentityAdapter:
+    limit_attempts = True  # LocalCampusIdentityAdapter turns this off when the shared count by name and address is in use
+
     def __init__(self, path: Path, tenant: str):
         self.path, self.tenant = path, tenant
         self._attempts: list[tuple[float, str]] = []
         self._cache: tuple[float, dict] | None = None
+        self.overlay: Any = None  # AccountOverlay: what the web changed about these accounts
 
     def directory(self) -> dict:
+        value = self.file()
+        return value if self.overlay is None else self.overlay.over(value, "directory")
+
+    def file(self) -> dict:
+        """The account file as it is on disk."""
         stamp = self.path.stat().st_mtime_ns
         if self._cache is not None and self._cache[0] == stamp:
             return self._cache[1]
@@ -105,7 +114,7 @@ class LocalDirectoryIdentityAdapter:
             raise ValueError("Invalid credentials")
         now = time.monotonic()
         self._attempts = [(at, name) for at, name in self._attempts if now - at < 60]
-        if sum(name == username for _, name in self._attempts) >= 5:
+        if self.limit_attempts and sum(name == username for _, name in self._attempts) >= 5:
             raise ValueError("Login rate limited")
         self._attempts.append((now, username))
         directory = self.directory()

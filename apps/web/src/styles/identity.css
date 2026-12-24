@@ -213,9 +213,9 @@ html [data-campus-ui] .campus-empty-state p { text-wrap: balance; font-size: 15p
 :is(html [data-campus-ui], html .campus-dialog) :is(.fluent-btn-primary, .campus-btn-primary, .fluent-btn-secondary, .campus-btn-secondary):active:not(:disabled) { transform: translateY(1px); }
 /* A button that cannot be used yet looks quiet, not like a faded main action. */
 :is(html [data-campus-ui], html .campus-dialog) :is(.fluent-btn-primary, .campus-btn-primary, .btn-primary):disabled { background: var(--surface-subtle); border-color: var(--border-color); color: var(--text-muted) !important; box-shadow: none; opacity: 1; }
-:is(html [data-campus-ui], html .campus-dialog) :is(.fluent-input, .campus-input, input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { border-radius: var(--radius-input); border-color: var(--color-border-strong); font-size: 15px; }
-:is(html [data-campus-ui], html .campus-dialog) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--color-primary); outline: 0; box-shadow: var(--ring); }
-:is(html [data-campus-ui], html .campus-dialog) :is(input, textarea)::placeholder { color: var(--text-muted); opacity: .85; }
+:is(html [data-campus-ui], html .campus-dialog) :is(.fluent-input, .campus-input, input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) { border-radius: var(--radius-input); border-color: var(--color-border-control); font-size: 15px; }
+:is(html [data-campus-ui], html .campus-dialog) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: -1px; box-shadow: var(--ring); }
+:is(html [data-campus-ui], html .campus-dialog) :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 @media (max-width: 959px) { :is(html [data-campus-ui], html .campus-dialog) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; } } /* below 16px iOS zooms the page on focus */
 html [data-campus-ui] .campus-filter-chips button { min-height: 40px; padding: 6px 15px; font-size: 14.5px; font-weight: 500; border-color: var(--color-border-strong); }
 html [data-campus-ui] .campus-filter-chips button[aria-pressed=true] { background: var(--color-primary-light); color: var(--brand-ink); border-color: var(--color-primary); font-weight: 600; }
@@ -321,7 +321,7 @@ html .campus-dialog.campus-sheet[data-wide] { max-width: 720px; }
 label.campus-field > span:first-child { font-size: 15px; font-weight: 600; color: var(--text-primary); }
 .campus-field > label small { font-size: 14px; font-weight: 400; color: var(--text-muted); }
 .campus-field > small { font-size: 14px; line-height: 1.5; color: var(--text-muted); }
-:is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { display: block; width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-input); background: var(--surface-card); color: var(--text-primary); }
+:is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { display: block; width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid var(--color-border-control); border-radius: var(--radius-input); background: var(--surface-card); color: var(--text-primary); }
 :is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input, select, textarea)[aria-invalid=true] { border-color: var(--color-danger); }
 :is(html [data-campus-ui], html .campus-dialog) :is(.campus-field, .campus-date) > :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--color-primary); }
 .campus-field > textarea { resize: vertical; line-height: 1.55; }
@@ -349,7 +349,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 .campus-steps li[data-done] > span { border-color: transparent; background: var(--color-primary-light); color: var(--color-primary); }
 
 /* A tick with its sentence: the whole line is the target. */
-.campus-check { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 12px 14px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--surface-card); font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--text-primary); cursor: pointer; }
+.campus-check { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 12px 14px; border: 1px solid var(--color-border-control); border-radius: 12px; background: var(--surface-card); font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--text-primary); cursor: pointer; }
 .campus-check:hover { border-color: var(--color-primary-border); }
 .campus-check:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-light); }
 .campus-check > input { flex-shrink: 0; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--color-primary); }
@@ -364,12 +364,12 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 /* Choosing one of a few things: each row is a link with a name and one line about it. */
 .campus-choices { display: grid; margin: 6px -10px -8px; padding: 0; list-style: none; }
 .campus-choices li + li { border-top: 1px solid var(--border-color); }
-.campus-choices a { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: 12px; color: var(--text-primary); text-decoration: none; }
+.campus-choices :is(a, li > div) { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: 12px; color: var(--text-primary); text-decoration: none; }
 .campus-choices a:hover { background: var(--surface-subtle); }
-.campus-choices a > span { min-width: 0; }
+.campus-choices :is(a, li > div) > span { min-width: 0; }
 .campus-choices a > svg { flex-shrink: 0; color: var(--text-muted); }
 .campus-choices strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; }
-.campus-choices small { display: block; margin-top: 2px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+.campus-choices small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--text-secondary); }
 
 /* Adding a file: a button that looks like the others, over the native file field. */
 .campus-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -395,7 +395,7 @@ html .switches h3 { margin: 0; font-size: 16px; font-weight: 650; color: var(--t
 .switches label { flex: 1; min-width: 0; cursor: pointer; }
 .switches label strong { display: block; font-size: 15.5px; font-weight: 500; line-height: 1.4; color: var(--text-primary); }
 .switches label small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
-:is(html [data-campus-ui], html .campus-dialog) .campus-switch { appearance: none; position: relative; flex-shrink: 0; width: 50px; height: 30px; min-height: 30px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--color-border-strong); cursor: pointer; transition: background var(--duration-fast); }
+:is(html [data-campus-ui], html .campus-dialog) .campus-switch { appearance: none; position: relative; flex-shrink: 0; width: 50px; height: 30px; min-height: 30px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--color-border-control); cursor: pointer; transition: background var(--duration-fast); }
 .campus-switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 48, .3); transition: transform var(--duration-fast); }
 .campus-switch::after { content: ""; position: absolute; inset: -8px -6px; }
 :is(html [data-campus-ui], html .campus-dialog) .campus-switch:is(:checked, [aria-checked=true]) { background: var(--color-primary); }

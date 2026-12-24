@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ShieldQuestion } from "lucide-react";
 import { AccessibleDialog } from "./AccessibleDialog";
+import "@/lib/history-guard"; // read with the root layout, before the router listens
 
 export interface ConfirmOptions {
   title: string;

@@ -25,12 +25,14 @@ from typing import Any
 
 from campus247.application.training import outbox, report
 from campus247.application.training.reads import (
+    curriculum_of,
     ConnectionStore,
     load_external_occupancy,
     load_rooms,
     load_snapshot,
 )
 from campus247.domain import access_matrix
+from campus247.domain.records.states import PUBLISHED, SENT
 from campus247.domain.training import rules
 from campus247.domain.training.khgd import KhgdError, KhgdPlan
 from campus247.domain.training.model import (
@@ -99,6 +101,7 @@ BOX_LABELS = {
     "priors": "học phần học trước", "corequisites": "học phần song hành", "class_code": "mã lớp sinh viên",
     "reason_required": "yêu cầu ghi lý do",
 }
+PUBLISHED_ONLY = frozenset({PUBLISHED})  # of a mark sheet (domain/records/states.py)
 FOLLOWS_LATER = "Sau khi lưu, lịch học và lớp học liệu của bạn được cập nhật trong ít phút."
 
 
@@ -124,7 +127,7 @@ class TrainingError(OpsError):
 class Plan:
     findings: list[Finding] = field(default_factory=list)
     effects: list[str] = field(default_factory=list)
-    expect: dict[str, int] = field(default_factory=dict)  # "table:id" -> revision seen by the preview
+    expect: dict[str, int | str] = field(default_factory=dict)  # "table:id" -> revision seen by the preview
     extra: dict[str, Any] = field(default_factory=dict)  # values the write reuses (computed again at confirmation)
     view: dict[str, Any] = field(default_factory=dict)  # extra preview fields for the screen (for example the KHGD rows)
     notices: list[dict[str, str]] = field(default_factory=list)  # {to, kind, title, body, link}: people told when it is written
@@ -289,12 +292,6 @@ def _hash(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _normal_cohort(value: Any) -> str:
-    """One spelling of a cohort for comparing: "k66", " K66 " and a bare "66" are all "K66"."""
-    text = str(value or "").strip().upper()
-    return "K" + text if text.isdigit() else text
-
-
 def _fkey(f: Finding) -> tuple[str, str, str]:
     return f.code, f.ref, f.message
 
@@ -352,12 +349,14 @@ class TrainingService:
                  khgd: Callable[[str], tuple[KhgdPlan, Mapping[str, Any]]] | None = None,
                  days_off: Mapping[date, str] | None = None,
                  grades_for: Callable[[str, str], rules.GradesProvider | None] | None = None,
+                 class_records: Callable[[Any, str], Mapping[str, Any]] | None = None,
                  clock: Callable[[], datetime] | None = None):
         """``accounts`` rows carry subject_id, display_name, roles (UAM sole approver and the board's notifications);
         ``lecturers`` rows subject_id, display_name, department_code; ``students`` rows student_code, subject_id,
         display_name, class_code, program_code, cohort; ``khgd(catalog_id)`` reads a teaching-plan PDF from the
         document catalog. ``grades_for(student_code, term_id)`` gives a student's study results before that term (phase 7);
-        without it, or when it returns None for a student, prerequisites and prior courses are not judged."""
+        without it, or when it returns None for a student, prerequisites and prior courses are not judged.
+        ``class_records(r, section_id)`` says what attendance and marks a class already has (infrastructure/training/class_records.py)."""
         self.store = store
         self.allows = allows or (lambda key, identity: access_matrix.allows(identity.roles, key))
         self.scope = scope or (lambda key, identity: access_matrix.scope(identity.roles, key))
@@ -367,6 +366,7 @@ class TrainingService:
         self.khgd = khgd
         self.days_off = dict(days_off or {})
         self.grades_for = grades_for
+        self.class_records = class_records or (lambda r, section_id: {})
         self.clock = clock or (lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------------------------------------ access
@@ -504,6 +504,28 @@ class TrainingService:
         if term_row["status"] == "FINALIZED":
             raise _conflict("TERM_FINALIZED", f"{term_row['name']} đã chốt; thay đổi sau chốt làm bằng lệnh điều chỉnh buổi học (đổi phòng, đổi giờ, hủy buổi).")
 
+    # ---------------------------------------------------------------------------------------- what depends on a class
+    def _graded(self, r, section: Mapping[str, Any], states: Collection[str], message: str, level: str = BLOCK) -> list[Finding]:
+        """A finding when the mark sheet of the class is in one of these states; `message` follows the code of the class."""
+        state = self.class_records(r, section["id"]).get("sheet")
+        if state not in states:
+            return []
+        return [rules.finding("CLASS_GRADED", f"Bảng điểm lớp {section['section_code']} đã {'công bố' if state == PUBLISHED else 'gửi duyệt'}: {message}",
+                              section["id"], level)]
+
+    def _dropped(self, r, section: Mapping[str, Any], meeting_id: str, weeks: Collection[int] | None = None) -> list[Finding]:
+        """A warning when sessions of this weekly meeting that would go (all, or those of `weeks`) already have attendance."""
+        keys = [k for k in self.class_records(r, section["id"]).get("sessions", ()) if k.startswith(f"{meeting_id}:")
+                and (weeks is None or int(k.rsplit("W", 1)[1]) in weeks)]
+        return [rules.finding("CLASS_RECORDED", f"{len(keys)} buổi sẽ bỏ của lớp {section['section_code']} đã được điểm danh; "
+                              "phần điểm danh đó không còn được tính.", meeting_id)] if keys else []
+
+    def _moved(self, r, section: Mapping[str, Any], meeting_id: str, weeks: Collection[int]) -> list[Finding]:
+        """A warning when sessions that already have attendance would be shown on another day or at another hour."""
+        held = [k for k in self.class_records(r, section["id"]).get("sessions", ()) if k.startswith(f"{meeting_id}:") and int(k.rsplit("W", 1)[1]) in weeks]
+        return [rules.finding("CLASS_RECORDED", f"{len(held)} buổi đã điểm danh của lớp {section['section_code']} sẽ hiện theo ngày giờ mới, "
+                              "kể cả buổi đã dạy. Chỉ dời các buổi sắp tới thì dùng Đổi buổi của những tuần đó.", meeting_id)] if held else []
+
     # ---------------------------------------------------------------------------------------- rule context
     def _context(self, r, snapshot: Snapshot) -> report.ReportContext:
         decisions = r.query("SELECT term_id, section_id FROM trn_decisions WHERE deleted_at IS NULL")
@@ -548,12 +570,7 @@ class TrainingService:
                 if _fkey(f) not in before and not (f.load and f.load[1] <= loads.get(f.load[0], 0))]
 
     def _student_curriculum(self, r, student_code: str) -> dict[str, Any] | None:
-        s = self._student(student_code)
-        if not s.get("program_code"):
-            return None
-        cohort = _normal_cohort(s.get("cohort"))
-        rows = r.query("SELECT * FROM trn_curricula WHERE program_code=? AND deleted_at IS NULL ORDER BY created_at DESC", (s["program_code"],))
-        row = next((x for x in rows if _normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows else None)
+        row = curriculum_of(r, self._student(student_code))
         if row is None:
             return None
         items = r.query("""SELECT ci.*, COALESCE(c.counts_toward_credits, 1) AS counted FROM trn_curriculum_items ci
@@ -1216,6 +1233,12 @@ class TrainingService:
             if n:
                 findings.append(Finding("CREDITS_CHANGED", WARN, f"{n} lượt đăng ký đang có của {course['code']} sẽ tính theo số tín chỉ mới.",
                                         "—", course["id"]))
+        if "hours" in fields:
+            called = [s["section_code"] for s in r.query("SELECT id, section_code FROM trn_sections WHERE course_id=? AND deleted_at IS NULL ORDER BY section_code",
+                                                         (course["id"],)) if self.class_records(r, s["id"]).get("sessions")]
+            if called:
+                findings.append(rules.finding("CLASS_RECORDED", f"Lớp {', '.join(called[:5])}{' và các lớp khác' if len(called) > 5 else ''} đã điểm danh: "
+                                              "tỉ lệ vắng sẽ tính lại theo số giờ mới.", course["id"]))
         return Plan(findings, [f"Sửa {course['name']} ({course['code']}): " + _changed(fields)], _rev("trn_courses", course), fields)
 
     def _apply_course_update(self, c, r, identity, p, plan) -> dict:
@@ -1488,8 +1511,13 @@ class TrainingService:
         notify = sorted({e["subject_id"] for e in enrolled if e["subject_id"]} | ({row["lecturer_subject_id"]} if row["lecturer_subject_id"] else set()))
         waiting = r.query("""SELECT w.id, e.subject_id FROM trn_withdrawals w JOIN trn_enrolments e ON e.id = w.enrolment_id
                              WHERE e.section_id=? AND w.status='PENDING' AND w.deleted_at IS NULL ORDER BY w.created_at""", (row["id"],))
+        held = self.class_records(r, row["id"])
+        findings = self._graded(r, row, SENT, "không hủy lớp được.")
+        if held.get("sessions") or held.get("scores"):
+            findings.append(rules.finding("CLASS_RECORDED", f"Lớp {row['section_code']} đã có {len(held['sessions'])} buổi điểm danh và {held['scores']} điểm nhập; "
+                                          "hủy lớp thì không ai xem được nữa.", row["id"]))
         return Plan([Finding("NO_RULE", WARN, "Hủy lớp chưa có quy định chi tiết; làm thủ công, có lý do và có thông báo.",
-                             rules.NO_BASIS, row["id"])],
+                             rules.NO_BASIS, row["id"]), *findings],
                     [f"Hủy lớp {row['section_code']} ({self._course_name(r, row['course_code'])}); {len(enrolled)} đăng ký chuyển sang đã hủy.",
                      f"Gửi thông báo tới {len(notify)} người (sinh viên và giảng viên)."]
                     + ([f"Đóng {len(waiting)} yêu cầu rút bớt đang chờ của lớp này và báo cho sinh viên."] if waiting else []),
@@ -1591,6 +1619,9 @@ class TrainingService:
                           merged["room_code"], tuple(weeks), merged["kind"])
         self._check_periods(r, term, meeting)
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(meeting if m.id == row["id"] else m for m in s.meetings)))
+        findings += self._dropped(r, section, row["id"], set(json.loads(row["weeks"])) - set(weeks))
+        if any(merged[key] != row[key] for key in ("weekday", "period_from", "period_to")):
+            findings += self._moved(r, section, row["id"], set(weeks))
         plan = Plan(findings, [f"Sửa buổi {row['code']} của lớp {section['section_code']}: " + _changed(fields)], _rev("trn_meetings", row), fields)
         before, after = {**row, "weeks": json.loads(row["weeks"])}, {**merged, "weeks": weeks}
         if all(before[k] == after[k] for k in ("weekday", "period_from", "period_to", "room_code", "weeks")):
@@ -1605,7 +1636,7 @@ class TrainingService:
     def _plan_meeting_delete(self, r, identity, p) -> Plan:
         _only(p, ("id",))
         row, section, term_row, term = self._meeting(r, p.get("id"))
-        findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(m for m in s.meetings if m.id != row["id"])))
+        findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(m for m in s.meetings if m.id != row["id"]))) + self._dropped(r, section, row["id"])
         plan = Plan(findings, [f"Xóa buổi {row['code']} của lớp {section['section_code']}."], _rev("trn_meetings", row))
         return self._announce(r, plan, section, term_row, f"Lớp {self._named(r, section)} bỏ một buổi học",
                               f"Buổi đã bỏ: {_slot({**row, 'weeks': json.loads(row['weeks'])}, term.period_set)}.")
@@ -1792,6 +1823,7 @@ class TrainingService:
                 continue
             findings += rules.student_clash(sessions.get(row["id"], []), [x for sid in mine for x in sessions.get(sid, [])], s["student_code"])
             adding.append(s)
+        findings += self._graded(r, row, SENT, "không thêm được sinh viên.")
         active = self._active_count(r, row["id"])
         if active + len(adding) > row["capacity"]:
             findings.append(rules.finding("SECTION_FULL", f"Lớp {row['section_code']} có {active} sinh viên và {row['capacity']} chỗ; "
@@ -1848,8 +1880,18 @@ class TrainingService:
         lessons = snapshot_sessions(load_snapshot(r, [term.id])).get(row["id"], [])
         held = {s.meeting_key for s in lessons if s.starts_at <= now}
         ahead = [s for s in lessons if s.starts_at > now]
-        if not ahead:
+        if not ahead and not self.class_records(r, row["id"]):
             raise _conflict("SECTION_TAUGHT", f"Lớp {row['section_code']} đã dạy hết các buổi, không còn buổi nào để đổi giảng viên.")
+        if not ahead:  # marks are kept here: they outlast the lessons, so somebody has to be able to finish them
+            items = [{"to": lecturer["subject_id"], "kind": "TRAINING_ASSIGN", "title": f"Phụ trách lớp {row['section_code']}",
+                      "body": f"Bạn phụ trách {name} từ hôm nay để nhập, gửi duyệt và sửa điểm. Lý do: {reason}", "link": "/classes"}]
+            if previous:
+                items.append({"to": previous, "kind": "TRAINING_ASSIGN", "title": f"Thay đổi phân công lớp {row['section_code']}",
+                              "body": f"{lecturer['display_name']} phụ trách {name} từ hôm nay. Lý do: {reason}", "link": "/schedule"})
+            return Plan([f for f in findings if f.code != "LECTURER_CLASH"],
+                        [f"{lecturer['display_name']} phụ trách {name} từ hôm nay, thay {row['lecturer_name']}: nhập, gửi duyệt và sửa điểm. "
+                         "Các buổi đã dạy giữ nguyên.", f"Lý do: {reason}"],
+                        {**_rev("trn_sections", row), **_rev("trn_terms", term_row)}, extra, notices=items, refresh_term=term.id)
         # Where the new lecturer was while someone else held the lesson does not matter any more.
         findings = [f for f in findings if f.code != "LECTURER_CLASH" or not held & set(f.ref.split("|"))]
         people = {x["subject_id"] for x in self._section_students(r, term.id, row["id"]).get(row["id"], []) if x["subject_id"]}
@@ -2158,14 +2200,16 @@ class TrainingService:
         if decision == "APPROVED":
             left = self._courses_left(r, enrolment["student_code"], enrolment["term_id"], enrolment["id"], pending=False)
             credits = self._credits(r, left)
-            findings = self._coreq_warnings(r, enrolment, left)
+            findings = self._coreq_warnings(r, enrolment, left) + self._graded(r, section, PUBLISHED_ONLY, "không rút học phần được nữa; hãy từ chối kèm ghi chú.")
+            findings += self._graded(r, section, SENT - PUBLISHED_ONLY, "sinh viên này sẽ không có trong bảng điểm được công bố.", WARN)
             minimum = self._withdraw_notice(r, enrolment["term_id"], open_now=False).get("min_credits_after")
             if minimum is not None and credits < minimum:
                 findings.append(_below_notice(credits, minimum, enrolment["id"], WARN))
             effects = [f"Đăng ký chuyển sang đã rút; sinh viên còn {credits} tín chỉ trong học kỳ."]
         return Plan(findings, [f"{verb} yêu cầu rút {self._course_name(r, enrolment['course_code'])} của sinh viên {enrolment['student_code']}; báo kết quả cho sinh viên."]
                     + effects,
-                    {**_rev("trn_withdrawals", row), **_rev("trn_enrolments", enrolment)}, {"enrolment": enrolment})
+                    {**_rev("trn_withdrawals", row), **_rev("trn_enrolments", enrolment), "sheet": self.class_records(r, enrolment["section_id"]).get("sheet") or ""},
+                    {"enrolment": enrolment})
 
     def _apply_withdrawal_decide(self, c, r, identity, p, plan) -> dict:
         enrolment = plan.extra["enrolment"]
@@ -2228,7 +2272,7 @@ class TrainingService:
             section = sections[x["id"]]
             if not x["from_wishes"] and not _offered(section.course_code, section.target_classes, curriculum, own_class):
                 findings.append(rules.finding("SECTION_NOT_OFFERED", f"Lớp {section.section_code} không mở cho chương trình đào tạo hay lớp của bạn.", x["id"]))
-            findings += rules.section_full(section, self._active_count(r, x["id"]))
+            findings += rules.section_full(section, self._active_count(r, x["id"])) + self._graded(r, x, SENT, "không nhận thêm sinh viên.")
             findings += rules.duplicate_course(section.course_code, courses | set(added))
             findings += rules.student_clash(sessions.get(x["id"], []), registered, student, names)
             findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), grades)
@@ -2277,6 +2321,7 @@ class TrainingService:
         findings, _ = self._registration_rounds(r, row["term_id"], REGISTER_KINDS)
         if findings:
             findings = [replace(f, message=f.message + " Ngoài đợt đăng ký chỉ gửi được yêu cầu rút bớt.") for f in findings]
+        findings += self._graded(r, self._section(r, row["section_id"]), SENT, "không hủy đăng ký được nữa.")
         others = {x["course_code"] for x in r.query("SELECT course_code FROM trn_enrolments WHERE student_code=? AND term_id=? AND status='ACTIVE' "
                                                     "AND deleted_at IS NULL AND id<>?", (row["student_code"], row["term_id"], row["id"]))}
         curriculum = self._student_curriculum(r, row["student_code"])
@@ -2332,6 +2377,7 @@ class TrainingService:
             reason = _note(p, "reason")
         if r.one("SELECT 1 FROM trn_withdrawals WHERE enrolment_id=? AND status='PENDING' AND deleted_at IS NULL", (row["id"],)):
             raise _conflict("DUPLICATE", "Đã có yêu cầu rút học phần này đang chờ xử lý.")
+        findings += self._graded(r, self._section(r, row["section_id"]), PUBLISHED_ONLY, "không rút học phần được nữa.")
         left = self._courses_left(r, row["student_code"], row["term_id"], row["id"])
         findings += self._coreq_warnings(r, row, left)
         minimum = notice.get("min_credits_after")

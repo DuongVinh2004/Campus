@@ -1,10 +1,10 @@
 ---
 document_id: "DOC-AGENT-009"
-version: "1.1.0"
+version: "1.2.0"
 status: "approved"
 owner: "Architecture and Security Governance"
 approvers: ["Architecture Lead", "Security Lead", "Product Owner"]
-last_updated: "2026-10-07"
+last_updated: "2026-12-24"
 ---
 
 # Approved Dependency and Runtime Allowlist
@@ -39,6 +39,7 @@ Tài liệu này ghi baseline ngôn ngữ, runtime và thư viện của Campus 
 | `pytest-asyncio` | Hỗ trợ async tests | Apache-2.0 | Test suite |
 | `jsonschema` | Xác thực JSON Schema Draft 2020-12 | MIT | Contracts & Test validation |
 | `pyyaml` | Xử lý cấu hình và spec YAML | MIT | Platform & Catalog tools |
+| `openpyxl` | Đọc và ghi bảng điểm, danh sách lớp dạng Excel (.xlsx) | MIT | Class records |
 
 ## 3. Web Frontend Allowlist
 

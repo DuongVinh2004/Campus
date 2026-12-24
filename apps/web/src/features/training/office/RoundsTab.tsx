@@ -74,9 +74,11 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
 
   const toggle = async (round: TrainingRound) => {
     const opening = roundState(round) !== "OPEN";
+    const again = roundState(round) === "CLOSED";
     const done = await write.run(opening ? trainingApi.openRound(round.id) : trainingApi.closeRound(round.id), {
-      title: `${opening ? "Mở" : "Đóng"} đợt ${ROUND_KIND_LABEL[round.kind].toLowerCase()}?`,
-      confirmLabel: opening ? "Mở đợt" : "Đóng đợt", destructive: !opening,
+      title: `${again ? "Mở lại" : opening ? "Mở" : "Đóng"} đợt ${ROUND_KIND_LABEL[round.kind].toLowerCase()}?`,
+      confirmLabel: again ? "Mở lại đợt" : opening ? "Mở đợt" : "Đóng đợt", destructive: !opening,
+      description: opening ? undefined : "Sinh viên không làm được gì trong đợt này nữa cho đến khi đợt được mở lại.",
       details: [{ label: "Học kỳ", value: term.name }, { label: "Kế hoạch", value: `${viDate(round.planned_from)} – ${viDate(round.planned_to)}` },
         { label: "Số lớp đang mở", value: String(live.length) }, { label: "Số lượt đăng ký", value: String(taken) }],
     });
@@ -128,7 +130,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Sửa đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => edit(r)}>Sửa</button>
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Bỏ đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => void remove(r)}>Bỏ</button>
                   </>}
-                  {state !== "CLOSED" && approved && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => toggle(r)}>{state === "OPEN" ? "Đóng đợt" : "Mở đợt"}</button>}
+                  {approved && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => toggle(r)}>{state === "OPEN" ? "Đóng đợt" : state === "CLOSED" ? "Mở lại đợt" : "Mở đợt"}</button>}
                 </li>
               );
             })}</ul>

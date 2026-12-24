@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any
+from datetime import datetime
 
 from campus247.domain.action.confirmation import ConfirmationTokenService
 from campus247.domain.action.preview import create_action_preview
 from campus247.domain.shared.values import generate_uuid7
-from campus247.domain.ticket.model import Ticket, TicketCategory, TicketPriority
+from campus247.domain.ticket.model import Ticket
 from campus247.ports.identity import IdentityContext
 from campus247.ports.policy import (
     AuthorizationPolicyPort,

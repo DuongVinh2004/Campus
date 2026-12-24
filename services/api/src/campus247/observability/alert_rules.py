@@ -31,6 +31,8 @@ THRESHOLDS = {
     "disk_crit_pct": 5,
     "backup_max_age_hours": 26,
     "rehearsal_max_age_days": 35,
+    "offsite_check_max_age_days": 10,
+    "sign_in_refused_warn": 30,
 }
 
 
@@ -156,6 +158,11 @@ def backup_stale(status):
     offsite = backup.get("offsite")
     if offsite is not None and not offsite.get("ok"):
         problems.append("bản sao ngoài máy lỗi")
+    checked = backup.get("offsite_check")  # weekly; absent until the first one has run
+    if checked is not None and not checked.get("ok"):
+        problems.append("bản sao ngoài máy không đọc lại được")
+    elif checked is not None and (checked.get("age_hours") or 0) > THRESHOLDS["offsite_check_max_age_days"] * 24:
+        problems.append(f"bản sao ngoài máy chưa được kiểm {checked['age_hours'] / 24:.0f} ngày")
     return Reading(bool(problems), "; ".join(problems) or "đủ mới")
 
 
@@ -185,6 +192,22 @@ def quality_regression(status):
     return Reading(bool(regressions), regressions[0] if regressions else "truy hồi không giảm so với mốc")
 
 
+def sign_in_refused(status):
+    """Guessing spread over many addresses is not refused by the throttle (it counts per address), so somebody must hear of it."""
+    log = status.get("sign_in") or {}
+    if not log:
+        return None
+    refused = log["wrong"] + log["throttled"]
+    return Reading(refused >= THRESHOLDS["sign_in_refused_warn"], f"{refused} lần đăng nhập sai trong {log['minutes']} phút, {log['names_refused']} tên tài khoản")
+
+
+def admin_new_network(status):
+    log = status.get("sign_in") or {}
+    if not log:
+        return None
+    return Reading(log["admin_new_network"] > 0, f"{log['admin_new_network']} lần quản trị viên đăng nhập từ mạng chưa từng dùng")
+
+
 def no_worker_reporting(status):
     return Reading(status["workers_reporting"] == 0, f"{status['workers_reporting']} tiến trình API báo số liệu", Severity.CRITICAL)
 
@@ -204,6 +227,8 @@ RULES: tuple[Rule, ...] = (
     Rule("backup_stale", "Sao lưu cũ hoặc lỗi", backup_stale),
     Rule("rehearsal_failed", "Diễn tập khôi phục lỗi hoặc quá cũ", rehearsal_failed),
     Rule("learning_worker_down", "Tiến trình học liệu ngừng", learning_worker_down, for_s=600),
+    Rule("sign_in_refused", "Nhiều lần đăng nhập sai", sign_in_refused),
+    Rule("admin_new_network", "Quản trị viên đăng nhập từ nơi mới", admin_new_network),
     Rule("quality_regression", "Chất lượng truy hồi giảm so với mốc", quality_regression),
 )
 RULES_BY_ID = {rule.id: rule for rule in RULES}

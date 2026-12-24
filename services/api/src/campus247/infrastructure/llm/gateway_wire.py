@@ -91,5 +91,5 @@ def response_from_json(data: Any) -> LlmResponse:
             usage=TokenUsage(**{key: _check(usage.get(key, 0), int, key) for key in
                                 ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens")}),
             latency_ms=_check(data.get("latency_ms", 0), int, "latency_ms"), attempt=_check(data.get("attempt", 1), int, "attempt"))
-    except (KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError):
         raise WireError("malformed gateway response") from None

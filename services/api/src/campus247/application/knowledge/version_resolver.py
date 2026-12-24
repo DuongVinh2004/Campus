@@ -176,7 +176,7 @@ def resolve_editions(query: ResolutionQuery, candidates, relations=()):
             and str(r.from_edition) in selected and str(r.to_edition) in selected and interval_reason(r.effective, query.at_day) not in {"FUTURE_EDITION", "EXPIRED_FOR_QUERY"}]
         compatible = set()
         removed = set()
-        replacements = {}
+        replacements: dict = {}
         by_id = {str(candidate.edition_id): candidate for candidate in candidates}
         for relation in applicable:
             new, old = str(relation.from_edition), str(relation.to_edition)

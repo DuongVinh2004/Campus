@@ -1,0 +1,20 @@
+# Findings of scripts/ci/dependency_report.py that are known and accepted for a while. After `until` the check fails again, so that
+# somebody looks a second time.
+
+[[vulnerability]]
+id = "GHSA-x24x-6cph-g679"
+package = "orjson 3.12.0"
+until = 2027-01-31
+reason = "No fixed release exists yet (3.13.0 is affected too). Our code never calls it: FastAPI loads it for ORJSONResponse, which we do not use, and the LangSmith and LangGraph SDK clients are not used either."
+
+[[vulnerability]]
+id = "GHSA-8w9h-qcf8-jg86"
+package = "orjson 3.12.0"
+until = 2027-01-31
+reason = "Same package and reason: no fixed release, and no request or answer of ours is read or written with it."
+
+[[vulnerability]]
+id = "GHSA-gxwc-9pfr-x84p"
+package = "orjson 3.12.0"
+until = 2027-01-31
+reason = "Same package and reason: no fixed release, and no request or answer of ours is read or written with it."

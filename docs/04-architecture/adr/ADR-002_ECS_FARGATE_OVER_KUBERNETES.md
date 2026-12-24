@@ -4,11 +4,14 @@ version: "1.0.0"
 status: "draft"
 owner: "Platform Architect"
 approvers: ["Architecture Lead", "Operations Lead", "Finance Owner", "Security Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "superseded"
+superseded_by: "ADR-017"
 ---
 
 # ADR-002 — Amazon ECS on Fargate thay Kubernetes cho V1
+
+> **24/12/2026.** Chưa từng dựng. Hệ thống chạy trên một máy GCP, xem [ADR-017](ADR-017_ONE_GCP_VM.md).
 
 ## Context
 

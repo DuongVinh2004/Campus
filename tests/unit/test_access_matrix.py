@@ -114,16 +114,35 @@ def test_training_office_roles_and_keys_are_pinned():
     # The support office holds no training work key; a department head holds only what a head adds.
     training = [k for k in grants if k.startswith(("training.", "registration."))]
     assert [k for k in training if "SUPPORT_OFFICER" in grants[k]] == ["training.view_plan"]  # reading only, like everyone
-    assert sorted(k for k in grants if "DEPARTMENT_HEAD" in grants[k]) == ["training.assign", "training.view_plan"]
+    records = {k for k in grants if k.startswith(("classes.", "attendance.", "leave.", "grades.", "student_record."))}  # pinned in the test below
+    assert sorted(k for k in grants if "DEPARTMENT_HEAD" in grants[k] and k not in records) == ["training.assign", "training.view_plan"]
     # The new roles get nothing they were not given: the plan's grants plus what every person has (chat, privacy...).
     everyone = {k for k in grants if set(uam.BASE_ROLES) <= set(grants[k])}
-    assert {k for k in grants if "TRAINING_OFFICER" in grants[k]} - everyone == {
+    assert {k for k in grants if "TRAINING_OFFICER" in grants[k]} - everyone - records - {"account.password"} == {
         "training.year_plan", "training.catalog", "training.schedule", "training.assign", "learning.catalog"}
-    assert {k for k in grants if "ACADEMIC_BOARD" in grants[k]} - everyone == {"training.year_approve"}
+    assert {k for k in grants if "ACADEMIC_BOARD" in grants[k]} - everyone - {"account.password"} == {"training.year_approve"}
     # A head signs in as LECTURER + DEPARTMENT_HEAD: the head's reach is their department, the lecturer's stays.
     assert uam.scope(["LECTURER", "DEPARTMENT_HEAD"], "training.assign") == uam.MEMBER
     assert uam.scope(["LECTURER"], "training.assign") is None
     assert uam.scope(["LECTURER", "DEPARTMENT_HEAD"], "learning.teach") == uam.MEMBER
+
+
+def test_class_records_and_accounts_are_pinned():
+    """docs/ACADEMIC_RECORDS_PLAN_20261224.md section 4: who reaches classes, attendance, marks, student records and accounts."""
+    prefixes = ("classes.", "attendance.", "leave.", "grades.", "student_record.", "account.")
+    grants = {key: dict(uam.BY_KEY[key].grants) for key in uam.BY_KEY if key.startswith(prefixes)}
+    student, lecturer, head, office = {"STUDENT": uam.OWN}, {"LECTURER": uam.MEMBER}, {"DEPARTMENT_HEAD": uam.MEMBER}, {"TRAINING_OFFICER": uam.ALL}
+    own = {r: uam.OWN for r in uam.BASE_ROLES}
+    assert grants == {
+        "classes.view": student | lecturer | head | office, "classes.export": lecturer | head | office,
+        "attendance.view": student | lecturer | head | office, "attendance.record": lecturer, "attendance.correct": office,
+        "leave.request": student, "leave.decide": lecturer,
+        "grades.scheme": head | office, "grades.enter": lecturer, "grades.approve": {"DEPARTMENT_HEAD": uam.OTHERS}, "grades.publish": office,
+        "grades.view_own": student, "student_record.view": office | {"SUPPORT_OFFICER": uam.REQUEST},
+        "account.profile": own, "account.manage": {"SYSTEM_ADMIN": uam.ALL},
+        "account.password": {r: s for r, s in own.items() if r not in ("SYSTEM_ADMIN", "KNOWLEDGE_ADMIN")}}
+    # The administrator of the system runs accounts and never sees a mark, an absence or a class list.
+    assert not [k for k in grants if not k.startswith("account.") and {"SYSTEM_ADMIN", "KNOWLEDGE_ADMIN"} & set(grants[k])]
 
 
 def test_plan_approval_separates_duties_unless_the_approver_is_alone():

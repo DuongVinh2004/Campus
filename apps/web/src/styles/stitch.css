@@ -310,7 +310,7 @@
 [data-campus-ui] .campus-composer button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
 /* Text buttons inside the composer (voice and photo input) keep the secondary/primary look; the rule above is for icon buttons. */
 [data-campus-ui] .campus-composer button:is(.fluent-btn-secondary, .fluent-btn-primary) { width: auto; height: auto; min-width: 0; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-card); font-size: 14px; }
-[data-campus-ui] .campus-composer button.fluent-btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+[data-campus-ui] .campus-composer button.fluent-btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
 [data-campus-ui] .campus-composer button:hover { background: var(--surface-subtle); }
 [data-campus-ui] .campus-composer .campus-composer-settings { gap: 6px; border-radius: 12px; padding: 0 8px; color: var(--text-secondary); font-size: 15px; }
 [data-campus-ui] .campus-composer .campus-composer-send { width: 44px; background: var(--color-primary); color: var(--color-on-primary); }
@@ -509,7 +509,7 @@
 /* Answer footer: sources and actions in quiet, short rows (2026-12-15). With a mouse the targets are 30 px (WCAG 2.5.8 asks
    24 px); on touch screens they stay 40 px. The global 44 px rule (UX-A11Y-008) still applies everywhere else. */
 .campus-answer-sources button, .campus-answer-actions button { min-width: 30px; min-height: 30px; }
-@media (pointer: coarse) { .campus-answer-sources button, .campus-answer-actions button { min-width: 40px; min-height: 40px; } }
+@media (pointer: coarse) { .campus-answer-sources button, .campus-answer-actions button { min-width: 44px; min-height: 44px; } }
 /* Narrow screens: the sources stay on one line and scroll sideways instead of stacking. */
 @media (max-width: 640px) { .campus-answer-sources { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .campus-answer-sources > * { flex-shrink: 0; } }
 /* The bar itself shows focus (border and glow on :focus-within), so the field inside it draws no second ring. */

@@ -28,18 +28,25 @@ const LABELS: Record<string, MessageKey> = {
   DECLINED: "privx.l11",
   WITHDRAWN: "privx.l12",
 };
+/** Where a question goes. Each sentence is checked against the code that does it: rag_v2/generation/rewrite.py (four questions),
+ *  infrastructure/llm/egress_policy.py (what is refused), application/agents/staff_brief.py, application/input_media. */
+const OUTSIDE: MessageKey[] = ["privx.out1", "privx.out2", "privx.out3", "privx.out4", "privx.out5"];
+/** The server states the periods in Vietnamese; these are the same words for an English reader. */
+const KEPT_EN: Record<string, MessageKey> = { CONVERSATION_CONTENT: "privx.keptChat", ACCOUNT_CONTEXT: "privx.ruleOnly", REQUEST_METADATA: "privx.keptRequest", AUDIT_METADATA: "privx.keptAudit" };
+const VIETNAMESE = /[à-ỹđ]/i;
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
 const label = (code: string, t: T) => (LABELS[code] ? t(LABELS[code]) : code.toLowerCase().replace(/_/g, " "));
 
 /** Each kind of data with how long it is kept. A rule id ("PRIV-RET-001") tells a student nothing, so it is said in words. */
-function dataRows(notice: Notice, t: T): { name: string; kept: string }[] {
+function dataRows(notice: Notice, t: T, english: boolean): { name: string; kept: string }[] {
   const summary = notice.retention_summary ?? [];
   const kept = new Map<string, string>();
   const loose: string[] = typeof summary === "string" ? [summary] : [];
   if (typeof summary !== "string") {
     for (const item of Array.isArray(summary) ? summary : [summary]) {
       const row = item as { data_class?: string; configured_rule?: string; retention?: string };
-      if (row.data_class) kept.set(row.data_class, row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : ""));
+      if (row.data_class) kept.set(row.data_class, english && VIETNAMESE.test(row.retention ?? "") && KEPT_EN[row.data_class] ? t(KEPT_EN[row.data_class])
+        : row.retention ?? (row.configured_rule ? t("privx.ruleOnly") : ""));
     }
   }
   const kinds = [...new Set([...(notice.data_categories ?? []), ...kept.keys()])];
@@ -83,8 +90,12 @@ function PrivacyNotice() {
         <h2>{t("privx.6")}</h2>
         <p>{t("privx.keptLead")}</p>
         <dl className="privacy-data">
-          {dataRows(notice, t).map(row => <div key={row.name + row.kept}><dt>{row.name}</dt><dd>{row.kept || t("privx.notStated")}</dd></div>)}
+          {dataRows(notice, t, language === "en").map(row => <div key={row.name + row.kept}><dt>{row.name}</dt><dd>{row.kept || t("privx.notStated")}</dd></div>)}
         </dl>
+      </section>
+      <section className="campus-panel">
+        <h2>{t("privx.outTitle")}</h2>
+        <ul className="privacy-out">{OUTSIDE.map(key => <li key={key}>{t(key)}</li>)}</ul>
       </section>
       <section className="campus-panel">
         <h2>{t("privx.7")}</h2>

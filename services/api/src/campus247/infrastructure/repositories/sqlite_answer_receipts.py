@@ -70,4 +70,5 @@ class AnswerReceiptStore:
 
     def purge_expired(self, now_iso: str) -> int:
         with closing(self._connect()) as db:
+            db.execute("DELETE FROM answer_receipt_notices WHERE receipt_id IN (SELECT receipt_id FROM answer_receipts WHERE expires_at<=?)", (now_iso,))
             return db.execute("DELETE FROM answer_receipts WHERE expires_at<=?", (now_iso,)).rowcount

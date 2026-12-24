@@ -23,7 +23,7 @@ const ROLES = {
   contributor: "ctv.demo01", kadmin: "knowledge-owner", sysadmin: "learning-admin", training: "qldt.demo01", board: "bgh.demo01", guest: "",
 };
 const PAGES = ["chat", "services", "services/procedures", "tickets", "schedule", "registration", "rooms", "notifications", "announcements",
-  "announcements/manage", "policy/simulator", "privacy", "learning", "memory", "staff", "admin", "admin/features", "training",
+  "announcements/manage", "policy/simulator", "privacy", "help", "learning", "memory", "staff", "admin", "admin/features", "training",
   "training/approvals", "training/assignments", "knowledge", "knowledge/documents", "knowledge/sources", "knowledge/freshness",
   "knowledge/quality", "knowledge/crawl", "knowledge/policy-rules", "knowledge/policy-graph", "knowledge/policy-impact", "offline", "login",
   "khong-co-trang-nay"];
@@ -61,7 +61,8 @@ async function signIn(ctx, role) {
 // Runs in the page: everything a reviewer would otherwise have to look for by eye.
 function inspect() {
   const visible = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
+    // The inside of a closed <details> still has a size, and its colours stop halfway when the theme changes; nobody sees it.
+    return el.checkVisibility() && r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
   const nameOf = (el) => {
     const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.innerText || "").join(" ");
     const label = el.labels ? [...el.labels].map((l) => l.innerText || l.textContent).join(" ") : "";
@@ -86,8 +87,8 @@ function inspect() {
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
     if (size < 12) tiny.add(`${size}px ${own.slice(0, 40)}`);
     if (el.scrollWidth > el.clientWidth + 2 && s.overflowX === "hidden" && s.textOverflow !== "ellipsis" && el.clientWidth > 1) cut.push(own.slice(0, 60));
-    const bg = under(el), fg = rgb(s.color);
-    if (bg && fg[3] > 0.98 && !el.closest("[disabled],[aria-disabled=true]")) {
+    const bg = under(el), fg = rgb(s.color), box = el.getBoundingClientRect();
+    if (bg && box.width > 1 && box.height > 1 && fg[3] > 0.98 && !el.closest("[disabled],[aria-disabled=true]")) {
       const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
       const need = size >= 24 || (size >= 18.6 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
       if (ratio < need - 0.05) contrast.push(`${ratio.toFixed(2)} ${own.slice(0, 40)}`);
@@ -140,7 +141,7 @@ async function look(ctx, role) {
     const item = { page: where, views: {} };
     try {
       await page.setViewportSize({ width: 1360, height: 900 });
-      await page.emulateMedia({ colorScheme: "light" });
+      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       item.limited = await settle(page, log, where) || undefined;
       const desk = await page.evaluate(inspect);
       fs.writeFileSync(path.join(out, "texts", `${role}__${where.replaceAll("/", "_")}.txt`), desk.text);
@@ -152,9 +153,13 @@ async function look(ctx, role) {
       item.views.phone = await page.evaluate(inspect);
       await page.screenshot({ path: path.join(out, "shots", `${role}__${where.replaceAll("/", "_")}__phone.png`), fullPage: true });
       await page.setViewportSize({ width: 1360, height: 900 });
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.waitForTimeout(300);
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      await page.waitForTimeout(600); // colours fade from one theme to the other; measured earlier they are in between
       item.views.dark = await page.evaluate(inspect);
+      if (item.views.dark.contrast.length) { // on a busy machine the fade takes longer; a real fault is still there afterwards
+        await page.waitForTimeout(2500);
+        item.views.dark = await page.evaluate(inspect);
+      }
     } catch (e) { item.error = String(e).slice(0, 300); }
     report.push(item);
     const v = item.views, pick = (view, keys) => view && Object.fromEntries(keys.map((k) => [k, view[k]]).filter(([, x]) => (Array.isArray(x) ? x.length : x)));

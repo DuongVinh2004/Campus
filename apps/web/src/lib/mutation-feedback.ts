@@ -6,7 +6,9 @@
 // person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
 // get a success message, specific for the actions people care about and generic otherwise.
 
-import { RATE_LIMITED, limitMessage } from "./api/client";
+import { limitMessage, rateLimited } from "./api/client";
+import { say } from "./api/page-language";
+import { isTimeout, noConnection, unanswered } from "./api/timeout";
 
 export type MutationOutcome =
   | { kind: "success"; message: string }
@@ -23,6 +25,12 @@ const RULES: Rule[] = [
   { test: /\/v1\/(training|registration)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
   { test: /\/v1\/training\/curricula:import$/, message: "Đã nhập chương trình đào tạo." },
   { test: /\/v1\/(training|registration)\//, message: null },
+  // ---- classes, attendance, marks, accounts: the same two steps, the toast named by the action
+  { test: /\/v1\/(classes|grades|admin\/accounts)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
+  { test: /\/v1\/(classes|grades)\/|\/v1\/admin\/accounts\/(previews|import-preview)$/, message: null },
+  { test: /\/v1\/account\/profile$/, message: "Đã lưu thông tin cá nhân." },
+  { test: /\/v1\/account\/password$/, message: "Đã đổi mật khẩu. Các phiên đăng nhập khác đã kết thúc." },
+  { test: /\/v1\/account\/sessions/, message: "Đã đăng xuất ở thiết bị kia." },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
   // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
@@ -135,7 +143,7 @@ const RULES: Rule[] = [
   { test: /preferences|consents|grants|memory\/confirm|tracking\/confirm/, message: "Đã lưu cài đặt." },
 ];
 
-/** Toast of a confirmed training/registration write, by the `action` its confirmation returns. */
+/** Toast of a confirmed training, registration, class, grade or account write, by the `action` its confirmation returns. */
 export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "year.create": "Đã tạo kế hoạch năm học.", "year.update": "Đã lưu kế hoạch năm học.", "year.delete": "Đã bỏ kế hoạch năm học.",
   "year.submit": "Đã trình kế hoạch năm học lên Ban Giám hiệu.", "year.amend": "Đã mở lại kế hoạch năm học để điều chỉnh.",
@@ -152,9 +160,14 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
+  "attendance.save": "Đã lưu điểm danh.", "leave.create": "Đã gửi đơn xin nghỉ.", "leave.cancel": "Đã hủy đơn xin nghỉ.", "leave.decide": "Đã trả lời đơn xin nghỉ.",
+  "grades.scheme": "Đã lưu cơ cấu điểm.", "grades.save": "Đã lưu điểm.", "grades.share": "Sinh viên đã xem được điểm quá trình.", "grades.recognise": "Đã ghi công nhận tín chỉ.",
+  "grades.submit": "Đã gửi duyệt bảng điểm.", "grades.approve": "Đã duyệt bảng điểm.", "grades.return": "Đã trả lại bảng điểm.", "grades.publish": "Đã công bố điểm.", "grades.publish_many": "Đã công bố điểm các lớp đã chọn.",
+  "grades.due": "Đã đặt hạn gửi điểm.", "grades.change_propose": "Đã gửi đề nghị sửa điểm.", "grades.change_decide": "Đã trả lời đề nghị sửa điểm.", "grades.change_apply": "Đã áp dụng điểm đã sửa.", "grades.change_withdraw": "Đã rút đề nghị sửa điểm.",
+  "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 
-const CONFIRMATION = /\/v1\/(training|registration)\/(previews\/[^/]+:confirm|curricula:import)$/;
+const CONFIRMATION = /\/v1\/((training|registration|classes|grades|admin\/accounts)\/previews\/[^/]+:confirm|training\/curricula:import)$/;
 
 /** The toast of a successful write, from the action a training confirmation reports when there is one. */
 async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {
@@ -182,19 +195,19 @@ function pathOf(url: string): string {
 
 /** The problem detail of an error response, in the words the API already uses for people. */
 export async function errorMessage(response: Response): Promise<string> {
-  if (response.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+  if (response.status === 401) return say("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.", "Your session has ended. Please sign in again.");
   try {
     const body = await response.clone().json();
     if (response.status === 429) return limitMessage(body?.detail);
     if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
     if (typeof body?.message === "string" && body.message.trim()) return body.message;
   } catch { /* not JSON */ }
-  if (response.status === 429) return RATE_LIMITED;
-  if (response.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
-  if (response.status === 404) return "Không tìm thấy nội dung hoặc tính năng đang tắt.";
-  if (response.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";
-  if (response.status >= 500) return "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.";
-  return "Chưa thực hiện được. Hãy kiểm tra lại.";
+  if (response.status === 429) return rateLimited();
+  if (response.status === 403) return say("Bạn không có quyền thực hiện thao tác này.", "Your account may not do this.");
+  if (response.status === 404) return say("Không tìm thấy nội dung hoặc tính năng đang tắt.", "Nothing was found, or this feature is switched off.");
+  if (response.status === 409) return say("Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.", "This has just changed. Reload, then try again.");
+  if (response.status >= 500) return say("Máy chủ gặp lỗi. Hãy thử lại sau ít phút.", "The server ran into a problem. Please try again in a few minutes.");
+  return say("Chưa thực hiện được. Hãy kiểm tra lại.", "This was not done. Please check and try again.");
 }
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -221,7 +234,7 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
       }
       return response;
     } catch (error) {
-      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại." });
+      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() });
       throw error;
     }
   };

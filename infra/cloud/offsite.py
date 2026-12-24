@@ -3,7 +3,8 @@
   python infra/cloud/offsite.py init   --backups DIR
   python infra/cloud/offsite.py push   --backups DIR            # newest backup, only if its LAST_BACKUP.json says ok
   python infra/cloud/offsite.py forget --backups DIR            # keep 14 daily, 8 weekly, 6 monthly snapshots
-  python infra/cloud/offsite.py check  --backups DIR            # restic check, reading a 5 % sample of the data
+  python infra/cloud/offsite.py check  --backups DIR            # restic check, reading a 5 % sample of the data (weekly timer)
+  python infra/cloud/offsite.py fetch  --backups DIR --into NEW # the newest off-site copy into a new empty folder (monthly drill)
 
 Configuration (never on the command line, so it cannot show up in `ps` or logs):
   CAMPUS247_RESTIC_REPOSITORY   restic repository URL, for example sftp:user@host:/srv/campus247 or s3:s3.example.com/bucket
@@ -29,7 +30,7 @@ from typing import Callable
 
 STATUS_FILES = {"push": "OFFSITE.json", "check": "OFFSITE_CHECK.json"}
 KEEP = ("--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "6")
-TIMEOUT_S = {"init": 300, "backup": 6 * 3600, "forget": 3600, "check": 6 * 3600}  # keyed by the restic subcommand
+TIMEOUT_S = {"init": 300, "backup": 6 * 3600, "forget": 3600, "check": 6 * 3600, "restore": 6 * 3600}  # keyed by the restic subcommand
 
 Runner = Callable[[list[str], dict[str, str], int], subprocess.CompletedProcess]
 
@@ -91,6 +92,17 @@ def summary_of(stdout: str) -> dict:
     return {}
 
 
+def fetch(into: Path, environ: dict[str, str], runner: Runner = default_runner) -> Path:
+    """Restore the newest daily snapshot into `into` (must not exist yet) and return the backup folder inside it."""
+    into.mkdir(parents=True, mode=0o700)
+    run_restic("restore", ["latest", "--tag", "daily", "--host", "campus247", "--target", str(into)], environ, runner)
+    # restic keeps the full path of what it saved, so the folder lies somewhere below.
+    found = sorted((p.parent for p in into.rglob("campus247-backup-*/MANIFEST.json")), key=lambda p: p.name)
+    if not found:
+        raise OffsiteError("the off-site snapshot holds no complete backup folder")
+    return found[-1]
+
+
 def write_status(backups: Path, filename: str, record: dict) -> None:
     target = backups / filename
     temporary = target.with_suffix(".json.tmp")
@@ -125,9 +137,19 @@ def execute(command: str, backups: Path, environ: dict[str, str], runner: Runner
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("init", "push", "forget", "check"))
+    parser.add_argument("command", choices=("init", "push", "forget", "check", "fetch"))
     parser.add_argument("--backups", type=Path, required=True)
+    parser.add_argument("--into", type=Path, help="fetch: a folder that does not exist yet")
     args = parser.parse_args()
+    if args.command == "fetch":
+        if args.into is None:
+            parser.error("fetch needs --into")
+        try:
+            print(fetch(args.into, dict(os.environ)))
+        except (OffsiteError, subprocess.TimeoutExpired, OSError) as error:
+            print(f"{type(error).__name__}: {error}", file=sys.stderr)
+            return 1
+        return 0
     record = execute(args.command, args.backups, dict(os.environ))
     print(json.dumps(record))
     return 0 if record["ok"] else 1

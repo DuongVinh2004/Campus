@@ -2,6 +2,7 @@
 
 No ``from __future__ import annotations`` here: FastAPI resolves the request models by annotation.
 """
+from datetime import datetime, timezone
 from typing import Any, Callable, Literal, Optional
 from urllib.parse import quote, unquote
 
@@ -11,6 +12,7 @@ from starlette.responses import JSONResponse, Response
 
 from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
 from campus247.ports.campus_ops import OpsError
+from campus247.presentation.errors import refusal
 from campus247.presentation.fields import MAX_STORED_INT
 from campus247.presentation.identity import get_current_identity
 from campus247.features import runtime as feature_runtime
@@ -64,6 +66,7 @@ class TicketBody(_Body):
 class TextBody(_Body):
     body: str = Field(max_length=3000)
     set_status: Optional[str] = Field(default=None, max_length=20)
+    last_event: str = Field(default="", max_length=64)  # the newest line of the case the officer had read
 
 
 class StatusBody(_Body):
@@ -109,9 +112,7 @@ class LockBody(_Body):
 def register_ops_errors(app: FastAPI) -> None:
     @app.exception_handler(OpsError)
     async def ops_error(request: Request, exc: OpsError):
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content={
-            "type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail,
-            "status": exc.status, "detail": exc.detail, "code": exc.code, "retryable": exc.status in (503, 429)})
+        return refusal(request, exc.status, exc.code, exc.detail, errors=getattr(exc, "errors", None) or None)
 
 
 def _json(content: Any, status: int = 200) -> JSONResponse:
@@ -136,9 +137,10 @@ async def _bounded_body(request: Request) -> bytes:
 
 
 def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = None,
-                             accounts: Optional[Callable[[], list[dict[str, Any]]]] = None, push: Any = None) -> APIRouter:
+                             accounts: Optional[Callable[[], list[dict[str, Any]]]] = None, push: Any = None,
+                             sign_ins: Optional[Callable[..., list[dict[str, Any]]]] = None) -> APIRouter:
     """`attachments` is a TicketAttachmentService (None: file routes answer 503); `accounts` lists the simulated
-    directory accounts for the administrator page (None: the account routes answer 503)."""
+    directory accounts for the administrator page (None: the account routes answer 503); `sign_ins` is SignInLog.recent."""
     r = APIRouter(tags=["Campus operations"])
 
     # ------------------------------------------------------------------ rooms
@@ -277,8 +279,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.ticket_detail(get_current_identity(request), ticket_id))
 
     @r.post("/v1/tickets/{ticket_id}/reply")
-    def ticket_reply(ticket_id: str, body: TextBody, request: Request):
-        return _json(service.student_reply(get_current_identity(request), ticket_id, body.body))
+    def ticket_reply(ticket_id: str, body: TextBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.student_reply(get_current_identity(request), ticket_id, body.body, idempotency_key or ""))
 
     @r.post("/v1/tickets/{ticket_id}/cancel")
     def ticket_cancel(ticket_id: str, body: ReasonBody, request: Request):
@@ -355,8 +357,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.staff_takeover(get_current_identity(request), ticket_id, body.reason))
 
     @r.post("/v1/staff/tickets/{ticket_id}/reply")
-    def staff_reply(ticket_id: str, body: TextBody, request: Request):
-        return _json(service.staff_reply(get_current_identity(request), ticket_id, body.body, body.set_status))
+    def staff_reply(ticket_id: str, body: TextBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.staff_reply(get_current_identity(request), ticket_id, body.body, body.set_status, idempotency_key or "", body.last_event))
 
     @r.post("/v1/staff/tickets/{ticket_id}/status")
     def staff_status(ticket_id: str, body: StatusBody, request: Request):
@@ -411,7 +413,21 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
                   "lockable": set(a["roles"]) <= ACCOUNT_LOCKABLE_ROLES and a["subject_id"] != identity.subject_id}
                  for a in rows[:500]]
         return _json({"items": items, "total": len(rows), "roles": sorted({x for a in _accounts() for x in a["roles"]}),
-                      "note": "Tài khoản mô phỏng; vai trò lấy từ tệp danh bạ, không đổi được trên trang này."})
+                      "note": "Tài khoản mô phỏng, chưa nối danh sách tài khoản của HUCE."})
+
+    @r.get("/v1/admin/sign-ins")
+    def admin_sign_ins(request: Request, before: Optional[float] = Query(None, gt=0), limit: int = Query(50, ge=1, le=200)):
+        """Who signed in and who was refused. A name nobody owns is never shown: a person may have typed a password there."""
+        from campus247.application.campus_ops.service import require_admin
+        require_admin(get_current_identity(request))
+        if sign_ins is None:
+            raise OpsError(503, "SIGN_IN_LOG_UNAVAILABLE", "Máy chủ này chưa ghi nhật ký đăng nhập.")
+        names = {a["subject_id"]: a["display_name"] for a in _accounts()}
+        rows = sign_ins(limit=limit, before=before)
+        items = [{"at": datetime.fromtimestamp(r["at"], timezone.utc).isoformat().replace("+00:00", "Z"), "cursor": r["at"], "outcome": r["outcome"],
+                  "subject_id": r["subject"] or None, "display_name": names.get(r["subject"]), "network": r["network"], "admin": r["admin"]}
+                 for r in rows]
+        return _json({"items": items, "next": rows[-1]["at"] if len(rows) == limit else None})
 
     @r.post("/v1/admin/accounts/{subject_id}/lock")
     def admin_account_lock(subject_id: str, body: LockBody, request: Request):

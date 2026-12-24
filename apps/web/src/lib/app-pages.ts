@@ -1,10 +1,11 @@
 /** Every page of the app a person can be sent to after signing in. The test compares it with `src/app`. */
 export const APP_PAGES = [
-  "/", "/admin", "/admin/features", "/announcements", "/announcements/manage", "/chat",
+  "/", "/account", "/admin", "/admin/features", "/announcements", "/announcements/manage", "/chat", "/classes",
+  "/grades", "/grades/approvals", "/help",
   "/knowledge", "/knowledge/crawl", "/knowledge/documents", "/knowledge/freshness", "/knowledge/policy-graph",
   "/knowledge/policy-impact", "/knowledge/policy-rules", "/knowledge/quality", "/knowledge/sources",
   "/learning", "/memory", "/notifications", "/policy/simulator", "/privacy", "/registration", "/rooms", "/schedule",
-  "/services", "/services/procedures", "/staff", "/tickets", "/training", "/training/approvals", "/training/assignments",
+  "/services", "/services/procedures", "/staff", "/student-records", "/tickets", "/training", "/training/approvals", "/training/assignments",
 ] as const;
 
 /**

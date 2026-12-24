@@ -67,6 +67,9 @@ One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,
 | Phòng Đào tạo, Ban Giám hiệu | the training office, the board | QLĐT, BGH |
 | Học phần, đăng ký học phần | a course, registering for it | môn học |
 | Học kỳ 1, Học kỳ 2, Học kỳ phụ, with the year 2026–2027 (en dash) | terms | HK1, 2026-2027 |
+| Bảng điểm | the marks of a class | Sổ điểm |
+| Kết quả học tập | the published results of a student | Bảng điểm |
+| Vắng (không phép), Có phép, Muộn | attendance | Nghỉ, Đi trễ |
 | Phiếu ra lớp, phiếu ý tưởng | exit ticket, idea card | |
 | Thông báo trên máy | push notifications | |
 

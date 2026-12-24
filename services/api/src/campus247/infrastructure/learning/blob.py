@@ -12,6 +12,7 @@ from pathlib import Path
 
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
+from campus247.infrastructure.child_process import limit_memory
 from campus247.infrastructure.learning.metrics import record
 from campus247.ports.learning_rendition import PDF_MEDIA_TYPE, PPTX_MEDIA_TYPE
 
@@ -20,15 +21,6 @@ from campus247.application.learning.scanner import UnavailableScanner  # noqa: E
 
 
 PDF_MEMORY_BYTES = 1536 * 1024**2  # address space of one PDF child; the largest course PDFs need a small part of it
-
-
-def _limit_memory(process, memory):
-    """A crafted PDF can make the parser ask for gigabytes well within the time limit. Linux only: Windows has no such call."""
-    try:
-        import resource
-        resource.prlimit(process.pid, resource.RLIMIT_AS, (memory, memory))
-    except (ImportError, AttributeError, ProcessLookupError):
-        pass
 
 
 async def run_bounded(arguments, *, timeout, env=None, capture=False, memory=None):
@@ -41,7 +33,7 @@ async def run_bounded(arguments, *, timeout, env=None, capture=False, memory=Non
     process = subprocess.Popen(arguments, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE if capture else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if memory is not None:
-        _limit_memory(process, memory)
+        limit_memory(process.pid, memory)
     try:
         stdout, _ = await asyncio.to_thread(process.communicate, None, timeout)
     except subprocess.TimeoutExpired:
@@ -141,7 +133,7 @@ class LearningBlobStore:
         self.max_total_bytes = max_total_bytes
         self._capacity_lock = asyncio.Lock()
         self._reserved_bytes = 0
-        self._verified = {}
+        self._verified: dict = {}
 
     def bytes_used(self):
         total = 0

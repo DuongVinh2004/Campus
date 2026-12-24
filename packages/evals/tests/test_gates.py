@@ -1,8 +1,7 @@
 """Unit tests for AI evaluation regression gate (TASK-EVAL-GATE-001)."""
 
 from pathlib import Path
-import pytest
-from packages.evals.src.gates import evaluate_gates, GateDecision
+from packages.evals.src.gates import evaluate_gates
 
 GATE_CONFIG = Path(__file__).resolve().parents[1] / "gates" / "v1.yaml"
 

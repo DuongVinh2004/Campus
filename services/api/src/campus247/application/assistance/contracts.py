@@ -1,17 +1,9 @@
 from __future__ import annotations
 
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-
-class StrictDTO(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-
-class ResourceRef(StrictDTO):
-    kind: Literal["service_request", "certificate_request"]
-    id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
-    expected_version: int = Field(ge=1)
+from campus247.domain.assistance_values import ResourceRef, StrictDTO
 
 
 class AssistanceRequest(StrictDTO):

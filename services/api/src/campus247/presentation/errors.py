@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import re
+import sqlite3
 from typing import Any
 from fastapi import Request
 from fastapi.exceptions import HTTPException, RequestValidationError
@@ -8,6 +10,7 @@ from starlette.responses import JSONResponse
 
 from campus247.domain.shared.values import generate_uuid7, is_valid_uuid7
 
+LOG = logging.getLogger("campus247.problem")
 PROBLEM_TYPE_BASE = "https://campus247.example/problems"
 
 STATUS_CODE_MAP: dict[int, tuple[str, str]] = {
@@ -34,8 +37,10 @@ def create_problem_details(
     request: Request,
     errors: list[dict[str, str]] | None = None,
     retryable: bool = False,
+    extra: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    """Build RFC 9457 Problem Details JSONResponse conforming to error.schema.json."""
+    """Build RFC 9457 Problem Details JSONResponse conforming to error.schema.json. `extra` adds fields of one kind of problem."""
     req_id = getattr(request.state, "request_id", None)
     if not req_id or not is_valid_uuid7(str(req_id)):
         req_id = generate_uuid7()
@@ -44,6 +49,7 @@ def create_problem_details(
     problem_type = f"{PROBLEM_TYPE_BASE}/{type_suffix}"
 
     body: dict[str, Any] = {
+        **(extra or {}),
         "type": problem_type,
         "title": title[:160],
         "status": status,
@@ -55,6 +61,8 @@ def create_problem_details(
     }
     if errors is not None:
         body["errors"] = errors[:50]
+    if status >= 500:
+        LOG.warning("problem status=%d code=%s request=%s route=%s", status, code, req_id, route_of(request))
 
     return JSONResponse(
         status_code=status,
@@ -62,8 +70,46 @@ def create_problem_details(
         headers={
             "Content-Type": "application/problem+json",
             "X-Request-Id": str(req_id),
+            **(headers or {}),
         },
     )
+
+
+def route_of(request: Request) -> str:
+    """Method and route pattern of a request; the pattern, because the address itself may hold somebody's ids."""
+    return f"{request.method} {getattr(request.scope.get('route'), 'path', '-')}"
+
+
+def refusal(request: Request, status: int, code: str, detail: str, *, errors: list | None = None, extra: dict[str, Any] | None = None,
+            retryable: bool | None = None) -> JSONResponse:
+    """The one body of a refusal by a business rule: its sentence is both title and detail. Never cached."""
+    return create_problem_details(status, code, detail, detail, request, errors=errors, extra=extra,
+                                  retryable=status in (429, 503) if retryable is None else retryable, headers={"Cache-Control": "no-store"})
+
+
+async def sqlite_exception_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+    """A database another process is writing to is busy, not broken: say so, and that trying again helps."""
+    busy = "locked" in str(exc) or "busy" in str(exc)
+    if not busy:
+        return await unexpected_exception_handler(request, exc)
+    return create_problem_details(503, "DEPENDENCY_UNAVAILABLE", "Hệ thống đang bận", "Hệ thống đang bận ghi dữ liệu. Hãy thử lại sau ít giây.",
+                                  request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "2"})
+
+
+async def database_away_handler(request: Request, exc: Exception) -> JSONResponse:
+    """No connection to the database: it restarts or is gone. The request can be repeated later; it is not a fault in the request."""
+    LOG.error("database_away route=%s error=%s", route_of(request), type(exc).__name__)
+    return create_problem_details(503, "DEPENDENCY_UNAVAILABLE", "Kho dữ liệu đang gián đoạn", "Kho dữ liệu đang gián đoạn. Hãy thử lại sau ít phút.",
+                                  request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "15"})
+
+
+async def unexpected_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """An error nobody foresaw: the person gets its request id, the log has the same id next to the traceback."""
+    response = create_problem_details(500, "INTERNAL_ERROR", "Lỗi nội bộ hệ thống", "Máy chủ gặp lỗi. Hãy thử lại sau ít phút.", request,
+                                      headers={"Cache-Control": "no-store"})
+    LOG.error("unexpected_error request=%s route=%s error=%s", response.headers["x-request-id"], route_of(request), type(exc).__name__,
+              exc_info=(type(exc), exc, exc.__traceback__))
+    return response
 
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:

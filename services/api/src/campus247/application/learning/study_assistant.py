@@ -30,6 +30,7 @@ from campus247.application.learning.lecture_index import LectureIndex, clean, qu
 from campus247.domain.contact_values import EMAIL_PATTERN, IP_PATTERN, PHONE_PATTERN, STUDENT_ID_PATTERN
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
+from campus247.observability.logs import note_failure
 from campus247.ports.llm import EgressViolationError, LlmRequest, LlmResponseStatus, PrivacyClass
 
 STUDY_MODES = ("ask", "explain", "example", "summary", "quiz", "check", "hint")
@@ -41,6 +42,7 @@ MIN_LEARNERS = 3            # a page appears in the lecturer's view only when at
 MAX_LEARNERS_KEPT = 500
 INPUT_BYTES = 26_000        # the provider gateway refuses more than 28,000 bytes a call; keep room for the envelope
 INDEX_CACHE = 12
+EMBED_RETRY_S = 60
 VN = timezone(timedelta(hours=7), "ICT")
 
 MODE_GUIDE = {
@@ -203,7 +205,10 @@ class LearningStudyAssistant:
         key = (snapshot["version_id"], snapshot["sha256"], snapshot["ocr_key"])
         if key in cache:
             cache.move_to_end(key)
-            return cache[key]
+            index = cache[key]
+            if index.vectors is None and time.monotonic() >= self.__dict__.get("_study_retry", {}).get(key, float("inf")):
+                self._start_study_embed(index, key)  # the embedding service failed a while ago: try once more
+            return index
         await self.blobs.verify(snapshot["storage_key"], snapshot["sha256"], snapshot["byte_size"])
         texts = await self.blobs.extract_pages(snapshot["storage_key"], snapshot["page_count"])
         pages, sources = {}, {}
@@ -217,16 +222,25 @@ class LearningStudyAssistant:
         while len(cache) > INDEX_CACHE:
             cache.popitem(last=False)
         if self.study_embedder is not None and index.passages:
-            task = asyncio.create_task(self._study_embed(index, snapshot["sha256"]))
-            self.__dict__.setdefault("_study_tasks", set()).add(task)
-            task.add_done_callback(self._study_tasks.discard)
+            self._start_study_embed(index, key)
         return index
 
-    async def _study_embed(self, index: LectureIndex, digest: str):
+    def _start_study_embed(self, index: LectureIndex, key: tuple) -> None:
+        self.__dict__.setdefault("_study_retry", {}).pop(key, None)  # one attempt at a time
+        task = asyncio.create_task(self._study_embed(index, key))
+        self.__dict__.setdefault("_study_tasks", set()).add(task)
+        task.add_done_callback(self._study_tasks.discard)
+
+    async def _study_embed(self, index: LectureIndex, key: tuple):
         try:
-            index.vectors = await self.study_embedder.passages(digest, [p.text for p in index.passages])
+            index.vectors = await self.study_embedder.passages(key[1], [p.text for p in index.passages])
         except Exception:  # noqa: BLE001 -- dense search is optional; lexical search keeps working
             index.vectors = None
+            note_failure("learning.lecture_embedding")
+            retry = self.__dict__.setdefault("_study_retry", {})
+            for gone in set(retry) - set(self._study_indexes):
+                del retry[gone]
+            retry[key] = time.monotonic() + EMBED_RETRY_S
 
     async def _study_query_vector(self, index, text):
         if self.study_embedder is None or index.vectors is None:

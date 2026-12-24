@@ -38,6 +38,7 @@
   /* Borders */
   --color-border: #E4E9F2;
   --color-border-strong: #C9D2E2;
+  --color-border-control: #7F8CA6; /* where a field starts: 3:1 on every surface */
   --border-color: #E4E9F2;
   --border-highlight: #C9D2E2;
 
@@ -57,6 +58,7 @@
   --status-amber: #b45309;
   --status-red: #b91c1c;
   --color-success: #0F6B3A;
+  --color-on-success: #FFFFFF;
   --color-success-subtle: #E8F7EF;
   --color-success-border: #B5E3CB;
   --color-warning: #9A4606;
@@ -201,6 +203,7 @@
   --border-highlight: #34456E;
   --color-border: #24324F;
   --color-border-strong: #34456E;
+  --color-border-control: #64779F;
 
   --color-focus: #8FB0FF;
   --focus-ring: #8FB0FF;
@@ -213,6 +216,7 @@
   --status-amber: #fbbf24;
   --status-red: #f87171;
   --color-success: #6EE7B7;
+  --color-on-success: #0B1220;
   --color-success-subtle: #0D281D;
   --color-success-border: #14532D;
   --color-warning: #FCD34D;

@@ -225,7 +225,7 @@ def section_instructor(code: str, class_code: str) -> str:
 
 def sections(term: Term | None = None) -> list[tuple[str, str, str]]:
     """Every class section of one term, or of every term in order (HK1 first): (class, course, lecturer), stable order."""
-    seen = []
+    seen: list = []
     for current in (term,) if term else TERMS:
         for class_code, slots in current.slots.items():
             for _, _, code, _ in slots:
@@ -243,7 +243,7 @@ def instructors() -> list[dict]:
     for class_code, code, name in sections():
         if name not in order:
             order.append(name)
-    first_class = {}
+    first_class: dict = {}
     for class_code, code, name in sections():
         first_class.setdefault(name, class_code)
     people = []
@@ -267,7 +267,7 @@ def lecturer_timetable(name: str) -> list[dict]:
 def check_instructor_clashes() -> None:
     """In every term, nobody teaches two sections at the same hour; raises with the first clash found."""
     for term in TERMS:
-        seen = {}
+        seen: dict = {}
         for class_code, slots in term.slots.items():
             for weekday, period, code, room in slots:
                 key = (section_instructor(code, class_code), weekday, period)
@@ -280,7 +280,7 @@ def check_room_clashes() -> None:
     """In every term, no room holds two classes at the same hour, nor an exam beside a lesson or another course's exam;
     raises with the first clash found. Classes sitting the same exam may share its room."""
     for term in TERMS:
-        seen = {}
+        seen: dict = {}
         for class_code, slots in term.slots.items():
             for weekday, period, _, room in slots:
                 key = (weekday, period, room)
