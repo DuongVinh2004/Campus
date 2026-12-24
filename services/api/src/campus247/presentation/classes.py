@@ -34,6 +34,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _C + "/{section_id}/sessions"): ("classes.view",),
     ("GET", _C + "/{section_id}/sessions/{meeting_key}/attendance"): ("attendance.view",),
     ("GET", _C + "/{section_id}/attendance"): ("attendance.view",),
+    ("GET", _C + "/{section_id}/attendance:export"): ("classes.export",),
     ("GET", _C + "/{section_id}/attendance/me"): ("attendance.view",),
 }
 
@@ -95,6 +96,10 @@ def create_classes_router(records: AcademicRecords, write_table: WriteTable, ide
     @router.get(_C + "/{section_id}/attendance")
     def class_attendance(section_id: str, request: Request):
         return _json(records.attendance.grid(identity(request), section_id))
+
+    @router.get(_C + "/{section_id}/attendance:export")
+    def export_attendance(section_id: str, request: Request):
+        return table_file(write_table, records.attendance.export(identity(request), section_id))
 
     @router.get(_C + "/{section_id}/attendance/me")
     def my_attendance(section_id: str, request: Request):

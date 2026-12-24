@@ -1,7 +1,8 @@
 """One student's record for the staff who help them. Never a list of the school: a search needs three characters and gives at most twenty.
 
-The training office opens any record. An officer of another unit opens it only while a request of that student is with the units
-(open, or answered in the last thirty days), and sees neither marks nor the address. Every opening leaves one line in the log.
+The training office opens any record. A support officer opens it only while the student has a request with the units (open, or
+answered in the last thirty days; the requests carry no unit, so it is any of them), and sees neither marks nor the address. Every
+opening leaves one line in the log.
 """
 from __future__ import annotations
 

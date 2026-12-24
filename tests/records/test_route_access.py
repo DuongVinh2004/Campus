@@ -93,7 +93,7 @@ def test_every_action_is_refused_to_a_role_without_its_permission(web):
                 allowed = any(access_matrix.allows(web[who].roles, key) for key in web.records.k.steps[action].keys)
                 assert (response.status_code == 403) == (not allowed), f"{action} as {label}: {response.text[:200]}"
                 asked += 1
-    assert asked == 9 * 16
+    assert asked == 9 * 18
 
 
 def test_a_preview_belongs_to_the_person_and_the_side_that_made_it(web):

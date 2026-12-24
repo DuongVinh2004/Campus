@@ -1643,8 +1643,10 @@
        "grades.approve",
        "grades.return",
        "grades.publish",
+       "grades.publish_many",
        "grades.due",
        "grades.change_propose",
+       "grades.change_withdraw",
        "grades.change_decide",
        "grades.change_apply"
       ],
@@ -7366,6 +7368,36 @@
      }
     },
     "summary": "My Attendance",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
+  "/v1/classes/{section_id}/attendance:export": {
+   "get": {
+    "operationId": "export_attendance_v1_classes__section_id__attendance_export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export Attendance",
     "tags": [
      "classes"
     ]

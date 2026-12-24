@@ -5,7 +5,7 @@ A class that is not the caller's answers 404, so nobody learns that it exists; a
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -62,10 +62,14 @@ class Records(TwoStep):
         listed = {str(p["student_code"]) for p in self._people() if p.get("subject_id") == identity.subject_id and p.get("student_code")}
         return tuple(sorted(listed | ({identity.student_code} if identity.student_code else set())))
 
-    def heads_of(self, department: str | None, *, without: str | None = None) -> list[str]:
+    def heads_of(self, department: str | None, *, without: Collection[str | None] = ()) -> list[str]:
         """Active heads of a department, except `without` (nobody approves the class they teach)."""
         return sorted(str(p["subject_id"]) for p in self._people() if department and p.get("heads_department") and p.get("department_code") == department
-                      and p["subject_id"] != without and self.is_active(str(p["subject_id"])))
+                      and p["subject_id"] not in without and self.is_active(str(p["subject_id"])))
+
+    def names(self) -> dict[str, str]:
+        """subject_id -> name, for who did something in a history."""
+        return {str(p["subject_id"]): str(p.get("display_name") or "") for p in self._people()}
 
     def holders(self, key: str, *, without: str = "") -> list[str]:
         want = access_matrix.roles_with(key)

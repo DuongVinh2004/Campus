@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import zipfile
+import zlib
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
@@ -82,13 +83,15 @@ def _check_archive(data: bytes) -> None:
                     # A part in UTF-16 or UTF-32 could hide the two words below; Excel writes UTF-8.
                     if b"\x00" in text or b"<!DOCTYPE" in text or b"<!ENTITY" in text:
                         raise _refuse("Tệp có nội dung không được phép. Mở bằng Excel, lưu lại rồi thử lại.")
-    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, ValueError) as exc:
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, ValueError, zlib.error) as exc:
         raise _refuse("Không đọc được tệp. Hãy dùng tệp Excel (.xlsx) hoặc .csv.") from exc
 
 
 def _cell(value: Any) -> Any:
     if isinstance(value, float) and value.is_integer():
         return int(value)
+    if isinstance(value, datetime) and not (value.hour or value.minute or value.second):
+        value = value.date()  # Excel keeps a day as midnight of that day
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value.strip() if isinstance(value, str) else value

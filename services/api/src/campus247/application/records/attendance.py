@@ -2,7 +2,7 @@
 
 A sheet is one session (`meeting_key`: the meeting and its week, so a moved session keeps its sheet). Everyone is present unless
 the lecturer says otherwise; an approved leave request fills in "vắng có phép". Changing a mark leaves the old one in
-rec_attendance_changes. A session whose sheet is missing is "no data", never "present".
+rec_attendance_changes, shown under the sheet. A session whose sheet is missing is "no data", never "present".
 """
 from __future__ import annotations
 
@@ -10,9 +10,10 @@ import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
-from campus247.application.records.kernel import TEACHES, Records
+from campus247.application.records.kernel import SIMULATED_LABEL, TEACHES, Records
 from campus247.application.two_step import (
     Plan,
     Row,
@@ -27,12 +28,15 @@ from campus247.application.two_step import (
 )
 from campus247.domain.records import attendance as rules
 from campus247.domain.records.attendance import EXCUSED, LATE, OVER_LIMIT, PRESENT, STATES, UNEXCUSED, Lesson
-from campus247.domain.records.states import SENT
+from campus247.domain.records.states import PUBLISHED, SENT
+from campus247.domain.training.model import ICT
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import uuid7
 from campus247.ports.identity import IdentityContext
 
 MARK_FIELDS = {"enrolment_id", "state", "minutes_missed", "note"}
+MAX_HISTORY = 100
+SIGNS = {PRESENT: "C", LATE: "M", EXCUSED: "P", UNEXCUSED: "K"}  # in the file of the whole term
 WARNING_TEXT = {
     1: "đã chạm mức nhắc 10%", 2: "đã chạm mức cảnh báo 15%", OVER_LIMIT: "đã vượt 20% thời lượng học phần; theo quy chế, học phần này sẽ nhận điểm F",
 }
@@ -78,9 +82,18 @@ class Attendance:
         return found
 
     @staticmethod
-    def grades_sent(r: Any, section_id: str) -> bool:
+    def sent_state(r: Any, section_id: str) -> str | None:
+        """How far the mark sheet of the class is once it was handed in; None before that."""
         row = r.one("SELECT status FROM rec_grade_sheets WHERE section_id = ?", (section_id,))
-        return row is not None and row["status"] in SENT
+        return row["status"] if row is not None and row["status"] in SENT else None
+
+    @staticmethod
+    def closed(r: Any) -> set[str]:
+        """The classes whose mark sheet was handed in: their attendance is corrected by the training office, no longer by the lecturer."""
+        return {x["section_id"] for x in r.query(f"SELECT section_id FROM rec_grade_sheets WHERE status IN ({','.join('?' * len(SENT))})", tuple(SENT))}
+
+    def grades_sent(self, r: Any, section_id: str) -> bool:
+        return self.sent_state(r, section_id) is not None
 
     @staticmethod
     def leaves_for(r: Any, section_id: str, meeting_key: str) -> dict[str, str]:
@@ -157,7 +170,7 @@ class Attendance:
         teaches = TEACHES in self.k.ties(r, identity, info)
         office = self.k.reaches_all(identity, "attendance.correct")
         return {"session": self.session_view(lesson), "state": state, "revision": sheet["revision"] if sheet else 0,
-                "taken_at": sheet["updated_at"] if sheet else None, "items": rows, "states": STATES,
+                "taken_at": sheet["updated_at"] if sheet else None, "items": rows, "states": STATES, "changes": self._history(r, sheet, people),
                 "can_save": state in ("FREE", "REASON", "OFFICE") and (office or (teaches and state != "OFFICE")),
                 "reason_needed": office and not teaches or state == "REASON"}
 
@@ -166,6 +179,33 @@ class Attendance:
         if sheet is None:
             return {}
         return {m["enrolment_id"]: m for m in r.query("SELECT * FROM rec_attendance_marks WHERE sheet_id = ?", (sheet["id"],))}
+
+    def _history(self, r: Any, sheet: Row | None, people: Mapping[str, Mapping[str, Any]]) -> list[Row]:
+        """What was changed on a sheet after it was first saved, by whom and why; the last one first."""
+        found = r.query("""SELECT x.*, m.student_code FROM rec_attendance_changes x JOIN rec_attendance_marks m ON m.id = x.mark_id
+                           WHERE m.sheet_id = ? ORDER BY x.at DESC, x.id DESC LIMIT ?""", (sheet["id"], MAX_HISTORY)) if sheet else []
+        names = self.k.names() if found else {}
+        return [{"id": x["id"], "student_code": x["student_code"], "display_name": (people.get(x["student_code"]) or {}).get("display_name"),
+                 "before": json.loads(x["before"]), "after": json.loads(x["after"]), "reason": x["reason"], "by": names.get(x["actor"]) or None,
+                 "at": x["at"]} for x in found]
+
+    def export(self, identity: IdentityContext, section_id: str) -> Row:
+        """The table of the whole term for a file; who took it is in the log."""
+        view, r = self.grid(identity, section_id), self.k.store
+        info = self.k.staff_class(r, identity, section_id, "classes.export")
+        taken, people = [x for x in view["sessions"] if x["taken"]], self.k.students()
+        with r.tx() as c:
+            r.audit(c, identity.subject_id, "attendance.export", info["id"], {"students": len(view["items"]), "sessions": len(taken)})
+        return {"name": f"diem-danh-{info['section_code']}", "sheet": "Điểm danh",
+                "title": [f"Điểm danh lớp {info['section_code']}: {info['course_name']}", self.k.term_title(info["term_name"], info["year_code"]),
+                          ", ".join(f"{SIGNS[state]}: {label.lower()}" for state, label in STATES.items())
+                          + f". Tỉ lệ vắng chỉ tính vắng không phép và số phút đi muộn đã ghi; quá {rules.LIMIT_PCT}% là vi phạm ({rules.BASIS}).", SIMULATED_LABEL],
+                "columns": ["STT", "Mã sinh viên", "Họ và tên", "Lớp", *(f"{datetime.fromisoformat(x['starts_at']).astimezone(ICT):%d/%m}" for x in taken),
+                            *STATES.values(), "Tỉ lệ vắng (%)"],
+                "rows": [[row["no"], row["student_code"], row["display_name"] or "", (people.get(row["student_code"]) or {}).get("class_code") or "",
+                          *(SIGNS.get(row["marks"].get(x["key"], ""), "") for x in taken),
+                          *(row["absence"][key] for key in ("present", "late", "excused", "unexcused")), row["absence"]["percent_x10"] / 10]
+                         for row in view["items"]]}
 
     def grid(self, identity: IdentityContext, section_id: str) -> Row:
         """Every session against every student, for the class page of the lecturer."""
@@ -274,7 +314,7 @@ class Attendance:
                 raise invalid("Danh sách điểm danh không hợp lệ.")
             only(m, MARK_FIELDS)
             eid, state = text_of(m, "enrolment_id", "sinh viên", max_len=64), m.get("state")
-            if state not in STATES or eid in given:
+            if not isinstance(state, str) or state not in STATES or eid in given:
                 raise invalid("Danh sách điểm danh không hợp lệ.")
             late = m.get("minutes_missed")
             minutes = number_of(m, "minutes_missed", "Số phút đi muộn", 0, 600) if late is not None and state == LATE else 0
@@ -282,24 +322,40 @@ class Attendance:
         return given
 
     def _warn(self, r: Any, info: Mapping[str, Any], plan: Plan, added: Mapping[str, int]) -> list[str]:
-        """Notices for the students this write takes to a new level, each level once; the levels passed on the way are not sent."""
+        """Notices for the students this write takes to a new level, each level once; the levels passed on the way are not sent.
+        Whoever corrects the attendance behind a mark sheet that was handed in sees when it no longer agrees with that sheet, and the
+        lecturer, who is the one to act on it, hears of it."""
         told: list[str] = []
-        before, enrolled = self.absences(r, info), {e["id"]: e for e in self.k.class_list(r, info["id"])}
+        crossed = 0
+        before, enrolled, people = self.absences(r, info), {e["id"]: e for e in self.k.class_list(r, info["id"])}, self.k.students()
+        sent = self.sent_state(r, info["id"])
         for eid, more in added.items():
             absence = before.get(eid)
-            if absence is None or more <= 0:
+            if absence is None or not more:
                 continue
             level = rules.level_of(absence.missed + more, absence.designed)
+            if sent and (level == OVER_LIMIT) != (absence.level == OVER_LIMIT):
+                crossed += 1
+                code = enrolled[eid]["student_code"]
+                plan.warnings.append(
+                    f"{code} {(people.get(code) or {}).get('display_name') or ''}: tỉ lệ vắng {'thành quá' if level == OVER_LIMIT else 'không còn quá'} {rules.LIMIT_PCT}%. "
+                    + ("Điểm đã công bố, giảng viên cần gửi đề nghị sửa điểm." if sent == PUBLISHED else "Bảng điểm đã gửi, cần trả lại để giảng viên xem lại."))
+            if more < 0:
+                continue
             new = [f"absence:{eid}:{n}" for n in range(1, level + 1)]
             fresh = [key for key in new if r.one("SELECT 1 AS x FROM rec_told WHERE key = ?", (key,)) is None]
             if level <= absence.level or new[-1] not in fresh:
                 continue
             told += fresh
-            to = self.k.account_of(enrolled[eid], self.k.students())
+            to = self.k.account_of(enrolled[eid], people)
             if to:
                 plan.notices.append({"to": to, "kind": "CLASS_ATTENDANCE", "title": f"Vắng học: {info['course_name']}",
                                      "body": f"Thời gian vắng không phép của bạn ở lớp {info['section_code']} {WARNING_TEXT[level]} ({rules.BASIS}).",
                                      "link": self.k.class_link(info, "attendance")})
+        if crossed and info["lecturer_subject_id"]:
+            plan.notices.append({"to": info["lecturer_subject_id"], "kind": "CLASS_ATTENDANCE", "title": f"Điểm danh đã sửa: {info['section_code']}",
+                                 "body": f"Phòng Đào tạo sửa điểm danh lớp {info['section_code']} sau khi bảng điểm đã gửi: {crossed} sinh viên đổi qua mức vắng "
+                                         f"{rules.LIMIT_PCT}%. Mở bảng điểm để xem lại.", "link": self.k.class_link(info, "grades")})
         return told
 
     def _save(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:

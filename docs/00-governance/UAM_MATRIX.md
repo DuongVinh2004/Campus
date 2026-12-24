@@ -177,7 +177,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 13. `grades.scheme`: Đã có điểm thì chỉ Phòng Quản lý đào tạo mở lại được cơ cấu, kèm lý do.
 14. `grades.approve`: Không duyệt bảng điểm lớp mình dạy: lớp đó đi thẳng tới Phòng Quản lý đào tạo.
 15. `grades.publish`: Người công bố khác người duyệt; nếu cả hệ thống chỉ còn một chuyên viên thì được làm cả hai và nhật ký ghi rõ.
-16. `student_record.view`: Cán bộ phòng ban chỉ mở được khi sinh viên đó có hồ sơ gửi tới đơn vị mình, và không thấy điểm. Mỗi lần mở đều ghi nhật ký.
+16. `student_record.view`: Cán bộ phòng ban chỉ mở được khi sinh viên đó đang có hồ sơ gửi tới các phòng ban (hoặc vừa được trả lời trong 30 ngày), và không thấy điểm. Mỗi lần mở đều ghi nhật ký.
 17. `account.password`: Hai loại tài khoản quản trị đổi mật khẩu bằng tệp trên máy chủ, để luôn còn một đường vào.
 18. `announcement.compose`: Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo.
 19. `announcement.approve`: Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.

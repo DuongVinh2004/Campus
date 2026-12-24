@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from campus247.application.records.reminders import due_reminders
 from campus247.ports.campus_ops import OpsError
 
 
@@ -32,6 +33,18 @@ def test_a_sheet_on_its_way_waits_for_one_person_at_a_time(rw):
     rw.act("gv_khmt", "grades.submit", section_id=rw.ai)
     rw.act("head_khmt", "grades.approve", section_id=rw.ai)
     assert waiting(rw, "qldt") == [{"kind": "TO_PUBLISH", "count": 1}]
+
+
+def test_a_session_nobody_recorded_is_not_asked_of_a_lecturer_who_can_no_longer_record_it(rw):
+    rw.clock.set(2027, 8, 3, 12, 0)
+    asked = [x for x in due_reminders(rw.records) if x["kind"] == "CLASS_ATTENDANCE" and "AI-01" in x["body"]]
+    assert len(asked) == 1 and waiting(rw, "gv_khmt")[-1]["kind"] == "NOT_TAKEN"
+    rw.scheme(rw.ai)
+    rw.marks("gv_khmt", rw.ai, {f"sv{n:03d}": ("7", "8") for n in range(1, 6)})
+    rw.act("gv_khmt", "grades.submit", section_id=rw.ai)
+    assert waiting(rw, "gv_khmt") == [] and not [x for x in due_reminders(rw.records) if "AI-01" in x["body"]]
+    rw.act("head_khmt", "grades.return", section_id=rw.ai, reason="Thiếu buổi điểm danh")
+    assert [x["kind"] for x in waiting(rw, "gv_khmt")] == ["GRADES_RETURNED", "NOT_TAKEN"]
 
 
 def test_a_student_hears_of_a_new_result_without_the_mark(rw):

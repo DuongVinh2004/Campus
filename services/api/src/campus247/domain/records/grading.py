@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from campus247.domain.shared.plain_text import plain
+
 LETTER, PASS = "LETTER", "PASS"
 GRADINGS = (LETTER, PASS)
 PROCESS, EXAM = "PROCESS", "EXAM"
@@ -35,7 +37,11 @@ PASS_MARK = 50  # Điều 9.4: a course that only asks to be passed
 POINTS_X10 = {"A": 40, "B+": 35, "B": 30, "C+": 25, "C": 20, "D+": 15, "D": 10, "F": 0}
 PASSED = frozenset({"A", "B+", "B", "C+", "C", "D+", "D", "P", "R"})
 LETTERS = (*POINTS_X10, "P", "I", "X", "R")
-_MARK = re.compile(r"^[0-9]{1,2}([.,][0-9]{1,4})?$")
+_MARK = re.compile(r"^[0-9]{1,2}([.,][0-9]{1,20})?$")  # an average worked out in a spreadsheet has many digits: it is rounded, and said
+# The other columns of a mark sheet as a file, without tone marks: a component of the same name could not be told from them.
+CODE_HEADS = frozenset({"ma sinh vien", "ma sv", "mssv", "msv"})
+NAME_HEADS = frozenset({"ho va ten", "ho ten", "ten sinh vien", "sinh vien"})
+OTHER_HEADS = CODE_HEADS | NAME_HEADS | {"stt", "lop", "diem hoc phan", "diem chu"}
 
 
 @dataclass(frozen=True)
@@ -75,8 +81,12 @@ def scheme_problems(components: Sequence[Component], credits: int, grading: str 
         return [*problems, f"Cơ cấu điểm cần từ 1 đến {MAX_COMPONENTS} thành phần."]
     if len({c.key.casefold() for c in components}) != len(components):
         problems.append("Mã của các thành phần phải khác nhau.")
-    if len({c.label.casefold() for c in components}) != len(components):
-        problems.append("Tên của các thành phần phải khác nhau.")
+    names = [plain(c.label) for c in components]
+    if len(set(names)) != len(names):
+        problems.append("Tên của các thành phần phải khác nhau, không chỉ khác dấu hay chữ hoa.")
+    for n, name in enumerate(names):  # a column of a file is recognised by its name or its key
+        if name in OTHER_HEADS or name in {plain(c.key) for m, c in enumerate(components) if m != n}:
+            problems.append(f"“{components[n].label}” trùng với một cột khác của bảng điểm. Đặt tên khác cho thành phần này.")
     for c in components:
         if not re.fullmatch(r"[A-Za-z0-9]{1,10}", c.key):
             problems.append(f"Mã thành phần “{c.key}” chỉ gồm chữ không dấu và số, tối đa 10 ký tự.")

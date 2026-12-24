@@ -16,7 +16,8 @@ from campus247.application.records.waiting import Waiting
 
 CLASS_ACTIONS = frozenset({"attendance.save", "leave.create", "leave.cancel", "leave.decide"})
 GRADE_ACTIONS = frozenset({"grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
-                           "grades.publish", "grades.due", "grades.change_propose", "grades.change_decide", "grades.change_apply"})
+                           "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_withdraw", "grades.change_decide",
+                           "grades.change_apply"})
 
 
 class AcademicRecords:

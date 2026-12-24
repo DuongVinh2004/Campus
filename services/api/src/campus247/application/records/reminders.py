@@ -36,8 +36,10 @@ def due_reminders(records: AcademicRecords) -> list[Row]:
         found.append({"key": f"records:{key}|{info['lecturer_subject_id']}", "to": info["lecturer_subject_id"], "kind": kind, "title": title, "body": body,
                       "link": k.class_link(info, tab)})
     if k.enabled("classes.attendance"):
-        lessons = k.lessons_of(snapshot, infos)
-        for info in infos:
+        closed = Attendance.closed(r)
+        open_ones = [i for i in infos if i["id"] not in closed]
+        lessons = k.lessons_of(snapshot, open_ones)
+        for info in open_ones:
             recent = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at + AFTER_CLASS <= now < x.session.ends_at + FREE_EDIT]
             taken = Attendance.sheets_of(r, info["id"]) if recent else {}
             for lesson in recent:

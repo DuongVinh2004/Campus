@@ -142,7 +142,7 @@ MATRIX: tuple[Permission, ...] = (
        note="Người công bố khác người duyệt; nếu cả hệ thống chỉ còn một chuyên viên thì được làm cả hai và nhật ký ghi rõ."),
     _p("grades.view_own", "Điểm", "Xem bảng điểm của mình", STUDENT=OWN),
     _p("student_record.view", "Hồ sơ sinh viên", "Tra hồ sơ một sinh viên", TRAINING_OFFICER=ALL, SUPPORT_OFFICER=REQUEST,
-       note="Cán bộ phòng ban chỉ mở được khi sinh viên đó có hồ sơ gửi tới đơn vị mình, và không thấy điểm. "
+       note="Cán bộ phòng ban chỉ mở được khi sinh viên đó đang có hồ sơ gửi tới các phòng ban (hoặc vừa được trả lời trong 30 ngày), và không thấy điểm. "
             "Mỗi lần mở đều ghi nhật ký."),
     # ---- Tài khoản
     _p("account.profile", "Tài khoản", "Xem thông tin cá nhân, sửa liên hệ, xem và đóng phiên đăng nhập", **_EVERYONE_OWN),

@@ -12,13 +12,14 @@ from typing import Any
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.kernel import Records
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, only, reason_of, text_of
-from campus247.domain.records.attendance import EXCUSED, LEAVE_BACK, UNEXCUSED
+from campus247.domain.records.attendance import EXCUSED, LATE, LEAVE_BACK, PRESENT, UNEXCUSED
 from campus247.domain.training.model import ICT
 from campus247.ports.identity import IdentityContext
 
 STATUS = {"PENDING": "Chờ giảng viên trả lời", "APPROVED": "Đã duyệt", "REJECTED": "Không duyệt", "CANCELLED": "Đã hủy"}
 MAX_SESSIONS = 20
 NOTIFY = "CLASS_LEAVE"
+STILL_IN = "EXISTS (SELECT 1 FROM trn_enrolments e WHERE e.id = x.enrolment_id AND e.status = 'ACTIVE' AND e.deleted_at IS NULL)"
 
 
 class Leave:
@@ -37,7 +38,7 @@ class Leave:
             raise invalid("Trạng thái đơn không hợp lệ.")
         where, params = [], []
         if k.allows(identity, "leave.decide"):
-            where.append("s.lecturer_subject_id = ?")
+            where.append(f"s.lecturer_subject_id = ? AND {STILL_IN}")  # who left the class is not asked about any more
             params.append(identity.subject_id)
         else:
             codes = k.codes_of(identity)
@@ -71,7 +72,7 @@ class Leave:
         only(payload, {"section_id", "meeting_keys", "reason"})
         info, mine = self.k.own_class(r, identity, payload.get("section_id"), "leave.request")
         keys = payload.get("meeting_keys")
-        if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_SESSIONS or len(set(map(str, keys))) != len(keys):
+        if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_SESSIONS or not all(isinstance(x, str) for x in keys) or len(set(keys)) != len(keys):
             raise invalid(f"Chọn từ 1 đến {MAX_SESSIONS} buổi học khác nhau.")
         reason_of(payload)
         now, lessons = self.k.now(), {x.key: x for x in self.k.lessons(r, info)}
@@ -144,23 +145,26 @@ class Leave:
             raise missing("đơn xin nghỉ")
         if row["status"] != "PENDING":
             raise conflict("ALREADY_DECIDED", f"Đơn này không còn chờ trả lời ({STATUS[row['status']].lower()}).")
+        if r.one(f"SELECT 1 AS x FROM rec_leave_requests x WHERE x.id = ? AND {STILL_IN}", (row["id"],)) is None:
+            raise conflict("LEFT_CLASS", "Sinh viên không còn trong lớp nên đơn này không cần trả lời nữa.")
         if type(payload.get("approve")) is not bool:
             raise invalid("Chọn duyệt hoặc không duyệt.")
         approve, keys = payload["approve"], json.loads(row["meeting_keys"])
         note = reason_of(payload, "note", required=not approve, label="Lý do không duyệt")
         person = self.k.students().get(row["student_code"]) or {}
         who = f"{row['student_code']} {person.get('display_name') or ''}".strip()
-        marks = r.query(f"""SELECT m.* FROM rec_attendance_marks m JOIN rec_attendance_sheets s ON s.id = m.sheet_id
-                            WHERE m.enrolment_id = ? AND m.state = '{UNEXCUSED}' AND s.meeting_key IN ({','.join('?' * len(keys))})""",
-                        (row["enrolment_id"], *keys)) if approve else []
+        recorded = r.query(f"""SELECT m.* FROM rec_attendance_marks m JOIN rec_attendance_sheets s ON s.id = m.sheet_id
+                               WHERE m.enrolment_id = ? AND s.meeting_key IN ({','.join('?' * len(keys))})""", (row["enrolment_id"], *keys)) if approve else []
+        marks, came = [m for m in recorded if m["state"] == UNEXCUSED], [m for m in recorded if m["state"] in (PRESENT, LATE)]
         if marks and self.attendance.grades_sent(r, info["id"]):
             raise conflict("ATTENDANCE_CLOSED", "Bảng điểm của lớp đã gửi duyệt nên không sửa được điểm danh theo đơn này.")
-        effects = ([f"Duyệt cho {who} nghỉ {len(keys)} buổi: các buổi này được ghi là vắng có phép, không tính vào tỉ lệ vắng."] if approve
+        effects = ([f"Duyệt cho {who} nghỉ {len(keys)} buổi. Buổi vắng có đơn được ghi là vắng có phép, không tính vào tỉ lệ vắng."] if approve
                    else [f"Không duyệt đơn của {who}. Sinh viên thấy lý do bạn ghi."])
         if marks:
             effects.append(f"{len(marks)} buổi đã ghi vắng không phép được đổi thành vắng có phép.")
+        warnings = [f"{len(came)} buổi trong đơn đã ghi có mặt hoặc đi muộn và giữ nguyên. Sửa trong sổ điểm danh nếu ghi nhầm."] if came else []
         to = row["subject_id"]
-        return Plan(effects=effects, expect={"request": row["revision"], "marks": len(marks)},
+        return Plan(effects=effects, warnings=warnings, expect={"request": row["revision"], "marks": len(marks), "came": len(came)},
                     data={"row": row, "info": info, "approve": approve, "note": note, "marks": marks},
                     notices=[{"to": to, "kind": NOTIFY, "title": f"Đơn xin nghỉ {'được duyệt' if approve else 'không được duyệt'}: {info['course_name']}",
                               "body": f"Giảng viên đã trả lời đơn xin nghỉ {len(keys)} buổi của lớp {info['section_code']}.",

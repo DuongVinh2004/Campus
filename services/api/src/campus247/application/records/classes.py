@@ -107,6 +107,7 @@ class Classes:
             **self._item(info, relations, lessons, self._counts(r, [info])), "label": SIMULATED_LABEL,
             "target_classes": json.loads(info["target_classes"]), "capacity": info["capacity"],
             "learning_offering_id": info["learning_offering_id"], "department_code": info["department_code"],
+            "leave_closed": k.enabled("classes.attendance") and self.attendance.grades_sent(r, info["id"]),
             "exams": [{"id": x.id, "kind": x.kind, "kind_label": EXAM_LABELS.get(x.kind, x.kind), "starts_at": iso(x.starts_at), "ends_at": iso(x.ends_at),
                        "rooms": [room for room, _ in x.rooms], "note": x.note}
                       for x in sorted(snapshot.exams, key=lambda x: x.starts_at) if x.section_id == info["id"]],

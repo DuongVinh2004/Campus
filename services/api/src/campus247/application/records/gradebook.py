@@ -10,8 +10,9 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from campus247.application.records.attendance import Attendance
+from campus247.application.records.attendance import Absence, Attendance
 from campus247.application.records.kernel import HEADS, SIMULATED_LABEL, TEACHES, Records
+from campus247.application.records.leave import STILL_IN
 from campus247.application.two_step import (
     Plan,
     Row,
@@ -26,16 +27,36 @@ from campus247.application.two_step import (
 )
 from campus247.domain import access_matrix
 from campus247.domain.records import grading as g
-from campus247.domain.records.attendance import OVER_LIMIT
-from campus247.domain.records.states import DRAFT, EDITABLE, PUBLISHED, SENT, SHEET_STATES, SUBMITTED
+from campus247.domain.records.attendance import BASIS, OVER_LIMIT
+from campus247.domain.records.states import (
+    CHANGE_ORIGINS,
+    CHANGE_STATES,
+    DRAFT,
+    EDITABLE,
+    PROPOSED,
+    PUBLISHED,
+    SENT,
+    SHEET_STATES,
+    SUBMITTED,
+)
 from campus247.domain.shared.plain_text import plain
 from campus247.ports.identity import IdentityContext
 
 NOTIFY = "GRADES"
 LECTURER_STANDINGS = frozenset(g.STANDINGS) - {g.RECOGNISED}
 MAX_PEOPLE = 500
-_CODE_HEADS = {"ma sinh vien", "ma sv", "mssv", "msv"}
-_NAME_HEADS = {"ho va ten", "ho ten", "ten sinh vien", "sinh vien"}
+SEND_BACK = " Trả lại bảng điểm để giảng viên sửa."
+
+
+def column_of(component: g.Component, titles: Sequence[str]) -> list[int]:
+    """The columns of a file that carry a component: its name or key as written, else without the weight our own files put after the
+    name, else without anything in brackets at the end."""
+    names = {plain(component.label), plain(component.key)}
+    for ending in ("", r"\s*\(\s*[0-9]+\s*%\s*\)$", r"\s*\([^()]*\)$"):
+        at = [n for n, title in enumerate(titles) if title and (re.sub(ending, "", title) if ending else title) in names]
+        if at:
+            return at
+    return []
 
 
 class Gradebook:
@@ -74,11 +95,43 @@ class Gradebook:
             marks.setdefault(s["enrolment_id"], {})[s["component_key"]] = s["score_x10"]
         return marks, {s["enrolment_id"]: s for s in r.query("SELECT * FROM rec_standings WHERE sheet_id = ?", (sheet["id"],))}
 
-    def approver_route(self, info: Mapping[str, Any], heads: list[str] | None = None) -> str:
-        """HEAD when the department has an active head who does not teach this class, else OFFICE (plan section 4.1).
-        `heads`: the heads of the department, from whoever asks about many of its classes."""
+    @staticmethod
+    def involved(info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> set[str | None]:
+        """Who may not decide on a sheet: the one who teaches the class now and the one who handed it in (the class may have changed hands)."""
+        return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet is not None and sheet.get("status", SUBMITTED) in SENT else None}
+
+    def approver_route(self, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, heads: Iterable[str] | None = None) -> str:
+        """HEAD when the department has an active head who neither teaches the class nor handed the sheet in, else OFFICE (plan
+        section 4.1). `heads`: the heads of the department, from whoever asks about many of its classes."""
         found = self.k.heads_of(info["department_code"]) if heads is None else heads
-        return "HEAD" if any(one != info["lecturer_subject_id"] for one in found) else "OFFICE"
+        return "HEAD" if set(found) - self.involved(info, sheet) else "OFFICE"
+
+    def deciders(self, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, sender: str) -> list[str]:
+        """Who is told that something waits for a decision."""
+        if self.approver_route(info, sheet) == "HEAD":
+            return self.k.heads_of(info["department_code"], without={*self.involved(info, sheet), sender})
+        return self.k.holders("grades.publish", without=sender)
+
+    def absence_of(self, r: Any, info: Mapping[str, Any]) -> Mapping[str, Absence] | None:
+        """enrolment -> absences, or None while attendance is not kept here: then nobody is asked about an F for absence."""
+        return self.attendance.absences(r, info) if self.k.enabled("classes.attendance") else None
+
+    def absence_problems(self, r: Any, info: Mapping[str, Any], enrolled: Iterable[Row], standings: Mapping[str, Row],
+                         people: Mapping[str, Mapping[str, Any]], then: str = "") -> list[Row]:
+        """Where a sheet and the attendance behind it disagree. Asked when the sheet is handed in, and again when it is approved and
+        published: the training office may have corrected the attendance in between."""
+        absences, found = self.absence_of(r, info), []
+        for e in enrolled if absences is not None else ():
+            held = standings.get(e["id"])
+            standing, waiver = (held["standing"], held["waiver"]) if held else (g.NORMAL, "")
+            over = absences is not None and absences[e["id"]].level == OVER_LIMIT
+            if over and standing not in (g.ABSENCE_F, g.RECOGNISED) and not waiver:
+                found.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message": f"{self.who(e, people)}: vắng quá 20% ({BASIS}). "
+                              "Ghi điểm F do nghỉ học, hoặc ghi lý do không áp dụng." + then})
+            elif not over and standing == g.ABSENCE_F:
+                found.append({"code": "NOT_OVER_LIMIT", "ref": e["id"], "message":
+                              f"{self.who(e, people)}: đang ghi điểm F do nghỉ học nhưng tỉ lệ vắng theo điểm danh không quá 20%." + then})
+        return found
 
     def ensure_sheet(self, c: Any, section_id: str, sheet: Mapping[str, Any] | None) -> str:
         if sheet is not None:
@@ -145,7 +198,7 @@ class Gradebook:
         scheme, teaches = self.scheme_for(r, info, sheet), TEACHES in ties
         components, visible = g.components_from(scheme["components"]) if scheme else (), teaches or status in SENT
         marks, standings = self.marks_of(r, sheet)
-        absences = self.attendance.absences(r, info) if k.enabled("classes.attendance") else {}
+        absences = self.absence_of(r, info) or {}
         results = {x["enrolment_id"]: x for x in r.query("""SELECT x.* FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id
                                                             WHERE s.section_id = ? AND x.superseded_by IS NULL""", (info["id"],))}
         rows, done = [], 0
@@ -164,17 +217,20 @@ class Gradebook:
                         "absence": absence.as_dict() if absence else None, "f_suggested": asks_f,
                         "version": results[e["id"]]["version"] if e["id"] in results else None}
             rows.append(row)
-        route = self.approver_route(info)
         editable = teaches and status in EDITABLE
+        process = {c.key for c in components if c.kind == g.PROCESS}
+        listed = {row["enrolment_id"] for row in rows}
         return {
             "section": {"id": info["id"], "section_code": info["section_code"], "course_code": info["course_code"], "course_name": info["course_name"],
                         "credits": info["credits"], "term_name": info["term_name"], "year_code": info["year_code"], "lecturer_name": info["lecturer_name"]},
             "status": status, "status_label": SHEET_STATES[status], "revision": sheet["revision"] if sheet else 0, "note": sheet["note"] if sheet else "",
-            "scheme": scheme, "items": rows, "marks_visible": visible, "complete": done, "total": len(rows), "approver": route,
+            "scheme": scheme, "items": rows, "marks_visible": visible, "complete": done, "total": len(rows),
+            "approver": self.approver_route(info, sheet), "changes": self._changes(r, sheet, people, identity) if status == PUBLISHED else [],
             "shared_at": sheet["shared_at"] if sheet else None, "submitted_at": sheet["submitted_at"] if sheet else None,
             "approved_at": sheet["approved_at"] if sheet else None, "published_at": sheet["published_at"] if sheet else None,
             "standings": g.STANDINGS, "label": SIMULATED_LABEL,
-            "can": {"edit": editable, "submit": editable, "share": editable and any(c.kind == g.PROCESS for c in components),
+            "can": {"edit": editable, "submit": editable,
+                    "share": editable and any(process & set(own) for eid, own in marks.items() if eid in listed),
                     "decide": status == SUBMITTED and self.may_decide(identity, info, sheet),
                     "publish": status == "APPROVED" and k.reaches_all(identity, "grades.publish"),
                     "send_back": status == "APPROVED" and (k.reaches_all(identity, "grades.publish") or self.may_decide(identity, info, sheet)),
@@ -183,11 +239,29 @@ class Gradebook:
 
     def may_decide(self, identity: IdentityContext, info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> bool:
         """Whether this person approves the sheet: never the one who teaches the class or handed the sheet in."""
-        if identity.subject_id in (info["lecturer_subject_id"], sheet["submitted_by"] if sheet else None):
+        if identity.subject_id in self.involved(info, sheet):
             return False
-        if self.approver_route(info) == "HEAD":
+        if self.approver_route(info, sheet) == "HEAD":
             return access_matrix.allows(identity.roles, "grades.approve") and info["department_code"] in identity.unit_ids
         return self.k.reaches_all(identity, "grades.publish")
+
+    @staticmethod
+    def change_view(x: Mapping[str, Any], people: Mapping[str, Mapping[str, Any]]) -> Row:
+        """A correction as every screen shows it."""
+        def side(text: str) -> Row:
+            value = json.loads(text)
+            return {key: value[key] for key in ("score_x10", "letter", "standing", "marks")} | {"standing_label": g.STANDINGS[value["standing"]]}
+        return {"id": x["id"], "enrolment_id": x["enrolment_id"], "student_code": x["student_code"],
+                "display_name": (people.get(x["student_code"]) or {}).get("display_name"), "before": side(x["before"]), "after": side(x["after"]),
+                "reason": x["reason"], "origin": x["origin"], "origin_label": CHANGE_ORIGINS[x["origin"]], "ticket_code": x["ticket_code"],
+                "status": x["status"], "status_label": CHANGE_STATES[x["status"]], "created_at": x["created_at"], "note": x["note"]}
+
+    def _changes(self, r: Any, sheet: Mapping[str, Any] | None, people: Mapping[str, Mapping[str, Any]], identity: IdentityContext) -> list[Row]:
+        """The corrections of a published sheet, the last one first: what was asked, by whom, what became of it."""
+        found = r.query("SELECT * FROM rec_grade_changes WHERE sheet_id = ? ORDER BY created_at DESC, id DESC", (sheet["id"],)) if sheet else []
+        names = self.k.names() if found else {}
+        return [{**self.change_view(x, people), "by": names.get(x["proposed_by"]) or None, "applied_at": x["applied_at"],
+                 "can_withdraw": x["status"] == PROPOSED and x["proposed_by"] == identity.subject_id} for x in found]
 
     def template(self, identity: IdentityContext, section_id: str) -> Row:
         """The sheet as a table to fill in and send back, or to keep."""
@@ -322,9 +396,12 @@ class Gradebook:
         cells = sum(len(row) for row in changed.values())
         removed = sum(v is None for row in changed.values() for v in row.values())
         plan.effects = [f"Lưu {cells - removed} điểm" + (f", xóa {removed} điểm" if removed else "") + (f", {len(stand)} ghi chú tình trạng" if stand else "")
-                        + f" của lớp {info['section_code']}. Sinh viên chưa thấy điểm này cho đến khi công bố."]
-        if sheet is not None and sheet["shared_at"] and any(components[key].kind == g.PROCESS for row in changed.values() for key in row):
+                        + f" của lớp {info['section_code']}."]
+        kinds = {components[key].kind if sheet is not None and sheet["shared_at"] else g.EXAM for row in changed.values() for key in row}
+        if g.PROCESS in kinds:
             plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu.")
+        if kinds != {g.PROCESS}:
+            plan.effects.append("Sinh viên chưa thấy " + ("điểm thi" if g.PROCESS in kinds else "điểm này") + " cho đến khi công bố.")
         plan.data = {"info": info, "sheet": sheet, "changed": changed, "stand": stand, "cells": cells}
         return plan
 
@@ -332,7 +409,7 @@ class Gradebook:
                          people: Mapping[str, Mapping[str, Any]], plan: Plan) -> dict[str, tuple[str, str]]:
         """enrolment -> (standing, why an F for absence is not applied), only the ones that change something."""
         found: dict[str, tuple[str, str]] = {}
-        absences = self.attendance.absences(r, info)
+        absences = self.absence_of(r, info)
         for s in held:
             if not isinstance(s, dict):
                 raise invalid("Bảng điểm gửi lên không hợp lệ.")
@@ -342,9 +419,11 @@ class Gradebook:
                 raise invalid("Tình trạng điểm không hợp lệ. Tải lại bảng điểm.")
             old, name = standings.get(eid), self.who(enrolled[eid], people)
             before = (old["standing"], old["waiver"]) if old else (g.NORMAL, "")
-            over = absences[eid].level == OVER_LIMIT
+            over = absences is not None and absences[eid].level == OVER_LIMIT
             waiver = reason_of(s, "waiver", required=False, label=f"{name}: lý do không áp dụng điểm F")
-            if standing == g.ABSENCE_F and not over:
+            if standing == g.ABSENCE_F and absences is None:
+                plan.warnings.append(f"{name}: điểm danh không được ghi ở đây nên hệ thống không đối chiếu được tỉ lệ vắng.")
+            elif standing == g.ABSENCE_F and not over:
                 plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá 20% nên không ghi điểm F do nghỉ học."})
             if waiver and (not over or standing == g.ABSENCE_F):
                 waiver = ""
@@ -384,15 +463,16 @@ class Gradebook:
     @staticmethod
     def _read_marks(rows: list[list[Any]], components: Sequence[g.Component], enrolled: Mapping[str, Row],
                     people: Mapping[str, Mapping[str, Any]]) -> tuple[list[Row], list[str], list[Row]]:
-        head = next((n for n, row in enumerate(rows[:20]) if any(plain(v) in _CODE_HEADS for v in row)), None)
+        head = next((n for n, row in enumerate(rows[:20]) if any(plain(v) in g.CODE_HEADS for v in row)), None)
         if head is None:
             return [{"code": "NO_CODE_COLUMN", "message": "Tệp thiếu cột “Mã sinh viên”. Điểm chỉ được ghép theo mã, không theo tên."}], [], []
-        titles = [re.sub(r"\s*\(.*\)$", "", plain(v)) for v in rows[head]]
+        titles = [plain(v) for v in rows[head]]
         columns: dict[str, int] = {}
         for c in components:
-            at = [n for n, title in enumerate(titles) if title and title in (plain(c.label), plain(c.key))]
-            if len(at) > 1:
-                return [{"code": "COLUMN_TWICE", "row": head + 1, "message": f"Dòng {head + 1}: cột “{c.label}” xuất hiện hai lần."}], [], []
+            at = column_of(c, titles)
+            if len(at) > 1 or (at and at[0] in columns.values()):
+                return [{"code": "COLUMN_TWICE", "row": head + 1, "message": f"Dòng {head + 1}: không rõ cột nào là “{c.label}”. "
+                         "Ghi tên cột đúng như trong tệp mẫu."}], [], []
             if at:
                 columns[c.key] = at[0]
         if not columns:
@@ -400,10 +480,13 @@ class Gradebook:
                      "message": f"Dòng {head + 1}: không có cột điểm nào. Cần một trong các cột: {', '.join(c.label for c in components)}."}], [], []
         problems: list[Row] = []
         warnings = [f"Tệp không có cột “{c.label}”; điểm đã nhập của cột này giữ nguyên." for c in components if c.key not in columns]
-        code_at = next(n for n, title in enumerate(titles) if title in _CODE_HEADS)
-        name_at = next((n for n, title in enumerate(titles) if title in _NAME_HEADS), None)
+        code_at = next(n for n, title in enumerate(titles) if title in g.CODE_HEADS)
+        name_at = next((n for n, title in enumerate(titles) if title in g.NAME_HEADS), None)
         marks: list[Row] = []
         seen: dict[str, int] = {}
+        bare: dict[str, list[str]] = {}  # a spreadsheet turns 0212367 into the number 212367
+        for listed_code in enrolled:
+            bare.setdefault(listed_code.lstrip("0"), []).append(listed_code)
         for no, row in enumerate(rows[head + 1:], head + 2):
             def cell(at: int | None, row: list[Any] = row) -> Any:
                 return row[at] if at is not None and at < len(row) else None
@@ -413,6 +496,10 @@ class Gradebook:
                 if values:
                     problems.append({"code": "NO_CODE", "row": no, "message": f"Dòng {no}: có điểm nhưng thiếu mã sinh viên."})
                 continue
+            if code not in enrolled and code.isdigit() and len(bare.get(code.lstrip("0"), ())) == 1:
+                whole = bare[code.lstrip("0")][0]
+                warnings.append(f"Dòng {no}: mã {code[:20]} trong tệp mất số 0 ở đầu, được ghép với {whole}.")
+                code = whole
             if code not in enrolled:
                 problems.append({"code": "UNKNOWN_CODE", "row": no, "message": f"Dòng {no}: mã {code[:20]} không có trong danh sách lớp."})
                 continue
@@ -443,16 +530,20 @@ class Gradebook:
     def _plan_share(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"section_id"})
         info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.enter")
-        names = [c.label for c in g.components_from(scheme["components"]) if c.kind == g.PROCESS]
-        if sheet is None or not names:
+        names = {c.key: c.label for c in g.components_from(scheme["components"]) if c.kind == g.PROCESS}
+        enrolled, people = self.k.class_list(r, info["id"]), self.k.students()
+        marks = self.marks_of(r, sheet)[0]
+        marked = sum(bool(set(names) & set(marks.get(e["id"], {}))) for e in enrolled)
+        if sheet is None or not marked:
             raise conflict("NOTHING_TO_SHARE", "Chưa có điểm quá trình nào để cho sinh viên xem.")
         if sheet["shared_at"]:
             raise conflict("ALREADY_SHARED", "Sinh viên đã xem được điểm quá trình của lớp này.")
-        enrolled, people = self.k.class_list(r, info["id"]), self.k.students()
-        plan = Plan(effects=[f"Sinh viên lớp {info['section_code']} xem được: {', '.join(names)}. Điểm thi và điểm học phần vẫn chờ công bố."],
+        plan = Plan(effects=[f"Sinh viên lớp {info['section_code']} xem được: {', '.join(names.values())}. Điểm thi và điểm học phần vẫn chờ công bố."],
                     expect=self._expect(sheet, scheme, len(enrolled)), data={"info": info, "sheet": sheet})
+        if marked < len(enrolled):
+            plan.warnings.append(f"{len(enrolled) - marked} sinh viên chưa có điểm quá trình nào; họ thấy ô trống.")
         plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Đã có điểm quá trình: {info['course_name']}",
-                         "body": f"Giảng viên lớp {info['section_code']} đã cho xem điểm quá trình. Bạn kiểm tra và phản hồi trước kỳ thi.",
+                         "body": f"Giảng viên lớp {info['section_code']} đã cho xem điểm quá trình. Nếu thấy sai, bạn báo giảng viên trước khi bảng điểm được gửi duyệt.",
                          "link": self.k.class_link(info, "grades")} for e in enrolled if (to := self.k.account_of(e, people))]
         return plan
 
@@ -464,7 +555,7 @@ class Gradebook:
         only(payload, {"section_id", "enrolment_id", "recognised", "reason"})
         info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.publish")
         enrolled = {e["id"]: e for e in self.k.class_list(r, info["id"])}
-        e = enrolled.get(payload.get("enrolment_id"))
+        e = enrolled.get(text_of(payload, "enrolment_id", "sinh viên", max_len=64))
         if e is None:
             raise missing("sinh viên trong lớp")
         if type(payload.get("recognised")) is not bool:
@@ -491,36 +582,34 @@ class Gradebook:
         info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.enter")
         components, enrolled = g.components_from(scheme["components"]), self.k.class_list(r, info["id"])
         (marks, standings), people = self.marks_of(r, sheet), self.k.students()
-        absences = self.attendance.absences(r, info)
         plan = Plan(expect=self._expect(sheet, scheme, len(enrolled)))
         if sheet is None or not enrolled:
             raise conflict("NOTHING_TO_SEND", "Bảng điểm chưa có gì để gửi.")
         for e in enrolled:
             held = standings.get(e["id"])
-            standing, waiver = (held["standing"], held["waiver"]) if held else (g.NORMAL, "")
-            lacking = g.missing_components(components, marks.get(e["id"], {}), standing)
+            lacking = g.missing_components(components, marks.get(e["id"], {}), held["standing"] if held else g.NORMAL)
             if lacking:
                 plan.problems.append({"code": "MARKS_MISSING", "ref": e["id"], "message":
                                       f"{self.who(e, people)}: thiếu {', '.join(c.label.lower() for c in lacking)}. Nhập điểm hoặc chọn tình trạng thay điểm."})
-            if absences[e["id"]].level == OVER_LIMIT and standing not in (g.ABSENCE_F, g.RECOGNISED) and not waiver:
-                plan.problems.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message":
-                                      f"{self.who(e, people)}: vắng quá 20% (QĐ 1486 Điều 9.3). Ghi điểm F do nghỉ học, hoặc ghi lý do không áp dụng."})
+        plan.problems += self.absence_problems(r, info, enrolled, standings, people)
         lessons = self.k.lessons(r, info)
         taken = self.attendance.sheets_of(r, info["id"])
         untaken = sum(1 for x in lessons if not x.cancelled and x.session.starts_at <= self.k.now() and x.key not in taken)
         if untaken and self.k.enabled("classes.attendance"):
             plan.warnings.append(f"Còn {untaken} buổi đã dạy chưa điểm danh. Gửi rồi thì chỉ Phòng Đào tạo sửa được điểm danh.")
+        asked = r.one(f"SELECT count(*) AS n FROM rec_leave_requests x WHERE x.section_id = ? AND x.status = 'PENDING' AND {STILL_IN}", (info["id"],))
+        if asked and asked["n"] and self.k.enabled("classes.attendance"):
+            plan.warnings.append(f"Còn {asked['n']} đơn xin nghỉ chưa trả lời. Gửi rồi thì duyệt đơn không đổi được buổi đã ghi vắng không phép.")
         final = [x for x in self.k.snapshot(r).exams if x.section_id == info["id"] and x.kind == "FINAL" and x.starts_at > self.k.now()]
         if final:
             plan.warnings.append("Lớp chưa đến ngày thi cuối kỳ.")
-        route = self.approver_route(info)
-        to = (self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) if route == "HEAD"
-              else self.k.holders("grades.publish", without=identity.subject_id))
+        route = self.approver_route(info, sheet)
         plan.effects = [f"Gửi bảng điểm {len(enrolled)} sinh viên của lớp {info['section_code']} cho "
                         + ("trưởng bộ môn duyệt." if route == "HEAD" else "Phòng Đào tạo duyệt."),
                         "Sau khi gửi, bạn không sửa được điểm và điểm danh nữa, trừ khi bảng điểm bị trả lại."]
         plan.notices = [{"to": person, "kind": NOTIFY, "title": f"Bảng điểm chờ duyệt: {info['section_code']}",
-                         "body": f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đang chờ bạn duyệt.", "link": "/grades/approvals"} for person in to]
+                         "body": f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đang chờ bạn duyệt.", "link": "/grades/approvals"}
+                        for person in self.deciders(info, sheet, identity.subject_id)]
         kept = {"grading": scheme["grading"], "components": scheme["components"], "revision": scheme["revision"]}
         plan.data = {"info": info, "sheet": sheet, "scheme": kept, "people": len(enrolled)}
         return plan

@@ -18,6 +18,7 @@ from typing import Any
 
 from campus247.application.training.reads import ConnectionStore
 from campus247.domain import access_matrix
+from campus247.domain.shared.plain_text import has_hidden
 from campus247.domain.training.model import ICT
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import CampusOpsStorePort, OpsError, uuid7
@@ -78,7 +79,7 @@ def text_of(payload: Mapping[str, Any], key: str, label: str, *, required: bool 
         if required:
             raise invalid(f"Thiếu {label}.")
         return ""
-    if not isinstance(value, str) or len(value.strip()) > max_len or (required and not value.strip()):
+    if not isinstance(value, str) or len(value.strip()) > max_len or (required and not value.strip()) or has_hidden(value):
         raise invalid(f"{label[:1].upper()}{label[1:]} không hợp lệ (tối đa {max_len} ký tự).")
     return value.strip()
 
@@ -89,6 +90,8 @@ def reason_of(payload: Mapping[str, Any], key: str = "reason", *, required: bool
         return ""
     if not isinstance(value, str) or not REASON_MIN <= len(value.strip()) <= REASON_MAX:
         raise OpsError(422, "REASON_REQUIRED", f"{label} cần từ {REASON_MIN} đến {REASON_MAX} ký tự.")
+    if has_hidden(value):
+        raise invalid(f"{label} có ký tự ẩn. Gõ lại thay vì dán.")
     return value.strip()
 
 
@@ -149,7 +152,12 @@ class TwoStep:
         if step is None:
             raise invalid("Thao tác không hợp lệ.")
         self.require(identity, *step.keys)
-        kept = json.loads(json.dumps(dict(payload), ensure_ascii=False))
+        text = json.dumps(dict(payload), ensure_ascii=False)
+        try:
+            text.encode()
+        except UnicodeEncodeError:  # half of a character pair: JSON lets it through, no store or file can hold it
+            raise invalid("Nội dung gửi lên có ký tự không hợp lệ.") from None
+        kept = json.loads(text)
         plan = step.plan(self.store, identity, kept)
         now, preview_id = self.now(), uuid7()
         with self.store.tx() as c:

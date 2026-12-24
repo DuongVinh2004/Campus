@@ -8,6 +8,7 @@ from typing import Any
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.classes import Classes
 from campus247.application.records.kernel import HEADS, OFFICE, STUDIES, TEACHES, Records
+from campus247.application.records.leave import STILL_IN
 from campus247.application.records.publishing import Publishing
 from campus247.application.two_step import Row
 from campus247.domain.records import states as st
@@ -57,12 +58,15 @@ class Waiting:
                 if due and (due - k.today()).days <= DUE_SOON_DAYS:
                     say("GRADES_DUE", info, due_on=due.isoformat(), days_left=(due - k.today()).days)
         if k.enabled("classes.attendance"):
-            asked = {x["section_id"]: x["n"] for x in r.query("SELECT section_id, count(*) AS n FROM rec_leave_requests WHERE status = 'PENDING' GROUP BY 1")}
+            asked = {x["section_id"]: x["n"] for x in r.query(
+                f"SELECT x.section_id, count(*) AS n FROM rec_leave_requests x WHERE x.status = 'PENDING' AND {STILL_IN} GROUP BY 1")}
             for info in infos:
                 if asked.get(info["id"]):
                     say("LEAVE", info, count=asked[info["id"]])
-            lessons = k.lessons_of(snapshot, infos)
-            for info in infos:
+            closed = self.attendance.closed(r)
+            open_ones = [i for i in infos if i["id"] not in closed]
+            lessons = k.lessons_of(snapshot, open_ones)
+            for info in open_ones:
                 held = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at <= now]
                 taken = Attendance.sheets_of(r, info["id"]) if held else {}
                 count = sum(x.key not in taken for x in held)
@@ -85,13 +89,15 @@ class Waiting:
                     say("ABSENCE", info, level=absence.level, percent_x10=absence.as_dict()["percent_x10"])
 
     def _sheets(self, r: Any, identity: IdentityContext, infos: Mapping[str, Row], say: Any) -> None:
-        """Mark sheets this person approves, and those they publish; the person who sent one does not decide on it."""
+        """Mark sheets this person approves, those they publish, and corrections; the person who sent one does not decide on it."""
         k = self.k
         if not infos or not k.allows(identity, "grades.approve", "grades.publish"):
             return
         sheets = [s for s in r.query("SELECT * FROM rec_grade_sheets WHERE status IN (?, ?)", (st.SUBMITTED, st.APPROVED)) if s["section_id"] in infos]
         to_approve = sum(s["status"] == st.SUBMITTED and self.publishing.book.may_decide(identity, infos[s["section_id"]], s) for s in sheets)
         to_publish = sum(s["status"] == st.APPROVED for s in sheets) if k.reaches_all(identity, "grades.publish") else 0
-        for kind, count in (("TO_APPROVE", to_approve), ("TO_PUBLISH", to_publish)):
+        changes = sum(info is not None and any(self.publishing.may_act(identity, info, x))
+                      for x in self.publishing.open_changes(r) for info in [infos.get(x["section_id"])])
+        for kind, count in (("TO_APPROVE", to_approve), ("TO_PUBLISH", to_publish), ("TO_CORRECT", changes)):
             if count:
                 say(kind, count=count)

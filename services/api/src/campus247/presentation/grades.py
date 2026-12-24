@@ -42,7 +42,8 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
 class GradeActionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
-                    "grades.publish", "grades.due", "grades.change_propose", "grades.change_decide", "grades.change_apply"]
+                    "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_withdraw", "grades.change_decide",
+                    "grades.change_apply"]
     payload: dict[str, Any] = Field(max_length=12)
 
 
