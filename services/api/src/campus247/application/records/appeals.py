@@ -13,6 +13,7 @@ from typing import Any
 from campus247.application.campus_ops.service import TICKET_OPEN
 from campus247.application.records.kernel import SIMULATED_LABEL, TEACHES, Records
 from campus247.application.records.publishing import Publishing
+from campus247.application.training.reads import ConnectionStore
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, only, reason_of, text_of
 from campus247.domain.records import grading as g
 from campus247.domain.shared.plain_text import plain
@@ -28,7 +29,8 @@ CloseCase = Callable[[Any, str, IdentityContext, str], bool]
 class Appeals:
     def __init__(self, k: Records, publishing: Publishing, close_case: CloseCase | None = None):
         self.k, self.publishing, self.close_case = k, publishing, close_case or (lambda c, code, identity, text: False)
-        publishing.after_apply = self.after_apply  # type: ignore[method-assign]
+        publishing.after_apply, publishing.before_change = self.after_apply, self.before_change  # type: ignore[method-assign]
+        publishing.doubts_of = self.doubts_of  # type: ignore[method-assign]
         k.steps["grades.appeal_keep"] = Step(("grades.enter",), "Đã gửi đề nghị giữ nguyên điểm", self._plan_keep, self._keep)
         k.steps["grades.appeal_confirm"] = Step(("grades.publish",), "Đã trả lời đề nghị giữ nguyên điểm", self._plan_confirm, self._confirm)
 
@@ -111,7 +113,7 @@ class Appeals:
     def _keep(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         d = plan.data
         new = self.k.insert(c, "rec_appeal_answers", {"ticket_code": d["case"]["code"], "section_id": d["info"]["id"], "enrolment_id": d["result"]["enrolment_id"],
-                                                      "student_code": d["result"]["student_code"], "reason": d["reason"], "proposed_by": identity.subject_id, "status": PROPOSED})
+                                                      "student_code": d["result"]["student_code"], "result_version": d["result"]["version"], "reason": d["reason"], "proposed_by": identity.subject_id, "status": PROPOSED})
         return {"id": new, "_audit": {"resource": d["info"]["id"], "answer": new, "ticket": d["case"]["code"]}}
 
     def _plan_confirm(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
@@ -129,9 +131,16 @@ class Appeals:
             raise invalid("Chọn xác nhận hoặc trả lại.")
         approve = payload["approve"]
         note = reason_of(payload, "note", required=not approve, label="Lý do trả lại")
-        return Plan(effects=[f"Xác nhận giữ nguyên điểm của sinh viên {row['student_code']}, lớp {info['section_code']}. Hồ sơ {row['ticket_code']} được trả lời và đóng." if approve
+        now = r.one("""SELECT max(x.version) AS version FROM rec_results x WHERE x.enrolment_id = ? AND x.superseded_by IS NULL""", (row["enrolment_id"],))["version"]
+        if approve and now != row["result_version"]:
+            raise conflict("RESULT_CHANGED", "Kết quả của sinh viên đã đổi sau khi giảng viên đề nghị giữ nguyên. Trả lại để giảng viên xem lại.")
+        if approve and self._changing(r, row["enrolment_id"]):
+            raise conflict("CHANGE_OPEN", "Đang có đề nghị sửa chính kết quả này. Trả lời đề nghị đó trước, hoặc trả lại cho giảng viên.")
+        still_open = any(x["code"] == row["ticket_code"] for x in self._cases(r))
+        return Plan(effects=[f"Xác nhận giữ nguyên điểm của sinh viên {row['student_code']}, lớp {info['section_code']}. "
+                             + (f"Hồ sơ {row['ticket_code']} được trả lời và đóng." if still_open else f"Hồ sơ {row['ticket_code']} đã đóng từ trước nên không gửi thêm trả lời.") if approve
                              else f"Trả lại cho giảng viên xem lại bài của sinh viên {row['student_code']}, lớp {info['section_code']}."],
-                    expect={"answer": row["revision"]}, data={"row": row, "info": info, "approve": approve, "note": note},
+                    expect={"answer": row["revision"], "result": now or 0, "open": int(still_open)}, data={"row": row, "info": info, "approve": approve, "note": note},
                     notices=[{"to": row["proposed_by"], "kind": NOTIFY, "title": f"Phúc khảo {'đã xác nhận' if approve else 'cần xem lại'}: {info['section_code']}",
                               "body": f"Phòng Đào tạo đã trả lời đề nghị giữ nguyên điểm, hồ sơ {row['ticket_code']}.", "link": self.k.class_link(info, "grades")}])
 
@@ -141,7 +150,31 @@ class Appeals:
         closed = d["approve"] and self.close_case(c, row["ticket_code"], identity, f"Kết quả phúc khảo học phần {d['info']['course_name']} ({d['info']['section_code']}): giữ nguyên điểm. Lý do: {row['reason']}")
         return {"id": row["id"], "closed": bool(closed), "_audit": {"resource": d["info"]["id"], "answer": row["id"], "ticket": row["ticket_code"], "approved": d["approve"]}}
 
+    @staticmethod
+    def _changing(r: Any, enrolment_id: str) -> bool:
+        return r.one("SELECT 1 AS x FROM rec_grade_changes WHERE enrolment_id = ? AND status IN ('PROPOSED','APPROVED')", (enrolment_id,)) is not None
+
+    def before_change(self, r: Any, enrolment_id: str) -> None:
+        """No correction while the office is asked to confirm that the mark stays: the student would be told both."""
+        if self.k.enabled("grades.appeals") and r.one("SELECT 1 AS x FROM rec_appeal_answers WHERE enrolment_id = ? AND status = 'PROPOSED'", (enrolment_id,)):
+            raise conflict("KEEP_WAITING", "Kết quả này đang có đề nghị giữ nguyên điểm chờ Phòng Đào tạo. Phòng Đào tạo trả lại đề nghị đó thì mới sửa điểm được.")
+
+    def _about_another(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> bool:
+        """Whether the case the correction names is not about this class."""
+        case = next((x for x in self._cases(r) if x["code"] == change["ticket_code"]), None)
+        if case is None:
+            return False
+        found, _, _ = self._match(r, case, {str(p["subject_id"]): code for code, p in self.k.students().items() if p.get("subject_id")})
+        return found is None or found["id"] != info["id"]
+
+    def doubts_of(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> list[str]:
+        """For who decides on the correction and who applies it."""
+        if change["origin"] != "APPEAL" or not self.k.enabled("grades.appeals") or not self._about_another(r, change, info):
+            return []
+        return [f"Hồ sơ {change['ticket_code']} không ghi rõ là về lớp {info['section_code']}. Áp dụng sửa điểm này sẽ không trả lời và không đóng hồ sơ đó."]
+
     def after_apply(self, c: Any, identity: IdentityContext, change: Mapping[str, Any], info: Mapping[str, Any]) -> None:
-        """A correction that rests on an appeal was applied: the case is answered. No mark is written into the case."""
-        if change["origin"] == "APPEAL" and change["ticket_code"]:
+        """A correction that rests on an appeal was applied: the case is answered. No mark is written into the case, and a case about
+        another class stays open for the lecturer of that class."""
+        if change["origin"] == "APPEAL" and change["ticket_code"] and self.k.enabled("grades.appeals") and not self._about_another(ConnectionStore(c), change, info):
             self.close_case(c, change["ticket_code"], identity, f"Kết quả phúc khảo học phần {info['course_name']} ({info['section_code']}): điểm đã được sửa. Bạn xem kết quả mới ở trang Kết quả học tập.")

@@ -37,6 +37,14 @@ _FORMS: tuple[tuple[str, str, re.Pattern[str]], ...] = tuple((kind, feature, re.
 _EDGE = re.compile(r"^(?:(?:da|a|oi|alo|vay|the|chao ban|hien tai|hien gio|bay gio)(?![a-z0-9]) ?)+|(?: (?:a|ah|nhi|ha|vay|the|voi|ban|ad|hien tai|hien gio|bay gio|khong a))+$")
 
 
+_MARKS = re.compile(r"([\\`*\[\]()<>#|~!])")
+
+
+def said(text: Any) -> str:
+    """What somebody typed, inside an answer in Markdown: shown as typed, never a link or a heading."""
+    return _MARKS.sub(r"\\\1", " ".join(str(text or "").split())).replace("://", ":\u200b//").replace("www.", "www\u200b.")
+
+
 class MyStudy:
     """`enabled(feature, identity)`: the switch of the feature for this person."""
 
@@ -62,8 +70,10 @@ class MyStudy:
         if view["programme"] is None:
             lines += [f"- Tín chỉ đã tích lũy: {view['earned_credits']}", "Chưa có chương trình đào tạo của khóa bạn trong hệ thống nên chưa biết còn phải học gì."]
         else:
-            lines += [f"- Đã tích lũy {view['earned_credits']}/{view['total_credits']} tín chỉ ({view['percent']}%), còn {max(view['total_credits'] - view['earned_credits'], 0)} tín chỉ.",
+            lines += [f"- Đã tích lũy {view['earned_credits']}/{view['total_credits']} tín chỉ ({view['percent']}%), còn {max(view['total_credits'] - view['earned_credits'], view['required_left'] or 0, 0)} tín chỉ.",
                       f"- Riêng học phần bắt buộc còn {view['required_left']} tín chỉ."]
+            if view["since"]:
+                lines.append(f"- Chỉ tính kết quả từ {self.records.k.term_title(view['since']['term_name'], view['since']['year_code'])}; kết quả các kỳ trước chưa có ở đây.")
             again = [x["course_name"] for s in view["semesters"] for x in s["items"] if x["state"] == p.FAILED]
             if again:
                 lines.append(f"- Cần học lại: {', '.join(again[:8])}{'…' if len(again) > 8 else ''}.")
@@ -81,14 +91,17 @@ class MyStudy:
             touched = [CONDITION_TEXT[c["code"]].lower() for c in w["conditions"] if c["touched"]]
             lines.append({p.TOUCHED: f"Số liệu {term} chạm điều kiện: {'; '.join(touched)}.", p.CLEAR: f"Số liệu {term} không chạm điều kiện nào.",
                           p.OPEN: f"Chưa đủ kết quả để xét: {term} còn {w['waiting']} học phần chưa công bố điểm."}.get(w["status"], "Hiện chưa đối chiếu được với quy chế."))
+            if w["why"]:
+                lines.append({"NO_RULE": "Quy tắc cảnh báo học tập chưa được công bố trên hệ thống.", "HISTORY": "Kết quả các kỳ trước của bạn chưa có ở đây.",
+                              "NO_PROGRAMME": "Chưa có chương trình của khóa bạn nên chưa biết trình độ năm thứ mấy."}.get(w["why"], "Còn thiếu số liệu để xét."))
             lines.append(f"Đây là đối chiếu số liệu với {w['basis']}, không phải quyết định. Trường mới là nơi quyết định cảnh báo học tập.")
         return Answer(WARNING, "\n".join([*lines, self._source("trang [Chương trình của tôi](/programme)")]), {})
 
     def _advisor(self, identity: Any) -> Answer:
         found = self.records.advising.for_student(identity)
-        said = "Lớp bạn chưa có cố vấn học tập trong hệ thống." if found is None else (
-            f"{found['display_name']}. " + (f"Liên hệ: {found['contact']}." if found["contact"] else "Cố vấn chưa ghi cách liên hệ."))
-        return Answer(ADVISOR, "\n".join(["**Cố vấn học tập của bạn**", said, self._source("trang [Chương trình của tôi](/programme)")]), {})
+        line = "Lớp bạn chưa có cố vấn học tập trong hệ thống." if found is None else (
+            f"{said(found['display_name'])}. " + (f"Liên hệ: {said(found['contact'])}." if found["contact"] else "Cố vấn chưa ghi cách liên hệ."))
+        return Answer(ADVISOR, "\n".join(["**Cố vấn học tập của bạn**", line, self._source("trang [Chương trình của tôi](/programme)")]), {})
 
     def _seat(self, identity: Any) -> Answer:
         coming = [x for x in self.records.exam_lists.mine(identity)["items"] if not x["past"]]
@@ -101,11 +114,11 @@ class MyStudy:
         return Answer(SEAT, "\n".join([*lines, self._source("trang [Lịch và danh sách thi](/exams)")]), {"items": len(coming)})
 
     def _work(self, identity: Any) -> Answer:
-        open_ones = sorted((x for x in self.records.assignments.listed(identity)["items"] if x["phase"] != "OVER" and not x["mine"]["attempts"]), key=lambda x: x["due_at"])
+        open_ones = sorted((x for x in self.records.assignments.listed(identity)["items"] if x["phase"] != "OVER" and not x["mine"]["attempts"] and not x["mine"]["returned_at"]), key=lambda x: x["due_at"])
         lines = ["**Bài tập của bạn chưa nộp**"]
         for x in open_ones[:12]:
             when = f"{datetime.fromisoformat(x['due_at']).astimezone(ICT):%H:%M ngày %d/%m/%Y}"
-            lines.append(f"- [{x['title']}](/classes?id={x['section_id']}&tab=assignments&assignment={x['id']}), {x['course_name']}: hạn {when}" + (", đã quá hạn, còn nhận muộn" if x["phase"] == "LATE" else ""))
+            lines.append(f"- [{said(x['title'])}](/classes?id={x['section_id']}&tab=assignments&assignment={x['id']}), {x['course_name']}: hạn {when}" + (", đã quá hạn, còn nhận muộn" if x["phase"] == "LATE" else ""))
         if not open_ones:
             lines.append("Bạn không còn bài tập nào chưa nộp mà còn hạn.")
         return Answer(WORK, "\n".join([*lines, self._source("thẻ Bài tập ở trang [Lớp của tôi](/classes)")]), {"items": len(open_ones)})

@@ -3,12 +3,13 @@
 // Requests for a new marking (phúc khảo), beside the mark sheet of the class and in the training office's queue.
 import React, { useState } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useFeature } from "@/lib/features";
 import { useT } from "@/lib/i18n";
 import { gradesApi, type Appeal } from "@/lib/records-api";
 import { whenIn } from "@/lib/vn-date";
-import { LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite } from "./shared";
+import { KeepTyped, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite } from "./shared";
 
 /** Nothing is drawn while there is none. `sectionId`: only those of one class; `onPropose` opens the correction with the case filled in. */
 export function AppealsPanel({ sectionId, onPropose }: { sectionId?: string; onPropose?: (appeal: Appeal) => void }) {
@@ -18,10 +19,15 @@ export function AppealsPanel({ sectionId, onPropose }: { sectionId?: string; onP
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   const items = (list.data?.items ?? []).filter(x => !sectionId || x.section_id === sectionId);
   if (!items.length) return null;
+  // What this person can answer comes first; a request whose course nobody can tell is not theirs to answer and stays folded.
+  const known = items.filter(x => x.section_id).sort((a, b) => Number(b.can_confirm || b.can_answer) - Number(a.can_confirm || a.can_answer)), lost = items.filter(x => !x.section_id);
+  const lines = (rows: Appeal[]) => <ul className="campus-entries">{rows.map(item => <Case key={`${item.ticket_code}${item.step}${item.answer?.id ?? ""}`} item={item} inClass={!!sectionId} onPropose={onPropose} onDone={list.reload} />)}</ul>;
   return (
     <section className="campus-panel rec-panel" aria-label="Phúc khảo đang chờ">
-      <h2>{items.length} hồ sơ phúc khảo đang chờ</h2>
-      <ul className="campus-entries">{items.map(item => <Case key={`${item.ticket_code}${item.step}${item.answer?.id ?? ""}`} item={item} inClass={!!sectionId} onPropose={onPropose} onDone={list.reload} />)}</ul>
+      <h2>{known.length} hồ sơ phúc khảo đang chờ</h2>
+      {known.length > 0 && lines(known)}
+      {lost.length > 0 && <div className="campus-folds"><details><summary><span><strong>{lost.length} hồ sơ chưa rõ học phần</strong><small>Cán bộ hỗ trợ hỏi lại sinh viên ở trang xử lý hồ sơ</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
+        <div><p className="campus-note">Tên học phần sinh viên ghi không khớp kết quả nào đã công bố của họ, nên chưa biết giảng viên nào trả lời.</p>{lines(lost)}</div></details></div>}
     </section>
   );
 }
@@ -53,7 +59,7 @@ function Case({ item, inClass, onPropose, onDone }: { item: Appeal; inClass: boo
       </span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={form === "keep" ? "Giữ nguyên điểm" : "Trả lại"} submit={form === "keep" ? "Gửi đề nghị" : "Trả lại"} busy={write.busy} onEdit={write.clear} onClose={() => setForm(null)}
         onSubmit={data => void (form === "keep" ? keep(data) : answer(false, String(data.get("reason")).trim()))}>
-        <Field wide label={`${form === "keep" ? "Vì sao giữ nguyên" : "Lý do trả lại"} (ít nhất ${NOTE_MIN} ký tự)`} hint={form === "keep" ? "Sinh viên đọc được khi Phòng Đào tạo xác nhận." : "Giảng viên đọc được."}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field></CheckedForm></div>}
+        <Field wide label={`${form === "keep" ? "Vì sao giữ nguyên" : "Lý do trả lại"} (ít nhất ${NOTE_MIN} ký tự)`} hint={form === "keep" ? "Sinh viên đọc được khi Phòng Đào tạo xác nhận." : "Giảng viên đọc được."}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field><KeepTyped /></CheckedForm></div>}
       <RecordOutcome write={write} />
     </li>
   );

@@ -89,9 +89,16 @@ def test_the_page_of_a_student(rw):
     assert refused(rw.records.programme.mine, rw["gv_khmt"]) == (403, "FORBIDDEN")
 
 
+def from_the_start(rw):
+    """The programme of a simulation, whose students have every term they ever studied in the application."""
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_curricula SET simulated = 1")
+
+
 def test_a_whole_term_failed_touches_the_conditions_and_nothing_is_sent(rw):
     rw.published(marks={"sv003": ("1", "1")})
     rw.published(rw.web, marks={"sv003": ("1", "1")}, lecturer="gv_cnpm", head="head_cnpm")
+    from_the_start(rw)
     before = len(rw.notices("sv003"))
     warning = rw.records.programme.mine(rw["sv003"])["warning"]
     assert warning["status"] == p.TOUCHED and warning["waiting"] == 0 and warning["first_term"]
@@ -108,7 +115,7 @@ def test_a_student_without_a_programme_and_one_without_the_rule(rw):
     from campus247.application.records.programme import no_rule
     rw.records.programme.judge = no_rule
     warning = rw.records.programme.mine(rw["sv001"])["warning"]
-    assert warning["status"] == p.UNKNOWN and warning["conditions"] == []
+    assert warning["status"] == p.UNKNOWN and warning["conditions"] == [] and warning["why"] == "NO_RULE"
 
 
 def test_a_course_behind_the_plan(rw):
@@ -124,3 +131,27 @@ def test_reading_many_equals_reading_one(rw):
     people = {c: x for c, x in rw.records.k.students().items() if c <= "22710006"}
     together = rw.records.programme.many(rw.store, people)
     assert together == {c: rw.records.programme.of(rw.store, x, (c,)) for c, x in people.items()} and len(together) == 6
+
+
+def test_terms_that_were_never_entered_here_are_not_taken_for_a_first_term(rw):
+    """K71 entered in 2026 and the store starts in 2027: a 1,5 is above the limit of a first term and below that of a third year."""
+    for section, who, head in ((rw.ai, "gv_khmt", "head_khmt"), (rw.web, "gv_cnpm", "head_cnpm")):
+        rw.published(section, marks={"sv003": ("5", "5")}, lecturer=who, head=head)
+    view = rw.records.programme.mine(rw["sv003"])
+    said = view["warning"]
+    assert (said["status"], said["why"], said["year_level"]) == (p.UNKNOWN, "HISTORY", None) and view["since"]["year_code"] == "2027-2028"
+    assert {c["code"] for c in said["conditions"]} <= {"FAILED_RATIO", "DEBT", "TERM_AVERAGE"} and not any(c["touched"] for c in said["conditions"])
+    from_the_start(rw)
+    again = rw.records.programme.mine(rw["sv003"])
+    assert again["since"] is None and again["warning"]["status"] == p.CLEAR and again["warning"]["year_level"] == 1
+
+
+def test_what_is_certain_is_said_without_the_earlier_terms(rw):
+    for section, who, head in ((rw.ai, "gv_khmt", "head_khmt"), (rw.web, "gv_cnpm", "head_cnpm")):
+        rw.published(section, marks={"sv003": ("1", "1")}, lecturer=who, head=head)
+    assert rw.records.programme.mine(rw["sv003"])["warning"]["status"] == p.TOUCHED, "everything of the term failed, whatever came before"
+
+
+@pytest.mark.parametrize("cohort, first, simulated, known", [("K71", 2026, False, True), ("71", 2027, False, False), ("K66", 2026, False, False), ("K66", 2026, True, True), (None, 2026, False, False), ("K71", None, False, False)])
+def test_whether_the_history_is_whole(cohort, first, simulated, known):
+    assert p.history_known(cohort, first, simulated=simulated) is known

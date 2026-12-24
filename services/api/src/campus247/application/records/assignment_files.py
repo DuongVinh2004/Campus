@@ -51,7 +51,8 @@ class AssignmentFiles:
                         (row["id"], identity.subject_id))["n"]
         if waiting >= a.MAX_FILES:
             raise OpsError(409, "FILE_LIMIT", f"Mỗi lần nộp có tối đa {a.MAX_FILES} tệp. Bỏ bớt một tệp rồi gửi lại.")
-        day = r.one("SELECT COALESCE(SUM(byte_size), 0) AS n FROM rec_submission_files WHERE owner_subject_id = ? AND created_at > ?",
+        # From the log and not from what is kept: a file taken back was received and scanned all the same.
+        day = r.one("SELECT COALESCE(SUM(json_extract(detail, '$.bytes')), 0) AS n FROM ops_audit WHERE actor = ? AND action = 'assignment.file' AND at > ?",
                     (identity.subject_id, iso(self.k.now() - timedelta(days=1))))["n"]
         if day + len(data) > MAX_BYTES_PER_DAY:
             raise OpsError(429, "FILE_DAILY_LIMIT", f"Bạn đã gửi gần {MAX_BYTES_PER_DAY // (1024 * 1024)} MB tệp trong 24 giờ qua. Hãy gửi tiếp vào ngày mai.")

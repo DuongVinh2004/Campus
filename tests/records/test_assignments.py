@@ -308,3 +308,76 @@ def test_what_waits_on_the_first_page(cw):
     assert "ASSIGNMENT_TO_MARK" in kinds("gv_khmt") and "ASSIGNMENT_DUE" not in kinds("sv002")
     cw.off.add("classes.assignments")
     assert "ASSIGNMENT_TO_MARK" not in kinds("gv_khmt")
+
+
+def later(cw, x, **changes):
+    row = cw.store.one("SELECT * FROM rec_assignments WHERE id = ?", (x,))
+    keep = {key: row[key] for key in ("title", "instructions", "component_key", "weight", "late_until", "late_penalty_pct", "revision")}
+    return cw.ask("gv_khmt", "assignment.save", **{"id": x, "section_id": cw.ai, "accepts_text": True, "accepts_files": True, "publish": True, **keep, **changes})
+
+
+def test_moving_the_deadline_back_counts_for_who_had_handed_in(cw):
+    x = give(cw, late_until=(DUE + timedelta(days=1)).isoformat(), late_penalty_pct=50)
+    at(cw, DUE + timedelta(hours=1))
+    hand_in(cw, "sv001", x)
+    assert cw.records.assignments.one(cw["sv001"], x)["mine"]["late"]
+    preview = later(cw, x, due_at=(DUE + timedelta(days=2)).isoformat(), late_until=(DUE + timedelta(days=3)).isoformat())
+    assert any("1 bài đang ghi nộp muộn sẽ thành đúng hạn" in w for w in preview["warnings"])
+    cw.agree("gv_khmt", preview)
+    at(cw, DUE + timedelta(hours=30))
+    hand_in(cw, "sv002", x)
+    mark(cw, x, {"sv001": "8", "sv002": "8"})
+    give_back(cw, x)
+    assert [cw.records.assignments.one(cw[s], x)["mine"]["score_x10"] for s in ("sv001", "sv002")] == [80, 80]
+    assert not cw.records.assignments.one(cw["sv001"], x)["submissions"][0]["late"]
+
+
+def test_nobody_gets_a_zero_for_what_was_over_before_they_came(cw):
+    x = give(cw)
+    hand_in(cw, "sv001", x)
+    mark(cw, x, {"sv001": "8"})
+    give_back(cw, x)
+    with cw.store.tx() as c:
+        c.execute("UPDATE trn_enrolments SET created_at = ? WHERE id = ?", ((DUE + timedelta(hours=5)).isoformat(), cw.enrolment["sv005", cw.ai]))
+    at(cw, DUE + timedelta(days=1))
+    preview = cw.records.assignments.marks_preview(cw["gv_khmt"], cw.ai, "QT", 0, True)
+    said = " ".join(preview["warnings"])
+    assert "3 lượt không nộp bài được tính 0 điểm: 22710002" in said and "vào lớp sau khi bài đã hết hạn nên không bị tính 0: 22710005" in said
+    cw.agree("gv_khmt", preview)
+    assert {r["student_code"]: r["marks"]["QT"] for r in cw.records.gradebook.sheet(cw["gv_khmt"], cw.ai)["items"]}["22710005"] is None
+
+
+def test_a_mark_changed_after_it_went_into_the_sheet_is_pointed_out(cw):
+    x = give(cw)
+    hand_in(cw, "sv001", x)
+    mark(cw, x, {"sv001": "8"})
+    give_back(cw, x)
+    cw.agree("gv_khmt", cw.records.assignments.marks_preview(cw["gv_khmt"], cw.ai, "QT", 0, False))
+    ask = lambda: cw.ask("gv_khmt", "assignment.mark", id=x, revision=rev(cw, x), marks=[{"student_code": "22710001", "value": "4"}])
+    assert any("không tự đổi theo" in w and "vào lại" in w for w in ask()["warnings"])
+    cw.marks("gv_khmt", cw.ai, {f"sv00{n}": ("8", "8") for n in range(1, 6)})
+    cw.act("gv_khmt", "grades.submit", section_id=cw.ai)
+    assert any("đã gửi duyệt" in w for w in ask()["warnings"])
+
+
+def test_a_mark_without_a_file_ends_the_reminders(cw):
+    from campus247.application.records.reminders import due_coursework
+    x = give(cw, due_at=(cw.clock.moment + timedelta(hours=20)).isoformat())
+    mark(cw, x, {"sv001": "8"})
+    give_back(cw, x)
+    assert cw["sv001"].subject_id not in {n["to"] for n in due_coursework(cw.records)} and cw["sv002"].subject_id in {n["to"] for n in due_coursework(cw.records)}
+    assert "ASSIGNMENT_DUE" not in [i["kind"] for i in cw.records.waiting.of(cw["sv001"])["items"]]
+
+
+def test_taking_files_back_does_not_reset_the_day(cw, monkeypatch):
+    import campus247.application.records.assignment_files as module
+    monkeypatch.setattr(module, "MAX_BYTES_PER_DAY", 3 * len(PDF))
+    x = give(cw)
+    for _ in range(3):
+        cw.records.files.remove(cw["sv001"], upload(cw, "sv001", x)["id"])
+    with cw.store.tx() as c:  # the log is written with the clock of the computer, this class year has its own
+        c.execute("UPDATE ops_audit SET at = ? WHERE action = 'assignment.file'", (cw.records.k.stamp(),))
+    assert refused(upload, cw, "sv001", x)[1] == "FILE_DAILY_LIMIT"
+    upload(cw, "sv002", x)
+    at(cw, cw.clock.moment + timedelta(days=1, minutes=1))
+    upload(cw, "sv001", x)

@@ -41,6 +41,7 @@ export function ProgrammeView({ data, own }: { data: Programme; own?: boolean })
           {data.required_left !== null && <div className="campus-figure"><span>{t("prg.left")}</span><strong>{data.required_left}</strong><small>{t("prg.credits")}</small></div>}
         </div>
         {data.percent !== null && <div role="meter" aria-label={t("prg.progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.percent} aria-valuetext={t("prg.percent", { n: data.percent })} className="reg-meter"><span style={{ width: `${data.percent}%` }} /></div>}
+        {data.since && <p>{t("prg.since", { term: termName({ name: data.since.term_name, year_code: data.since.year_code }) })}</p>}
         {plan?.simulated && <p className="campus-note">{t("prg.simulated")}</p>}
         {!plan && <p className="campus-note">{t("prg.noPlanNote")}</p>}
         {(data.failed > 0 || data.behind > 0) && <p>{[data.failed > 0 && t("prg.nFailed", { n: data.failed }), data.behind > 0 && t("prg.nBehind", { n: data.behind })].filter(Boolean).join(" ")}</p>}
@@ -89,6 +90,8 @@ export function useConditionText() {
   };
 }
 
+const WHY = { NO_RULE: "prg.whyRule", HISTORY: "prg.whyHistory", NO_PROGRAMME: "prg.whyProgramme", FIGURES: "prg.whyFigures" } as const satisfies Record<string, MessageKey>;
+
 export function WarningPanel({ warning, own }: { warning: StudyWarning; own?: boolean }) {
   const t = useT();
   const text = useConditionText();
@@ -98,6 +101,7 @@ export function WarningPanel({ warning, own }: { warning: StudyWarning; own?: bo
     <section className="campus-panel rec-panel" aria-label={t("prg.warning")}>
       <div className="campus-panel-head"><h2>{t("prg.warning")}</h2><span>{term}</span></div>
       <p><span className="campus-pill" data-tone={tone}>{t(warning.status === "TOUCHED" ? "prg.touched" : warning.status === "CLEAR" ? "prg.clear" : warning.status === "OPEN" ? "prg.open" : "prg.unknown")}</span></p>
+      {warning.status === "UNKNOWN" && <p>{t(WHY[warning.why ?? "FIGURES"])}</p>}
       {warning.status === "OPEN" && <p>{t("prg.openNote", { n: warning.waiting })}</p>}
       {warning.status === "TOUCHED" && warning.waiting > 0 && <p>{t("prg.surely", { n: warning.waiting })}</p>}
       {warning.conditions.length > 0 && (

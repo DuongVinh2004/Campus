@@ -177,11 +177,13 @@ class Advising:
                               "term_average_x100": w["term_average_x100"], "total_average_x100": w["total_average_x100"]})
         with k.store.tx() as c:
             k.store.audit(c, identity.subject_id, "advising.warnings", "", {"students": len(items)})
-        return {"items": sorted(items, key=lambda x: (str(x["class_code"]), x["student_code"])), "judged": sum(bool(v["warning"]) for v in views.values()) - waiting - unknown,
+        return {"items": sorted(items, key=lambda x: (str(x["class_code"]), x["student_code"])), "judged": sum(bool(v["warning"]) and v["warning"]["status"] in (p.CLEAR, p.TOUCHED) and not v["warning"]["waiting"] for v in views.values()),
                 "waiting": waiting, "unknown": unknown, "basis": p.BASIS, "label": SIMULATED_LABEL}
 
     def export(self, identity: IdentityContext) -> Row:
         view = self.warnings(identity)
+        with self.k.store.tx() as c:
+            self.k.store.audit(c, identity.subject_id, "advising.export", ",".join(sorted({str(x["class_code"]) for x in view["items"]}))[:200], {"students": len(view["items"])})
 
         def points(value: int | None) -> float | None:
             return None if value is None else value / 100

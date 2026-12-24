@@ -74,7 +74,8 @@ def due_coursework(records: AcademicRecords) -> list[Row]:
         info = k.class_info(r, row["section_id"])
         if info is None:
             continue
-        sent, due = records.assignments.attempts(r, row["id"]), datetime.fromisoformat(row["due_at"]).astimezone(ICT)
+        done = {code for code, m in records.assignments.marks(r, row["id"]).items() if m["returned_at"]}  # given back without a file: nothing to hand in
+        sent, due = {*records.assignments.attempts(r, row["id"]), *done}, datetime.fromisoformat(row["due_at"]).astimezone(ICT)
         for e in k.class_list(r, info["id"]):
             to = k.account_of(e, people)
             if e["student_code"] not in sent and to and k.is_active(to):

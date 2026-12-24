@@ -144,3 +144,62 @@ def test_the_request_is_judged_again_at_the_confirmation(tw):
     said = tw.preview("qldt", "teaching.decide", id=r, approve=True)
     tw.do("gv_khmt", "teaching.retract", id=r)
     assert refused(tw.confirm, "qldt", said) == (409, "ALREADY_DECIDED") and held(tw).day == date(2027, 8, 16)
+
+
+def test_a_class_does_not_make_up_a_session_inside_another_of_its_own(tw):
+    own = held(tw, 4)
+    said = tw.preview("gv_khmt", "teaching.request", meeting_id=tw.meeting, week=3, reason=WHY, makeup={"day": own.day.isoformat(), "period_from": 1, "period_to": 3, "room_code": own.room_code})
+    assert said["findings"]
+    r = tw.confirm("gv_khmt", said)["id"]
+    assert not tw.preview("qldt", "teaching.decide", id=r, approve=True)["can_confirm"]
+
+
+def test_shorter_than_the_session_it_replaces(tw):
+    r = ask(tw, makeup=FRIDAY | {"period_to": 1})
+    said = tw.preview("qldt", "teaching.decide", id=r, approve=True)
+    assert said["can_confirm"] and "MAKEUP_SHORTER" in {f["code"] for f in said["findings"]}
+
+
+def exam_on_friday(w, section):
+    from campus247.domain.shared.values import generate_uuid7
+    new = generate_uuid7()
+    with w.store.tx() as c:
+        c.execute("INSERT INTO trn_exams(id,section_id,kind,starts_at,ends_at,rooms,note,created_at,updated_at,source) VALUES(?,?,'MIDTERM','2027-08-20T00:00:00+00:00','2027-08-20T01:30:00+00:00',?,'',?,?,'TRAINING_OFFICE')",
+                  (new, section, json.dumps([{"room_code": "H3-203", "seats": 40}]), *["2027-08-01T00:00:00+00:00"] * 2))
+    return new
+
+
+def test_not_while_the_class_sits_an_exam(tw):
+    exam_on_friday(tw, tw.ml)
+    said = tw.preview("qldt", "teaching.decide", id=ask(tw, makeup=FRIDAY), approve=True)
+    assert not said["can_confirm"] and "EXAM_CLASS_CLASH" in {f["code"] for f in said["findings"] if f["level"] == "BLOCK"}
+
+
+def test_not_while_the_lecturer_watches_an_exam_and_the_watch_hears_of_a_change(tw):
+    exam = exam_on_friday(tw, tw.ml)
+    with tw.store.tx() as c:
+        c.execute("UPDATE trn_enrolments SET status='CANCELLED' WHERE section_id=?", (tw.ml,))
+    tw.service.exam_watch = lambda r: [{"exam_id": exam, "subject_id": tw["gv_khmt"].subject_id, "room_code": "H3-203", "published": True}]
+    r = ask(tw, makeup=FRIDAY)
+    assert "LECTURER_CLASH" in {f["code"] for f in tw.preview("qldt", "teaching.decide", id=r, approve=True)["findings"] if f["level"] == "BLOCK"}
+    tw.do("qldt", "exam.update", id=exam, starts_at="2027-08-27T07:00:00+07:00", ends_at="2027-08-27T08:30:00+07:00")
+    assert any("bạn coi" in n["title"] for n in tw.notices("gv_khmt"))
+    assert tw.preview("qldt", "teaching.decide", id=r, approve=True)["can_confirm"]
+
+
+def test_the_request_of_a_lecturer_who_left_the_class(tw):
+    r = ask(tw)
+    with tw.store.tx() as c:
+        c.execute("UPDATE trn_sections SET lecturer_subject_id=?, lecturer_name='GV_KHMT2' WHERE id=?", (tw["gv_khmt2"].subject_id, tw.ai))
+    assert refused(tw.preview, "qldt", "teaching.decide", id=r, approve=True) == (409, "LECTURER_CHANGED")
+    assert tw.service.teaching_changes(tw["qldt"])["items"][0]["lecturer_changed"] and [x["id"] for x in tw.service.teaching_changes(tw["gv_khmt"])["items"]] == [r]
+    new = ask(tw, who="gv_khmt2")
+    assert tw.service.teaching_changes(tw["gv_khmt"])["items"] == [] and tw.store.one("SELECT status FROM trn_teaching_requests WHERE id=?", (r,))["status"] == "RETRACTED"
+    tw.do("qldt", "teaching.decide", id=new, approve=False, note="Tuần này lớp có đoàn kiểm tra")
+    assert held(tw).day == date(2027, 8, 16)
+
+
+def test_the_grid_of_the_office_knows_a_made_up_session(tw):
+    tw.do("qldt", "teaching.decide", id=ask(tw, makeup={"day": "2027-09-03", "period_from": 1, "period_to": 3}), approve=True)
+    cells = lambda week: [c for g in tw.service.grid(tw["qldt"], tw.hk1, "course", week)["groups"] for c in g["items"] if c["section_id"] == tw.ai]
+    assert [(c.get("made_up"), c.get("planned_week")) for c in cells(5)] == [(None, None), (True, 3)] and cells(3) == [] and not cells(4)[0].get("made_up")

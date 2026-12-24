@@ -133,7 +133,12 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
   html:has(.rec-print-head) :is(.campus-sidebar, .campus-toolbar, .campus-tabbar, .tr-tabs, .rec-back) { display: none !important; }
   html:has(.rec-print-head) .campus-workspace { padding-bottom: 0 !important; }
   html:has(.rec-exam-room) :is(.rec-actions, .rec-ask, .rec-noprint, .campus-text-button, .campus-page-heading) { display: none !important; }
-  .rec-exam-room { break-before: page; }
+  /* On screen one box inside the shell scrolls; on paper everything after its first page would be cut off. */
+  html:has(.rec-print-head), html:has(.rec-print-head) body, html:has(.rec-print-head) :is(.knowledge-operational, .knowledge-operational-content, .campus-app, .campus-workspace, main) { display: block !important; position: static !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
+  html:has(.rec-exam-room) .rec { display: block; }
+  .rec-exam-room ~ .rec-exam-room { break-before: page; }
+  .rec-candidates tr { break-inside: avoid; }
+  .rec-candidates thead { display: table-header-group; }
   .rec-exam-room ~ .campus-data-note { display: block; }
   .rec-candidates .rec-sign { display: table-cell; min-width: 110px; }
 }
@@ -168,7 +173,7 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-seat { display: flex; gap: 22px; margin: 0; }
 .rec-seat dt { font-size: 14px; color: var(--text-muted); }
 .rec-seat dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.rec-exam-line > input { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: var(--color-primary); }
+html [data-campus-ui] .rec-exam-line > input { flex-shrink: 0; width: 24px; height: 24px; margin: 0; accent-color: var(--color-primary); }
 .rec-absent { display: grid; gap: 6px; }
 .rec-absent label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .rec-absent input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--color-danger); }

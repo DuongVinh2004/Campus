@@ -58,7 +58,8 @@ function Mine({ exam }: { exam: OwnExam }) {
   return (
     <li className="campus-entry rec-exam">
       <div className="campus-entry-what"><strong>{exam.course_name}</strong><span>{t(exam.kind === "FINAL" ? "cls.examFinal" : "cls.examMid")} · {slotText(exam.starts_at, exam.ends_at, t)}</span>{exam.note && <span>{exam.note}</span>}</div>
-      {exam.candidate_no ? <dl className="rec-seat"><div><dt>{t("exm.number")}</dt><dd>{exam.candidate_no}</dd></div><div><dt>{t("exm.room")}</dt><dd>{exam.room_code}</dd></div></dl>
+      {exam.moved && <span className="campus-warn">{t("exm.moved", { rooms: exam.rooms.join(", ") || "–" })}</span>}
+      {exam.candidate_no ? <dl className="rec-seat"><div><dt>{t("exm.number")}</dt><dd>{exam.candidate_no}</dd></div>{!exam.moved && <div><dt>{t("exm.room")}</dt><dd>{exam.room_code}</dd></div>}</dl>
         : <span className="rec-share">{exam.published ? t("exm.notListed") : t("exm.notYet", { rooms: exam.rooms.join(", ") || "–" })}</span>}
     </li>
   );
@@ -73,7 +74,7 @@ function Watched() {
   const coming = items.filter(exam => Date.parse(exam.ends_at) + 86_400_000 > now), past = items.filter(exam => !coming.includes(exam)).reverse();
   const lines = (rows: typeof items) => <ul className="rec-sessions">{rows.map(exam => (
     <li key={exam.exam_id}><Link className="rec-session" href={`/exams?id=${encodeURIComponent(exam.exam_id)}`}>
-      <span><strong>Phòng {exam.room_code}: {exam.course_name}, lớp {exam.section_code}</strong><span>{slotText(exam.starts_at, exam.ends_at, t)} · {exam.duty_label}</span></span>
+      <span><strong>Phòng {exam.room_code}: {exam.course_name}, lớp {exam.section_code}</strong><span>{slotText(exam.starts_at, exam.ends_at, t)} · {exam.duty_label}</span>{exam.moved && <span className="campus-warn">Lịch thi đã đổi phòng ({exam.rooms?.join(", ") || "chưa có phòng"}). Chờ Phòng Đào tạo lập lại danh sách.</span>}</span>
       <span className="rec-session-do">Mở danh sách</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
   ))}</ul>;
   return (

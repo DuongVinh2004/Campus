@@ -93,6 +93,10 @@ test("an exam list: made, proctors named, published, and the student reads numbe
   await expect(student.getByText(/Chưa có số báo danh/)).toBeVisible(); // a draft is the office's own
   await office.getByRole("link", { name: /PM-01/ }).click();
   await expect(office.getByRole("region", { name: /^Phòng H1-/ })).toHaveCount(2);
+  // On paper nothing scrolls: the page is as long as its last room, so that no candidate is left out of the print.
+  await office.emulateMedia({ media: "print" });
+  expect(await office.evaluate(() => document.documentElement.scrollHeight - [...document.querySelectorAll(".rec-exam-room")].at(-1)!.getBoundingClientRect().bottom - scrollY)).toBeGreaterThanOrEqual(-1);
+  await office.emulateMedia({ media: null });
   await office.getByRole("button", { name: "Phân công giám thị" }).click();
   await office.getByLabel("Phòng H1-101, giám thị 1").selectOption({ label: "Tài khoản thử head (CNPM)" });
   await office.getByRole("button", { name: "Lưu phân công" }).click();

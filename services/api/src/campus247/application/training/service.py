@@ -356,13 +356,15 @@ class TrainingService:
                  days_off: Mapping[date, str] | None = None,
                  grades_for: Callable[[str, str], rules.GradesProvider | None] | None = None,
                  class_records: Callable[[Any, str], Mapping[str, Any]] | None = None,
+                 exam_watch: Callable[[Any], list[dict[str, Any]]] | None = None,
                  clock: Callable[[], datetime] | None = None):
         """``accounts`` rows carry subject_id, display_name, roles (UAM sole approver and the board's notifications);
         ``lecturers`` rows subject_id, display_name, department_code; ``students`` rows student_code, subject_id,
         display_name, class_code, program_code, cohort; ``khgd(catalog_id)`` reads a teaching-plan PDF from the
         document catalog. ``grades_for(student_code, term_id)`` gives a student's study results before that term (phase 7);
         without it, or when it returns None for a student, prerequisites and prior courses are not judged.
-        ``class_records(r, section_id)`` says what attendance and marks a class already has (infrastructure/training/class_records.py)."""
+        ``class_records(r, section_id)`` says what attendance and marks a class already has (infrastructure/training/class_records.py),
+        ``exam_watch(r)`` who watches which exam (same file)."""
         self.store = store
         self.allows = allows or (lambda key, identity: access_matrix.allows(identity.roles, key))
         self.scope = scope or (lambda key, identity: access_matrix.scope(identity.roles, key))
@@ -373,6 +375,7 @@ class TrainingService:
         self.days_off = dict(days_off or {})
         self.grades_for = grades_for
         self.class_records = class_records or (lambda r, section_id: {})
+        self.exam_watch = exam_watch or (lambda r: [])
         self.clock = clock or (lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------------------------------------ access
@@ -1764,7 +1767,19 @@ class TrainingService:
         if exam == old:
             return plan
         body = f"Ghi chú: {exam.note or 'đã bỏ ghi chú cũ'}." if replace(exam, note=old.note) == old else f"Trước: {_sitting(old)}. Nay: {_sitting(exam)}."
+        self._tell_watch(r, plan, section, row["id"], f"Đổi lịch {name} bạn coi: {section['section_code']}", body, old, exam)
         return self._announce(r, plan, section, term_row, f"Đổi lịch {name} lớp {self._named(r, section)}", body)
+
+    def _tell_watch(self, r, plan: Plan, section: Mapping[str, Any], exam_id: str, title: str, body: str, old=None, new=None) -> None:
+        """Those who watch the exam hear of the change too, and the office that the list of numbers no longer fits. The lecturer of the
+        class is told as its lecturer."""
+        if old is not None and new is not None and (old.starts_at, old.ends_at, old.rooms) == (new.starts_at, new.ends_at, new.rooms):
+            return
+        watch = [x for x in self.exam_watch(r) if x["exam_id"] == exam_id]
+        told = sorted({x["subject_id"] for x in watch if x["published"]} - {section["lecturer_subject_id"]})
+        plan.notices += [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/exams"} for who in told]
+        if watch:
+            plan.effects.append(f"Danh sách dự thi đã lập ({len(watch)} giám thị) không còn khớp: lập lại ở trang Lịch và danh sách thi.")
 
     def _apply_exam_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_exams", p["id"], plan.extra)
@@ -1775,6 +1790,7 @@ class TrainingService:
         row, section, term_row, _ = self._exam(r, p.get("id"))
         name = EXAM_LABELS[row["kind"]].lower()
         plan = Plan([], [f"Xóa {name} lớp {section['section_code']}."], _rev("trn_exams", row))
+        self._tell_watch(r, plan, section, row["id"], f"Bỏ lịch {name} bạn coi: {section['section_code']}", "Phòng Đào tạo đã bỏ lịch thi này.")
         return self._announce(r, plan, section, term_row, f"Bỏ lịch {name} lớp {self._named(r, section)}",
                               f"Lịch đã bỏ: {_sitting(self._exam_obj(row['id'], section['id'], row))}. Phòng Đào tạo sẽ báo lịch mới nếu xếp lại.")
 
@@ -2603,6 +2619,9 @@ class TrainingService:
                         "room_code": x.room_code, "lecturer_name": s.lecturer_name, "kind": x.kind, "classes": list(s.target_classes),
                         "meeting_id": x.meeting_id, "meeting_key": x.meeting_key, "period_from": by_start.get(local_start),
                         "period_to": by_end.get(local_end), "findings": list(cell_findings.values())}
+                planned = int(x.meeting_key.rsplit("W", 1)[1])
+                if planned != week or (moved := next(m for m in snapshot.meetings if m.id == x.meeting_id).change(planned)) is not None and moved.to_week is not None:
+                    cell |= {"made_up": True, "planned_week": planned}  # to be changed as a make-up session, not as the one of this week
                 if (x.meeting_id, week) in called_off:
                     cell |= {"cancelled": True, "cancel_reason": called_off[(x.meeting_id, week)]}
                 keys = {"room": [x.room_code], "lecturer": [s.lecturer_name or "(chưa phân công)"],

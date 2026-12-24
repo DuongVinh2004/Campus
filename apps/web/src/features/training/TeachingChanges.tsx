@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 import { teachingApi, type MakeupPlace, type TaughtSession, type TeachingChanges as Data, type TeachingRequest, type TeachingTerm } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { dayName, slotText, whenIn } from "@/lib/vn-date";
+import { KeepTyped } from "@/features/records/shared";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 
 /** UAM teaching.request, training.schedule, training.assign. The system administrator schedules too. */
@@ -95,6 +96,7 @@ function Ask({ data, onDone }: { data: Data; onDone: () => void }) {
         <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên của lớp đọc được khi đơn được duyệt."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={1000} data-need="lý do" /></Field>
         <div className="campus-field" data-wide><div className="rec-checks"><label><input type="checkbox" checked={makeup} onChange={event => setMakeup(event.target.checked)} /> Đề xuất luôn buổi dạy bù</label></div></div>
         {makeup && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} original={item.planned.room_code} />}
+        <KeepTyped />
       </CheckedForm>
       <WriteOutcome error={write.error} findings={write.findings} />
     </section>
@@ -108,7 +110,7 @@ function Request({ item, data, onDone }: { item: TeachingRequest; data: Data; on
   const [form, setForm] = useState<"yes" | "no" | null>(null);
   const [how, setHow] = useState<"as" | "other" | "none">(item.proposed ? "as" : "none");
   const [place, setPlace] = useState<MakeupPlace | null>(() => term ? item.proposed ?? sameLength(item, term) : null);
-  const facts = [{ label: "Lớp", value: `${item.course_name}, ${item.section_code}` }, { label: "Giảng viên", value: item.lecturer_name ?? "" }];
+  const facts = [{ label: "Lớp", value: `${item.course_name}, ${item.section_code}` }, { label: "Giảng viên xin nghỉ", value: item.asked_by ?? item.lecturer_name ?? "" }];
   const decide = async (approve: boolean, note: string) => {
     if (await write.run(teachingApi.decide(item.id, { approve, ...(note ? { note } : {}), ...(approve && how !== "as" ? { makeup: how === "none" ? null : place } : {}) }), approve ? { title: "Duyệt đơn xin nghỉ dạy?", confirmLabel: "Duyệt đơn", details: facts }
       : { title: "Không duyệt đơn xin nghỉ dạy?", confirmLabel: "Không duyệt", destructive: true, details: facts })) onDone();
@@ -120,11 +122,11 @@ function Request({ item, data, onDone }: { item: TeachingRequest; data: Data; on
         <strong>{item.course_name}, lớp {item.section_code}</strong>
         <span>Nghỉ: {slotText(item.planned.starts_at, item.planned.ends_at, t)}, {item.planned.room_code}</span>
         <span>{item.proposed ? `Đề xuất bù: ${placeText(item.proposed, term, t)}` : "Chưa đề xuất buổi bù"}</span>
-        <span>{!item.mine && `${item.lecturer_name}: `}{item.ask_reason}</span>{item.note && <span>Trả lời: {item.note}</span>}<small>Gửi {whenIn(item.created_at, t)}</small>
+        <span>{!item.mine && `${item.asked_by ?? item.lecturer_name}: `}{item.ask_reason}</span>{item.status === "PENDING" && item.lecturer_changed && <span className="campus-warn">Lớp đã đổi giảng viên sau khi gửi đơn nên đơn này không duyệt được.</span>}{item.note && <span>Trả lời: {item.note}</span>}<small>Gửi {whenIn(item.created_at, t)}</small>
       </div>
       <span className="campus-pill" data-tone={TONE[item.status]}>{item.status_label}</span>
       {item.status === "PENDING" && !form && <span className="rec-actions">
-        {data.can_decide && <button type="button" className="fluent-btn-secondary" onClick={() => setForm("yes")}>Duyệt<span className="sr-only"> đơn lớp {item.section_code}</span></button>}
+        {data.can_decide && !item.lecturer_changed && <button type="button" className="fluent-btn-secondary" onClick={() => setForm("yes")}>Duyệt<span className="sr-only"> đơn lớp {item.section_code}</span></button>}
         {data.can_decide && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setForm("no")}>Không duyệt<span className="sr-only"> đơn lớp {item.section_code}</span></button>}
         {item.mine && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => void retract()}>Rút đơn</button>}
       </span>}
@@ -134,7 +136,7 @@ function Request({ item, data, onDone }: { item: TeachingRequest; data: Data; on
           <label><input type="radio" name="how" checked={how === "other"} onChange={() => setHow("other")} /> Xếp ngày, giờ hoặc phòng khác</label>
           <label><input type="radio" name="how" checked={how === "none"} onChange={() => setHow("none")} /> Để sau, đưa vào danh sách cần dạy bù</label></div></fieldset>}
         {form === "yes" && how === "other" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}
-        <Field wide label={form === "no" ? `Lý do không duyệt (ít nhất ${NOTE_MIN} ký tự)` : "Ghi chú cho giảng viên (không bắt buộc)"}><textarea name="note" rows={2} required={form === "no"} data-min={form === "no" ? NOTE_MIN : undefined} maxLength={1000} data-need="lý do" /></Field>
+        <Field wide label={form === "no" ? `Lý do không duyệt (ít nhất ${NOTE_MIN} ký tự)` : "Ghi chú cho giảng viên (không bắt buộc)"}><textarea name="note" rows={2} required={form === "no"} data-min={form === "no" ? NOTE_MIN : undefined} maxLength={1000} data-need="lý do" /></Field><KeepTyped />
       </CheckedForm></div>}
       <WriteOutcome error={write.error} findings={write.findings} />
     </li>
@@ -166,7 +168,7 @@ function CalledOff({ item, data, onDone }: { item: TaughtSession; data: Data; on
       {past && <span className="campus-pill" data-tone="success">Đã dạy bù</span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} submit={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} danger={form === "cancel"} busy={write.busy} onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={form_ => void save(String(form_.get("reason")).trim())}>
         {form === "set" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}
-        <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Cả lớp đọc được."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={1000} data-need="lý do" /></Field>
+        <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Cả lớp đọc được."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={1000} data-need="lý do" /></Field><KeepTyped />
       </CheckedForm></div>}
       <WriteOutcome error={write.error} findings={write.findings} />
     </li>

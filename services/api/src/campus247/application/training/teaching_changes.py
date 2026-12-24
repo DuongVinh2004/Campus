@@ -89,10 +89,24 @@ class TrainingOffice(TrainingService):
             raise _conflict("OCCURRENCE_PAST", "Giờ dạy bù phải ở sau thời điểm hiện tại.")
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(changed if m.id == meeting.id else m for m in s.meetings)))
         if place is not None:
+            planned, given = meeting.period_to - meeting.period_from + 1, place["period_to"] - place["period_from"] + 1
+            if given < planned:
+                findings.append(Finding("MAKEUP_SHORTER", WARN, f"Buổi bù có {given} tiết, ngắn hơn buổi nghỉ ({planned} tiết). Số giờ còn thiếu không được theo dõi ở đây.", "—", meeting.key(week)))
+            findings += self._watching(r, section, after)
+            # A session the class cannot come to is not made up: what is a warning for a weekly session stops here.
+            findings = [replace(f, level=BLOCK) if f.code == "EXAM_CLASS_CLASH" and f.level == WARN else f for f in findings]
             room, obj = load_rooms(r)[place["room_code"]] if place["room_code"] in load_rooms(r) else None, self._section_obj(section)
             if room is not None:
                 findings += [f for f in rules.room_too_small(obj, room) + rules.room_kind(replace(meeting, room_code=room.code), room) if f not in findings]
         return changed, after, findings
+
+    def _watching(self, r: Any, section: Mapping[str, Any], held: Session | None) -> list[Finding]:
+        """The lecturer watches an exam at that hour."""
+        mine = {x["exam_id"]: x["room_code"] for x in self.exam_watch(r) if x["subject_id"] == section["lecturer_subject_id"]}
+        if held is None or not mine:
+            return []
+        return [Finding("LECTURER_CLASH", BLOCK, f"Giảng viên coi thi phòng {mine[e.id]} cùng giờ với buổi bù.", "—", e.id)
+                for e in load_snapshot(r).exams if e.id in mine and e.starts_at < held.ends_at and held.starts_at < e.ends_at]
 
     def _written(self, r: Any, section: Mapping[str, Any], term_row: Mapping[str, Any], meeting: Meeting, changed: Meeting, week: int, place: Mapping[str, Any] | None,
                  before: Session | None, after: Session | None, reason: str) -> dict[str, Any]:
@@ -128,9 +142,12 @@ class TrainingOffice(TrainingService):
             raise _conflict("ALREADY_CANCELLED", "Buổi học này đã nghỉ.")
         if before.starts_at <= self._now():
             raise _conflict("OCCURRENCE_PAST", "Buổi học đã bắt đầu hoặc đã qua nên không xin nghỉ được nữa.")
-        if r.one("SELECT 1 FROM trn_teaching_requests WHERE meeting_id=? AND week=? AND status='PENDING' AND deleted_at IS NULL", (row["id"], week)):
+        waiting = r.one("SELECT * FROM trn_teaching_requests WHERE meeting_id=? AND week=? AND status='PENDING' AND deleted_at IS NULL", (row["id"], week))
+        if waiting and waiting["lecturer_subject_id"] == identity.subject_id:
             raise _conflict("ALREADY_ASKED", "Buổi này đã có đơn đang chờ Phòng Đào tạo.")
         effects = [f"Gửi đơn xin nghỉ buổi {self._occurrence(before)}, lớp {section['section_code']}.", "Lịch chỉ đổi khi Phòng Đào tạo duyệt. Chưa có trả lời thì buổi học vẫn diễn ra."]
+        if waiting:  # left by whoever taught the class before; it could not be approved any more
+            effects.append("Đơn của giảng viên trước cho buổi này được rút.")
         findings: list[Finding] = []
         place = None
         if p.get("makeup") is not None:
@@ -142,12 +159,14 @@ class TrainingOffice(TrainingService):
             effects.append(f"Đề xuất dạy bù {self._occurrence(after)}.")
         else:
             effects.append("Chưa đề xuất buổi bù: buổi này sẽ nằm trong danh sách cần dạy bù.")
-        return Plan(findings, effects, {**_rev("trn_meetings", row), **_rev("trn_terms", term_row)}, {"section": section, "reason": reason, "place": place, "week": week, "meeting_id": row["id"]},
+        return Plan(findings, effects, {**_rev("trn_meetings", row), **_rev("trn_terms", term_row)}, {"section": section, "reason": reason, "place": place, "week": week, "meeting_id": row["id"], "waiting": waiting["id"] if waiting else None},
                     notices=[{"to": to, "kind": NOTIFY, "title": f"Đơn xin nghỉ dạy: {section['section_code']}", "body": f"Buổi {self._occurrence(before)}. Mở để trả lời.", "link": "/teaching"}
                              for to in self._holders("training.schedule", prefer_role="TRAINING_OFFICER")])
 
     def _apply_teaching_request(self, c: Any, r: Any, identity: IdentityContext, p: Mapping[str, Any], plan: Plan) -> dict[str, Any]:
         d = plan.extra
+        if d["waiting"]:
+            self._update(c, "trn_teaching_requests", d["waiting"], {"status": "RETRACTED"})
         new = self._insert(c, "trn_teaching_requests", {"section_id": d["section"]["id"], "meeting_id": d["meeting_id"], "week": d["week"], "lecturer_subject_id": identity.subject_id,
                                                         "reason": d["reason"], "makeup": json.dumps(d["place"]) if d["place"] else None, "status": "PENDING"})
         return {"id": new, "_audit": {"section": d["section"]["id"], "week": d["week"]}}
@@ -182,8 +201,11 @@ class TrainingOffice(TrainingService):
         answer = {"to": asked["lecturer_subject_id"], "kind": NOTIFY, "title": f"Đơn xin nghỉ dạy {'được duyệt' if approve else 'không được duyệt'}: {section['section_code']}",
                   "body": (note or "Lịch của lớp đã được cập nhật.")[:200], "link": "/teaching"}
         if not approve:
-            return Plan(effects=[f"Không duyệt đơn xin nghỉ buổi {self._occurrence(before) if before else asked['week']}. Buổi học diễn ra theo lịch; giảng viên thấy lý do bạn ghi."],
+            stands = "Buổi học diễn ra theo lịch" if before else "Buổi này đã nghỉ từ trước và vẫn nghỉ"
+            return Plan(effects=[f"Không duyệt đơn xin nghỉ buổi {self._occurrence(before) if before else f'tuần {asked["week"]}'}. {stands}; giảng viên thấy lý do bạn ghi."],
                         expect=expect, extra={"approve": False, "note": note, "write": None}, notices=[answer])
+        if section["lecturer_subject_id"] != asked["lecturer_subject_id"]:
+            raise _conflict("LECTURER_CHANGED", "Lớp đã đổi giảng viên sau khi đơn được gửi. Không duyệt đơn này, kèm ghi chú; giảng viên mới gửi đơn nếu cần nghỉ.")
         if before is None:
             raise _conflict("ALREADY_CANCELLED", "Buổi học này đã nghỉ từ trước. Không duyệt đơn này, kèm ghi chú.")
         if before.starts_at <= self._now():
@@ -268,14 +290,21 @@ class TrainingOffice(TrainingService):
                     "lecturer_name": s.lecturer_name, "planned": self._when(planned), "held": self._when(held) if held else None,
                     "made_up": change is not None and change.to_week is not None, "reason": change.reason if change else ""}
 
-        items = []
+        items, names = [], {x["subject_id"]: x["display_name"] for x in self.lecturers()} if self.lecturers else {}
         for x in r.query("SELECT * FROM trn_teaching_requests WHERE deleted_at IS NULL ORDER BY status = 'PENDING' DESC, created_at DESC LIMIT 300"):
             m = meetings.get(x["meeting_id"])
+            if m is None and x["lecturer_subject_id"] == identity.subject_id and x["status"] == "PENDING":
+                m = next((y for y in snapshot.meetings if y.id == x["meeting_id"]), None)  # the class has another lecturer now: the request can still be taken back
+                s = next((y for y in snapshot.sections if m is not None and y.id == m.section_id and y.term_id in terms), None)
+                if s is None:
+                    continue
+                reach[s.id] = s
             if m is None or x["week"] not in m.weeks or not (office or x["lecturer_subject_id"] == identity.subject_id or snapshot.courses[reach[m.section_id].course_code].department_code in heads):
                 continue
             place, term = json.loads(x["makeup"]) if x["makeup"] else None, terms[reach[m.section_id].term_id]
             items.append({**about(m, x["week"]), "id": x["id"], "ask_reason": x["reason"], "status": x["status"], "status_label": REQUESTS[x["status"]], "note": x["note"], "created_at": x["created_at"],
                           "decided_at": x["decided_at"], "mine": x["lecturer_subject_id"] == identity.subject_id,
+                          "asked_by": names.get(x["lecturer_subject_id"]) or reach[m.section_id].lecturer_name, "lecturer_changed": reach[m.section_id].lecturer_subject_id != x["lecturer_subject_id"],
                           "proposed": {"day": term.day(place["to_week"], place["weekday"]).isoformat(), **{k: place[k] for k in ("period_from", "period_to", "room_code")}} if place else None})
         called_off = [about(m, c.week) for m in meetings.values() for c in m.changes if (c.cancelled or c.to_week is not None) and reach[m.section_id].term_id in running]
         asked = {(x["meeting_id"], x["week"]) for x in items if x["status"] == "PENDING"}

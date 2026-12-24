@@ -119,7 +119,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS rec_exam_requests_open ON rec_exam_requests(ex
 CREATE INDEX IF NOT EXISTS rec_exam_requests_section ON rec_exam_requests(section_id, status);
 CREATE TABLE IF NOT EXISTS rec_appeal_answers(
   id TEXT PRIMARY KEY, ticket_code TEXT NOT NULL, section_id TEXT NOT NULL REFERENCES trn_sections(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
-  student_code TEXT NOT NULL, reason TEXT NOT NULL, proposed_by TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('PROPOSED','CONFIRMED','RETURNED')),
+  student_code TEXT NOT NULL, result_version INTEGER NOT NULL, reason TEXT NOT NULL, proposed_by TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('PROPOSED','CONFIRMED','RETURNED')),
   decided_by TEXT, decided_at TEXT, note TEXT NOT NULL DEFAULT '', {COMMON});
 CREATE UNIQUE INDEX IF NOT EXISTS rec_appeal_answers_open ON rec_appeal_answers(ticket_code) WHERE status = 'PROPOSED'
 """

@@ -68,3 +68,14 @@ def test_the_personal_copy_has_the_new_parts_and_no_mark_that_was_not_returned(s
     assert mine["coursework"]["items"][0]["body"] == "Bài của em" and mine["coursework_marks"]["items"] == [] and copy("sv002")["coursework"]["items"] == []
     st.act("gv_cnpm", "assignment.return", id=task, revision=2)
     assert copy("sv001")["coursework_marks"]["items"][0]["score"] == 9.0
+
+
+def test_what_a_lecturer_typed_is_never_a_link(st):
+    st.act("gv_cnpm", "advising.contact", class_code="71CS1", contact="[Đăng nhập lại](https://evil.example) www.evil.example")
+    text = st.answers.answer(st["sv001"], "Cố vấn của em là ai").text
+    assert "](https://evil" not in text and "https://evil" not in text and "www.evil" not in text and "Đăng nhập lại" in text
+
+
+def test_a_list_taken_away_is_logged_as_such(st):
+    st.records.advising.export(st["qldt"])
+    assert st.store.one("SELECT count(*) AS n FROM ops_audit WHERE action = 'advising.export'")["n"] == 1

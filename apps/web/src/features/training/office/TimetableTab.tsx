@@ -7,6 +7,7 @@
 // room or time or cancel, with a reason. Findings show on the blocks: red = BLOCK, amber = WARN. The rows are the periods
 // the API sends with the grid; days off come from GET /terms/{id}/days-off.
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, MousePointerClick, X } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
@@ -217,6 +218,7 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
         <div><dt>Giảng viên</dt><dd>{item.lecturer_name || "Chưa phân công"}</dd></div>
         {item.kind !== "LT" && <div><dt>Loại buổi</dt><dd>{MEETING_KIND_LABEL[item.kind]}</dd></div>}
         {item.cancelled && <div><dt>Tuần {shownWeek}</dt><dd>Nghỉ, buổi đã hủy{item.cancel_reason ? `. Lý do: ${item.cancel_reason}` : ""}</dd></div>}
+        {item.made_up && <div><dt>Dạy bù</dt><dd>Buổi này bù cho buổi nghỉ của tuần {item.planned_week}</dd></div>}
         {planned && planned.length > 0 && <div><dt>Các tuần</dt><dd>{weekRanges(planned)}</dd></div>}
       </dl>
       <FindingList findings={item.found} title="Cần xem lại" />
@@ -227,7 +229,8 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
       </div>}
       {editing && section && meeting && <MeetingForm term={term} sections={[section]} editing={{ section, meeting }} weekday={meeting.weekday} period={meeting.period_from} periods={periods}
         teachingWeeks={teachingWeeks} daysOff={daysOff} unit={unit} onClose={() => setEditing(false)} onDone={() => { setEditing(false); onDone(); }} />}
-      {term.status === "FINALIZED" && item.meetingId && (
+      {item.made_up && <Link className="fluent-btn-secondary" href="/teaching">Đổi hoặc hủy buổi bù</Link>}
+      {term.status === "FINALIZED" && item.meetingId && !item.made_up && (
         <ChangeMeeting item={item} term={term} shownWeek={shownWeek} periods={periods} plannedWeeks={planned ?? [shownWeek]} daysOff={daysOff} onDone={onDone} />
       )}
     </div>

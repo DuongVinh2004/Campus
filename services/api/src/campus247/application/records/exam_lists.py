@@ -27,6 +27,7 @@ DRAFT, PUBLISHED = "DRAFT", "PUBLISHED"
 STATUS = {None: "Chưa lập", DRAFT: "Bản nháp", PUBLISHED: "Đã công bố"}
 PRESENT, ABSENT = "PRESENT", "ABSENT"
 MAX_AT_ONCE = 40
+TELL_AHEAD = timedelta(days=14)  # how early a proctor finds the room on the page "Hôm nay"
 EDIT_AFTER = timedelta(hours=24)  # how long after the exam a proctor may still correct who was absent
 
 
@@ -100,6 +101,11 @@ class ExamLists:
                 "kind_label": EXAM_LABELS.get(exam.kind, exam.kind), "starts_at": iso(exam.starts_at), "ends_at": iso(exam.ends_at), "note": exam.note, "status": status,
                 "status_label": STATUS[status], "revision": held["revision"] if held else 0}
 
+    @staticmethod
+    def _moved(exam: Exam, held: Mapping[str, Any], room: str) -> bool:
+        """Whether the timetable no longer has this exam in the room the list says: nobody is sent there."""
+        return room not in {code for code, _ in exam.rooms} or {code for code, _ in exam.rooms} != {code for code, _ in json.loads(held["seen"])["rooms"]}
+
     def _my_rooms(self, r: Any, identity: IdentityContext) -> dict[str, tuple[str, str]]:
         """list -> (room, duty) of the published lists this lecturer watches."""
         if not identity.has_role("LECTURER"):
@@ -115,7 +121,7 @@ class ExamLists:
         exams, lists = self._exams(r), {h["exam_id"]: h for h in r.query("SELECT * FROM rec_exam_lists")}
         if not k.reaches_all(identity, ARRANGE):
             mine = self._my_rooms(r, identity)
-            rows = [{**self._head(e, info, h), "room_code": mine[h["id"]][0], "duty": mine[h["id"]][1], "duty_label": x.DUTIES[mine[h["id"]][1]]}
+            rows = [{**self._head(e, info, h), "room_code": mine[h["id"]][0], "moved": self._moved(e, h, mine[h["id"]][0]), "rooms": [c for c, _ in e.rooms], "duty": mine[h["id"]][1], "duty_label": x.DUTIES[mine[h["id"]][1]]}
                     for e, info in exams.values() if (h := lists.get(e.id)) and h["id"] in mine]
             return {"items": sorted(rows, key=lambda y: y["starts_at"]), "can_arrange": False, "terms": [], "term_id": None, "label": SIMULATED_LABEL}
         infos = [info for _, info in exams.values()]
@@ -149,6 +155,7 @@ class ExamLists:
             raise missing("lịch thi")
         all_seats, proctors = self.seats_of(r, held), self.proctors_of(r, held)
         people, names, over = k.students(), k.names(), self._over(r, info)
+        later = {x["student_code"] for x in r.query("SELECT student_code FROM rec_exam_requests WHERE exam_id = ? AND status = 'APPROVED'", (exam.id,))} if k.enabled("exams.deferrals") else set()
         rooms = [code for code, _ in exam.rooms] + sorted({s["room_code"] for s in all_seats} - {code for code, _ in exam.rooms})
         seats_in = dict(exam.rooms)
         view = []
@@ -162,12 +169,14 @@ class ExamLists:
                              for p in proctors if p["room_code"] == room],
                 "recorded_at": max((s["recorded_at"] for s in seats if s["recorded_at"]), default=None),
                 "items": [{"candidate_no": s["candidate_no"], "student_code": s["student_code"], "display_name": (people.get(s["student_code"]) or {}).get("display_name"),
-                           "class_code": (people.get(s["student_code"]) or {}).get("class_code"), "over_limit": s["student_code"] in over, "presence": s["presence"],
+                           "class_code": (people.get(s["student_code"]) or {}).get("class_code"), "over_limit": s["student_code"] in over, "deferred": s["student_code"] in later, "presence": s["presence"],
                            "note": s["note"]} for s in seats]})
         lecturers = [{"subject_id": str(p["subject_id"]), "display_name": p.get("display_name"), "department_code": p.get("department_code")} for p in k.people()
                      if "LECTURER" in set(map(str, p.get("roles") or ())) and k.is_active(str(p["subject_id"]))] if office else []
         return {**self._head(exam, info, held), "sort": held["sort"] if held else x.NAME, "prefix": held["prefix"] if held else "", "rooms": view,
-                "stale": self._stale(r, exam, held, all_seats) if office else [], "students": len(k.class_list(r, info["id"])), "sorts": x.SORTS, "duties": x.DUTIES,
+                "stale": self._stale(r, exam, held, all_seats) if office else
+                    [f"Lịch thi đã đổi phòng ({', '.join(code for code, _ in exam.rooms) or 'chưa có phòng'}). Chờ Phòng Đào tạo lập lại danh sách trước khi đến phòng thi."]
+                    if held and mine and self._moved(exam, held, mine[0]) else [], "students": len(k.class_list(r, info["id"])), "sorts": x.SORTS, "duties": x.DUTIES,
                 "proctors_wanted": x.PROCTORS_WANTED, "limit_pct": LIMIT_PCT, "lecturers": sorted(lecturers, key=lambda y: str(y["display_name"])),
                 "can": {"arrange": office, "record": bool(held) and self._may_record(exam, held, office) is None}, "why_not": self._may_record(exam, held, office),
                 "label": SIMULATED_LABEL}
@@ -190,8 +199,9 @@ class ExamLists:
                 continue
             h = lists.get(e.id)
             seat = next((s for s in self.seats_of(r, h) if s["student_code"] in codes | {enrolment["student_code"]}), None)
+            moved = h is not None and seat is not None and self._moved(e, h, seat["room_code"])
             rows.append({**{key: v for key, v in self._head(e, info, None).items() if key not in ("status", "status_label", "revision")}, "published": h is not None,
-                         "candidate_no": seat["candidate_no"] if seat else None, "room_code": seat["room_code"] if seat else None, "rooms": [c for c, _ in e.rooms],
+                         "candidate_no": seat["candidate_no"] if seat else None, "room_code": seat["room_code"] if seat and not moved else None, "moved": moved, "rooms": [c for c, _ in e.rooms],
                          "past": e.ends_at <= k.now()})
         return {"items": sorted(rows, key=lambda y: (y["past"], y["starts_at"])), "label": SIMULATED_LABEL}
 
@@ -207,7 +217,7 @@ class ExamLists:
                 "title": [f"Danh sách dự {self._name(exam, info)}", f"{self._when(exam)}. {self.k.term_title(view['term_name'], view['year_code'])}. {view['status_label']}.", SIMULATED_LABEL],
                 "columns": ["STT", "Phòng", "Số báo danh", "Mã sinh viên", "Họ và tên", "Lớp", "Ghi chú", "Dự thi", "Ký tên"],
                 "rows": [[n, room, s["candidate_no"], s["student_code"], s["display_name"] or "", s["class_code"] or "",
-                          "; ".join(t for t in (f"Vắng quá {LIMIT_PCT}%" if s["over_limit"] else "", s["note"]) if t), said.get(s["presence"], ""), ""]
+                          "; ".join(t for t in ("Được hoãn thi" if s["deferred"] else "", f"Vắng quá {LIMIT_PCT}%" if s["over_limit"] else "", s["note"]) if t), said.get(s["presence"], ""), ""]
                          for n, (room, s) in enumerate(((y["room_code"], s) for y in view["rooms"] for s in y["items"]), 1)]}
 
     # ---------------------------------------------------------------------------------------------------------- build
@@ -224,12 +234,13 @@ class ExamLists:
         only(payload, {"exam_ids", "sort", "prefix", "renumber", "reason"})
         chosen, sort = self._many(r, payload), payload.get("sort") or x.NAME
         prefix = text_of(payload, "prefix", "tiền tố số báo danh", required=False, max_len=10)
-        if sort not in x.SORTS or not re.fullmatch(r"[A-Za-z0-9-]*", prefix):
+        if not isinstance(sort, str) or sort not in x.SORTS or not re.fullmatch(r"[A-Za-z0-9-]*", prefix):
             raise invalid("Cách xếp hoặc tiền tố số báo danh không hợp lệ (chỉ chữ không dấu, số và dấu gạch ngang).")
         if type(payload.get("renumber", False)) is not bool:
             raise invalid("Chọn có đánh lại số báo danh hay không.")
         renumber, people = bool(payload.get("renumber")), self.k.students()
         plan, made, any_published = Plan(), list[Row](), False
+        lecturers, numbered = {str(p["subject_id"]): p for p in self.k.people()}, dict[str, dict[str, set[str]]]()
         for exam, info in chosen:
             held, name = self.list_of(r, exam.id), self._name(exam, info)
             old, students = self.seats_of(r, held), self.k.class_list(r, info["id"])
@@ -264,13 +275,26 @@ class ExamLists:
                 plan.warnings.append(f"{name}: {len(over)} sinh viên vắng quá {LIMIT_PCT}% số giờ học được đánh dấu, vẫn có số báo danh.")
             published = held is not None and held["status"] == PUBLISHED
             any_published |= published
+            proctors = self.proctors_of(r, held)
+            staying, leaving = [p for p in proctors if p["room_code"] in used], [p for p in proctors if p["room_code"] not in used]
+            if leaving:
+                plan.warnings.append(f"{name}: {len(leaving)} giám thị của phòng không còn dùng sẽ thôi được phân công ("
+                                     + ", ".join(str((lecturers.get(p["subject_id"]) or {}).get("display_name") or "tài khoản không còn") for p in leaving) + "). Phân công lại sau khi lập xong.")
+            clash = Plan()
+            self._busy(r, exam, info, {p["subject_id"]: (p["room_code"], p["duty"]) for p in staying}, lecturers, clash)
+            if published:
+                plan.problems += clash.problems  # a published list never names one person in two rooms
+            else:
+                plan.warnings += [str(found["message"]) for found in clash.problems]
             if published:
                 accounts = {e["student_code"]: self.k.account_of(e, people) for e in students}
                 plan.notices += [{"to": to, "kind": NOTIFY, "title": f"Danh sách thi thay đổi: {info['course_name']}", "body": f"Số báo danh hoặc phòng thi của bạn đã đổi. {self._when(exam)}.",
                                   "link": "/exams"} for s in moved if (to := accounts.get(s.student_code))]
                 plan.notices += [{"to": p["subject_id"], "kind": NOTIFY, "title": f"Danh sách phòng thi thay đổi: {info['section_code']}", "body": f"Danh sách thí sinh phòng {p['room_code']} đã đổi. {self._when(exam)}.",
-                                  "link": f"/exams?id={exam.id}"} for p in self.proctors_of(r, held)]
-            for other, code, numbers in self._sharing(r, exam, used):
+                                  "link": f"/exams?id={exam.id}"} for p in staying]
+                plan.notices += [self._released(exam, info, p["subject_id"]) for p in leaving]
+            numbered[exam.id] = {room: {s.candidate_no for s in seats if s.room_code == room} for room in used}
+            for other, code, numbers in self._sharing(r, exam, used, {e.id: numbered.get(e.id, {}) for e, _ in chosen}):
                 if numbers & {s.candidate_no for s in seats}:
                     plan.warnings.append(f"{name}: phòng {code} cùng giờ có lớp {other['section_code']} dùng trùng số báo danh. Đặt tiền tố khác nhau cho hai lớp để khỏi nhầm.")
             made.append({"exam": exam, "held": held, "old": old, "seats": seats, "keep": keep, "gone": gone, "used": used})
@@ -278,13 +302,18 @@ class ExamLists:
         plan.data = {"made": made, "sort": sort, "prefix": prefix, "reason": reason}
         return plan
 
-    def _sharing(self, r: Any, exam: Exam, rooms: Sequence[str]) -> list[tuple[Row, str, set[str]]]:
-        """(class, room, its numbers there) of the other exams that sit in one of these rooms at the same time."""
+    def _released(self, exam: Exam, info: Mapping[str, Any], who: str) -> Row:
+        return {"to": who, "kind": NOTIFY, "title": f"Thôi coi thi: {info['section_code']}", "body": f"Bạn không còn coi {self._name(exam, info)}, {self._when(exam)}.", "link": "/exams"}
+
+    def _sharing(self, r: Any, exam: Exam, rooms: Sequence[str], built: Mapping[str, Mapping[str, set[str]]] | None = None) -> list[tuple[Row, str, set[str]]]:
+        """(class, room, its numbers there) of the other exams that sit in one of these rooms at the same time. `built`: the numbers of the
+        lists made in the same go, instead of what is stored for them."""
         found = []
         for other, info in self._exams(r).values():
             if other.id != exam.id and other.starts_at < exam.ends_at and exam.starts_at < other.ends_at and set(rooms) & {code for code, _ in other.rooms}:
-                seats = self.seats_of(r, self.list_of(r, other.id))
-                found += [(info, code, numbers) for code in rooms if (numbers := {s["candidate_no"] for s in seats if s["room_code"] == code})]
+                seats = [] if built and other.id in built else self.seats_of(r, self.list_of(r, other.id))
+                there = built[other.id] if built and other.id in built else {code: {s["candidate_no"] for s in seats if s["room_code"] == code} for code in rooms}
+                found += [(info, code, numbers) for code in rooms if (numbers := there.get(code))]
         return found
 
     def _build(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
@@ -383,8 +412,7 @@ class ExamLists:
             changed = [w for w in wanted if old.get(w) != wanted[w]]
             gone = [w for w in old if w not in wanted]
             plan.effects.append(f"Báo cho {len(changed) + len(gone)} giảng viên có thay đổi.")
-            plan.notices = [self._told(exam, info, w, wanted[w]) for w in changed] + [
-                {"to": w, "kind": NOTIFY, "title": f"Thôi coi thi: {info['section_code']}", "body": f"Bạn không còn coi {self._name(exam, info)}, {self._when(exam)}.", "link": "/exams"} for w in gone]
+            plan.notices = [self._told(exam, info, w, wanted[w]) for w in changed] + [self._released(exam, info, w) for w in gone]
         else:
             plan.effects.append("Giảng viên được báo khi danh sách được công bố.")
         return plan
@@ -401,14 +429,14 @@ class ExamLists:
                 continue  # two classes in one room are watched by the same people
             if p["subject_id"] in wanted and other and other[0].starts_at < exam.ends_at and exam.starts_at < other[0].ends_at:
                 plan.problems.append({"code": "PROCTOR_BUSY", "ref": p["subject_id"], "message":
-                                      f"{people[p['subject_id']].get('display_name')}: đang được phân công coi {self._name(*other)}, phòng {p['room_code']}, cùng giờ."})
+                                      f"{(people.get(p['subject_id']) or {}).get('display_name') or 'Một giám thị'}: đang được phân công coi {self._name(*other)}, phòng {p['room_code']}, cùng giờ."})
         teaching = [i for i in self.k.classes_where(r) if i["lecturer_subject_id"] in wanted]
         for section_id, lessons in self.k.lessons_of(self.k.snapshot(r), teaching).items():
             i = next(y for y in teaching if y["id"] == section_id)
             if any(not n.cancelled and n.session.starts_at < exam.ends_at and exam.starts_at < n.session.ends_at for n in lessons):
-                plan.warnings.append(f"{people[i['lecturer_subject_id']].get('display_name')}: có giờ dạy lớp {i['section_code']} cùng lúc.")
+                plan.warnings.append(f"{i['lecturer_name']}: có giờ dạy lớp {i['section_code']} cùng lúc.")
         if info["lecturer_subject_id"] in wanted:
-            plan.warnings.append(f"{people[info['lecturer_subject_id']].get('display_name')}: đang dạy chính lớp này.")
+            plan.warnings.append(f"{info['lecturer_name']}: đang dạy chính lớp này.")
 
     def _proctors(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         d = plan.data
@@ -422,6 +450,7 @@ class ExamLists:
     def _plan_publish(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"exam_ids"})
         plan, chosen, people = Plan(), [], self.k.students()
+        lecturers = {str(p["subject_id"]): p for p in self.k.people()}
         for exam, info in self._many(r, payload):
             held, name = self.list_of(r, exam.id), self._name(exam, info)
             seats, proctors = self.seats_of(r, held), self.proctors_of(r, held)
@@ -434,6 +463,10 @@ class ExamLists:
                 plan.problems.append({"code": "EXAM_STARTED", "ref": exam.id, "message": f"{name}: đã đến giờ thi."})
                 continue
             plan.problems += [{"code": "LIST_STALE", "ref": exam.id, "message": f"{name}: {why} Lập lại trước khi công bố."} for why in self._stale(r, exam, held, seats)]
+            self._busy(r, exam, info, {p["subject_id"]: (p["room_code"], p["duty"]) for p in proctors}, lecturers, plan)
+            for other, code, numbers in self._sharing(r, exam, sorted({s["room_code"] for s in seats})):
+                if numbers & {s["candidate_no"] for s in seats if s["room_code"] == code}:
+                    plan.warnings.append(f"{name}: phòng {code} cùng giờ có lớp {other['section_code']} dùng trùng số báo danh. Đặt tiền tố khác nhau cho hai lớp để khỏi nhầm.")
             for room in sorted({s["room_code"] for s in seats}):
                 count = sum(p["room_code"] == room for p in proctors)
                 if count < x.PROCTORS_WANTED:
@@ -520,7 +553,7 @@ class ExamLists:
             exam, info = exams.get(lists[list_id]["exam_id"], (None, None)) if list_id in lists else (None, None)
             if exam is None or info is None:
                 continue
-            if now <= exam.ends_at and exam.starts_at <= now + timedelta(days=3):
+            if now <= exam.ends_at and exam.starts_at <= now + TELL_AHEAD:
                 say("EXAM_WATCH", info, exam_id=exam.id, room_code=room, starts_at=iso(exam.starts_at))
             elif exam.ends_at < now <= exam.ends_at + EDIT_AFTER and any(s["presence"] is None for s in self.seats_of(r, lists[list_id]) if s["room_code"] == room):
                 say("EXAM_RECORD", info, exam_id=exam.id, room_code=room, starts_at=iso(exam.starts_at))

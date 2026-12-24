@@ -6,7 +6,7 @@ import { CheckedForm, Field } from "@/components/shared/fields";
 import { gradesApi, type Component } from "@/lib/records-api";
 import { assignmentsApi, type Assignment } from "@/lib/study-api";
 import { addDays, clock, vnDate, vnToday } from "@/lib/vn-date";
-import { RecordOutcome, useLoad, useRecordWrite, useUnsaved } from "./shared";
+import { LoadError, RecordOutcome, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 /** "2026-12-31T23:00" as Vietnam reads it, and back to an instant. */
 const local = (iso: string) => `${vnDate(iso)}T${clock(iso)}`;
@@ -57,12 +57,13 @@ export function AssignmentForm({ sectionId, old, onClose, onDone }: { sectionId:
         </fieldset>
         {allowLate && <Field label="Nhận bài muộn đến"><DateInput type="datetime-local" required value={late} onChange={event => setLate(event.target.value)} /></Field>}
         {allowLate && <Field label="Trừ khi nộp muộn (%)" hint="Phần trăm số điểm, trừ một lần."><input name="penalty" type="number" min={0} max={100} required defaultValue={old?.late_until ? old.late_penalty_pct : 10} /></Field>}
-        <Field label="Tính vào điểm" hint={parts.length || !sheet.data ? "Điểm chỉ vào bảng điểm khi bạn chuyển, sau khi trả bài." : "Học phần chưa có cơ cấu điểm."}>
+        <Field label="Tính vào điểm" hint={sheet.error ? "Chưa tải được cơ cấu điểm của học phần." : parts.length || !sheet.data ? "Điểm chỉ vào bảng điểm khi bạn chuyển, sau khi trả bài." : "Học phần chưa có cơ cấu điểm."}>
           <select value={part} onChange={event => setPart(event.target.value)}><option value="">Không tính</option>{part && !parts.some(p => p.key === part) && <option value={part}>{part}</option>}{parts.map(p => <option key={p.key} value={p.key}>{p.label} ({p.weight_pct}%)</option>)}</select>
         </Field>
         {part && <Field label="Hệ số" hint="So với các bài khác cùng thành phần."><input name="weight" type="number" min={1} max={100} required defaultValue={old?.weight ?? 1} /></Field>}
         {!open && <div className="campus-field" data-wide><div className="rec-checks"><label><input type="checkbox" checked={draft} onChange={event => setDraft(event.target.checked)} /> Chỉ lưu bản nháp, chưa giao cho lớp</label></div></div>}
       </CheckedForm>
+      {sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}
       <RecordOutcome write={write} />
     </>
   );

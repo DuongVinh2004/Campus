@@ -27,10 +27,31 @@ export function placeOf(node: Element | null): Place | null {
   return { element: node, around };
 }
 
+/** A panel that was drawn anew under the same name stands for the one that is gone. */
+const standing = (part: HTMLElement) => {
+  const name = part.getAttribute("aria-label");
+  return usable(part) || !name ? part : [...document.querySelectorAll<HTMLElement>(REGION)].find(other => other.getAttribute("aria-label") === name) ?? part;
+};
+
+/**
+ * After a write the page is drawn anew, once for the answer and once more for the list: while that goes on, focus that was dropped is
+ * put back. Nothing is taken from somebody who has moved on.
+ */
+export function keepFocus(place: Place | null, forMs = 2500) {
+  if (!place) return;
+  const until = Date.now() + forMs;
+  const look = () => {
+    if (typeof document === "undefined") return;
+    if (focusLost()) focusBack(place);
+    if (Date.now() < until) setTimeout(look, 150);
+  };
+  setTimeout(look, 0);
+}
+
 export function focusBack(place: Place | null) {
   if (!place) return;
   if (usable(place.element)) { place.element.focus(); return; }
-  const region = [...place.around, document.querySelector<HTMLElement>("main")].find(part => part && usable(part));
+  const region = [...place.around.map(standing), document.querySelector<HTMLElement>("main")].find(part => part && usable(part));
   if (!region) return;
   if (!region.hasAttribute("tabindex")) region.tabIndex = -1;
   region.focus({ preventScroll: true });

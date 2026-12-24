@@ -13,7 +13,9 @@ export type ConditionCode = "FAILED_RATIO" | "DEBT" | "TERM_AVERAGE" | "TOTAL_AV
 export interface Condition { code: ConditionCode; limit: number; op: string; value: number | null; touched: boolean | null }
 export type WarningStatus = "TOUCHED" | "CLEAR" | "OPEN" | "UNKNOWN";
 export interface StudyWarning {
-  status: WarningStatus; term_name: string; year_code: string; waiting: number; registered_credits: number; failed_credits: number; debt_credits: number;
+  status: WarningStatus;
+  /** Why nothing can be said (status UNKNOWN), and whether every earlier result of the student is known here. */
+  why?: "NO_RULE" | "HISTORY" | "NO_PROGRAMME" | "FIGURES" | null; history?: boolean; term_name: string; year_code: string; waiting: number; registered_credits: number; failed_credits: number; debt_credits: number;
   term_average_x100: number | null; total_average_x100: number | null; year_level: number | null; first_term: boolean; conditions: Condition[]; basis: string;
 }
 export interface Advisor { display_name: string | null; department_code: string | null; contact: string }
@@ -22,6 +24,8 @@ export interface Programme {
   earned_credits: number; total_credits: number | null; percent: number | null; required_left: number | null; average_x100: number | null; rank: string | null; year_level: number | null;
   semester_now: number | null; failed: number; behind: number; semesters: { semester_no: number; items: ProgrammeCourse[] }[]; outside: { course_code: string; course_name: string }[];
   warning: StudyWarning | null; advisor?: Advisor | null;
+  /** Set when results before this term are not in the application: the figures start here. */
+  since?: { term_name: string; year_code: string } | null;
 }
 
 // --------------------------------------------------------------------------------------------------------- advising
@@ -108,9 +112,9 @@ export interface ExamHead {
 }
 export interface ExamLine extends ExamHead {
   students?: number; seats?: number; rooms?: string[]; placed?: number; stale?: string[]; absent?: number; recorded?: boolean; proctors_lacking?: number;
-  room_code?: string; duty?: string; duty_label?: string;
+  room_code?: string; duty?: string; duty_label?: string; /** The timetable no longer has the exam in this room. */ moved?: boolean;
 }
-export interface Candidate { candidate_no: string; student_code: string; display_name: string | null; class_code: string | null; over_limit: boolean; presence: "PRESENT" | "ABSENT" | null; note: string }
+export interface Candidate { candidate_no: string; student_code: string; display_name: string | null; class_code: string | null; over_limit: boolean; /** Allowed to sit it later. */ deferred?: boolean; presence: "PRESENT" | "ABSENT" | null; note: string }
 export interface ExamRoom {
   room_code: string; seats: number; revision: number; recorded_at: string | null; items: Candidate[];
   proctors: { subject_id: string; display_name: string | null; duty: string; duty_label: string }[];
@@ -119,7 +123,7 @@ export interface ExamList extends ExamHead {
   sort: string; prefix: string; rooms: ExamRoom[]; stale: string[]; students: number; sorts: Record<string, string>; duties: Record<string, string>; proctors_wanted: number; limit_pct: number;
   lecturers: Lecturer[]; can: { arrange: boolean; record: boolean }; why_not: string | null;
 }
-export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; rooms: string[]; past: boolean }
+export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; /** The rooms changed after the list was made. */ moved?: boolean; rooms: string[]; past: boolean }
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export interface ExamRequest {
   id: string; exam_id: string; section_code: string; course_name: string; kind_label: string | null; starts_at: string | null; student_code: string; display_name: string | null; class_code: string | null;
@@ -152,6 +156,7 @@ export interface TaughtSession {
 export interface MakeupPlace { day: string; period_from: number; period_to: number; room_code?: string }
 export interface TeachingRequest extends TaughtSession {
   id: string; ask_reason: string; status: "PENDING" | "APPROVED" | "REJECTED" | "RETRACTED"; status_label: string; note: string | null; created_at: string; mine: boolean; proposed: MakeupPlace | null;
+  asked_by?: string | null; /** The class was given to somebody else after the request. */ lecturer_changed?: boolean;
 }
 export interface TeachingTerm { id: string; name: string; starts_on: string; ends_on: string; periods: { no: number; starts: string; ends: string }[] }
 export interface TeachingChanges { items: TeachingRequest[]; to_make_up: TaughtSession[]; made_up: TaughtSession[]; mine: TaughtSession[]; can_decide: boolean; can_ask: boolean; terms: TeachingTerm[] }
@@ -169,12 +174,13 @@ export const teachingApi = {
 };
 
 // ------------------------------------------------------------------------------------------------- the board's week
+/** `count` null: fewer than `fewer_than`; both null: held back, because it would give another group away. */
 export interface PeopleCount { count: number | null; fewer_than: number | null }
 export interface WeekDepartment { department_code: string | null; department_name: string; classes: number; planned: number; held: number; cancelled: number; not_taken: number; sheets: Record<string, number>; overdue: number }
 export interface BoardWeek {
   from: string; to: string; term: { id: string; name: string; year_code: string } | null; departments: WeekDepartment[];
   totals: Record<"classes" | "planned" | "held" | "cancelled" | "not_taken" | "overdue", number>; to_make_up: number; sheet_states: Record<string, string>; attendance: boolean; grades: boolean;
-  exams: { coming: number; without_list: number; days: number; deferrals_waiting: number } | null; warnings: { touched: PeopleCount; clear: PeopleCount; waiting: PeopleCount; basis: string } | null;
+  exams: { coming: number; without_list: number; days: number; deferrals_waiting: PeopleCount } | null; warnings: { touched: PeopleCount; clear: PeopleCount; waiting: PeopleCount; unknown: PeopleCount; basis: string } | null;
   cases: { open: number; overdue: number; new_in_7_days: number } | null;
 }
 export const overviewApi = { week: () => get<BoardWeek>("/v1/overview/week") };

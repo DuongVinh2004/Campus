@@ -9,7 +9,7 @@ import { dayMonth, fullDate } from "@/lib/vn-date";
 import { Empty, Facts, Forbidden, Loading, LoadError, RecordsNote, useLoad } from "./shared";
 
 const WHO = "Ban giám hiệu và Phòng Đào tạo";
-const people = (n: PeopleCount) => n.count === null ? `dưới ${n.fewer_than}` : String(n.count);
+const people = (n: PeopleCount) => n.count !== null ? String(n.count) : n.fewer_than !== null ? `dưới ${n.fewer_than}` : "không nêu";
 
 export function BoardWeek() {
   const gate = roleGate(useShellActor(), ["ACADEMIC_BOARD", "TRAINING_OFFICER"]);
@@ -47,10 +47,10 @@ function Numbers({ data }: { data: Week }) {
           </table>
         )}
       </section>
-      {exams && <section className="campus-panel rec-panel" aria-label="Thi"><h2>Thi trong {exams.days} ngày tới</h2><Facts items={[{ label: "Kỳ thi", value: exams.coming }, { label: "Chưa công bố danh sách", value: exams.without_list }, { label: "Đơn hoãn thi đang chờ", value: exams.deferrals_waiting }]} /></section>}
+      {exams && <section className="campus-panel rec-panel" aria-label="Thi"><h2>Thi trong {exams.days} ngày tới</h2><Facts items={[{ label: "Kỳ thi", value: exams.coming }, { label: "Chưa công bố danh sách", value: exams.without_list }, { label: "Đơn hoãn thi đang chờ", value: people(exams.deferrals_waiting) }]} /></section>}
       {warnings && <section className="campus-panel rec-panel" aria-label="Điều kiện cảnh báo học tập"><h2>Điều kiện cảnh báo học tập</h2>
-        <Facts items={[{ label: "Sinh viên chạm điều kiện", value: people(warnings.touched) }, { label: "Không chạm", value: people(warnings.clear) }, { label: "Chưa đủ kết quả để xét", value: people(warnings.waiting) }]} />
-        <p className="campus-note">Theo {warnings.basis}, tính từ kết quả đã công bố ở đây. Đây không phải số quyết định cảnh báo.</p></section>}
+        <Facts items={[{ label: "Sinh viên chạm điều kiện", value: people(warnings.touched) }, { label: "Không chạm", value: people(warnings.clear) }, { label: "Chưa đủ kết quả để xét", value: people(warnings.waiting) }, { label: "Chưa đối chiếu được với quy chế", value: people(warnings.unknown) }]} />
+        <p className="campus-note">Theo {warnings.basis}, tính từ kết quả đã công bố ở đây. Đây không phải số quyết định cảnh báo. Nhóm dưới 5 sinh viên không ghi số cụ thể; “không nêu” là để không suy ra được nhóm đó.</p></section>}
       {cases && <section className="campus-panel rec-panel" aria-label="Hồ sơ thủ tục"><h2>Hồ sơ thủ tục</h2><Facts items={[{ label: "Đang xử lý", value: cases.open }, { label: "Quá hạn", value: cases.overdue }, { label: "Gửi trong 7 ngày qua", value: cases.new_in_7_days }]} /></section>}
     </>
   );

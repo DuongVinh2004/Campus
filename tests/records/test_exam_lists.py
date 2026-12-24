@@ -216,7 +216,9 @@ def test_the_first_page_of_a_proctor(ex):
     ready(ex)
     kinds = lambda: [i["kind"] for i in ex.records.waiting.of(ex["gv_cnpm"])["items"] if i["kind"].startswith("EXAM")]
     assert kinds() == []
-    ex.clock.set(2027, 11, 20, 9, 0)
+    ex.clock.set(2027, 11, 8, 8, 0)
+    assert kinds() == []
+    ex.clock.set(2027, 11, 8, 10, 0)
     assert kinds() == ["EXAM_WATCH"]
     ex.clock.set(2027, 11, 22, 11, 0)
     assert kinds() == ["EXAM_RECORD"]
@@ -265,3 +267,69 @@ def test_a_request_of_nobody_in_the_class(ex):
     r = ask(ex)
     ex.act("sv001", "exam_request.cancel", id=r)
     assert ask(ex) != r
+
+
+def move_exam(rw, exam_id, **fields):
+    with rw.store.tx() as c:
+        c.execute(f"UPDATE trn_exams SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), exam_id))
+
+
+def test_nobody_is_sent_to_a_room_the_exam_left(ex):
+    ready(ex)
+    move_exam(ex, ex.exam_id, rooms='[{"room_code": "H3-202", "seats": 6}]')
+    mine = [ex.records.exam_lists.mine(ex[f"sv00{n}"])["items"][0] for n in range(1, 6)]
+    assert all(m["moved"] and m["room_code"] is None and m["candidate_no"] and m["rooms"] == ["H3-202"] for m in mine)
+    assert ex.records.exam_lists.listed(ex["gv_cnpm"])["items"][0]["moved"] and "đã đổi phòng" in ex.records.exam_lists.one(ex["gv_cnpm"], ex.exam_id)["stale"][0]
+    preview = ex.ask("qldt", "exam_list.build", exam_ids=[ex.exam_id], reason="Đổi phòng thi theo lịch mới")
+    assert any("1 giám thị của phòng không còn dùng" in w and "GV_CNPM" in w for w in preview["warnings"])
+    ex.agree("qldt", preview)
+    assert any("Thôi coi thi" in n["title"] for n in ex.notices("gv_cnpm")) and not any("Thôi coi thi" in n["title"] for n in ex.notices("gv_khmt2"))
+    now = ex.records.exam_lists.mine(ex["sv001"])["items"][0]
+    assert not now["moved"] and now["room_code"] == "H3-202"
+
+
+def test_a_list_is_not_published_with_one_person_in_two_rooms(ex):
+    other = ex.exam(ex.web, rooms=(("H3-203", 40),), day=(2027, 11, 24))
+    for exam_id, code in ((ex.exam_id, "H3-201"), (other, "H3-203")):
+        ex.act("qldt", "exam_list.build", exam_ids=[exam_id])
+        ex.act("qldt", "exam_list.proctors", exam_id=exam_id, revision=1, proctors=[{"subject_id": ex["gv_khmt2"].subject_id, "room_code": code, "duty": "CHIEF"}])
+    publish(ex)
+    row = ex.store.one("SELECT starts_at, ends_at FROM trn_exams WHERE id = ?", (ex.exam_id,))
+    move_exam(ex, other, **row)
+    preview = ex.ask("qldt", "exam_list.build", exam_ids=[other])
+    assert not preview["problems"] and any("cùng giờ" in w for w in preview["warnings"]), "a draft may be mended first"
+    ex.agree("qldt", preview)
+    assert [x["code"] for x in ex.ask("qldt", "exam_list.publish", exam_ids=[other])["problems"]] == ["PROCTOR_BUSY"]
+    # The same with the list that is out already.
+    move_exam(ex, ex.exam_id, rooms='[{"room_code": "H3-201", "seats": 6}]')
+    assert [x["code"] for x in ex.ask("qldt", "exam_list.build", exam_ids=[ex.exam_id], reason="Dồn vào một phòng")["problems"]] == ["PROCTOR_BUSY"]
+
+
+def test_two_lists_made_in_one_go_for_one_room(ex):
+    other = ex.exam(ex.web, rooms=(("H3-201", 40),))
+    assert any("dùng trùng số báo danh" in w for w in ex.ask("qldt", "exam_list.build", exam_ids=[ex.exam_id, other])["warnings"])
+    ex.act("qldt", "exam_list.build", exam_ids=[ex.exam_id, other])
+    assert any("dùng trùng số báo danh" in w for w in ex.ask("qldt", "exam_list.publish", exam_ids=[ex.exam_id, other])["warnings"])
+
+
+@pytest.mark.parametrize("sort", [["NAME"], {"a": 1}, 3])
+def test_a_way_to_sort_that_is_no_word(ex, sort):
+    assert refused(ex.ask, "qldt", "exam_list.build", exam_ids=[ex.exam_id], sort=sort) == (422, "INVALID_INPUT")
+
+
+def test_who_was_there_is_not_let_off_without_a_word(ex):
+    ready(ex)
+    ex.clock.set(2027, 11, 22, 11, 0)
+    code = next(r["room_code"] for r in ex.records.exam_lists.one(ex["qldt"], ex.exam_id)["rooms"] for s in r["items"] if s["student_code"] == "22710001")
+    absent(ex, "qldt", code)
+    r = ask(ex)
+    preview = ex.ask("qldt", "exam_request.decide", id=r, approve=True)
+    assert any("có mặt" in w for w in preview["warnings"])
+    ex.agree("qldt", preview)
+    assert {s["student_code"]: s["deferred"] for s in room(ex, "qldt", code)["items"]}["22710001"]
+
+
+def test_a_midterm_promises_no_mark(ex):
+    ex.exam_id = ex.exam(ex.web, kind="MIDTERM", day=(2027, 9, 20))
+    preview = ex.ask("qldt", "exam_request.decide", id=ask(ex), approve=True)
+    assert "(I)" not in " ".join(preview["effects"]) and "giữa kỳ" in " ".join(preview["effects"])

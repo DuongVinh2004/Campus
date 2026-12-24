@@ -7,6 +7,7 @@ import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { say } from "@/lib/api/page-language";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
+import { keepFocus, placeOf } from "@/components/shared/focus";
 import {
   TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, newIdempotencyKey, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
@@ -132,6 +133,7 @@ export function useTrainingWrite() {
   const [error, setError] = useState<string | null>(null);
 
   const run = useCallback(async <T,>(action: WriteAction<T>, card: WriteCard): Promise<T | null> => {
+    const started = placeOf(document.activeElement);
     setBusy(true); setError(null); setFindings([]);
     try {
       const preview = await action.preview();
@@ -165,7 +167,7 @@ export function useTrainingWrite() {
       if (!ok) return null;
       const result = await confirmOnce(key => action.confirm(preview.preview_id, key), setError);
       setFindings([]);
-      if (result !== null) setError(null);
+      if (result !== null) { setError(null); keepFocus(started); }
       return result;
     } catch (caught) {
       setError(trainingErrorMessage(caught));

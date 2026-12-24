@@ -2,7 +2,7 @@
 
 // One exam: its rooms with everybody's number. A proctor sees their own room and writes who did not come; the training office also moves
 // people between rooms and names the proctors.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n";
 import { examsApi, type Candidate, type ExamList, type ExamRoom } from "@/lib/study-api";
 import { termName } from "@/lib/training-api";
 import { fullDate, slotText, whenIn } from "@/lib/vn-date";
-import { Empty, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
+import { Empty, KeepTyped, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 export function ExamRoomSheet({ id }: { id: string }) {
   const t = useT();
@@ -27,8 +27,8 @@ export function ExamRoomSheet({ id }: { id: string }) {
       <div className="rec-print-head"><p><strong>DANH SÁCH DỰ THI</strong></p></div>
       <section className="campus-panel rec-panel" aria-label="Kỳ thi">
         <div className="campus-panel-head"><h2>{data.course_name}, lớp {data.section_code}</h2><span className="campus-pill" data-tone={data.status === "PUBLISHED" ? "success" : undefined}>{data.status_label}</span></div>
-        <p>{data.kind_label} · {slotText(data.starts_at, data.ends_at, t)}/{fullDate(data.starts_at).slice(-4)} · {termName({ name: data.term_name, year_code: data.year_code })}{data.note && `. ${data.note}`}</p>
-        {data.stale.length > 0 && <div className="campus-alert" data-tone="warning"><div><strong>Danh sách cần lập lại</strong><ul>{data.stale.map(line => <li key={line}>{line}</li>)}</ul></div></div>}
+        <p>{data.kind_label} · {slotText(data.starts_at, data.ends_at, t).replace(",", `/${fullDate(data.starts_at).slice(-4)},`)} · {termName({ name: data.term_name, year_code: data.year_code })}{data.note && `. ${data.note}`}</p>
+        {data.stale.length > 0 && <div className="campus-alert" data-tone="warning"><div><strong>{data.can.arrange ? "Danh sách cần lập lại" : "Lịch thi đã đổi"}</strong><ul>{data.stale.map(line => <li key={line}>{line}</li>)}</ul></div></div>}
         {people.some(p => p.over_limit) && <p className="campus-note">Người vắng quá {data.limit_pct}% giờ học được đánh dấu để biết. Việc có được dự thi hay không do trường quyết định.</p>}
         {data.status && <div className="rec-actions">
           <button type="button" className="fluent-btn-secondary" onClick={() => window.print()}><Printer size={18} aria-hidden="true" />In danh sách</button>
@@ -38,7 +38,7 @@ export function ExamRoomSheet({ id }: { id: string }) {
         {data.can.arrange && data.status && Date.parse(data.starts_at) > Date.now() && <Rebuild key={data.revision} data={data} onDone={found.reload} />}
         {part === "proctors" && <Proctors data={data} onClose={() => setPart(null)} onDone={() => { setPart(null); found.reload(); }} />}
       </section>
-      {!data.status && <Empty>Kỳ thi này chưa có danh sách. Chọn kỳ thi ở trang trước rồi bấm “Lập danh sách”.</Empty>}
+      {!data.status && <Empty>{Date.parse(data.starts_at) > Date.now() ? "Kỳ thi này chưa có danh sách. Chọn kỳ thi ở trang trước rồi bấm “Lập danh sách”." : "Kỳ thi đã diễn ra mà không lập danh sách ở đây nên không có số báo danh và người vắng thi."}</Empty>}
       {data.rooms.filter(room => room.items.length > 0).map(room => <Room key={`${room.room_code}:${room.revision}`} data={data} room={room} onDone={found.reload} />)}
     </>
   );
@@ -63,6 +63,7 @@ function Rebuild({ data, onDone }: { data: ExamList; onDone: () => void }) {
         {renumber && <Field label="Xếp theo"><select name="sort" defaultValue={data.sort}>{Object.entries(data.sorts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>}
         {renumber && <Field label="Tiền tố số báo danh" hint="Chữ không dấu, số, gạch ngang. Có thể để trống."><input name="prefix" maxLength={10} pattern="[A-Za-z0-9\-]*" data-hint="chữ không dấu, số và gạch ngang" defaultValue={data.prefix} /></Field>}
         {data.status === "PUBLISHED" && <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>}
+        <KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
     </>
@@ -76,6 +77,8 @@ function Room({ data, room, onDone }: { data: ExamList; room: ExamRoom; onDone: 
   const before = Object.fromEntries(room.items.filter(p => p.presence === "ABSENT").map(p => [p.student_code, p.note]));
   const [writing, setWriting] = useState(false);
   const [absent, setAbsent] = useState<Record<string, string>>(before);
+  const table = useRef<HTMLTableElement>(null);
+  useEffect(() => { if (writing) table.current?.querySelector<HTMLElement>("input")?.focus(); }, [writing]);
   const [moving, setMoving] = useState<Candidate | null>(null);
   const dirty = JSON.stringify(absent) !== JSON.stringify(before);
   useUnsaved(writing && dirty);
@@ -94,12 +97,12 @@ function Room({ data, room, onDone }: { data: ExamList; room: ExamRoom; onDone: 
       <p>{room.proctors.length ? room.proctors.map(p => `${p.duty_label}: ${p.display_name ?? "tài khoản không còn"}`).join("; ") : "Chưa có giám thị"}{room.recorded_at && `. Đã ghi vắng thi ${whenIn(room.recorded_at, t)}`}</p>
       <CheckedForm label={`Vắng thi phòng ${room.room_code}`} submit="Lưu vắng thi" busy={write.busy} className={writing ? "" : "rec-plain-form"} onEdit={write.clear} onSubmit={form => void save(form)}>
         <div className="campus-field" data-wide>
-          <table className="campus-table campus-rows rec-candidates">
+          <table ref={table} className="campus-table campus-rows rec-candidates">
             <thead><tr><th scope="col">Số báo danh</th><th scope="col">Mã sinh viên</th><th scope="col">Họ và tên</th><th scope="col">Lớp</th><th scope="col">{writing ? "Vắng thi" : "Dự thi"}</th><th scope="col" className="rec-sign">Ký tên</th></tr></thead>
             <tbody>{room.items.map(p => (
               <tr key={p.student_code}>
                 <td className="rec-code">{p.candidate_no}</td><td className="rec-code" data-label="Mã sinh viên">{p.student_code}</td>
-                <th scope="row">{p.display_name ?? "Chưa có tên"}{p.over_limit && <small className="campus-warn">Vắng quá {data.limit_pct}% giờ học</small>}</th>
+                <th scope="row">{p.display_name ?? "Chưa có tên"}{p.deferred && <small className="campus-warn">Được hoãn thi</small>}{p.over_limit && <small className="campus-warn">Vắng quá {data.limit_pct}% giờ học</small>}</th>
                 <td data-label="Lớp" data-empty={!p.class_code || undefined}>{p.class_code}</td>
                 <td data-label={writing ? "Vắng thi" : "Dự thi"}>{writing ? (
                   <span className="rec-absent"><label><input type="checkbox" checked={p.student_code in absent} onChange={() => flip(p.student_code)} /> Vắng<span className="sr-only"> thi, {p.display_name}</span></label>

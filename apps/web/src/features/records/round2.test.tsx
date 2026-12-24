@@ -198,8 +198,9 @@ it("asks for a session off with a make-up session of the same length", async () 
 it("tells the board numbers and hides a small number of students", async () => {
   here.roles = ["ACADEMIC_BOARD"];
   fakeApi({ "GET /v1/overview/week": () => ({ from: "2026-12-21", to: "2026-12-27", term: { id: "t1", name: "Học kỳ 1", year_code: "2026-2027" }, departments: [{ department_code: "BM", department_name: "Bộ môn A", classes: 3, planned: 4, held: 2, cancelled: 1, not_taken: 1, sheets: { DRAFT: 2, PUBLISHED: 1 }, overdue: 1 }],
-    totals: { classes: 3, planned: 4, held: 2, cancelled: 1, not_taken: 1, overdue: 1 }, to_make_up: 2, sheet_states: { DRAFT: "Đang nhập", PUBLISHED: "Đã công bố" }, attendance: true, grades: true, exams: null, warnings: { touched: { count: null, fewer_than: 5 }, clear: { count: 40, fewer_than: null }, waiting: { count: 0, fewer_than: null }, basis: "QĐ 1486 Điều 11.1" }, cases: null }) });
+    totals: { classes: 3, planned: 4, held: 2, cancelled: 1, not_taken: 1, overdue: 1 }, to_make_up: 2, sheet_states: { DRAFT: "Đang nhập", PUBLISHED: "Đã công bố" }, attendance: true, grades: true, exams: null, warnings: { touched: { count: null, fewer_than: 5 }, clear: { count: 40, fewer_than: null }, waiting: { count: 0, fewer_than: null }, unknown: { count: null, fewer_than: null }, basis: "QĐ 1486 Điều 11.1" }, cases: null }) });
   show(<BoardWeek />);
   expect(await screen.findByText("dưới 5")).toBeTruthy();
+  expect(screen.getByText("không nêu")).toBeTruthy(); // held back, so that the small group cannot be worked out
   expect(screen.getByRole("rowheader", { name: "Bộ môn A" }).closest("tr")!.textContent).toMatch(/đang nhập 2, đã công bố 1.*1 lớp quá hạn/);
 });

@@ -118,7 +118,12 @@ class Assignments:
     def score_of(row: Mapping[str, Any], mark: Mapping[str, Any], attempts: list[Row]) -> int:
         """The mark that counts, after what is taken off when the attempt that was marked came late."""
         marked = next((x for x in attempts if x["attempt"] == mark["attempt"]), None)
-        return a.counted(mark["score_x10"], bool(marked and marked["late"]), row["late_penalty_pct"])
+        return a.counted(mark["score_x10"], marked is not None and Assignments.was_late(row, marked), row["late_penalty_pct"])
+
+    @staticmethod
+    def was_late(row: Mapping[str, Any], attempt: Mapping[str, Any]) -> bool:
+        """Against the deadline as it stands now: moving it back is for those who had handed in already too."""
+        return datetime.fromisoformat(attempt["submitted_at"]) > datetime.fromisoformat(row["due_at"])
 
     def _head(self, row: Mapping[str, Any], info: Mapping[str, Any]) -> Row:
         phase = self.phase(row)
@@ -159,7 +164,7 @@ class Assignments:
         own = self.attempts(r, row["id"], code).get(code, [])
         mark = self.marks(r, row["id"]).get(code)
         back = mark if mark and mark["returned_at"] else None
-        return {"attempts": len(own), "submitted_at": own[-1]["submitted_at"] if own else None, "late": bool(own and own[-1]["late"]),
+        return {"attempts": len(own), "submitted_at": own[-1]["submitted_at"] if own else None, "late": bool(own) and self.was_late(row, own[-1]),
                 "score_x10": self.score_of(row, back, own) if back else None, "returned_at": back["returned_at"] if back else None}
 
     def one(self, identity: IdentityContext, assignment_id: str) -> Row:
@@ -181,7 +186,7 @@ class Assignments:
         return view | {
             "mine": self._own_state(r, row, code), "can": {"manage": False, "submit": self.why_not(row, own, mark) is None},
             "why_not": self.why_not(row, own, mark), "waiting_files": [self.file_view(x) for x in waiting],
-            "submissions": [{"attempt": x["attempt"], "body": x["body"], "submitted_at": x["submitted_at"], "late": bool(x["late"]),
+            "submissions": [{"attempt": x["attempt"], "body": x["body"], "submitted_at": x["submitted_at"], "late": self.was_late(row, x),
                              "files": [self.file_view(f) for f in files.get(x["id"], [])]} for x in reversed(own)],
             "mark": {"score_x10": self.score_of(row, back, own), "before_penalty_x10": back["score_x10"], "feedback": back["feedback"], "attempt": back["attempt"],
                      "returned_at": back["returned_at"]} if back else None}
@@ -210,7 +215,7 @@ class Assignments:
             last = own[-1] if own else None
             items.append({
                 "no": no, "student_code": code, "display_name": person.get("display_name"), "class_code": person.get("class_code"), "attempts": len(own),
-                "submission": {"attempt": last["attempt"], "body": last["body"], "submitted_at": last["submitted_at"], "late": bool(last["late"]),
+                "submission": {"attempt": last["attempt"], "body": last["body"], "submitted_at": last["submitted_at"], "late": self.was_late(row, last),
                                "files": [self.file_view(f) for f in files.get(last["id"], [])]} if last else None,
                 "score_x10": mark["score_x10"] if mark else None, "counted_x10": self.score_of(row, mark, own) if mark else None,
                 "feedback": mark["feedback"] if mark else "", "returned_at": mark["returned_at"] if mark else None,
@@ -316,6 +321,10 @@ class Assignments:
             raise conflict("WAY_USED", "Đã có sinh viên nộp nên không bỏ bớt cách nộp.")
         if sent and values["instructions"] != old["instructions"]:
             plan.warnings.append(f"{len(sent)} sinh viên đã nộp theo đề cũ. Nếu đề đổi nhiều, hãy báo lớp nộp lại.")
+        freed = sum(self.was_late(old, own[-1]) and not self.was_late(values, own[-1]) for own in sent.values())
+        if freed:
+            plan.warnings.append(f"{freed} bài đang ghi nộp muộn sẽ thành đúng hạn" + (" và không còn bị trừ điểm." if old["late_penalty_pct"] else ".")
+                                 + (" Điểm đã đưa vào bảng điểm không tự đổi, cần đưa vào lại." if old["component_key"] and old["returned_at"] else ""))
         if any(m["returned_at"] for m in self.marks(r, old["id"]).values()) and (values["late_penalty_pct"] != old["late_penalty_pct"]):
             raise conflict("RETURNED", "Đã trả bài nên không đổi mức trừ khi nộp muộn.")
 
@@ -449,6 +458,10 @@ class Assignments:
         plan.effects = [f"Lưu điểm của {len(real)} sinh viên, bài “{row['title']}”."]
         if shown:
             plan.effects.append(f"{len(shown)} sinh viên đã được trả bài: họ thấy điểm mới ngay và được báo.")
+            sheet = self.book.sheet_of(r, info["id"]) if row["component_key"] else None
+            if sheet is not None:
+                plan.warnings.append("Điểm đã đưa vào bảng điểm không tự đổi theo. " + ("Đưa điểm bài tập vào lại sau khi sửa." if sheet["status"] in EDITABLE
+                                     else "Bảng điểm đã gửi duyệt: cần xin trả lại bảng điểm hoặc đề nghị sửa điểm sau công bố."))
             plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Điểm bài tập đã sửa: {info['course_name']}", "body": f"Giảng viên đã sửa điểm hoặc nhận xét bài “{row['title']}”.",
                              "link": self.link(info, row["id"])} for code in shown if (to := self.k.account_of(enrolled[code], people))]
         if len(real) > len(shown):
@@ -520,28 +533,38 @@ class Assignments:
         if sheet is not None and sheet["status"] not in EDITABLE:
             raise conflict("SHEET_CLOSED", "Bảng điểm đã gửi duyệt nên không đưa điểm bài tập vào được.")
         sent, marks = {x["id"]: self.attempts(r, x["id"]) for x in back}, {x["id"]: self.marks(r, x["id"]) for x in back}
-        people, cells, blank, zeros = k.students(), [], [], 0
+        people, cells, blank, zeros, newcomers = k.students(), [], [], list[str](), list[str]()
+        since = {x["student_code"]: datetime.fromisoformat(x["since"]) for x in r.query(
+            "SELECT student_code, min(created_at) AS since FROM trn_enrolments WHERE section_id = ? GROUP BY 1", (info["id"],))}
         for e in k.class_list(r, info["id"]):
-            code, held, lacking = e["student_code"], [], 0
+            code, held, lacking, who = e["student_code"], [], 0, self.book.who(e, people)
             for x in back:
                 m = marks[x["id"]].get(code)
                 if m and m["returned_at"]:
                     held.append((self.score_of(x, m, sent[x["id"]].get(code, [])), x["weight"]))
                 elif missing_as_zero and code not in sent[x["id"]] and self.phase(x) == a.OVER:
+                    if k.joined_at(e) is not None and since[code] > datetime.fromisoformat(x["late_until"] or x["due_at"]):
+                        newcomers.append(who)  # could never hand it in
+                        lacking += 1
+                        continue
                     held.append((0, x["weight"]))
-                    zeros += 1
+                    zeros.append(who)
                 else:
                     lacking += 1
             value = None if lacking else a.average(held)
             if value is None:
-                blank.append(self.book.who(e, people))
+                blank.append(who)
             else:
                 cells.append({"enrolment_id": e["id"], "component_key": component_key, "value": g.mark_text(value)})
         warnings = [f"Tính từ {len(back)} bài đã trả: {', '.join('“' + x['title'] + '”' for x in back[:6])}{'…' if len(back) > 6 else ''}."]
         if len(rows) > len(back):
             warnings.append(f"{len(rows) - len(back)} bài gắn với thành phần này chưa trả nên chưa tính.")
         if zeros:
-            warnings.append(f"{zeros} lượt không nộp bài được tính 0 điểm.")
+            names = list(dict.fromkeys(zeros))
+            warnings.append(f"{len(zeros)} lượt không nộp bài được tính 0 điểm: {', '.join(names[:10])}{'…' if len(names) > 10 else ''}.")
+        if newcomers:
+            names = list(dict.fromkeys(newcomers))
+            warnings.append(f"{len(names)} sinh viên vào lớp sau khi bài đã hết hạn nên không bị tính 0: {', '.join(names[:10])}{'…' if len(names) > 10 else ''}.")
         if blank:
             warnings.append(f"{len(blank)} sinh viên chưa đủ điểm nên ô của họ giữ nguyên: {', '.join(blank[:5])}{'…' if len(blank) > 5 else ''}.")
         if not cells:
@@ -561,7 +584,7 @@ class Assignments:
             due = datetime.fromisoformat(row["due_at"])
             if STUDIES in ties[info["id"]] and now <= due and (due.astimezone(ICT).date() - self.k.today()).days <= 7:
                 mine = self.k.own_enrolment(r, identity, info["id"])
-                if mine and not self.attempts(r, row["id"], mine["student_code"]):
+                if mine and not self.attempts(r, row["id"], mine["student_code"]) and not (self.marks(r, row["id"]).get(mine["student_code"]) or {}).get("returned_at"):
                     say("ASSIGNMENT_DUE", info, assignment_id=row["id"], title=row["title"], due_at=row["due_at"])
             if TEACHES in ties[info["id"]] and now > due and (count := self._counts(r, row, info)["counts"]["to_mark"]):
                 say("ASSIGNMENT_TO_MARK", info, assignment_id=row["id"], title=row["title"], count=count)

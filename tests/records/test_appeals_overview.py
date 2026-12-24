@@ -4,7 +4,7 @@ import json
 import pytest
 
 from campus247.application.campus_ops.service import CampusOpsService
-from campus247.application.records.overview import people
+from campus247.application.records.overview import groups, people
 from records_helpers import refused
 
 CODE = "HS-2027-000001"
@@ -108,7 +108,7 @@ def test_the_week_in_numbers_and_without_a_name(rw):
     view = rw.records.overview.week(rw["bgh"])
     by = {d["department_code"]: d for d in view["departments"]}
     assert by["KHMT"]["classes"] == 2 and by["KHMT"]["planned"] == by["KHMT"]["held"] == 2 and by["KHMT"]["not_taken"] == 1, "AI-01 was handed in: nobody is asked about it any more"
-    assert by["CNPM"]["sheets"]["PUBLISHED"] == 1 and view["totals"]["classes"] == 3 and view["exams"] == {"coming": 1, "without_list": 1, "days": 14, "deferrals_waiting": 0}
+    assert by["CNPM"]["sheets"]["PUBLISHED"] == 1 and view["totals"]["classes"] == 3 and view["exams"] == {"coming": 1, "without_list": 1, "days": 14, "deferrals_waiting": {"count": 0, "fewer_than": None}}
     assert view["warnings"]["touched"] == {"count": 5, "fewer_than": None}, "for sv001 and sv002, who wait for ML-01, more than half has failed already"
     text = json.dumps(view, ensure_ascii=False)
     assert not any(x in text for x in ("SV001", "22710001", "GV_KHMT", rw["sv001"].subject_id))
@@ -121,3 +121,51 @@ def test_the_week_with_every_other_switch_off(rw):
     rw.off |= {"classes.attendance", "grades.book", "exams.lists", "grades.programme", "tickets.staff_queue"}
     view = rw.records.overview.week(rw["bgh"])
     assert (view["exams"], view["warnings"], view["cases"], view["sheet_states"], view["totals"]["not_taken"]) == (None, None, None, {}, 0)
+
+
+def test_one_small_group_takes_the_next_with_it():
+    hidden = {"count": None, "fewer_than": None}
+    assert groups({"a": 1, "b": 40, "c": 9, "d": 0}) == {"a": people(1), "b": people(40), "c": hidden, "d": people(0)}
+    assert groups({"a": 1, "b": 2, "c": 9}) == {"a": people(1), "b": people(2), "c": people(9)} and groups({"a": 3, "b": 0}) == {"a": people(3), "b": people(0)}
+
+
+def propose(rw, who="gv_khmt", section=None, value="9", **more):
+    section = section or rw.ai
+    return rw.ask(who, "grades.change_propose", section_id=section, enrolment_id=rw.enrolment["sv001", section], reason="Chấm sót câu 3", marks=[{"component_key": "CK", "value": value}], **more)
+
+
+def test_a_student_is_never_told_the_mark_stays_and_changes(ap):
+    early = propose(ap, origin="ERROR")
+    answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
+    assert refused(propose, ap, origin="APPEAL", ticket_code=CODE) == (409, "KEEP_WAITING") and refused(ap.agree, "gv_khmt", early) == (409, "KEEP_WAITING")
+    ap.act("qldt", "grades.appeal_confirm", id=answer, approve=False, note="Xem lại câu 3 giúp")
+    propose(ap, origin="APPEAL", ticket_code=CODE)
+
+
+def test_a_result_that_changed_since_is_not_confirmed(ap):
+    answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
+    preview = ap.ask("qldt", "grades.appeal_confirm", id=answer, approve=True)
+    with ap.store.tx() as c:  # as an older version of the application, or a correction that slipped in, would leave it
+        c.execute("UPDATE rec_results SET version = version + 1 WHERE enrolment_id = ?", (ap.enrolment["sv001", ap.ai],))
+    assert refused(ap.agree, "qldt", preview) == (409, "RESULT_CHANGED") and ticket(ap)["status"] == "SUBMITTED"
+
+
+def applied(rw, change, head):
+    warned = [rw.ask(head, "grades.change_decide", id=change, approve=True)]
+    rw.agree(head, warned[0])
+    warned.append(rw.ask("qldt", "grades.change_apply", id=change))
+    rw.agree("qldt", warned[1])
+    return [any("không đóng hồ sơ" in w for w in x["warnings"]) for x in warned]
+
+
+def test_a_correction_in_another_class_leaves_the_case_open(ap):
+    ap.published(ap.web, lecturer="gv_cnpm", head="head_cnpm")
+    change = ap.agree("gv_cnpm", propose(ap, "gv_cnpm", ap.web, origin="APPEAL", ticket_code=CODE))["id"]
+    assert applied(ap, change, "head_cnpm") == [True, True]
+    assert ticket(ap)["status"] == "SUBMITTED" and listed(ap, "gv_khmt")[0]["can_answer"]
+
+
+def test_a_correction_with_the_switch_off_answers_nothing(ap):
+    ap.off.add("grades.appeals")
+    change = ap.agree("gv_khmt", propose(ap, origin="APPEAL", ticket_code=CODE))["id"]
+    assert applied(ap, change, "head_khmt") == [False, False] and ticket(ap)["status"] == "SUBMITTED"

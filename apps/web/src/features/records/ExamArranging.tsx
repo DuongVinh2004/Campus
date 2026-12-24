@@ -1,7 +1,7 @@
 "use client";
 
 // The training office's side of /exams: every exam of a term, making the lists for several at once and publishing them.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Field, SearchField } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
@@ -12,6 +12,9 @@ import { Empty, Forbidden, Loading, LoadError, matches, RecordOutcome, TermSelec
 const TOGETHER = 40; // the API takes this many in one go
 type Filter = "all" | "none" | "draft" | "stale" | "lacking";
 
+/** The view stays while an exam is opened and closed again, until the page is loaded anew. */
+const last: { past: boolean; filter: Filter } = { past: false, filter: "all" };
+
 export function ExamArranging() {
   const t = useT();
   const [termId, setTermId] = useState("");
@@ -19,15 +22,16 @@ export function ExamArranging() {
   if (list.forbidden) return <Forbidden who="Phòng Đào tạo" />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading label={t("exm.loading")} />;
-  return <Lists key={`${list.data.term_id}:${list.data.items.map(x => x.revision).join()}`} data={list.data} onTerm={setTermId} onDone={list.reload} />;
+  return <Lists key={list.data.term_id} data={list.data} onTerm={setTermId} onDone={list.reload} />;
 }
 
 function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof examsApi.list>>; onTerm: (id: string) => void; onDone: () => void }) {
   const t = useT();
   const write = useRecordWrite();
   const now = Date.now();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [past, setPast] = useState(false);
+  const [filter, setFilter] = useState<Filter>(last.filter);
+  const [past, setPast] = useState(last.past);
+  useEffect(() => { Object.assign(last, { past, filter }); }, [past, filter]);
   const [words, setWords] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState("NAME");
@@ -38,9 +42,9 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
   const chosen = coming.filter(x => picked.has(x.exam_id));
   const toBuild = chosen.filter(x => !x.status || (x.status === "DRAFT" && x.stale!.length > 0)), toPublish = chosen.filter(x => x.status === "DRAFT" && !x.stale!.length);
   const flip = (id: string) => { write.clear(); setPicked(old => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; }); };
-  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) onDone(); };
-  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) onDone(); };
-  const chip = (key: Filter, label: string) => { const n = rows.filter(is[key]).length; return (n > 0 || key === "all") && <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <small>{n}</small></button>; };
+  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) { setPicked(new Set()); onDone(); } };
+  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) { setPicked(new Set()); onDone(); } };
+  const chip = (key: Filter, label: string) => { const n = rows.filter(is[key]).length; return (n > 0 || key === "all" || key === filter) && <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <small>{n}</small></button>; };
   return (
     <section className="campus-panel rec-panel" aria-label="Danh sách dự thi">
       <h2>{coming.filter(x => x.status === "PUBLISHED").length}/{coming.length} kỳ thi sắp tới đã công bố danh sách</h2>

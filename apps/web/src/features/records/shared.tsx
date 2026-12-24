@@ -5,10 +5,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, Info } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
-import { focusBack, focusLost, placeOf, type Place } from "@/components/shared/focus";
+import { focusBack, focusLost, keepFocus, placeOf, type Place } from "@/components/shared/focus";
 import { guardHistory } from "@/lib/history-guard";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type Absence, type AttendanceState, type OwnState, type RecordAction, type RecordProblem, type Term } from "@/lib/records-api";
+import { serverText } from "@/lib/server-text";
 import { termName, trainingErrorMessage } from "@/lib/training-api";
 import { clock, dayName, type Translate } from "@/lib/vn-date";
 import { searchKey } from "@/features/knowledge/platform-model";
@@ -69,11 +70,11 @@ export function useRecordWrite(): RecordWrite {
         cancelLabel: t("rec.back"), ...card,
         description: <>
           {card.description}
-          {preview.effects.length > 0 && <ul className="confirm-effects" data-testid="preview-effects">{preview.effects.map((line, index) => <li key={index}>{line}</li>)}</ul>}
+          {preview.effects.length > 0 && <ul className="confirm-effects" data-testid="preview-effects">{preview.effects.map((line, index) => <li key={index}>{serverText(line)}</li>)}</ul>}
           {preview.warnings.length > 0 && (
             <div className="campus-alert" data-tone="warning"><div>
               <strong>{t("rec.look")}</strong>
-              <ul>{preview.warnings.slice(0, 8).map((line, index) => <li key={index}>{line}</li>)}</ul>
+              <ul>{preview.warnings.slice(0, 8).map((line, index) => <li key={index}>{serverText(line)}</li>)}</ul>
               {preview.warnings.length > 8 && <p>{t("rec.moreLines", { n: preview.warnings.length - 8 })}</p>}
             </div></div>
           )}
@@ -81,7 +82,7 @@ export function useRecordWrite(): RecordWrite {
       });
       if (!ok) return null;
       const result = await confirmOnce(key => action.confirm(id, key), setError);
-      if (result !== null) setError(null);
+      if (result !== null) { setError(null); keepFocus(started.current); }
       return result;
     } catch (caught) {
       setError(trainingErrorMessage(caught));
@@ -94,6 +95,21 @@ export function useRecordWrite(): RecordWrite {
 
   const clear = useCallback(() => { setProblems([]); setError(null); }, []);
   return { run, busy, error, problems, clear };
+}
+
+/** Inside a form whose fields keep their own text (a reason, an answer): leaving asks first once something was typed. */
+export function KeepTyped() {
+  const mark = useRef<HTMLSpanElement>(null);
+  const [typed, setTyped] = useState(false);
+  useEffect(() => {
+    const form = mark.current?.closest("form");
+    if (!form) return;
+    const look = () => setTyped([...form.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input[name]:not([type=radio], [type=checkbox])")].some(x => x.value.trim() !== x.defaultValue.trim()));
+    form.addEventListener("input", look);
+    return () => form.removeEventListener("input", look);
+  }, []);
+  useUnsaved(typed);
+  return <span ref={mark} hidden />;
 }
 
 /**

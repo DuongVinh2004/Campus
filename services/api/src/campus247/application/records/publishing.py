@@ -383,6 +383,7 @@ class Publishing:
         if r.one("SELECT 1 AS x FROM rec_grade_changes WHERE sheet_id = ? AND enrolment_id = ? AND status IN ('PROPOSED','APPROVED')",
                  (sheet["id"], now["enrolment_id"])):
             raise conflict("CHANGE_OPEN", "Sinh viên này đang có một đề nghị sửa điểm chưa xong.")
+        self.before_change(r, now["enrolment_id"])
         return now
 
     def _proposal(self, r: Any, identity: IdentityContext, info: Row, sheet: Row, now: Row, marks: Mapping[str, int], standing: str, origin: str,
@@ -463,6 +464,7 @@ class Publishing:
                     data={"row": row, "info": info, "approve": approve, "note": note, "alone": alone})
         if approve and (now := self.current(r, row["enrolment_id"])):
             self._waiver(r, info, now, json.loads(row["after"]), row["reason"], plan)
+        plan.warnings += self.doubts_of(r, row, info) if approve else []
         plan.notices = self._tell(row["proposed_by"], f"Đề nghị sửa điểm {'được duyệt' if approve else 'không được duyệt'}: {info['section_code']}",
                                   f"Đề nghị sửa điểm của lớp {info['section_code']} đã được trả lời.", self.k.class_link(info, "grades"))
         if approve:
@@ -492,6 +494,7 @@ class Publishing:
         plan.expect["result"] = now["version"]
         plan.data = {"row": row, "info": info, "sheet": sheet, "now": now, "alone": alone,
                      "waiver": self._waiver(r, info, now, json.loads(row["after"]), row["reason"], plan)}
+        plan.warnings += self.doubts_of(r, row, info)
         to = self.k.account_of({"subject_id": None, "student_code": row["student_code"]}, people)
         plan.notices = (self._tell(to, f"Kết quả học phần đã cập nhật: {info['course_name']}",
                                    f"Kết quả lớp {info['section_code']} đã được cập nhật. Mở Kết quả học tập để xem.", self.k.class_link(info, "grades"))
@@ -516,6 +519,13 @@ class Publishing:
 
     def after_apply(self, c: Any, identity: IdentityContext, change: Mapping[str, Any], info: Mapping[str, Any]) -> None:
         """Whoever follows up on an applied correction puts themself here (appeals.py answers the case it came from)."""
+
+    def before_change(self, r: Any, enrolment_id: str) -> None:
+        """Whoever has a reason to stop a correction raises it here."""
+
+    def doubts_of(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> list[str]:
+        """What whoever decides on a correction or applies it should know about the case behind it."""
+        return []
 
     # --------------------------------------------------------------------------------------------------------- queue
     @staticmethod

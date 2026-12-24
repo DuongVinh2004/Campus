@@ -809,6 +809,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 notify_unless_off(ops_service.store, "LEARNING", messages, pref_kind=PREFERENCE)
 
         learning_service.inbox = learning_inbox
+
+    def own_advisor(actor):
+        records = getattr(app.state, "academic_records", None)
+        found = records.advising.for_student(actor) if records is not None and feature_service.enabled("advising.workspace") else None
+        return [found] if found else []
+
+    own_readers["advisor"] = ("Cố vấn học tập", own_advisor)
     app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
         ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]

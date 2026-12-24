@@ -52,6 +52,13 @@ def state_of(stands: Attempt | None, *, running: bool, ahead: bool) -> str:
     return WAITING if stands.letter in NOT_FINAL else FAILED
 
 
+def history_known(cohort: str | None, first_year: int | None, *, simulated: bool) -> bool:
+    """Whether what the application holds goes back to the student's first term. Cohort n of HUCE entered in 1955 + n (K71 in 2026, as its
+    teaching plan says); an older one has terms that were never entered here. A simulated programme starts where the simulation starts."""
+    number = "".join(ch for ch in cohort or "" if ch.isdigit())
+    return simulated or bool(number) and first_year is not None and 1955 + int(number) >= first_year
+
+
 def is_behind(state: str, semester_no: int, now_in: int | None) -> bool:
     return now_in is not None and semester_no < now_in and state in (FAILED, TODO)
 
@@ -75,6 +82,7 @@ class TermFigures:
     earned: int
     first_term: bool
     level: int | None
+    history: bool = True
 
     def inputs(self) -> dict[str, Any]:
         """For the rule. Until every result is there: only what the missing ones cannot change any more."""
@@ -83,17 +91,19 @@ class TermFigures:
             found |= {"semester.registered_credits": self.registered_credits, "semester.failed_credits": self.failed_credits}
         if self.waiting:
             return found
-        found["semester.is_first"] = self.first_term
-        for key, value in (("gpa.semester", self.term_average_x100), ("gpa.cumulative", self.total_average_x100)):
+        if self.history:
+            found["semester.is_first"] = self.first_term
+        for key, value in (("gpa.semester", self.term_average_x100), ("gpa.cumulative", self.total_average_x100 if self.history else None)):
             if value is not None:
                 found[key] = value / 100
-        if self.level is not None:
+        if self.level is not None and self.history:
             found["student.year_level"] = self.level
         return found
 
 
-def figures(attempts: Collection[Attempt], waiting: Collection[Taken], term_order: str, *, first_term: bool, total_credits: int, semesters: int) -> TermFigures:
-    """`attempts`: every published result of the student; `waiting`: the registrations of this term without one."""
+def figures(attempts: Collection[Attempt], waiting: Collection[Taken], term_order: str, *, first_term: bool, total_credits: int, semesters: int, history: bool = True) -> TermFigures:
+    """`attempts`: every published result of the student; `waiting`: the registrations of this term without one; `history`: whether these
+    are all the results the student ever had."""
     known = [a for a in attempts if a.term_order <= term_order]
     here = [a for a in known if a.term_order == term_order and a.counts]
     stands = official_attempts(known)
@@ -105,7 +115,7 @@ def figures(attempts: Collection[Attempt], waiting: Collection[Taken], term_orde
         # A course taken again this term may still be passed: until its result is there it is not a debt nobody can undo.
         debt_credits=sum(a.credits for a in stands.values() if a.counts and a.letter == "F" and a.course_code not in open_courses),
         term_average_x100=average_x100(here), total_average_x100=average_x100(stands.values()), earned=earned, first_term=first_term,
-        level=year_level(earned, total_credits, semesters))
+        level=year_level(earned, total_credits, semesters) if history else None, history=history)
 
 
 def _holds(pred: Mapping[str, Any], values: Mapping[str, Any]) -> bool | None:

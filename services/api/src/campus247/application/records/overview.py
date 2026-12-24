@@ -30,6 +30,15 @@ def people(n: int) -> Row:
     return {"count": None, "fewer_than": FEWEST} if 0 < n < FEWEST else {"count": n, "fewer_than": None}
 
 
+def groups(counts: dict[str, int]) -> dict[str, Row]:
+    """Groups that add up to a number the reader may know. When exactly one is told as "fewer than 5" the others would give it away, so
+    the smallest of them is held back too."""
+    told, small = {key: people(n) for key, n in counts.items()}, [key for key, n in counts.items() if 0 < n < FEWEST]
+    if len(small) == 1 and (rest := [key for key, n in counts.items() if n >= FEWEST]):
+        told[min(rest, key=lambda key: counts[key])] = {"count": None, "fewer_than": None}
+    return told
+
+
 class Overview:
     def __init__(self, k: Records, publishing: Publishing, programme: Programme, lists: ExamLists):
         self.k, self.publishing, self.programme, self.lists = k, publishing, programme, lists
@@ -86,13 +95,13 @@ class Overview:
         soon = [e for e, _ in self.lists._exams(r).values() if now < e.starts_at <= now + AHEAD]
         published = {x["exam_id"] for x in r.query("SELECT exam_id FROM rec_exam_lists WHERE status = 'PUBLISHED'")}
         waiting = r.one("SELECT count(*) AS n FROM rec_exam_requests WHERE status = 'PENDING'")["n"]
-        return {"coming": len(soon), "without_list": sum(e.id not in published for e in soon), "days": AHEAD.days, "deferrals_waiting": waiting}
+        return {"coming": len(soon), "without_list": sum(e.id not in published for e in soon), "days": AHEAD.days, "deferrals_waiting": people(waiting)}
 
     def _warnings(self, r: Any) -> Row | None:
         if not self.k.enabled("grades.programme"):
             return None
         found = [v["warning"]["status"] for v in self.programme.many(r, self.k.students()).values() if v["warning"]]
-        return {"touched": people(found.count(p.TOUCHED)), "clear": people(found.count(p.CLEAR)), "waiting": people(found.count(p.OPEN) + found.count(p.UNKNOWN)), "basis": p.BASIS}
+        return {**groups({"touched": found.count(p.TOUCHED), "clear": found.count(p.CLEAR), "waiting": found.count(p.OPEN), "unknown": found.count(p.UNKNOWN)}), "basis": p.BASIS}
 
     def _cases(self, r: Any, now: datetime) -> Row | None:
         if not self.k.enabled("tickets.staff_queue"):

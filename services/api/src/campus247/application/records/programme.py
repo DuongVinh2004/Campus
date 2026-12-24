@@ -89,6 +89,7 @@ class Programme:
         seen = [d for d in main if d in {x["starts_on"] for x in (*results, *taken)}]
         started = [d for d in main if seen and seen[0] <= d <= today]
         now_in = len(started) or None
+        history = p.history_known(person.get("cohort"), int(str(terms[0]["year_code"])[:4]) if terms else None, simulated=bool(plan and plan["simulated"]))
         total, semesters = (plan["total_credits"], plan["semesters"]) if plan else (0, 0)
         earned = rules.earned_credits(stands.values())
         states = {i.course_code: p.state_of(stands.get(i.course_code), running=i.course_code in running, ahead=i.course_code in ahead) for i in items}
@@ -105,14 +106,15 @@ class Programme:
             if plan else None,
             "earned_credits": earned, "total_credits": total or None, "percent": min(earned * 100 // total, 100) if total else None,
             "required_left": p.credits_left(items, states) if plan else None, "average_x100": rules.average_x100(stands.values()),
-            "rank": rules.rank_of(rules.average_x100(stands.values())), "year_level": p.year_level(earned, total, semesters), "semester_now": now_in,
+            "rank": rules.rank_of(rules.average_x100(stands.values())), "year_level": p.year_level(earned, total, semesters) if history else None, "semester_now": now_in,
+            "since": None if history or not terms else {"term_name": terms[0]["name"], "year_code": terms[0]["year_code"]},
             "failed": sum(s == p.FAILED for s in states.values()) if plan else sum(a.letter == "F" for a in stands.values()),
             "behind": sum(x["behind"] for s in by_semester.values() for x in s["items"]),
             "semesters": list(by_semester.values()), "outside": [{"course_code": c, "course_name": n} for c, n in outside],
-            "warning": self._warning(person, attempts, results, waiting, terms, total, semesters, seen, inside), "states": p.STATES, "label": SIMULATED_LABEL}
+            "warning": self._warning(person, attempts, results, waiting, terms, total, semesters, seen, inside, history), "states": p.STATES, "label": SIMULATED_LABEL}
 
     def _warning(self, person: Mapping[str, Any], attempts: Mapping[str, rules.Attempt], results: Iterable[Row], waiting: Iterable[Row], terms: Iterable[Row],
-                 total: int, semesters: int, seen: list[str], inside: frozenset[str] | None) -> Row | None:
+                 total: int, semesters: int, seen: list[str], inside: frozenset[str] | None, history: bool) -> Row | None:
         """Điều 11.1 at the end of the last main term with a published result; None before the first."""
         with_results = {row["term_id"] for row in results}
         term = next((t for t in reversed(list(terms)) if t["id"] in with_results), None)
@@ -120,16 +122,17 @@ class Programme:
             return None
         still = [p.Taken(x["course_code"], x["credits"], bool(x["counts_toward_credits"]) and (inside is None or x["course_code"] in inside))
                  for x in waiting if x["term_id"] == term["id"]]
-        f = p.figures(list(attempts.values()), still, term["starts_on"], first_term=term["starts_on"] == seen[0], total_credits=total, semesters=semesters)
+        f = p.figures(list(attempts.values()), still, term["starts_on"], first_term=term["starts_on"] == seen[0], total_credits=total, semesters=semesters, history=history)
         cohort = "".join(ch for ch in str(person.get("cohort") or "") if ch.isdigit()) or None
         answer = self.judge(f.inputs(), cohort, person.get("program_code"))
         status = p.verdict(str(answer["outcome"]), f.waiting)
         if answer["reason"] in ("NO_APPLICABLE_RULE", "RULE_STALE", "RULE_CONFLICT"):
             status = p.UNKNOWN
-        return {"status": status, "term_id": term["id"], "term_name": term["name"], "year_code": term["year_code"], "waiting": f.waiting,
+        why = None if status != p.UNKNOWN else "NO_RULE" if answer["reason"] in ("NO_APPLICABLE_RULE", "RULE_STALE", "RULE_CONFLICT") else "HISTORY" if not history else "NO_PROGRAMME" if not total else "FIGURES"
+        return {"status": status, "why": why, "history": history, "term_id": term["id"], "term_name": term["name"], "year_code": term["year_code"], "waiting": f.waiting,
                 "registered_credits": f.registered_credits, "failed_credits": f.failed_credits, "debt_credits": f.debt_credits,
                 "term_average_x100": f.term_average_x100, "total_average_x100": f.total_average_x100, "year_level": f.level, "first_term": f.first_term,
-                "conditions": p.conditions(answer["when"], answer["values"]) if status != p.UNKNOWN else [], "basis": p.BASIS}
+                "conditions": p.conditions(answer["when"], answer["values"]) if why != "NO_RULE" else [], "basis": p.BASIS}
 
 
 def rule_judge(vocabulary: Any, records: Callable[[], list[dict[str, Any]]]) -> Judge:

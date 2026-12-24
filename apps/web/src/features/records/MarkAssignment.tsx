@@ -9,7 +9,7 @@ import { gradesApi, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type SubmissionRow, type Submissions } from "@/lib/study-api";
 import { AssignmentForm } from "./AssignmentForm";
 import { BackToAssignments, HandedIn, Task } from "./AssignmentsPanel";
-import { Empty, Loading, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite, useUnsaved } from "./shared";
+import { Empty, KeepTyped, Loading, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 export function MarkAssignment({ id, section }: { id: string; section: ClassDetail }) {
   const task = useLoad(`assignment:${id}`, () => assignmentsApi.one(id));
@@ -37,7 +37,7 @@ export function MarkAssignment({ id, section }: { id: string; section: ClassDeta
           </>
         )}
       </section>
-      {data.status === "OPEN" && <Marks key={work.data.revision} data={work.data} onDone={reload} />}
+      {data.status === "OPEN" && <Marks data={work.data} onDone={reload} />}
       {data.status === "OPEN" && data.component_key && <ToSheet data={work.data} section={section} />}
     </>
   );
@@ -49,7 +49,7 @@ function Cancel({ id, opened, onClose, onDone }: { id: string; opened: boolean; 
   return (
     <>
       <CheckedForm label="Hủy bài tập" submit="Hủy bài tập" danger busy={write.busy} onClose={onClose} onSubmit={form => void send(form)}>
-        <Field wide label={opened ? `Lý do (ít nhất ${NOTE_MIN} ký tự)` : "Lý do"} hint={opened ? "Cả lớp đọc được lý do này." : undefined}><textarea name="reason" rows={2} required={opened} data-min={opened ? NOTE_MIN : undefined} maxLength={REASON_MAX} data-need="lý do" /></Field>
+        <Field wide label={opened ? `Lý do (ít nhất ${NOTE_MIN} ký tự)` : "Lý do"} hint={opened ? "Cả lớp đọc được lý do này." : undefined}><textarea name="reason" rows={2} required={opened} data-min={opened ? NOTE_MIN : undefined} maxLength={REASON_MAX} data-need="lý do" /></Field><KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
     </>
@@ -112,6 +112,7 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
           : unreturned > 0 && <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void giveBack()}>Trả bài cho {unreturned} sinh viên</button>}
       </div>
       <RecordOutcome write={write} />
+      {write.error && changed.length > 0 && <button type="button" className="fluent-btn-secondary rec-ask" onClick={() => { write.clear(); onDone(); }}>Tải bài và điểm mới, giữ phần đang gõ</button>}
     </section>
   );
 }
@@ -133,6 +134,7 @@ function ToSheet({ data, section }: { data: Submissions; section: ClassDetail })
       <div className="rec-checks"><label><input type="checkbox" checked={zero} onChange={event => { setZero(event.target.checked); write.clear(); }} /> Tính 0 điểm cho người không nộp bài đã hết hạn</label></div>
       <div className="rec-actions"><button type="button" className="fluent-btn-secondary" disabled={write.busy || !sheet.data} onClick={() => void send()}>Xem trước và đưa vào</button>
         <Link href={`/classes?id=${encodeURIComponent(section.id)}&tab=grades`} className="campus-text-button">Mở bảng điểm</Link></div>
+      {sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}
       {done && <p role="status" className="campus-alert" data-tone="success">Đã lưu vào bảng điểm nháp.</p>}
       <RecordOutcome write={write} />
     </section>

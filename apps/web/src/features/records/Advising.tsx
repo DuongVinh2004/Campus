@@ -12,7 +12,7 @@ import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
 import { ProgrammeView, useConditionText } from "./ProgrammeView";
 import { TranscriptView } from "./TranscriptView";
-import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, SaveFileButton, useLoad, useNumbers, useOpenPart, useRecordWrite } from "./shared";
+import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, SaveFileButton, useLoad, useNumbers, useOpenPart, useRecordWrite, KeepTyped } from "./shared";
 
 /** UAM advising.view. */
 const READERS = ["LECTURER", "TRAINING_OFFICER"];
@@ -104,7 +104,7 @@ function ClassLine({ item, lecturers, canAssign, onDone }: { item: AdvisedClass;
             {form === "assign" && <Field wide label="Giảng viên"><select name="who" required defaultValue="" data-need="giảng viên"><option value="" disabled>Chọn giảng viên</option>
               {lecturers.filter(x => x.subject_id !== advisor?.subject_id).map(x => <option key={x.subject_id} value={x.subject_id}>{x.display_name}{x.department_code ? ` (${x.department_code})` : ""}{x.classes?.length ? `, đang phụ trách ${x.classes.join(", ")}` : ""}</option>)}</select></Field>}
             {(form === "end" || advisor) && <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>}
-          </CheckedForm>
+          <KeepTyped /></CheckedForm>
         </div>
       )}
       <RecordOutcome write={write} />
@@ -160,7 +160,9 @@ function OneClass({ code }: { code: string }) {
 
 function Standing({ row }: { row: AdvisedStudent }) {
   const notes = [row.absent_over > 0 && `vắng quá 20% ở ${row.absent_over} lớp`, row.failed > 0 && `${row.failed} học phần chưa đạt`, row.behind > 0 && `${row.behind} học phần chậm`].filter(Boolean).join(", ");
-  return <>{row.warning === "TOUCHED" && <span className="campus-pill" data-tone="danger">Chạm điều kiện cảnh báo</span>} {notes ? <span>{notes[0].toUpperCase() + notes.slice(1)}</span> : row.warning !== "TOUCHED" && <span className="rec-share">Bình thường</span>}</>;
+  // "Không chạm" only when the figures were compared and none is touched; anything else says what is missing.
+  const said = row.warning === "CLEAR" ? "Không chạm điều kiện" : row.warning === "OPEN" ? "Chưa đủ kết quả để xét" : row.warning === "UNKNOWN" ? "Chưa xét được" : "Chưa có kết quả học kỳ nào";
+  return <>{row.warning === "TOUCHED" && <span className="campus-pill" data-tone="danger">Chạm điều kiện cảnh báo</span>} {notes && <span>{notes[0].toUpperCase() + notes.slice(1)}</span>} {row.warning !== "TOUCHED" && (!notes || row.warning !== "CLEAR") && <span className="rec-share">{said}</span>}</>;
 }
 
 function Contact({ code, value, onDone }: { code: string; value: string; onDone: () => void }) {
@@ -174,7 +176,7 @@ function Contact({ code, value, onDone }: { code: string; value: string; onDone:
     <>
       <CheckedForm label="Cách liên hệ" submit="Lưu" busy={write.busy} onEdit={write.clear} onClose={() => setOpen(false)} onSubmit={data => void save(data)}>
         <Field wide label="Cách liên hệ" hint="Cả lớp đọc được. Ví dụ: thứ Tư 14:00, phòng A1-301. Để trống nếu muốn bỏ."><input name="contact" maxLength={200} defaultValue={value} /></Field>
-      </CheckedForm>
+      <KeepTyped /></CheckedForm>
       <RecordOutcome write={write} />
     </>
   );

@@ -58,7 +58,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
      """SELECT t.name AS term, x.course_code, s.section_code, x.credits, x.version, x.score_x10 / 10.0 AS score, x.letter, x.standing, x.published_at,
         x.superseded_by IS NULL AS current FROM rec_results x """ + _OF_CLASS.format("x") + " ORDER BY x.published_at, x.course_code, x.version", ()),
     ("coursework", "Bài tập đã nộp", ("rec_submissions", "rec_assignments", "trn_enrolments", "trn_sections", "trn_terms"),
-     """SELECT t.name AS term, e.course_code, s.section_code, a.title, x.attempt, x.body, x.late, x.submitted_at,
+     """SELECT t.name AS term, e.course_code, s.section_code, a.title, x.attempt, x.body, julianday(x.submitted_at) > julianday(a.due_at) AS late, x.submitted_at,
         (SELECT json_group_array(f.filename) FROM rec_submission_files f WHERE f.submission_id = x.id) AS files FROM rec_submissions x
         JOIN rec_assignments a ON a.id = x.assignment_id """ + _OF_CLASS.format("x") + " ORDER BY x.submitted_at", ("files",)),
     ("coursework_marks", "Điểm bài tập đã trả", ("rec_assignment_marks", "rec_assignments"),
