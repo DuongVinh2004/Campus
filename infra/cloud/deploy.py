@@ -59,6 +59,8 @@ GATEWAY = ("scripts/gateway_sidecar.py", "services/api/src/campus247/infrastruct
 MODELS = ("scripts/serve_rag_models.py", "infra/cloud/start_models.sh", "infra/local/rag-fixture/*")
 GOOD_READINGS, READING_S, WAIT_READINGS = 8, 3, 110
 MIN_FREE_BYTES = 3 * 1024**3
+# The API reads the index once at its start and needs the models for it. The unit of an older version calls them ready too early.
+MODELS_ANSWER = ["curl", "-sf", "-o", "/dev/null", "--max-time", "5", "--retry", "240", "--retry-delay", "1", "--retry-all-errors", "http://127.0.0.1:18082/info"]
 GONE = {"rolled back", "taken back by hand"}  # results after which nothing of a deploy is left
 
 
@@ -290,9 +292,10 @@ def stop(host: Host) -> None:
 
 
 def to_start(plan: dict) -> list[list[str]]:
-    return [["systemctl", verb, name] for verb, name, wanted in (
-        ("restart", "campus247-models", plan["models"]), ("restart", "campus247-gateway", plan["gateway"]), ("start", "campus247-api", True),
-        ("restart", "campus247-frontend", plan["web"] or plan["units"]), ("start", "campus247-worker", True)) if wanted]
+    return [command for command, wanted in (
+        (["systemctl", "restart", "campus247-models"], plan["models"]), (MODELS_ANSWER, plan["models"]),
+        (["systemctl", "restart", "campus247-gateway"], plan["gateway"]), (["systemctl", "start", "campus247-api"], True),
+        (["systemctl", "restart", "campus247-frontend"], plan["web"] or plan["units"]), (["systemctl", "start", "campus247-worker"], True)) if wanted]
 
 
 def sync_packages(host: Host) -> None:

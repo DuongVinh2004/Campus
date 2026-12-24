@@ -134,6 +134,16 @@ def test_packages_migrations_units_web_and_proxy_only_when_they_changed(tmp_path
     assert server.host.caddyfile.read_text(encoding="utf-8") == "chat.example.edu.vn {\n\tencode zstd\n}\n"
 
 
+def test_the_api_starts_after_the_models_answer_in_a_deploy_and_in_its_rollback(tmp_path, repository, server):
+    commit(repository, {"infra/cloud/start_models.sh": "#!/bin/sh\n# 2\n"})
+    server.smoke_result = ["page"]
+    assert not server.install(repository, tmp_path)
+    order = [call for call in server.calls if "start campus247-" in call or call.startswith("curl")]
+    order.remove("systemctl start campus247-backup.service")
+    assert order[0] == "systemctl restart campus247-models" and order[1].startswith("curl -sf")
+    assert order == [*order[:2], "systemctl start campus247-api", "systemctl start campus247-worker"] * 2
+
+
 @pytest.mark.parametrize("failure", ["start campus247-api", "uv sync", "migrate", "build_frontend.sh", "caddy validate", "health", "smoke"])
 def test_any_failure_leaves_the_server_as_it_was(tmp_path, repository, server, failure):
     before = server.tree()

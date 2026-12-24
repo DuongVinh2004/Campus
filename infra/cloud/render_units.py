@@ -51,8 +51,9 @@ After=network.target
 # Run through bash: a checkout or bundle made on Windows does not keep the executable bit (status 203/EXEC otherwise).
 ExecStart=/bin/bash {root}/infra/cloud/start_models.sh {python} {root}
 TimeoutStartSec=300
-# Active only when the server really answers, so units ordered after it never start against a model server still loading.
-ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do (echo > /dev/tcp/127.0.0.1/18082) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+# Active only when the server really answers, so units ordered after it never start against a model server still loading. An open
+# port is not an answer: right after a restart it is still the one of the process that is ending (deploy of 25 December 2026).
+ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do curl -sf -m 3 http://127.0.0.1:18082/info >/dev/null && exit 0; sleep 1; done; exit 1'
 
 [Install]
 WantedBy=multi-user.target

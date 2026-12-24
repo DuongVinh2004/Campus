@@ -92,6 +92,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A restart of the model server is over when the new process answers. Before, the port of the ending one counted, and an API started right after it had no search index until its next start.
 - A person whose case waited for them more than once: every pause is taken off the deadline. Practising again before the due day keeps the next review day.
 - A key used again for another booking or announcement is refused with 409 instead of answering with the first one.
 - Help desk: an unsent answer waits in the tab, and a case is not decided over a message the student has just sent. Requests end after 30 seconds and say when it is not known whether something was saved.

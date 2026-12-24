@@ -44,6 +44,12 @@ def test_units_carry_the_profile_values():
     assert float(cloud.daily_usd_cap) > 0 and f"--daily-call-cap {cloud.daily_call_cap}" in gateway
 
 
+def test_the_model_server_is_up_when_it_answers_not_when_its_port_is_open():
+    # The port of the process that is ending stays open for a moment: on 25 December 2026 the API then started without an index.
+    models = render()["campus247-models.service"]
+    assert "curl -sf -m 3 http://127.0.0.1:18082/info" in models and "/dev/tcp" not in models
+
+
 def test_the_kit_runs_the_background_worker_with_what_it_needs():
     # Until 2026-12-22 no unit ran `knowledge_platform.py worker`: on a server uploads never left "Đang xử lý" and no crawl ran.
     cloud, units = load_profile("cloud"), render()
