@@ -18,7 +18,8 @@ from campus247.application.agents.schedule_reader import OWN_COURSES, OWN_EXAMS
 from campus247.application.agents.time_phrases import PARTS, WEEKDAYS, Period, day_label, find, mentions, plain, slot
 from campus247.domain.training.model import ICT, Section, Snapshot, Term
 
-PRIVATE_HEADINGS = ("**Lịch của bạn", "**Lịch thi của bạn", "**Học phần của bạn", "**Lịch dạy của bạn", "**Lớp bạn dạy")
+PRIVATE_HEADINGS = ("**Lịch của bạn", "**Lịch thi của bạn", "**Học phần của bạn", "**Lịch dạy của bạn", "**Lớp bạn dạy",
+                    "**Điểm danh của bạn", "**Điểm của bạn", "**Kết quả học tập của bạn", "**Sĩ số lớp học phần")  # the last line: my_records.py
 _SIMULATED = "đây là dữ liệu mô phỏng trong Campus 24/7, lịch chính thức vẫn là cổng sinh viên HUCE"
 _EXAM = re.compile(r"(?<![a-z0-9])(?:lich thi|thi (?:gi|mon|cuoi|giua|hom nao|ngay nao|khi nao|luc nao|bao gio|o dau|phong|may gio|vao|ket thuc|"
                    r"xong|nao|thu|khong|hoc phan|chua)|(?:co|phai|di|bao gio|khi nao|ngay|phong|mon|buoi|ca|gio|sap|se|duoc|hom nao|ngay nao|"

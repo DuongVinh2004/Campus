@@ -23,7 +23,7 @@ class Classes:
         self.k, self.attendance = k, attendance
 
     # ----------------------------------------------------------------------------------------------------------- list
-    def _reached(self, r: Any, identity: IdentityContext) -> dict[str, list[str]]:
+    def reached(self, r: Any, identity: IdentityContext) -> dict[str, list[str]]:
         """class -> how the caller is tied to it, in the order TEACHES, STUDIES, HEADS, OFFICE."""
         found: dict[str, list[str]] = {}
 
@@ -47,7 +47,7 @@ class Classes:
     def mine(self, identity: IdentityContext, term_id: str | None = None) -> Row:
         k, r = self.k, self.k.store
         k.require(identity, "classes.view")
-        reached = self._reached(r, identity)
+        reached = self.reached(r, identity)
         rows = [i for i in k.classes_where(r) if i["id"] in reached]
         terms = {i["term_id"]: {"id": i["term_id"], "name": i["term_name"], "year_code": i["year_code"], "starts_on": i["starts_on"]} for i in rows}
         current = k.current_term(rows)
@@ -96,7 +96,7 @@ class Classes:
     def one(self, identity: IdentityContext, section_id: str) -> Row:
         k, r = self.k, self.k.store
         info = k.class_for(r, identity, section_id, "classes.view")
-        relations = self._reached(r, identity)[info["id"]]
+        relations = self.reached(r, identity)[info["id"]]
         snapshot = k.snapshot(r)
         lessons = k.lessons_of(snapshot, [info])[info["id"]]
 

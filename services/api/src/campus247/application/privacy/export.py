@@ -17,7 +17,13 @@ from campus247.ports.identity import IdentityContext
 
 LIMIT = 5000  # rows of one section; the copy says so when a section reaches it
 # section, its name for people, the tables it needs, the query (?1 = account, ?2 = student code), columns that hold JSON
+_OF_CLASS = """JOIN trn_enrolments e ON e.id = {}.enrolment_id JOIN trn_sections s ON s.id = e.section_id JOIN trn_terms t ON t.id = e.term_id
+        WHERE (e.subject_id=?1 OR e.student_code=?2)"""
 SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
+    ("profile", "Thông tin cá nhân", ("acc_profiles",),
+     """SELECT birth_date, personal_email, phone, address, emergency_name, emergency_phone, emergency_relation, updated_at FROM acc_profiles WHERE id=?1""", ()),
+    ("sessions", "Phiên đăng nhập", ("acc_sessions",),
+     "SELECT device, network, created_at, expires_at, revoked_at AS closed_at FROM acc_sessions WHERE subject_id=?1 ORDER BY created_at", ()),
     ("tickets", "Hồ sơ hỗ trợ", ("ops_tickets_live",),
      "SELECT code, service_kind, title, summary, fields, status, created_at, updated_at, due_at FROM ops_tickets_live WHERE owner_subject_id=?1 ORDER BY created_at",
      ("fields",)),
@@ -42,6 +48,15 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
     ("withdrawal_requests", "Yêu cầu rút bớt học phần", ("trn_withdrawals", "trn_enrolments"),
      """SELECT e.course_code, w.reason, w.status, w.note, w.created_at, w.decided_at FROM trn_withdrawals w JOIN trn_enrolments e ON e.id = w.enrolment_id
         WHERE e.student_code=?2 AND w.deleted_at IS NULL ORDER BY w.created_at""", ()),
+    ("attendance", "Điểm danh", ("rec_attendance_marks", "rec_attendance_sheets", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, e.course_code, s.section_code, h.held_at AS session_at, m.state, m.minutes_missed, m.updated_at FROM rec_attendance_marks m
+        JOIN rec_attendance_sheets h ON h.id = m.sheet_id """ + _OF_CLASS.format("m") + " ORDER BY h.held_at", ()),
+    ("leave_requests", "Đơn xin nghỉ buổi học", ("rec_leave_requests", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, e.course_code, s.section_code, x.meeting_keys AS sessions, x.reason, x.status, x.note AS answer, x.created_at, x.decided_at
+        FROM rec_leave_requests x """ + _OF_CLASS.format("x") + " ORDER BY x.created_at", ("sessions",)),
+    ("results", "Kết quả học tập đã công bố", ("rec_results", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, x.course_code, s.section_code, x.credits, x.version, x.score_x10 / 10.0 AS score, x.letter, x.standing, x.published_at,
+        x.superseded_by IS NULL AS current FROM rec_results x """ + _OF_CLASS.format("x") + " ORDER BY x.published_at, x.course_code, x.version", ()),
     ("course_wishes", "Nguyện vọng mở lớp", ("trn_wishes",),
      "SELECT course_code, status, created_at FROM trn_wishes WHERE student_code=?2 AND deleted_at IS NULL ORDER BY created_at", ()),
     ("procedures", "Thủ tục có hướng dẫn", ("proc_runs",),
@@ -60,7 +75,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
         WHERE requester_subject_id=?1 ORDER BY received_at""", ()),
 )
 NOT_INCLUDED = ("Nội dung các tệp đính kèm: mở từng tệp trong hồ sơ.", "Ghi chú nội bộ của cán bộ và nhật ký kiểm toán.",
-                "Bản ghi quản trị viên đã gỡ khỏi ứng dụng.")
+                "Bản ghi quản trị viên đã gỡ khỏi ứng dụng.", "Điểm giảng viên đang nhập, chưa công bố.")
 
 
 class PersonalDataExport:
