@@ -1,0 +1,192 @@
+# Kế hoạch đợt 2: chương trình đào tạo, cố vấn học tập, bài tập, danh sách dự thi
+
+Ngày lập: 25/12/2026. Gốc: `main` 704c2418 (đợt 1 đã gộp và đã đưa lên máy chủ). Nhánh `feat/academic-records-2`. Kết quả ghi ở mục 14.
+
+Chỗ nào ghi **đề xuất** là lựa chọn của kế hoạch, chưa có văn bản của trường. Viết tắt như kế hoạch đợt 1 (`ACADEMIC_RECORDS_PLAN_20261224.md`): QĐ 1486, ST, QLĐT.
+
+## 1. Mục tiêu
+
+| Vai trò | Làm được thêm |
+|---|---|
+| Sinh viên | Biết còn phải học gì để xong chương trình, đang ở đâu, có nguy cơ bị cảnh báo học tập không và vì sao; biết ai là cố vấn của mình; nhận đề, nộp bài, xem điểm và nhận xét; biết số báo danh, phòng thi |
+| Giảng viên | Giao bài, chấm, trả bài, đưa điểm bài tập vào sổ điểm; xem danh sách phòng mình coi thi, ghi người vắng, in danh sách |
+| Cố vấn học tập (giáo viên chủ nhiệm) | Xem tình hình học tập của lớp hành chính mình phụ trách, mở hồ sơ từng sinh viên |
+| Phòng QLĐT | Phân công cố vấn; xem sinh viên nào chạm điều kiện cảnh báo; chia phòng, đánh số báo danh, phân công giám thị, công bố, in và xuất danh sách dự thi |
+
+## 2. Hiện trạng đã kiểm
+
+| Việc | Đã có | Thiếu |
+|---|---|---|
+| Chương trình đào tạo | `trn_curricula`, `trn_curriculum_items` theo học kỳ, bắt buộc hay tự chọn, tiên quyết. Một chương trình thật đọc từ PDF (Khoa học máy tính K71, 9 học kỳ, 180 tín chỉ) | Bốn chương trình K66 mô phỏng chỉ có 2 học kỳ. Không có màn hình cho sinh viên |
+| Kết quả, tín chỉ, trung bình | `application/records/transcript.py`, `domain/records/transcript.py` | Đối chiếu với chương trình |
+| Luật cảnh báo học tập | `config/policy/rules/academic-warning.json`, bộ đánh giá `domain/policy_rules/engine.py` | Lấy số liệu của sinh viên thay cho tự nhập |
+| Lớp hành chính | `class_code` trong tài khoản | Ai phụ trách lớp nào |
+| Quét mã độc | `ports/file_scanner.py`, `bootstrap/scanner.py`; tệp đính kèm hồ sơ đã dùng | Bài nộp |
+| Lịch thi | `trn_exams`: giờ thi, phòng, số chỗ mỗi phòng | Ai ngồi phòng nào, số báo danh, giám thị, vắng thi |
+
+## 3. Căn cứ
+
+| Nội dung | Căn cứ | Dùng ở đâu |
+|---|---|---|
+| Tín chỉ không đạt trong học kỳ, tín chỉ nợ đọng, tín chỉ tích lũy | QĐ 1486 Điều 10.1 | Tiến độ, cảnh báo |
+| Học phần ngoài chương trình không tính | Điều 10.3 | Tiến độ |
+| Trình độ năm học theo N (tích lũy) và M (trung bình một năm của kế hoạch chuẩn) | Điều 10.5 | Ngưỡng cảnh báo |
+| Cảnh báo cuối mỗi học kỳ chính: không đạt quá 50% khối lượng đăng ký, hoặc nợ đọng quá 24 tín chỉ; trung bình học kỳ dưới 0,8 (kỳ đầu) hay 1,0; tích lũy dưới 1,2 / 1,4 / 1,6 / 1,8 theo năm | Điều 11.1 | Cảnh báo |
+| Buộc thôi học: quá 2 lần cảnh báo liên tiếp… | Điều 11.2 | **Không làm**: hệ thống không đếm lần cảnh báo chính thức, vì quyết định cảnh báo là của trường |
+| Giáo viên chủ nhiệm cho ý kiến vào đơn của sinh viên, đánh giá rèn luyện | ST tr. 39, quy trình nhập điểm rèn luyện | Tên gọi "cố vấn học tập (giáo viên chủ nhiệm)" |
+| Vắng thi không lý do: điểm 0; có lý do: thi đợt khác | Điều 9.2 | Gợi ý "vắng thi" cho sổ điểm |
+| Nghỉ quá 20%: điểm F | Điều 9.3 | Đánh dấu trong danh sách dự thi |
+| Điểm thành phần thang 10, một chữ số thập phân | Điều 9.1 | Điểm bài tập |
+
+**Chưa tìm thấy văn bản** trong tài liệu dự án: cách phân công giáo viên chủ nhiệm, cách đánh số báo danh, số giám thị mỗi phòng, thời điểm công bố danh sách dự thi, quy định nộp muộn. Các mục này là đề xuất, có tham số.
+
+## 4. Vai trò và quyền
+
+| Khóa mới | Sinh viên | Giảng viên | QLĐT | Khác |
+|---|---|---|---|---|
+| `advising.view` (tình hình lớp hành chính, hồ sơ học tập từng người) | – | MEMBER: lớp đang được phân công | ALL | – |
+| `advising.assign` (phân công, thôi phân công cố vấn) | – | – | ALL | – |
+| `assignments.manage` (giao, chấm, trả bài) | – | MEMBER: lớp mình dạy | – | – |
+| `assignments.submit` (xem đề, nộp bài) | OWN | – | – | – |
+| `exams.arrange` (chia phòng, số báo danh, giám thị, công bố) | – | – | ALL | – |
+| `exams.invigilate` (danh sách phòng mình coi, ghi vắng thi) | – | MEMBER: phòng mình được phân công | – | – |
+| `exams.view_own` (số báo danh, phòng thi) | OWN | – | – | – |
+
+Chương trình và cảnh báo của chính mình dùng khóa `grades.view_own` đã có. Quản trị hệ thống không có khóa nào ở đây, như đợt 1.
+
+- **Cố vấn** không phải một vai trò tài khoản. Quyền sinh ra từ dòng phân công đang hiệu lực và được tính lại ở mỗi yêu cầu và trong mỗi giao dịch. Hết phân công thì mất quyền ngay.
+- **Cố vấn thấy**: điểm đã công bố, tiến độ, tỉ lệ vắng, điện thoại và email sinh viên tự khai. **Không thấy**: điểm nháp, địa chỉ, liên hệ khẩn cấp, lý do nghỉ. Mỗi lần mở danh sách lớp và mỗi lần mở một sinh viên sinh một dòng nhật ký.
+- **Giám thị** thấy số báo danh, mã, họ tên, lớp, dấu "vắng quá 20%" của phòng mình; không thấy điểm.
+- Người không liên quan nhận 404 như không tồn tại; vai trò không có quyền nhận 403.
+
+## 5. Dữ liệu
+
+Trong `campus-ops.sqlite3`, chỉ thêm bảng `rec_*`, cùng các cột chung `created_at, updated_at, revision, source`. Không sửa bảng hay ràng buộc cũ: lùi về bản đợt 1 thì bảng mới nằm yên. Tạo khi API khởi động với `classes.workspace` bật.
+
+| Bảng | Nội dung | Ràng buộc |
+|---|---|---|
+| `rec_advisors` | class_code, advisor_subject_id, starts_on, ended_at, ended_by, note, assigned_by | Mỗi lớp một người đang phụ trách |
+| `rec_assignments` | section_id, title, instructions, component_key (có thể trống), weight, due_at, late_until, late_penalty_pct, max_attempts, accepts_text, accepts_files, status `DRAFT/OPEN/CLOSED/CANCELLED`, returned_at | |
+| `rec_submissions` | assignment_id, enrolment_id, student_code, attempt, body, submitted_at, late_minutes | Duy nhất (bài, sinh viên, lần nộp). Không sửa, không xóa |
+| `rec_submission_files` | assignment_id, owner_subject_id, submission_id (trống khi chưa nộp), filename, media_type, byte_size, sha256, storage_key, scan | |
+| `rec_assignment_marks` | assignment_id, student_code, enrolment_id, score_x10, feedback, attempt, marked_by, returned_at | Duy nhất (bài, sinh viên) |
+| `rec_exam_lists` | exam_id, status `DRAFT/PUBLISHED`, sort, prefix, exam_seen (giờ và phòng lúc chia), published_at, published_by | Mỗi kỳ thi một danh sách |
+| `rec_exam_seats` | list_id, enrolment_id, student_code, candidate_no, room_code, seat_no, presence, note, recorded_by | Duy nhất (danh sách, sinh viên) và (danh sách, số báo danh) |
+| `rec_exam_proctors` | list_id, room_code, subject_id, duty `CHIEF/ASSISTANT` | Duy nhất (danh sách, người) |
+
+Tệp nộp nằm trong thư mục riêng `assignment-files/` cạnh `ticket-attachments/`, nên đã thuộc phạm vi sao lưu.
+
+## 6. Quy tắc nghiệp vụ
+
+Hàm thuần ở `domain/records/{programme,assignments,exam_rooms}.py`.
+
+### 6.1 Chương trình và tiến độ
+
+- Chương trình của sinh viên: đúng ngành và khóa. Không có thì nói rõ là chưa có, không lấy chương trình khóa khác thay.
+- Tình trạng mỗi học phần, xét theo lần học chính thức: đã đạt; chưa đạt, cần học lại; đang chờ kết quả (I, X hoặc đang học); đã đăng ký kỳ tới; chưa học. Học phần chưa đạt hoặc chưa học ở học kỳ đã qua thì ghi "chậm so với kế hoạch".
+- Đã tích lũy ÷ tổng tín chỉ của chương trình. Học phần tự chọn tách riêng khỏi bắt buộc.
+- Học kỳ thứ mấy: đếm học kỳ chính từ học kỳ đầu tiên có dữ liệu trong ứng dụng (đề xuất; ứng dụng chưa có ngày nhập học).
+
+### 6.2 Cảnh báo học tập
+
+- Dùng đúng luật `academic-warning` đang chạy và bộ đánh giá sẵn có, không viết lại ngưỡng. Hồ sơ luật bị gỡ hoặc cũ thì trả lời "chưa xét được".
+- Chỉ xét học kỳ chính gần nhất đã có kết quả công bố.
+- Đủ kết quả mọi học phần của kỳ: kết luận "chạm điều kiện" hoặc "không chạm", kèm từng điều kiện và con số.
+- Chưa đủ kết quả: chỉ kết luận "chạm" khi điều kiện đã chắc chắn dù phần còn lại đạt hết (không đạt quá 50%; nợ đọng quá 24). Còn lại ghi "chưa đủ kết quả, còn n học phần".
+- Chữ dùng: "chạm điều kiện cảnh báo theo Điều 11.1", không viết "bị cảnh báo". **Hệ thống không ra quyết định**, không tự gửi gì cho sinh viên về việc này.
+
+### 6.3 Cố vấn
+
+- Một lớp có tối đa một cố vấn đang hiệu lực; một giảng viên phụ trách được nhiều lớp. Phân công người mới thì người cũ kết thúc trong cùng giao dịch, cần lý do.
+- Chỉ phân công giảng viên đang hoạt động. Tài khoản bị khóa thì lớp hiện "cần phân công lại".
+- Hai bên được báo; sinh viên thấy tên cố vấn và liên hệ công việc.
+
+### 6.4 Bài tập
+
+`DRAFT → OPEN → CLOSED`; bài chưa ai nộp thì hủy được.
+
+- Hạn nộp bắt buộc. Nộp muộn mặc định **không nhận**; giảng viên cho phép thì đặt hạn chót nộp muộn và mức trừ (phần trăm số điểm, trừ một lần). Đúng giờ hạn vẫn là đúng hạn; so giờ của máy chủ.
+- Nộp lại được đến khi hết hạn, tối đa số lần đã đặt (mặc định 3). **Lần nộp sau cùng được chấm**; các lần trước giữ nguyên.
+- Bài nộp có chữ, có tệp, hoặc cả hai. Tối đa 5 tệp, mỗi tệp 10 MB; nhận PDF, PNG, JPG, và DOCX, XLSX, PPTX, ZIP. Loại tệp xác định theo nội dung. Không có dịch vụ quét thì không nhận tệp. Máy chủ không giải nén, không mở tệp.
+- Chấm theo thang 10 một chữ số thập phân, kèm nhận xét. Sinh viên chỉ thấy điểm khi giảng viên bấm **trả bài**; sửa điểm sau khi trả thì sinh viên được báo.
+- **Vào sổ điểm**: giảng viên chọn một thành phần quá trình. Điểm thành phần = trung bình có trọng số của các bài đã trả gắn với thành phần đó. Người thiếu bài: mặc định bỏ trống để giảng viên xem, hoặc giảng viên chọn tính 0. Kết quả là một bản xem trước của thao tác `grades.save` đã có, nên mọi luật của sổ điểm (trạng thái, phiên bản, người có quyền) giữ nguyên.
+- Đổi giảng viên thì người mới tiếp quản toàn bộ. Sinh viên rời lớp thì bài đã nộp giữ lại; đăng ký lại thì nối lại theo mã.
+
+### 6.5 Danh sách dự thi (đề xuất)
+
+- Lập từ danh sách lớp hiện tại và các phòng của lịch thi. Thiếu chỗ thì không lập được và nêu số thiếu. Xếp theo tên (mặc định), theo mã, hoặc xáo trộn cố định.
+- Số báo danh: tiền tố tùy chọn và số thứ tự trong danh sách, từ 001.
+- Giám thị: đề nghị 2 người mỗi phòng, thiếu chỉ cảnh báo. Chặn người đang coi phòng khác cùng giờ; cảnh báo người có giờ dạy cùng lúc và người dạy chính lớp đó.
+- Công bố rồi sinh viên và giám thị mới thấy. Lập lại sau công bố phải có lý do và báo lại mọi người.
+- Người vắng quá 20% chỉ **được đánh dấu**, vẫn có số báo danh. Người mới vào lớp hoặc đã rời lớp, giờ hay phòng thi đã đổi sau khi chia: báo "danh sách cần lập lại".
+- Vắng thi do giám thị hoặc QLĐT ghi, từ giờ bắt đầu; giám thị sửa được trong 24 giờ, sau đó chỉ QLĐT. Khi giảng viên gửi bảng điểm, người có biên bản vắng thi mà có điểm thi lớn hơn 0 (hoặc ngược lại) được nêu trong phần cần xem; không tự đổi điểm.
+
+## 7. API và công tắc
+
+| Đường dẫn | Việc |
+|---|---|
+| `GET /v1/programme/me` | Chương trình, tiến độ, cảnh báo của tôi; cố vấn của tôi |
+| `GET /v1/advising/classes`, `/classes/{class_code}`, `/students/{student_code}` | Cố vấn và QLĐT |
+| `GET /v1/advising/warnings?term_id=`, `:export` | Sinh viên chạm điều kiện, theo phạm vi của người hỏi |
+| `GET /v1/assignments?section_id=`, `/{id}`, `/{id}/submissions` | Bài tập |
+| `POST /v1/assignments/{id}/files`, `GET /v1/assignments/files/{file_id}` | Tệp |
+| `POST /v1/assignments/sections/{section_id}:marks-preview` | Đưa điểm vào sổ |
+| `GET /v1/exam-lists`, `/{exam_id}`, `/{exam_id}:export`, `/me` | Danh sách dự thi |
+| `POST /v1/{advising,assignments,exam-lists}/previews`, `…/{id}:confirm` | Hai bước ghi |
+
+| Công tắc (mặc định TẮT) | Phụ thuộc |
+|---|---|
+| `grades.programme` | `grades.transcript` |
+| `advising.workspace` | `grades.programme` |
+| `classes.assignments` | `classes.workspace` |
+| `exams.lists` | `classes.workspace` |
+
+## 8. Màn hình
+
+| Màn hình | Ai | Nội dung |
+|---|---|---|
+| `/programme` Chương trình của tôi | Sinh viên | Tiến độ, tình trạng Điều 11, từng học kỳ của chương trình, cố vấn |
+| `/advising` Cố vấn học tập | Giảng viên có lớp; QLĐT | Lớp phụ trách → sinh viên cần chú ý trước → hồ sơ một người. QLĐT có thêm phân công và danh sách chạm điều kiện |
+| Thẻ "Bài tập" trong `/classes` | Giảng viên, sinh viên | Danh sách, đề, nộp, chấm, trả |
+| `/exams` Dự thi | Sinh viên, giám thị, QLĐT | Sinh viên: số báo danh, phòng. Giám thị: danh sách phòng, ghi vắng. QLĐT: lập, giám thị, công bố, in, xuất |
+
+Mọi nơi có tên sinh viên đều có mã. Đủ trạng thái tải, trống, lỗi, mất mạng; bàn phím; 360px; nhãn mô phỏng. Phần của sinh viên có tiếng Anh.
+
+## 9. Thông báo và trợ lý
+
+- Báo: có bài mới, trả bài, sửa điểm bài đã trả (không ghi con số); đã có danh sách dự thi, danh sách thay đổi; được phân công cố vấn, giám thị. Nhắc sinh viên chưa nộp trước hạn 24 giờ, một lần.
+- "Hôm nay": sinh viên thấy bài sắp đến hạn; giảng viên thấy số bài chờ chấm và phòng sắp coi thi.
+- Trợ lý trả lời bằng mã, không gửi dữ liệu cho mô hình: "em còn bao nhiêu tín chỉ", "em có bị cảnh báo học tập không", "số báo danh của em", "bài tập nào sắp hết hạn", "cố vấn của em là ai".
+
+## 10. Riêng tư
+
+- Tệp dữ liệu cá nhân có thêm bài nộp, điểm bài đã trả, chỗ ngồi thi, cố vấn. Nhật ký không ghi điểm, nội dung bài hay nhận xét.
+- Tệp nộp tải về với `Content-Disposition: attachment`, `nosniff`, `no-store`. Tệp tải lên mà không nộp trong 24 giờ thì dọn.
+- Giới hạn tần suất cho tải tệp, và tổng dung lượng mỗi sinh viên mỗi ngày.
+
+## 11. Dữ liệu mẫu
+
+`scripts/seed_academic_records.py` thêm: học kỳ 3 trở đi cho bốn chương trình K66 (tên ghi "mô phỏng", nguồn `IMPORTED_DEMO`), cố vấn cho mỗi lớp hành chính, bài tập đủ trạng thái, danh sách dự thi. Không gọi là dữ liệu của HUCE. Không nạp vào máy chủ trong lượt này.
+
+## 12. Gói việc
+
+| Gói | Nội dung | Tiêu chí xong |
+|---|---|---|
+| H0 | Khóa quyền, công tắc, bảng | Tắt hết thì đường dẫn và menu không đổi; tạo bảng hai lần không đổi gì |
+| H1 | Chương trình, tiến độ, cảnh báo | Khớp một bản tính viết riêng; mỗi điều kiện Điều 11.1 có ca đúng ngưỡng và quá ngưỡng |
+| H2 | Cố vấn | Hết phân công thì 404 ngay; mỗi lần mở một dòng nhật ký |
+| H3 | Bài tập, tệp, đưa điểm vào sổ | Đúng hạn, quá hạn, nộp lại, tệp nhiễm, không có bộ quét; điểm vào sổ khớp bản tính riêng |
+| H4 | Danh sách dự thi | Không trùng số, không vượt chỗ, không ai thiếu; đánh dấu quá 20%; trùng giờ giám thị |
+| H5 | Màn hình, thông báo, trợ lý, tệp cá nhân, dữ liệu mẫu | Chuỗi trình duyệt đủ vai |
+| H6 | Mục được nhận sau phản biện "super app" (mục 13) | Theo từng mục |
+| H7 | Đội chuyên gia, sửa, soát lại, nghiệm thu, deploy | Mục 14 |
+
+Rủi ro chính: lộ điểm qua đường cố vấn (kiểm từng đường dẫn × từng vai trò, kể cả hết phân công); tệp độc (quét, không mở ở máy chủ); người dùng tưởng cảnh báo là quyết định (chữ dùng ở 6.2); chương trình mô phỏng bị tưởng là thật (nhãn ở tên và ở màn hình).
+
+## 13. Còn thiếu gì so với một super app đại học
+
+Bổ sung sau khi phản biện độc lập xong.
+
+## 14. Kết quả
+
+Bổ sung khi nghiệm thu.
