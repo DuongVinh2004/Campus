@@ -74,16 +74,17 @@ def comes_back(store: Any) -> list[str]:
     if store.one("SELECT 1 AS x FROM sqlite_master WHERE name = 'acc_credentials'") is None:
         return []
     found: dict[str, list[str]] = {}
+    made_here = {row["id"] for row in store.query("SELECT id FROM acc_people WHERE origin = 'APP'")}  # older code does not know them at all
     for row in store.query("SELECT id, password_hash, sessions_valid_from FROM acc_credentials"):
         found[row["id"]] = ["mật khẩu cũ"] * (row["password_hash"] is not None) + ["phiên đã đóng"] * (row["sessions_valid_from"] is not None)
     for row in store.query("SELECT id, role, department_code, heads_department FROM acc_people WHERE origin = 'FILE'"):
-        found.setdefault(row["id"], []).extend(["vai trò cũ"] * (row["role"] is not None)
-                                               + ["đơn vị cũ"] * (row["department_code"] is not None or row["heads_department"] is not None))
+        found.setdefault(row["id"], []).extend(["vai trò như trong tệp tài khoản"] * (row["role"] is not None)
+                                               + ["đơn vị như trong tệp tài khoản"] * (row["department_code"] is not None or row["heads_department"] is not None))
     # "Đăng xuất khỏi thiết bị khác"; an ordinary sign-out is kept in the revocation list that older code reads too.
     for row in store.query("SELECT DISTINCT resource FROM ops_audit WHERE action = 'account.sessions_closed'"):
         if "phiên đã đóng" not in found.setdefault(row["resource"], []):
             found[row["resource"]].append("phiên đã đóng")
-    return [f"{subject}: {', '.join(what)}" for subject, what in sorted(found.items()) if what]
+    return [f"{subject}: {', '.join(what)}" for subject, what in sorted(found.items()) if what and subject not in made_here]
 
 
 def main() -> int:

@@ -127,7 +127,7 @@ def test_packages_migrations_units_web_and_proxy_only_when_they_changed(tmp_path
     commit(repository, {"uv.lock": "b", "services/api/migrations/versions/0035_x.py": "", "infra/cloud/campus247-backup.timer": "[Timer]",
                         "apps/web/page.tsx": "web 2", "infra/cloud/Caddyfile.example": "{$CAMPUS247_DOMAIN} {\n\tencode zstd\n}\n"})
     assert server.install(repository, tmp_path)
-    names = ["campus247-backup.service", "build_frontend.sh", "caddy validate", "stop campus247-worker", "uv sync", "migrate --revision latest",
+    names = ["campus247-backup.service", "uv --version", "build_frontend.sh", "caddy validate", "stop campus247-worker", "uv sync", "migrate --revision latest",
              "install_units.sh", "reload caddy", "start campus247-api", "restart campus247-frontend", "start campus247-worker"]
     at = [next(i for i, call in enumerate(server.calls) if name in call) for name in names]
     assert at == sorted(at) and len(server.calls) == len(names)  # the backup is first, and the web is built while the site still runs
@@ -212,6 +212,100 @@ def test_the_last_deploy_can_be_taken_back_by_hand_and_the_one_before_it_after_t
     assert server.tree() == trees[1]
     deploy.rollback(server.host)
     assert server.tree() == trees[0]
+
+
+def always_fails(server, step):
+    plain = server.host.run
+
+    def run(args, env=None):
+        done = plain(args, env)
+        if step in server.calls[-1]:
+            raise deploy.DeployError(f"{step}: no network")
+        return done
+    server.host.run = run
+
+
+def results(server):
+    return [json.loads(line)["result"] for line in (server.host.records / "HISTORY.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_a_rollback_with_a_failing_step_still_starts_the_site_and_says_that_it_failed(tmp_path, repository, server):
+    before, plain = server.tree(), server.host.run
+    commit(repository, {"uv.lock": "b", "services/api/src/app.py": "two\n"})
+    always_fails(server, "uv sync")
+    with pytest.raises(deploy.RollbackError, match="THE SITE MAY BE DOWN.*uv sync.*deploy.py rollback"):
+        server.install(repository, tmp_path)
+    assert server.calls[-2:] == ["systemctl start campus247-api", "systemctl start campus247-worker"] and server.tree() == before
+    with pytest.raises(deploy.DeployError, match="did not end .rollback failed.*rollback"):
+        server.install(repository, tmp_path)
+    with pytest.raises(deploy.RollbackError, match="uv sync"):
+        deploy.rollback(server.host)
+    server.host.run = plain
+    deploy.rollback(server.host)
+    assert results(server)[-1] == "taken back by hand" and server.tree() == before
+    assert server.install(repository, tmp_path)
+
+
+@pytest.mark.parametrize("cut_off_at", ["stop campus247-worker", "start campus247-api"])
+def test_a_deploy_that_was_cut_off_is_the_one_that_is_taken_back(tmp_path, repository, server, monkeypatch, cut_off_at):
+    commit(repository, {"services/api/src/app.py": "two\n"})
+    assert server.install(repository, tmp_path)
+    before, plain = server.tree(), server.host.run
+    commit(repository, {"services/api/src/app.py": "three\n", "services/api/src/new.py": "new\n"})
+
+    def run(args, env=None):
+        if cut_off_at in " ".join(args):
+            raise SystemExit  # no power: nothing below runs
+        return plain(args, env)
+    server.host.run = run
+    with monkeypatch.context() as gone:
+        gone.setattr(deploy, "restore", lambda *_: (_ for _ in ()).throw(SystemExit))
+        gone.setattr(deploy, "record", lambda host, *, result, real=deploy.record, **entry: real(host, result=result, **entry) if result == "started" else None)
+        with pytest.raises(deploy.RollbackError):
+            server.install(repository, tmp_path)
+    server.host.run = plain
+    assert results(server)[-1] == "started"
+    with pytest.raises(deploy.DeployError, match="did not end"):
+        server.install(repository, tmp_path)
+    deploy.rollback(server.host)
+    assert server.tree() == before
+
+
+def test_what_was_added_on_the_server_after_a_deploy_outlives_its_rollback(tmp_path, repository, server):
+    host, system = server.host, server.host.etc / "systemd/system"
+    commit(repository, {"infra/cloud/install_units.sh": "#!/bin/sh\n", "services/api/src/app.py": "two\n"})
+    assert server.install(repository, tmp_path)
+    own = [system / "campus247-api.service.d/zz-size.conf", system / "campus247-mine.timer", host.sbin / "campus247-mytool"]
+    for path in own:
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("mine", encoding="utf-8")
+    host.env_file.write_text("CAMPUS247_FRONTEND_NAME=before\nCAMPUS247_LATER=1\n", encoding="utf-8")
+    said = []
+    host.say = said.append
+    deploy.rollback(host)
+    assert all(path.read_text(encoding="utf-8") == "mine" for path in own) and not any("disable" in call for call in server.calls)
+    kept = next(host.records.glob("*/since/etc/campus247/campus247.env"))
+    assert "CAMPUS247_LATER=1" in kept.read_text(encoding="utf-8")
+    assert any("since" in line and "etc/campus247/campus247.env" in line for line in said)
+
+
+def test_a_command_runs_in_the_folder_of_the_application(tmp_path, monkeypatch):
+    monkeypatch.setattr(deploy, "ROOT", tmp_path)
+    assert Path(deploy.run_command([sys.executable, "-c", "import os; print(os.getcwd())"]).strip()).samefile(tmp_path)
+
+
+def test_a_terminal_that_went_away_does_not_stop_a_deploy(tmp_path, monkeypatch):
+    class Gone:
+        def write(self, _):
+            raise OSError(5, "Input/output error")
+
+        def flush(self):
+            pass
+    monkeypatch.setattr(deploy, "RECORDS", tmp_path)
+    monkeypatch.setattr(sys, "stdout", Gone())
+    deploy.tell("still here")
+    monkeypatch.undo()
+    assert "still here" in (tmp_path / "deploy.log").read_text(encoding="utf-8")
 
 
 def test_a_file_changed_on_the_server_is_named_kept_in_the_copy_and_never_deleted(tmp_path, repository, server):

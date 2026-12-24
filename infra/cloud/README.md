@@ -92,7 +92,10 @@ sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollba
 - **Accounts after a rollback:** older code does not know the accounts made or changed in the app: old passwords, roles and closed sessions count
   again. `rollback` first prints who that is (`check_academic_records.py --before-rollback`, identifiers only); lock or reset them before people return.
 - **Commands and settings of the kit** (`/usr/local/sbin/campus247-*`, unit drop-ins, journald, logrotate, watchdog) go in with a deploy and come
-  out with its rollback.
+  out with its rollback. Files somebody added after the deploy stay. A setting changed after it (campus247.env included) goes back too: `rollback`
+  names it and keeps the changed file in `<record>/since/`.
+- **Cut off half-way** (power, a killed process): run `rollback`; `install` refuses until then. A lost SSH connection does not stop a deploy; read on in
+  `/var/backups/campus247-releases/deploy.log`. "THE ROLLBACK FAILED": the site may be down; repair the named cause and run `rollback` again.
 - **Test account:** `{"username": …, "password": …}` of a test student, mode 0600. Without `--account` the smoke test checks pages and refusals only. With it,
   one question is really asked (a fraction of a cent) and one booking is previewed, never confirmed.
 - **First time on a server installed before this script:** take `deploy.py` and `smoke.py` out of the bundle into an empty folder and run them there.

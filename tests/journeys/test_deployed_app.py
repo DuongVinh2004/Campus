@@ -239,3 +239,46 @@ def test_the_smoke_test_asks_what_this_application_answers(app, visitor):
     found = dict(smoke.signed_in(visitor, account, date.today()))
     assert "0 nguồn" in found.pop("câu hỏi có trích nguồn")  # no model here: it answers, without a source
     assert set(found.values()) == {None}, found
+
+
+def test_a_class_from_the_first_attendance_to_the_mark_a_student_reads(app, person):
+    """Last in this file: the class it adds is in the directory and the timetable from here on."""
+    import knowledge_platform
+    from sample_classes import add
+    section = add(knowledge_platform.STATE)
+    lecturer, head, office, student = person("lecturer"), person("head"), person("training"), person("student")
+
+    def act(who, area, action, **payload):
+        asked = ok(who.post(f"/v1/{area}/previews", json={"action": action, "payload": payload}))
+        assert asked["can_confirm"], asked
+        return ok(who.post(f"/v1/{area}/previews/{asked['preview_id']}:confirm", headers={"Idempotency-Key": f"journey-{action}-{section}"}))
+    assert [x["section_code"] for x in ok(lecturer.get("/v1/classes"))["items"]] == ["PM-01"]
+    people = {x["student_code"]: x for x in ok(lecturer.get(f"/v1/grades/sections/{section}"))["items"]}
+    code = ok(student.get("/v1/account/profile"))["code"]
+    held = [x for x in ok(lecturer.get(f"/v1/classes/{section}/sessions"))["items"] if x["state"] == "FREE"]
+    act(lecturer, "classes", "attendance.save", section_id=section, meeting_key=held[-1]["key"], revision=0,
+        marks=[{"enrolment_id": people[code]["enrolment_id"], "state": "UNEXCUSED"}])
+    assert "UNEXCUSED" in [x["state"] for x in ok(student.get(f"/v1/classes/{section}/attendance/me"))["items"]]
+
+    course = ok(lecturer.get(f"/v1/grades/sections/{section}"))["section"]
+    act(head, "grades", "grades.scheme", course_code=course["course_code"], term_id=ok(lecturer.get("/v1/classes"))["items"][0]["term_id"], components=[
+        {"key": "QT", "label": "Điểm quá trình", "kind": "PROCESS", "weight_pct": 40},
+        {"key": "CK", "label": "Thi cuối kỳ", "kind": "EXAM", "weight_pct": 60, "exam_form": "WRITTEN"}])
+    act(lecturer, "grades", "grades.save", section_id=section, revision=0, marks=[
+        {"enrolment_id": x["enrolment_id"], "component_key": key, "value": "8"} for x in people.values() for key in ("QT", "CK")])
+    act(lecturer, "grades", "grades.submit", section_id=section)
+    assert lecturer.post("/v1/grades/previews", json={"action": "grades.approve", "payload": {"section_id": section}}).status_code == 403
+    act(head, "grades", "grades.approve", section_id=section)
+    assert ok(student.get(f"/v1/grades/sections/{section}/me"))["result"] is None
+    act(office, "grades", "grades.publish", section_id=section)
+    assert ok(student.get(f"/v1/grades/sections/{section}/me"))["result"]["letter"] == "B+"
+    assert ok(student.get("/v1/grades/me"))["earned_credits"] == 3
+    assert student.get(f"/v1/grades/sections/{section}").status_code in (403, 404)
+    assert any("điểm" in x["title"].casefold() for x in ok(student.get("/v1/notifications"))["items"])
+
+
+def test_the_jobs_of_the_class_records_are_started_by_the_server():
+    """The lifespan runs beside no journey, so its list is read: a reminder nobody starts is a reminder nobody gets."""
+    source = (ROOT / "scripts/knowledge_platform.py").read_text(encoding="utf-8")
+    assert 'jobs.append(gated("records_reminders", lambda: run_records_reminders(application.state.academic_records)))' in source
+    assert "ops_service.on_unlock = account_service.end_sessions" in source

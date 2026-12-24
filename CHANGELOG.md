@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
   - The system administrator makes and changes accounts, one by one or from a file, and hands out temporary passwords that last 72 hours. A change ends the sessions of the account in every API process.
   - The assistant answers questions about one's own attendance and marks from the records; no model sees a mark.
   - Whoever typed, sent, proposed or approved marks does not take the last step on them. Recognised credit can be corrected after publication, a class
-    whose lessons are over can get another lecturer, and absences stay when a student leaves a class and registers again.
+    whose lessons are over can get another lecturer, and absences, leave requests and typed marks stay when a student leaves a class and registers again.
 - `scripts/seed_academic_records.py` (sample records for the simulated semester) and `scripts/check_academic_records.py` (whether the records add up; `--before-rollback` lists the accounts to lock before older code runs).
 - `openpyxl` 3.1.5 for Excel files.
 - Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.

@@ -14,7 +14,9 @@ It is done only when /health/ready has been good for eight readings in a row and
 copy puts all of it back. The database keeps its new schema then: a migration only adds, so the release before it still works.
 
 The state, the retrieval index, the models and the modules of infra/local/rag-fixture that are not in git are not part of a bundle and
-are never touched. Records: <root>/RELEASE.json (commit and checksum of every installed file) and /var/backups/campus247-releases/.
+are never touched. Records: <root>/RELEASE.json (commit and checksum of every installed file) and /var/backups/campus247-releases/
+(copies, HISTORY.jsonl, deploy.log). A terminal that goes away does not stop a deploy. One that was cut off all the same is taken back
+with `rollback`; until then `install` refuses.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -55,10 +58,18 @@ GATEWAY = ("scripts/gateway_sidecar.py", "services/api/src/campus247/infrastruct
 MODELS = ("scripts/serve_rag_models.py", "infra/cloud/start_models.sh", "infra/local/rag-fixture/*")
 GOOD_READINGS, READING_S, WAIT_READINGS = 8, 3, 110
 MIN_FREE_BYTES = 3 * 1024**3
+GONE = {"rolled back", "taken back by hand"}  # results after which nothing of a deploy is left
+
+
+ROOT, RECORDS = Path("/opt/campus247"), Path("/var/backups/campus247-releases")
 
 
 class DeployError(Exception):
     pass
+
+
+class RollbackError(DeployError):
+    """The server is neither the new version nor the one before."""
 
 
 def digest(data: bytes) -> str:
@@ -107,7 +118,8 @@ def pack(repository: Path, ref: str, out: Path) -> dict:
 # ------------------------------------------------------------------------------------------------ on the server
 
 def run_command(args: list[str], env: dict[str, str] | None = None) -> str:
-    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, **(env or {})), check=False)
+    # In the folder of the application: `runuser` keeps the current one, and the user of the application cannot read /root.
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, **(env or {})), check=False, cwd=ROOT)
     if result.returncode:
         raise DeployError(f"{' '.join(args[:4])} exited with {result.returncode}: {(result.stderr or result.stdout).strip()[-400:]}")
     return result.stdout
@@ -121,13 +133,22 @@ def read_health() -> dict | None:
         return None
 
 
+def tell(text: str) -> None:
+    line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {text}"
+    for write in (lambda: print(line, flush=True), lambda: (RECORDS / "deploy.log").open("a", encoding="utf-8").write(line + "\n")):
+        try:
+            write()
+        except OSError:  # the terminal is gone, or the folder is not there yet: neither may stop a deploy half-way
+            pass
+
+
 @dataclass
 class Host:
     """The server. Everything outside the file tree goes through here, so that order and rollback are tested without one."""
-    root: Path = Path("/opt/campus247")
+    root: Path = ROOT
     etc: Path = Path("/etc")
     sbin: Path = Path("/usr/local/sbin")
-    records: Path = Path("/var/backups/campus247-releases")
+    records: Path = RECORDS
     user: str = "campus247"
     run: Callable[..., str] = run_command
     health: Callable[[], dict | None] = read_health
@@ -135,7 +156,7 @@ class Host:
     sleep: Callable[[float], None] = time.sleep
     free: Callable[[Path], int] = lambda path: shutil.disk_usage(path).free
     now: Callable[[], datetime] = datetime.now
-    say: Callable[[str], None] = field(default=lambda text: print(f"[{datetime.now():%H:%M:%S}] {text}", flush=True))
+    say: Callable[[str], None] = field(default=tell)
 
     @property
     def env_file(self) -> Path:
@@ -235,17 +256,30 @@ def wait_good(host: Host, units_before: int | None) -> None:
     raise DeployError("not healthy: " + "; ".join(wrong))
 
 
+def kept_as(host: Host, path: Path) -> str:
+    """Where a settings file is in a copy."""
+    return (Path("sbin") / path.name if path.parent == host.sbin else Path("etc") / path.relative_to(host.etc)).as_posix()
+
+
+def copy_settings(host: Host, into: Path, only: set[str] | None = None) -> None:
+    for path in host.settings():
+        if path.is_file() and (only is None or kept_as(host, path) in only):
+            target = into / kept_as(host, path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+
+
+def settings_digests(host: Host) -> dict[str, str]:
+    return {kept_as(host, path): digest(path.read_bytes()) for path in host.settings() if path.is_file()}
+
+
 def save(host: Host, folder: Path, plan: dict) -> None:
     """Everything needed to put the present version back."""
     with tarfile.open(folder / "before.tar", "w") as tar:
         for name in [*plan["replaced"], *plan["removed"], "RELEASE.json"]:
             if (host.root / name).is_file():
                 tar.add(host.root / name, arcname=name, recursive=False)
-    for path in host.settings():
-        if path.is_file():
-            target = folder / "sbin" / path.name if path.parent == host.sbin else folder / "etc" / path.relative_to(host.etc)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
+    copy_settings(host, folder)
     (folder / "PLAN.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
 
 
@@ -253,15 +287,10 @@ def stop(host: Host) -> None:
     host.run(["systemctl", "stop", "campus247-worker", "campus247-api"])
 
 
-def start(host: Host, plan: dict) -> None:
-    if plan["models"]:
-        host.run(["systemctl", "restart", "campus247-models"])
-    if plan["gateway"]:
-        host.run(["systemctl", "restart", "campus247-gateway"])
-    host.run(["systemctl", "start", "campus247-api"])
-    if plan["web"] or plan["units"]:
-        host.run(["systemctl", "restart", "campus247-frontend"])
-    host.run(["systemctl", "start", "campus247-worker"])
+def to_start(plan: dict) -> list[list[str]]:
+    return [["systemctl", verb, name] for verb, name, wanted in (
+        ("restart", "campus247-models", plan["models"]), ("restart", "campus247-gateway", plan["gateway"]), ("start", "campus247-api", True),
+        ("restart", "campus247-frontend", plan["web"] or plan["units"]), ("start", "campus247-worker", True)) if wanted]
 
 
 def sync_packages(host: Host) -> None:
@@ -274,18 +303,27 @@ def install_units(host: Host) -> None:
 
 
 def restore(host: Host, folder: Path, units_before: int | None) -> None:
-    plan = json.loads((folder / "PLAN.json").read_text(encoding="utf-8"))
-    stop(host)
+    """The version before, from the copy. Once its files are back, a step that fails does not keep the site down: the rest is still done."""
+    plan, wrong = json.loads((folder / "PLAN.json").read_text(encoding="utf-8")), []
+
+    def attempt(step: Callable[..., object], *args) -> None:
+        try:
+            step(*args)
+        except DeployError as error:
+            wrong.append(str(error))
+
+    attempt(stop, host)
     for name in plan["new"]:
         (host.root / name).unlink(missing_ok=True)
     (host.root / "RELEASE.json").unlink(missing_ok=True)
     with tarfile.open(folder / "before.tar") as tar:
         tar.extractall(host.root, filter="data")
-    if plan["units"]:  # a unit, timer or command that came with the version taken back
+    if plan["units"]:  # a unit, timer or command that came with the version taken back; one that somebody added later stays
+        left = json.loads((folder / "LEFT.json").read_text(encoding="utf-8")) if (folder / "LEFT.json").is_file() else None
         for path in host.installed_by_kit():
-            if not (folder / "sbin" / path.name if path.parent == host.sbin else folder / "etc" / path.relative_to(host.etc)).is_file():
+            if not (folder / kept_as(host, path)).is_file() and (left is None or kept_as(host, path) in left):
                 if path.suffix == ".timer":
-                    host.run(["systemctl", "disable", "--now", path.name])
+                    attempt(host.run, ["systemctl", "disable", "--now", path.name])
                 path.unlink()
     for place, kept in [(p, k) for p in ("etc", "sbin") for k in (folder / p).rglob("*") if k.is_file()]:
         target = (host.etc if place == "etc" else host.sbin) / kept.relative_to(folder / place)
@@ -295,19 +333,24 @@ def restore(host: Host, folder: Path, units_before: int | None) -> None:
         else:
             shutil.copy2(kept, target)
     if plan["packages"]:
-        sync_packages(host)
+        attempt(sync_packages, host)
     if plan["units"]:
-        host.run(["systemctl", "daemon-reload"])
+        attempt(host.run, ["systemctl", "daemon-reload"])
         if (host.root / "infra/cloud/install_units.sh").is_file():
-            install_units(host)  # also the commands in /usr/local/sbin
+            attempt(install_units, host)  # also the commands in /usr/local/sbin
     if plan["proxy"]:
-        host.run(["systemctl", "reload", "caddy"])
-    start(host, plan)
-    wait_good(host, units_before)
+        attempt(host.run, ["systemctl", "reload", "caddy"])
+    for command in to_start(plan):
+        attempt(host.run, command)
+    attempt(wait_good, host, units_before)
+    if wrong:
+        raise DeployError("; ".join(wrong))
 
 
 def switch(host: Host, folder: Path, plan: dict, release: dict) -> None:
     staged = folder / "new"
+    if plan["packages"]:
+        host.run(["/opt/uv/bin/uv", "--version"])  # missed now rather than after the stop
     if plan["web"]:
         host.say("web build (the running site is not touched)")
         put_files(host, staged, [n for n in (*plan["replaced"], *plan["new"]) if matches([n], WEB)], release)
@@ -334,7 +377,8 @@ def switch(host: Host, folder: Path, plan: dict, release: dict) -> None:
     if plan["proxy"]:
         host.caddyfile.write_bytes((folder / "Caddyfile").read_bytes())
         host.run(["systemctl", "reload", "caddy"])
-    start(host, plan)
+    for command in to_start(plan):
+        host.run(command)
 
 
 def record(host: Host, **entry) -> None:
@@ -342,7 +386,17 @@ def record(host: Host, **entry) -> None:
         history.write(json.dumps({"at": host.now().isoformat(timespec="seconds"), **entry}, ensure_ascii=False) + "\n")
 
 
+def last_in_place(host: Host) -> dict | None:
+    """The newest deploy that was not taken back: installed, or cut off, or one whose rollback failed."""
+    path = host.records / "HISTORY.jsonl"
+    history = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.is_file() else []
+    newest = {entry["stamp"]: entry for entry in history}
+    return next((entry for entry in reversed(newest.values()) if entry["result"] not in GONE), None)
+
+
 def install(host: Host, bundle: Path, *, account: Path | None = None, public: str | None = None) -> bool:
+    if (last := last_in_place(host)) and last["result"] != "installed":
+        raise DeployError(f"the deploy of {last['stamp']} did not end ({last['result']}); take it back first: deploy.py rollback")
     health = host.health()
     if wrong := smoke.problems_of(health):
         raise DeployError("the running version is not healthy, repair that first: " + "; ".join(wrong))
@@ -372,6 +426,7 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
     host.say("data backup")
     host.run(["systemctl", "start", "campus247-backup.service"])  # waits for the end; a failed backup stops the deploy here
     save(host, folder, plan)
+    record(host, stamp=stamp, commit=release["commit"], result="started")
     try:
         switch(host, folder, plan, release)
         wait_good(host, units_before)
@@ -379,14 +434,15 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
         failed = host.smoke(base="http://127.0.0.1:8015", public=public, account=smoke.read_account(account) if account else None, units_before=units_before)
         if failed:
             raise DeployError("smoke test: " + "; ".join(failed))
+        (folder / "LEFT.json").write_text(json.dumps(settings_digests(host), indent=1), encoding="utf-8")
     except BaseException as error:  # noqa: BLE001 -- whatever happened, the version before it comes back
         host.say(f"FAILED ({type(error).__name__}: {error}). Taking {stamp} back")
         try:
             restore(host, folder, units_before)
         except BaseException as second:
             record(host, stamp=stamp, commit=release["commit"], result="rollback failed", why=str(error)[:300])
-            host.say(f"THE ROLLBACK FAILED TOO ({second}). The files of before are in {folder}")
-            raise
+            raise RollbackError(f"THE ROLLBACK FAILED TOO, THE SITE MAY BE DOWN: {type(second).__name__}: {second}. The files of before are in {folder}; "
+                                "repair the cause, then: deploy.py rollback") from second
         record(host, stamp=stamp, commit=release["commit"], result="rolled back", why=str(error)[:300])
         host.say(f"RESULT rolled back: {plan['before'] or 'the version before'} is running")
         return False
@@ -398,13 +454,12 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
 
 
 def rollback(host: Host) -> str:
-    """Take back the newest deploy that is still in place."""
-    history = [json.loads(line) for line in (host.records / "HISTORY.jsonl").read_text(encoding="utf-8").splitlines()]
-    taken_back = {entry["stamp"] for entry in history if entry["result"] == "taken back by hand"}
-    last = next((entry for entry in reversed(history) if entry["result"] == "installed" and entry["stamp"] not in taken_back), None)
+    """Take back the newest deploy that is still in place, also one that was cut off."""
+    last = last_in_place(host)
     if last is None:
         raise DeployError("no installed deploy to take back")
-    plan = json.loads((host.records / last["stamp"] / "PLAN.json").read_text(encoding="utf-8"))
+    folder = host.records / last["stamp"]
+    plan = json.loads((folder / "PLAN.json").read_text(encoding="utf-8"))
     host.say(f"taking {last['stamp']} back: {last['commit']} -> {plan['before'] or 'the version before'}")
     check = host.root / "scripts/check_academic_records.py"
     if check.is_file():  # asked before the files go back: the version before may not know the accounts page
@@ -414,7 +469,16 @@ def rollback(host: Host) -> str:
             changed = f"could not be read ({error})"
         if changed:
             host.say("accounts changed on the web; a version without the accounts page treats them as before, lock those that must stay out:\n" + changed)
-    restore(host, host.records / last["stamp"], plan["units_before"])
+    if (folder / "LEFT.json").is_file():
+        left = json.loads((folder / "LEFT.json").read_text(encoding="utf-8"))
+        if since := {name for name, now in settings_digests(host).items() if left.get(name) != now}:
+            copy_settings(host, folder / "since", since)
+            host.say(f"settings changed after that deploy are kept in {folder / 'since'}; enter again what is still needed: " + ", ".join(sorted(since)))
+    try:
+        restore(host, folder, plan["units_before"])
+    except Exception as error:
+        raise RollbackError(f"THE ROLLBACK FAILED, THE SITE MAY BE DOWN: {type(error).__name__}: {error}. The files of before are in {folder}; "
+                            "repair the cause, then run it again") from error
     record(host, stamp=last["stamp"], commit=last["commit"], result="taken back by hand")
     host.say("RESULT rolled back")
     return last["stamp"]
@@ -447,6 +511,12 @@ def main() -> int:
     if os.geteuid() != 0:
         parser.error("run as root")
     import fcntl
+
+    def told_to_stop(*_):
+        raise DeployError("told to stop")
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # a lost connection; the commands it runs inherit this
+    signal.signal(signal.SIGTERM, told_to_stop)
+    RECORDS.mkdir(parents=True, exist_ok=True, mode=0o700)
     with open("/run/campus247-deploy.lock", "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
@@ -455,7 +525,7 @@ def main() -> int:
                 return 0
             return 0 if install(host, args.bundle, account=args.account, public=args.public) else 1
         except DeployError as error:
-            print(f"STOPPED, nothing was changed: {error}" if args.command == "install" else str(error), file=sys.stderr)
+            host.say(f"STOPPED, nothing was changed: {error}" if args.command == "install" and not isinstance(error, RollbackError) else f"RESULT {error}")
             return 1
 
 

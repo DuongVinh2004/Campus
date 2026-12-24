@@ -382,4 +382,4 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
         aw.a.accounts.end_sessions(c, aw.ids["sv.binh"])  # an unlock ends the sessions and keeps the password
         aw.a.accounts.insert(c, "acc_people", {"id": aw.ids["qldt"], "origin": "FILE", "role": "SUPPORT_OFFICER"})
     said = dict(line.split(": ", 1) for line in script.comes_back(aw.a.store))
-    assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò cũ"}
+    assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò như trong tệp tài khoản"}

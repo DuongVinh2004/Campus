@@ -106,7 +106,7 @@ Ba lựa chọn cần chú ý:
 
 1. **Quản trị hệ thống không xem được điểm và điểm danh.** Người lo máy chủ không cần dữ liệu học tập của sinh viên. Đây là điểm khác với module đào tạo hiện tại, nơi quản trị có mọi quyền.
 2. **Giảng viên không xem được bảng điểm toàn khóa** của sinh viên, chỉ điểm trong lớp mình.
-3. **Trưởng bộ môn dạy lớp nào thì không duyệt được lớp đó.** Bảng điểm lớp này đi thẳng tới QLĐT. Ai đã nhập điểm, gửi, đề nghị sửa hay duyệt thì không làm bước cuối (công bố, áp dụng sửa điểm), kể cả khi sau đó đổi vai trò hoặc lớp đã đổi giảng viên. Nếu cả hệ thống chỉ còn một người QLĐT đang hoạt động thì áp dụng ngoại lệ "người duyệt duy nhất" đã có, có ghi nhật ký.
+3. **Trưởng bộ môn dạy lớp nào thì không duyệt được lớp đó.** Bảng điểm lớp này đi thẳng tới QLĐT. Ai đã nhập điểm, gửi, đề nghị sửa hay duyệt thì không làm bước cuối (công bố, áp dụng sửa điểm), kể cả khi sau đó đổi vai trò hoặc lớp đã đổi giảng viên. Khi mọi người QLĐT đang hoạt động đều đã tham gia (kể cả khi chỉ có một người) thì một trong số họ làm tiếp, có cảnh báo và có dòng nhật ký `sole_approver`; nhờ vậy không việc nào phải chờ một người không tồn tại.
 
 ### 4.2 Sinh viên thấy gì về bạn cùng lớp
 
@@ -208,7 +208,7 @@ Toàn bộ mục này nằm ở `domain/records/`, là hàm thuần, không đ�
 |---|---|
 | Buổi bị hủy | Không có sổ, không ai vắng. Nếu đã điểm danh rồi mới hủy: sổ giữ lại, đánh dấu "buổi đã hủy", không tính vào tử số |
 | Buổi bị dời ngày, đổi phòng | `meeting_key` không đổi nên sổ đi theo. Đổi thứ hoặc tiết của lịch tuần đã có buổi điểm danh thì QLĐT được cảnh báo. Đơn đã duyệt cũng đi theo buổi; sinh viên không đến buổi mới thì QLĐT ghi vắng không phép được |
-| Sinh viên hủy đăng ký rồi đăng ký lại đúng lớp đó | Điểm danh và đơn đã duyệt của lượt trước vẫn tính |
+| Sinh viên hủy đăng ký rồi đăng ký lại đúng lớp đó | Điểm danh, đơn xin nghỉ (kể cả đơn đang chờ) và điểm đã nhập trong bảng nháp của lượt trước vẫn tính |
 | Số giờ của học phần đổi khi lớp đã điểm danh | Cảnh báo lúc sửa; tỉ lệ tính lại; mức nhắc mới được báo ở lần vắng kế tiếp |
 | Sinh viên vào lớp muộn | Buổi trước ngày ghi danh hiện "chưa vào lớp", không tính vắng; mẫu số giữ nguyên |
 | Sinh viên rút học phần | Dòng cũ giữ lại, ẩn khỏi sổ các buổi sau, không gửi cảnh báo |
@@ -249,7 +249,7 @@ DRAFT → SUBMITTED → APPROVED → PUBLISHED
 | Công bố | QLĐT chưa tham gia bước nào trước đó | Sổ đã duyệt |
 | Sửa sau công bố | Giảng viên đề nghị → trưởng bộ môn duyệt → QLĐT áp dụng | Có lý do; sinh bản kết quả mới, giữ bản cũ |
 
-Trạng thái thay điểm: vắng thi không lý do (điểm thi 0), hoãn thi (`I`), thiếu dữ liệu (`X`), F do nghỉ quá 20%, miễn hoặc công nhận tín chỉ (`R`, chỉ QLĐT đặt). Sau công bố, `R` đi qua luồng sửa điểm: QLĐT đề nghị, trưởng bộ môn duyệt, một chuyên viên khác áp dụng. Lý do không áp dụng điểm F được giữ qua các lần sửa điểm; bỏ điểm F của người vắng quá 20% thì lý do của đề nghị trở thành lý do đó.
+Trạng thái thay điểm: vắng thi không lý do (điểm thi 0), hoãn thi (`I`), thiếu dữ liệu (`X`), F do nghỉ quá 20%, miễn hoặc công nhận tín chỉ (`R`, chỉ QLĐT đặt). Sau công bố, `R` đi qua luồng sửa điểm: QLĐT đề nghị, trưởng bộ môn duyệt, một chuyên viên khác áp dụng; bỏ `R` thì trả lại đúng tình trạng và lý do có trước đó; người đề nghị rút được khi chưa ai trả lời. Lý do không áp dụng điểm F được giữ qua các lần sửa điểm; bỏ điểm F của người vắng quá 20% thì lý do của đề nghị trở thành lý do đó.
 
 Hạn nhập điểm là tham số của từng học kỳ do QLĐT đặt. Quá hạn thì nhắc giảng viên và hiện ở bảng theo dõi của QLĐT, không khóa việc nhập.
 
@@ -744,7 +744,6 @@ Ngoài ra đã sửa cách đọc tệp điểm: tên cột có ngoặc, mã sin
 
 **Giới hạn còn lại**
 
-- Sinh viên bị xóa khỏi lớp rồi thêm lại là một lượt ghi danh mới; điểm cũ không tự nối sang (điểm danh thì có, từ lần kiểm định thứ ba).
 - Phần bên trong bảng điểm, duyệt điểm và điểm danh của giảng viên chưa có bản tiếng Anh. Trang của sinh viên có đủ.
 - Chưa đo với người dùng thật và chưa đo tải nhiều người cùng lúc trên máy chủ.
 
@@ -771,6 +770,21 @@ Sáu người soát độc lập, mỗi người một mảng, không sửa mã:
 | Bấm sang trang khác khi chưa lưu điểm, điểm danh | Mất phần đã nhập, không báo | Hỏi trước khi rời trang |
 
 **Lỗi vừa và nhẹ đã sửa:** hạn phúc khảo mở lại sau mọi lần sửa; bài thi chia thành nhiều phần; tỉ lệ sát trên 20% hiện là 20%; dữ liệu mẫu ở trang cá nhân chưa có nhãn; học phần ngoài chương trình vẫn tính vào trung bình; cơ cấu mới làm lộ điểm thi sớm; cán bộ hỗ trợ xem được điểm danh; trợ lý trả lời điểm khi công tắc bảng điểm tắt; cài lần đầu rồi lùi còn sót lệnh; mức vắng mới không được báo khi đổi số giờ; "Hôm nay" giao việc không ai làm được; bản xem trước khác bản được ghi khi có đơn vừa duyệt; tải lại sau xung đột làm mất hoặc ghi đè lựa chọn; mất vị trí con trỏ bàn phím; ô đang chọn bị thanh dưới che; bản in thiếu tên.
+
+**Nhóm phản biện soát lại chính bản sửa và tìm thêm** (đã sửa, có kiểm thử)
+
+| Lỗi | Cách sửa |
+|---|---|
+| Hai chuyên viên cùng tham gia một đề nghị thì không còn ai áp dụng được; chuyên viên duy nhất không trả lời, không rút được đề nghị của mình | Không còn người chưa tham gia thì người đã tham gia làm tiếp, có cảnh báo và nhật ký |
+| Bỏ công nhận tín chỉ biến điểm F do vắng thành điểm thường, `I` thành `X` | Trả lại đúng tình trạng và lý do có trước |
+| Chỉ có chương trình đào tạo của khóa khác thì tín chỉ của sinh viên về 0 | Chỉ loại học phần theo chương trình của chính khóa đó |
+| Tệp nhỏ có một chuỗi rất dài dùng lại ở nhiều ô vẫn làm đầy bộ nhớ; một người gửi 50 tệp làm chậm mọi người | Từ chối ô quá 1.000 ký tự; mỗi người 12 tệp một phút; chờ lượt đọc tối đa 1 giây |
+| Đơn xin nghỉ đang chờ và điểm nháp mất khi sinh viên hủy rồi đăng ký lại | Nối theo sinh viên và lớp |
+| Lùi bản gặp lỗi giữa chừng thì in "không có gì thay đổi" trong khi trang đang dừng | Vẫn khởi động lại trang, in rõ là lùi lỗi, chạy lại được |
+| Máy tắt giữa lúc cài thì `rollback` lùi nhầm bản cũ hơn | Ghi "đã bắt đầu"; `rollback` xử lý bản dở trước, `install` từ chối khi còn bản dở |
+| Lùi bản xóa cả tệp người vận hành tự thêm sau đó | Chỉ xóa thứ bản cài tạo ra; cài đặt sửa sau đó được giữ riêng và nêu tên |
+
+**Độ chắc của kiểm thử:** đổi thử 272 chỗ trong mã rủi ro cao, 92 chỗ không kiểm thử nào phát hiện (mã đúng, thiếu kiểm thử). Đã thêm kiểm thử cho các chỗ quan trọng (`tests/records/test_guards.py`, `pages.test.tsx`, một chuỗi từ điểm danh tới điểm công bố trên ứng dụng lắp ráp đủ).
 
 **Đã kiểm và đúng:** 30.000 dòng bảng điểm so với một bộ tính viết riêng, không lệch; 114.800 bước ngẫu nhiên trên 328 chuỗi so với một mô hình viết riêng; 20 cặp thao tác xung đột; ngắt giữa chừng ở 815 điểm, không có dữ liệu ghi dở; 37 địa chỉ đọc và 16 thao tác ghi với 13 loại tài khoản đúng như mục 4.1.
 
