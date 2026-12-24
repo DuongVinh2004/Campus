@@ -94,3 +94,19 @@ it("lists the sessions that wait first, and shows the head of department a sheet
   expect(within(await row("Sinh viên 1")).getByText("Vắng")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Lưu điểm danh" })).toBeNull();
 });
+
+it("keeps what was chosen over the reloaded list and says what saving would write over", async () => {
+  let server = sheet();
+  open({}, {
+    "GET /v1/classes/s1/sessions/m1%3AW15/attendance": () => server,
+    "POST /v1/classes/previews": () => ({ status: 409, body: { detail: "Điểm danh vừa được lưu ở nơi khác.", code: "STALE_SHEET" } }),
+  });
+  fireEvent.click(within(await row("Sinh viên 2")).getByRole("radio", { name: "Vắng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm danh" }));
+  const reload = await screen.findByRole("button", { name: "Tải lại danh sách" });
+  server = sheet({ revision: 1, items: [person(1, { state: "UNEXCUSED", saved: true }), person(2, { state: "LATE", minutes_missed: 10, saved: true }), person(3, { state: "PRESENT", saved: true })] });
+  fireEvent.click(reload);
+  expect((await screen.findByRole("alert")).textContent).toContain("SIM-1002 Sinh viên 2: đang lưu muộn 10 phút, sẽ ghi vắng");
+  expect((within(await row("Sinh viên 2")).getByRole("radio", { name: "Vắng" }) as HTMLInputElement).checked).toBe(true);
+  expect((within(await row("Sinh viên 1")).getByRole("radio", { name: "Vắng" }) as HTMLInputElement).checked).toBe(true);
+});

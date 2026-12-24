@@ -2,12 +2,12 @@
 
 // Making accounts, changing them and giving a temporary password (Vietnamese only, SYSTEM_ADMIN). A temporary password is shown once,
 // right after the confirmation: the server keeps only its digest, so closing the list without saving it means issuing a new one.
-import React, { useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Copy, Download, FileSpreadsheet, KeyRound, UserPlus } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { DateInput } from "@/components/shared/DateInput";
 import { CheckedForm, Field, FilePick } from "@/components/shared/fields";
-import { Facts, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite } from "@/features/records/shared";
+import { Facts, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "@/features/records/shared";
 import { accountsAdminApi, type AccountDetail, type AccountFields, type AccountResult, type TemporaryAccount } from "@/lib/account-api";
 import { ROLE_LABEL } from "@/lib/role-labels";
 import { viDateTime } from "@/lib/training-api";
@@ -24,10 +24,20 @@ export function AddAccounts({ onWork }: { onWork: (work: AccountWork) => void })
   );
 }
 
+// A write of any form inside the dialog holds it open: its answer can carry a password that is shown only once.
+const Hold = createContext<() => () => void>(() => () => {});
+function useHold(busy: boolean) {
+  const hold = useContext(Hold);
+  useEffect(() => busy ? hold() : undefined, [busy, hold]);
+}
+
 /** One piece of work on accounts in a dialog. `anyone` is an account of the list: the roles and departments to choose from come with it. */
 export function AccountDialog({ work, anyone, onClose, onDone }: { work: AccountWork; anyone: string; onClose: () => void; onDone: () => void }) {
   const [made, setMade] = useState<TemporaryAccount[] | null>(null);
   const [lost, setLost] = useState(false);
+  const [writing, setWriting] = useState(0);
+  const hold = useCallback(() => { setWriting(n => n + 1); return () => setWriting(n => n - 1); }, []);
+  const close = () => { if (!writing) onClose(); };
   const finish = (result: AccountResult, passwords: boolean) => {
     onDone();
     if (result.accounts?.length) setMade(result.accounts); else if (passwords) setLost(true); else onClose();
@@ -35,12 +45,12 @@ export function AccountDialog({ work, anyone, onClose, onDone }: { work: Account
   if (made) return <Passwords accounts={made} onClose={onClose} />;
   const title = work.kind === "create" ? "Tạo tài khoản" : work.kind === "import" ? "Tạo tài khoản từ tệp Excel" : work.name;
   return (
-    <AccessibleDialog open closeOnBackdrop={false} onClose={onClose} labelledBy="account-title" className="campus-sheet adm-account-sheet">
+    <AccessibleDialog open closeOnBackdrop={false} onClose={close} preventClose={writing > 0} labelledBy="account-title" className="campus-sheet adm-account-sheet">
       <div className="campus-sheet-head"><h2 id="account-title">{title}</h2></div>
       {lost ? <>
         <div className="campus-alert" data-tone="warning"><p>Đã ghi xong, nhưng mật khẩu tạm chỉ hiện một lần và lần đó đã mất kết nối. Mở tài khoản và cấp lại mật khẩu tạm.</p></div>
         <div className="campus-sheet-foot"><button type="button" className="fluent-btn-primary" onClick={onClose}>Đóng</button></div>
-      </> : work.kind === "import" ? <Import onClose={onClose} onDone={finish} /> : <Editor subjectId={work.kind === "open" ? work.subjectId : null} anyone={anyone} onClose={onClose} onDone={finish} />}
+      </> : <Hold.Provider value={hold}>{work.kind === "import" ? <Import onClose={close} onDone={finish} /> : <Editor subjectId={work.kind === "open" ? work.subjectId : null} anyone={anyone} onClose={close} onDone={finish} />}</Hold.Provider>}
     </AccessibleDialog>
   );
 }
@@ -68,6 +78,7 @@ const FOR_STUDENT: (keyof AccountFields)[] = ["class_code", "program_code", "coh
 
 function AccountForm({ account, choices, onClose, onDone }: { account: AccountDetail | null; choices: AccountDetail; onClose: () => void; onDone: (result: AccountResult) => void }) {
   const write = useRecordWrite();
+  useHold(write.busy);
   const start: AccountFields = account ? { ...EMPTY, username: account.username, role: account.roles.find(role => role !== "DEPARTMENT_HEAD") ?? "STUDENT", display_name: account.display_name,
     class_code: account.class_code ?? "", program_code: account.program_code ?? "", cohort: account.cohort ?? "", department_code: account.department_code ?? "", heads_department: account.heads_department, birth_date: account.birth_date ?? "" } : EMPTY;
   const [form, setForm] = useState(start);
@@ -109,6 +120,7 @@ function AccountForm({ account, choices, onClose, onDone }: { account: AccountDe
 /** A new temporary password, and deleting what the person wrote about themselves (for a request to delete personal data). */
 function Extra({ account, onDone }: { account: AccountDetail; onDone: (result: AccountResult, passwords: boolean) => void }) {
   const write = useRecordWrite();
+  useHold(write.busy);
   const [open, setOpen] = useState<"reset" | "clear" | null>(null);
   const send = async (reason: string) => {
     const reset = open === "reset";
@@ -137,6 +149,7 @@ function Extra({ account, onDone }: { account: AccountDetail; onDone: (result: A
 
 function Import({ onClose, onDone }: { onClose: () => void; onDone: (result: AccountResult, passwords: boolean) => void }) {
   const write = useRecordWrite();
+  useHold(write.busy);
   const [file, setFile] = useState<File | null>(null);
   const read = async () => {
     const result = file && await write.run(accountsAdminApi.fromFile(file), { title: "Tạo các tài khoản trong tệp?", confirmLabel: "Tạo tài khoản" });
@@ -155,6 +168,7 @@ const asText = (accounts: TemporaryAccount[]) => [["Họ và tên", "Mã", "Tên
 
 function Passwords({ accounts, onClose }: { accounts: TemporaryAccount[]; onClose: () => void }) {
   const [told, setTold] = useState("");
+  useUnsaved(true); // reload, a link or Back would lose the list for good
   const copy = async () => { try { await navigator.clipboard.writeText(asText(accounts)); setTold("Đã sao chép."); } catch { setTold("Trình duyệt không cho sao chép. Hãy tải tệp hoặc chép tay."); } };
   const save = () => {
     const url = URL.createObjectURL(new Blob(["\ufeff", asText(accounts)], { type: "text/plain;charset=utf-8" })), link = document.createElement("a");

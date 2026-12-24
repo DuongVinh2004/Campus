@@ -3,7 +3,7 @@
 // Sổ điểm of one class (Vietnamese only, a tool of the staff). The lecturer types, pastes a column or reads a file, always matched by
 // student code; then hands the sheet in. The head of department or the training office answers, the training office publishes.
 // Scores and letters come from the API: nothing is worked out here, a changed row shows its result after it is saved.
-import React, { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import React, { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { ChevronDown, PencilLine } from "lucide-react";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
@@ -16,20 +16,25 @@ import { SheetPill } from "./SheetPill";
 import { AbsencePill, Empty, Loading, LoadError, markText, matches, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 const MARK = /^(10([.,]0+)?|\d([.,]\d{1,20})?)$/; // an average copied from a spreadsheet has many digits: the API rounds it and says so
-const OVER = 3, SEARCH_FROM = 15;
+const OVER = 3, SEARCH_FROM = 15, NAMED = 5;
 const cell = (enrolment: string, component: string) => `${enrolment}:${component}`;
 const typed = (tenths: number | null | undefined) => tenths === null || tenths === undefined ? "" : markText(tenths);
 
 export function MarkSheet({ sectionId, onChanged }: { sectionId: string; onChanged?: () => void }) {
   const sheet = useLoad(`marks:${sectionId}`, () => gradesApi.sheet(sectionId));
-  if (sheet.error || sheet.forbidden) return <LoadError message={sheet.error ?? "Bạn không có quyền xem bảng điểm của lớp này."} onRetry={sheet.reload} />;
-  if (!sheet.data) return <Loading label="Đang tải bảng điểm…" />;
+  // A reload that fails keeps the sheet on screen, and with it what was typed.
+  const kept = useRef<Sheet | null>(null);
+  if (sheet.data) kept.current = sheet.data;
+  const data = sheet.data ?? (kept.current?.section.id === sectionId ? kept.current : null);
+  if (sheet.forbidden || (sheet.error && !data)) return <LoadError message={sheet.error ?? "Bạn không có quyền xem bảng điểm của lớp này."} onRetry={sheet.reload} />;
+  if (!data) return <Loading label="Đang tải bảng điểm…" />;
   const done = () => { sheet.reload(); onChanged?.(); };
   return (
     <>
-      <Progress sheet={sheet.data} onDone={done} />
-      {!sheet.data.scheme ? null : !sheet.data.marks_visible ? <Waiting sheet={sheet.data} onDone={done} /> : <Marks sheet={sheet.data} onDone={done} onReload={sheet.reload} />}
-      <SheetChanges changes={sheet.data.changes} onDone={done} />
+      {sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}
+      <Progress sheet={data} onDone={done} />
+      {!data.scheme ? null : !data.marks_visible ? <Waiting sheet={data} onDone={done} /> : <Marks key={sectionId} sheet={data} onDone={done} onReload={sheet.reload} />}
+      <SheetChanges changes={data.changes} onDone={done} />
     </>
   );
 }
@@ -132,6 +137,14 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
   const write = useRecordWrite();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [stands, setStands] = useState<Record<string, Stand>>({});
+  // What the server had when a cell was first changed here: it tells a save made elsewhere from our own change.
+  const [bases, setBases] = useState<Record<string, string>>({});
+  const [standBases, setStandBases] = useState<Record<string, Stand>>({});
+  // The sheet a save was made from: the typed values stay until the new one has arrived.
+  const [sent, setSent] = useState<Sheet | null>(null);
+  const waiting = sent !== null;
+  const forget = () => { setDrafts({}); setStands({}); setBases({}); setStandBases({}); setSent(null); };
+  useEffect(() => { if (sent && sheet !== sent) forget(); }, [sheet, sent]);
   const [words, setWords] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [said, setSaid] = useState("");
@@ -152,7 +165,21 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
     });
     return { marks, held, count: marks.length + held.length, rows: new Set([...marks, ...held].map(x => x.enrolment_id)) };
   }, [sheet.items, components, drafts, stands]);
-  useUnsaved(changes.count > 0);
+  useUnsaved(changes.count > 0 && !waiting);
+  const stoodAs = (standing: Standing, waiver: string) => `${standings[standing]}${waiver ? ` (${waiver})` : ""}`;
+  const over = waiting ? [] : [
+    ...changes.marks.flatMap(m => {
+      const row = sheet.items.find(item => item.enrolment_id === m.enrolment_id)!, key = cell(m.enrolment_id, m.component_key), now = typed(row.marks?.[m.component_key]);
+      return bases[key] === undefined || bases[key] === now ? [] : [{ key, now: now || "trống", text: `${row.student_code}, ${components.find(c => c.key === m.component_key)!.label}: ${now || "trống"} → ${m.value || "trống"}` }];
+    }),
+    ...changes.held.flatMap(h => {
+      const row = sheet.items.find(item => item.enrolment_id === h.enrolment_id)!, base = standBases[h.enrolment_id];
+      const standing = row.standing ?? "NORMAL", waiver = row.waiver ?? "";
+      return !base || (base.standing === standing && base.waiver === waiver) ? [] : [{ key: h.enrolment_id, now: stoodAs(standing, waiver), text: `${row.student_code}, tình trạng: ${stoodAs(standing, waiver)} → ${stoodAs(h.standing, h.waiver)}` }];
+    }),
+  ];
+  const overText = over.slice(0, NAMED).map(o => o.text).join("; ") + (over.length > NAMED ? ` và ${over.length - NAMED} ô khác` : "");
+  const keepBases = (found: Record<string, string>) => setBases(now => ({ ...found, ...now }));
   const told = useMemo(() => write.problems.reduce<Record<string, RecordProblem[]>>((all, p) => p.ref ? { ...all, [p.ref]: [...(all[p.ref] ?? []), p] } : all, {}), [write.problems]);
 
   const rows = sheet.items.filter(row => matches(words, row.student_code, row.display_name));
@@ -170,11 +197,17 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
     const block = event.clipboardData.getData("text").replace(/\r/g, "").replace(/\n$/, "").split("\n").map(line => line.split("\t"));
     if (block.length === 1 && block[0].length === 1) return;
     event.preventDefault();
-    const from = rows.indexOf(row), column = components.findIndex(c => c.key === key), filled: Record<string, string> = {};
+    if (waiting) return;
+    const from = rows.indexOf(row), column = components.findIndex(c => c.key === key), filled: Record<string, string> = {}, had: Record<string, string> = {};
     block.forEach((line, down) => line.forEach((value, right) => {
       const target = rows[from + down], component = components[column + right];
-      if (target && component && target.standing !== "RECOGNISED") filled[cell(target.enrolment_id, component.key)] = value.trim();
+      if (target && component && target.standing !== "RECOGNISED") {
+        const to = cell(target.enrolment_id, component.key);
+        filled[to] = value.trim();
+        had[to] = typed(target.marks?.[component.key]);
+      }
     }));
+    keepBases(had);
     setDrafts(now => ({ ...now, ...filled }));
     const lost = block.reduce((n, line) => n + line.length, 0) - Object.keys(filled).length;
     setSaid(`Đã dán ${Object.keys(filled).length} điểm từ dòng ${row.no}${lost > 0 ? `; ${lost} ô nằm ngoài bảng nên bỏ qua` : ""}. Hãy đối chiếu trước khi lưu.`);
@@ -183,12 +216,13 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
   const wrong = changes.marks.filter(m => m.value && !MARK.test(m.value));
   const save = async () => {
     if (wrong.length) { inputs(wrong[0].component_key).find(input => input.dataset.row === wrong[0].enrolment_id)?.focus(); setSaid(`${wrong.length} ô chưa đúng: điểm từ 0 đến 10, ví dụ 8,5.`); return; }
-    if (await write.run(gradesApi.save({ section_id: section.id, revision: sheet.revision, marks: changes.marks, standings: changes.held }), { title: "Lưu điểm?", confirmLabel: "Lưu điểm" })) {
-      setDrafts({}); setStands({}); setSaid(""); onDone();
+    if (await write.run(gradesApi.save({ section_id: section.id, revision: sheet.revision, marks: changes.marks, standings: changes.held }),
+      { title: "Lưu điểm?", confirmLabel: "Lưu điểm", ...(over.length ? { details: [{ label: "Ghi đè", value: overText }] } : {}) })) {
+      setSent(sheet); setSaid(""); onDone();
     }
   };
   const read = async () => {
-    if (file && await write.run(gradesApi.fromFile(section.id, sheet.revision, file), { title: "Nhập điểm từ tệp?", confirmLabel: "Nhập điểm" })) { setFile(null); setDrafts({}); onDone(); }
+    if (file && await write.run(gradesApi.fromFile(section.id, sheet.revision, file), { title: "Nhập điểm từ tệp?", confirmLabel: "Nhập điểm" })) { setFile(null); forget(); onDone(); }
   };
   const share = async () => { if (await write.run(gradesApi.share(section.id), { title: "Cho sinh viên xem điểm quá trình?", confirmLabel: "Cho xem" })) onDone(); };
   const submit = async () => { if (await write.run(gradesApi.submit(section.id), { title: "Gửi duyệt bảng điểm?", confirmLabel: "Gửi duyệt", details: [{ label: "Lớp", value: `${section.section_code}, ${section.course_name}` }] })) onDone(); };
@@ -210,7 +244,11 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
               const fixed = row.standing === "RECOGNISED", name = `${row.student_code} ${row.display_name ?? ""}`;
               const asks = row.absence?.level === OVER && stand.standing !== "ABSENCE_F" && !fixed;
               const problems = told[row.enrolment_id] ?? [], dirty = changes.rows.has(row.enrolment_id);
-              const set = (part: Partial<Stand>) => setStands(now => ({ ...now, [row.enrolment_id]: { ...stand, ...part } }));
+              const set = (part: Partial<Stand>) => {
+                setStandBases(now => ({ [row.enrolment_id]: { standing: row.standing ?? "NORMAL", waiver: row.waiver ?? "" }, ...now }));
+                setStands(now => ({ ...now, [row.enrolment_id]: { ...stand, ...part } }));
+              };
+              const heldElsewhere = over.find(o => o.key === row.enrolment_id);
               return (
                 <tr key={row.enrolment_id} data-problem={problems.length > 0 || undefined}>
                   <td className="rec-no">{row.no}</td><td className="rec-code">{row.student_code}</td>
@@ -219,20 +257,22 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                   {components.map(c => {
                     const key = cell(row.enrolment_id, c.key), value = drafts[key] ?? typed(row.marks?.[c.key]);
                     const bad = (value.trim() !== "" && !MARK.test(value.trim())) || problems.some(p => p.component_key === c.key);
+                    const elsewhere = over.find(o => o.key === key);
                     return <td key={c.key} data-label={`${c.label} (${c.weight_pct}%)`} data-num>{can.edit && !fixed
-                      ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
-                          onChange={event => setDrafts(now => ({ ...now, [key]: event.target.value }))} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
-                      : markText(row.marks?.[c.key])}</td>;
+                      ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} readOnly={waiting} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
+                          onChange={event => { keepBases({ [key]: typed(row.marks?.[c.key]) }); setDrafts(now => ({ ...now, [key]: event.target.value })); }} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
+                      : markText(row.marks?.[c.key])}{elsewhere && <small className="campus-warn">đang lưu {elsewhere.now}</small>}</td>;
                   })}
                   <td data-label="Tình trạng" className="rec-stand">{can.edit && !fixed
-                    ? <select aria-label={`Tình trạng điểm, ${name}`} value={stand.standing} onChange={event => set({ standing: event.target.value as Standing })}>
+                    ? <select aria-label={`Tình trạng điểm, ${name}`} disabled={waiting} value={stand.standing} onChange={event => set({ standing: event.target.value as Standing })}>
                         {(Object.keys(standings) as Standing[]).filter(key => key !== "RECOGNISED" && (key !== "ABSENCE_F" || !row.absence || row.absence.level === OVER || row.standing === "ABSENCE_F")).map(key => <option key={key} value={key}>{standings[key]}</option>)}</select>
                     : <span>{row.standing === "NORMAL" ? "Tính theo điểm" : standings[row.standing!]}</span>}
+                    {heldElsewhere && <small className="campus-warn">đang lưu {heldElsewhere.now}</small>}
                     <AbsencePill absence={row.absence} />
                     {asks && (can.edit
-                      ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
+                      ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={waiting} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
                       : row.waiver && <small>Không áp dụng điểm F: {row.waiver}</small>)}</td>
-                  <td data-label="Điểm học phần" data-num>{dirty ? <small>chưa lưu</small> : <strong>{markText(row.score_x10)}</strong>}</td>
+                  <td data-label="Điểm học phần" data-num>{dirty ? <small>{waiting ? "đang tải lại" : "chưa lưu"}</small> : <strong>{markText(row.score_x10)}</strong>}</td>
                   <td data-label="Điểm chữ">{dirty ? "" : <strong>{row.letter ?? "–"}</strong>}{(row.version ?? 1) > 1 && <small> đã sửa</small>}</td>
                   {can.propose_change && <td className="rec-row-do"><button type="button" className="campus-text-button" onClick={() => setChanging(row)}><PencilLine size={16} aria-hidden="true" />Đề nghị sửa<span className="sr-only"> điểm của {name}</span></button></td>}
                 </tr>
@@ -257,9 +297,10 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
           </section>
           <RecordOutcome write={write} />
           {write.error && !write.problems.length && <button type="button" className="campus-text-button" onClick={() => { write.clear(); onReload(); }}>Tải lại bảng điểm, giữ chỗ đang sửa</button>}
+          {over.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><p><strong>Nơi khác vừa lưu, lưu tiếp sẽ ghi đè.</strong> {overText}.</p></div>}
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu và gửi bảng điểm">
-            <p aria-live="polite"><strong>{changes.count ? `${changes.count} chỗ chưa lưu` : "Đã lưu mọi điểm"}</strong><span>{sheet.shared_at ? `Sinh viên xem được điểm quá trình từ ngày ${fullDate(sheet.shared_at)}` : `${sheet.complete}/${sheet.total} sinh viên đã đủ điểm`}</span></p>
-            {changes.count > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm"}</button> : <>
+            <p aria-live="polite"><strong>{waiting ? "Đang tải lại…" : changes.count ? `${changes.count} chỗ chưa lưu` : "Đã lưu mọi điểm"}</strong><span>{sheet.shared_at ? `Sinh viên xem được điểm quá trình từ ngày ${fullDate(sheet.shared_at)}` : `${sheet.complete}/${sheet.total} sinh viên đã đủ điểm`}</span></p>
+            {changes.count > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy || waiting} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm"}</button> : <>
               {can.share && !sheet.shared_at && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void share()}>Cho sinh viên xem điểm quá trình</button>}
               <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void submit()}>Gửi duyệt</button></>}
           </div>

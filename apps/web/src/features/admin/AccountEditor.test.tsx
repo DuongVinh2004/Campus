@@ -76,3 +76,34 @@ it.each([[["KNOWLEDGE_ADMIN"], true], [["SYSTEM_ADMIN"], false]])("offers none o
   expect(screen.queryByRole("button", { name: "Tạo tài khoản" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Mở/ })).toBeNull();
 });
+
+it("cannot be closed while the write is in flight: its answer carries the only copy of the password", async () => {
+  const api = open(["SYSTEM_ADMIN"]);
+  const answer = api.spy.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).endsWith(":confirm")) await held; return answer(input, init); });
+  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cấp mật khẩu tạm" }));
+  const form = screen.getByRole("form", { name: "Cấp mật khẩu tạm" });
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Sinh viên quên mật khẩu" } });
+  fireEvent.submit(form);
+  await agree("Cấp mật khẩu tạm");
+  await waitFor(() => expect((within(form).getByRole("button", { name: "Đóng" }) as HTMLButtonElement).disabled).toBe(true));
+  screen.getAllByRole("button", { name: "Đóng" }).forEach(button => fireEvent.click(button)); // the one of the other form does nothing either
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  release();
+  expect(await screen.findByTestId("temporary-passwords")).toBeTruthy();
+});
+
+it("keeps the buttons that add accounts when a search finds nobody", async () => {
+  const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts(\\?.*)?": (_, path) => path.includes("q=") ? { items: [], total: 0, roles: ["STUDENT"], note: "" } : { items: [row], total: 1, roles: ["STUDENT"], note: "" } });
+  await screen.findByRole("button", { name: "Tạo tài khoản" });
+  fireEvent.change(screen.getByLabelText("Tìm tài khoản"), { target: { value: "khong co ai" } });
+  expect(await screen.findByText("Không có tài khoản nào khớp.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Tạo từ tệp Excel" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+  expect(await screen.findByRole("form", { name: "Tạo tài khoản" })).toBeTruthy();
+  expect(api.calls.some(c => c.path === "/v1/admin/accounts/s1")).toBe(true);
+});

@@ -87,7 +87,7 @@ function Opened({ code, words }: { code: string; words: string }) {
           <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span>{item.section_code} · {item.credits} tín chỉ · {item.term_name} · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
         )}
       </section>
-      {transcript && <><h2 className="rec-part">Kết quả học tập</h2><TranscriptView data={transcript} /></>}
+      {transcript && <><h2 className="rec-part">Kết quả học tập</h2><TranscriptView data={transcript} who={{ name: person.display_name, code: person.student_code, group: person.class_code }} /></>}
     </>
   );
 }

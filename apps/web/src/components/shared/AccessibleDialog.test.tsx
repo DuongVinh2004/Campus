@@ -38,3 +38,24 @@ describe("a dialog opened over another", () => {
     expect(closeBelow).toHaveBeenCalledOnce();
   });
 });
+
+function Opener({ gone }: { gone?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label="Vùng">
+      {!(gone && open) && <button type="button" onClick={() => setOpen(true)}>Mở</button>}
+      {open && <AccessibleDialog open onClose={() => setOpen(false)} labelledBy="t"><h2 id="t">Sửa</h2><input autoFocus aria-label="Ô" /></AccessibleDialog>}
+    </section>
+  );
+}
+
+describe("focus after a dialog closes", () => {
+  it.each([false, true])("goes to the opener, or to the part around it when the opener has gone (%s)", gone => {
+    render(<Opener gone={gone} />);
+    const button = screen.getByRole("button", { name: "Mở" });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(gone ? screen.getByRole("region", { name: "Vùng" }) : screen.getByRole("button", { name: "Mở" }));
+  });
+});

@@ -123,6 +123,22 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-said:empty { display: none; }
 .rec-appeal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 15px; color: var(--text-secondary); }
 .rec-due { display: grid; gap: 12px; }
+.rec-due .campus-text-button { min-height: 24px; }
+/* The sticky top bar and save bar must not cover the control that has focus (WCAG 2.4.11). */
+.rec-marks :is(input, select, button), .rec-roll :is(input, select, button) { scroll-margin-block: 90px calc(var(--tabbar-height) + 140px); }
+/* The printed transcript says whose it is, without the app around it. */
+.rec-print-head { display: none; }
+@media print {
+  .rec-print-head { display: block; }
+  html:has(.rec-print-head) :is(.campus-sidebar, .campus-toolbar, .campus-tabbar, .tr-tabs, .rec-back) { display: none !important; }
+  html:has(.rec-print-head) .campus-workspace { padding-bottom: 0 !important; }
+}
+@media (max-width: 420px) {
+  /* Beside a checkbox there is no room for three columns: the action goes under the class. */
+  .rec-pick > .rec-session { grid-template-columns: minmax(0, 1fr) 20px; }
+  .rec-pick .rec-session-do { grid-column: 1; grid-row: 2; justify-items: start; }
+  .rec-pick > .rec-session > svg { grid-column: 2; grid-row: 1; }
+}
 .rec-transcript tr[data-old] :is(th, td) { color: var(--text-muted) !important; }
 .rec-scheme { display: grid; gap: 14px; }
 .rec-scheme > ol { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }

@@ -1,7 +1,7 @@
 "use client";
 
 // Cơ cấu điểm: what a course is marked on in one term, set by the head of department or the training office before marks are typed.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { SearchField } from "@/components/shared/fields";
 import { gradesApi, type Component, type CourseScheme, type Schemes } from "@/lib/records-api";
@@ -14,6 +14,9 @@ export function SchemePanel({ course, office }: { course?: string | null; office
   const [words, setWords] = useState(course ?? "");
   const [open, setOpen] = useState(course ?? "");
   const list = useLoad(`schemes:${termId}`, () => gradesApi.schemes(termId || undefined));
+  // Where focus belongs after the person's own step: the form just opened, the button it was opened with, or the term select.
+  const step = useRef<{ opened?: string; closed?: string; term?: boolean }>({});
+  const shut = () => { step.current = { closed: open }; setOpen(""); };
   if (list.error || list.forbidden) return <LoadError message={list.error ?? "Chỉ trưởng bộ môn và Phòng Đào tạo đặt cơ cấu điểm."} onRetry={list.reload} />;
   const data = list.data;
   if (!data) return <Loading label="Đang tải cơ cấu điểm…" />;
@@ -24,8 +27,8 @@ export function SchemePanel({ course, office }: { course?: string | null; office
       <h2>{data.items.length === 0 ? "Chưa có học phần nào trong học kỳ này" : without ? `${without} học phần chưa có cơ cấu điểm` : "Mọi học phần đã có cơ cấu điểm"}</h2>
       <p className="campus-note">Tổng trọng số là 100%, bài thi kết thúc học phần từ 50% trở lên ({data.basis}). Cơ cấu áp dụng cho mọi lớp của học phần trong học kỳ.</p>
       <div className="tr-filters">
-        <TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={id => { setTermId(id); setOpen(""); }} />
-        {data.items.length >= SEARCH_FROM && <SearchField label="Tìm học phần" value={words} placeholder="Mã hoặc tên học phần" onChange={setWords} />}
+        <TermSelect terms={data.terms} value={data.term_id ?? ""} autoFocus={step.current.term} onChange={id => { step.current = { term: true }; setTermId(id); setOpen(""); }} />
+        {data.items.length >= SEARCH_FROM && <SearchField label="Tìm học phần" value={words} placeholder="Mã hoặc tên học phần" onChange={value => { step.current = {}; setWords(value); }} />}
       </div>
       {data.items.length > 0 && rows.length === 0 ? <Empty>Không có học phần nào khớp.</Empty> : (
         <ul className="campus-entries">{rows.slice(0, SHOWN).map(item => (
@@ -34,8 +37,8 @@ export function SchemePanel({ course, office }: { course?: string | null; office
               {item.scheme ? <span>{item.scheme.components.map(c => `${c.label} ${c.weight_pct}%`).join(", ")}{item.scheme.grading === "PASS" && " (đạt hoặc không đạt)"}</span> : <span className="campus-pill" data-tone="warning">Chưa có cơ cấu điểm</span>}</div>
             {open !== item.course_code && (item.has_marks && !office
               ? <small>Đã có điểm nên chỉ Phòng Đào tạo mở lại được.</small>
-              : <button type="button" className="fluent-btn-secondary" onClick={() => setOpen(item.course_code)}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only"> điểm của {item.course_name}</span></button>)}
-            {open === item.course_code && !(item.has_marks && !office) && <div className="campus-entry-form"><SchemeForm key={data.term_id} item={item} data={data} onClose={() => setOpen("")} onDone={() => { setOpen(""); list.reload(); }} /></div>}
+              : <button type="button" className="fluent-btn-secondary" autoFocus={step.current.closed === item.course_code} onClick={() => { step.current = { opened: item.course_code }; setOpen(item.course_code); }}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only"> điểm của {item.course_name}</span></button>)}
+            {open === item.course_code && !(item.has_marks && !office) && <div className="campus-entry-form"><SchemeForm key={data.term_id} item={item} data={data} focus={step.current.opened === item.course_code} onClose={shut} onDone={() => { shut(); list.reload(); }} /></div>}
           </li>
         ))}</ul>
       )}
@@ -46,8 +49,10 @@ export function SchemePanel({ course, office }: { course?: string | null; office
 
 const newKey = (parts: Component[]) => { let n = 1; while (parts.some(p => p.key === `TP${n}`)) n += 1; return `TP${n}`; };
 
-function SchemeForm({ item, data, onClose, onDone }: { item: CourseScheme; data: Schemes; onClose: () => void; onDone: () => void }) {
+function SchemeForm({ item, data, focus, onClose, onDone }: { item: CourseScheme; data: Schemes; focus: boolean; onClose: () => void; onDone: () => void }) {
   const write = useRecordWrite();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (focus) form.current?.querySelector<HTMLElement>("input")?.focus(); }, [focus]);
   const start = item.scheme ?? data.sample;
   const [parts, setParts] = useState<Component[]>(start.components);
   const [grading, setGrading] = useState(start.grading);
@@ -60,7 +65,7 @@ function SchemeForm({ item, data, onClose, onDone }: { item: CourseScheme; data:
       { title: "Lưu cơ cấu điểm?", confirmLabel: "Lưu cơ cấu" })) onDone();
   };
   return (
-    <form className="rec-scheme" aria-label={`Cơ cấu điểm của ${item.course_name}`} onSubmit={event => void save(event)} noValidate>
+    <form ref={form} className="rec-scheme" aria-label={`Cơ cấu điểm của ${item.course_name}`} onSubmit={event => void save(event)} noValidate>
       {!item.scheme && <p className="campus-note">Đang điền sẵn cơ cấu mẫu 40/60. Sửa lại cho đúng đề cương học phần.</p>}
       <ol>{parts.map((p, index) => (
         <li key={p.key}>

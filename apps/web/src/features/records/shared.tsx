@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, Info } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { focusBack, focusLost, placeOf, type Place } from "@/components/shared/focus";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type Absence, type AttendanceState, type OwnState, type RecordAction, type RecordProblem, type Term } from "@/lib/records-api";
 import { termName, trainingErrorMessage } from "@/lib/training-api";
@@ -43,8 +44,17 @@ export function useRecordWrite(): RecordWrite {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<RecordProblem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const started = useRef<Place | null>(null);
+  const [ended, setEnded] = useState(0);
+
+  // After the render that enables the buttons again: the control that started the write was disabled until now.
+  useEffect(() => {
+    const place = started.current;
+    if (place && (focusLost() || document.activeElement!.contains(place.element))) focusBack(place);
+  }, [ended]);
 
   const run = useCallback(async <T,>(action: RecordAction<T>, card: WriteCard): Promise<T | null> => {
+    started.current = placeOf(document.activeElement);
     setBusy(true); setError(null); setProblems([]);
     try {
       const preview = await action.preview();
@@ -77,6 +87,7 @@ export function useRecordWrite(): RecordWrite {
       return null;
     } finally {
       setBusy(false);
+      setEnded(n => n + 1);
     }
   }, [confirm, t]);
 
@@ -84,13 +95,53 @@ export function useRecordWrite(): RecordWrite {
   return { run, busy, error, problems, clear };
 }
 
-/** What was typed is not on the server yet: closing or reloading the page by accident asks first. */
+/**
+ * What was typed is not on the server yet: closing or reloading the page, following a link and going back or forward ask first.
+ * A `router.push` of the screen itself (after a save) is not asked about.
+ */
 export function useUnsaved(dirty: boolean) {
+  const confirm = useConfirm();
+  const t = useT();
+  const ask = useRef<() => Promise<boolean>>(async () => true);
+  ask.current = () => confirm({ title: t("rec.leaveTitle"), description: t("rec.leaveText"), confirmLabel: t("rec.leaveYes"), cancelLabel: t("rec.leaveStay"), destructive: true });
   useEffect(() => {
     if (!dirty) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
+    const here = window.location.pathname + window.location.search, href = window.location.href, state = window.history.state;
+    let allowed = false;
+    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+    // Capture on the window: before React (and so Next's Link) hears of the click.
+    const click = (event: MouseEvent) => {
+      if (allowed) { allowed = false; return; }
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      const to = new URL(link.href, window.location.href);
+      if (to.origin !== window.location.origin || to.pathname + to.search === window.location.pathname + window.location.search) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void ask.current().then(yes => {
+        if (!yes) return;
+        if (!link.isConnected) { window.location.assign(to.href); return; }
+        allowed = true;
+        link.click();
+      });
+    };
+    // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
+    const pop = (event: PopStateEvent) => {
+      if (window.location.pathname + window.location.search === here) return;
+      event.stopImmediatePropagation();
+      window.history.pushState(state, "", href);
+      void ask.current().then(yes => { if (yes) { stop(); window.history.back(); } });
+    };
+    const stop = () => {
+      window.removeEventListener("beforeunload", unload);
+      window.removeEventListener("click", click, true);
+      window.removeEventListener("popstate", pop, true);
+    };
+    window.addEventListener("beforeunload", unload);
+    window.addEventListener("click", click, true);
+    window.addEventListener("popstate", pop, true);
+    return stop;
   }, [dirty]);
 }
 
@@ -169,12 +220,12 @@ export function Facts({ items }: { items: { label: string; value: React.ReactNod
   return <dl className="campus-facts">{items.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
 
-export function TermSelect({ terms, value, onChange }: { terms: Term[]; value: string; onChange: (id: string) => void }) {
+export function TermSelect({ terms, value, onChange, autoFocus }: { terms: Term[]; value: string; onChange: (id: string) => void; autoFocus?: boolean }) {
   const t = useT();
   if (terms.length < 2) return null;
   return (
     <label className="campus-field rec-term"><span>{t("cls.term")}</span>
-      <select value={value} onChange={event => onChange(event.target.value)}>{terms.map(term => <option key={term.id} value={term.id}>{termName(term)}</option>)}</select>
+      <select value={value} autoFocus={autoFocus} onChange={event => onChange(event.target.value)}>{terms.map(term => <option key={term.id} value={term.id}>{termName(term)}</option>)}</select>
     </label>
   );
 }

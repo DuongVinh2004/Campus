@@ -23,7 +23,7 @@ const open = (to_publish: SheetLine[], can_publish = true, routes: Routes = {}) 
 it("publishes the chosen classes with one confirmation, without the one this person approved", async () => {
   const api = open([line(1), line(2), line(3), line(4, { second_person: true })]);
   expect((await screen.findByRole("checkbox", { name: "Chọn lớp PM-04" }) as HTMLInputElement).disabled).toBe(true);
-  expect(screen.getByText(/bạn đã duyệt nên người khác công bố/)).toBeTruthy();
+  expect(screen.getByText(/bạn đã nhập, gửi hoặc duyệt nên người khác công bố/)).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Chọn lớp PM-02" }));
   fireEvent.click(screen.getByRole("button", { name: "Công bố 2 lớp đã chọn" }));
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Công bố điểm" }));

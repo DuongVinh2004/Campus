@@ -2,7 +2,7 @@
 
 // /account: who the school says one is (read only, with the student code), the contact details one keeps up to date, the password
 // and the places one is signed in. With a temporary password only the change of the password is open.
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Info, MonitorSmartphone } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -65,8 +65,8 @@ function Profile() {
     <div className="tr-office rec acc">
       {me.sample && <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("me.sample")}</p>}
       <Identity me={me} />
-      <Details key={`contact-${me.revision}`} me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={reload} />
-      {me.emergency && <Details key={`emergency-${me.revision}`} me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={reload} />}
+      <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={reload} />
+      {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={reload} />}
       <Password me={me} onDone={reload} />
       <Sessions />
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
@@ -102,6 +102,11 @@ function Identity({ me }: { me: AccountProfile }) {
 }
 
 type FieldName = ContactField | EmergencyField;
+// How the API names a field in its refusals (application/accounts/profile.py, Vietnamese in every language).
+const SERVER_NAME: Record<FieldName, string> = {
+  personal_email: "Email cá nhân", phone: "Số điện thoại", address: "Địa chỉ",
+  emergency_name: "Tên người liên hệ khẩn cấp", emergency_phone: "Điện thoại người liên hệ khẩn cấp", emergency_relation: "Quan hệ",
+};
 interface FieldSpec { name: FieldName; label: MessageKey; type: "text" | "email" | "tel"; complete?: string; max: number; choice?: true }
 const CONTACT: FieldSpec[] = [
   { name: "personal_email", label: "me.email", type: "email", complete: "email", max: 254 }, { name: "phone", label: "me.phone", type: "tel", complete: "tel", max: 30 },
@@ -121,34 +126,44 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
+  // What the open form started from: only what the person changed since then is sent, whatever was saved meanwhile.
+  const [from, setFrom] = useState(now);
+  const [wrong, setWrong] = useState<FieldName | null>(null);
+  const errorId = useId();
+  const close = () => { setEditing(false); setError(""); setWrong(null); setStale(false); setBusy(false); };
   const shown = (field: FieldSpec) => { const value = now[field.name]; return !value ? t("me.empty") : field.choice && RELATION[value] ? t(RELATION[value]) : value; };
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const changes = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()]).filter(([name, value]) => value !== now[name as FieldName]));
-    if (!Object.keys(changes).length) { setEditing(false); return; }
-    setBusy(true); setError("");
-    try { onSaved(await accountApi.update(me.revision, changes)); } catch (caught) {
+    const form = event.currentTarget, data = new FormData(form);
+    const changes = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()]).filter(([name, value]) => value !== from[name as FieldName]));
+    if (!Object.keys(changes).length) { close(); return; }
+    setBusy(true); setError(""); setWrong(null);
+    try { onSaved(await accountApi.update(me.revision, changes)); close(); } catch (caught) {
       setStale(caught instanceof TrainingApiError && caught.code === "STALE_PROFILE");
-      setError(trainingErrorMessage(caught, t("me.saveFailed")));
+      const message = trainingErrorMessage(caught, t("me.saveFailed"));
+      const named = message.startsWith("Liên hệ khẩn cấp") ? (String(data.get("emergency_name") ?? "").trim() ? "emergency_phone" : "emergency_name")
+        : fields.find(f => message.startsWith(SERVER_NAME[f.name]))?.name;
+      setError(message);
       setBusy(false);
+      if (named) { setWrong(named); (form.elements.namedItem(named) as HTMLElement | null)?.focus(); }
     }
   };
+  const flag = (name: FieldName) => wrong === name ? { "aria-invalid": true, "aria-describedby": errorId } : {};
   return (
     <section className="campus-panel rec-panel" aria-label={t(title)}>
-      <div className="campus-panel-head"><h2>{t(title)}</h2>{!editing && <button type="button" className="campus-text-button" onClick={() => setEditing(true)}>{t("me.edit")}<span className="sr-only"> {t(title)}</span></button>}</div>
+      <div className="campus-panel-head"><h2>{t(title)}</h2>{!editing && <button type="button" className="campus-text-button" onClick={() => { setFrom(now); setEditing(true); }}>{t("me.edit")}<span className="sr-only"> {t(title)}</span></button>}</div>
       <p className="campus-note">{t(note)}</p>
       {!editing ? <Facts items={fields.map(field => ({ label: t(field.label), value: shown(field) }))} /> : (
         <form className="campus-checked-form" noValidate aria-label={t(title)} onSubmit={event => void save(event)}>
           <div className="campus-fields">{fields.map((field, index) => (
             <label key={field.name} className="campus-field" data-wide={field.max > 100 || undefined}><span>{t(field.label)}</span>
-              {field.choice ? <select name={field.name} defaultValue={now[field.name]}><option value="">{t("me.choose")}</option>{me.relations.map(value => <option key={value} value={value}>{RELATION[value] ? t(RELATION[value]) : value}</option>)}</select>
-                : <input name={field.name} type={field.type} autoComplete={field.complete ?? "off"} maxLength={field.max} defaultValue={now[field.name]} autoFocus={index === 0} />}</label>
+              {field.choice ? <select name={field.name} {...flag(field.name)} defaultValue={from[field.name]}><option value="">{t("me.choose")}</option>{me.relations.map(value => <option key={value} value={value}>{RELATION[value] ? t(RELATION[value]) : value}</option>)}</select>
+                : <input name={field.name} {...flag(field.name)} type={field.type} autoComplete={field.complete ?? "off"} maxLength={field.max} defaultValue={from[field.name]} autoFocus={index === 0} />}</label>
           ))}</div>
-          {error && <p role="alert" className="campus-field-error">{error}</p>}
+          {error && <p id={errorId} role="alert" className="campus-field-error">{error}</p>}
           <div className="campus-form-foot">
-            {stale ? <button type="button" className="fluent-btn-primary" onClick={onStale}>{t("me.reload")}</button> : <button type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
-            <button type="button" className="fluent-btn-secondary" onClick={() => { setEditing(false); setError(""); }}>{t("me.close")}</button>
+            {stale ? <button type="button" className="fluent-btn-primary" onClick={() => { close(); onStale(); }}>{t("me.reload")}</button> : <button type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
+            <button type="button" className="fluent-btn-secondary" onClick={close}>{t("me.close")}</button>
           </div>
         </form>
       )}
@@ -184,7 +199,7 @@ function Sessions() {
   return (
     <section className="campus-panel rec-panel" aria-label={t("ses.title")}>
       <div className="campus-panel-head"><h2>{t("ses.title")}</h2>{items.some(item => !item.current) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void closeOthers()}>{t("ses.others")}</button>}</div>
-      {list.error ? <LoadError message={list.error} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
+      {list.error || list.forbidden ? <LoadError message={list.error ?? t("me.noAccess")} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
         <ul className="campus-entries">{items.map(item => (
           <li key={item.id} className="campus-entry"><MonitorSmartphone size={22} aria-hidden="true" />
             <div className="campus-entry-what"><strong>{item.device || t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${t("ses.network", { network: item.network })}`}</span></div>

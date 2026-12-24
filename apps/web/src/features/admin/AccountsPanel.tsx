@@ -26,12 +26,15 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
   // UAM account.manage: only the system administrator; the other administrator sees the list.
   const manages = useFeature("account.management") && shellAllows(useShellActor(), ["SYSTEM_ADMIN"]) !== false;
   const latest = useRef(0);
+  // Any account brings the roles and departments to choose from: one seen earlier serves while a search finds nobody.
+  const [anyone, setAnyone] = useState("");
 
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
       const page = await adminApi.accounts(query, role);
       if (request !== latest.current) return;
+      if (page.items[0]) setAnyone(page.items[0].subject_id);
       setItems(page.items); setRoles(page.roles); setTotal(page.total); setNote(page.note); setFailure(null);
     } catch (error) {
       if (request !== latest.current) return;
@@ -58,7 +61,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
   return (
     <section aria-label="Tài khoản" className="adm" data-testid="accounts-panel">
       {note && <p className="campus-data-note">{note}</p>}
-      {manages && !!items?.length && <AddAccounts onWork={setWork} />}
+      {manages && anyone && <AddAccounts onWork={setWork} />}
       <div className="adm-filters">
         <div className="campus-field">
           <label htmlFor="account-q">Tìm tài khoản</label>
@@ -104,7 +107,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
         )}
       </div>
       <SignInLog />
-      {work && <AccountDialog key={work.kind === "open" ? work.subjectId : work.kind} work={work} anyone={items?.[0]?.subject_id ?? ""} onClose={() => setWork(null)} onDone={() => void load()} />}
+      {work && <AccountDialog key={work.kind === "open" ? work.subjectId : work.kind} work={work} anyone={anyone} onClose={() => setWork(null)} onDone={() => void load()} />}
       {pending && <LockDialog key={pending.subject_id} account={pending} onClose={() => setPending(null)} onDone={async (text) => { setPending(null); setNotice(text); await load(); }} />}
     </section>
   );

@@ -109,3 +109,46 @@ it("shows the office how far the sheet is, not the marks, until it is handed in"
   expect(screen.getByRole("heading", { name: "2/3 sinh viên đã đủ điểm" })).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
+
+it("after a reload says which typed cells would write over a mark saved elsewhere", async () => {
+  let server = markSheet();
+  await open(server, {
+    "GET /v1/grades/sections/s1": () => server,
+    "POST /v1/grades/previews": () => ({ status: 409, body: { detail: "Bảng điểm vừa được lưu ở nơi khác.", code: "STALE_SHEET" } }),
+  });
+  fireEvent.change(cell("Điểm quá trình", 1), { target: { value: "9,9" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  const reload = await screen.findByRole("button", { name: "Tải lại bảng điểm, giữ chỗ đang sửa" });
+  server = markSheet({ revision: 5, items: server.items.map(item => item.no === 1 ? { ...item, marks: { ...item.marks, qt: 61 } } : item) });
+  fireEvent.click(reload);
+  expect((await screen.findByRole("alert")).textContent).toContain("SIM-1001, Điểm quá trình: 6,1 → 9,9");
+  expect(cell("Điểm quá trình", 1).value).toBe("9,9");
+  expect(screen.getByText("đang lưu 6,1")).toBeTruthy();
+});
+
+it("keeps the typed values until the saved sheet has arrived", async () => {
+  const api = await open();
+  const answer = api.spy.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if ((init?.method ?? "GET") === "GET") await held; return answer(input, init); });
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "7,5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await screen.findByText("Đang tải lại…");
+  expect(cell("Điểm quá trình", 2).value).toBe("7,5");
+  expect((screen.getByRole("button", { name: "Lưu điểm" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Gửi duyệt" })).toBeNull();
+  release();
+  expect(await screen.findByText("Đã lưu mọi điểm")).toBeTruthy();
+});
+
+it("gives focus back to the button of a write that was taken back, also where disabling it dropped the focus", async () => {
+  await open();
+  const submit = screen.getByRole("button", { name: "Gửi duyệt" });
+  submit.focus();
+  fireEvent.click(submit);
+  submit.blur(); // what a browser does to a button that becomes disabled; jsdom does not
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Quay lại" }));
+  await waitFor(() => expect(document.activeElement).toBe(submit));
+});

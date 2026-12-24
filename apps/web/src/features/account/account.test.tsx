@@ -77,3 +77,30 @@ it("says the page is off while its switch is off", async () => {
   expect(screen.queryByRole("form")).toBeNull();
   expect(api.calls).toHaveLength(0);
 });
+
+it("keeps the other form and what was typed in it when one group is saved, then sends the new revision", async () => {
+  let revision = 3;
+  const api = open({ "PATCH /v1/account/profile": () => profile({ revision: ++revision }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa Liên hệ khẩn cấp" }));
+  fireEvent.change(screen.getByLabelText("Họ tên người liên hệ"), { target: { value: "Người thân" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sửa Thông tin liên hệ" }));
+  fireEvent.change(screen.getByLabelText("Số điện thoại"), { target: { value: "0900000000" } });
+  fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Thông tin liên hệ" })).toBeNull());
+  expect((screen.getByLabelText("Họ tên người liên hệ") as HTMLInputElement).value).toBe("Người thân");
+  fireEvent.submit(screen.getByRole("form", { name: "Liên hệ khẩn cấp" }));
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(api.writes()[1].body).toEqual({ revision: 4, changes: { emergency_name: "Người thân" } });
+});
+
+it("marks the field the server refuses, ties the message to it and puts the cursor there", async () => {
+  open({ "PATCH /v1/account/profile": () => ({ status: 422, body: { detail: "Số điện thoại: không đúng dạng.", code: "INVALID" } }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa Thông tin liên hệ" }));
+  const phone = screen.getByLabelText("Số điện thoại") as HTMLInputElement;
+  fireEvent.change(phone, { target: { value: "abc" } });
+  fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
+  const message = await screen.findByRole("alert");
+  expect(phone.getAttribute("aria-invalid")).toBe("true");
+  expect(phone.getAttribute("aria-describedby")).toBe(message.id);
+  expect(document.activeElement).toBe(phone);
+});

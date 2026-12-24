@@ -2,7 +2,7 @@
 
 // One session's attendance, made for a phone held in one hand in front of a class: everybody starts as present (or excused, with an
 // approved request), so the lecturer touches only the ones who are not there, then saves.
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, MessageSquarePlus } from "lucide-react";
@@ -17,40 +17,64 @@ const BUTTON: Record<AttendanceState, string> = { PRESENT: "Có mặt", LATE: "M
 const SEARCH_FROM = 15;
 const asWords = (v: AttendanceValue) => `${BUTTON[v.state].toLowerCase()}${v.minutes_missed ? ` ${v.minutes_missed} phút` : ""}${v.note ? ` (${v.note})` : ""}`;
 const draftOf = (row: SheetRow): Draft => ({ state: row.state ?? "PRESENT", minutes: row.minutes_missed ? String(row.minutes_missed) : "", note: row.note });
+const valueOf = (d: Draft): AttendanceValue => ({ state: d.state, minutes_missed: d.state === "LATE" ? Number(d.minutes) : 0, note: d.note.trim() });
+const same = (a: Draft, b: Draft) => a.state === b.state && a.note.trim() === b.note.trim() && valueOf(a).minutes_missed === valueOf(b).minutes_missed;
+const NAMED = 5;
 
 export function RecordAttendance({ section, meetingKey, onSaved }: { section: Pick<ClassDetail, "id" | "course_name" | "section_code">; meetingKey: string; onSaved: () => void }) {
   const sectionId = section.id;
   const sheet = useLoad(`sheet:${sectionId}:${meetingKey}`, () => classesApi.sheet(sectionId, meetingKey));
   const back = `/classes?id=${encodeURIComponent(sectionId)}&tab=attendance`;
   const leave = <Link href={back} className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />Các buổi học</Link>;
-  if (sheet.error || sheet.forbidden) return <>{leave}<LoadError message={sheet.error ?? "Bạn không có quyền xem buổi học này."} onRetry={sheet.reload} /></>;
-  if (!sheet.data) return <>{leave}<Loading label="Đang tải danh sách lớp…" /></>;
-  return <>{leave}<Sheet key={sheet.data.revision} data={sheet.data} sectionId={sectionId} name={`${section.course_name}, lớp ${section.section_code}`} back={back} onSaved={onSaved} onStale={sheet.reload} /></>;
+  // A reload that fails keeps the list on screen, and with it what was chosen.
+  const kept = useRef<AttendanceSheet | null>(null);
+  if (sheet.data) kept.current = sheet.data;
+  const data = sheet.data ?? (kept.current?.session.key === meetingKey ? kept.current : null);
+  if (sheet.forbidden || (sheet.error && !data)) return <>{leave}<LoadError message={sheet.error ?? "Bạn không có quyền xem buổi học này."} onRetry={sheet.reload} /></>;
+  if (!data) return <>{leave}<Loading label="Đang tải danh sách lớp…" /></>;
+  return <>{leave}{sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}<Sheet key={`${sectionId}:${meetingKey}`} data={data} sectionId={sectionId} name={`${section.course_name}, lớp ${section.section_code}`} back={back} onSaved={onSaved} onStale={sheet.reload} /></>;
 }
 
 function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: AttendanceSheet; sectionId: string; name: string; back: string; onSaved: () => void; onStale: () => void }) {
   const t = useT();
   const router = useRouter();
   const write = useRecordWrite();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(data.items.filter(row => row.joined).map(row => [row.enrolment_id, draftOf(row)])));
+  // Only what the person changed, with what the server had then: the other rows always follow the server, also after a reload.
+  const [mine, setMine] = useState<Record<string, { draft: Draft; base: Draft }>>({});
+  const [sent, setSent] = useState(false);
+  const drafts = Object.fromEntries(data.items.filter(row => row.joined).map(row => [row.enrolment_id, mine[row.enrolment_id]?.draft ?? draftOf(row)]));
   const [noting, setNoting] = useState<Record<string, boolean>>({});
   const [words, setWords] = useState("");
   const [reason, setReason] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [needReason, setNeedReason] = useState(false);
-  const counts = useMemo(() => Object.values(drafts).reduce((sum, d) => ({ ...sum, [d.state]: sum[d.state] + 1 }), { PRESENT: 0, LATE: 0, EXCUSED: 0, UNEXCUSED: 0 } as Record<AttendanceState, number>), [drafts]);
-  const reasonBox = useRef<HTMLTextAreaElement>(null);
-  useUnsaved(touched);
 
-  const change = (id: string, part: Partial<Draft>) => { setDrafts(all => ({ ...all, [id]: { ...all[id], ...part } })); setTouched(true); };
+  const [needReason, setNeedReason] = useState(false);
+  const counts = Object.values(drafts).reduce((sum, d) => ({ ...sum, [d.state]: sum[d.state] + 1 }), { PRESENT: 0, LATE: 0, EXCUSED: 0, UNEXCUSED: 0 } as Record<AttendanceState, number>);
+  const reasonBox = useRef<HTMLTextAreaElement>(null);
+  useUnsaved(!sent && Object.keys(mine).length > 0);
+
+  const change = (id: string, part: Partial<Draft>) => {
+    const server = draftOf(data.items.find(row => row.enrolment_id === id)!);
+    setSent(false);
+    setMine(all => {
+      const draft = { ...(all[id]?.draft ?? server), ...part }, next = { ...all };
+      if (same(draft, server)) delete next[id]; else next[id] = { draft, base: all[id]?.base ?? server };
+      return next;
+    });
+  };
+  // Saved elsewhere since the change was made here, to something else again: saving would write over it.
+  const over = sent ? [] : data.items.flatMap(row => {
+    const held = mine[row.enrolment_id], now = draftOf(row);
+    return !held || same(now, held.base) || same(now, held.draft) ? [] : [`${row.student_code} ${row.display_name ?? "Chưa có tên"}: đang lưu ${asWords(valueOf(now))}, sẽ ghi ${asWords(valueOf(held.draft))}`];
+  });
+  const overText = over.slice(0, NAMED).join("; ") + (over.length > NAMED ? ` và ${over.length - NAMED} sinh viên khác` : "");
   const save = async () => {
     if (data.reason_needed && reason.trim().length < NOTE_MIN) { setNeedReason(true); reasonBox.current?.focus(); return; }
     const done = await write.run(classesApi.saveAttendance({
       section_id: sectionId, meeting_key: data.session.key, revision: data.revision, ...(data.reason_needed ? { reason: reason.trim() } : {}),
       marks: Object.entries(drafts).map(([enrolment_id, d]) => ({ enrolment_id, state: d.state, ...(d.state === "LATE" && d.minutes ? { minutes_missed: Number(d.minutes) } : {}), ...(d.note.trim() ? { note: d.note.trim() } : {}) })),
-    }), { title: data.revision ? "Lưu thay đổi điểm danh?" : "Lưu điểm danh?", confirmLabel: "Lưu điểm danh" });
+    }), { title: data.revision ? "Lưu thay đổi điểm danh?" : "Lưu điểm danh?", confirmLabel: "Lưu điểm danh", ...(over.length ? { details: [{ label: "Ghi đè", value: overText }] } : {}) });
     if (!done) return;
-    setTouched(false);
+    setSent(true);
     onSaved();
     router.push(back);
   };
@@ -115,7 +139,8 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
           )}
           {history}
           <RecordOutcome write={write} />
-          {write.error && <button type="button" className="campus-text-button" onClick={onStale}>Tải lại danh sách</button>}
+          {write.error && <button type="button" className="campus-text-button" onClick={() => { write.clear(); onStale(); }}>Tải lại danh sách</button>}
+          {over.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><p><strong>Nơi khác vừa lưu, lưu tiếp sẽ ghi đè.</strong> {overText}.</p></div>}
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm danh">
             <p aria-live="polite"><strong>{counts.PRESENT} có mặt</strong><span>{[counts.UNEXCUSED && `${counts.UNEXCUSED} vắng`, counts.EXCUSED && `${counts.EXCUSED} có phép`, counts.LATE && `${counts.LATE} muộn`].filter(Boolean).join(", ") || "Không ai vắng"}</span></p>
             <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm danh"}</button>
