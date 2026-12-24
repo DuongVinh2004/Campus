@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { useFocusKept } from "@/components/shared/focus";
 import { announceSessionChange } from "@/features/learning/learning-session";
 import { accountApi } from "@/lib/account-api";
 import { useLanguage } from "@/lib/i18n";
@@ -13,6 +14,8 @@ export function PasswordForm({ rules, forced, username, onDone }: { rules: strin
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const submit = useRef<HTMLButtonElement>(null);
+  useFocusKept(busy, submit);
   const send = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget, data = new FormData(form);
@@ -41,7 +44,7 @@ export function PasswordForm({ rules, forced, username, onDone }: { rules: strin
       {field("again", t("pwd.again"), "new-password")}
       <button type="button" className="campus-text-button" aria-pressed={shown} onClick={() => setShown(value => !value)}>{shown ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}{t(shown ? "pwd.hide" : "pwd.show")}</button>
       {error && <p role="alert" className="campus-field-error">{error}</p>}
-      <div className="campus-form-foot"><button type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "pwd.busy" : "pwd.submit")}</button></div>
+      <div className="campus-form-foot"><button ref={submit} type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "pwd.busy" : "pwd.submit")}</button></div>
     </form>
   );
 }

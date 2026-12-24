@@ -2,7 +2,7 @@
 
 // /account: who the school says one is (read only, with the student code), the contact details one keeps up to date, the password
 // and the places one is signed in. With a temporary password only the change of the password is open.
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Info, MonitorSmartphone } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -16,6 +16,7 @@ import { useShellActor } from "@/lib/shell-actor";
 import { TrainingApiError, trainingErrorMessage } from "@/lib/training-api";
 import { fullDate, whenIn } from "@/lib/vn-date";
 import { Facts, Loading, LoadError, useLoad } from "@/features/records/shared";
+import { useFocusKept } from "@/components/shared/focus";
 import { PasswordForm } from "./PasswordForm";
 
 export function AccountPageBody() {
@@ -130,6 +131,9 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
   const [from, setFrom] = useState(now);
   const [wrong, setWrong] = useState<FieldName | null>(null);
   const errorId = useId();
+  const edit = useRef<HTMLButtonElement>(null), submit = useRef<HTMLButtonElement>(null);
+  useFocusKept(busy, submit);
+  useFocusKept(editing, edit);
   const close = () => { setEditing(false); setError(""); setWrong(null); setStale(false); setBusy(false); };
   const shown = (field: FieldSpec) => { const value = now[field.name]; return !value ? t("me.empty") : field.choice && RELATION[value] ? t(RELATION[value]) : value; };
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -151,7 +155,7 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
   const flag = (name: FieldName) => wrong === name ? { "aria-invalid": true, "aria-describedby": errorId } : {};
   return (
     <section className="campus-panel rec-panel" aria-label={t(title)}>
-      <div className="campus-panel-head"><h2>{t(title)}</h2>{!editing && <button type="button" className="campus-text-button" onClick={() => { setFrom(now); setEditing(true); }}>{t("me.edit")}<span className="sr-only"> {t(title)}</span></button>}</div>
+      <div className="campus-panel-head"><h2>{t(title)}</h2>{!editing && <button ref={edit} type="button" className="campus-text-button" onClick={() => { setFrom(now); setEditing(true); }}>{t("me.edit")}<span className="sr-only"> {t(title)}</span></button>}</div>
       <p className="campus-note">{t(note)}</p>
       {!editing ? <Facts items={fields.map(field => ({ label: t(field.label), value: shown(field) }))} /> : (
         <form className="campus-checked-form" noValidate aria-label={t(title)} onSubmit={event => void save(event)}>
@@ -162,7 +166,7 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
           ))}</div>
           {error && <p id={errorId} role="alert" className="campus-field-error">{error}</p>}
           <div className="campus-form-foot">
-            {stale ? <button type="button" className="fluent-btn-primary" onClick={() => { close(); onStale(); }}>{t("me.reload")}</button> : <button type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
+            {stale ? <button type="button" className="fluent-btn-primary" onClick={() => { close(); onStale(); }}>{t("me.reload")}</button> : <button ref={submit} type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
             <button type="button" className="fluent-btn-secondary" onClick={close}>{t("me.close")}</button>
           </div>
         </form>
@@ -175,9 +179,11 @@ function Password({ me, onDone }: { me: AccountProfile; onDone: () => void }) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const { changeable, changed_at, why, rules } = me.password;
+  const toggle = useRef<HTMLButtonElement>(null);
+  useFocusKept(open, toggle);
   return (
     <section className="campus-panel rec-panel" aria-label={t("pwd.section")}>
-      <div className="campus-panel-head"><h2>{t("pwd.section")}</h2>{changeable && <button type="button" className="campus-text-button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t(open ? "me.close" : "pwd.title")}</button>}</div>
+      <div className="campus-panel-head"><h2>{t("pwd.section")}</h2>{changeable && <button ref={toggle} type="button" className="campus-text-button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{t(open ? "me.close" : "pwd.title")}</button>}</div>
       <p className="campus-note">{!changeable ? language === "en" ? t("pwd.elsewhere") : why : changed_at ? t("pwd.changed", { when: whenIn(changed_at, t) }) : t("pwd.neverChanged")}</p>
       {open && changeable && <PasswordForm rules={rules} username={me.username} onDone={() => { setOpen(false); onDone(); }} />}
     </section>

@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, Info } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { focusBack, focusLost, placeOf, type Place } from "@/components/shared/focus";
+import { guardHistory } from "@/lib/history-guard";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type Absence, type AttendanceState, type OwnState, type RecordAction, type RecordProblem, type Term } from "@/lib/records-api";
 import { termName, trainingErrorMessage } from "@/lib/training-api";
@@ -133,14 +134,14 @@ export function useUnsaved(dirty: boolean) {
       window.history.pushState(state, "", href);
       void ask.current().then(yes => { if (yes) { stop(); window.history.back(); } });
     };
+    const letGo = guardHistory(pop);
     const stop = () => {
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("click", click, true);
-      window.removeEventListener("popstate", pop, true);
+      letGo();
     };
     window.addEventListener("beforeunload", unload);
     window.addEventListener("click", click, true);
-    window.addEventListener("popstate", pop, true);
     return stop;
   }, [dirty]);
 }

@@ -125,7 +125,7 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-due { display: grid; gap: 12px; }
 .rec-due .campus-text-button { min-height: 24px; }
 /* The sticky top bar and save bar must not cover the control that has focus (WCAG 2.4.11). */
-.rec-marks :is(input, select, button), .rec-roll :is(input, select, button) { scroll-margin-block: 90px calc(var(--tabbar-height) + 140px); }
+.rec-marks :is(input, select, button), .rec-roll :is(input, select, button), .rec .campus-folds summary { scroll-margin-block: 90px calc(var(--tabbar-height) + 140px); }
 /* The printed transcript says whose it is, without the app around it. */
 .rec-print-head { display: none; }
 @media print {

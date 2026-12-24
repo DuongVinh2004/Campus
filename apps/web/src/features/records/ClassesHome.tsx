@@ -2,7 +2,7 @@
 
 // /classes: the classes of the person who asks. A lecturer sees the ones they teach, a student the ones they study in, a head of
 // department also those of the department, the training office all of them. `?id=` opens one class (ClassDetail.tsx).
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
@@ -38,6 +38,8 @@ function ClassIndex() {
   const teaches = shellAllows(useShellActor(), ["LECTURER"]);
   const attendance = useFeature("classes.attendance");
   const list = useLoad(`classes:${termId}`, () => classesApi.mine(termId || undefined));
+  const moved = useRef(false); // the term was just changed: its select is drawn anew when the list is there, and takes focus again
+  useEffect(() => { if (list.data) moved.current = false; }, [list.data]);
   if (list.forbidden) return <Forbidden who="sinh viên, giảng viên và Phòng Đào tạo" />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   const data = list.data;
@@ -51,7 +53,7 @@ function ClassIndex() {
       {teaches && attendance && <LeaveInbox />}
       {data && (data.terms.length > 1 || items.length >= SEARCH_FROM) && (
         <div className="tr-filters">
-          <TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={setTermId} />
+          <TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={id => { moved.current = true; setTermId(id); }} autoFocus={moved.current} />
           {items.length >= SEARCH_FROM && <SearchField label={t("cls.find")} value={words} placeholder={t("cls.findHint")} onChange={setWords} />}
         </div>
       )}

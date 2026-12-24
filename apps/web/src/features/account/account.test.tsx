@@ -35,6 +35,7 @@ it("shows the student code first and sends only the contact detail that changed"
   fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
   await screen.findByText("0900000000");
   expect(api.writes()[0].body).toEqual({ revision: 3, changes: { phone: "0900000000" } });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sửa Thông tin liên hệ" })); // the form is gone, focus is not
 });
 
 it("checks that the two new passwords are the same, and shows the answer of the server", async () => {
