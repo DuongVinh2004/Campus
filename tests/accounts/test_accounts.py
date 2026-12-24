@@ -1,4 +1,5 @@
 """Passwords, sessions and accounts changed on the web, over real account files and two API processes (plan section 6.8, 6.9)."""
+import io
 import threading
 from datetime import datetime, timedelta
 
@@ -275,6 +276,39 @@ def test_a_file_of_accounts_is_made_whole_or_not_at_all(aw):
     assert aw.refused(lambda: aw.a.accounts.import_preview(admin.identity, [HEAD, *too_many]))[0] == 422
 
 
+def test_a_spreadsheet_spoils_dates_codes_and_columns_and_the_person_is_told(aw):
+    """The cells as Excel keeps them: a day is a date with a time, a code is a number."""
+    from openpyxl import Workbook
+
+    from campus247.infrastructure.records.workbook import read_table
+    book, out = Workbook(), io.BytesIO()
+    for row in ([*HEAD, "Ghi chú"], ["sv.a1", "Đỗ Một", "Sinh viên", 22710201, None, "71CS1", None, None, datetime(2005, 2, 1), "x"],
+                ["sv.a2", "Đỗ Hai", "Sinh viên", 212367, None, "71CS1", None, None, None, None]):
+        book.active.append(row)
+    book.save(out)
+    admin = aw.enter("admin")
+    preview = aw.a.accounts.import_preview(admin.identity, read_table(out.getvalue()))
+    assert preview["can_confirm"], preview["problems"]
+    assert [w[:6] for w in preview["warnings"]] == ["Dòng 3", "Không "] and "212367" in preview["warnings"][0] and "Ghi chú" in preview["warnings"][1]
+    made = aw.a.accounts.confirm(admin.identity, preview["preview_id"], generate_uuid7())["accounts"][0]
+    assert aw.a.profiles.mine(aw.enter("sv.a1", made["temporary_password"]).identity)["birth_date"] == "2005-02-01"
+    twice = aw.refused(lambda: aw.a.accounts.import_preview(admin.identity, [["Tên đăng nhập", "Họ tên", "Họ và tên", "Vai trò"], ["a.b", "A", "B", "x"]]))
+    assert twice == (422, "NO_COLUMNS")
+    odd = aw.a.accounts.import_preview(admin.identity, [HEAD, ["gv.a9", "Đỗ Chín", "Giảng viên", "", "GV-9", "", "KHMT", "phó", ""]])
+    assert "trưởng bộ môn" in odd["problems"][0]["message"]
+
+
+@pytest.mark.parametrize("sign", ["\u202e", "\u200b", "\u2066", "\ufeff", "\u00ad"])
+def test_a_name_that_only_looks_like_another_is_refused(aw, sign):
+    """A character nobody sees makes two names read the same, or turns the reading direction round."""
+    admin = aw.enter("admin")
+    fields = {"username": "sv.moi", "role": "STUDENT", "display_name": f"Nguyễn{sign} Văn An", "student_code": "22710099", "class_code": "71CS1"}
+    preview = aw.a.accounts.preview(admin.identity, "account.create", fields)
+    assert not preview["can_confirm"] and "ký tự ẩn" in preview["problems"][0]["message"]
+    student = aw.enter("sv.an").identity
+    assert aw.refused(lambda: aw.a.profiles.update(student, {"address": f"Số 5{sign} Giải Phóng"}, 0))[0] == 422
+
+
 def test_the_empty_table_can_be_filled_in_and_sent_back(aw):
     admin = aw.enter("admin")
     table = aw.a.accounts.template(admin.identity)
@@ -298,6 +332,7 @@ def test_the_personal_page_shows_who_the_school_says_one_is(aw):
     assert [x["value"] for x in page["place"]] == ["71CS1", "CS", "K71"] and page["password"]["changeable"] and page["verified"] is False
     lecturer = aw.a.profiles.mine(aw.enter("gv.hoc").identity)
     assert lecturer["emergency"] is None and lecturer["heads_department"] is True and lecturer["code_label"] == "Mã cán bộ"
+    assert {"key": "department_code", "label": "Bộ môn", "value": "Khoa học máy tính"} in lecturer["place"], "the name of the department, not its code"
     for name in ("owner", "admin", "student"):
         page = aw.a.profiles.mine(aw.enter(name).identity)
         assert not page["password"]["changeable"] and page["password"]["why"]

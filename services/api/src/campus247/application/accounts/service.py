@@ -17,7 +17,7 @@ from typing import Any
 from campus247.application.two_step import Plan, Row, Step, TwoStep, conflict, invalid, missing, only, reason_of
 from campus247.domain.accounts import passwords as rules
 from campus247.domain.accounts.people import birth_date_of
-from campus247.domain.shared.plain_text import plain
+from campus247.domain.shared.plain_text import has_hidden, plain
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import CampusOpsStorePort, uuid7
 from campus247.ports.identity import IdentityContext
@@ -103,6 +103,9 @@ class Accounts(TwoStep):
         """Whether the web may change who this person is: the accounts of the two lists, never an administrator."""
         return person["source"] in HOW_TO_READ and set(person["roles"]) - {"DEPARTMENT_HEAD"} <= set(ROLES)
 
+    def department_names(self) -> Mapping[str, str]:
+        return self._departments() if self._departments else {}
+
     def _managed(self, subject_id: Any, *, password: bool = False) -> Mapping[str, Any]:
         person = self.person(subject_id)
         if not (self.has_web_password(person) if password else self.is_editable(person)):
@@ -162,6 +165,8 @@ class Accounts(TwoStep):
         role = values["role"]
         if role not in ROLES:  # which other fields belong to the account depends on it: say this first
             return values, [f"Vai trò phải là một trong: {', '.join(ROLES.values())}."]
+        problems += [f"{FIELDS[key].capitalize()} có ký tự ẩn không nhìn thấy. Gõ lại thay vì dán." for key in FIELDS
+                     if key != "heads_department" and has_hidden(values[key])]
         if not 2 <= len(values["display_name"]) <= 100:
             problems.append("Họ tên cần từ 2 đến 100 ký tự.")
         code_key = "student_code" if role == "STUDENT" else "staff_code"
@@ -181,7 +186,7 @@ class Accounts(TwoStep):
         for key in ("class_code", "program_code", "cohort", "department_code"):
             if values[key] and not _CODE.fullmatch(values[key]):
                 problems.append(f"{FIELDS[key].capitalize()} có ký tự không hợp lệ.")
-        known = self._departments() if self._departments else {}
+        known = self.department_names()
         if values["department_code"] and known and values["department_code"] not in known:
             problems.append(f"Không có bộ môn mang mã {values['department_code']}.")
         if values["heads_department"] and not values["department_code"]:
@@ -254,14 +259,29 @@ class Accounts(TwoStep):
         head = [titles.get(plain(v)) for v in rows[0]] if rows else []
         if "username" not in head or "display_name" not in head or "role" not in head:
             raise invalid("Dòng đầu của tệp phải có các cột: Tên đăng nhập, Họ tên, Vai trò.", "NO_COLUMNS")
+        twice = {FIELDS[key] for key in head if key and head.count(key) > 1}
+        if twice:
+            raise invalid(f"Cột “{', '.join(sorted(twice))}” xuất hiện hai lần. Mỗi thông tin một cột.", "NO_COLUMNS")
         named = {plain(label): key for key, label in ROLES.items()}
-        found = []
+        yes = {**dict.fromkeys(("x", "co", "1", "true"), True), **dict.fromkeys(("", "khong", "0", "false"), False)}
+        found: list[Row] = []
+        numbers: dict[int, str] = {}
         for no, row in enumerate(rows[1:], 2):
             values = {key: ("" if v is None else str(v).strip()) for key, v in zip(head, row, strict=False) if key}
             if any(values.values()):
                 values["role"] = named.get(plain(values.get("role")), str(values.get("role", "")).upper())
-                found.append({**values, "row": no, "heads_department": plain(values.get("heads_department")) in ("x", "co", "1", "true")})
-        return self.preview(identity, "account.import", {"rows": found})
+                heads = values.get("heads_department", "")
+                found.append({**values, "row": no, "heads_department": yes.get(plain(heads), heads)})
+                numbers |= {no: str(v) for key, v in zip(head, row, strict=False) if key in ("student_code", "staff_code") and type(v) is int}
+        preview = self.preview(identity, "account.import", {"rows": found})
+        # A spreadsheet turns the code 0212367 into the number 212367: a number shorter than the codes around it is worth a look.
+        usual = max((len(code) for code in (*self._taken()["code"], *numbers.values()) if code.isdigit()), default=0)
+        ignored = [str(title).strip() for title, key in zip(rows[0], head, strict=True) if key is None and plain(title)]
+        preview["warnings"] = [
+            *preview["warnings"], *(f"Dòng {no}: mã {code} ngắn hơn các mã khác. Nếu mã thật bắt đầu bằng số 0, đặt cột mã ở dạng văn bản rồi nhập lại."
+                                    for no, code in numbers.items() if len(code) < usual),
+            *([f"Không dùng các cột: {', '.join(ignored)[:200]}."] if ignored else [])]
+        return preview
 
     def _plan_import(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"rows"})
@@ -466,4 +486,4 @@ class Accounts(TwoStep):
                 "has_contact": any(profile.get(key) for key in WRITTEN_BY_THE_PERSON),
                 "must_change": bool(held and held["must_change"]), "temp_expires_at": held["temp_expires_at"] if held and held["must_change"] else None,
                 "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
-                "departments": dict(self._departments()) if self._departments else {}}
+                "departments": dict(self.department_names())}

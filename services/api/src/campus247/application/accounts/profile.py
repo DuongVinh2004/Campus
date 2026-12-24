@@ -8,6 +8,7 @@ from campus247.application.accounts.service import FILE_MANAGED, Accounts
 from campus247.application.two_step import Row, conflict, invalid, only
 from campus247.domain.accounts.passwords import RULES
 from campus247.domain.accounts.people import RELATIONS, email_of, phone_of
+from campus247.domain.shared.plain_text import has_hidden
 from campus247.ports.identity import IdentityContext
 
 CONTACT = {"personal_email": ("Email cá nhân", 254), "phone": ("Số điện thoại", 30), "address": ("Địa chỉ", 200)}
@@ -34,12 +35,13 @@ class Profiles:
         held = self.accounts.credentials(self.store, identity.subject_id)
         student = identity.has_role("STUDENT")
         changeable = bool(person) and self.accounts.allows(identity, "account.password") and self.accounts.has_web_password(person)
-        contact = self.contact(identity.subject_id)
+        contact, names = self.contact(identity.subject_id), self.accounts.department_names() if person.get("department_code") else {}
         return {
             "display_name": person.get("display_name") or identity.display_name, "roles": [r.value for r in identity.roles],
             "code": person.get("student_code") or person.get("staff_code") or identity.student_code or person.get("code") or "",
             "code_label": "Mã sinh viên" if student else "Mã cán bộ", "birth_date": row.get("birth_date"),
-            "place": [{"key": key, "label": label, "value": person[key]} for key, label in PLACE.items() if person.get(key)],
+            "place": [{"key": key, "label": label, "value": names.get(person[key], person[key]) if key == "department_code" else person[key]}
+                      for key, label in PLACE.items() if person.get(key)],
             "heads_department": bool(person.get("heads_department")),
             "contact": {key: contact[key] for key in CONTACT}, "emergency": {key: contact[key] for key in EMERGENCY} if student else None,
             "relations": RELATIONS, "revision": row.get("revision") or 0, "updated_at": row.get("updated_at"), "verified": False,
@@ -57,8 +59,8 @@ class Profiles:
         for key, given in changes.items():
             label, longest = fields[key]
             text = " ".join(given.split()) if isinstance(given, str) else None
-            if text is None or len(text) > longest or any(ord(ch) < 32 for ch in text):
-                raise invalid(f"{label} không hợp lệ (tối đa {longest} ký tự).")
+            if text is None or len(text) > longest or has_hidden(text):
+                raise invalid(f"{label} không hợp lệ (tối đa {longest} ký tự, không có ký tự ẩn).")
             if key == "emergency_relation" and text and text not in RELATIONS:
                 raise invalid(f"{label} phải là một trong: {', '.join(RELATIONS)}.")
             try:
