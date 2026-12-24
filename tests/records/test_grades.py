@@ -274,8 +274,8 @@ def test_an_appeal_names_a_case_of_that_student(rw):
     rw.published()
     with rw.store.tx() as c:
         c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key)
-                     VALUES('t1','HS-2027-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL','x','x','x','k1')""",
-                  (rw["sv001"].subject_id, "SV001"))
+                     VALUES('t1','HS-2027-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL',?,?,'x','k1')""",
+                  (rw["sv001"].subject_id, "SV001", *[rw.records.k.stamp()] * 2))
     ask = dict(section_id=rw.ai, origin="APPEAL", ticket_code="HS-2027-000001", reason="Chấm lại câu 3", marks=[{"component_key": "CK", "value": "8,5"}])
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", enrolment_id=rw.enrolment["sv002", rw.ai], **ask) == (409, "NO_SUCH_APPEAL")
     assert rw.ask("gv_khmt", "grades.change_propose", enrolment_id=rw.enrolment["sv001", rw.ai], **ask)["can_confirm"]
@@ -303,7 +303,7 @@ def test_the_appeal_window_is_ten_working_days_with_the_holidays(rw):
     while left:
         day += timedelta(days=1)
         left -= bool(CALENDAR.windows_on(day))
-    assert appeal() == {"open": True, "until": day.isoformat(), "why": ""} and (day - date(2027, 8, 26)).days > 12
+    assert appeal() == {"open": True, "code": "OPEN", "until": day.isoformat(), "why": ""} and (day - date(2027, 8, 26)).days > 12
     rw.clock.set(day.year, day.month, day.day, 23, 59)
     assert appeal()["open"]
     after = day + timedelta(days=1)

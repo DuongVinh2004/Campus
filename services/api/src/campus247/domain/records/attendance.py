@@ -69,8 +69,11 @@ def level_of(missed: int, designed: int) -> int:
 
 
 def percent_x10(missed: int, designed: int) -> int:
-    """Tenths of a percent, for showing, rounded down. Whether the limit is passed is what level_of says, not this number."""
-    return missed * 1000 // designed if designed > 0 else 0
+    """Tenths of a percent, for showing, rounded down; just above the limit it shows the next tenth, never the limit itself."""
+    if designed <= 0:
+        return 0
+    over = level_of(missed, designed) == OVER_LIMIT
+    return max(missed * 1000 // designed, LIMIT_PCT * 10 + 1 if over else 0)
 
 
 def left_minutes(missed: int, designed: int) -> int:

@@ -18,11 +18,13 @@ class Attempt:
     term_order: str  # sorts in time: the first day of the term
     letter: str
     score_x10: int | None = None
-    counts: bool = True  # False for a course outside the student's programme or a certificate course (Điều 10)
+    counts: bool = True  # False for a course outside the student's programme or a certificate course (Điều 10.3)
+    pass_only: bool = False  # a course that is only passed or failed (Điều 9.4b): its credits count, its P or F enters no average
 
 
 def _better(new: Attempt, old: Attempt) -> bool:
-    return (POINTS_X10.get(new.letter, -1), new.score_x10 or 0) > (POINTS_X10.get(old.letter, -1), old.score_x10 or 0)
+    """Whether a new attempt replaces one that was passed: it has to be passed too, a failed one never pulls the student down."""
+    return new.letter in PASSED and (POINTS_X10.get(new.letter, -1), new.score_x10 or 0) > (POINTS_X10.get(old.letter, -1), old.score_x10 or 0)
 
 
 def official_attempts(attempts: Iterable[Attempt]) -> dict[str, Attempt]:
@@ -39,9 +41,14 @@ def official_attempts(attempts: Iterable[Attempt]) -> dict[str, Attempt]:
     return stands
 
 
+def points_of(attempt: Attempt) -> int | None:
+    """The mark on the 4-point scale in tenths; None when it enters no average (P, I, X, R, and the F of a pass-only course)."""
+    return None if attempt.pass_only else POINTS_X10.get(attempt.letter)
+
+
 def average_x100(attempts: Iterable[Attempt]) -> int | None:
     """The 4-point average in hundredths, half up; None when no attempt has a 4-point value (never 0,00 for "nothing yet")."""
-    counted = [a for a in attempts if a.counts and a.letter in POINTS_X10 and a.credits > 0]
+    counted = [a for a in attempts if a.counts and points_of(a) is not None and a.credits > 0]
     credits = sum(a.credits for a in counted)
     if not credits:
         return None
@@ -57,15 +64,23 @@ def rank_of(average: int | None) -> str | None:
     return None if average is None else next(name for floor, name in RANKS if average >= floor)
 
 
-def standing_note(attempt: Attempt, stands: Attempt) -> str:
-    """Why an attempt that is not the official one is not."""
-    if attempt.ref == stands.ref:
-        return ""
-    if attempt.letter in NOT_FINAL:
-        return "Chưa có kết quả cuối cùng."
-    if attempt.letter not in PASSED and attempt.term_order < stands.term_order:
-        return "Đã học lại; lần học sau là lần chính thức."
-    return "Lần học khác có kết quả cao hơn nên là lần chính thức."
+NOTES = {
+    "NOT_FINAL": "Chưa có kết quả cuối cùng.",
+    "RETAKEN": "Đã học lại; lần học sau là lần chính thức.",
+    "BETTER_ELSEWHERE": "Lần học khác có kết quả cao hơn nên là lần chính thức.",
+    "OUTSIDE": "Không tính vào tín chỉ tích lũy và điểm trung bình (học phần ngoài chương trình đào tạo hoặc học phần chứng chỉ).",
+    "PASS_ONLY": "Học phần chỉ yêu cầu đạt nên không tính vào điểm trung bình."}
+
+
+def note_of(attempt: Attempt, stands: Attempt) -> str:
+    """The key in NOTES of what a reader should know about an attempt: why it is not the official one, or what it does not count for."""
+    if attempt.ref != stands.ref:
+        if attempt.letter in NOT_FINAL:
+            return "NOT_FINAL"
+        return "RETAKEN" if attempt.letter not in PASSED and attempt.term_order < stands.term_order else "BETTER_ELSEWHERE"
+    if not attempt.counts:
+        return "OUTSIDE"
+    return "PASS_ONLY" if attempt.pass_only else ""
 
 
 def average_text(average: int | None) -> str:

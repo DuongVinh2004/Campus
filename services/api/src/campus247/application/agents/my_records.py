@@ -247,7 +247,7 @@ class MyRecords:
             lines.append(f"- Điểm học phần: {score}")
         lines += [f"- {names[key]}: {mark_text(mark)}" for key, mark in view["marks"].items() if mark is not None and key in names]
         if view["status"] == "WAITING":
-            lines.append("Giảng viên chưa công bố điểm nào của lớp này.")
+            lines.append("Lớp này chưa công bố điểm nào. Điểm học phần có sau khi Phòng Đào tạo công bố.")
         elif view["status"] == "SHARED":
             lines.append("Đây là điểm quá trình giảng viên đã cho xem, có thể còn thay đổi. Điểm học phần có sau khi Phòng Đào tạo công bố.")
         lines.append(self._source(f"[Điểm của lớp](/classes?id={info['id']}&tab=grades)"))

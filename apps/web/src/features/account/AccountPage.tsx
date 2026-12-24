@@ -4,7 +4,7 @@
 // and the places one is signed in. With a temporary password only the change of the password is open.
 import React, { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, MonitorSmartphone } from "lucide-react";
+import { Check, Copy, Info, MonitorSmartphone } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { FeatureOff } from "@/features/training/TrainingPage";
@@ -63,6 +63,7 @@ function Profile() {
   const reload = () => { setSaved(null); mine.reload(); };
   return (
     <div className="tr-office rec acc">
+      {me.sample && <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("me.sample")}</p>}
       <Identity me={me} />
       <Details key={`contact-${me.revision}`} me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={reload} />
       {me.emergency && <Details key={`emergency-${me.revision}`} me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={reload} />}

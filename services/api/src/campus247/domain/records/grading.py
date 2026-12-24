@@ -104,6 +104,8 @@ def scheme_problems(components: Sequence[Component], credits: int, grading: str 
     exam = sum(c.weight_pct for c in components if c.kind == EXAM)
     if exam < MIN_EXAM_WEIGHT:
         problems.append(f"Bài thi kết thúc học phần phải chiếm từ {MIN_EXAM_WEIGHT}% trở lên, hiện là {exam}%.")
+    if sum(c.kind == EXAM for c in components) > 1:
+        problems.append("Mỗi học phần có một điểm thi kết thúc (Điều 9.1). Bài thi có nhiều phần thì gộp thành một điểm trước khi nhập.")
     online = sum(c.weight_pct for c in components if c.online)
     if online > MAX_ONLINE_WEIGHT:
         problems.append(f"Phần đánh giá trực tuyến không quá {MAX_ONLINE_WEIGHT}%, hiện là {online}%.")
@@ -114,6 +116,8 @@ def parse_mark(value: Any) -> tuple[int, bool]:
     """(tenths, rounded?) of a mark typed or read from a file; ValueError with a sentence for the person when it is none."""
     if isinstance(value, bool) or value is None:
         raise ValueError("Điểm phải là số từ 0 đến 10.")
+    if isinstance(value, float):  # 8.45 worked out by a spreadsheet may be kept as 8.449999999999999: read what its reader sees
+        value = round(value, 9)
     text = format(Decimal(str(value)), "f") if isinstance(value, (int, float, Decimal)) else str(value).strip()
     if "." in text and not isinstance(value, str):
         text = text.rstrip("0").rstrip(".")

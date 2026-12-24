@@ -18,6 +18,7 @@ from campus247.domain.records import grading as g
 from campus247.domain.records import states as st
 from campus247.domain.records.attendance import OVER_LIMIT
 from campus247.domain.records.deadlines import APPEAL_DAYS, GRADES_DUE_DAYS, working_days_after
+from campus247.domain.shared.plain_text import plain
 from campus247.domain.training.model import ICT, Snapshot
 from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityContext
@@ -139,6 +140,9 @@ class Publishing:
                         "Điểm đã công bố không xóa được; sửa điểm phải qua đề nghị, duyệt và áp dụng, bản cũ được giữ."]
         if g.can_be_remarked(components):
             plan.effects.append(f"Sinh viên được xin phúc khảo đến hết ngày {until:%d/%m/%Y} ({APPEAL_DAYS} ngày làm việc).")
+        if later := sum(standing == g.DEFERRED for _, _, standing, _ in results):
+            plan.warnings.append(f"Lớp {info['section_code']}: {later} sinh viên đang ghi hoãn thi có lý do. Chỉ công bố khi Phòng Đào tạo "
+                                 "đã chấp thuận đơn của họ (QĐ 1486 Điều 9.2).")
         plan.expect["people"] = len(enrolled)
         plan.data = {"info": info, "sheet": sheet, "results": results, "alone": alone}
         plan.notices = [n for e in enrolled for n in self._tell(
@@ -255,6 +259,22 @@ class Publishing:
         if absence is not None and absence.level != OVER_LIMIT:
             raise conflict("NOT_OVER_LIMIT", "Sinh viên chưa vắng quá 20% nên không ghi điểm F do nghỉ học. Điểm danh ghi sai thì Phòng Đào tạo sửa trước.")
 
+    def _appeal_case(self, r: Any, info: Mapping[str, Any], components: list[g.Component], now: Mapping[str, Any], case: Mapping[str, Any]) -> list[str]:
+        """A new marking rests on a request that was sent in time and not refused. The course in it is the student's own words, so a
+        different one is said to the lecturer instead of being refused."""
+        if case["status"] in ("REJECTED", "CANCELLED"):
+            raise conflict("APPEAL_CLOSED", "Hồ sơ phúc khảo này đã bị từ chối hoặc đã hủy.")
+        since, until = self._appeal_window(r, components, now)
+        sent = datetime.fromisoformat(case["created_at"])
+        if sent < since:
+            raise conflict("APPEAL_TOO_EARLY", "Hồ sơ phúc khảo này gửi trước khi điểm thi được công bố nên không phải về kết quả này.")
+        if sent.astimezone(ICT).date() > until:
+            raise conflict("APPEAL_TOO_LATE", f"Hồ sơ phúc khảo này gửi sau hạn {until:%d/%m/%Y}.")
+        written = str(json.loads(case["fields"] or "{}").get("course") or "")
+        if written and not any(plain(name) in plain(written) for name in (info["course_name"], info["course_code"], info["section_code"])):
+            return [f"Hồ sơ ghi học phần “{written[:80]}”, khác với {info['course_name']}. Kiểm tra lại mã hồ sơ."]
+        return []
+
     def _plan_propose(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"section_id", "enrolment_id", "marks", "standing", "reason", "origin", "ticket_code"})
         info, sheet = self._sheet(r, identity, payload.get("section_id"), "grades.enter")
@@ -270,17 +290,18 @@ class Publishing:
             raise conflict("CHANGE_OPEN", "Sinh viên này đang có một đề nghị sửa điểm chưa xong.")
         scheme = json.loads(sheet["scheme"])
         components = {c.key: c for c in g.components_from(scheme["components"])}
-        origin, reason, ticket = payload.get("origin"), reason_of(payload), ""
+        origin, reason, ticket, doubts = payload.get("origin"), reason_of(payload), "", list[str]()
         if not isinstance(origin, str) or origin not in st.CHANGE_ORIGINS:
             raise invalid("Chọn lý do sửa điểm: nhập sai, kết quả phúc khảo hoặc bổ sung điểm.")
         if origin == "COMPLETION" and now["standing"] not in (g.DEFERRED, g.MISSING):
             raise conflict("NOT_WAITING", "Kết quả này không ở tình trạng hoãn thi hay chưa đủ dữ liệu.")
         if origin == "APPEAL":
             ticket = text_of(payload, "ticket_code", "mã hồ sơ phúc khảo", max_len=40)
-            found = r.one("SELECT owner_code, owner_subject_id FROM ops_tickets_live WHERE code = ? AND service_kind = 'GRADE_APPEAL'", (ticket,))
+            found = r.one("SELECT * FROM ops_tickets_live WHERE code = ? AND service_kind = 'GRADE_APPEAL'", (ticket,))
             account = (self.k.students().get(now["student_code"]) or {}).get("subject_id")
             if found is None or (found["owner_code"] != now["student_code"] and found["owner_subject_id"] != account):
                 raise conflict("NO_SUCH_APPEAL", "Không có hồ sơ phúc khảo mang mã này của sinh viên đó.")
+            doubts = self._appeal_case(r, info, list(components.values()), now, found)
         marks, given = json.loads(now["marks"]), payload.get("marks") or []
         if not isinstance(given, list) or len(given) > g.MAX_COMPONENTS:
             raise invalid("Điểm sửa không hợp lệ.")
@@ -309,7 +330,7 @@ class Publishing:
 
         plan = Plan(effects=[f"Đề nghị sửa kết quả của {name}: từ {words(before)} thành {words(after)}.",
                              "Kết quả chỉ đổi sau khi người có thẩm quyền duyệt và Phòng Đào tạo áp dụng."],
-                    expect={"result": now["version"]},
+                    expect={"result": now["version"]}, warnings=doubts,
                     data={"info": info, "sheet": sheet, "now": now, "before": before, "after": after, "origin": origin, "ticket": ticket, "reason": reason})
         plan.notices = [n for person in self.book.deciders(info, {"submitted_by": identity.subject_id}, identity.subject_id)
                         for n in self._tell(person, f"Đề nghị sửa điểm: {info['section_code']}",
@@ -466,14 +487,29 @@ class Publishing:
                 "can_publish": office, "due_on": setting["grades_due_on"] if setting else None, "due_days": GRADES_DUE_DAYS}
 
     # ------------------------------------------------------------------------------------------------------- appeals
-    def appeal(self, components: list[g.Component], result: Mapping[str, Any]) -> Row:
+    def _appeal_window(self, r: Any, components: list[g.Component], result: Mapping[str, Any]) -> tuple[datetime, date]:
+        """(from, last day). The days count from the publication of the exam mark: correcting another mark later does not open them again."""
+        exams = [c.key for c in components if c.kind == g.EXAM]
+
+        def paper(row: Mapping[str, Any]) -> list[Any]:
+            marks = json.loads(row["marks"])
+            return [row["standing"] == g.NORMAL, *(marks.get(key) for key in exams)]
+        since = result["published_at"]
+        for older in r.query("SELECT marks, standing, published_at FROM rec_results WHERE enrolment_id = ? AND version < ? ORDER BY version DESC",
+                             (result["enrolment_id"], result["version"])):
+            if paper(older) != paper(result):
+                break
+            since = older["published_at"]
+        start = datetime.fromisoformat(since)
+        return start, working_days_after(self.k.calendar, start.astimezone(ICT).date(), APPEAL_DAYS)
+
+    def appeal(self, r: Any, components: list[g.Component], result: Mapping[str, Any]) -> Row:
         """Whether the student may ask for a new marking of the exam now, and until when (Sổ tay sinh viên trang 61)."""
-        published = datetime.fromisoformat(result["published_at"]).astimezone(ICT).date()
-        until = working_days_after(self.k.calendar, published, APPEAL_DAYS)
+        _, until = self._appeal_window(r, components, result)
         if result["standing"] != g.NORMAL or not any(c.kind == g.EXAM for c in components):
-            return {"open": False, "until": None, "why": "Kết quả này không dựa trên bài thi nên không phúc khảo."}
+            return {"open": False, "code": "NO_EXAM", "until": None, "why": "Kết quả này không dựa trên bài thi nên không phúc khảo."}
         if not g.can_be_remarked(components):
-            return {"open": False, "until": None, "why": "Thi vấn đáp và thi thực hành không phúc khảo."}
+            return {"open": False, "code": "NOT_REMARKED", "until": None, "why": "Thi vấn đáp và thi thực hành không phúc khảo."}
         if self.k.today() > until:
-            return {"open": False, "until": until.isoformat(), "why": f"Đã hết hạn phúc khảo ngày {until:%d/%m/%Y}."}
-        return {"open": True, "until": until.isoformat(), "why": ""}
+            return {"open": False, "code": "CLOSED", "until": until.isoformat(), "why": f"Đã hết hạn phúc khảo ngày {until:%d/%m/%Y}."}
+        return {"open": True, "code": "OPEN", "until": until.isoformat(), "why": ""}

@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from campus247.application.records.gradebook import Gradebook
 from campus247.application.records.kernel import SIMULATED_LABEL, Records
 from campus247.application.records.publishing import Publishing
+from campus247.application.training.reads import curriculum_of
 from campus247.application.two_step import Row
 from campus247.domain.records import grading as g
 from campus247.domain.records import transcript as rules
@@ -31,25 +32,37 @@ class Transcript:
                            ORDER BY t.starts_on, k.name""", codes)
 
     @staticmethod
-    def attempt(row: Mapping[str, Any]) -> rules.Attempt:
+    def attempt(row: Mapping[str, Any], programme: Collection[str] | None = None) -> rules.Attempt:
+        """`programme`: the courses of the student's programme; None when nobody entered one, then every course is taken to belong to it."""
         return rules.Attempt(ref=row["id"], course_code=row["course_code"], credits=row["credits"], term_order=row["starts_on"], letter=row["letter"],
-                             score_x10=row["score_x10"], counts=bool(row["counts_toward_credits"]))
+                             score_x10=row["score_x10"], pass_only=json.loads(row["scheme"])["grading"] == g.PASS,
+                             counts=bool(row["counts_toward_credits"]) and (programme is None or row["course_code"] in programme))
+
+    def _programme(self, r: Any, codes: Collection[str]) -> frozenset[str] | None:
+        people = self.k.students()
+        person = next((people[code] for code in codes if code in people), None)
+        row = curriculum_of(r, person) if person else None
+        return None if row is None else frozenset(x["course_code"] for x in r.query(
+            "SELECT course_code FROM trn_curriculum_items WHERE curriculum_id = ? AND deleted_at IS NULL", (row["id"],)))
 
     def of(self, r: Any, codes: Iterable[str]) -> Row:
         """The transcript: per term and in all, with the reason beside every attempt that is not the official one."""
+        codes = list(codes)
         rows = self.rows(r, codes)
-        attempts = {row["id"]: self.attempt(row) for row in rows}
+        programme = self._programme(r, codes) if rows else None
+        attempts = {row["id"]: self.attempt(row, programme) for row in rows}
         official = rules.official_attempts(attempts.values())
         terms: dict[str, Row] = {}
         for row in rows:
             a = attempts[row["id"]]
             stands = official[a.course_code]
+            note = rules.note_of(a, stands)
             term = terms.setdefault(row["term_id"], {"term_id": row["term_id"], "term_name": row["term_name"], "year_code": row["year_code"], "items": []})
             term["items"].append({
                 "section_id": row["section_id"], "section_code": row["section_code"], "course_code": row["course_code"], "course_name": row["course_name"],
                 "credits": row["credits"], "score_x10": row["score_x10"], "letter": row["letter"],
-                "points_x10": g.POINTS_X10.get(row["letter"]), "passed": row["letter"] in g.PASSED, "counts": a.counts, "official": stands.ref == a.ref,
-                "note": rules.standing_note(a, stands), "standing": row["standing"], "standing_label": g.STANDINGS[row["standing"]],
+                "points_x10": rules.points_of(a), "passed": row["letter"] in g.PASSED, "counts": a.counts, "official": stands.ref == a.ref,
+                "note": rules.NOTES.get(note, ""), "note_code": note, "standing": row["standing"], "standing_label": g.STANDINGS[row["standing"]],
                 "version": row["version"], "published_at": row["published_at"]})
         for term_id, term in terms.items():
             term["average_x100"] = rules.average_x100([attempts[row["id"]] for row in rows if row["term_id"] == term_id])
@@ -87,5 +100,5 @@ class Transcript:
             "marks": {c.key: marks.get(c.key) for c in components},
             "result": {"score_x10": result["score_x10"], "letter": result["letter"], "standing": result["standing"], "standing_label": g.STANDINGS[result["standing"]],
                        "published_at": result["published_at"], "version": result["version"]} if result else None,
-            "appeal": self.publishing.appeal(list(components), result) if result else None, "versions": history if len(history) > 1 else [],
+            "appeal": self.publishing.appeal(r, list(components), result) if result else None, "versions": history if len(history) > 1 else [],
             "label": SIMULATED_LABEL}

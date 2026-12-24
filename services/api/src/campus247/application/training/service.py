@@ -25,6 +25,7 @@ from typing import Any
 
 from campus247.application.training import outbox, report
 from campus247.application.training.reads import (
+    curriculum_of,
     ConnectionStore,
     load_external_occupancy,
     load_rooms,
@@ -289,12 +290,6 @@ def _db(value: Any) -> Any:
 
 def _hash(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-
-
-def _normal_cohort(value: Any) -> str:
-    """One spelling of a cohort for comparing: "k66", " K66 " and a bare "66" are all "K66"."""
-    text = str(value or "").strip().upper()
-    return "K" + text if text.isdigit() else text
 
 
 def _fkey(f: Finding) -> tuple[str, str, str]:
@@ -569,12 +564,7 @@ class TrainingService:
                 if _fkey(f) not in before and not (f.load and f.load[1] <= loads.get(f.load[0], 0))]
 
     def _student_curriculum(self, r, student_code: str) -> dict[str, Any] | None:
-        s = self._student(student_code)
-        if not s.get("program_code"):
-            return None
-        cohort = _normal_cohort(s.get("cohort"))
-        rows = r.query("SELECT * FROM trn_curricula WHERE program_code=? AND deleted_at IS NULL ORDER BY created_at DESC", (s["program_code"],))
-        row = next((x for x in rows if _normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows else None)
+        row = curriculum_of(r, self._student(student_code))
         if row is None:
             return None
         items = r.query("""SELECT ci.*, COALESCE(c.counts_toward_credits, 1) AS counted FROM trn_curriculum_items ci

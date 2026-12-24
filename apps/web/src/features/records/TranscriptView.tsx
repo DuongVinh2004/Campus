@@ -51,6 +51,10 @@ export function TranscriptView({ data, own }: { data: Transcript; own?: boolean 
   );
 }
 
+const NOTE: Record<Exclude<TranscriptRow["note_code"], "">, MessageKey> = {
+  NOT_FINAL: "trs.noteNotFinal", RETAKEN: "trs.noteRetaken", BETTER_ELSEWHERE: "trs.noteBetter", OUTSIDE: "trs.noteOutside", PASS_ONLY: "trs.notePassOnly",
+};
+
 function Line({ row, own }: { row: TranscriptRow; own?: boolean }) {
   const t = useT();
   const { mark } = useNumbers();
@@ -58,7 +62,7 @@ function Line({ row, own }: { row: TranscriptRow; own?: boolean }) {
   return (
     <tr data-old={!row.official || undefined}>
       <th scope="row">{own ? <Link href={`/classes?id=${encodeURIComponent(row.section_id)}&tab=grades`}>{row.course_name}</Link> : row.course_name}
-        <small>{row.course_code} · {t("grd.published", { day: fullDate(row.published_at) })}{row.version > 1 && ` · ${t("trs.corrected")}`}</small>{row.note && <small>{row.note}</small>}</th>
+        <small>{row.course_code} · {t("grd.published", { day: fullDate(row.published_at) })}{row.version > 1 && ` · ${t("trs.corrected")}`}</small>{row.note_code && <small>{t(NOTE[row.note_code])}</small>}</th>
       <td data-label={t("trs.creditCol")} data-num>{row.credits}</td>
       <td data-label={t("grd.score")} data-num>{mark(row.score_x10)}</td>
       <td data-label={t("grd.letter")}><strong>{row.letter}</strong></td>

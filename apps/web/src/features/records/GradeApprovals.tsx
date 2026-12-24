@@ -189,7 +189,7 @@ function DueDate({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
   };
   return (
     <div className="rec-due">
-      <p className="campus-note">{data.due_on ? `Hạn chung của học kỳ: ${fullDate(data.due_on)}.` : `Hạn gửi điểm là ${data.due_days} ngày làm việc sau ngày thi kết thúc học phần.`} Quá hạn chỉ nhắc, giảng viên vẫn gửi được.
+      <p className="campus-note">{data.due_on ? `Hạn chung của học kỳ: ${fullDate(data.due_on)}.` : `Chưa đặt hạn chung: ứng dụng nhắc sau ${data.due_days} ngày làm việc kể từ ngày thi kết thúc học phần.`} Quá hạn chỉ nhắc, giảng viên vẫn gửi được.
         {data.can_publish && data.term_id && !open && <> <button type="button" className="campus-text-button" onClick={() => setOpen(true)}>{data.due_on ? "Đổi hạn chung" : "Đặt một hạn chung"}</button></>}</p>
       {open && (
         <CheckedForm label="Hạn gửi điểm" submit="Đặt hạn" busy={write.busy} onClose={() => setOpen(false)} onSubmit={() => void save(day)}>

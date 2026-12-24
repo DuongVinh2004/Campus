@@ -6,7 +6,7 @@ export type ContactField = "personal_email" | "phone" | "address";
 export type EmergencyField = "emergency_name" | "emergency_phone" | "emergency_relation";
 export interface AccountProfile {
   display_name: string; roles: string[]; code: string; code_label: string; birth_date: string | null;
-  place: { key: string; label: string; value: string }[]; heads_department: boolean; contact: Record<ContactField, string>;
+  place: { key: string; label: string; value: string }[]; heads_department: boolean; /** Filled in by the script of the simulated data. */ sample?: boolean; contact: Record<ContactField, string>;
   /** Null for staff. */
   emergency: Record<EmergencyField, string> | null; relations: string[]; revision: number; updated_at: string | null; username: string;
   password: { changeable: boolean; why: string; rules: string[]; changed_at: string | null; must_change: boolean };

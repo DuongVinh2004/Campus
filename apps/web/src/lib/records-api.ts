@@ -189,11 +189,11 @@ export interface GradeQueue {
 export interface OwnMarks {
   status: "PUBLISHED" | "SHARED" | "WAITING"; in_progress: boolean; scheme: Scheme | null; marks: Record<string, number | null>;
   result: { score_x10: number | null; letter: string; standing: Standing; standing_label: string; published_at: string; version: number } | null;
-  appeal: { open: boolean; until: string | null; why: string } | null; versions: { version: number; published_at: string }[];
+  appeal: { open: boolean; code: "OPEN" | "CLOSED" | "NO_EXAM" | "NOT_REMARKED"; until: string | null; why: string } | null; versions: { version: number; published_at: string }[];
 }
 export interface TranscriptRow {
   section_id: string; section_code: string; course_code: string; course_name: string; credits: number; score_x10: number | null; letter: string; points_x10: number | null;
-  passed: boolean; counts: boolean; official: boolean; note: string; standing: Standing; standing_label: string; version: number; published_at: string;
+  passed: boolean; counts: boolean; official: boolean; note: string; note_code: "" | "NOT_FINAL" | "RETAKEN" | "BETTER_ELSEWHERE" | "OUTSIDE" | "PASS_ONLY"; standing: Standing; standing_label: string; version: number; published_at: string;
 }
 export interface Transcript {
   terms: { term_id: string; term_name: string; year_code: string; items: TranscriptRow[]; average_x100: number | null }[];

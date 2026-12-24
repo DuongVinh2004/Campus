@@ -31,7 +31,7 @@ class Profiles:
         self.accounts.require(identity, "account.profile")
         # An account that signs in with the university has no row in the lists: its token says who it is.
         person: Mapping[str, Any] = next((p for p in self.accounts.people() if p["subject_id"] == identity.subject_id), {})
-        row = self.store.one("SELECT birth_date, revision, updated_at FROM acc_profiles WHERE id = ?", (identity.subject_id,)) or {}
+        row = self.store.one("SELECT birth_date, revision, updated_at, source FROM acc_profiles WHERE id = ?", (identity.subject_id,)) or {}
         held = self.accounts.credentials(self.store, identity.subject_id)
         student = identity.has_role("STUDENT")
         changeable = bool(person) and self.accounts.allows(identity, "account.password") and self.accounts.has_web_password(person)
@@ -42,6 +42,7 @@ class Profiles:
             "code_label": "Mã sinh viên" if student else "Mã cán bộ", "birth_date": row.get("birth_date"),
             "place": [{"key": key, "label": label, "value": names.get(person[key], person[key]) if key == "department_code" else person[key]}
                       for key, label in PLACE.items() if person.get(key)],
+            "sample": row.get("source", "APP") != "APP",  # written by the script of the simulated data
             "heads_department": bool(person.get("heads_department")),
             "contact": {key: contact[key] for key in CONTACT}, "emergency": {key: contact[key] for key in EMERGENCY} if student else None,
             "relations": RELATIONS, "revision": row.get("revision") or 0, "updated_at": row.get("updated_at"), "verified": False,

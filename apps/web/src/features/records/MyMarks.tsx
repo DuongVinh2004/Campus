@@ -39,8 +39,8 @@ export function MyMarks({ sectionId, courseName }: { sectionId: string; courseNa
       )}
       {versions.length > 0 && <p className="campus-note">{t("grd.corrected", { day: fullDate(versions[versions.length - 1].published_at) })}</p>}
       {appeal && (appeal.open
-        ? <p className="rec-appeal"><Link className="fluent-btn-secondary" href="/services?kind=GRADE_APPEAL">{t("grd.appeal")}</Link><span>{t("grd.appealUntil", { day: fullDate(appeal.until!), course: courseName })}</span></p>
-        : <p className="campus-note">{appeal.why}</p>)}
+        ? <p className="rec-appeal"><Link className="fluent-btn-secondary" href={`/services?kind=GRADE_APPEAL&course=${encodeURIComponent(courseName)}`}>{t("grd.appeal")}</Link><span>{t("grd.appealUntil", { day: fullDate(appeal.until!), course: courseName })}</span></p>
+        : <p className="campus-note">{t(appeal.code === "CLOSED" ? "grd.appealClosed" : appeal.code === "NOT_REMARKED" ? "grd.appealOral" : "grd.appealNoExam", { day: appeal.until ? fullDate(appeal.until) : "" })}</p>)}
     </section>
   );
 }
