@@ -195,6 +195,18 @@ def compare(host: Host, release: dict) -> dict:
             "by_hand": sorted(n for n in before if now[n] is not None and now[n] != before[n]["sha256"])}
 
 
+def unknown_settings(host: Host) -> list[str]:
+    """Names in the settings file that no code reads: a name written wrongly was ignored without a word."""
+    lines = host.env_file.read_text(encoding="utf-8").splitlines() if host.env_file.is_file() else []
+    names = {line.split("=", 1)[0].strip() for line in lines if "=" in line and not line.lstrip().startswith("#")}
+    read = set()
+    for folder in ("scripts", "services", "infra", "packages"):
+        for path in (host.root / folder).rglob("*"):
+            if path.suffix in {".py", ".sh", ".service", ".cjs", ".toml"} and "node_modules" not in path.parts and (folder, "local") != path.relative_to(host.root).parts[:2]:
+                read.update(re.findall(r"[A-Z][A-Z0-9_]{3,}", path.read_text(encoding="utf-8", errors="replace")))
+    return sorted(names - read)
+
+
 def put_files(host: Host, source: Path, names, release: dict) -> None:
     for name in names:
         target = host.root / name
@@ -333,6 +345,8 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
              f"{len(plan['removed'])} removed; also " + (", ".join(k for k in ("web", "packages", "migrations", "units", "proxy", "gateway", "models") if plan[k]) or "nothing else"))
     if plan["by_hand"]:
         host.say(f"changed on the server by hand since the last deploy ({len(plan['by_hand'])}): " + ", ".join(plan["by_hand"][:8]))
+    if unknown := unknown_settings(host):
+        host.say("settings that no code reads, check the spelling: " + ", ".join(unknown))
     if not changed:
         shutil.rmtree(folder)
         host.say("this version is installed already")
@@ -401,7 +415,8 @@ def main() -> int:
     if args.command == "status":
         release = installed(host)
         plan = compare(host, {"files": release["files"]})
-        print(json.dumps({"commit": release["commit"], "files": len(release["files"]), "changed_by_hand": plan["by_hand"], "missing": plan["new"]}, indent=1))
+        print(json.dumps({"commit": release["commit"], "files": len(release["files"]), "changed_by_hand": plan["by_hand"], "missing": plan["new"],
+                          "settings_nobody_reads": unknown_settings(host)}, indent=1))
         return 0
     if os.geteuid() != 0:
         parser.error("run as root")

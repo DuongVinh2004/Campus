@@ -1,5 +1,6 @@
 """The deploy command on a make-believe server: what it does in which order, and that a failure leaves the server as it was."""
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -214,6 +215,22 @@ def test_a_bundle_that_is_not_what_its_list_says_is_refused(tmp_path, repository
     with pytest.raises(deploy.DeployError):
         deploy.install(server.host, tmp_path / "bad.tar.gz")
     assert server.tree() == before and server.calls == [] and not (tmp_path / "evil").exists()
+
+
+def test_a_setting_with_a_wrong_name_is_pointed_out(tmp_path, repository, server):
+    server.host.env_file.write_text("# CAMPUS247_OLD=1\nCAMPUS247_AGENT_PLANER=on\nCAMPUS247_READ=1\n", encoding="utf-8")
+    script = server.host.root / "scripts/reads.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text('os.environ["CAMPUS247_READ"]', encoding="utf-8")
+    assert deploy.unknown_settings(server.host) == ["CAMPUS247_AGENT_PLANER"]
+
+
+def test_every_setting_of_the_example_is_read(tmp_path):
+    host = deploy.Host(root=ROOT, etc=tmp_path)
+    host.env_file.parent.mkdir(parents=True, exist_ok=True)
+    example = (ROOT / "infra/cloud/campus247.env.example").read_text(encoding="utf-8")
+    host.env_file.write_text("\n".join(line.lstrip("# ") for line in example.splitlines() if re.match(r"#?\s*[A-Z][A-Z0-9_]+=", line)), encoding="utf-8")
+    assert deploy.unknown_settings(host) == []
 
 
 def test_the_schema_the_code_names_is_the_newest_migration():

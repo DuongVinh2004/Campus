@@ -94,7 +94,7 @@ sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollba
 - **First time on a server installed before this script:** take `deploy.py` and `smoke.py` out of the bundle into an empty folder and run them there.
 - **Not part of a bundle:** state, index, models, and the modules of `infra/local/rag-fixture` that are not in git.
 - **Records:** `/var/backups/campus247-releases/HISTORY.jsonl` and one folder per deploy (it holds the environment file: root only).
-  `deploy.py status` names the installed commit and every file that was changed on the server by hand.
+  `deploy.py status` names the installed commit and every file that was changed on the server by hand, and settings in campus247.env that no code reads (a misspelt name).
 
 ## When something is wrong
 
