@@ -29,9 +29,12 @@ RUNTIME = ">=3.12,<3.14"
 # DIRECT-HUMAN-2026-12-18-PYTHON-UPDATES-001 (sha256 35f5f3bd...c0ca). See SECURITY_UPDATE_20261222_PYTHON.md.
 # Owner approval in chat on 2026-12-23: pypdf 6.21.4->7.2.0 (pull request #127), no package added or removed. Earlier
 # reference: DIRECT-HUMAN-2026-12-22-PYTHON-UPDATES-001 (sha256 53e00486...1cec). See SECURITY_UPDATE_20261223_PYPDF.md.
-APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-23-PYPDF-001"
-APPROVED_CANDIDATE_SHA256 = "1004ab897084306279f960bad35fe0bd769f8d74504397aa5da98240582c64c5"
-APPROVED_ADDITIONAL_PACKAGE_COUNT = 134
+# Owner approval in chat on 2026-12-24 (plan ACADEMIC_RECORDS_PLAN_20261224.md, section 13): openpyxl 3.1.5 added, with its one
+# dependency et-xmlfile 2.0.0, to read and write mark sheets in Excel. Earlier reference: DIRECT-HUMAN-2026-12-23-PYPDF-001
+# (sha256 1004ab89...64c5). See DEPENDENCY_ADDITION_20261224_OPENPYXL.md.
+APPROVAL_REFERENCE = "DIRECT-HUMAN-2026-12-24-OPENPYXL-001"
+APPROVED_CANDIDATE_SHA256 = "b40f2f71ff7a2ec98b20ecad9cd7f79eacbcc797421965d41fc5f43458488f49"
+APPROVED_ADDITIONAL_PACKAGE_COUNT = 135
 # Owner approval in chat on 2026-11-21 ("Duyệt nâng cấp"): security updates only, the 2026-11-16 candidate with these
 # exact version changes and no added or removed package: pypdf 6.19.0->6.21.4, langgraph 1.2.12->1.2.14 (direct pins);
 # pillow 12.3.0->13.0.0, certifi 2026.7.22->2026.10.18, brotli 1.2.0->1.2.1, langgraph-sdk 0.4.5->0.4.6 (transitive).
