@@ -179,7 +179,7 @@ it("offers the lecturer both answers to an appeal and the office only the confir
 });
 
 const slot = (day: string) => ({ starts_at: `${day}T00:30:00+00:00`, ends_at: `${day}T03:10:00+00:00`, room_code: "H3-201" });
-const taught = { meeting_id: "m1", week: 5, section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", term_id: "t1", lecturer_name: "Cô A", planned: slot("2030-01-07"), held: slot("2030-01-07"), made_up: false, reason: "" };
+const taught = { meeting_id: "m1", week: 5, section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", term_id: "t1", capacity: 60, lecturer_name: "Cô A", planned: slot("2030-01-07"), held: slot("2030-01-07"), made_up: false, reason: "" };
 const terms = [{ id: "t1", name: "Học kỳ 1", starts_on: "2030-01-07", ends_on: "2030-05-20", periods: [{ no: 1, starts: "07:30", ends: "08:20" }, { no: 2, starts: "08:25", ends: "09:15" }, { no: 3, starts: "09:20", ends: "10:10" }] }];
 
 it("asks for a session off with a make-up session of the same length", async () => {

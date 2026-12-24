@@ -102,10 +102,11 @@ def exam_lists(s: Any, c: Any, pick: Any) -> None:
         enrolled = s.k.class_list(s.r, info["id"])
         if not enrolled or sum(n for _, n in exam.rooms) < len(enrolled):
             continue
-        seats = x.arrange([x.Candidate(e["id"], e["student_code"], str((s.students.get(e["student_code"]) or {}).get("display_name") or "")) for e in enrolled], exam.rooms, seed=exam.id)
+        prefix = f"{info['section_code'].rsplit('-', 1)[-1]}-"[-10:]
+        seats = x.arrange([x.Candidate(e["id"], e["student_code"], str((s.students.get(e["student_code"]) or {}).get("display_name") or "")) for e in enrolled], exam.rooms, prefix=prefix, seed=exam.id)
         out = exam.starts_at <= s.now + timedelta(days=14)
         made = min(s.now, exam.starts_at) - timedelta(days=2)
-        list_id = s.put(c, "rec_exam_lists", made, exam_id=exam.id, status="PUBLISHED" if out else "DRAFT", sort=x.NAME, seen=ExamLists._seen(exam), set_by=office, **({"published_at": iso(made), "published_by": office} if out else {}))
+        list_id = s.put(c, "rec_exam_lists", made, exam_id=exam.id, status="PUBLISHED" if out else "DRAFT", sort=x.NAME, prefix=prefix, seen=ExamLists._seen(exam), set_by=office, **({"published_at": iso(made), "published_by": office} if out else {}))
         over = exam.ends_at <= s.now
         for seat in seats:
             gone = over and pick(25, seat.student_code, exam.id) == 0

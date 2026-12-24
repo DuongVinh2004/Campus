@@ -216,12 +216,12 @@ function Warnings() {
   if (list.forbidden) return <Forbidden who={WHO} />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading label="Đang đối chiếu kết quả…" />;
-  const { items, judged, waiting, basis } = list.data;
+  const { items, judged, waiting, unknown, basis } = list.data;
   const rows = items.filter(item => matches(words, item.student_code, item.display_name, item.class_code));
   return (
     <section className="campus-panel rec-panel" aria-label="Sinh viên chạm điều kiện cảnh báo">
       <div className="campus-panel-head"><h2>{items.length} sinh viên chạm điều kiện cảnh báo</h2>{items.length > 0 && <SaveFileButton path={progressApi.warningsPath} plain>Tải Excel</SaveFileButton>}</div>
-      <p className="campus-note">Theo {basis}, học kỳ chính gần nhất đã có kết quả. Đã xét đủ {judged} sinh viên; {waiting} sinh viên còn học phần chưa công bố điểm. Danh sách này để xem xét, hệ thống không ra quyết định và không báo cho sinh viên.</p>
+      <p className="campus-note">Theo {basis}, học kỳ chính gần nhất đã có kết quả. Đã xét đủ {judged} sinh viên; {waiting} sinh viên còn học phần chưa công bố điểm{unknown > 0 && `; ${unknown} sinh viên chưa đối chiếu được với quy chế`}. Danh sách này để xem xét, hệ thống không ra quyết định và không báo cho sinh viên.</p>
       {items.length >= 8 && <SearchField label="Tìm sinh viên" value={words} placeholder="Mã, họ tên hoặc lớp" onChange={setWords} />}
       {rows.length === 0 ? <Empty>{items.length ? "Không có sinh viên nào khớp." : "Chưa có sinh viên nào chạm điều kiện."}</Empty> : (
         <ul className="rec-sessions">{rows.slice(0, 200).map(row => (

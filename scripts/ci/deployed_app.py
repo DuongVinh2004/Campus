@@ -103,7 +103,7 @@ def assemble(folder: Path, environment: dict[str, str] | None = None, *, fronten
     write_accounts(folder, platform.TENANT)
     os.environ.update({"CAMPUS247_PROFILE": "cloud", "CAMPUS247_RAG_ENGINE": "v1", "CAMPUS_LEARNING_ENABLED": "false",
                        "CAMPUS_LEARNING_AI_ENABLED": "false",
-                       "CAMPUS247_SCANNER_PORT": "9",  # nobody listens there: a file cannot be scanned and is refused
+                       "CAMPUS247_SCANNER_PORT": "9", "CAMPUS247_SCANNER_RETRY_SECONDS": "0",  # nobody listens there: a file cannot be scanned and is refused
                        **(environment or {})})
     platform.STATE = folder
     platform.connection = lambda: {"host": "127.0.0.1", "port": platform.DB_PORT, "database": platform.DB_NAME, "user": "nobody", "password": "x"}

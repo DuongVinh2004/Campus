@@ -49,7 +49,7 @@ export const progressApi = {
   classes: () => get<{ items: AdvisedClass[]; can_assign: boolean; all_classes: boolean; lecturers: Lecturer[] }>("/v1/advising/classes"),
   one: (code: string) => get<{ class_code: string; items: AdvisedStudent[]; advisor: Advisor | null; can_edit_contact: boolean; basis: string }>(`/v1/advising/classes/${encodeURIComponent(code)}`),
   student: (code: string) => get<StudyRecord>(`/v1/advising/students/${encodeURIComponent(code)}`),
-  warnings: () => get<{ items: WarnedStudent[]; judged: number; waiting: number; basis: string }>("/v1/advising/warnings"),
+  warnings: () => get<{ items: WarnedStudent[]; judged: number; waiting: number; unknown: number; basis: string }>("/v1/advising/warnings"),
   warningsPath: "/v1/advising/warnings:export",
   assign: (payload: { class_code: string; subject_id: string; reason?: string }) => advise("assign", payload),
   end: (class_code: string, reason: string) => advise("end", { class_code, reason }),
@@ -147,7 +147,7 @@ export const examsApi = {
 // --------------------------------------------------------------------------------------- sessions called off, made up
 export interface Slot { starts_at: string; ends_at: string; room_code: string }
 export interface TaughtSession {
-  meeting_id: string; week: number; section_id: string; section_code: string; course_name: string; term_id: string; lecturer_name: string | null; planned: Slot; held: Slot | null; made_up: boolean; reason: string;
+  meeting_id: string; week: number; section_id: string; section_code: string; course_name: string; term_id: string; /** Seats a room needs for this class. */ capacity: number; lecturer_name: string | null; planned: Slot; held: Slot | null; made_up: boolean; reason: string;
 }
 export interface MakeupPlace { day: string; period_from: number; period_to: number; room_code?: string }
 export interface TeachingRequest extends TaughtSession {

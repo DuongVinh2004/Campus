@@ -270,10 +270,22 @@ class ExamLists:
                                   "link": "/exams"} for s in moved if (to := accounts.get(s.student_code))]
                 plan.notices += [{"to": p["subject_id"], "kind": NOTIFY, "title": f"Danh sách phòng thi thay đổi: {info['section_code']}", "body": f"Danh sách thí sinh phòng {p['room_code']} đã đổi. {self._when(exam)}.",
                                   "link": f"/exams?id={exam.id}"} for p in self.proctors_of(r, held)]
+            for other, code, numbers in self._sharing(r, exam, used):
+                if numbers & {s.candidate_no for s in seats}:
+                    plan.warnings.append(f"{name}: phòng {code} cùng giờ có lớp {other['section_code']} dùng trùng số báo danh. Đặt tiền tố khác nhau cho hai lớp để khỏi nhầm.")
             made.append({"exam": exam, "held": held, "old": old, "seats": seats, "keep": keep, "gone": gone, "used": used})
         reason = reason_of(payload, required=any_published, label="Lý do lập lại danh sách đã công bố")
         plan.data = {"made": made, "sort": sort, "prefix": prefix, "reason": reason}
         return plan
+
+    def _sharing(self, r: Any, exam: Exam, rooms: Sequence[str]) -> list[tuple[Row, str, set[str]]]:
+        """(class, room, its numbers there) of the other exams that sit in one of these rooms at the same time."""
+        found = []
+        for other, info in self._exams(r).values():
+            if other.id != exam.id and other.starts_at < exam.ends_at and exam.starts_at < other.ends_at and set(rooms) & {code for code, _ in other.rooms}:
+                seats = self.seats_of(r, self.list_of(r, other.id))
+                found += [(info, code, numbers) for code in rooms if (numbers := {s["candidate_no"] for s in seats if s["room_code"] == code})]
+        return found
 
     def _build(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         k = self.k
@@ -385,6 +397,8 @@ class ExamLists:
         exams = self._exams(r)
         for p in r.query("SELECT p.*, l.exam_id FROM rec_exam_proctors p JOIN rec_exam_lists l ON l.id = p.list_id WHERE l.exam_id <> ?", (exam.id,)):
             other = exams.get(p["exam_id"])
+            if p["subject_id"] in wanted and wanted[p["subject_id"]][0] == p["room_code"]:
+                continue  # two classes in one room are watched by the same people
             if p["subject_id"] in wanted and other and other[0].starts_at < exam.ends_at and exam.starts_at < other[0].ends_at:
                 plan.problems.append({"code": "PROCTOR_BUSY", "ref": p["subject_id"], "message":
                                       f"{people[p['subject_id']].get('display_name')}: đang được phân công coi {self._name(*other)}, phòng {p['room_code']}, cùng giờ."})

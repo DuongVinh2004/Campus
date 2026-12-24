@@ -185,7 +185,45 @@ Rủi ro chính: lộ điểm qua đường cố vấn (kiểm từng đường 
 
 ## 13. Còn thiếu gì so với một super app đại học
 
-Bổ sung sau khi phản biện độc lập xong.
+Một người phản biện độc lập (tác tử AI, chỉ đọc) đi qua mã, màn hình và API theo từng vai trò, rồi đối chiếu với trang công khai của bốn ứng dụng đại học. Một mục là **thật sự cần** khi đủ ba điều: thiếu nó thì một việc hằng tuần không làm được hoặc một luồng đã có bị cụt; làm trọn được bằng dữ liệu của dự án; không trùng thứ đã có. Từng bằng chứng đã được kiểm lại trong mã.
+
+### 13.1 Nhận và làm trong đợt này
+
+| Mục | Bằng chứng | Đã làm |
+|---|---|---|
+| Nghỉ dạy, dạy bù | Trang tổng quan đào tạo ghi "hệ thống chưa làm"; sau khi chốt học kỳ chỉ đổi được buổi trong cùng tuần | Giảng viên xin nghỉ một buổi kèm đề xuất buổi bù; QLĐT duyệt, đổi hoặc để sau; danh sách buổi chưa bù |
+| Hoãn thi, phúc khảo tới đúng người | Màn hình chỉ sang thủ tục hoãn thi không tồn tại; hồ sơ phúc khảo không tới giảng viên dù giảng viên phải nhập mã hồ sơ | Đơn hoãn thi do QLĐT trả lời, giảng viên thấy trong bảng điểm. Phúc khảo hiện ở bảng điểm của lớp: sửa điểm, hoặc đề nghị giữ nguyên để QLĐT xác nhận; hồ sơ tự có trả lời và đóng |
+| Tình hình tuần cho Ban giám hiệu | Vai trò này chỉ có một trang duyệt kế hoạch | Một trang chỉ đọc: buổi dạy, điểm danh, bảng điểm, thi, cảnh báo, hồ sơ; không có tên, nhóm dưới 5 sinh viên chỉ ghi "dưới 5" |
+
+**Quy tắc của buổi bù.** Buổi bù giữ khóa của buổi nó thay, nên sổ điểm danh, lớp học liệu và mẫu số của mức 20% không đổi. Trong kho, buổi gốc ghi là đã hủy và bảng `trn_makeups` ghi nơi dạy bù: bản mã cũ đọc thành buổi đã hủy chứ không lỗi. Trùng phòng, trùng giờ giảng viên, trùng giờ sinh viên được kiểm bằng đúng bộ luật xếp lịch; với giảng viên là lời nhắc, với QLĐT là chặn.
+
+**Hoãn thi.** Nhận đơn tới 3 ngày sau buổi thi (đề xuất), khi bảng điểm chưa gửi. Được duyệt không tự đổi điểm: bảng điểm nhắc giảng viên ghi `I`, và cũng nhắc khi ghi `I` mà không có đơn được duyệt.
+
+**Giữ nguyên điểm sau phúc khảo** cần hai người: giảng viên đề nghị, QLĐT xác nhận.
+
+| Khóa mới | Ai |
+|---|---|
+| `teaching.request` | Giảng viên, buổi mình dạy. QLĐT quyết định bằng khóa `training.schedule` |
+| `exams.defer_request`, `exams.defer_decide` | Sinh viên; QLĐT |
+| `overview.view` | Ban giám hiệu, QLĐT |
+
+Công tắc thêm, mặc định tắt: `training.teaching_changes`, `exams.deferrals` (cần `exams.lists`), `grades.appeals` (cần `grades.book`), `overview.weekly` (cần `classes.workspace`).
+
+### 13.2 Không nhận, để sau
+
+| Mục | Vì sao |
+|---|---|
+| Học phí, học bổng | Không có công nợ, không có điểm rèn luyện; cần hệ thống tài chính của trường |
+| Điểm rèn luyện | Theo học kỳ, dữ liệu phải bịa; là ứng viên của đợt 3 |
+| Ký túc xá, thư viện | Cần kết nối hệ thống thật |
+| Thẻ sinh viên số | Có mã nhưng không nơi nào quét |
+| Điểm danh QR | Trùng điểm danh đã có và dễ điểm danh hộ |
+| Khảo sát giảng viên | Cuối kỳ, cần chính sách ẩn danh của trường |
+| Đồ án, thực tập | Theo mùa, chưa có dữ liệu đề tài |
+| Danh bạ phòng ban | Chưa có số liên hệ thật; số giả làm người ta gọi nhầm |
+| Cố vấn gửi thông báo cho cả lớp | Vài lần mỗi kỳ; cố vấn đã có điện thoại và email của sinh viên |
+
+Nguồn đối chiếu: [My HCMUTE](https://apps.apple.com/mm/app/my-hcmute/id6740624674), [báo nghỉ, báo bù của ĐH Đà Nẵng](https://hdsd.ufl.udn.vn/trang-chu/quan-tri-dai-hoc/giang-vien/huong-dan-bao-nghi-bao-bu-dang-ky-nghi), [Strathclyde](https://www.strath.ac.uk/it/mobile/), [Sussex Mobile](https://www.sussex.ac.uk/its/sussexmobile). Tần suất dùng là suy luận, chưa hỏi người dùng HUCE.
 
 ## 14. Kết quả
 

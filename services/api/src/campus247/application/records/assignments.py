@@ -559,7 +559,7 @@ class Assignments:
             if info is None:
                 continue
             due = datetime.fromisoformat(row["due_at"])
-            if STUDIES in ties[info["id"]] and now <= due <= now + timedelta(days=7):
+            if STUDIES in ties[info["id"]] and now <= due and (due.astimezone(ICT).date() - self.k.today()).days <= 7:
                 mine = self.k.own_enrolment(r, identity, info["id"])
                 if mine and not self.attempts(r, row["id"], mine["student_code"]):
                     say("ASSIGNMENT_DUE", info, assignment_id=row["id"], title=row["title"], due_at=row["due_at"])

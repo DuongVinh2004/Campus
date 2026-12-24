@@ -45,10 +45,11 @@ const placeText = (place: MakeupPlace, term: TeachingTerm | undefined, t: Parame
 };
 
 /** Day, first and last period, and for the office a free room. */
-function PlaceFields({ term, place, onPlace, rooms, original }: { term: TeachingTerm; place: MakeupPlace; onPlace: (place: MakeupPlace) => void; rooms?: boolean; original: string }) {
+function PlaceFields({ term, place, onPlace, rooms, original, seats = 0 }: { term: TeachingTerm; place: MakeupPlace; onPlace: (place: MakeupPlace) => void; rooms?: boolean; original: string; seats?: number }) {
   const ready = !!place.day && place.period_from <= place.period_to;
   const free = useLoad(rooms && ready ? `free:${term.id}:${place.day}:${place.period_from}:${place.period_to}` : null, () => teachingApi.rooms(term.id, place));
-  const list = free.data ?? [];
+  // Rooms that hold the class come first; the others are named, so that nobody wonders where they went.
+  const list = [...(free.data ?? [])].sort((a, b) => Number(a.capacity < seats) - Number(b.capacity < seats));
   const slot = (key: "period_from" | "period_to") => <select value={place[key]} onChange={event => onPlace({ ...place, [key]: Number(event.target.value), ...(key === "period_from" && Number(event.target.value) > place.period_to ? { period_to: Number(event.target.value) } : {}) })}>
     {term.periods.map(p => <option key={p.no} value={p.no} disabled={key === "period_to" && p.no < place.period_from}>Tiết {p.no} ({key === "period_from" ? p.starts : p.ends})</option>)}</select>;
   return (
@@ -56,10 +57,10 @@ function PlaceFields({ term, place, onPlace, rooms, original }: { term: Teaching
       <Field label="Ngày dạy bù"><DateInput required value={place.day} min={term.starts_on} max={term.ends_on} onChange={event => onPlace({ ...place, day: event.target.value })} /></Field>
       <Field label="Từ">{slot("period_from")}</Field>
       <Field label="Đến">{slot("period_to")}</Field>
-      {rooms && <Field label="Phòng" hint={free.error ?? (ready && free.data && !list.some(r => r.room_code === original) ? `Phòng cũ ${original} đã có người dùng giờ này.` : undefined)}>
+      {rooms && <Field label="Phòng" hint={free.error ?? (ready && free.data && !list.some(r => r.room_code === original) ? `Phòng cũ ${original} không trống vào giờ này.` : undefined)}>
         <select required value={place.room_code ?? ""} data-need="phòng" onChange={event => onPlace({ ...place, room_code: event.target.value })}><option value="" disabled>{ready ? free.data ? "Chọn phòng trống" : "Đang tìm phòng…" : "Chọn ngày và tiết trước"}</option>
           {place.room_code && !list.some(r => r.room_code === place.room_code) && <option value={place.room_code}>{place.room_code} (đề xuất)</option>}
-          {list.map(r => <option key={r.room_code} value={r.room_code}>{r.room_code}, {r.capacity} chỗ</option>)}</select></Field>}
+          {list.map(r => <option key={r.room_code} value={r.room_code} disabled={r.capacity < seats}>{r.room_code}, {r.capacity} chỗ{r.capacity < seats && ", không đủ cho lớp"}</option>)}</select></Field>}
     </>
   );
 }
@@ -132,7 +133,7 @@ function Request({ item, data, onDone }: { item: TeachingRequest; data: Data; on
           {item.proposed && <label><input type="radio" name="how" checked={how === "as"} onChange={() => setHow("as")} /> Như giảng viên đề xuất</label>}
           <label><input type="radio" name="how" checked={how === "other"} onChange={() => setHow("other")} /> Xếp ngày, giờ hoặc phòng khác</label>
           <label><input type="radio" name="how" checked={how === "none"} onChange={() => setHow("none")} /> Để sau, đưa vào danh sách cần dạy bù</label></div></fieldset>}
-        {form === "yes" && how === "other" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} />}
+        {form === "yes" && how === "other" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}
         <Field wide label={form === "no" ? `Lý do không duyệt (ít nhất ${NOTE_MIN} ký tự)` : "Ghi chú cho giảng viên (không bắt buộc)"}><textarea name="note" rows={2} required={form === "no"} data-min={form === "no" ? NOTE_MIN : undefined} maxLength={1000} data-need="lý do" /></Field>
       </CheckedForm></div>}
       <WriteOutcome error={write.error} findings={write.findings} />
@@ -164,7 +165,7 @@ function CalledOff({ item, data, onDone }: { item: TaughtSession; data: Data; on
         {item.made_up && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setForm("cancel")}>Hủy buổi bù<span className="sr-only"> lớp {item.section_code}</span></button>}</span>}
       {past && <span className="campus-pill" data-tone="success">Đã dạy bù</span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} submit={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} danger={form === "cancel"} busy={write.busy} onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={form_ => void save(String(form_.get("reason")).trim())}>
-        {form === "set" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} />}
+        {form === "set" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}
         <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Cả lớp đọc được."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={1000} data-need="lý do" /></Field>
       </CheckedForm></div>}
       <WriteOutcome error={write.error} findings={write.findings} />

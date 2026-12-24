@@ -62,9 +62,10 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
         ))}</ul>
       )}
       {shown.length > 80 && <p className="campus-note">Còn {shown.length - 80} kỳ thi. Lọc hoặc tìm để thấy.</p>}
-      {!past && (
+      {!past && !chosen.length && shown.length > 0 && <p className="campus-note">Chọn các kỳ thi để lập hoặc công bố danh sách cùng lúc.</p>}
+      {!past && chosen.length > 0 && (
         <div className="reg-bar rec-bar" role="group" aria-label="Lập và công bố">
-          <p>{chosen.length ? `Đã chọn ${chosen.length} kỳ thi.` : "Chọn các kỳ thi để lập hoặc công bố cùng lúc."}</p>
+          <p>Đã chọn {chosen.length} kỳ thi.</p>
           {toBuild.length > 0 && <Field label="Xếp theo"><select value={sort} onChange={event => setSort(event.target.value)}>{Object.entries(data.sorts ?? {}).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>}
           {toBuild.length > 0 && <button type="button" className={toPublish.length ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={write.busy} onClick={() => void build()}>Lập {toBuild.length} danh sách</button>}
           {toPublish.length > 0 && <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void publish()}>Công bố {toPublish.length} danh sách</button>}

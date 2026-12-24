@@ -92,7 +92,7 @@ class Overview:
         if not self.k.enabled("grades.programme"):
             return None
         found = [v["warning"]["status"] for v in self.programme.many(r, self.k.students()).values() if v["warning"]]
-        return {"touched": people(found.count(p.TOUCHED)), "clear": people(found.count(p.CLEAR)), "waiting": people(found.count(p.OPEN)), "basis": p.BASIS}
+        return {"touched": people(found.count(p.TOUCHED)), "clear": people(found.count(p.CLEAR)), "waiting": people(found.count(p.OPEN) + found.count(p.UNKNOWN)), "basis": p.BASIS}
 
     def _cases(self, r: Any, now: datetime) -> Row | None:
         if not self.k.enabled("tickets.staff_queue"):

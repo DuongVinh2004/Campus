@@ -264,7 +264,7 @@ class TrainingOffice(TrainingService):
             planned = next(x for x in sessions(term, replace(m, changes=()), periods) if x.meeting_key == m.key(week))
             held = next((x for x in sessions(term, m, periods) if x.meeting_key == m.key(week)), None)
             change = m.change(week)
-            return {"meeting_id": m.id, "week": week, "section_id": s.id, "section_code": s.section_code, "course_name": snapshot.courses[s.course_code].name, "term_id": term.id,
+            return {"meeting_id": m.id, "week": week, "section_id": s.id, "section_code": s.section_code, "course_name": snapshot.courses[s.course_code].name, "term_id": term.id, "capacity": s.capacity,
                     "lecturer_name": s.lecturer_name, "planned": self._when(planned), "held": self._when(held) if held else None,
                     "made_up": change is not None and change.to_week is not None, "reason": change.reason if change else ""}
 

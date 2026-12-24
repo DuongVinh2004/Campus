@@ -55,6 +55,11 @@ def test_keeping_the_mark_takes_two_people_and_answers_the_case(ap):
     assert any("đã được giải quyết" in n["title"] for n in ap.notices("sv001"))
 
 
+def test_nothing_is_written_while_the_switch_is_off(ap):
+    ap.off.add("grades.appeals")
+    assert refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi") == (404, "FEATURE_DISABLED")
+
+
 def test_the_office_sends_it_back(ap):
     answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
     assert refused(ap.ask, "qldt", "grades.appeal_confirm", id=answer, approve=False) == (422, "REASON_REQUIRED")

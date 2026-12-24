@@ -18,12 +18,18 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import runtime_routes as rr  # noqa: E402
 
-ALL = ("training.office", "classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management")
+ALL = ("training.office", "classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management",
+       "grades.programme", "advising.workspace", "classes.assignments", "exams.lists", "exams.deferrals", "grades.appeals", "training.teaching_changes", "overview.weekly", "tickets.student")
 # path -> the switch that opens it
 PATHS = {"/v1/classes": "classes.workspace", "/v1/classes/to-do": "classes.workspace", "/v1/classes/abc/students": "classes.workspace", "/v1/classes/abc/sessions": "classes.workspace",
          "/v1/classes/abc/attendance": "classes.attendance", "/v1/classes/abc/attendance/me": "classes.attendance",
          "/v1/classes/abc/sessions/m@1/attendance": "classes.attendance", "/v1/classes/leave-requests": "classes.attendance", "/v1/classes/previews": "classes.attendance",
          "/v1/grades/me": "grades.transcript", "/v1/grades/sections/abc": "grades.book", "/v1/grades/queue": "grades.book", "/v1/student-records": "grades.student_record",
+         "/v1/programme/me": "grades.programme", "/v1/advising/classes": "advising.workspace", "/v1/advising/previews/x:confirm": "advising.workspace", "/v1/assignments": "classes.assignments",
+         "/v1/assignments/files/abc": "classes.assignments", "/v1/exam-lists": "exams.lists", "/v1/exam-lists/abc:export": "exams.lists", "/v1/exam-lists/requests": "exams.deferrals",
+         "/v1/exam-lists/requests/previews": "exams.deferrals", "/v1/grades/appeals": "grades.appeals", "/v1/training/teaching-requests": "training.teaching_changes",
+         "/v1/training/teaching-requests/abc:decide": "training.teaching_changes", "/v1/training/makeups:cancel": "training.teaching_changes", "/v1/training/makeups/rooms": "training.teaching_changes",
+         "/v1/overview/week": "overview.weekly",
          "/v1/account/profile": "account.profile", "/v1/account/sessions": "account.profile", "/v1/admin/accounts/previews": "account.management",
          "/v1/admin/accounts/import-preview": "account.management", "/v1/admin/accounts/import-template": "account.management", "/v1/admin/accounts/abc": "account.management"}
 

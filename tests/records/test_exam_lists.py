@@ -149,6 +149,17 @@ def test_nobody_watches_two_rooms_at_once(ex):
     assert refused(clash, ("sv001", "CHIEF")) == (422, "INVALID_INPUT")
 
 
+def test_two_classes_in_one_room_share_the_proctor_and_not_the_numbers(ex):
+    build(ex)
+    other = ex.exam(ex.web, rooms=(("H3-201", 40),))
+    assert any("dùng trùng số báo danh" in w for w in ex.ask("qldt", "exam_list.build", exam_ids=[other])["warnings"])
+    assert not any("trùng" in w for w in ex.ask("qldt", "exam_list.build", exam_ids=[other], prefix="WEB-")["warnings"])
+    ex.act("qldt", "exam_list.build", exam_ids=[other], prefix="WEB-")
+    proctors(ex, ("gv_khmt2", "H3-201", "CHIEF"))
+    same = ex.ask("qldt", "exam_list.proctors", exam_id=other, revision=1, proctors=[{"subject_id": ex["gv_khmt2"].subject_id, "room_code": "H3-201", "duty": "CHIEF"}])
+    assert not same["problems"]
+
+
 def test_who_did_not_come(ex):
     ready(ex)
     first = room(ex, "qldt", "H3-201")["items"][0]["student_code"]

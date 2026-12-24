@@ -166,6 +166,7 @@ class Advising:
         k.require(identity, VIEW)
         reach = {str(x["student_code"]): x for code, students in self._classes().items() if self.reaches(r, identity, code) for x in students}
         views, items, waiting = self.programme.many(r, reach) if reach else {}, [], 0
+        unknown = sum(bool(v["warning"]) and v["warning"]["status"] == p.UNKNOWN for v in views.values())
         for code, view in views.items():
             w = view["warning"]
             waiting += bool(w and w["status"] == p.OPEN)
@@ -176,8 +177,8 @@ class Advising:
                               "term_average_x100": w["term_average_x100"], "total_average_x100": w["total_average_x100"]})
         with k.store.tx() as c:
             k.store.audit(c, identity.subject_id, "advising.warnings", "", {"students": len(items)})
-        return {"items": sorted(items, key=lambda x: (str(x["class_code"]), x["student_code"])), "judged": sum(bool(v["warning"]) for v in views.values()) - waiting,
-                "waiting": waiting, "basis": p.BASIS, "label": SIMULATED_LABEL}
+        return {"items": sorted(items, key=lambda x: (str(x["class_code"]), x["student_code"])), "judged": sum(bool(v["warning"]) for v in views.values()) - waiting - unknown,
+                "waiting": waiting, "unknown": unknown, "basis": p.BASIS, "label": SIMULATED_LABEL}
 
     def export(self, identity: IdentityContext) -> Row:
         view = self.warnings(identity)

@@ -16,6 +16,7 @@ from campus247.application.records.publishing import Publishing
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, only, reason_of, text_of
 from campus247.domain.records import grading as g
 from campus247.domain.shared.plain_text import plain
+from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityContext
 
 NOTIFY = "GRADES"
@@ -83,7 +84,13 @@ class Appeals:
             raise missing("hồ sơ phúc khảo đang chờ")
         return case
 
+    def _on(self) -> None:
+        """The writes go through the address of the marks, which another switch opens."""
+        if not self.k.enabled("grades.appeals"):
+            raise OpsError(404, "FEATURE_DISABLED", "Tính năng phúc khảo đang tắt.")
+
     def _plan_keep(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        self._on()
         only(payload, {"ticket_code", "reason"})
         case, people = self._case(r, text_of(payload, "ticket_code", "mã hồ sơ", max_len=40)), self.k.students()
         info, result, _ = self._match(r, case, {str(p["subject_id"]): code for code, p in people.items() if p.get("subject_id")})
@@ -108,6 +115,7 @@ class Appeals:
         return {"id": new, "_audit": {"resource": d["info"]["id"], "answer": new, "ticket": d["case"]["code"]}}
 
     def _plan_confirm(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        self._on()
         only(payload, {"id", "approve", "note"})
         row = r.one("SELECT * FROM rec_appeal_answers WHERE id = ?", (text_of(payload, "id", "mã đề nghị", max_len=64),))
         info = self.k.class_info(r, row["section_id"]) if row else None
