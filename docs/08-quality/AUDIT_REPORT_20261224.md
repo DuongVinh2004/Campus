@@ -1,6 +1,6 @@
 # Báo cáo kiểm định và nâng cấp, ngày 24/12/2026
 
-**Phạm vi.** Đủ 16 tiêu chí, tại máy local, trên nhánh `chore/audit-20261224` tạo từ `main` `0d6b44b4`. Đợt này sửa các phát hiện còn mở của lần rà 129 điểm ngày 23/12, rồi chấm lại. Nhánh chưa push, chưa deploy; máy chủ thật vẫn chạy mã cũ.
+**Phạm vi.** Đủ 16 tiêu chí, tại máy local, trên nhánh `chore/audit-20261224` tạo từ `main` `0d6b44b4`. Đợt này sửa các phát hiện còn mở của lần rà 129 điểm ngày 23/12, rồi chấm lại. Nhánh đã push thành [PR 144](https://github.com/DuongVinh2004/Campus/pull/144), chưa merge và chưa deploy; máy chủ thật vẫn chạy mã cũ.
 
 **Bằng chứng.** Do script gọi API, mở trình duyệt và chạy bộ test, tự quyết đạt hay không. Dữ liệu là dữ liệu mô phỏng; câu trả lời của trợ lý trong đợt này do mô hình giả viết, nên chất lượng câu trả lời không được chấm lại. Trải nghiệm của người dùng thật chưa đo.
 
@@ -11,7 +11,7 @@
 | # | Tiêu chí | Trước | Tự chấm | Sau phản biện | Vì sao điểm bị trừ lại |
 |---|---|---|---|---|---|
 | 1 | Build và kiểu | 3,2 | 4,5 | **4,2** | 115 module còn trong danh sách được miễn kiểm kiểu; danh sách chỉ được ngắn đi |
-| 2 | Test tự động | 3,0 | 4,3 | **4,0** | Các mục CI mới mới chạy thử tại máy, chưa chạy trên GitHub; CI còn bỏ ra 91 trong 764 tệp test vì cần dữ liệu riêng (trước là 107) |
+| 2 | Test tự động | 3,0 | 4,3 | **4,1** | CI còn bỏ ra 91 trong 764 tệp test vì cần dữ liệu riêng (trước là 107) |
 | 3 | Chức năng theo vai | 3,8 | 4,3 | **4,1** | Lượt này không bấm lại từng nút như ngày 23/12 |
 | 4 | Xác thực, phân quyền | 3,5 | 4,3 | **4,0** | Người dùng chưa tự đổi được mật khẩu; chưa có lớp xác thực thứ hai cho quản trị |
 | 5 | Bảo mật ứng dụng | 3,7 | 4,1 | **3,9** | Còn mục hạ tầng chờ chủ dự án duyệt; chưa có người ngoài thử xâm nhập |
@@ -23,12 +23,12 @@
 | 11 | Tin cậy, vận hành | 2,8 | 4,2 | **3,7** | Công cụ deploy và quay lui mới chạy trên máy chủ giả lập; canh từ bên ngoài chưa bật; vẫn chỉ một máy |
 | 12 | Chất lượng mã | 2,5 | 3,5 | **3,2** | Hàm lắp ứng dụng dài hơn 800 dòng còn nguyên; mã không dùng chưa xóa |
 | 13 | Tài liệu, truy vết | 2,5 | 4,0 | **3,5** | Thư mục `release/` ghi lượt chạy thử và phê duyệt chưa có bằng chứng đi kèm; bản clone sạch chưa chạy được đủ sản phẩm |
-| 14 | CI/CD, phát hành | 2,8 | 4,2 | **3,7** | Như mục 2 và 11: chưa có lượt chạy thật nào trên GitHub hay máy chủ |
+| 14 | CI/CD, phát hành | 2,8 | 4,2 | **3,9** | CI đã chạy thật trên GitHub, nhưng công cụ deploy và quay lui chưa chạy trên máy chủ thật |
 | 15 | Riêng tư, tuân thủ | 2,7 | 4,0 | **3,5** | Thông báo đã nói thật, nhưng chưa ghi ai chịu trách nhiệm và hội thoại quá 30 ngày chưa tự xóa |
 | 16 | Chi phí, giới hạn | 3,2 | 4,3 | **4,1** | Hạn mức chung của cả hệ thống vẫn có thể hết khi rất nhiều người cùng dùng |
-| | **Trung bình** | **3,2** | **4,1** | **3,8** | |
+| | **Trung bình** | **3,2** | **4,1** | **3,85** | |
 
-Những điểm bị trừ rơi vào ba nhóm: việc cần chủ dự án duyệt (5, 6, 7, 12, 13, 15), việc chỉ kiểm được sau khi push hoặc deploy (2, 11, 14), và việc cần người ngoài (3, 5, 8, 9).
+Những điểm bị trừ rơi vào ba nhóm: việc cần chủ dự án duyệt (5, 6, 7, 12, 13, 15), việc chỉ kiểm được khi deploy (11, 14), và việc cần người ngoài (3, 5, 8, 9).
 
 ## 2. Kết luận theo tiêu chí
 
@@ -49,7 +49,7 @@ Mục 8, 9 và 10 đo trên bản dựng đầu ngày; các bản sau chỉ đ�
 | 11 | Tin cậy, vận hành | Đạt, có lưu ý | Tắt hẳn PostgreSQL khi đang chạy: trang vẫn sống, phần cần kho dữ liệu trả 503 kèm lúc nên thử lại, bật lại thì sẵn sàng sau 0,3 giây mà không phải khởi động lại API. Công cụ deploy và quay lui: 28 test trên máy chủ giả lập |
 | 12 | Chất lượng mã | Đạt, có lưu ý | Test ranh giới tầng và danh sách ngoại lệ chỉ được ngắn đi (`tests/architecture`). Hàm lắp ứng dụng trong `scripts/knowledge_platform.py` vẫn quá dài |
 | 13 | Tài liệu, truy vết | Đạt, có lưu ý | `contracts/openapi/v1/runtime.json` sinh từ ứng dụng thật và so khớp trong CI. Liên kết trong tài liệu đã sửa không gãy |
-| 14 | CI/CD, phát hành | Chưa đo trên GitHub | Diễn tập hai nửa CI trên Linux, Python 3.12 (mã `d6ef362f`): 6.250 và 3.372 test đạt, 0 hỏng |
+| 14 | CI/CD, phát hành | Đạt phần CI, chưa đo phần deploy | Mọi mục CI của PR đạt trên GitHub ([lượt chạy 51532383740](https://github.com/DuongVinh2004/Campus/actions/runs/51532383740)). Lượt đầu lộ hai lỗi mà diễn tập tại máy không thấy, đã sửa ở mục 3. Trước đó đã diễn tập hai nửa CI trên Linux, Python 3.12 (mã `d6ef362f`): 6.250 và 3.372 test đạt, 0 hỏng |
 | 15 | Riêng tư, tuân thủ | Đạt, có lưu ý | Đối chiếu các cam kết chính của thông báo với mã. Nhật ký đăng nhập không chứa mật khẩu hay tên lạ; nhật ký kỹ thuật không chứa câu hỏi |
 | 16 | Chi phí, giới hạn | Đạt | Hết lượt trong ngày thì trả 429 có lời giải thích. Đợt này không gọi mô hình trả phí |
 
@@ -88,6 +88,8 @@ Bảng dưới nêu những mục đáng kể. Cách tái hiện không ghi ở 
 | Trung bình | Cơ sở dữ liệu hoặc mô hình mất kết nối giữa câu trả lời thì người dùng nhận lời báo lỗi chung hoặc bị báo là quá đông người hỏi; nhật ký không ghi gì | `ee303b4d`, `c8b7bc2b` |
 | Thấp | Yêu cầu bị từ chối sớm (hết phiên, quá lớn, quá nhanh) không có mã yêu cầu để tra | `c8b7bc2b` |
 | Thấp | Bản mô tả API công bố nhầm route không bao giờ trả lời ở bảy địa chỉ được đăng ký hai lần, trong đó có đặt phòng và gửi hồ sơ | `49dd7502` |
+| Thấp | Bản mô tả API khác nhau giữa bản FastAPI đã khóa và bản cũ hơn trên máy, nên mục kiểm trong CI hỏng | `50f31f15` |
+| Thấp | Phép canh chứng chỉ của máy chủ chấp nhận cả TLS 1.0 và 1.1 | `dc16e7b9` |
 | Thấp | Tên biến cấu hình gõ sai bị bỏ qua lặng lẽ; nay công cụ deploy nêu ra | `97eb891d` |
 | Thấp | Các nút dưới câu trả lời và ở trang đăng nhập nhỏ hơn 44 px trên điện thoại; thông báo riêng tư thiếu thời hạn của nhật ký kỹ thuật | `70e19bdc`, `cf9a39a7` |
 | Thấp | Thiếu giấy phép của phông chữ đi kèm | `1cb97d7d` |
@@ -110,11 +112,9 @@ Bảng dưới nêu những mục đáng kể. Cách tái hiện không ghi ở 
 
 | Mục | Vì sao | Cần gì |
 |---|---|---|
-| Các mục CI mới trên GitHub | Nhánh chưa push | Duyệt push |
 | Deploy, quay lui, Caddy giữ yêu cầu lúc khởi động lại, canh từ bên ngoài | Chỉ thử trên máy chủ giả lập; chưa có Caddy tại máy | Một lượt deploy có người theo dõi; tên miền và thư nhận cảnh báo |
 | Chất lượng câu trả lời với mô hình thật | Tốn tiền gọi mô hình. Lần đo gần nhất 23/12: 579/600 | Duyệt chi phí |
 | Lighthouse, axe | Chưa cài tại máy; tải gói cần được phép. Đã đo LCP, CLS, thời gian chặn và tương phản bằng Chromium | Cho phép cài hai gói |
-| Phiên bản ruff, mypy đúng như `uv.lock` | Máy có bản cũ hơn một nấc | CI chạy đúng bản khóa sau khi push |
 | Tải 100 người trở lên với mã mới | Lần đo 1.000 người ngày 23/12 là trên mã cũ; hôm nay chỉ thử 40 người tại máy | Một máy đo trên cloud |
 | Người dùng thật, trình đọc màn hình, người ngoài thử xâm nhập | Cần người | |
 
@@ -129,7 +129,7 @@ Hai thay đổi có tác dụng ngay khi deploy, cần biết trước:
 
 Năm việc nên làm tiếp:
 
-1. Push nhánh, xem CI chạy, rồi merge.
+1. Duyệt và merge PR 144.
 2. Deploy bằng `infra/cloud/deploy.py`, thử luôn lệnh quay lui.
 3. Quyết định về 14 tệp nguồn, `release/`, tên người chịu trách nhiệm dữ liệu và việc tự xóa hội thoại sau 30 ngày.
 4. Duyệt nhóm việc đọc tài liệu của RAG, kèm một lượt đo với mô hình thật.

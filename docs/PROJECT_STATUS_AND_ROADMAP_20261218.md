@@ -2,7 +2,7 @@
 
 ## 0b. Cập nhật 24/12/2026 (mới nhất)
 
-`main` `0d6b44b4` là bản đang chạy trên máy chủ từ 00:09 ngày 24/12. Đợt kiểm định và nâng cấp cùng ngày nằm trên nhánh `chore/audit-20261224`, chưa push và chưa deploy: điểm theo 16 tiêu chí, bằng chứng, việc còn lại và hai thay đổi cần biết trước khi deploy ở [báo cáo 24/12](08-quality/AUDIT_REPORT_20261224.md).
+`main` `0d6b44b4` là bản đang chạy trên máy chủ từ 00:09 ngày 24/12. Đợt kiểm định và nâng cấp cùng ngày nằm ở [PR 144](https://github.com/DuongVinh2004/Campus/pull/144), chưa deploy: điểm theo 16 tiêu chí, bằng chứng, việc còn lại và hai thay đổi cần biết trước khi deploy ở [báo cáo 24/12](08-quality/AUDIT_REPORT_20261224.md).
 
 ## 0a. Cập nhật 22/12/2026
 
