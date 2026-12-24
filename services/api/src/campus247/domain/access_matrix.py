@@ -130,7 +130,7 @@ MATRIX: tuple[Permission, ...] = (
        STUDENT=OWN, LECTURER=MEMBER, DEPARTMENT_HEAD=MEMBER, TRAINING_OFFICER=ALL),
     _p("attendance.record", "Lớp học", "Ghi và sửa điểm danh lớp mình dạy", LECTURER=MEMBER,
        note="Sửa tự do trong 7 ngày sau buổi học; sau đó phải ghi lý do; đã gửi duyệt điểm thì chỉ Phòng Quản lý đào tạo sửa."),
-    _p("attendance.correct", "Lớp học", "Sửa điểm danh sau khi sổ điểm đã gửi duyệt", TRAINING_OFFICER=ALL),
+    _p("attendance.correct", "Lớp học", "Sửa điểm danh sau khi bảng điểm đã gửi duyệt", TRAINING_OFFICER=ALL),
     _p("leave.request", "Lớp học", "Gửi và hủy đơn xin nghỉ buổi học", STUDENT=OWN),
     _p("leave.decide", "Lớp học", "Duyệt hoặc từ chối đơn xin nghỉ của lớp mình dạy", LECTURER=MEMBER),
     _p("grades.scheme", "Điểm", "Đặt cơ cấu điểm của học phần trong học kỳ", DEPARTMENT_HEAD=MEMBER, TRAINING_OFFICER=ALL,

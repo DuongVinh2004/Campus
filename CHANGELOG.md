@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Class records, behind seven switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_PLAN_20261224.md`):
+  - "Lớp của tôi" (`/classes`): lecturers see the classes they teach with student codes, attendance and marks; students see their classes, classmates (code, name, home class) and their own records. Class lists export to Excel.
+  - Attendance for each session, the share of lessons missed against the 20% limit, and leave requests that the lecturer answers.
+  - Marks from the scheme of a course to publication: the lecturer enters them by hand, by pasting or from a file, the head of department approves, the training office publishes. A correction after publication keeps the old result.
+  - "Kết quả học tập" (`/grades`): published results, averages and credits. The prerequisite check of registration reads them.
+  - "Hồ sơ sinh viên" (`/student-records`) for the training office, and without marks for officers who handle a request of the student. Each opening is logged.
+  - "Thông tin cá nhân" (`/account`): code, class, contact details, one's own password and the sessions that are open.
+  - The system administrator makes and changes accounts, one by one or from a file, and hands out temporary passwords that last 72 hours. A change ends the sessions of the account in every API process.
+  - The assistant answers questions about one's own attendance and marks from the records; no model sees a mark.
+- `scripts/seed_academic_records.py` (sample records for the simulated semester) and `scripts/check_academic_records.py` (whether the records add up; `--before-rollback` lists the accounts to lock before older code runs).
+- `openpyxl` 3.1.5 for Excel files.
 - Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.
 - A daily number of assistant questions, images and recordings for each person (100 questions in the cloud profile).
 - `infra/cloud/deploy.py`: pack a commit, install it with a backup and a migration, check it from outside (`smoke.py`), and take it back by itself when a check fails. It names settings that no code reads. Terraform can watch the site from outside and send an e-mail (off until a domain and an address are set).

@@ -20,6 +20,7 @@
 | **Academic services** | Students prepare, preview and confirm requests (certificate, grade appeal, general support); a staff queue handles them with replies, notes and status changes; every write action needs permission, preview, confirmation, idempotency and an audit record. |
 | **Timetable and rooms** | Weekly timetable, exams, personal events, calendar export; room search, availability and booking with conflict checks. |
 | **Training office** | Academic-year plans with approval, course sections, lecturer assignment, timetabling with room and lecturer clash checks, course registration, and changes after a term is final. |
+| **Class records** (switched off by default) | Class lists, attendance and leave requests, marks from entry through approval to publication, a student's own results, one's own account page, and accounts made by the system administrator. |
 | **Learning materials** | Lecturers publish PDF/PPTX lectures per class session after a malware scan; students read, bookmark, annotate and ask questions on a page. |
 | **Knowledge management** | Document intake with automatic checks, review and publication; a polite crawler for public HUCE pages; index rebuild and hot reload; freshness reminders and answer-gap reports. |
 | **Operations** | Admin overview, metrics, alerts, backups and restore drills, rate limiting and admission control, installable web app (PWA). |

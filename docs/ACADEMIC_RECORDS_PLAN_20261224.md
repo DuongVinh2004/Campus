@@ -1,8 +1,8 @@
 # Kế hoạch: lớp của tôi, điểm danh, sổ điểm, hồ sơ và tài khoản
 
-Ngày lập: 24/12/2026. Trạng thái: **chờ chủ dự án duyệt, chưa viết mã**. Gốc khảo sát: commit `5225cebd`.
+Ngày lập: 24/12/2026. Trạng thái: **đợt 1 đã làm xong trên nhánh `feat/academic-records`, công tắc tắt, chưa đưa lên máy chủ**; kết quả ở mục 16. Các mục 1–15 giữ nguyên như lúc được duyệt. Gốc khảo sát: commit `5225cebd`.
 
-Tài liệu này là kế hoạch để làm, không phải mô tả thứ đã có. Chỗ nào ghi "đề xuất" là lựa chọn của kế hoạch, chưa có văn bản của trường; chỗ nào có căn cứ thì ghi rõ điều khoản.
+Chỗ nào ghi "đề xuất" là lựa chọn của kế hoạch, chưa có văn bản của trường; chỗ nào có căn cứ thì ghi rõ điều khoản.
 
 Viết tắt: QĐ 1486 = Quy chế đào tạo HUCE (Quyết định 1486 ngày 06/11/2023). QĐ 2114 = Quy chế an toàn thông tin (31/12/2024). ST = Sổ tay sinh viên 2026–2027. QLĐT = Phòng Quản lý đào tạo.
 
@@ -625,3 +625,73 @@ Mỗi mục có mặc định. Không có ý kiến khác thì làm theo mặc �
 | Kho ops nghẽn khi nhiều lớp ghi cùng lúc | Giao dịch ngắn; đo trước và sau; có ngưỡng dừng |
 | Quy định riêng về thi và chấm thi khác với giả định | Hạn, mức và luồng là tham số; mục 13 ghi rõ chỗ chưa có căn cứ |
 | Chạy song song với phiên làm việc khác | Nhánh và thư mục riêng; không sửa tệp đang dở của người khác |
+
+---
+
+## 16. Kết quả đợt 1
+
+Mã nằm ở nhánh `feat/academic-records`, gồm phần của PR 144. Chưa đẩy lên GitHub, chưa đưa lên máy chủ. Bảy công tắc ở mục 7.5 đều tắt, kể cả trong cấu hình cloud.
+
+### 16.1 Đối chiếu tiêu chí
+
+| Gói | Bằng chứng |
+|---|---|
+| G0 | Ma trận quyền, `UAM_MATRIX.md`, hợp đồng `contracts/openapi/v1/runtime.json` đã sinh lại. Bảng `rec_*` chỉ có khi bật công tắc (`tests/records/test_records_wiring.py`). Trên một bản chép kho thật ở máy này, tạo bảng lần hai không đổi bảng nào và không đổi dòng nào |
+| G1 | Mọi giảng viên và sinh viên có tài khoản, so với câu SQL viết riêng: 22 giảng viên, 42 sinh viên, 607 danh sách lớp, không lệch. Sinh viên chỉ nhận bốn trường ở mục 4.2 |
+| G2 | `test_attendance.py`: các ca ở mục 6.1, 20 lần ghi cùng lúc chỉ một lần thành công. Trên màn hình 360px, điểm danh 50 người mất số lần chạm bằng số người vắng cộng hai (`apps/web/e2e-ci/records.pw.ts`) |
+| G3 | `test_attendance.py`: đơn được duyệt sửa đúng các buổi trong đơn, giảng viên lớp khác nhận 404 |
+| G4 | `test_rules.py`, `test_grades.py`: đủ ca tính điểm ở mục 6.5; tệp có mã lạ, mã trùng, thiếu cột, công thức, bom nén đều bị từ chối và không ghi gì |
+| G5 | `test_grades.py`: sai vai trò, sai trạng thái, tự duyệt, vừa duyệt vừa công bố đều bị từ chối; bản kết quả cũ được giữ; thông báo không chứa điểm; hạn phúc khảo tính cả ngày nghỉ |
+| G6 | Trung bình và tín chỉ của 42 sinh viên khớp một bản tính viết riêng. Bộ kiểm thử đăng ký học phần vẫn đạt |
+| G7 | `tests/accounts`: đổi hoặc cấp lại mật khẩu có hiệu lực ngay ở cả hai tiến trình; mật khẩu tạm hết hạn sau 72 giờ, hiện một lần, không nằm ở đâu ở dạng đọc được; tệp JSON không đổi. Đã đọc soát riêng phần tài khoản và phiên |
+| G8, G9 | Gửi kèm mã hay vai trò bị từ chối; mỗi lần mở hồ sơ sinh một dòng nhật ký; cán bộ hỗ trợ không thấy điểm |
+| G10 | `test_assistant_answers.py`: câu hỏi về điểm không gọi mô hình, ở lượt đó lẫn lượt sau. Dữ liệu mẫu chạy lần hai không thêm dòng nào |
+| G11 | Mục 16.3 |
+
+### 16.2 Chỗ làm khác kế hoạch
+
+- Cơ cấu điểm nằm trong một bảng, các thành phần là một cột JSON; không có bảng `rec_scheme_components`. Cơ cấu luôn được đọc và ghi trọn bộ.
+- Không có cổng `RecordsReader`, `RecordsWriter`. Module dùng cổng kho sẵn có. Hình dạng của cổng nên định khi biết hệ thống HUCE trả gì; hiện chưa có thông tin đó.
+- Mọi thao tác ghi về lớp, điểm và tài khoản đi qua `…/previews` và `…:confirm`; đơn xin nghỉ và tài khoản không có đường dẫn ghi riêng như bảng ở mục 7.4.
+- Khóa sổ điểm danh tính từ ngày dạy và trạng thái sổ điểm, không lưu thành cột.
+- Giảng viên có thêm danh sách việc đang chờ ở trang chủ (`GET /v1/classes/to-do`).
+- Bốn bảng `acc_credentials`, `acc_people`, `acc_sessions`, `acc_stamp` và hai bảng `acc_profiles`, `acc_previews` luôn được tạo, dù công tắc tắt.
+
+### 16.3 Kiểm thử và số đo
+
+Chạy ngày 24/12/2026 trên mã của nhánh, dữ liệu tạm hoặc bản chép, bộ giả thay mô hình, không gọi dịch vụ trả phí:
+
+| Bộ | Kết quả |
+|---|---|
+| Backend, đúng danh sách CI chạy (686 tệp) | 9.908 đạt, 179 bỏ qua vì cần Postgres, Redis, ClamAV hoặc tài liệu lưu riêng |
+| Web (vitest) | 1.734 đạt; `tsc` sạch |
+| Trình duyệt, cả chuỗi đủ vai ở mục 12.1 | 10/10 |
+| `mypy`, `ruff`, ranh giới lớp, hợp đồng OpenAPI, khóa phụ thuộc | Đạt |
+| Kịch bản kiểm dữ liệu trên dữ liệu mẫu | 0 dòng sai |
+
+Có 74 tệp kiểm thử cũ mà CI không chạy vì cần dữ liệu chỉ có ở máy dự án. Chạy thử với kho tài liệu công khai chép sang: 445 ca đạt, 240 ca hỏng hoặc lỗi, tất cả do thiếu tệp hoặc bản chỉ mục, không ca nào do phần mới.
+
+Hai lỗi tìm ra ở bước nghiệm thu và đã sửa: `tests/records` và `tests/accounts` chưa có trong danh sách CI chạy; bảng điểm danh cả kỳ khi mở ra tràn khỏi khung.
+
+Thời gian phục vụ, đo ở tầng nghiệp vụ, trung vị của 5 lần, trên máy phát triển:
+
+| Việc | Dữ liệu hiện có (103 lớp) | 1.103 lớp, 50 người mỗi lớp |
+|---|---|---|
+| Danh sách lớp của một giảng viên | 1,4 ms | 11 ms |
+| Mọi lớp, cho QLĐT | 9 ms | 190 ms |
+| Danh sách sinh viên một lớp | 1,5 ms | 3 ms |
+| Lưới điểm danh cả kỳ | 2 ms | 4 ms |
+| Sổ điểm một lớp | 3 ms | 4 ms |
+| Bảng chờ duyệt và tiến độ, cho QLĐT | 10 ms | 61 ms |
+
+Kho lớn là dữ liệu sinh ra để đo: 50.514 lượt ghi danh, 654.299 dòng điểm danh, 334 MB. Bảng chờ duyệt ban đầu mất 958 ms vì đọc lại tệp tài khoản cho từng lớp; đã sửa.
+
+Chưa đo: người dùng thật dùng có thấy dễ không; tải nhiều người cùng lúc trên máy chủ.
+
+### 16.4 Điều cần biết khi vận hành
+
+- **Bật:** trang quản trị, mục tính năng, theo thứ tự ở mục 7.5. `training.office` phải đang bật. Sau khi bật `classes.workspace` thì khởi động lại API; các công tắc khác có hiệu lực ngay.
+- **Tài khoản:** chỉ vai trò quản trị hệ thống tạo và sửa được tài khoản. Tài khoản chủ kho tri thức (`admin`) là vai trò quản trị tri thức nên không thấy các nút này.
+- **Người quản lý tài khoản có thể tự tạo một tài khoản Phòng Đào tạo rồi đọc điểm bằng tài khoản đó.** Mục 13 câu 2 chỉ chặn việc xem trực tiếp. Mỗi lần tạo hay cấp lại mật khẩu có dòng nhật ký, và chủ tài khoản được báo khi bị cấp lại mật khẩu; muốn chặn hẳn phải cần người thứ hai duyệt.
+- **Dữ liệu mẫu** chưa ghi vào kho nào đang chạy. Lệnh: `python scripts/seed_academic_records.py apply`; lệnh này tự sao lưu kho trước.
+- **Kiểm dữ liệu:** `python scripts/check_academic_records.py`. **Trước khi lùi mã:** thêm `--before-rollback` để lấy danh sách tài khoản phải khóa.

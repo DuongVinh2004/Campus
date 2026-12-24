@@ -94,7 +94,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 | Xuất danh sách lớp ra tệp | `classes.export` | — | Lớp mình | — | — | — | — | ✔ | — | Lớp mình |
 | Xem điểm danh và tỉ lệ vắng | `attendance.view` | Của mình | Lớp mình | — | — | — | — | ✔ | — | Lớp mình |
 | Ghi và sửa điểm danh lớp mình dạy [12] | `attendance.record` | — | Lớp mình | — | — | — | — | — | — | — |
-| Sửa điểm danh sau khi sổ điểm đã gửi duyệt | `attendance.correct` | — | — | — | — | — | — | ✔ | — | — |
+| Sửa điểm danh sau khi bảng điểm đã gửi duyệt | `attendance.correct` | — | — | — | — | — | — | ✔ | — | — |
 | Gửi và hủy đơn xin nghỉ buổi học | `leave.request` | Của mình | — | — | — | — | — | — | — | — |
 | Duyệt hoặc từ chối đơn xin nghỉ của lớp mình dạy | `leave.decide` | — | Lớp mình | — | — | — | — | — | — | — |
 
