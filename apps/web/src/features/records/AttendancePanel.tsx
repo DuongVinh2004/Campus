@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n";
 import { classesApi, type AttendanceState, type ClassDetail, type SessionState, type StaffSession } from "@/lib/records-api";
 import { dayMonth } from "@/lib/vn-date";
 import { RecordAttendance } from "./RecordAttendance";
-import { AbsencePill, Empty, Loading, LoadError, sessionDay, sessionTime, useLoad } from "./shared";
+import { AbsencePill, Empty, Loading, LoadError, SaveFileButton, sessionDay, sessionTime, useLoad } from "./shared";
 
 type Show = "todo" | "done" | "all";
 const WRITABLE: SessionState[] = ["FREE", "REASON", "OFFICE"];
@@ -44,7 +44,7 @@ function Sessions({ section }: { section: ClassDetail }) {
           <ol className="rec-sessions">{rows.map(item => <li key={item.key}><SessionLine section={section} item={item} canRecord={list.data!.can_record} t={t} /></li>)}</ol>
         )}
       </section>
-      {done.length > 0 && <TermTable sectionId={section.id} />}
+      {done.length > 0 && <TermTable sectionId={section.id} file={section.can.export} />}
     </>
   );
 }
@@ -70,7 +70,7 @@ function SessionLine({ section, item, canRecord, t }: { section: ClassDetail; it
 const CELL: Record<AttendanceState, [string, string]> = { PRESENT: ["✓", "Có mặt"], LATE: ["M", "Đi muộn"], EXCUSED: ["P", "Vắng có phép"], UNEXCUSED: ["K", "Vắng không phép"] };
 
 /** Every session against every student. It scrolls inside itself; the page does not. */
-function TermTable({ sectionId }: { sectionId: string }) {
+function TermTable({ sectionId, file }: { sectionId: string; file: boolean }) {
   const [open, setOpen] = useState(false);
   const grid = useLoad(open ? `attendance-grid:${sectionId}` : null, () => classesApi.grid(sectionId));
   const taken = grid.data?.sessions.filter(s => s.taken) ?? [];
@@ -81,7 +81,8 @@ function TermTable({ sectionId }: { sectionId: string }) {
           <summary><span><strong>Bảng điểm danh cả học kỳ</strong><small>Từng sinh viên qua các buổi đã điểm danh</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
           {grid.error || grid.forbidden ? <LoadError message={grid.error ?? "Bạn không có quyền xem bảng này."} onRetry={grid.reload} /> : !grid.data ? <Loading label="Đang tải bảng điểm danh…" /> : (
             <div>
-              <p className="campus-note">✓ có mặt, M đi muộn, P vắng có phép, K vắng không phép. Tỉ lệ vắng chỉ tính vắng không phép, trên {grid.data.by_timetable ? "tổng thời lượng theo thời khóa biểu" : "số giờ thiết kế của học phần"}; quá {grid.data.limit_pct}% là vi phạm ({grid.data.basis}).</p>
+              <p className="campus-note">✓ có mặt, M đi muộn, P vắng có phép, K vắng không phép. Tỉ lệ vắng chỉ tính vắng không phép và số phút đi muộn đã ghi, trên {grid.data.by_timetable ? "tổng thời lượng theo thời khóa biểu" : "số giờ thiết kế của học phần"}; quá {grid.data.limit_pct}% là vi phạm ({grid.data.basis}).</p>
+              {file && <p className="rec-file"><SaveFileButton path={classesApi.gridPath(sectionId)} plain>Tải bảng điểm danh (Excel)</SaveFileButton></p>}
               <div className="rec-grid" role="region" aria-label="Bảng điểm danh, cuộn ngang để xem thêm" tabIndex={0}>
                 <table>
                   <thead><tr><th scope="col">Sinh viên</th><th scope="col">Vắng</th>{taken.map(s => <th key={s.key} scope="col">{dayMonth(s.starts_at)}</th>)}</tr></thead>

@@ -20,6 +20,7 @@ const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: stri
   ABSENCE: { icon: TriangleAlert, text: "wait.absence", tab: "attendance" },
   TO_APPROVE: { icon: ClipboardCheck, text: "wait.approve" },
   TO_PUBLISH: { icon: ClipboardCheck, text: "wait.publish" },
+  TO_CORRECT: { icon: ClipboardCheck, text: "wait.correct" },
 };
 
 const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string): { text: string; tone?: string } | null => {
@@ -37,7 +38,7 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
   useEffect(() => { if (some) onFound(); }, [some, onFound]);
   if (load.state === "loading" || (load.state === "ready" && !load.value.length)) return null;
   const items = load.state === "ready" ? load.value : [];
-  const mine = !items.some(item => item.kind === "TO_APPROVE" || item.kind === "TO_PUBLISH") || items.some(item => item.section_id);
+  const mine = !items.length || items.some(item => item.section_id);
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-classes-title">
       <header>

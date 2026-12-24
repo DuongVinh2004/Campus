@@ -77,6 +77,7 @@ a.rec-session:hover { background: var(--surface-subtle); }
 .rec-bar > p > span { display: block; }
 
 /* The whole term: it scrolls inside itself, names stay */
+.rec-file { margin: 4px 0 12px; }
 .rec-grid { max-height: 70vh; overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; }
 .rec-grid table { border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 .rec-grid :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--border-color); text-align: center; white-space: nowrap; background: var(--surface-card); }
@@ -102,8 +103,13 @@ a.rec-session:hover { background: var(--surface-subtle); }
 .rec-picks label:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-light); }
 .rec-picks input { flex-shrink: 0; width: 22px; height: 22px; accent-color: var(--color-primary); }
 
+.rec-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
+.rec-pick > input { width: 22px; height: 22px; margin: 0; accent-color: var(--color-primary); }
+.rec-pick > .rec-session { margin-left: 0; }
+
 /* The mark sheet */
 .rec-weights { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; color: var(--text-secondary); }
+.rec-weights a { margin: -10px 0; padding: 10px 0; }
 .rec-weights strong { color: var(--text-primary); }
 .rec-marks thead th:not(:first-child) { white-space: normal !important; }
 .rec .campus-entry > small { font-size: 14px; color: var(--text-muted); }

@@ -25,7 +25,7 @@ export function MyAttendance({ section }: { section: ClassDetail }) {
         <p className="rec-tally">{([["att.present", summary.present], ["att.late", summary.late], ["att.excused", summary.excused], ["att.unexcused", summary.unexcused]] as const).map(([key, n]) => <span key={key}><strong>{n}</strong> {t(key)}</span>)}</p>
       </section>
       <section className="campus-panel rec-panel" aria-label={t("att.sessions")}>
-        <div className="campus-panel-head"><h2>{t("att.sessions")}</h2>{section.can.ask_leave && <Link className="campus-text-button" href={`/classes?id=${encodeURIComponent(section.id)}&tab=leave`} scroll={false}>{t("lv.ask")}</Link>}</div>
+        <div className="campus-panel-head"><h2>{t("att.sessions")}</h2>{section.can.ask_leave && !section.leave_closed && <Link className="campus-text-button" href={`/classes?id=${encodeURIComponent(section.id)}&tab=leave`} scroll={false}>{t("lv.ask")}</Link>}</div>
         {past.length === 0 ? <Empty>{t("att.noneYet")}</Empty> : (
           <ol className="campus-lines">{past.map(item => (
             <li key={item.key}><strong>{sessionText(item, t)}</strong><span>{t("cls.week", { n: item.week })}{item.leave === "PENDING" && ` · ${t("lv.pendingHere")}`}</span>

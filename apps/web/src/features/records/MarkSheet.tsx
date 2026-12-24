@@ -11,10 +11,11 @@ import { gradesApi, type MarkRow, type MarkSheet as Sheet, type RecordProblem, t
 import { fullDate, whenIn } from "@/lib/vn-date";
 import { useT } from "@/lib/i18n";
 import { ChangeForm } from "./ChangeForm";
+import { SheetChanges } from "./GradeChange";
 import { SheetPill } from "./SheetPill";
 import { AbsencePill, Empty, Loading, LoadError, markText, matches, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
-const MARK = /^(10([.,]0+)?|\d([.,]\d{1,2})?)$/;
+const MARK = /^(10([.,]0+)?|\d([.,]\d{1,20})?)$/; // an average copied from a spreadsheet has many digits: the API rounds it and says so
 const OVER = 3, SEARCH_FROM = 15;
 const cell = (enrolment: string, component: string) => `${enrolment}:${component}`;
 const typed = (tenths: number | null | undefined) => tenths === null || tenths === undefined ? "" : markText(tenths);
@@ -28,6 +29,7 @@ export function MarkSheet({ sectionId, onChanged }: { sectionId: string; onChang
     <>
       <Progress sheet={sheet.data} onDone={done} />
       {!sheet.data.scheme ? null : !sheet.data.marks_visible ? <Waiting sheet={sheet.data} onDone={done} /> : <Marks sheet={sheet.data} onDone={done} onReload={sheet.reload} />}
+      <SheetChanges changes={sheet.data.changes} onDone={done} />
     </>
   );
 }
@@ -218,13 +220,13 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     const key = cell(row.enrolment_id, c.key), value = drafts[key] ?? typed(row.marks?.[c.key]);
                     const bad = (value.trim() !== "" && !MARK.test(value.trim())) || problems.some(p => p.component_key === c.key);
                     return <td key={c.key} data-label={`${c.label} (${c.weight_pct}%)`} data-num>{can.edit && !fixed
-                      ? <input inputMode="decimal" autoComplete="off" maxLength={5} value={value} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
+                      ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
                           onChange={event => setDrafts(now => ({ ...now, [key]: event.target.value }))} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
                       : markText(row.marks?.[c.key])}</td>;
                   })}
                   <td data-label="Tình trạng" className="rec-stand">{can.edit && !fixed
                     ? <select aria-label={`Tình trạng điểm, ${name}`} value={stand.standing} onChange={event => set({ standing: event.target.value as Standing })}>
-                        {(Object.keys(standings) as Standing[]).filter(key => key !== "RECOGNISED" && (key !== "ABSENCE_F" || row.absence?.level === OVER || row.standing === "ABSENCE_F")).map(key => <option key={key} value={key}>{standings[key]}</option>)}</select>
+                        {(Object.keys(standings) as Standing[]).filter(key => key !== "RECOGNISED" && (key !== "ABSENCE_F" || !row.absence || row.absence.level === OVER || row.standing === "ABSENCE_F")).map(key => <option key={key} value={key}>{standings[key]}</option>)}</select>
                     : <span>{row.standing === "NORMAL" ? "Tính theo điểm" : standings[row.standing!]}</span>}
                     <AbsencePill absence={row.absence} />
                     {asks && (can.edit
@@ -258,7 +260,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu và gửi bảng điểm">
             <p aria-live="polite"><strong>{changes.count ? `${changes.count} chỗ chưa lưu` : "Đã lưu mọi điểm"}</strong><span>{sheet.shared_at ? `Sinh viên xem được điểm quá trình từ ngày ${fullDate(sheet.shared_at)}` : `${sheet.complete}/${sheet.total} sinh viên đã đủ điểm`}</span></p>
             {changes.count > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm"}</button> : <>
-              {can.share && !sheet.shared_at && sheet.items.some(row => components.some(c => c.kind === "PROCESS" && typeof row.marks?.[c.key] === "number")) && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void share()}>Cho sinh viên xem điểm quá trình</button>}
+              {can.share && !sheet.shared_at && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void share()}>Cho sinh viên xem điểm quá trình</button>}
               <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void submit()}>Gửi duyệt</button></>}
           </div>
         </>

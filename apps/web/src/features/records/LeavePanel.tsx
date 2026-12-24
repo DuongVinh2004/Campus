@@ -25,7 +25,7 @@ export function LeavePanel({ section }: { section: ClassDetail }) {
   if (list.error || list.forbidden) return <LoadError message={list.error ?? t("cls.notYours")} onRetry={list.reload} />;
   return (
     <>
-      {section.can.ask_leave && <AskLeave sectionId={section.id} key={round} onSent={changed} />}
+      {section.can.ask_leave && (section.leave_closed ? <p className="campus-note">{t("lv.closed")}</p> : <AskLeave sectionId={section.id} key={round} onSent={changed} />)}
       <section className="campus-panel rec-panel" aria-label={t("lv.title")}>
         <h2>{t("lv.title")}</h2>
         {!list.data ? <Loading label={t("lv.loading")} /> : list.data.items.length === 0 ? <Empty>{t(section.can.ask_leave ? "lv.none" : "lv.noneStaff")}</Empty> : (

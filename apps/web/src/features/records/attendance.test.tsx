@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: ()
 afterEach(() => { cleanup(); vi.restoreAllMocks(); push.mockReset(); });
 
 const teaches = classDetail({ can: { record_attendance: true } });
-const sheet = (over: Record<string, unknown> = {}) => ({ session: session(), state: "FREE", revision: 0, taken_at: null, can_save: true, reason_needed: false, items: [person(1), person(2), person(3)], ...over });
+const sheet = (over: Record<string, unknown> = {}) => ({ session: session(), state: "FREE", revision: 0, taken_at: null, can_save: true, reason_needed: false, items: [person(1), person(2), person(3)], changes: [], ...over });
 const SAVE = { "POST /v1/classes/previews": () => recordPreview(), "POST /v1/classes/previews/pv-1:confirm": () => ({ action: "attendance.save", message: "" }) };
 const open = (over: Record<string, unknown> = {}, routes: Routes = SAVE) => {
   const api = fakeApi({ "GET /v1/classes/s1/sessions/m1%3AW15/attendance": () => sheet(over), ...routes }), saved = vi.fn();
@@ -38,6 +38,14 @@ it("starts with everybody present: one tap for each absent student, then save an
   expect(push).toHaveBeenCalledWith("/classes?id=s1&tab=attendance");
 });
 
+it("lists who changed a mark after it was saved, from what to what and why", async () => {
+  open({ revision: 2, taken_at: "2026-12-24T03:00:00+00:00", changes: [{ id: "h1", student_code: "SIM-1002", display_name: "Sinh viên 2", reason: "Ghi nhầm người", by: "Phòng Đào tạo", at: "2026-12-24T04:00:00+00:00",
+    before: { state: "UNEXCUSED", minutes_missed: 0, note: "" }, after: { state: "LATE", minutes_missed: 10, note: "" } }] });
+  const history = await screen.findByRole("region", { name: "Lịch sử sửa điểm danh" });
+  expect(history.textContent).toContain("Từ vắng thành muộn 10 phút");
+  expect(history.textContent).toContain("Lý do: Ghi nhầm người");
+});
+
 it("shows the approved request, sends the minutes of a late student, and leaves out who had not joined yet", async () => {
   const { api } = open({ items: [person(1, { state: "EXCUSED", on_leave: true }), person(2), person(3, { joined: false })] });
   expect(within(await row("Sinh viên 1")).getByText("Có đơn đã duyệt")).toBeTruthy();
@@ -55,6 +63,7 @@ it("asks for the reason of a late change before anything is sent", async () => {
   await row("Sinh viên 1");
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm danh" }));
   expect(screen.getByRole("alert").textContent).toContain("Ghi lý do");
+  expect(document.activeElement).toBe(screen.getByLabelText(/Lý do ghi hoặc sửa/));
   expect(api.writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText(/Lý do ghi hoặc sửa/), { target: { value: "Quên lưu sau giờ học" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm danh" }));

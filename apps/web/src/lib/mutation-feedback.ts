@@ -162,8 +162,8 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
   "attendance.save": "Đã lưu điểm danh.", "leave.create": "Đã gửi đơn xin nghỉ.", "leave.cancel": "Đã hủy đơn xin nghỉ.", "leave.decide": "Đã trả lời đơn xin nghỉ.",
   "grades.scheme": "Đã lưu cơ cấu điểm.", "grades.save": "Đã lưu điểm.", "grades.share": "Sinh viên đã xem được điểm quá trình.", "grades.recognise": "Đã ghi công nhận tín chỉ.",
-  "grades.submit": "Đã gửi duyệt bảng điểm.", "grades.approve": "Đã duyệt bảng điểm.", "grades.return": "Đã trả lại bảng điểm.", "grades.publish": "Đã công bố điểm.",
-  "grades.due": "Đã đặt hạn gửi điểm.", "grades.change_propose": "Đã gửi đề nghị sửa điểm.", "grades.change_decide": "Đã trả lời đề nghị sửa điểm.", "grades.change_apply": "Đã áp dụng điểm đã sửa.",
+  "grades.submit": "Đã gửi duyệt bảng điểm.", "grades.approve": "Đã duyệt bảng điểm.", "grades.return": "Đã trả lại bảng điểm.", "grades.publish": "Đã công bố điểm.", "grades.publish_many": "Đã công bố điểm các lớp đã chọn.",
+  "grades.due": "Đã đặt hạn gửi điểm.", "grades.change_propose": "Đã gửi đề nghị sửa điểm.", "grades.change_decide": "Đã trả lời đề nghị sửa điểm.", "grades.change_apply": "Đã áp dụng điểm đã sửa.", "grades.change_withdraw": "Đã rút đề nghị sửa điểm.",
   "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 

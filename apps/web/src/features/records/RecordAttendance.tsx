@@ -2,19 +2,20 @@
 
 // One session's attendance, made for a phone held in one hand in front of a class: everybody starts as present (or excused, with an
 // approved request), so the lecturer touches only the ones who are not there, then saves.
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, MessageSquarePlus } from "lucide-react";
+import { ArrowLeft, ChevronDown, MessageSquarePlus } from "lucide-react";
 import { Field, SearchField } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
-import { classesApi, type ClassDetail, type AttendanceSheet, type AttendanceState, type SheetRow } from "@/lib/records-api";
+import { classesApi, type ClassDetail, type AttendanceSheet, type AttendanceState, type AttendanceValue, type SheetRow } from "@/lib/records-api";
 import { whenIn } from "@/lib/vn-date";
 import { AbsencePill, Empty, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, sessionDay, sessionTime, STATES, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 interface Draft { state: AttendanceState; minutes: string; note: string }
 const BUTTON: Record<AttendanceState, string> = { PRESENT: "Có mặt", LATE: "Muộn", EXCUSED: "Có phép", UNEXCUSED: "Vắng" };
 const SEARCH_FROM = 15;
+const asWords = (v: AttendanceValue) => `${BUTTON[v.state].toLowerCase()}${v.minutes_missed ? ` ${v.minutes_missed} phút` : ""}${v.note ? ` (${v.note})` : ""}`;
 const draftOf = (row: SheetRow): Draft => ({ state: row.state ?? "PRESENT", minutes: row.minutes_missed ? String(row.minutes_missed) : "", note: row.note });
 
 export function RecordAttendance({ section, meetingKey, onSaved }: { section: Pick<ClassDetail, "id" | "course_name" | "section_code">; meetingKey: string; onSaved: () => void }) {
@@ -38,11 +39,12 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
   const [touched, setTouched] = useState(false);
   const [needReason, setNeedReason] = useState(false);
   const counts = useMemo(() => Object.values(drafts).reduce((sum, d) => ({ ...sum, [d.state]: sum[d.state] + 1 }), { PRESENT: 0, LATE: 0, EXCUSED: 0, UNEXCUSED: 0 } as Record<AttendanceState, number>), [drafts]);
+  const reasonBox = useRef<HTMLTextAreaElement>(null);
   useUnsaved(touched);
 
   const change = (id: string, part: Partial<Draft>) => { setDrafts(all => ({ ...all, [id]: { ...all[id], ...part } })); setTouched(true); };
   const save = async () => {
-    if (data.reason_needed && reason.trim().length < NOTE_MIN) { setNeedReason(true); document.getElementById("attendance-reason")?.focus(); return; }
+    if (data.reason_needed && reason.trim().length < NOTE_MIN) { setNeedReason(true); reasonBox.current?.focus(); return; }
     const done = await write.run(classesApi.saveAttendance({
       section_id: sectionId, meeting_key: data.session.key, revision: data.revision, ...(data.reason_needed ? { reason: reason.trim() } : {}),
       marks: Object.entries(drafts).map(([enrolment_id, d]) => ({ enrolment_id, state: d.state, ...(d.state === "LATE" && d.minutes ? { minutes_missed: Number(d.minutes) } : {}), ...(d.note.trim() ? { note: d.note.trim() } : {}) })),
@@ -56,6 +58,15 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
   const rows = data.items.filter(row => matches(words, row.student_code, row.display_name));
   const closed = data.state === "UPCOMING" ? "Buổi học chưa bắt đầu nên chưa điểm danh được." : data.state === "CANCELLED" ? "Buổi học đã hủy nên không điểm danh."
     : data.state === "OFFICE" ? "Bảng điểm của lớp đã gửi duyệt. Chỉ Phòng Đào tạo sửa được điểm danh." : "Bạn xem được điểm danh, chỉ giảng viên của lớp ghi được.";
+  const history = data.changes.length > 0 && (
+    <section className="campus-panel rec-panel" aria-label="Lịch sử sửa điểm danh"><div className="campus-folds"><details>
+      <summary><span><strong>Lịch sử sửa điểm danh</strong><small>{data.changes.length} lần sửa sau khi đã lưu</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
+      <ul className="campus-entries">{data.changes.map(c => (
+        <li key={c.id} className="campus-entry"><div className="campus-entry-what"><strong>{c.student_code} {c.display_name}</strong>
+          <span>Từ {asWords(c.before)} thành {asWords(c.after)}</span>{c.reason && <span>Lý do: {c.reason}</span>}<small>{whenIn(c.at, t)}{c.by && `, ${c.by}`}</small></div></li>
+      ))}</ul>
+    </details></div></section>
+  );
   return (
     <>
       <section className="campus-panel rec-panel" aria-label="Buổi học">
@@ -97,11 +108,12 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
           {data.reason_needed && (
             <section className="campus-panel rec-panel" aria-label="Lý do">
               <Field label={`Lý do ghi hoặc sửa (ít nhất ${NOTE_MIN} ký tự)`} hint="Buổi học đã qua hơn 7 ngày, hoặc bạn sửa thay giảng viên. Lý do được giữ cùng lịch sử điểm danh.">
-                <textarea id="attendance-reason" rows={2} maxLength={REASON_MAX} value={reason} aria-invalid={needReason || undefined} onChange={event => { setReason(event.target.value); setNeedReason(false); }} />
+                <textarea ref={reasonBox} rows={2} maxLength={REASON_MAX} value={reason} aria-invalid={needReason || undefined} onChange={event => { setReason(event.target.value); setNeedReason(false); }} />
               </Field>
               {needReason && <p role="alert" className="campus-field-error">Ghi lý do, ít nhất {NOTE_MIN} ký tự.</p>}
             </section>
           )}
+          {history}
           <RecordOutcome write={write} />
           {write.error && <button type="button" className="campus-text-button" onClick={onStale}>Tải lại danh sách</button>}
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm danh">
@@ -110,6 +122,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
           </div>
         </>
       )}
+      {!(data.can_save && data.items.length > 0) && history}
     </>
   );
 }

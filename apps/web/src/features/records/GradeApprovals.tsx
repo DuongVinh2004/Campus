@@ -12,9 +12,10 @@ import { useT } from "@/lib/i18n";
 import { gradesApi, type GradeChange, type GradeQueue, type SheetLine, type SheetStatus } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { fullDate, whenIn } from "@/lib/vn-date";
+import { ChangeWhat, changeSide } from "./GradeChange";
 import { SchemePanel } from "./SchemePanel";
 import { SheetPill } from "./SheetPill";
-import { Empty, Forbidden, Loading, LoadError, markText, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, TermSelect, useLoad, useOpenPart, useRecordWrite } from "./shared";
+import { Empty, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, TermSelect, useLoad, useOpenPart, useRecordWrite } from "./shared";
 
 /** UAM grades.approve and grades.publish. */
 const DECIDERS = ["DEPARTMENT_HEAD", "TRAINING_OFFICER"];
@@ -55,7 +56,8 @@ function Todo({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
   return (
     <>
       {to_approve.length > 0 && <Lines title={`${to_approve.length} bảng điểm chờ duyệt`} rows={to_approve} />}
-      {to_publish.length > 0 && <Lines title={`${to_publish.length} bảng điểm chờ ${data.can_publish ? "công bố" : "Phòng Đào tạo công bố"}`} rows={to_publish} />}
+      {to_publish.length > 0 && (data.can_publish ? <ToPublish key={to_publish.map(row => row.id).join()} rows={to_publish} onDone={onDone} />
+        : <Lines title={`${to_publish.length} bảng điểm chờ Phòng Đào tạo công bố`} rows={to_publish} />)}
       {changes.length > 0 && (
         <section className="campus-panel rec-panel" aria-label="Đề nghị sửa điểm">
           <h2>{changes.length} đề nghị sửa điểm</h2>
@@ -68,27 +70,47 @@ function Todo({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
 
 const sheetHref = (id: string) => `/classes?id=${encodeURIComponent(id)}&tab=grades`;
 
-function Lines({ title, rows }: { title: string; rows: SheetLine[] }) {
+const TOGETHER = 40; // the API publishes this many classes in one go
+
+/** Approved sheets: several are published with one confirmation, all of them or none. */
+function ToPublish({ rows, onDone }: { rows: SheetLine[]; onDone: () => void }) {
+  const write = useRecordWrite();
+  const may = rows.filter(row => !row.second_person).slice(0, TOGETHER);
+  const [picked, setPicked] = useState(() => new Set(may.map(row => row.id)));
+  const title = `${rows.length} bảng điểm chờ công bố`;
+  const flip = (id: string) => { write.clear(); setPicked(now => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; }); };
+  const publish = async () => {
+    if (await write.run(gradesApi.publishMany([...picked]), { title: `Công bố điểm của ${picked.size} lớp?`, confirmLabel: "Công bố điểm" })) onDone();
+  };
+  if (may.length < 2) return <Lines title={title} rows={rows} />;
+  return (
+    <Lines title={title} rows={rows} pick={row => <input type="checkbox" checked={picked.has(row.id)} disabled={row.second_person || (!picked.has(row.id) && picked.size >= TOGETHER)}
+      aria-label={`Chọn lớp ${row.section_code}`} onChange={() => flip(row.id)} />}>
+      <div className="rec-actions"><button type="button" className="fluent-btn-primary" disabled={write.busy || !picked.size} onClick={() => void publish()}>Công bố {picked.size} lớp đã chọn</button></div>
+      <RecordOutcome write={write} />
+    </Lines>
+  );
+}
+
+function Lines({ title, rows, pick, children }: { title: string; rows: SheetLine[]; pick?: (row: SheetLine) => React.ReactNode; children?: React.ReactNode }) {
   const t = useT();
   return (
     <section className="campus-panel rec-panel" aria-label={title}>
       <h2>{title}</h2>
       <ul className="rec-sessions">{rows.map(row => (
-        <li key={row.id}><Link href={sheetHref(row.id)} className="rec-session">
-          <span><strong>{row.course_name}, lớp {row.section_code}</strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}</span></span>
+        <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link href={sheetHref(row.id)} className="rec-session">
+          <span><strong>{row.course_name}, lớp {row.section_code}</strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}{row.second_person && " · bạn đã duyệt nên người khác công bố"}</span></span>
           <span className="rec-session-do">Mở bảng điểm</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
       ))}</ul>
+      {children}
     </section>
   );
 }
 
 function Change({ change, onDone }: { change: GradeChange; onDone: () => void }) {
-  const t = useT();
   const write = useRecordWrite();
   const [refusing, setRefusing] = useState(false);
-  const { before, after } = change;
-  const text = (side: typeof before) => `${markText(side.score_x10)} (${side.letter})${side.standing !== "NORMAL" ? `, ${side.standing_label.toLowerCase()}` : ""}`;
-  const facts = [{ label: "Sinh viên", value: `${change.student_code} ${change.display_name ?? ""}` }, { label: "Điểm", value: `${text(before)} thành ${text(after)}` }];
+  const facts = [{ label: "Sinh viên", value: `${change.student_code} ${change.display_name ?? ""}` }, { label: "Điểm", value: `${changeSide(change.before)} thành ${changeSide(change.after)}` }];
   const decide = async (approve: boolean, note = "") => {
     if (await write.run(gradesApi.decideChange(change.id, approve, note), approve
       ? { title: "Duyệt đề nghị sửa điểm?", confirmLabel: "Duyệt đề nghị", details: facts }
@@ -97,14 +119,7 @@ function Change({ change, onDone }: { change: GradeChange; onDone: () => void })
   const apply = async () => { if (await write.run(gradesApi.applyChange(change.id), { title: "Áp dụng điểm đã sửa?", confirmLabel: "Áp dụng", details: facts })) onDone(); };
   return (
     <li className="campus-entry rec-leave">
-      <div className="campus-entry-what">
-        <strong>{change.student_code} {change.display_name}</strong>
-        <span>{change.course_name}, lớp {change.section_code}</span>
-        <span>Điểm học phần: {text(before)} thành <strong>{text(after)}</strong></span>
-        <span>{change.origin_label}{change.ticket_code && ` (hồ sơ ${change.ticket_code})`}: {change.reason}</span>
-        <small>Gửi {whenIn(change.created_at, t)}</small>
-      </div>
-      <span className="campus-pill" data-tone={change.status === "APPROVED" ? "info" : "warning"}>{change.status_label}</span>
+      <ChangeWhat change={change} course={`${change.course_name}, lớp ${change.section_code}`} />
       {!refusing && (change.can_decide || change.can_apply) && (
         <span className="rec-actions">
           {change.can_decide && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void decide(true)}>Duyệt<span className="sr-only"> đề nghị của {change.display_name}</span></button>}

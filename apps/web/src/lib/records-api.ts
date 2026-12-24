@@ -79,6 +79,8 @@ export interface ClassExam { id: string; kind: string; kind_label: string; start
 export interface ClassDetail extends ClassItem {
   target_classes: string[]; capacity: number; learning_offering_id: string | null; department_code: string; exams: ClassExam[];
   can: { export: boolean; attendance: boolean; record_attendance: boolean; ask_leave: boolean; decide_leave: boolean; grades: boolean; enter_grades: boolean; set_scheme: boolean };
+  /** The mark sheet was handed in: no request is taken any more, those sent before stay readable. */
+  leave_closed: boolean;
 }
 export interface ClassList { terms: Term[]; term_id: string | null; current_term_id: string | null; items: ClassItem[] }
 export interface ClassStudent {
@@ -93,7 +95,10 @@ export interface SheetRow {
 }
 export interface AttendanceSheet {
   session: ClassSession; state: SessionState; revision: number; taken_at: string | null; items: SheetRow[]; can_save: boolean; reason_needed: boolean;
+  /** Marks changed after they were first saved, the last one first. */
+  changes: { id: string; student_code: string; display_name: string | null; before: AttendanceValue; after: AttendanceValue; reason: string; by: string | null; at: string }[];
 }
+export interface AttendanceValue { state: AttendanceState; minutes_missed: number; note: string }
 export interface AttendanceGrid {
   sessions: (ClassSession & { state: SessionState; taken: boolean })[];
   items: { no: number; enrolment_id: string; student_code: string; display_name: string | null; not_yet: string[]; marks: Record<string, AttendanceState>; absence: Absence }[];
@@ -111,7 +116,7 @@ export interface LeaveRequest {
 export interface AttendanceMark { enrolment_id: string; state: AttendanceState; minutes_missed?: number; note?: string }
 
 /** What waits for a person in their classes. A student's own result is announced without the mark. */
-export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH";
+export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH" | "TO_CORRECT";
 export interface WaitingItem {
   kind: WaitingKind; section_id?: string; section_code?: string; course_name?: string; count?: number; due_on?: string; days_left?: number; at?: string;
   level?: 1 | 2 | 3; percent_x10?: number;
@@ -133,6 +138,7 @@ export const classesApi = {
   sessions: (id: string) => get<{ items: StaffSession[]; can_record: boolean }>(`${section(id)}/sessions`),
   sheet: (id: string, key: string) => get<AttendanceSheet>(`${section(id)}/sessions/${encodeURIComponent(key)}/attendance`),
   grid: (id: string) => get<AttendanceGrid>(`${section(id)}/attendance`),
+  gridPath: (id: string) => `${section(id)}/attendance:export`,
   own: (id: string) => get<OwnAttendance>(`${section(id)}/attendance/me`),
   leaves: (filter: { section_id?: string; status?: LeaveStatus } = {}) =>
     get<{ items: LeaveRequest[]; can_decide: boolean }>(`/v1/classes/leave-requests${query(filter)}`),
@@ -157,7 +163,7 @@ export interface MarkSheet {
   section: { id: string; section_code: string; course_code: string; course_name: string; credits: number; term_name: string; year_code: string; lecturer_name: string | null };
   status: SheetStatus; status_label: string; revision: number; note: string; scheme: Scheme | null; items: MarkRow[]; marks_visible: boolean;
   complete: number; total: number; approver: "HEAD" | "OFFICE"; shared_at: string | null; submitted_at: string | null; approved_at: string | null; published_at: string | null;
-  standings: Record<Standing, string>;
+  standings: Record<Standing, string>; changes: ChangeFacts[];
   can: { edit: boolean; submit: boolean; share: boolean; decide: boolean; publish: boolean; send_back: boolean; recognise: boolean; propose_change: boolean; set_scheme: boolean };
 }
 export interface CourseScheme {
@@ -167,12 +173,15 @@ export interface Schemes { terms: Term[]; term_id: string | null; items: CourseS
 export interface SheetLine {
   id: string; section_code: string; course_name: string; lecturer_name: string | null; term_name: string; student_count: number; status: SheetStatus; status_label: string;
   submitted_at: string | null; approved_at: string | null; due_on: string | null; overdue: boolean; approver: "HEAD" | "OFFICE";
+  /** This person approved it and somebody else is there to publish it. */
+  second_person: boolean;
 }
 interface ChangeSide { score_x10: number | null; letter: string; standing: Standing; standing_label: string; marks: Record<string, number> }
-export interface GradeChange {
-  id: string; section_id: string; section_code: string; course_name: string; student_code: string; display_name: string | null; before: ChangeSide; after: ChangeSide;
-  reason: string; origin: string; origin_label: string; ticket_code: string; status: string; status_label: string; created_at: string; can_decide: boolean; can_apply: boolean;
+export interface ChangeFacts {
+  id: string; student_code: string; display_name: string | null; before: ChangeSide; after: ChangeSide; reason: string; origin: string; origin_label: string;
+  ticket_code: string; status: string; status_label: string; created_at: string; note: string; by?: string | null; can_withdraw?: boolean;
 }
+export interface GradeChange extends ChangeFacts { section_id: string; section_code: string; course_name: string; can_decide: boolean; can_apply: boolean }
 export interface GradeQueue {
   to_approve: SheetLine[]; to_publish: SheetLine[]; changes: GradeChange[]; terms: Term[]; term_id: string | null; progress: SheetLine[]; can_publish: boolean;
   due_on: string | null; due_days: number;
@@ -210,9 +219,11 @@ export const gradesApi = {
   approve: (section_id: string) => grade("approve", { section_id }),
   sendBack: (section_id: string, reason: string) => grade("return", { section_id, reason }),
   publish: (section_id: string) => grade("publish", { section_id }),
+  publishMany: (section_ids: string[]) => grade("publish_many", { section_ids }),
   recognise: (payload: { section_id: string; enrolment_id: string; recognised: boolean; reason: string }) => grade("recognise", payload),
   setDue: (term_id: string, due_on: string) => grade("due", { term_id, due_on }),
   proposeChange: (payload: { section_id: string; enrolment_id: string; marks: { component_key: string; value: string }[]; standing?: Standing; reason: string; origin: ChangeOrigin; ticket_code?: string }) => grade("change_propose", payload),
+  withdrawChange: (id: string) => grade("change_withdraw", { id }),
   decideChange: (id: string, approve: boolean, note: string) => grade("change_decide", { id, approve, ...(note ? { note } : {}) }),
   applyChange: (id: string) => grade("change_apply", { id }),
 };

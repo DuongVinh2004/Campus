@@ -30,6 +30,14 @@ it("lets a student ask leave for a coming session, never for one that is long pa
   await waitFor(() => expect(api.writes()[0].body).toEqual({ action: "leave.create", payload: { section_id: "s1", meeting_keys: ["next"], reason: "Em đi khám bệnh" } }));
 });
 
+it("offers no form once the mark sheet was handed in, and keeps what was asked before", async () => {
+  fakeApi({ "GET /v1/classes/leave-requests\\?section_id=s1": () => ({ items: [leave()], can_decide: false }) });
+  render(<ConfirmProvider><LeavePanel section={classDetail({ relation: "STUDIES", leave_closed: true, can: { ask_leave: true } })} /></ConfirmProvider>);
+  expect(await screen.findByText(/không nhận thêm đơn/)).toBeTruthy();
+  expect(await screen.findByText(/Chờ trả lời/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Xin nghỉ buổi học" })).toBeNull();
+});
+
 it("a lecturer approves at once and refuses only with a reason", async () => {
   const api = fakeApi({ ...WRITE, "GET /v1/classes/leave-requests\\?section_id=s1": () => ({ items: [leave()], can_decide: true }) });
   render(<ConfirmProvider><LeavePanel section={classDetail({ can: { decide_leave: true } })} /></ConfirmProvider>);

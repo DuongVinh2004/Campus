@@ -124,7 +124,7 @@ describe("training office and registration toasts", () => {
 
   it("has a sentence for every action of classes, marks and accounts, and is silent until it is confirmed", () => {
     const actions = ["attendance.save", "leave.create", "leave.cancel", "leave.decide", "grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit",
-      "grades.approve", "grades.return", "grades.publish", "grades.due", "grades.change_propose", "grades.change_decide", "grades.change_apply",
+      "grades.approve", "grades.return", "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_decide", "grades.change_apply", "grades.change_withdraw",
       "account.create", "account.import", "account.update", "account.reset_password", "account.clear_contact"];
     expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
     for (const url of ["/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview"]) expect(isSilent("POST", url), url).toBe(true);

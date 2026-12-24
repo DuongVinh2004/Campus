@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { fakeApi, type Routes } from "../training/test-api";
 import { MarkSheet } from "./MarkSheet";
-import { away, markSheet, recordPreview } from "./test-data";
+import { away, change, markSheet, recordPreview } from "./test-data";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/classes", useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -42,7 +42,7 @@ it("goes down the column with Enter and fills it from a pasted one", async () =>
   expect(screen.getByText(/Đã dán 4 điểm từ dòng 2; 2 ô nằm ngoài bảng/)).toBeTruthy();
 });
 
-it.each(["11", "8,555", "-1", "tám"])("does not send %s", async value => {
+it.each(["11", "10,5", "8,5,5", "-1", "tám"])("does not send %s", async value => {
   const api = await open();
   fireEvent.change(cell("Điểm quá trình", 2), { target: { value } });
   expect(cell("Điểm quá trình", 2).getAttribute("aria-invalid")).toBe("true");
@@ -61,10 +61,11 @@ it("puts what stops the sheet from being handed in next to the student it is abo
 });
 
 it("asks for a decision about a student above the limit of absence", async () => {
-  const api = await open(markSheet({ items: markSheet().items.map(item => item.no === 2 ? { ...item, absence: away({ level: 3, percent_x10: 266 }) } : item) }));
+  const api = await open(markSheet({ items: markSheet().items.map(item => item.no === 2 ? { ...item, absence: away({ level: 3, percent_x10: 266 }) } : item.no === 1 ? { ...item, absence: away() } : item) }));
   const standing = screen.getByRole("combobox", { name: /SIM-1002/ }) as HTMLSelectElement;
   expect([...standing.options].map(o => o.value)).toContain("ABSENCE_F");
   expect([...(screen.getByRole("combobox", { name: /SIM-1001/ }) as HTMLSelectElement).options].map(o => o.value)).not.toContain("ABSENCE_F");
+  expect([...(screen.getByRole("combobox", { name: /SIM-1003/ }) as HTMLSelectElement).options].map(o => o.value)).toContain("ABSENCE_F"); // attendance is not kept here: the lecturer knows
   fireEvent.change(screen.getByLabelText(/ghi lý do không áp dụng/), { target: { value: "Có xác nhận của bệnh viện" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
   await waitFor(() => expect(payload(api)).toMatchObject({ marks: [], standings: [{ enrolment_id: "e2", standing: "NORMAL", waiver: "Có xác nhận của bệnh viện" }] }));
@@ -79,6 +80,28 @@ it("sends a sheet back only with a reason, and shows nothing to type to who deci
   fireEvent.change(screen.getByLabelText(/Lý do trả lại/), { target: { value: "Thiếu điểm của hai sinh viên" } });
   fireEvent.click(screen.getByRole("button", { name: "Trả lại bảng điểm" }));
   await waitFor(() => expect(api.writes()[0].body).toEqual({ action: "grades.return", payload: { section_id: "s1", reason: "Thiếu điểm của hai sinh viên" } }));
+});
+
+it("takes an average with many digits, as a spreadsheet copies it", async () => {
+  const api = await open();
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "7,333333333333333" } });
+  expect(cell("Điểm quá trình", 2).getAttribute("aria-invalid")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(payload(api)).toMatchObject({ marks: [{ enrolment_id: "e2", component_key: "qt", value: "7,333333333333333" }] }));
+});
+
+it("tells the lecturer what became of each correction and takes back the one nobody answered", async () => {
+  const published = markSheet({ status: "PUBLISHED", published_at: "2026-12-20T03:00:00+00:00", can: { edit: false, submit: false, propose_change: true },
+    changes: [change({ can_withdraw: true }), change({ id: "x2", student_code: "SIM-1002", display_name: "Sinh viên 2", status: "REJECTED", status_label: "Không chấp nhận", note: "Bài chấm đúng thang điểm" })] });
+  const api = await open(published);
+  const panel = screen.getByRole("region", { name: "Đề nghị sửa điểm" });
+  expect(panel.textContent).toContain("7,6 (B) thành 8,5 (A)");
+  expect(panel.textContent).toContain("Bài chấm đúng thang điểm");
+  expect(within(panel).getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(within(panel).getByRole("button", { name: /^Rút đề nghị/ }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rút đề nghị" }));
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(api.writes()[0].body).toEqual({ action: "grades.change_withdraw", payload: { id: "x1" } });
 });
 
 it("shows the office how far the sheet is, not the marks, until it is handed in", async () => {

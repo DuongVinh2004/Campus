@@ -1,7 +1,7 @@
 "use client";
 
-// /student-records (Vietnamese only): one student's class, contact, courses and, for the training office, results. An officer of
-// another unit finds only students who have a case with that unit. Every opening is written to the log.
+// /student-records (Vietnamese only): one student's class, contact, courses and, for the training office, results. An officer
+// of another office finds only students with a case that is open, or was answered in the last 30 days. Every opening is written to the log.
 import React, { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -48,7 +48,7 @@ function Find({ words }: { words: string }) {
       {short && <p role="alert" className="campus-field-error">Nhập ít nhất {SHORTEST} ký tự.</p>}
       {found.forbidden ? <Forbidden who={WHO} /> : found.error ? <LoadError message={found.error} onRetry={found.reload} /> : !words ? <p className="campus-note">Mỗi lần mở hồ sơ đều được ghi nhật ký. Chỉ mở khi cần cho công việc.</p> : !found.data ? <Loading label="Đang tìm…" /> : (
         <>
-          {found.data.items.length === 0 ? <Empty>{found.data.all_students ? "Không tìm thấy sinh viên nào." : "Không tìm thấy trong những sinh viên có hồ sơ gửi tới đơn vị của bạn."}</Empty> : (
+          {found.data.items.length === 0 ? <Empty>{found.data.all_students ? "Không tìm thấy sinh viên nào." : "Không tìm thấy trong những sinh viên đang có hồ sơ chờ xử lý hoặc vừa được trả lời trong 30 ngày."}</Empty> : (
             <ul className="rec-sessions">{found.data.items.map(item => (
               <li key={item.student_code}><Link className="rec-session" href={`/student-records?code=${encodeURIComponent(item.student_code)}&q=${encodeURIComponent(words)}`}>
                 <span><strong>{item.student_code} {item.display_name}</strong><span>{item.class_code ? `Lớp ${item.class_code}` : "Chưa có lớp"}</span></span><span className="rec-session-do">Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
