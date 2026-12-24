@@ -79,7 +79,7 @@ test("when no answer can be written the assistant says so, and the question is n
   await box.fill("Cảnh báo học tập bao nhiêu lần thì buộc thôi học?");
   await box.press("Enter");
   await expect(page.getByText("Cảnh báo học tập bao nhiêu lần thì buộc thôi học?").first()).toBeVisible();
-  await expect(page.getByRole("log")).toContainText("Chưa nhận được câu trả lời trọn vẹn", { timeout: 30_000 });
+  await expect(page.getByRole("log")).toContainText("Trợ lý đang phản hồi chậm hoặc tạm ngừng", { timeout: 30_000 });
   await expect(page.getByRole("log").getByRole("button", { name: "Thử lại" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("link", { name: "Cảnh báo học tập bao nhiêu lần thì buộc thôi học?" })).toBeVisible();

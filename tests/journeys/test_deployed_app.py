@@ -158,6 +158,14 @@ def test_the_administration_is_closed_to_everybody_else(person, path):
         assert person(name).get(path).status_code == 403, name
 
 
+def test_a_question_asked_while_the_database_is_away_is_kept_and_named_as_an_outage(person):
+    student = person("student")
+    talk = ok(student.post("/v1/conversations", json={}), 201)["id"]
+    answer = student.post(f"/v1/conversations/{talk}/messages:stream", json={"content": "Cảnh báo học tập mấy lần thì buộc thôi học?"})
+    assert "message.failed" in answer.text and "DEPENDENCY_UNAVAILABLE" in answer.text
+    assert "buộc thôi học" in student.get(f"/v1/conversations/{talk}/messages").text
+
+
 def test_every_answer_carries_a_request_id_and_the_security_headers(person, visitor):
     for answer in (person("student").get("/v1/rooms"), visitor.get("/v1/rooms"), visitor.get("/v1/none")):
         assert answer.headers["x-request-id"] and answer.headers["x-content-type-options"] == "nosniff"

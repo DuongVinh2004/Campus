@@ -424,7 +424,8 @@ def create_chat_router(
                 logging.getLogger("campus247.chat").warning("stream_failure code=%s", getattr(failure, "code", "?"))
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem(failure.code).body))
-            except TimeoutError:
+            except (TimeoutError, ConnectionError) as exc:  # the model or the database is away: the page says so
+                logging.getLogger("campus247.chat").warning("stream_dependency_away kind=%s", type(exc).__name__)
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem("DEPENDENCY_UNAVAILABLE").body))
             except Exception as exc:  # noqa: BLE001
