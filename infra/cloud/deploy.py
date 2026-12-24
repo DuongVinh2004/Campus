@@ -21,6 +21,7 @@ with `rollback`; until then `install` refuses.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fnmatch
 import hashlib
 import io
@@ -119,7 +120,10 @@ def pack(repository: Path, ref: str, out: Path) -> dict:
 
 def run_command(args: list[str], env: dict[str, str] | None = None) -> str:
     # In the folder of the application: `runuser` keeps the current one, and the user of the application cannot read /root.
-    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, **(env or {})), check=False, cwd=ROOT)
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, **(env or {})), check=False, cwd=ROOT)
+    except OSError as error:  # the program is not there
+        raise DeployError(f"{' '.join(args[:4])} could not be run: {error}") from error
     if result.returncode:
         raise DeployError(f"{' '.join(args[:4])} exited with {result.returncode}: {(result.stderr or result.stdout).strip()[-400:]}")
     return result.stdout
@@ -135,11 +139,9 @@ def read_health() -> dict | None:
 
 def tell(text: str) -> None:
     line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {text}"
-    for write in (lambda: print(line, flush=True), lambda: (RECORDS / "deploy.log").open("a", encoding="utf-8").write(line + "\n")):
-        try:
-            write()
-        except OSError:  # the terminal is gone, or the folder is not there yet: neither may stop a deploy half-way
-            pass
+    smoke.show(line)
+    with contextlib.suppress(OSError), (RECORDS / "deploy.log").open("a", encoding="utf-8") as log:  # no folder yet, or a full disk: no reason to stop half-way
+        log.write(line + "\n")
 
 
 @dataclass
@@ -349,8 +351,6 @@ def restore(host: Host, folder: Path, units_before: int | None) -> None:
 
 def switch(host: Host, folder: Path, plan: dict, release: dict) -> None:
     staged = folder / "new"
-    if plan["packages"]:
-        host.run(["/opt/uv/bin/uv", "--version"])  # missed now rather than after the stop
     if plan["web"]:
         host.say("web build (the running site is not touched)")
         put_files(host, staged, [n for n in (*plan["replaced"], *plan["new"]) if matches([n], WEB)], release)
@@ -382,15 +382,20 @@ def switch(host: Host, folder: Path, plan: dict, release: dict) -> None:
 
 
 def record(host: Host, **entry) -> None:
-    with (host.records / "HISTORY.jsonl").open("a", encoding="utf-8") as history:
-        history.write(json.dumps({"at": host.now().isoformat(timespec="seconds"), **entry}, ensure_ascii=False) + "\n")
+    path = host.records / "HISTORY.jsonl"
+    cut = path.is_file() and not path.read_bytes().endswith(b"\n")  # the line of a deploy that lost its power
+    with path.open("a", encoding="utf-8") as history:
+        history.write("\n" * cut + json.dumps({"at": host.now().isoformat(timespec="seconds"), **entry}, ensure_ascii=False) + "\n")
 
 
 def last_in_place(host: Host) -> dict | None:
     """The newest deploy that was not taken back: installed, or cut off, or one whose rollback failed."""
     path = host.records / "HISTORY.jsonl"
-    history = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.is_file() else []
-    newest = {entry["stamp"]: entry for entry in history}
+    newest = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []:
+        with contextlib.suppress(ValueError):  # a line half written when the power went
+            entry = json.loads(line)
+            newest[entry["stamp"]] = entry
     return next((entry for entry in reversed(newest.values()) if entry["result"] not in GONE), None)
 
 
@@ -423,6 +428,8 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
         shutil.rmtree(folder)
         host.say("this version is installed already")
         return True
+    if plan["packages"]:
+        host.run(["/opt/uv/bin/uv", "--version"])  # missed now rather than after the stop
     host.say("data backup")
     host.run(["systemctl", "start", "campus247-backup.service"])  # waits for the end; a failed backup stops the deploy here
     save(host, folder, plan)
@@ -440,7 +447,8 @@ def install(host: Host, bundle: Path, *, account: Path | None = None, public: st
         try:
             restore(host, folder, units_before)
         except BaseException as second:
-            record(host, stamp=stamp, commit=release["commit"], result="rollback failed", why=str(error)[:300])
+            with contextlib.suppress(OSError):  # a full disk; "started" stays, which `rollback` takes back as well
+                record(host, stamp=stamp, commit=release["commit"], result="rollback failed", why=str(error)[:300])
             raise RollbackError(f"THE ROLLBACK FAILED TOO, THE SITE MAY BE DOWN: {type(second).__name__}: {second}. The files of before are in {folder}; "
                                 "repair the cause, then: deploy.py rollback") from second
         record(host, stamp=stamp, commit=release["commit"], result="rolled back", why=str(error)[:300])
@@ -472,8 +480,9 @@ def rollback(host: Host) -> str:
     if (folder / "LEFT.json").is_file():
         left = json.loads((folder / "LEFT.json").read_text(encoding="utf-8"))
         if since := {name for name, now in settings_digests(host).items() if left.get(name) != now}:
-            copy_settings(host, folder / "since", since)
-            host.say(f"settings changed after that deploy are kept in {folder / 'since'}; enter again what is still needed: " + ", ".join(sorted(since)))
+            kept = folder / f"since-{host.now():%Y%m%d-%H%M%S}"  # never over the copy of an earlier try
+            copy_settings(host, kept, since)
+            host.say(f"settings changed after that deploy are kept in {kept}; enter again what is still needed: " + ", ".join(sorted(since)))
     try:
         restore(host, folder, plan["units_before"])
     except Exception as error:

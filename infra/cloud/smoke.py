@@ -10,6 +10,7 @@ Prints one line per check; exit status 1 when one failed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import stat
@@ -113,17 +114,22 @@ def checks(base: str, public: str | None = None, account: dict | None = None, *,
             yield f"{public}/login", None if reply.status_code == 200 else f"HTTP {reply.status_code}"
 
 
+def show(line: str) -> None:
+    with contextlib.suppress(OSError):  # the terminal is gone: no reason to take a deploy back
+        print(line, flush=True)
+
+
 def run(**options) -> list[str]:
     """Print every check; return what failed."""
     failed = []
     try:
         for name, wrong in checks(**options):
-            print(f"{'HỎNG' if wrong else 'đạt '} {name}{': ' + wrong if wrong else ''}", flush=True)
+            show(f"{'HỎNG' if wrong else 'đạt '} {name}{': ' + wrong if wrong else ''}")
             if wrong:
                 failed.append(f"{name}: {wrong}")
     except (httpx.HTTPError, KeyError, ValueError) as error:
         failed.append(f"dừng giữa chừng: {type(error).__name__}")
-        print("HỎNG " + failed[-1], flush=True)
+        show("HỎNG " + failed[-1])
     return failed
 
 

@@ -127,10 +127,10 @@ def test_packages_migrations_units_web_and_proxy_only_when_they_changed(tmp_path
     commit(repository, {"uv.lock": "b", "services/api/migrations/versions/0035_x.py": "", "infra/cloud/campus247-backup.timer": "[Timer]",
                         "apps/web/page.tsx": "web 2", "infra/cloud/Caddyfile.example": "{$CAMPUS247_DOMAIN} {\n\tencode zstd\n}\n"})
     assert server.install(repository, tmp_path)
-    names = ["campus247-backup.service", "uv --version", "build_frontend.sh", "caddy validate", "stop campus247-worker", "uv sync", "migrate --revision latest",
+    names = ["uv --version", "campus247-backup.service", "build_frontend.sh", "caddy validate", "stop campus247-worker", "uv sync", "migrate --revision latest",
              "install_units.sh", "reload caddy", "start campus247-api", "restart campus247-frontend", "start campus247-worker"]
     at = [next(i for i, call in enumerate(server.calls) if name in call) for name in names]
-    assert at == sorted(at) and len(server.calls) == len(names)  # the backup is first, and the web is built while the site still runs
+    assert at == sorted(at) and len(server.calls) == len(names)  # the backup is made and the web built while the site still runs
     assert server.host.caddyfile.read_text(encoding="utf-8") == "chat.example.edu.vn {\n\tencode zstd\n}\n"
 
 
@@ -284,9 +284,60 @@ def test_what_was_added_on_the_server_after_a_deploy_outlives_its_rollback(tmp_p
     host.say = said.append
     deploy.rollback(host)
     assert all(path.read_text(encoding="utf-8") == "mine" for path in own) and not any("disable" in call for call in server.calls)
-    kept = next(host.records.glob("*/since/etc/campus247/campus247.env"))
+    kept = next(host.records.glob("*/since-*/etc/campus247/campus247.env"))
     assert "CAMPUS247_LATER=1" in kept.read_text(encoding="utf-8")
     assert any("since" in line and "etc/campus247/campus247.env" in line for line in said)
+
+
+def test_settings_changed_by_hand_are_kept_through_a_second_try_of_the_rollback(tmp_path, repository, server):
+    host, plain = server.host, server.host.run
+    commit(repository, {"apps/web/page.tsx": "web 2"})
+    assert server.install(repository, tmp_path)
+    host.env_file.write_text("CAMPUS247_FRONTEND_NAME=built\nCAMPUS247_LATER=1\n", encoding="utf-8")
+    always_fails(server, "start campus247-api")
+    with pytest.raises(deploy.RollbackError):
+        deploy.rollback(host)
+    host.run = plain
+    deploy.rollback(host)
+    assert any("CAMPUS247_LATER=1" in path.read_text(encoding="utf-8") for path in host.records.glob("*/since-*/etc/campus247/campus247.env"))
+
+
+def test_a_missing_program_is_noticed_before_the_site_stops(tmp_path, repository, server, monkeypatch):
+    monkeypatch.setattr(deploy, "ROOT", tmp_path)
+    before, plain = server.tree(), server.host.run
+    commit(repository, {"uv.lock": "b"})
+    server.host.run = lambda args, env=None: deploy.run_command([str(tmp_path / "no-uv")]) if args[0].endswith("/uv") else plain(args, env)
+    with pytest.raises(deploy.DeployError, match="no-uv could not be run"):
+        server.install(repository, tmp_path)
+    assert server.calls == [] and server.tree() == before and results(server) == ["started", "installed"]
+
+
+def test_a_full_disk_does_not_hide_that_the_site_may_be_down(tmp_path, repository, server, monkeypatch):
+    before = server.tree()
+    commit(repository, {"services/api/src/app.py": "two\n"})
+    server.smoke_result = ["page"]
+
+    def full(*_, **__):
+        raise OSError(28, "No space left on device")
+    with monkeypatch.context() as disk:
+        disk.setattr(tarfile.TarFile, "extractall", full)
+        disk.setattr(deploy, "record", lambda host, *, result, real=deploy.record, **entry: real(host, result=result, **entry) if result == "started" else full())
+        with pytest.raises(deploy.RollbackError, match="THE SITE MAY BE DOWN"):
+            server.install(repository, tmp_path)
+    deploy.rollback(server.host)
+    assert server.tree() == before
+
+
+def test_a_line_that_was_half_written_is_passed_over(tmp_path, repository, server):
+    history = server.host.records / "HISTORY.jsonl"
+    commit(repository, {"services/api/src/app.py": "two\n"})
+    assert server.install(repository, tmp_path)
+    before = server.tree()
+    history.write_text(history.read_text(encoding="utf-8") + '{"at": "2026-12-2', encoding="utf-8")
+    commit(repository, {"services/api/src/app.py": "three\n"})
+    assert server.install(repository, tmp_path)
+    deploy.rollback(server.host)
+    assert server.tree() == before
 
 
 def test_a_command_runs_in_the_folder_of_the_application(tmp_path, monkeypatch):
@@ -304,7 +355,9 @@ def test_a_terminal_that_went_away_does_not_stop_a_deploy(tmp_path, monkeypatch)
     monkeypatch.setattr(deploy, "RECORDS", tmp_path)
     monkeypatch.setattr(sys, "stdout", Gone())
     deploy.tell("still here")
+    failed = smoke.run(base="http://site", new_client=lambda address: httpx.Client(base_url=address, transport=httpx.MockTransport(site()[0])))
     monkeypatch.undo()
+    assert failed == []
     assert "still here" in (tmp_path / "deploy.log").read_text(encoding="utf-8")
 
 
