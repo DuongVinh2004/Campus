@@ -75,9 +75,13 @@ class Seeder:
         self.over = next((e["id"] for i, e in full if not passes(e["student_code"], i["course_code"])), None)
         self.near = next((e["id"] for i, e in full if passes(e["student_code"], i["course_code"])), None)
 
-    def put(self, c: Any, table: str, **values: Any) -> str:
+    def put(self, c: Any, table: str, written_at: datetime | None = None, **values: Any) -> str:
+        """`written_at`: when somebody would have written it, for the rows whose page shows the time."""
         self.done[table] += 1
-        return self.k.insert(c, table, values, source=SOURCE)
+        made = self.k.insert(c, table, values, source=SOURCE)
+        if written_at:
+            c.execute(f"UPDATE {table} SET created_at = ?, updated_at = ? WHERE id = ?", (iso(written_at), iso(written_at), made))
+        return made
 
     # -------------------------------------------------------------------------------------------------- attendance
     def missed(self, info: Mapping[str, Any], e: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
@@ -99,7 +103,7 @@ class Seeder:
             # The last session of the first class stays open: the lecturer has something to do.
             held = [x for x in (lessons[:-1] if at == 0 else lessons) if x.session.ends_at <= self.now and x.key not in taken]
             for x in held if self.enrolled[info["id"]] else ():
-                sheet = self.put(c, "rec_attendance_sheets", section_id=info["id"], meeting_key=x.key, week=x.session.week, held_at=iso(x.session.starts_at),
+                sheet = self.put(c, "rec_attendance_sheets", x.session.ends_at, section_id=info["id"], meeting_key=x.key, week=x.session.week, held_at=iso(x.session.starts_at),
                                  minutes=x.session.minutes, taken_by=teacher)
                 for e in self.enrolled[info["id"]]:
                     state, late = missed[e["id"]].get(x.key, (att.PRESENT, 0))
@@ -116,8 +120,9 @@ class Seeder:
         asked = self.r.query("SELECT id, meeting_keys FROM rec_leave_requests WHERE enrolment_id = ?", (e["id"],))
         if any(lesson.key in json.loads(row["meeting_keys"]) for row in asked):
             return None
-        decided = {"decided_by": by, "decided_at": self.k.stamp()} if by else {}
-        return self.put(c, "rec_leave_requests", section_id=info["id"], enrolment_id=e["id"], student_code=e["student_code"], subject_id=account,
+        asked_at = min(lesson.session.starts_at - timedelta(days=2), self.now - timedelta(hours=20))
+        decided = {"decided_by": by, "decided_at": iso(asked_at + timedelta(hours=6))} if by else {}
+        return self.put(c, "rec_leave_requests", asked_at, section_id=info["id"], enrolment_id=e["id"], student_code=e["student_code"], subject_id=account,
                         meeting_keys=json.dumps([lesson.key]), reason=REASONS[pick(len(REASONS), e["id"])], status=status, note=note, **decided)
 
     def open_requests(self, c: Any) -> None:

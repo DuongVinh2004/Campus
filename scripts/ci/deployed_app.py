@@ -34,6 +34,7 @@ PASSWORD = "only-for-this-throwaway-folder"  # noqa: S105 -- the accounts below 
 # name -> role; every one of them signs in with PASSWORD
 ACCOUNTS = {"admin": "KNOWLEDGE_OWNER", "student": "STUDENT", "student-two": "STUDENT", "lecturer": "LECTURER", "head": "LECTURER",
             "officer": "SUPPORT_OFFICER", "training": "TRAINING_OFFICER", "board": "ACADEMIC_BOARD"}
+SYSTEM_ADMIN = "sysadmin"  # lives in the learning file, the one place that role comes from; signs in with PASSWORD too
 
 
 def _password() -> dict:
@@ -43,7 +44,7 @@ def _password() -> dict:
 
 def write_accounts(folder: Path, tenant: str) -> None:
     from campus247.domain.shared.values import generate_uuid7
-    from campus247.infrastructure.identity import local_directory, local_owner
+    from campus247.infrastructure.identity import local_directory, local_learning, local_owner
     (folder / "owner-identity.json").write_text(json.dumps({
         "tenant": tenant, "issuer": local_owner.ISSUER, "username": "admin", "owner_id": generate_uuid7(), "agent_id": generate_uuid7(),
         "signing_key": secrets.token_hex(32), **_password()}), encoding="utf-8")
@@ -54,6 +55,11 @@ def write_accounts(folder: Path, tenant: str) -> None:
     (folder / "campus-directory.json").write_text(json.dumps({
         "schema": local_directory.SCHEMA, "tenant": tenant, "issuer": local_directory.ISSUER, "university_identity_verified": False,
         "simulated": True, "signing_key": secrets.token_hex(32), "accounts": accounts}), encoding="utf-8")
+    (folder / "learning-identity.json").write_text(json.dumps({
+        "schema": "local-learning-v1", "tenant": tenant, "issuer": local_learning.ISSUER, "university_identity_verified": False,
+        "signing_key": secrets.token_hex(32), "accounts": [{
+            "username": SYSTEM_ADMIN, "role": "SYSTEM_ADMIN", "subject_id": generate_uuid7(), "display_name": "Tài khoản thử sysadmin",
+            "is_synthetic": True, **_password()}]}), encoding="utf-8")
 
 
 class NoDatabase:
@@ -109,11 +115,16 @@ def assemble(folder: Path, environment: dict[str, str] | None = None, *, fronten
     # journeys cover them all the same.
     from campus247.infrastructure import feature_profile
     load, feature_profile.load_feature_profile = feature_profile.load_feature_profile, lambda *a, **kw: {**load(*a, **kw), **dict.fromkeys(ALSO_ON, True)}
+    # The learning service needs the database, its accounts do not: the system administrator is one of them.
+    from campus247.infrastructure.identity import local_learning, local_student
+    whole, admins = local_student.LocalCampusIdentityAdapter, local_learning.LocalLearningIdentityAdapter(folder / "learning-identity.json", platform.TENANT)
+    local_student.LocalCampusIdentityAdapter = lambda *a, learning=None, **kw: whole(*a, learning=learning or admins, **kw)
     original, asyncpg.create_pool = asyncpg.create_pool, create_pool
     try:
         return asyncio.run(platform.make_app(frontend_port=frontend_port, api_port=api_port))
     finally:
         asyncpg.create_pool, pool.assembled, feature_profile.load_feature_profile = original, True, load
+        local_student.LocalCampusIdentityAdapter = whole
 
 
 def answering(routes) -> list:
@@ -156,7 +167,10 @@ def main() -> int:
     args = parser.parse_args()
     if args.serve:
         import uvicorn
-        app = assemble(ROOT / f".ci-evidence/deployed-app-{os.getpid()}", frontend_port=args.web, api_port=args.serve)
+        from sample_classes import add
+        folder = ROOT / f".ci-evidence/deployed-app-{os.getpid()}"
+        app = assemble(folder, frontend_port=args.web, api_port=args.serve)
+        add(folder)
         uvicorn.run(app, host="127.0.0.1", port=args.serve, access_log=False, log_level="warning",
                     lifespan="off")  # its background jobs need the database
         return 0
