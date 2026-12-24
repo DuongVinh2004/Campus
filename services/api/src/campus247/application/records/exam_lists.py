@@ -559,7 +559,8 @@ class ExamLists:
             if exam is None or info is None:
                 continue
             if now <= exam.ends_at and exam.starts_at <= now + TELL_AHEAD:
-                say("EXAM_WATCH", info, exam_id=exam.id, room_code=room, starts_at=iso(exam.starts_at))
+                moved = self._moved(exam, lists[list_id], room)
+                say("EXAM_WATCH_MOVED" if moved else "EXAM_WATCH", info, exam_id=exam.id, room_code=None if moved else room, starts_at=iso(exam.starts_at))
             elif exam.ends_at < now <= exam.ends_at + EDIT_AFTER and any(s["presence"] is None for s in self.seats_of(r, lists[list_id]) if s["room_code"] == room):
                 say("EXAM_RECORD", info, exam_id=exam.id, room_code=room, starts_at=iso(exam.starts_at))
 

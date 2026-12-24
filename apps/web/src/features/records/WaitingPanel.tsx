@@ -24,6 +24,7 @@ const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: stri
   ASSIGNMENT_DUE: { icon: NotebookPen, text: "wait.assignmentDue", tab: "assignments" },
   ASSIGNMENT_TO_MARK: { icon: NotebookPen, text: "wait.toMark", tab: "assignments" },
   EXAM_WATCH: { icon: DoorOpen, text: "wait.watch" },
+  EXAM_WATCH_MOVED: { icon: DoorOpen, text: "wait.watchMoved" },
   EXAM_RECORD: { icon: DoorOpen, text: "wait.record" },
 };
 

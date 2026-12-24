@@ -194,6 +194,7 @@ def test_the_request_of_a_lecturer_who_left_the_class(tw):
     assert refused(tw.preview, "qldt", "teaching.decide", id=r, approve=True) == (409, "LECTURER_CHANGED")
     assert tw.service.teaching_changes(tw["qldt"])["items"][0]["lecturer_changed"] and [x["id"] for x in tw.service.teaching_changes(tw["gv_khmt"])["items"]] == [r]
     new = ask(tw, who="gv_khmt2")
+    assert any("đã được rút" in n["title"] for n in tw.notices("gv_khmt"))
     assert tw.service.teaching_changes(tw["gv_khmt"])["items"] == [] and tw.store.one("SELECT status FROM trn_teaching_requests WHERE id=?", (r,))["status"] == "RETRACTED"
     tw.do("qldt", "teaching.decide", id=new, approve=False, note="Tuần này lớp có đoàn kiểm tra")
     assert held(tw).day == date(2027, 8, 16)
@@ -234,8 +235,9 @@ def test_the_personal_timetable_is_written_again_after_an_older_version_ran(tw):
     assert jobs() == before, "everything is there: nothing to do"
     with tw.store.tx() as c:
         c.execute("UPDATE ops_schedule SET deleted_at='2027-08-10T00:00:00+00:00' WHERE meeting_key=?", (f"{tw.meeting}:W03",))
+        c.execute("UPDATE trn_outbox SET done_at='2027-08-10T00:00:00+00:00'")
     training_service(tw.store)
-    assert jobs() == before + 1
+    assert {x["kind"] for x in tw.store.query("SELECT kind FROM trn_outbox WHERE done_at IS NULL")} == {"MATERIALIZE", "LEARNING_SYNC"}
 
 
 def test_a_make_up_session_can_be_called_off_from_the_timetable(tw):
@@ -244,3 +246,12 @@ def test_a_make_up_session_can_be_called_off_from_the_timetable(tw):
     assert held(tw) is None and [x["week"] for x in tw.service.teaching_changes(tw["qldt"])["to_make_up"]] == [3]
     tw.do("qldt", "meeting.change", id=tw.meeting, weeks=[3], cancel=False, reason="Phòng đã sửa xong rồi")
     assert held(tw).day == date(2027, 8, 16)
+
+
+def test_the_assistant_names_both_lessons_of_a_room_on_one_day(tw):
+    from campus247.application.agents.timetable import TimetableAnswers
+    own = held(tw, 4)
+    tw.do("qldt", "teaching.decide", id=ask(tw, makeup={"day": own.day.isoformat(), "period_from": 7, "period_to": 9, "room_code": own.room_code}), approve=True)
+    from campus247.application.agents.time_phrases import Period
+    text = TimetableAnswers(tw.service)._room(load_snapshot(tw.store), own.room_code, None, Period("DAY", "", own.day, own.day)).text
+    assert "có 2 buổi học" in text

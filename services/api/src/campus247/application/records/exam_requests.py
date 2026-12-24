@@ -156,7 +156,7 @@ class ExamRequests:
         plan = Plan(effects=[f"Cho {who} hoãn {name}. " + ("Giảng viên được nhắc ghi “hoãn thi (I)” trong bảng điểm." if final else "Giảng viên được báo để cho thi giữa kỳ vào dịp khác.") if approve
                              else f"{'Rút lại quyết định cho' if row['status'] == APPROVED else 'Không cho'} {who} hoãn {name}. Sinh viên thấy lý do bạn ghi."],
                     expect={"request": row["revision"]},
-                    data={"row": row, "approve": approve, "note": reason_of(payload, "note", required=not approve, label="Ghi chú" if approve else "Lý do không cho hoãn")})
+                    data={"row": row, "approve": approve, "note": text_of(payload, "note", "ghi chú", required=False, max_len=500) if approve else reason_of(payload, "note", label="Lý do không cho hoãn")})
         if self.k.now() > datetime.fromisoformat(row["created_at"]) + timedelta(days=30):
             plan.warnings.append("Đơn đã gửi hơn 30 ngày trước.")
         seat = r.one("""SELECT s.presence FROM rec_exam_seats s JOIN rec_exam_lists l ON l.id = s.list_id WHERE l.exam_id = ? AND s.student_code = ?""", (row["exam_id"], row["student_code"]))

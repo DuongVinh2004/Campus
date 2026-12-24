@@ -159,7 +159,9 @@ class TrainingOffice(TrainingService):
         else:
             effects.append("Chưa đề xuất buổi bù: buổi này sẽ nằm trong danh sách cần dạy bù.")
         return Plan(findings, effects, {**_rev("trn_meetings", row), **_rev("trn_terms", term_row)}, {"section": section, "reason": reason, "place": place, "week": week, "meeting_id": row["id"], "waiting": waiting["id"] if waiting else None},
-                    notices=[{"to": to, "kind": NOTIFY, "title": f"Đơn xin nghỉ dạy: {section['section_code']}", "body": f"Buổi {self._occurrence(before)}. Mở để trả lời.", "link": "/teaching"}
+                    notices=([{"to": waiting["lecturer_subject_id"], "kind": NOTIFY, "title": f"Đơn xin nghỉ dạy đã được rút: {section['section_code']}",
+                              "body": "Lớp đã đổi giảng viên và giảng viên mới gửi đơn khác cho buổi này.", "link": "/teaching"}] if waiting else []) +
+                            [{"to": to, "kind": NOTIFY, "title": f"Đơn xin nghỉ dạy: {section['section_code']}", "body": f"Buổi {self._occurrence(before)}. Mở để trả lời.", "link": "/teaching"}
                              for to in self._holders("training.schedule", prefer_role="TRAINING_OFFICER")])
 
     def _apply_teaching_request(self, c: Any, r: Any, identity: IdentityContext, p: Mapping[str, Any], plan: Plan) -> dict[str, Any]:

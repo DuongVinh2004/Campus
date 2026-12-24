@@ -17,16 +17,18 @@ from campus247.ports.campus_ops import CampusOpsStorePort
 
 
 def _with_makeups_again(store: CampusOpsStorePort) -> None:
-    """An older version that ran in between wrote the personal timetables of a term without its make-up sessions: they are written anew.
+    """An older version that ran in between wrote the personal timetables and the learning sessions without the make-up sessions: they are written anew.
     With nothing made up there is nothing to do; written twice they come out the same."""
     now = datetime.now(UTC)
-    terms = store.query("""SELECT DISTINCT t.id FROM trn_makeups u JOIN trn_meetings m ON m.id = u.meeting_id JOIN trn_sections s ON s.id = m.section_id JOIN trn_terms t ON t.id = s.term_id
+    left = store.query("""SELECT DISTINCT t.id, s.id AS section_id FROM trn_makeups u JOIN trn_meetings m ON m.id = u.meeting_id JOIN trn_sections s ON s.id = m.section_id JOIN trn_terms t ON t.id = s.term_id
                            WHERE u.deleted_at IS NULL AND t.status = 'FINALIZED' AND t.deleted_at IS NULL AND NOT EXISTS (
                              SELECT 1 FROM ops_schedule o WHERE o.meeting_key = m.id || ':W' || printf('%02d', u.week) AND o.deleted_at IS NULL)""")
-    if terms:
+    if left:
         with store.tx() as c:
-            for term in terms:
-                outbox.enqueue(c, "MATERIALIZE", "term:" + term["id"], {"term_id": term["id"]}, now)
+            for term_id in sorted({x["id"] for x in left}):
+                outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, now)
+            for x in left:
+                outbox.enqueue(c, "LEARNING_SYNC", "section:" + x["section_id"], {"term_id": x["id"], "section_id": x["section_id"]}, now)
 
 
 def training_service(store: CampusOpsStorePort, *, document_roots: Sequence[Path | str] = (), **kwargs: Any) -> TrainingService:

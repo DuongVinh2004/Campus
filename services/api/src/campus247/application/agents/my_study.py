@@ -108,7 +108,7 @@ class MyStudy:
         lines = ["**Số báo danh của bạn**"]
         for x in coming[:12]:
             when = f"{datetime.fromisoformat(x['starts_at']).astimezone(ICT):%H:%M ngày %d/%m/%Y}"
-            lines.append(f"- {x['course_name']}, {x['kind_label'].lower()}, {when}: " + (f"số {x['candidate_no']}, phòng {x['room_code']}" if x["candidate_no"] else "chưa có số báo danh"))
+            lines.append(f"- {x['course_name']}, {x['kind_label'].lower()}, {when}: " + ("chưa có số báo danh" if not x["candidate_no"] else f"số {x['candidate_no']}, " + ("phòng thi vừa đổi, chờ Phòng Đào tạo xếp lại" if x["moved"] else f"phòng {x['room_code']}")))
         if not coming:
             lines.append("Bạn không có kỳ thi nào sắp tới.")
         return Answer(SEAT, "\n".join([*lines, self._source("trang [Lịch và danh sách thi](/exams)")]), {"items": len(coming)})

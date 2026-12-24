@@ -279,6 +279,11 @@ def test_nobody_is_sent_to_a_room_the_exam_left(ex):
     move_exam(ex, ex.exam_id, rooms='[{"room_code": "H3-202", "seats": 6}]')
     mine = [ex.records.exam_lists.mine(ex[f"sv00{n}"])["items"][0] for n in range(1, 6)]
     assert all(m["moved"] and m["room_code"] is None and m["candidate_no"] and m["rooms"] == ["H3-202"] for m in mine)
+    ex.clock.set(2027, 11, 20, 9, 0)
+    assert [(i["kind"], i["room_code"]) for i in ex.records.waiting.of(ex["gv_cnpm"])["items"] if i["kind"].startswith("EXAM")] == [("EXAM_WATCH_MOVED", None)]
+    from campus247.application.agents.my_study import MyStudy
+    said = MyStudy(ex.records, enabled=lambda *_: True).answer(ex["sv001"], "Số báo danh của em").text
+    assert "None" not in said and "phòng thi vừa đổi" in said
     assert ex.records.exam_lists.listed(ex["gv_cnpm"])["items"][0]["moved"] and "đã đổi phòng" in ex.records.exam_lists.one(ex["gv_cnpm"], ex.exam_id)["stale"][0]
     preview = ex.ask("qldt", "exam_list.build", exam_ids=[ex.exam_id], reason="Đổi phòng thi theo lịch mới")
     assert any("1 giám thị của phòng không còn dùng" in w and "GV_CNPM" in w for w in preview["warnings"])
@@ -332,6 +337,7 @@ def test_who_was_there_is_not_let_off_without_a_word(ex):
 def test_a_midterm_promises_no_mark(ex):
     ex.exam_id = ex.exam(ex.web, kind="MIDTERM", day=(2027, 9, 20))
     preview = ex.ask("qldt", "exam_request.decide", id=ask(ex), approve=True)
+    ex.ask("qldt", "exam_request.decide", id=ex.records.exam_requests.listed(ex["qldt"])["items"][0]["id"], approve=True, note="Đồng ý")
     assert "(I)" not in " ".join(preview["effects"]) and "giữa kỳ" in " ".join(preview["effects"])
 
 

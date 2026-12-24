@@ -52,7 +52,7 @@ class AssignmentFiles:
         if waiting >= a.MAX_FILES:
             raise OpsError(409, "FILE_LIMIT", f"Mỗi lần nộp có tối đa {a.MAX_FILES} tệp. Bỏ bớt một tệp rồi gửi lại.")
         # From the log and not from what is kept: a file taken back was received and scanned all the same.
-        day = r.one("SELECT COALESCE(SUM(json_extract(detail, '$.bytes')), 0) AS n FROM ops_audit WHERE actor = ? AND action = 'assignment.file' AND at > ?",
+        day = r.one("SELECT COALESCE(SUM(json_extract(detail, '$.bytes')), 0) AS n FROM ops_audit WHERE actor = ? AND action IN ('assignment.file', 'assignment.file_refused') AND at > ?",
                     (identity.subject_id, iso(self.k.now() - timedelta(days=1))))["n"]
         if day + len(data) > MAX_BYTES_PER_DAY:
             raise OpsError(429, "FILE_DAILY_LIMIT", f"Bạn đã gửi gần {MAX_BYTES_PER_DAY // (1024 * 1024)} MB tệp trong 24 giờ qua. Hãy gửi tiếp vào ngày mai.")
@@ -68,12 +68,18 @@ class AssignmentFiles:
             try:
                 receipt = await self.scanner.scan(staged)
             except ScanRejected:
+                await asyncio.to_thread(self._refused, identity, assignment_id, len(data))
                 raise OpsError(422, "FILE_REJECTED", "Tệp không qua được kiểm tra an toàn nên không được nhận.") from None
             except ScannerUnavailable:
                 raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa kiểm tra được tệp vì dịch vụ quét mã độc đang bận. Bạn thử lại sau.") from None
             return await asyncio.to_thread(self._keep, identity, assignment_id, filename, data, staged, receipt)
         finally:
             await asyncio.to_thread(self.storage.discard, staged)  # nothing is left there once the file was kept
+
+    def _refused(self, identity: IdentityContext, assignment_id: str, size: int) -> None:
+        """It was scanned, so it counts for the day like one that was kept."""
+        with self.k.store.tx() as c:
+            self.k.store.audit(c, identity.subject_id, "assignment.file_refused", assignment_id, {"bytes": size})
 
     def _keep(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes, staged: Any, receipt: Any) -> Row:
         from campus247.application.training.reads import ConnectionStore

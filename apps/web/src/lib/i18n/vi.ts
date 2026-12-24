@@ -2723,6 +2723,7 @@ export const vi = {
   "exm.cancelAsk": "Hủy đơn hoãn thi này?",
   "wait.assignmentDue": "Bài tập chưa nộp: {title}",
   "wait.toMark": "{n} bài tập chờ chấm: {title}",
+  "wait.watchMoved": "Coi thi, phòng vừa đổi, chờ xếp lại",
   "wait.watch": "Coi thi phòng {room}",
   "wait.record": "Chưa ghi vắng thi phòng {room}",
 } as const;

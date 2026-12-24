@@ -169,3 +169,10 @@ def test_a_correction_with_the_switch_off_answers_nothing(ap):
     ap.off.add("grades.appeals")
     change = ap.agree("gv_khmt", propose(ap, origin="APPEAL", ticket_code=CODE))["id"]
     assert applied(ap, change, "head_khmt") == [False, False] and ticket(ap)["status"] == "SUBMITTED"
+
+
+def test_a_case_the_student_took_back_blocks_nothing(ap):
+    ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")
+    with ap.store.tx() as c:
+        c.execute("UPDATE ops_tickets SET status='CANCELLED' WHERE code=?", (CODE,))
+    ap.agree("gv_khmt", propose(ap, origin="ERROR"))

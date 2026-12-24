@@ -117,7 +117,7 @@ export interface AttendanceMark { enrolment_id: string; state: AttendanceState; 
 
 /** What waits for a person in their classes. A student's own result is announced without the mark. */
 export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH" | "TO_CORRECT"
-  | "ASSIGNMENT_DUE" | "ASSIGNMENT_TO_MARK" | "EXAM_WATCH" | "EXAM_RECORD";
+  | "ASSIGNMENT_DUE" | "ASSIGNMENT_TO_MARK" | "EXAM_WATCH" | "EXAM_WATCH_MOVED" | "EXAM_RECORD";
 export interface WaitingItem {
   kind: WaitingKind; section_id?: string; section_code?: string; course_name?: string; count?: number; due_on?: string; days_left?: number; at?: string;
   level?: 1 | 2 | 3; percent_x10?: number; assignment_id?: string; title?: string; due_at?: string; exam_id?: string; room_code?: string; starts_at?: string;

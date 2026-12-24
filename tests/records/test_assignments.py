@@ -379,5 +379,10 @@ def test_taking_files_back_does_not_reset_the_day(cw, monkeypatch):
         c.execute("UPDATE ops_audit SET at = ? WHERE action = 'assignment.file'", (cw.records.k.stamp(),))
     assert refused(upload, cw, "sv001", x)[1] == "FILE_DAILY_LIMIT"
     upload(cw, "sv002", x)
+    cw.records.files.scanner.answer = ScanRejected("infected")
+    for _ in range(2):
+        assert refused(upload, cw, "sv003", x)[1] == "FILE_REJECTED"
+    assert cw.store.one("SELECT count(*) AS n FROM ops_audit WHERE action = 'assignment.file_refused'")["n"] == 2, "scanned, so it counts"
+    cw.records.files.scanner.answer = None
     at(cw, cw.clock.moment + timedelta(days=1, minutes=1))
     upload(cw, "sv001", x)

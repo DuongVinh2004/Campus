@@ -2724,6 +2724,7 @@ export const en: Record<MessageKey, string> = {
   "exm.cancelAsk": "Withdraw this request?",
   "wait.assignmentDue": "Assignment to hand in: {title}",
   "wait.toMark": "{n} to mark: {title}",
+  "wait.watchMoved": "Proctor an exam whose rooms have just changed",
   "wait.watch": "Proctor room {room}",
   "wait.record": "Absences not recorded, room {room}",
 };

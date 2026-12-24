@@ -156,7 +156,8 @@ class Appeals:
 
     def before_change(self, r: Any, enrolment_id: str) -> None:
         """No correction while the office is asked to confirm that the mark stays: the student would be told both."""
-        if self.k.enabled("grades.appeals") and r.one("SELECT 1 AS x FROM rec_appeal_answers WHERE enrolment_id = ? AND status = 'PROPOSED'", (enrolment_id,)):
+        waiting = {x["ticket_code"] for x in r.query("SELECT ticket_code FROM rec_appeal_answers WHERE enrolment_id = ? AND status = 'PROPOSED'", (enrolment_id,))} if self.k.enabled("grades.appeals") else set()
+        if waiting & {x["code"] for x in self._cases(r)}:  # a case the student took back waits for nobody
             raise conflict("KEEP_WAITING", "Kết quả này đang có đề nghị giữ nguyên điểm chờ Phòng Đào tạo. Phòng Đào tạo trả lại đề nghị đó thì mới sửa điểm được.")
 
     def _about_another(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> bool:
