@@ -175,7 +175,7 @@ def with_layout(raw, result, profile):
             result = enrich(raw, json.loads(json.dumps(result)), seconds=LAYOUT_SECONDS)
             if all("layout" in page for page in result["pages"]):
                 return result
-        except Exception:  # noqa: BLE001 -- third-party engine on a damaged or extreme file; the fallback below is coarser
+        except Exception:  # noqa: BLE001, S110 -- third-party engine on a damaged or extreme file; the fallback below is coarser
             pass
         result["notes"].append({"page": None, "code": "LAYOUT_UNAVAILABLE"})
     # A native header does not establish coverage of image/form objects.
@@ -214,7 +214,7 @@ def main():
             mark_scans(result["pages"], {n["page"] for n in result["notes"] if n["code"] == "PAGE_TEXT_UNREADABLE"})
         result["parser_identity"] = profile
         sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode())
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         # Input text and third-party exception content never enter error logs.
         import traceback
         frames = traceback.extract_tb(error.__traceback__)

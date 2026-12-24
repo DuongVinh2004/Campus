@@ -1,0 +1,13 @@
+[Unit]
+Description=Campus 24/7 weekly check of the off-site backup copy (structure, and a sample of the data)
+ConditionPathExists=/etc/campus247/offsite.env
+OnFailure=campus247-alert@%n.service
+
+[Service]
+Type=oneshot
+# As root, like the push in backup.sh: the restic password file is readable by root only.
+EnvironmentFile=/etc/campus247/offsite.env
+ExecStart=/opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/offsite.py check --backups /var/backups/campus247
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=6h

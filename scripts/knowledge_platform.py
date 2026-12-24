@@ -206,9 +206,15 @@ async def bootstrap_local():
     print(json.dumps({"database_created": DB_NAME, "port": DB_PORT, "cluster": str(CLUSTER), "credentials_printed": False}))
 
 
+# The newest schema, the one this code is written for. `migrate --revision latest` goes there (infra/cloud/deploy.py runs it after the
+# backup); tests/operations/test_deploy.py keeps it equal to the head of the migration files. A migration only adds, so that the
+# release before it still starts when a deploy is taken back.
+SCHEMA_HEAD = "0034"
+MIGRATION_TARGETS = ("0018", "0022", "0023", "0024", SCHEMA_HEAD)
+
+
 def migrate(revision="0018"):
-    # 0034: the last learning migration, so the learning store can move from SQLite to PostgreSQL (load plan W2).
-    if revision not in {"0018", "0022", "0023", "0024", "0034"}:
+    if revision not in MIGRATION_TARGETS:
         raise ValueError("Explicit reviewed local migration revision required")
     value = connection()
     from alembic import command
@@ -347,7 +353,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024", "0034"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", *MIGRATION_TARGETS})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -1367,20 +1373,25 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     app.router.routes[history_count:] = []
     app.router.routes[0:0] = history_branches
 
+    from campus247.presentation.errors import refusal
+
+    def refused(request, status, code, detail):
+        response = refusal(request, status, code, detail)
+        apply_security_headers(response.headers)
+        return response
+
     @app.middleware("http")
     async def operational_boundary(request, call_next):
         path = request.url.path
         import re as _re
         if _re.fullmatch(r"/v1/tickets/preview|/v1/tickets/[^/]+/confirm|/v1/handovers(/.*)?|/v1/staff/handovers", path):
-            return JSONResponse({"detail":"Chức năng này chưa kết nối dữ liệu vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Chức năng này chưa kết nối dữ liệu vận hành.")
         if path.startswith("/v1/") and not api_path_allowed(path):
-            return JSONResponse({"detail":"Chức năng này chưa kết nối dữ liệu vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Chức năng này chưa kết nối dữ liệu vận hành.")
         if path in {"/v1/auth/demo-session", "/v1/knowledge/platform/local-session"}:
-            return JSONResponse({"detail":"Đăng nhập thử không được dùng trong phiên vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Đăng nhập thử không được dùng trong phiên vận hành.")
         if foreign_origin_write(request.method, path, request.headers.get("origin"), str(request.base_url)):
-            refused = JSONResponse({"code":"ORIGIN_REJECTED","detail":"Yêu cầu ghi phải được gửi từ chính trang Campus 24/7."}, status_code=403)
-            apply_security_headers(refused.headers)
-            return refused
+            return refused(request, 403, "ORIGIN_REJECTED", "Yêu cầu ghi phải được gửi từ chính trang Campus 24/7.")
         response = await call_next(request)
         if path.startswith("/v1/student-preparations"):
             response.headers["Cache-Control"] = "no-store"
@@ -1531,7 +1542,8 @@ def main():
     parser.add_argument("--rehearsal", help="Exact successful new local test DB manifest; serving DB remains unchanged")
     parser.add_argument("--learning-rehearsal", help="Exact isolated Campus learning bundle; never uses the retained database or provider")
     parser.add_argument("--worker-heartbeat", help="Exact new worker pulse log within a retained runtime resume directory")
-    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024", "0034"), default="0018", help="Explicit additive local migrate target; default is unchanged")
+    parser.add_argument("--revision", choices=(*MIGRATION_TARGETS, "latest"), default="0018",
+                        help=f"Explicit additive local migrate target; default is unchanged, latest is the reviewed {SCHEMA_HEAD}")
     args = parser.parse_args()
     if args.learning_rehearsal and args.command != "serve":
         parser.error("--learning-rehearsal is only valid with serve")
@@ -1540,7 +1552,7 @@ def main():
     elif args.command == "bootstrap-local":
         asyncio.run(bootstrap_local())
     elif args.command == "migrate":
-        migrate(args.revision)
+        migrate(SCHEMA_HEAD if args.revision == "latest" else args.revision)
     elif args.command in {"worker", "worker-once"}:
         asyncio.run(until_stopped(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat)))
     elif args.workers > 1:

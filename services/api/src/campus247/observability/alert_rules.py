@@ -31,6 +31,7 @@ THRESHOLDS = {
     "disk_crit_pct": 5,
     "backup_max_age_hours": 26,
     "rehearsal_max_age_days": 35,
+    "offsite_check_max_age_days": 10,
     "sign_in_refused_warn": 30,
 }
 
@@ -157,6 +158,11 @@ def backup_stale(status):
     offsite = backup.get("offsite")
     if offsite is not None and not offsite.get("ok"):
         problems.append("bản sao ngoài máy lỗi")
+    checked = backup.get("offsite_check")  # weekly; absent until the first one has run
+    if checked is not None and not checked.get("ok"):
+        problems.append("bản sao ngoài máy không đọc lại được")
+    elif checked is not None and (checked.get("age_hours") or 0) > THRESHOLDS["offsite_check_max_age_days"] * 24:
+        problems.append(f"bản sao ngoài máy chưa được kiểm {checked['age_hours'] / 24:.0f} ngày")
     return Reading(bool(problems), "; ".join(problems) or "đủ mới")
 
 

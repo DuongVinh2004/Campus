@@ -9,3 +9,7 @@ boot_disk_gb = 100
 billing_account_id = ""        # gcloud billing accounts list
 budget_amount      = 5000000
 budget_currency    = "VND"
+
+# Check from outside every minute, and an e-mail when the site cannot be reached or its certificate is not renewed: fill both.
+domain      = ""
+alert_email = ""

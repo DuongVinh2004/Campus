@@ -27,6 +27,11 @@ def render(profile="cloud"):
                               "/usr/local/bin/node")
 
 
+def install_scripts() -> str:
+    """install.sh and the part of it that deploy.py runs as well."""
+    return "".join((ROOT / "infra/cloud" / name).read_text(encoding="utf-8") for name in ("install.sh", "install_units.sh"))
+
+
 def test_units_carry_the_profile_values():
     cloud, units = load_profile("cloud"), render()
     api = units["campus247-api.service"]
@@ -56,7 +61,7 @@ def test_the_kit_runs_the_background_worker_with_what_it_needs():
     assert "Restart=always" in worker and worker.count("Restart=always") == 1
     # Neither the model server nor the scanner has to be up first: the worker waits for them itself.
     assert "Requires=" not in worker and "Wants=campus247-models.service clamav-daemon.service" in worker
-    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    install = install_scripts()
     enabled = next(line for line in install.splitlines() if "systemctl enable campus247-models" in line)
     failures = next(line for line in install.splitlines() if line.strip().startswith("for unit in campus247-api"))
     assert " campus247-worker " in enabled and " campus247-worker " in failures
@@ -97,7 +102,7 @@ def test_kit_scripts_are_executable_in_git_and_in_the_bundle():
 
 def test_every_timer_in_the_kit_is_installed_enabled_and_has_its_service():
     # campus247-retrieval-check.timer was in the kit but never installed, and its service could not see the index.
-    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    install = install_scripts()
     rendered = render()
     for timer in sorted((ROOT / "infra/cloud").glob("*.timer")):
         service = timer.with_suffix(".service").name
@@ -126,14 +131,14 @@ def test_caddy_exposes_only_https_and_install_opens_only_22_and_443():
     assert "reverse_proxy 127.0.0.1:8015" in caddy
     # Only the content-hashed build files go straight to the frontend; every page, /v1 and /health still go to the API.
     assert caddy.count("reverse_proxy 127.0.0.1:3015") == 1
-    assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015\n\t}" in caddy
+    assert "@static path /_next/static/*\n\thandle @static {\n\t\treverse_proxy 127.0.0.1:3015 {\n" in caddy
     assert "auto_https disable_redirects" in caddy
     # The proxy's wall stands just above the largest upload the API itself accepts.
     from campus247.presentation.middleware.body_limits import MIB, UPLOAD_ROUTES
     assert "request_body {\n\t\tmax_size 52MiB\n\t}" in caddy and 52 * MIB > max(limit for _, limit in UPLOAD_ROUTES)
     # The API sends nosniff and the referrer policy too: Caddy replaces them after the upstream answers, so each is sent once.
     assert "header {\n\t\tdefer\n\t\t-Server\n" in caddy
-    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    install = install_scripts()
     assert "ufw allow 22/tcp" in install and "ufw allow 443/tcp" in install and "ufw allow 80" not in install
     assert "set -euo pipefail" in install
 
@@ -429,7 +434,7 @@ def test_clamd_kit_is_socket_only_bounded_and_matches_the_client_limits():
 
 
 def test_install_gets_signatures_before_starting_clamd_and_never_opens_a_scanner_port():
-    install = (ROOT / "infra/cloud/install.sh").read_text(encoding="utf-8")
+    install = install_scripts()
     assert "clamav-daemon clamav-freshclam" in install
     assert install.index("freshclam --quiet") < install.index("systemctl enable --now clamav-freshclam clamav-daemon")
     assert "/etc/clamav/clamd.conf.distribution" in install  # the distribution file is kept before it is replaced
@@ -487,3 +492,43 @@ def test_models_start_from_the_newest_state_that_holds_accounting_not_an_empty_f
     (tmp_path / "start.sh").write_text(script, encoding="utf-8")
     out = subprocess.run([bash, str(tmp_path / "start.sh"), "python", str(tmp_path)], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == str(local / "campus-run-cloud-20261212062046/models")
+
+
+def test_one_file_that_takes_all_memory_does_not_stop_the_worker():
+    worker = render()["campus247-worker.service"]
+    assert "OOMPolicy=continue" in worker  # only the process that reads the file ends
+    source = (ROOT / "services/worker/src/campus247_worker/knowledge.py").read_text(encoding="utf-8")
+    assert "limit_memory(child.pid, PARSE_MEMORY_BYTES)" in source
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="address space limits exist on Linux only")
+def test_a_child_that_asks_for_too_much_memory_fails_by_itself():
+    from campus247.infrastructure.child_process import limit_memory
+    child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read(1); x = bytearray(900 * 1024**2); print(len(x))"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    limit_memory(child.pid, 600 * 1024**2)
+    out, err = child.communicate("x", timeout=30)
+    assert child.returncode == 1 and "MemoryError" in err and not out
+
+
+def test_the_proxy_waits_for_a_restarting_api_and_then_says_so_in_vietnamese():
+    text = (ROOT / "infra/cloud/Caddyfile.example").read_text(encoding="utf-8")
+    api = text[text.index("reverse_proxy 127.0.0.1:8015"):text.index("handle_errors")]
+    assert "lb_try_duration 60s" in api and "lb_try_interval 500ms" in api
+    assert "lb_retry_match" not in text  # only a refused connection is tried again: no request reaches the API twice
+    assert "đang bảo trì" in text and "Retry-After 60" in text and text.count("{") == text.count("}")
+
+
+def test_the_stores_that_hold_links_are_copied_before_what_they_point_to(tmp_path, monkeypatch):
+    order = []
+    monkeypatch.setattr(backup_tool, "connection", lambda root: {"database": "d"})
+    monkeypatch.setattr(backup_tool, "pg_tool", lambda name, folder: name)
+
+    def dump(tool, args, conn):
+        order.append("postgres")
+        Path(args[args.index("-f") + 1]).write_bytes(b"dump")
+    monkeypatch.setattr(backup_tool, "run_pg", dump)
+    monkeypatch.setattr(backup_tool, "sqlite_stores", lambda state: order.append("sqlite") or [])
+    monkeypatch.setattr(backup_tool, "learning_folders", lambda root: order.append("learning files") or ([], None, []))
+    backup_tool.backup(tmp_path / "root", tmp_path / "out", None, 0)
+    assert order == ["sqlite", "postgres", "learning files"]

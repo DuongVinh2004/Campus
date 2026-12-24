@@ -22,7 +22,7 @@ from campus247.observability.ops_metrics import LATENCY_BUCKETS_S, WINDOW_MINUTE
 
 PROBE_TIMEOUT_S = 1.0
 PROBE_CACHE_S = 10.0
-BACKUP_FILES = {"last": "LAST_BACKUP.json", "offsite": "OFFSITE.json", "rehearsal": "REHEARSAL.json"}
+BACKUP_FILES = {"last": "LAST_BACKUP.json", "offsite": "OFFSITE.json", "offsite_check": "OFFSITE_CHECK.json", "rehearsal": "REHEARSAL.json"}
 
 
 @dataclass

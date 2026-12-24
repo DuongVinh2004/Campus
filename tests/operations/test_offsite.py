@@ -133,3 +133,55 @@ def test_init_writes_no_status_and_a_custom_binary_is_used(setup):
     fake = FakeRestic()
     assert offsite.execute("init", backups, environ, fake)["ok"] is True
     assert fake.calls[0][0] == ["/opt/restic/restic", "init"] and list(backups.glob("OFFSITE*.json")) == []
+
+
+class Snapshot(FakeRestic):
+    """restic keeps the full path of what it saved below the target."""
+
+    def __init__(self, *names, returncode=0):
+        super().__init__(returncode=returncode)
+        self.names = names
+
+    def __call__(self, args, env, timeout):
+        for name in self.names:
+            folder = Path(args[args.index("--target") + 1]) / "var/backups/campus247" / name
+            folder.mkdir(parents=True)
+            (folder / "MANIFEST.json").write_text("{}", encoding="utf-8")
+        return super().__call__(args, env, timeout)
+
+
+def test_fetch_brings_the_newest_copy_back_into_a_new_folder(setup, tmp_path):
+    _, environ = setup
+    fake = Snapshot("campus247-backup-20261117T030000Z")
+    folder = offsite.fetch(tmp_path / "back", environ, fake)
+    assert folder == tmp_path / "back/var/backups/campus247/campus247-backup-20261117T030000Z"
+    assert fake.calls[0][0] == ["restic", "restore", "latest", "--tag", "daily", "--host", "campus247", "--target", str(tmp_path / "back")]
+    with pytest.raises(FileExistsError):  # never into a folder that holds something
+        offsite.fetch(tmp_path / "back", environ, fake)
+
+
+def test_an_off_site_copy_without_a_backup_or_that_cannot_be_read_is_an_error(setup, tmp_path):
+    _, environ = setup
+    with pytest.raises(offsite.OffsiteError, match="no complete backup"):
+        offsite.fetch(tmp_path / "one", environ, Snapshot())
+    with pytest.raises(offsite.OffsiteError, match="exited with 1"):
+        offsite.fetch(tmp_path / "two", environ, Snapshot("campus247-backup-1", returncode=1))
+
+
+def test_the_weekly_check_is_read_by_the_operations_page_and_the_alerts(setup):
+    from datetime import UTC, datetime, timedelta
+
+    from campus247.observability.alert_rules import backup_stale
+    from campus247.observability.ops_status import backup_state
+    backups, environ = setup
+    now = datetime.now(UTC)
+    (backups / "LAST_BACKUP.json").write_text(json.dumps({"ok": True, "finished_at": now.isoformat(), "folder": "x"}), encoding="utf-8")
+
+    def reading(at):
+        return backup_stale({"backup": backup_state(backups, now=at)})
+    assert not reading(now).breached  # no check has run yet
+    offsite.execute("check", backups, environ, FakeRestic(returncode=1))
+    assert reading(now).breached and "không đọc lại được" in reading(now).value
+    offsite.execute("check", backups, environ, FakeRestic())
+    assert not reading(now).breached
+    assert "chưa được kiểm" in reading(now + timedelta(days=11)).value

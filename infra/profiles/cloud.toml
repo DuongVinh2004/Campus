@@ -1,5 +1,5 @@
 # Runtime profile: cloud VM, Linux, 4 vCPU / 8 GB, non-burstable CPU (locked 2026-11-15).
-# Same codebase as local.toml; only these values differ. Not started anywhere yet: phase 2 deploys it.
+# Same codebase as local.toml; only these values differ. In use on the server since 30 November 2026.
 name = "cloud"
 
 [api]
@@ -12,8 +12,7 @@ shared_buffers = "256MB"
 max_connections = 40
 
 [gateway]
-# TEMPORARY placeholders so a cloud gateway can never run uncapped. The real daily cap is the owner's decision and
-# must replace these before phase 2 deploys anything.
+# The gateway refuses a call beyond either cap until midnight. The amounts are the owner's to change.
 port = 8025
 daily_usd_cap = "5.00"
 daily_call_cap = 2000

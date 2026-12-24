@@ -157,3 +157,33 @@ def test_a_relative_work_directory_works_like_an_absolute_one(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     record = rehearse(backups=backups, work_dir=Path("work"), steps=Recorder().make(), now=NOW)
     assert record["ok"] is True and "AssertionError" not in json.dumps(record)
+
+
+def test_with_off_site_storage_the_copy_from_there_is_what_gets_restored(folders):
+    backups, work = folders
+    recorder, restored = Recorder(), []
+    steps = recorder.make()
+
+    def fetch(into):
+        folder = into / "var/campus247-backup-20261114T030000Z"
+        folder.mkdir(parents=True)
+        return folder
+    steps.fetch = fetch
+    steps.verify = lambda folder: restored.append(folder.name)
+    record = rehearse(backups=backups, work_dir=work, steps=steps, now=NOW)
+    assert record["ok"] and record["source"] == "offsite" and record["backup"] == "campus247-backup-20261114T030000Z" == restored[0]
+    assert "offsite_copy_removed" in record["cleanup"] and list(work.iterdir()) == []
+
+
+def test_an_off_site_copy_that_cannot_be_fetched_fails_the_drill(folders):
+    backups, work = folders
+    recorder = Recorder()
+    steps = recorder.make()
+
+    def fetch(into):
+        into.mkdir()
+        raise OSError("wrong password")
+    steps.fetch = fetch
+    record = rehearse(backups=backups, work_dir=work, steps=steps, now=NOW)
+    assert record["ok"] is False and record["steps"][0]["name"] == "fetch_offsite" and recorder.calls == []
+    assert status(backups)["ok"] is False and list(work.iterdir()) == []

@@ -147,6 +147,9 @@ KillMode=mixed
 Nice=10
 IOSchedulingClass=idle
 OOMScoreAdjust=500
+# When the kernel ends the process that reads one file, only that document fails: by default systemd would stop the whole worker, which
+# gives the document back to the queue and meets it again first at the next start.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

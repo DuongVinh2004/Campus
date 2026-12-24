@@ -8,5 +8,10 @@ ExecStart=/opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/watchdog.py
 # Channel settings (variable names are listed in services/api/src/campus247/observability/alert_notifiers.py); systemd reads the file as root.
 EnvironmentFile=-/etc/campus247/alerts.env
 StateDirectory=campus247/watchdog
+Environment=CAMPUS247_WATCH_FRONTEND=http://127.0.0.1:3015/login
+Environment=CAMPUS247_SCANNER_SOCKET=/run/clamav/clamd.ctl
+SupplementaryGroups=clamav
+# CAMPUS247_DOMAIN and CAMPUS247_WATCH_ASR: written by install.sh for an installation that has them.
+EnvironmentFile=-/etc/campus247/watchdog.env
 Nice=10
 TimeoutStartSec=60
