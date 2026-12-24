@@ -20,7 +20,8 @@ from campus247.presentation.tables import ReadTable, WriteTable, table_bytes, ta
 NO_STORE = {"Cache-Control": "no-store"}
 _G = "/v1/grades"
 _R = "/v1/student-records"
-GRADE_RATE_LIMITS = (RateLimitRule(path_prefix=_G, max_requests=240, window_seconds=60, fail_closed=True),
+GRADE_RATE_LIMITS = (RateLimitRule(path_prefix=_G + "/sections/", path_suffix=":import-preview", max_requests=12, window_seconds=60, fail_closed=True),
+                     RateLimitRule(path_prefix=_G, max_requests=240, window_seconds=60, fail_closed=True),
                      RateLimitRule(path_prefix=_R, max_requests=40, window_seconds=60, fail_closed=True))
 IdentityDependency = Callable[[Request], IdentityContext]
 # As in presentation/classes.py; asked route by route and role by role in tests/records/test_route_access.py.

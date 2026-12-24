@@ -20,6 +20,7 @@ class RateLimitRule:
     max_requests: int
     window_seconds: int
     fail_closed: bool = True
+    path_suffix: str = ""  # with it, only the addresses under the prefix that also end so
 
 
 class InMemoryRateLimiterStore:
@@ -75,7 +76,7 @@ class AbuseLimiterMiddleware(BaseHTTPMiddleware):
 
     def _match_rule(self, path: str) -> RateLimitRule | None:
         for rule in self._rules:
-            if path.startswith(rule.path_prefix):
+            if path.startswith(rule.path_prefix) and path.endswith(rule.path_suffix):
                 return rule
         return None
 
@@ -83,12 +84,12 @@ class AbuseLimiterMiddleware(BaseHTTPMiddleware):
         # 1. Principal-aware isolation: if authenticated, key by subject_id
         identity = getattr(request.state, "identity", None)
         if identity and getattr(identity, "subject_id", None):
-            return f"usr:{identity.subject_id}:{rule.path_prefix}"
+            return f"usr:{identity.subject_id}:{rule.path_prefix}{rule.path_suffix}"
 
         # 2. Network-aware isolation: derive network IP strictly from socket connection
         # AC-TASK-API-ABUSE-001-02: Client-controlled forwarding headers cannot bypass or poison limiter key
         peer_ip = request.client.host if request.client else "unknown"
-        return f"net:{peer_ip}:{rule.path_prefix}"
+        return f"net:{peer_ip}:{rule.path_prefix}{rule.path_suffix}"
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         rule = self._match_rule(request.url.path)

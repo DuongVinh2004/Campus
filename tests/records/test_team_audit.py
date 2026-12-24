@@ -319,3 +319,174 @@ def test_an_empty_class_asks_nobody_for_marks(rw):
     with rw.store.tx() as c:
         c.execute("UPDATE trn_enrolments SET status = 'WITHDRAWN' WHERE section_id = ?", (rw.ai,))
     assert "GRADES_RETURNED" not in kinds()
+
+
+# --------------------------------------------------------------------------------------- what the second look found
+STRINGS = (b'<Override PartName="/xl/sharedStrings.xml" '
+           b'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>')
+
+
+def test_a_long_text_many_cells_point_to_is_refused_before_it_is_copied():
+    cells = "".join("<row>" + '<c t="s"><v>0</v></c>' * 40 + "</row>" for _ in range(25))
+    data = table(xl__sharedStrings_xxml=b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t xml:space="preserve"> ' + b"a" * 10**6 + b"</t></si></sst>",
+                 **{"[Content_Types]_xxml": lambda kept: kept["[Content_Types].xml"].replace(b"</Types>", STRINGS + b"</Types>")},
+                 xl__worksheets__sheet1_xxml=f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{cells}</sheetData></worksheet>'.encode())
+    with pytest.raises(OpsError) as told:
+        workbook.read_table(data)
+    assert told.value.code == "FILE_REFUSED" and "ô dài quá" in str(told.value)
+    with pytest.raises(OpsError):
+        workbook.read_table(("Mã sinh viên;Ghi chú\n22710001;" + "a" * 1001).encode())
+
+
+def test_a_picture_with_a_document_type_does_not_stop_a_table_and_cannot_be_the_table():
+    drawing = b'<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/x.dtd"><svg/>'
+    assert workbook.read_table(table(xl__media__crest_xsvg=drawing))[1][:2] == ["22710001", "8"]
+    data = io.BytesIO(renamed(CELL.format(dtd='<!DOCTYPE x [<!ENTITY a "aaaa">]>', text="&a;").encode()))
+    with zipfile.ZipFile(data) as z:
+        parts = {name.replace("sheet1.dat", "sheet1.svg"): z.read(name).replace(b"sheet1.dat", b"sheet1.svg") for name in z.namelist()}
+    with pytest.raises(OpsError) as told:
+        workbook.read_table(zipped(parts))
+    assert told.value.code == "FILE_REFUSED"
+
+
+def zipped(parts):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name, part in parts.items():
+            z.writestr(name, part)
+    return out.getvalue()
+
+
+def test_one_person_sends_only_a_few_files_a_minute():
+    """A file takes the only reader for seconds: without a limit of its own, one lecturer could hold every thread."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from campus247.presentation.account import ACCOUNT_RATE_LIMITS
+    from campus247.presentation.grades import GRADE_RATE_LIMITS
+    from campus247.presentation.middleware.abuse_limits import AbuseLimiterMiddleware
+
+    app = FastAPI()
+    app.add_middleware(AbuseLimiterMiddleware, rules=[*GRADE_RATE_LIMITS, *ACCOUNT_RATE_LIMITS])
+    app.add_api_route("/v1/{rest:path}", lambda rest: {}, methods=["POST"])
+    client = TestClient(app)
+    for path in ("/v1/grades/sections/{n}:import-preview", "/v1/admin/accounts/import-preview"):
+        assert [client.post(path.format(n=n)).status_code for n in range(14)] == [200] * 12 + [429] * 2, path
+    assert client.post("/v1/grades/previews").status_code == 200, "saving marks has its own, larger limit"
+
+
+def two_officers_and_a_head_who_teaches(rw):
+    rw.scheme(rw.ml)
+    rw.marks("head_khmt", rw.ml, {"sv001": ("8", "8"), "sv002": ("7", "7")})
+    rw.act("head_khmt", "grades.submit", section_id=rw.ml)
+    rw.act("qldt", "grades.approve", section_id=rw.ml)
+    rw.act("qldt2", "grades.publish", section_id=rw.ml)
+    return dict(section_id=rw.ml, enrolment_id=rw.enrolment["sv001", rw.ml], recognised=True, reason=WHY)
+
+
+def open_for(rw, who):
+    return [(x["status"], x["can_decide"], x["can_apply"]) for x in rw.records.publishing.queue(rw[who])["changes"]]
+
+
+def test_a_correction_never_waits_for_somebody_who_is_not_there(rw):
+    """The head teaches the class, one officer asks, the other approves: nobody is left who had no part, so one of them finishes it."""
+    asked = two_officers_and_a_head_who_teaches(rw)
+    change = rw.act("qldt", "grades.recognise", **asked)["id"]
+    assert refused(rw.ask, "qldt", "grades.change_decide", id=change, approve=True) == (403, "OWN_CLASS")
+    assert (open_for(rw, "qldt"), open_for(rw, "qldt2")) == ([], [("PROPOSED", True, False)])
+    rw.act("qldt2", "grades.change_decide", id=change, approve=True)
+    assert open_for(rw, "qldt") == open_for(rw, "qldt2") == [("APPROVED", False, True)]
+    assert [x["kind"] for x in rw.records.waiting.of(rw["qldt"])["items"]] == ["TO_CORRECT"]
+    last = rw.ask("qldt", "grades.change_apply", id=change)
+    assert any("đều đã tham gia" in w for w in last["warnings"])
+    rw.agree("qldt", last)
+    logged = rw.store.query("SELECT detail FROM ops_audit WHERE action = 'grades.change_apply'")
+    assert json.loads(logged[-1]["detail"])["sole_approver"] is True
+
+
+def test_the_only_officer_decides_with_the_log_saying_so(rw):
+    asked = two_officers_and_a_head_who_teaches(rw)
+    rw.locked.add(rw["qldt2"].subject_id)
+    change = rw.act("qldt", "grades.recognise", **asked)["id"]
+    assert open_for(rw, "qldt") == [("PROPOSED", True, False)] and [x["kind"] for x in rw.records.waiting.of(rw["qldt"])["items"]] == ["TO_CORRECT"]
+    rw.locked.clear()
+    assert open_for(rw, "qldt") == [] and refused(rw.ask, "qldt", "grades.change_decide", id=change, approve=True) == (403, "OWN_CLASS")
+    rw.locked.add(rw["qldt2"].subject_id)
+    first = rw.ask("qldt", "grades.change_decide", id=change, approve=True)
+    assert any("đều đã tham gia" in w for w in first["warnings"])
+    rw.agree("qldt", first)
+    rw.act("qldt", "grades.change_apply", id=change)
+    assert rw.records.transcript.mine(rw["sv001"])["terms"][0]["items"][0]["letter"] == "R"
+
+
+def test_an_officer_takes_back_what_they_asked_and_nobody_elses(rw):
+    rw.published()
+    asked = dict(section_id=rw.ai, enrolment_id=rw.enrolment["sv003", rw.ai], recognised=True, reason=WHY)
+    sent = rw.act("qldt", "grades.recognise", **asked)
+    assert "chờ duyệt" in sent["message"], "nothing is recognised yet"
+    assert [x["can_withdraw"] for x in rw.records.gradebook.sheet(rw["qldt"], rw.ai)["changes"]] == [True]
+    for other, told in (("qldt2", (404, "NOT_FOUND")), ("gv_khmt", (404, "NOT_FOUND")), ("sv003", (403, "FORBIDDEN"))):
+        assert refused(rw.ask, other, "grades.change_withdraw", id=sent["id"]) == told, other
+    rw.act("qldt", "grades.change_withdraw", id=sent["id"])
+    rw.act("qldt", "grades.recognise", **asked)
+
+
+@pytest.mark.parametrize("standing, waiver, letter, marks", [
+    ("ABSENCE_F", "", "F", ("8", "8")), ("NORMAL", "Được cử đi thi có quyết định", "B+", ("8", "8")), ("DEFERRED", "Được cử đi thi có quyết định", "I", ("8", None))])
+def test_credit_taken_back_leaves_what_stood_before(rw, standing, waiver, letter, marks):
+    for week in range(1, 5):
+        held(rw, week, {"sv002": "UNEXCUSED"})
+    rw.published(standings={"sv002": (standing, waiver) if waiver else standing}, marks={"sv002": marks})
+    eid = rw.enrolment["sv002", rw.ai]
+    for on in (True, False):
+        change = rw.act("qldt", "grades.recognise", section_id=rw.ai, enrolment_id=eid, recognised=on, reason=WHY)["id"]
+        rw.act("head_khmt", "grades.change_decide", id=change, approve=True)
+        rw.act("qldt2", "grades.change_apply", id=change)
+    stands = rw.store.one("SELECT standing, letter, version FROM rec_results WHERE enrolment_id = ? AND superseded_by IS NULL", (eid,))
+    assert tuple(stands.values()) == (standing, letter, 3) and waiver_of(rw, eid) == waiver
+
+
+def test_a_curriculum_of_another_cohort_takes_nothing_from_a_student(rw):
+    rw.published()
+    before = rw.records.transcript.mine(rw["sv001"])
+    assert before["earned_credits"] > 0
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_curricula SET deleted_at = 'x'")
+        rw.records.k.insert(c, "trn_curricula", {"program_code": "KHMT", "cohort": "K75", "name": "KHGD K75", "degree": "KY_SU", "semesters": 8,
+                                                 "total_credits": 150}, source="IMPORTED_DEMO")
+    after = rw.records.transcript.mine(rw["sv001"])
+    assert (after["earned_credits"], after["average_x100"]) == (before["earned_credits"], before["average_x100"])
+
+
+def comes_back(rw, who, section):
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_enrolments SET status = 'CANCELLED' WHERE id = ?", (rw.enrolment[who, section],))
+    return rw.join(who, section, at=rw.records.k.stamp())
+
+
+def test_a_leave_request_outlives_a_new_registration(rw):
+    asked = dict(section_id=rw.ai, meeting_keys=[rw.key(rw.ai, 2)], reason="Đi khám bệnh theo giấy hẹn")
+    request = rw.act("sv002", "leave.create", **asked)["id"]
+    comes_back(rw, "sv002", rw.ai)
+    assert [x["status"] for x in rw.records.leave.requests(rw["gv_khmt"])["items"]] == ["PENDING"]
+    assert refused(rw.ask, "sv002", "leave.create", **asked) == (409, "ALREADY_ASKED")
+    rw.act("gv_khmt", "leave.decide", id=request, approve=True)
+    held(rw, 2, {})
+    assert next(iter(rw.store.query("SELECT state FROM rec_attendance_marks WHERE student_code = ?", (rw["sv002"].student_code,))))["state"] == "EXCUSED"
+
+
+def test_marks_typed_before_a_new_registration_are_still_there(rw):
+    rw.scheme(rw.ai)
+    rw.marks("gv_khmt", rw.ai, {s: ("4", "3") for s in EVERY}, standings={"sv003": "DEFERRED"})
+    for who in ("sv002", "sv003"):
+        comes_back(rw, who, rw.ai)
+        comes_back(rw, who, rw.ai)
+    view = lambda who: next(x for x in rw.records.gradebook.sheet(rw["gv_khmt"], rw.ai)["items"] if x["student_code"] == rw[who].student_code)
+    assert (view("sv002")["marks"], view("sv003")["standing"]) == ({"QT": 40, "CK": 30}, "DEFERRED")
+    rw.marks("gv_khmt", rw.ai, {"sv002": ("5", None)}, standings={"sv003": "NORMAL"})
+    assert (view("sv002")["marks"]["QT"], view("sv003")["standing"]) == (50, "NORMAL")
+    rows = "SELECT count(*) AS n FROM {} WHERE enrolment_id IN (SELECT id FROM trn_enrolments WHERE student_code = ?)"
+    assert rw.store.one(rows.format("rec_scores"), (rw["sv002"].student_code,))["n"] == 2, "corrected, not typed a second time"
+    assert rw.store.one(rows.format("rec_standings"), (rw["sv003"].student_code,))["n"] == 1
+    rw.marks("gv_khmt", rw.ai, {"sv002": ("5", "")})
+    assert view("sv002")["marks"]["CK"] is None, "a mark that was cleared does not come back from the first registration"

@@ -97,9 +97,12 @@ class Gradebook:
         if sheet is None:
             return {}, {}
         marks: dict[str, dict[str, int]] = {}
-        for s in r.query("SELECT enrolment_id, component_key, score_x10 FROM rec_scores WHERE sheet_id = ?", (sheet["id"],)):
-            marks.setdefault(s["enrolment_id"], {})[s["component_key"]] = s["score_x10"]
-        return marks, {s["enrolment_id"]: s for s in r.query("SELECT * FROM rec_standings WHERE sheet_id = ?", (sheet["id"],))}
+        now_of = Records.now_of(r, sheet["section_id"])  # who left and registered again keeps what was typed; rows of the running enrolment go last and win
+        def ordered(rows: Iterable[Row]) -> list[tuple[str, Row]]:
+            return sorted(((now_of.get(str(s["enrolment_id"]), str(s["enrolment_id"])), s) for s in rows), key=lambda x: x[0] == x[1]["enrolment_id"])
+        for eid, s in ordered(r.query("SELECT enrolment_id, component_key, score_x10 FROM rec_scores WHERE sheet_id = ?", (sheet["id"],))):
+            marks.setdefault(eid, {})[s["component_key"]] = s["score_x10"]
+        return marks, dict(ordered(r.query("SELECT * FROM rec_standings WHERE sheet_id = ?", (sheet["id"],))))
 
     @staticmethod
     def involved(info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> set[str | None]:
@@ -110,8 +113,12 @@ class Gradebook:
         return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet.get("status", SUBMITTED) in SENT else None, *(sheet.get("authors") or "").split(",")} - {""}
 
     def needs_another(self, identity: IdentityContext, *parties: str | None) -> bool:
-        """Whether somebody else has to take the last step, because this person took part before and another officer is there."""
-        return identity.subject_id in parties and bool(self.k.holders("grades.publish", without=identity.subject_id))
+        """Whether somebody else has to take the last step: this person took part before, and an officer who did not is there."""
+        return identity.subject_id in parties and not self.last_resort(identity, *parties)
+
+    def last_resort(self, identity: IdentityContext, *parties: str | None) -> bool:
+        """An officer who had a part and may go on all the same, because every active officer had one (plan section 4.1)."""
+        return self.k.reaches_all(identity, "grades.publish") and not set(self.k.holders("grades.publish")) - set(parties) - {identity.subject_id}
 
     def approver_route(self, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, heads: Iterable[str] | None = None) -> str:
         """HEAD when the department has an active head who had no part in the sheet (`involved`), else OFFICE (plan section 4.1). `heads`: the heads of the department, from whoever asks about many of its classes."""
@@ -150,9 +157,21 @@ class Gradebook:
             return str(sheet["id"])
         return self.k.insert(c, "rec_grade_sheets", {"section_id": section_id, "status": DRAFT})
 
+    @staticmethod
+    def _row_of(c: Any, r: Any, table: str, sheet_id: str, enrolment_id: str, also: str = "", *values: Any) -> Row | None:
+        """The row to write for a student: their own, else the one an earlier enrolment in the same class left, which becomes theirs."""
+        rows: list[Row] = r.query(f"""SELECT id, enrolment_id FROM {table} WHERE sheet_id = ? AND enrolment_id IN (
+                                       SELECT a.id FROM trn_enrolments a JOIN trn_enrolments b ON b.section_id = a.section_id AND b.student_code = a.student_code
+                                       WHERE b.id = ?){also} ORDER BY enrolment_id = ? DESC, updated_at DESC""", (sheet_id, enrolment_id, *values, enrolment_id))
+        for old in rows[1:]:
+            c.execute(f"DELETE FROM {table} WHERE id = ?", (old["id"],))
+        if rows and rows[0]["enrolment_id"] != enrolment_id:
+            c.execute(f"UPDATE {table} SET enrolment_id = ? WHERE id = ?", (enrolment_id, rows[0]["id"]))
+        return rows[0] if rows else None
+
     def put_marks(self, c: Any, r: Any, sheet_id: str, enrolment_id: str, marks: Mapping[str, int | None], actor: str) -> None:
         for key, value in marks.items():
-            row = r.one("SELECT id FROM rec_scores WHERE sheet_id = ? AND enrolment_id = ? AND component_key = ?", (sheet_id, enrolment_id, key))
+            row = self._row_of(c, r, "rec_scores", sheet_id, enrolment_id, " AND component_key = ?", key)
             if value is None:
                 if row:
                     c.execute("DELETE FROM rec_scores WHERE id = ?", (row["id"],))  # a mark of a draft that was typed by mistake
@@ -163,7 +182,7 @@ class Gradebook:
                                                 "entered_by": actor})
 
     def put_standing(self, c: Any, r: Any, sheet_id: str, enrolment_id: str, standing: str, waiver: str, actor: str) -> None:
-        row = r.one("SELECT id FROM rec_standings WHERE sheet_id = ? AND enrolment_id = ?", (sheet_id, enrolment_id))
+        row = self._row_of(c, r, "rec_standings", sheet_id, enrolment_id)
         values = {"standing": standing, "waiver": waiver, "set_by": actor}
         if row:
             self.k.update(c, "rec_standings", row["id"], values)
@@ -251,10 +270,11 @@ class Gradebook:
                     "propose_change": teaches and status == PUBLISHED, "set_scheme": k.may(r, identity, info, "grades.scheme")}}
 
     def may_decide(self, identity: IdentityContext, info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> bool:
-        """Whether this person approves the sheet: never one who had a part in it."""
-        if identity.subject_id in self.involved(info, sheet):
-            return False
-        if self.approver_route(info, sheet) == "HEAD":
+        """Whether this person approves the sheet: not one who had a part in it, unless nobody else is left."""
+        head = self.approver_route(info, sheet) == "HEAD"
+        if identity.subject_id in (parties := self.involved(info, sheet)):
+            return not head and self.last_resort(identity, *parties)
+        if head:
             return access_matrix.allows(identity.roles, "grades.approve") and info["department_code"] in identity.unit_ids
         return self.k.reaches_all(identity, "grades.publish")
 

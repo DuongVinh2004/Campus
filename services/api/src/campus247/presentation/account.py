@@ -23,6 +23,7 @@ _A = "/v1/account"
 _M = "/v1/admin/accounts"
 ACCOUNT_RATE_LIMITS = (RateLimitRule(path_prefix=_A + "/password", max_requests=10, window_seconds=60, fail_closed=True),
                        RateLimitRule(path_prefix=_A, max_requests=60, window_seconds=60, fail_closed=True),
+                       RateLimitRule(path_prefix=_M + "/import-preview", max_requests=12, window_seconds=60, fail_closed=True),
                        RateLimitRule(path_prefix=_M + "/previews", max_requests=60, window_seconds=60, fail_closed=True))
 ACTIONS = frozenset({"account.create", "account.import", "account.update", "account.reset_password", "account.clear_contact"})
 IdentityDependency = Callable[[Request], IdentityContext]

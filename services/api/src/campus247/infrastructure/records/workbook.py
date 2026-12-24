@@ -29,7 +29,8 @@ MAX_CELLS, MAX_CELL_TAGS = 10 * 1024 * 1024, 400_000  # a page of cells or the t
 MAX_PART, MAX_TAGS = 2 * 1024 * 1024, 40_000  # any other part; openpyxl keeps an object for each style
 STYLES = "xl/styles.xml"  # read by this name, whatever its first element is
 _CELLS = re.compile(rb"<(?:\w+:)?(?:worksheet|sst)[\s>]")
-ONE_AT_A_TIME, WAIT_SECONDS = threading.Lock(), 10
+ONE_AT_A_TIME, WAIT_SECONDS = threading.Lock(), 1  # a longer wait would hold the threads every other request needs
+MAX_TEXT = 1000  # of one cell: many cells can point to one long text
 MAX_ROWS, MAX_COLUMNS = 600, 40  # rows with the title and the heading; the caller has its own limit of people
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _RUNS = ("=", "+", "-", "@", "\t", "\r")
@@ -75,7 +76,8 @@ def write_table(table: Mapping[str, Any]) -> bytes:
     return out.getvalue()
 
 
-def _check_archive(data: bytes) -> None:
+def _checked(data: bytes) -> bytes:
+    """The file once it is known to be harmless, without its pictures."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             parts = archive.infolist()
@@ -85,7 +87,10 @@ def _check_archive(data: bytes) -> None:
                 raise _refuse("Tệp có macro. Lưu lại dưới dạng .xlsx rồi thử lại.")
             if any(p.flag_bits & 1 for p in parts):
                 raise _refuse("Tệp đặt mật khẩu nên không đọc được.")
+            pictures = [p for p in parts if p.filename.lower().endswith(".svg")]  # drawing programs put a document type in them
             for part in parts:
+                if part in pictures:
+                    continue
                 text = archive.read(part)
                 # A part is what its first character says, not its name: a page of cells may be called anything.
                 if not text.lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n").startswith(b"<"):
@@ -96,6 +101,14 @@ def _check_archive(data: bytes) -> None:
                 cells = part.filename != STYLES and _CELLS.search(text, 0, 2000) is not None
                 if len(text) > (MAX_CELLS if cells else MAX_PART) or text.count(b"<") > (MAX_CELL_TAGS if cells else MAX_TAGS):
                     raise _refuse("Tệp có quá nhiều định dạng hoặc quá nhiều ô. Chép bảng điểm sang một tệp mới rồi thử lại.")
+            if not pictures:
+                return data
+            plain = io.BytesIO()
+            with zipfile.ZipFile(plain, "w", zipfile.ZIP_STORED) as kept:  # left out, so that nothing in the file can name one as a page
+                for part in parts:
+                    if part not in pictures:
+                        kept.writestr(part.filename, archive.read(part))
+            return plain.getvalue()
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, ValueError, zlib.error) as exc:
         raise _refuse("Không đọc được tệp. Hãy dùng tệp Excel (.xlsx) hoặc .csv.") from exc
 
@@ -107,6 +120,8 @@ def _cell(value: Any) -> Any:
         value = value.date()  # Excel keeps a day as midnight of that day
     if isinstance(value, (datetime, date)):
         return value.isoformat()
+    if isinstance(value, str) and len(value) > MAX_TEXT:
+        raise _refuse(f"Tệp có ô dài quá {MAX_TEXT} ký tự. Sửa lại rồi thử lại.")
     return value.strip() if isinstance(value, str) else value
 
 
@@ -137,8 +152,7 @@ def read_table(data: bytes) -> list[list[Any]]:
         raise OpsError(503, "BUSY", "Đang có nhiều người nhập tệp. Thử lại sau ít phút.")
     else:
         try:
-            _check_archive(data)
-            book = load_workbook(io.BytesIO(data), read_only=True, data_only=False, keep_links=False)
+            book = load_workbook(io.BytesIO(_checked(data)), read_only=True, data_only=False, keep_links=False)
             rows = []
             for row in book.worksheets[0].iter_rows(max_row=MAX_ROWS + 1, max_col=MAX_COLUMNS, values_only=True):
                 rows.append(list(row))

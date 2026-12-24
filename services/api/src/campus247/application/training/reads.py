@@ -41,13 +41,14 @@ def normal_cohort(value: Any) -> str:
     return "K" + text if text.isdigit() else text
 
 
-def curriculum_of(store: Any, person: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The curriculum a student follows: the one of their programme and cohort, else the newest of the programme."""
+def curriculum_of(store: Any, person: Mapping[str, Any], *, own_cohort: bool = False) -> dict[str, Any] | None:
+    """The curriculum a student follows: the one of their programme and cohort, else the newest of the programme. `own_cohort`: only the
+    former, for whoever takes something away from the student because of it."""
     if not person.get("program_code"):
         return None
     cohort = normal_cohort(person.get("cohort"))
     rows: list[dict[str, Any]] = store.query("SELECT * FROM trn_curricula WHERE program_code = ? AND deleted_at IS NULL ORDER BY created_at DESC", (person["program_code"],))
-    return next((x for x in rows if normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows else None)
+    return next((x for x in rows if normal_cohort(x["cohort"]) == cohort), None) or (rows[0] if rows and not own_cohort else None)
 
 
 def _dt(text: str | None) -> datetime | None:

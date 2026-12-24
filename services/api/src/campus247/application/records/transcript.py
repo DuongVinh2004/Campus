@@ -33,7 +33,7 @@ class Transcript:
 
     @staticmethod
     def attempt(row: Mapping[str, Any], programme: Collection[str] | None = None) -> rules.Attempt:
-        """`programme`: the courses of the student's programme; None when nobody entered one, then every course is taken to belong to it."""
+        """`programme`: the courses of the student's programme; None when nobody entered the one of their cohort, then every course is taken to belong to it."""
         return rules.Attempt(ref=row["id"], course_code=row["course_code"], credits=row["credits"], term_order=row["starts_on"], letter=row["letter"],
                              score_x10=row["score_x10"], pass_only=json.loads(row["scheme"])["grading"] == g.PASS,
                              counts=bool(row["counts_toward_credits"]) and (programme is None or row["course_code"] in programme))
@@ -41,7 +41,7 @@ class Transcript:
     def _programme(self, r: Any, codes: Collection[str]) -> frozenset[str] | None:
         people = self.k.students()
         person = next((people[code] for code in codes if code in people), None)
-        row = curriculum_of(r, person) if person else None
+        row = curriculum_of(r, person, own_cohort=True) if person else None
         return None if row is None else frozenset(x["course_code"] for x in r.query(
             "SELECT course_code FROM trn_curriculum_items WHERE curriculum_id = ? AND deleted_at IS NULL", (row["id"],)))
 

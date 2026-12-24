@@ -19,7 +19,8 @@ from campus247.ports.identity import IdentityContext
 STATUS = {"PENDING": "Chờ giảng viên trả lời", "APPROVED": "Đã duyệt", "REJECTED": "Không duyệt", "CANCELLED": "Đã hủy"}
 MAX_SESSIONS = 20
 NOTIFY = "CLASS_LEAVE"
-STILL_IN = "EXISTS (SELECT 1 FROM trn_enrolments e WHERE e.id = x.enrolment_id AND e.status = 'ACTIVE' AND e.deleted_at IS NULL)"
+STILL_IN = """EXISTS (SELECT 1 FROM trn_enrolments e WHERE e.section_id = x.section_id AND e.student_code = x.student_code
+                       AND e.status = 'ACTIVE' AND e.deleted_at IS NULL)"""
 
 
 class Leave:
@@ -87,8 +88,8 @@ class Leave:
                 raise conflict("TOO_LATE", f"Buổi học ngày {day} đã qua hơn {LEAVE_BACK.days} ngày.")
             if not self.k.was_in(mine, lesson.session.starts_at):
                 raise conflict("NOT_IN_CLASS", f"Bạn chưa vào lớp ở buổi học ngày {day}.")
-        busy = {key for x in r.query("SELECT meeting_keys FROM rec_leave_requests WHERE enrolment_id = ? AND status IN ('PENDING','APPROVED')",
-                                     (mine["id"],)) for key in json.loads(x["meeting_keys"])}
+        busy = {key for x in r.query("SELECT meeting_keys FROM rec_leave_requests WHERE section_id = ? AND student_code = ? AND status IN ('PENDING','APPROVED')",
+                                     (info["id"], mine["student_code"])) for key in json.loads(x["meeting_keys"])}
         if busy & set(keys):
             raise conflict("ALREADY_ASKED", "Bạn đã có đơn cho một trong các buổi này. Xem lại danh sách đơn.")
         if self.attendance.grades_sent(r, info["id"]):
