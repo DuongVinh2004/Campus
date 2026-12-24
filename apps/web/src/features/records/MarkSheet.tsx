@@ -7,9 +7,10 @@ import React, { useEffect, useMemo, useRef, useState, type ClipboardEvent, type 
 import Link from "next/link";
 import { ChevronDown, PencilLine } from "lucide-react";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
-import { gradesApi, type MarkRow, type MarkSheet as Sheet, type RecordProblem, type Standing } from "@/lib/records-api";
+import { gradesApi, type Appeal, type MarkRow, type MarkSheet as Sheet, type RecordProblem, type Standing } from "@/lib/records-api";
 import { fullDate, whenIn } from "@/lib/vn-date";
 import { useT } from "@/lib/i18n";
+import { AppealsPanel } from "./Appeals";
 import { ChangeForm } from "./ChangeForm";
 import { SheetChanges } from "./GradeChange";
 import { SheetPill } from "./SheetPill";
@@ -24,15 +25,19 @@ export function MarkSheet({ sectionId, onChanged }: { sectionId: string; onChang
   const sheet = useLoad(`marks:${sectionId}`, () => gradesApi.sheet(sectionId));
   // A reload that fails keeps the sheet on screen, and with it what was typed.
   const kept = useRef<Sheet | null>(null);
+  const [appeal, setAppeal] = useState<Appeal | null>(null);
   if (sheet.data) kept.current = sheet.data;
   const data = sheet.data ?? (kept.current?.section.id === sectionId ? kept.current : null);
   if (sheet.forbidden || (sheet.error && !data)) return <LoadError message={sheet.error ?? "Bạn không có quyền xem bảng điểm của lớp này."} onRetry={sheet.reload} />;
   if (!data) return <Loading label="Đang tải bảng điểm…" />;
   const done = () => { sheet.reload(); onChanged?.(); };
+  const row = appeal && data.items.find(item => item.enrolment_id === appeal.enrolment_id);
   return (
     <>
       {sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}
       <Progress sheet={data} onDone={done} />
+      {data.can.propose_change && <AppealsPanel sectionId={sectionId} onPropose={setAppeal} />}
+      {appeal && row && <ChangeForm sheet={data} row={row} ticket={appeal.ticket_code} onClose={() => setAppeal(null)} onDone={() => { setAppeal(null); done(); }} />}
       {!data.scheme ? null : !data.marks_visible ? <Waiting sheet={data} onDone={done} /> : <Marks key={sectionId} sheet={data} onDone={done} onReload={sheet.reload} />}
       <SheetChanges changes={data.changes} onDone={done} />
     </>
@@ -269,6 +274,8 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     : <span>{row.standing === "NORMAL" ? "Tính theo điểm" : standings[row.standing!]}</span>}
                     {heldElsewhere && <small className="campus-warn">đang lưu {heldElsewhere.now}</small>}
                     <AbsencePill absence={row.absence} />
+                    {row.exam_room === "ABSENT" && <span className="campus-pill" data-tone="warning">Phòng thi ghi vắng</span>}
+                    {row.exam_later && <span className="campus-pill" data-tone="info">Được hoãn thi</span>}
                     {asks && (can.edit
                       ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={waiting} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
                       : row.waiver && <small>Không áp dụng điểm F: {row.waiver}</small>)}</td>

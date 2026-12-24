@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n";
 import { gradesApi, type GradeChange, type GradeQueue, type SheetLine, type SheetStatus } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { fullDate, whenIn } from "@/lib/vn-date";
+import { AppealsPanel } from "./Appeals";
 import { ChangeWhat, changeSide } from "./GradeChange";
 import { SchemePanel } from "./SchemePanel";
 import { SheetPill } from "./SheetPill";
@@ -53,9 +54,11 @@ function Queue({ tab }: { tab: "todo" | "progress" }) {
 
 function Todo({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
   const { to_approve, to_publish, changes } = data;
-  if (!to_approve.length && !to_publish.length && !changes.length) return <Empty>Không có bảng điểm hay đề nghị sửa điểm nào đang chờ bạn.</Empty>;
+  const appeals = data.can_publish && <AppealsPanel />;
+  if (!to_approve.length && !to_publish.length && !changes.length) return <>{appeals}<Empty>Không có bảng điểm hay đề nghị sửa điểm nào đang chờ bạn.</Empty></>;
   return (
     <>
+      {appeals}
       {to_approve.length > 0 && <Lines title={`${to_approve.length} bảng điểm chờ duyệt`} rows={to_approve} />}
       {to_publish.length > 0 && (data.can_publish ? <ToPublish key={to_publish.map(row => row.id).join()} rows={to_publish} onDone={onDone} />
         : <Lines title={`${to_publish.length} bảng điểm chờ Phòng Đào tạo công bố`} rows={to_publish} />)}

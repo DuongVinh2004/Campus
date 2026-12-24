@@ -15,7 +15,7 @@ export interface RecordPreview {
   action: string; label: string; effects: string[]; warnings: string[]; problems: RecordProblem[]; can_confirm: boolean; expires_at: string | null;
 }
 export interface RecordResult { action: string; message: string; replayed?: boolean; [key: string]: unknown }
-export type RecordScope = "classes" | "grades" | "admin/accounts";
+export type RecordScope = "classes" | "grades" | "admin/accounts" | "advising" | "assignments" | "exam-lists" | "exam-lists/requests";
 export interface RecordAction<T = RecordResult> {
   preview: () => Promise<RecordPreview>;
   confirm: (previewId: string, idempotencyKey: string) => Promise<T>;
@@ -34,11 +34,11 @@ const confirmIn = <T,>(scope: RecordScope) => (previewId: string, key: string) =
 export const recordFile = <T = RecordResult>(scope: RecordScope, path: string, file: File): RecordAction<T> =>
   ({ preview: async () => (await fileRequest("POST", path, file)).json(), confirm: confirmIn<T>(scope) });
 
-async function fileRequest(method: "GET" | "POST", path: string, body?: File): Promise<Response> {
+export async function fileRequest(method: "GET" | "POST", path: string, body?: File, more: Record<string, string> = {}): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${CAMPUS_API_BASE_URL}${path}`, { method, credentials: "include", body, signal: answerWithin(path),
-      headers: body ? { "Content-Type": "application/octet-stream" } : {} });
+      headers: body ? { "Content-Type": "application/octet-stream", ...more } : {} });
   } catch (error) {
     throw new TrainingApiError({ type: "about:blank", title: "", status: 0, detail: isTimeout(error) ? unanswered(method) : noConnection(), code: "NETWORK_ERROR" });
   }
@@ -78,7 +78,7 @@ export interface ClassItem {
 export interface ClassExam { id: string; kind: string; kind_label: string; starts_at: string; ends_at: string; rooms: string[]; note: string }
 export interface ClassDetail extends ClassItem {
   target_classes: string[]; capacity: number; learning_offering_id: string | null; department_code: string; exams: ClassExam[];
-  can: { export: boolean; attendance: boolean; record_attendance: boolean; ask_leave: boolean; decide_leave: boolean; grades: boolean; enter_grades: boolean; set_scheme: boolean };
+  can: { export: boolean; attendance: boolean; record_attendance: boolean; ask_leave: boolean; decide_leave: boolean; grades: boolean; enter_grades: boolean; set_scheme: boolean; assignments?: boolean; set_assignments?: boolean };
   /** The mark sheet was handed in: no request is taken any more, those sent before stay readable. */
   leave_closed: boolean;
 }
@@ -116,17 +116,18 @@ export interface LeaveRequest {
 export interface AttendanceMark { enrolment_id: string; state: AttendanceState; minutes_missed?: number; note?: string }
 
 /** What waits for a person in their classes. A student's own result is announced without the mark. */
-export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH" | "TO_CORRECT";
+export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH" | "TO_CORRECT"
+  | "ASSIGNMENT_DUE" | "ASSIGNMENT_TO_MARK" | "EXAM_WATCH" | "EXAM_RECORD";
 export interface WaitingItem {
   kind: WaitingKind; section_id?: string; section_code?: string; course_name?: string; count?: number; due_on?: string; days_left?: number; at?: string;
-  level?: 1 | 2 | 3; percent_x10?: number;
+  level?: 1 | 2 | 3; percent_x10?: number; assignment_id?: string; title?: string; due_at?: string; exam_id?: string; room_code?: string; starts_at?: string;
 }
 
-const query = (values: Record<string, string | undefined>) => {
+export const query = (values: Record<string, string | undefined>) => {
   const text = new URLSearchParams(Object.entries(values).filter((pair): pair is [string, string] => !!pair[1])).toString();
   return text ? `?${text}` : "";
 };
-const get = <T,>(path: string) => trainingRequest<T>("GET", path);
+export const get = <T,>(path: string) => trainingRequest<T>("GET", path);
 const section = (id: string) => `/v1/classes/${encodeURIComponent(id)}`;
 
 export const classesApi = {
@@ -158,6 +159,8 @@ export interface MarkRow {
   no: number; enrolment_id: string; student_code: string; display_name: string | null; class_code: string | null;
   marks?: Record<string, number | null>; standing?: Standing; waiver?: string; score_x10?: number | null; letter?: string | null;
   absence?: Absence | null; f_suggested?: boolean; version?: number | null;
+  /** What the exam room wrote, and whether the training office lets the student sit the exam later. */
+  exam_room?: "PRESENT" | "ABSENT" | null; exam_later?: boolean;
 }
 export interface MarkSheet {
   section: { id: string; section_code: string; course_code: string; course_name: string; credits: number; term_name: string; year_code: string; lecturer_name: string | null };
@@ -199,6 +202,12 @@ export interface Transcript {
   terms: { term_id: string; term_name: string; year_code: string; items: TranscriptRow[]; average_x100: number | null }[];
   average_x100: number | null; rank: string | null; earned_credits: number; since: string | null; basis: string;
 }
+/** A request for a new marking that waits. `step`: nobody answered yet, a new mark is on its way, or keeping the mark waits for the office. */
+export interface Appeal {
+  ticket_code: string; created_at: string; student_code: string; display_name: string | null; written: string; section_id: string | null; section_code: string | null;
+  course_name: string | null; lecturer_name: string | null; enrolment_id: string | null; score_x10: number | null; letter: string | null; step: "OPEN" | "CHANGE" | "KEEP";
+  answer: { id: string; reason: string; status: "PROPOSED" | "CONFIRMED" | "RETURNED"; note: string } | null; can_answer: boolean; can_confirm: boolean;
+}
 export type ChangeOrigin = "ERROR" | "APPEAL" | "COMPLETION";
 
 const marks = (id: string) => `/v1/grades/sections/${encodeURIComponent(id)}`;
@@ -226,6 +235,9 @@ export const gradesApi = {
   withdrawChange: (id: string) => grade("change_withdraw", { id }),
   decideChange: (id: string, approve: boolean, note: string) => grade("change_decide", { id, approve, ...(note ? { note } : {}) }),
   applyChange: (id: string) => grade("change_apply", { id }),
+  appeals: () => get<{ items: Appeal[]; all: boolean }>("/v1/grades/appeals"),
+  keepMark: (ticket_code: string, reason: string) => grade("appeal_keep", { ticket_code, reason }),
+  answerKeep: (id: string, approve: boolean, note: string) => grade("appeal_confirm", { id, approve, ...(note ? { note } : {}) }),
 };
 
 // -------------------------------------------------------------------------------------------------- student records

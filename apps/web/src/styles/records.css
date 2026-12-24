@@ -132,6 +132,10 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
   .rec-print-head { display: block; }
   html:has(.rec-print-head) :is(.campus-sidebar, .campus-toolbar, .campus-tabbar, .tr-tabs, .rec-back) { display: none !important; }
   html:has(.rec-print-head) .campus-workspace { padding-bottom: 0 !important; }
+  html:has(.rec-exam-room) :is(.rec-actions, .rec-ask, .rec-noprint, .campus-text-button, .campus-page-heading) { display: none !important; }
+  .rec-exam-room { break-before: page; }
+  .rec-exam-room ~ .campus-data-note { display: block; }
+  .rec-candidates .rec-sign { display: table-cell; min-width: 110px; }
 }
 @media (max-width: 420px) {
   /* Beside a checkbox there is no room for three columns: the action goes under the class. */
@@ -149,6 +153,28 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .rec-find > .campus-field { flex: 1 1 260px; max-width: 460px; }
 
+/* Coursework, exam rooms, the programme */
+.rec-task { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; border-radius: 12px; background: var(--surface-subtle); font-size: 15.5px; line-height: 1.6; color: var(--text-primary); }
+.rec-files { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.rec-files > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; font-size: 15px; overflow-wrap: anywhere; }
+.rec-files small { color: var(--text-muted); }
+.rec-attempt { display: grid; gap: 8px; }
+.rec-attempt + .rec-attempt { padding-top: 14px; border-top: 1px solid var(--border-color); }
+.rec-checks { display: grid; gap: 2px; }
+.rec-checks label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.rec-checks input { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: var(--color-primary); }
+.rec-work > .campus-entry { align-items: start; }
+.rec-work-form { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px 14px; }
+.rec-seat { display: flex; gap: 22px; margin: 0; }
+.rec-seat dt { font-size: 14px; color: var(--text-muted); }
+.rec-seat dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.rec-exam-line > input { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: var(--color-primary); }
+.rec-absent { display: grid; gap: 6px; }
+.rec-absent label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.rec-absent input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--color-danger); }
+.rec-plain-form > .campus-form-foot { display: none; }
+.rec-sign { display: none; }
+
 /* One's own page and the administrator's dialogs */
 .acc > .campus-panel { max-width: 860px; }
 .acc-code { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 15px; color: var(--text-secondary); }
@@ -165,6 +191,7 @@ html .campus-dialog.adm-account-sheet { max-width: 640px; }
 .adm-passwords code { font-size: 16px; font-weight: 600; user-select: all; }
 
 @media (max-width: 760px) {
+  .rec-work-form { grid-template-columns: minmax(0, 1fr); }
   .rec-class { grid-template-columns: minmax(0, 1fr) 20px; }
   .rec-class > :is(.rec-class-when, .rec-class-marks) { grid-column: 1; justify-content: flex-start; }
   .rec-class > svg { grid-column: 2; grid-row: 1; }
