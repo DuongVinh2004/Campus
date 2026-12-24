@@ -1,0 +1,85 @@
+"""Attendance and the 20% rule (QĐ 1486 Điều 9.3).
+
+Time is counted in minutes because the terms use period sets of different lengths. The regulation speaks of absence
+"không có lý do" beyond 20% of the designed length of the course: only UNEXCUSED time counts, exactly 20% is still allowed.
+The 10% and 15% levels are this application's early warnings, not HUCE figures.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+
+from campus247.domain.training.model import CLASS_HOUR_MINUTES, Meeting, Period, Session, Term
+from campus247.domain.training.timetable import sessions
+
+PRESENT, LATE, EXCUSED, UNEXCUSED = "PRESENT", "LATE", "EXCUSED", "UNEXCUSED"
+STATES = {PRESENT: "Có mặt", LATE: "Đi muộn", EXCUSED: "Vắng có phép", UNEXCUSED: "Vắng không phép"}
+LIMIT_PCT = 20
+WARNING_LEVELS = ((1, 10), (2, 15))
+OVER_LIMIT = 3
+FREE_EDIT = timedelta(days=7)
+LEAVE_BACK = timedelta(days=7)  # a leave request may still name a session of the last seven days
+BASIS = "QĐ 1486 Điều 9.3"
+
+
+@dataclass(frozen=True)
+class Lesson:
+    """One dated session of a section, a cancelled one included."""
+    session: Session
+    cancelled: bool
+
+    @property
+    def key(self) -> str:
+        return self.session.meeting_key
+
+
+def lessons(term: Term, meetings: Iterable[Meeting], periods: Mapping[int, Period]) -> list[Lesson]:
+    """Every session of a section in time order. A cancelled one keeps its planned day."""
+    found = []
+    for meeting in meetings:
+        gone = {c.week for c in meeting.changes if c.cancelled}
+        planned = replace(meeting, changes=tuple(c for c in meeting.changes if not c.cancelled))
+        found += [Lesson(s, s.week in gone) for s in sessions(term, planned, periods)]
+    return sorted(found, key=lambda x: (x.session.starts_at, x.key))
+
+
+def designed_minutes(meetings: Iterable[Meeting], periods: Mapping[int, Period], class_hours: int = 0) -> int:
+    """The designed length of the course: its class hours when the catalogue has them (50 minutes each, Điều 3.2a), else the
+    original timetable, with the sessions that were cancelled or moved later counted as first planned."""
+    if class_hours > 0:
+        return class_hours * CLASS_HOUR_MINUTES
+    return sum(len(m.weeks) * sum(periods[n].minutes for n in range(m.period_from, m.period_to + 1)) for m in meetings)
+
+
+def missed_minutes(state: str, session_minutes: int, minutes_missed: int = 0) -> int:
+    """What one mark adds to the unexcused time. Being late adds nothing unless the lecturer wrote how many minutes."""
+    if state == UNEXCUSED:
+        return session_minutes
+    return min(max(minutes_missed, 0), session_minutes) if state == LATE else 0
+
+
+def level_of(missed: int, designed: int) -> int:
+    """0 nothing, 1 from 10%, 2 from 15%, 3 above 20% (exactly 20% is not above)."""
+    if designed <= 0 or missed <= 0:
+        return 0
+    if missed * 100 > LIMIT_PCT * designed:
+        return OVER_LIMIT
+    return max((level for level, pct in WARNING_LEVELS if missed * 100 >= pct * designed), default=0)
+
+
+def percent_x10(missed: int, designed: int) -> int:
+    """Tenths of a percent, for showing, rounded down. Whether the limit is passed is what level_of says, not this number."""
+    return missed * 1000 // designed if designed > 0 else 0
+
+
+def left_minutes(missed: int, designed: int) -> int:
+    """How many more unexcused minutes the student may still miss before going above the limit."""
+    return max(LIMIT_PCT * designed // 100 - missed, 0)
+
+
+def edit_rule(ends_at: datetime, now: datetime, grades_sent: bool) -> str:
+    """FREE, REASON (a reason is asked for, a first late record included) or OFFICE (only the training office may change it)."""
+    if grades_sent:
+        return "OFFICE"
+    return "FREE" if now <= ends_at + FREE_EDIT else "REASON"

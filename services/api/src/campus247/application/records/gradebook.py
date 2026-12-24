@@ -1,0 +1,531 @@
+"""The mark sheet of a class: the scheme of the course, the marks, handing the sheet in.
+
+Marks are typed or read from a file, always matched by student code. Nothing here gives a student an F for absence by itself:
+above 20% the sheet asks the lecturer, who agrees or writes why not, and the answer goes to the head of department with the sheet.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from campus247.application.records.attendance import Attendance
+from campus247.application.records.kernel import HEADS, SIMULATED_LABEL, TEACHES, Records
+from campus247.application.two_step import (
+    Plan,
+    Row,
+    Step,
+    conflict,
+    invalid,
+    missing,
+    number_of,
+    only,
+    reason_of,
+    text_of,
+)
+from campus247.domain import access_matrix
+from campus247.domain.records import grading as g
+from campus247.domain.records.attendance import OVER_LIMIT
+from campus247.domain.records.states import DRAFT, EDITABLE, PUBLISHED, SENT, SHEET_STATES, SUBMITTED
+from campus247.domain.shared.plain_text import plain
+from campus247.ports.identity import IdentityContext
+
+NOTIFY = "GRADES"
+LECTURER_STANDINGS = frozenset(g.STANDINGS) - {g.RECOGNISED}
+MAX_PEOPLE = 500
+_CODE_HEADS = {"ma sinh vien", "ma sv", "mssv", "msv"}
+_NAME_HEADS = {"ho va ten", "ho ten", "ten sinh vien", "sinh vien"}
+
+
+class Gradebook:
+    def __init__(self, k: Records, attendance: Attendance):
+        self.k, self.attendance = k, attendance
+        k.steps["grades.scheme"] = Step(("grades.scheme",), "Đã đặt cơ cấu điểm", self._plan_scheme, self._scheme)
+        k.steps["grades.save"] = Step(("grades.enter",), "Đã lưu điểm", self._plan_save, self._save)
+        k.steps["grades.share"] = Step(("grades.enter",), "Đã cho sinh viên xem điểm quá trình", self._plan_share, self._share)
+        k.steps["grades.recognise"] = Step(("grades.publish",), "Đã ghi công nhận tín chỉ", self._plan_recognise, self._recognise)
+        k.steps["grades.submit"] = Step(("grades.enter",), "Đã gửi bảng điểm", self._plan_submit, self._submit)
+
+    # --------------------------------------------------------------------------------------------------------- shared
+    @staticmethod
+    def sheet_of(r: Any, section_id: str) -> Row | None:
+        return r.one("SELECT * FROM rec_grade_sheets WHERE section_id = ?", (section_id,))
+
+    @staticmethod
+    def live_scheme(r: Any, course_code: str, term_id: str) -> Row | None:
+        row = r.one("SELECT * FROM rec_grade_schemes WHERE course_code = ? AND term_id = ?", (course_code, term_id))
+        return None if row is None else {"grading": row["grading"], "components": json.loads(row["components"]), "revision": row["revision"]}
+
+    def scheme_for(self, r: Any, info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> Row | None:
+        """The scheme that counts: the copy taken when the sheet was handed in, or the course's while it is being filled in."""
+        if sheet is not None and sheet["status"] in SENT and sheet["scheme"]:
+            kept: Row = json.loads(sheet["scheme"])
+            return kept
+        return self.live_scheme(r, info["course_code"], info["term_id"])
+
+    @staticmethod
+    def marks_of(r: Any, sheet: Mapping[str, Any] | None) -> tuple[dict[str, dict[str, int]], dict[str, Row]]:
+        """(enrolment -> {component: tenths}, enrolment -> what stands instead of a mark)."""
+        if sheet is None:
+            return {}, {}
+        marks: dict[str, dict[str, int]] = {}
+        for s in r.query("SELECT enrolment_id, component_key, score_x10 FROM rec_scores WHERE sheet_id = ?", (sheet["id"],)):
+            marks.setdefault(s["enrolment_id"], {})[s["component_key"]] = s["score_x10"]
+        return marks, {s["enrolment_id"]: s for s in r.query("SELECT * FROM rec_standings WHERE sheet_id = ?", (sheet["id"],))}
+
+    def approver_route(self, info: Mapping[str, Any]) -> str:
+        """HEAD when the department has an active head who does not teach this class, else OFFICE (plan section 4.1)."""
+        return "HEAD" if self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) else "OFFICE"
+
+    def ensure_sheet(self, c: Any, section_id: str, sheet: Mapping[str, Any] | None) -> str:
+        if sheet is not None:
+            return str(sheet["id"])
+        return self.k.insert(c, "rec_grade_sheets", {"section_id": section_id, "status": DRAFT})
+
+    def put_marks(self, c: Any, r: Any, sheet_id: str, enrolment_id: str, marks: Mapping[str, int | None], actor: str) -> None:
+        for key, value in marks.items():
+            row = r.one("SELECT id FROM rec_scores WHERE sheet_id = ? AND enrolment_id = ? AND component_key = ?", (sheet_id, enrolment_id, key))
+            if value is None:
+                if row:
+                    c.execute("DELETE FROM rec_scores WHERE id = ?", (row["id"],))  # a mark of a draft that was typed by mistake
+            elif row:
+                self.k.update(c, "rec_scores", row["id"], {"score_x10": value, "entered_by": actor})
+            else:
+                self.k.insert(c, "rec_scores", {"sheet_id": sheet_id, "enrolment_id": enrolment_id, "component_key": key, "score_x10": value,
+                                                "entered_by": actor})
+
+    def put_standing(self, c: Any, r: Any, sheet_id: str, enrolment_id: str, standing: str, waiver: str, actor: str) -> None:
+        row = r.one("SELECT id FROM rec_standings WHERE sheet_id = ? AND enrolment_id = ?", (sheet_id, enrolment_id))
+        values = {"standing": standing, "waiver": waiver, "set_by": actor}
+        if row:
+            self.k.update(c, "rec_standings", row["id"], values)
+        else:
+            self.k.insert(c, "rec_standings", {"sheet_id": sheet_id, "enrolment_id": enrolment_id, **values})
+
+    def who(self, enrolment: Mapping[str, Any], people: Mapping[str, Mapping[str, Any]]) -> str:
+        return f"{enrolment['student_code']} {(people.get(enrolment['student_code']) or {}).get('display_name') or ''}".strip()
+
+    # ---------------------------------------------------------------------------------------------------------- reads
+    def schemes(self, identity: IdentityContext, term_id: str | None = None) -> Row:
+        """The courses of a term the caller sets the scheme of, with the scheme when there is one."""
+        k, r = self.k, self.k.store
+        k.require(identity, "grades.scheme")
+        everywhere = k.reaches_all(identity, "grades.scheme")
+        rows = [i for i in k.classes_where(r) if everywhere or i["department_code"] in identity.unit_ids]
+        chosen = term_id or k.current_term(rows)
+        courses: dict[str, Row] = {}
+        for i in rows:
+            if i["term_id"] == chosen:
+                course = courses.setdefault(i["course_code"], {"course_code": i["course_code"], "course_name": i["course_name"], "credits": i["credits"],
+                                                               "department_code": i["department_code"], "sections": [], "section_ids": []})
+                course["sections"].append(i["section_code"])
+                course["section_ids"].append(i["id"])
+        for course in courses.values():
+            course["scheme"] = self.live_scheme(r, course["course_code"], str(chosen))
+            course["has_marks"] = self._scores_in(r, course.pop("section_ids")) > 0
+        terms = {i["term_id"]: {"id": i["term_id"], "name": i["term_name"], "year_code": i["year_code"]} for i in rows}
+        return {"terms": list(terms.values()), "term_id": chosen, "items": sorted(courses.values(), key=lambda x: x["course_name"]),
+                "sample": {"grading": g.LETTER, "components": [c.as_dict() for c in g.SAMPLE]}, "exam_forms": g.EXAM_FORMS, "basis": g.BASIS_SCHEME}
+
+    @staticmethod
+    def _scores_in(r: Any, section_ids: Sequence[str]) -> int:
+        found = r.one(f"""SELECT count(*) AS n FROM rec_scores x JOIN rec_grade_sheets s ON s.id = x.sheet_id
+                          WHERE s.section_id IN ({','.join('?' * len(section_ids)) or 'NULL'})""", tuple(section_ids))
+        return int(found["n"])
+
+    def sheet(self, identity: IdentityContext, section_id: str) -> Row:
+        """The mark sheet for the people who work with it. Until it is handed in only the lecturer sees the marks."""
+        k, r = self.k, self.k.store
+        info = k.staff_class(r, identity, section_id, "grades.enter", "grades.approve", "grades.publish")
+        ties, sheet, people = k.ties(r, identity, info), self.sheet_of(r, info["id"]), k.students()
+        status = sheet["status"] if sheet else DRAFT
+        scheme, teaches = self.scheme_for(r, info, sheet), TEACHES in ties
+        components, visible = g.components_from(scheme["components"]) if scheme else (), teaches or status in SENT
+        marks, standings = self.marks_of(r, sheet)
+        absences = self.attendance.absences(r, info) if k.enabled("classes.attendance") else {}
+        results = {x["enrolment_id"]: x for x in r.query("""SELECT x.* FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id
+                                                            WHERE s.section_id = ? AND x.superseded_by IS NULL""", (info["id"],))}
+        rows, done = [], 0
+        for no, e in enumerate(k.class_list(r, info["id"]), 1):
+            person, held = people.get(e["student_code"]) or {}, standings.get(e["id"])
+            standing, own = held["standing"] if held else g.NORMAL, marks.get(e["id"], {})
+            outcome = g.outcome(components, own, standing, scheme["grading"]) if scheme else None
+            absence = absences.get(e["id"])
+            asks_f = absence is not None and absence.level == OVER_LIMIT and standing != g.ABSENCE_F
+            done += outcome is not None and not (asks_f and not (held and held["waiver"]))
+            row = {"no": no, "enrolment_id": e["id"], "student_code": e["student_code"], "display_name": person.get("display_name"),
+                   "class_code": person.get("class_code")}
+            if visible:
+                row |= {"marks": {c.key: own.get(c.key) for c in components}, "standing": standing, "waiver": held["waiver"] if held else "",
+                        "score_x10": outcome.score_x10 if outcome else None, "letter": outcome.letter if outcome else None,
+                        "absence": absence.as_dict() if absence else None, "f_suggested": asks_f,
+                        "version": results[e["id"]]["version"] if e["id"] in results else None}
+            rows.append(row)
+        route = self.approver_route(info)
+        editable = teaches and status in EDITABLE
+        return {
+            "section": {"id": info["id"], "section_code": info["section_code"], "course_code": info["course_code"], "course_name": info["course_name"],
+                        "credits": info["credits"], "term_name": info["term_name"], "year_code": info["year_code"], "lecturer_name": info["lecturer_name"]},
+            "status": status, "status_label": SHEET_STATES[status], "revision": sheet["revision"] if sheet else 0, "note": sheet["note"] if sheet else "",
+            "scheme": scheme, "items": rows, "marks_visible": visible, "complete": done, "total": len(rows), "approver": route,
+            "shared_at": sheet["shared_at"] if sheet else None, "submitted_at": sheet["submitted_at"] if sheet else None,
+            "approved_at": sheet["approved_at"] if sheet else None, "published_at": sheet["published_at"] if sheet else None,
+            "standings": g.STANDINGS, "label": SIMULATED_LABEL,
+            "can": {"edit": editable, "submit": editable, "share": editable and any(c.kind == g.PROCESS for c in components),
+                    "decide": status == SUBMITTED and self.may_decide(identity, info, sheet),
+                    "publish": status == "APPROVED" and k.reaches_all(identity, "grades.publish"),
+                    "send_back": status == "APPROVED" and (k.reaches_all(identity, "grades.publish") or self.may_decide(identity, info, sheet)),
+                    "recognise": status in EDITABLE and k.reaches_all(identity, "grades.publish"),
+                    "propose_change": teaches and status == PUBLISHED, "set_scheme": k.may(r, identity, info, "grades.scheme")}}
+
+    def may_decide(self, identity: IdentityContext, info: Mapping[str, Any], sheet: Mapping[str, Any] | None) -> bool:
+        """Whether this person approves the sheet: never the one who teaches the class or handed the sheet in."""
+        if identity.subject_id in (info["lecturer_subject_id"], sheet["submitted_by"] if sheet else None):
+            return False
+        if self.approver_route(info) == "HEAD":
+            return access_matrix.allows(identity.roles, "grades.approve") and info["department_code"] in identity.unit_ids
+        return self.k.reaches_all(identity, "grades.publish")
+
+    def template(self, identity: IdentityContext, section_id: str) -> Row:
+        """The sheet as a table to fill in and send back, or to keep."""
+        view = self.sheet(identity, section_id)
+        if not view["scheme"]:
+            raise conflict("NO_SCHEME", "Học phần chưa có cơ cấu điểm nên chưa có bảng để nhập.")
+        if not view["marks_visible"]:
+            raise conflict("NOT_SENT", "Giảng viên đang nhập điểm, bảng điểm chưa được gửi.")
+        components, section = view["scheme"]["components"], view["section"]
+        with self.k.store.tx() as c:
+            self.k.store.audit(c, identity.subject_id, "grades.export", section["id"], {"students": len(view["items"])})
+        return {"name": f"bang-diem-{section['section_code']}", "sheet": "Bảng điểm",
+                "title": [f"Bảng điểm lớp {section['section_code']}: {section['course_name']}",
+                          f"{self.k.term_title(section['term_name'], section['year_code'])}. {view['status_label']}.", SIMULATED_LABEL],
+                "columns": ["STT", "Mã sinh viên", "Họ và tên", "Lớp", *(f"{c['label']} ({c['weight_pct']}%)" for c in components), "Điểm học phần", "Điểm chữ"],
+                "rows": [[row["no"], row["student_code"], row["display_name"] or "", row["class_code"] or "",
+                          *(None if row["marks"][c["key"]] is None else row["marks"][c["key"]] / 10 for c in components),
+                          None if row["score_x10"] is None else row["score_x10"] / 10, row["letter"] or ""] for row in view["items"]]}
+
+    # --------------------------------------------------------------------------------------------------------- scheme
+    def _plan_scheme(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        only(payload, {"course_code", "term_id", "grading", "components", "reason"})
+        code, term_id = text_of(payload, "course_code", "mã học phần", max_len=20), text_of(payload, "term_id", "học kỳ", max_len=64)
+        classes = self.k.classes_where(r, " AND k.code = ? AND s.term_id = ?", (code, term_id))
+        office = self.k.reaches_all(identity, "grades.scheme")
+        if not classes or not (office or HEADS in self.k.ties(r, identity, classes[0])):
+            raise missing("học phần trong học kỳ này")
+        given = payload.get("components")
+        fields = {"key", "label", "kind", "weight_pct", "exam_form", "online"}
+        if not isinstance(given, list) or not all(isinstance(x, dict) for x in given):
+            raise invalid("Cơ cấu điểm không hợp lệ.")
+        for x in given:
+            only(x, fields)
+            text_of(x, "key", "mã thành phần", max_len=10)
+            text_of(x, "label", "tên thành phần", max_len=60)
+            number_of(x, "weight_pct", "Trọng số", 0, 100)
+            text_of(x, "exam_form", "hình thức thi", required=False, max_len=20)
+            if x.get("online") not in (None, True, False):
+                raise invalid("Cơ cấu điểm không hợp lệ.")
+        components = [g.Component(x["key"].strip(), x["label"].strip(), str(x.get("kind")), x["weight_pct"],
+                                  x.get("exam_form") or "" if x.get("kind") == g.EXAM else "", bool(x.get("online"))) for x in given]
+        grading = payload.get("grading") or g.LETTER
+        ids = [i["id"] for i in classes]
+        scored, live = self._scores_in(r, ids), self.live_scheme(r, code, term_id)
+        plan = Plan(expect={"scheme": live["revision"] if live else 0, "scores": scored},
+                    problems=[{"code": "SCHEME", "message": f"{m} ({g.BASIS_SCHEME})"} for m in g.scheme_problems(components, classes[0]["credits"], grading)])
+        sent = [i["section_code"] for i in classes if (self.sheet_of(r, i["id"]) or {"status": DRAFT})["status"] in SENT]
+        reason = reason_of(payload, required=bool(scored) and office)
+        if sent:
+            raise conflict("SCHEME_IN_USE", f"Bảng điểm của lớp {', '.join(sent)} đã gửi duyệt nên không đổi được cơ cấu điểm.")
+        if scored and not office:
+            raise conflict("SCHEME_IN_USE", "Đã có điểm nhập theo cơ cấu này. Cần đổi thì đề nghị Phòng Quản lý đào tạo mở lại.")
+        words = ", ".join(f"{c.label} {c.weight_pct}%" for c in components)
+        plan.effects = [f"Đặt cơ cấu điểm của {classes[0]['course_name']} trong {classes[0]['term_name']}: {words}.",
+                        f"Áp dụng cho {len(classes)} lớp: {', '.join(i['section_code'] for i in classes)}."]
+        if scored:
+            plan.warnings.append(f"Đã có {scored} điểm nhập theo cơ cấu cũ. Giảng viên phải xem lại; điểm của thành phần bị bỏ không còn được tính.")
+            plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Cơ cấu điểm đã đổi: {classes[0]['course_name']}",
+                             "body": "Phòng Quản lý đào tạo đã mở lại cơ cấu điểm. Bạn xem lại bảng điểm của lớp trước khi gửi duyệt.",
+                             "link": self.k.class_link(next(i for i in classes if i["lecturer_subject_id"] == to), "grades")}
+                            for to in sorted({i["lecturer_subject_id"] for i in classes if i["lecturer_subject_id"]})]
+        plan.data = {"code": code, "term_id": term_id, "grading": grading, "components": components, "had": live is not None, "reason": reason}
+        return plan
+
+    def _scheme(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        d = plan.data
+        values = {"grading": d["grading"], "components": json.dumps([x.as_dict() for x in d["components"]], ensure_ascii=False), "set_by": identity.subject_id}
+        row = r.one("SELECT id FROM rec_grade_schemes WHERE course_code = ? AND term_id = ?", (d["code"], d["term_id"]))
+        if row:
+            self.k.update(c, "rec_grade_schemes", row["id"], values)
+        else:
+            self.k.insert(c, "rec_grade_schemes", {"course_code": d["code"], "term_id": d["term_id"], **values})
+        return {"course_code": d["code"], "_audit": {"resource": d["term_id"], "course": d["code"], "changed": d["had"], "reason": d["reason"],
+                                                     "weights": {x.key: x.weight_pct for x in d["components"]}}}
+
+    # ---------------------------------------------------------------------------------------------------------- marks
+    def _open_sheet(self, r: Any, identity: IdentityContext, payload: Row, *keys: str) -> tuple[Row, Row | None, Row]:
+        """(class, sheet or None, scheme) of a sheet that can still be written; 409 in every other state."""
+        info = self.k.staff_class(r, identity, payload.get("section_id"), *keys)
+        sheet = self.sheet_of(r, info["id"])
+        if sheet is not None and sheet["status"] not in EDITABLE:
+            raise conflict("SHEET_CLOSED", f"Bảng điểm đang ở bước “{SHEET_STATES[sheet['status']]}” nên không sửa được.")
+        scheme = self.live_scheme(r, info["course_code"], info["term_id"])
+        if scheme is None:
+            raise conflict("NO_SCHEME", "Học phần chưa có cơ cấu điểm. Trưởng bộ môn hoặc Phòng Quản lý đào tạo đặt cơ cấu trước khi nhập điểm.")
+        if "revision" in payload and number_of(payload, "revision", "Phiên bản của bảng điểm", 0, 10**6) != (sheet["revision"] if sheet else 0):
+            raise conflict("STALE_SHEET", "Bảng điểm vừa được lưu ở nơi khác. Tải lại để xem chỗ thay đổi rồi lưu tiếp.")
+        return info, sheet, scheme
+
+    @staticmethod
+    def _expect(sheet: Mapping[str, Any] | None, scheme: Mapping[str, Any], people: int) -> dict[str, int]:
+        return {"sheet": sheet["revision"] if sheet else 0, "scheme": scheme["revision"], "people": people}
+
+    def _plan_save(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        only(payload, {"section_id", "revision", "marks", "standings"})
+        number_of(payload, "revision", "Phiên bản của bảng điểm", 0, 10**6)
+        info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.enter")
+        components = {c.key: c for c in g.components_from(scheme["components"])}
+        enrolled, people = {e["id"]: e for e in self.k.class_list(r, info["id"])}, self.k.students()
+        marks, standings = self.marks_of(r, sheet)
+        plan = Plan(expect=self._expect(sheet, scheme, len(enrolled)))
+        given, held = payload.get("marks") or [], payload.get("standings") or []
+        if not isinstance(given, list) or not isinstance(held, list) or len(given) > MAX_PEOPLE * g.MAX_COMPONENTS or len(held) > MAX_PEOPLE:
+            raise invalid("Bảng điểm gửi lên không hợp lệ.")
+        new: dict[str, dict[str, int | None]] = {}
+        for m in given:
+            if not isinstance(m, dict):
+                raise invalid("Bảng điểm gửi lên không hợp lệ.")
+            only(m, {"enrolment_id", "component_key", "value"})
+            eid, key = str(m.get("enrolment_id")), str(m.get("component_key"))
+            if eid not in enrolled or key not in components:
+                raise invalid("Có dòng không thuộc lớp hoặc không đúng thành phần điểm. Tải lại bảng điểm.", "NOT_IN_CLASS")
+            if key in new.setdefault(eid, {}):
+                raise invalid("Một ô điểm được gửi hai lần.")
+            value: int | None = None
+            if m.get("value") not in (None, ""):
+                try:
+                    value, rounded = g.parse_mark(m["value"])
+                except ValueError as exc:
+                    plan.problems.append({"code": "BAD_MARK", "ref": eid, "component_key": key,
+                                          "message": f"{self.who(enrolled[eid], people)}, {components[key].label}: {exc}"})
+                    new[eid][key] = None
+                    continue
+                if rounded:
+                    plan.warnings.append(f"{self.who(enrolled[eid], people)}, {components[key].label}: {str(m['value']).strip()} sẽ lưu là {g.mark_text(value)}.")
+            new[eid][key] = value
+        changed = {eid: {key: v for key, v in row.items() if v != marks.get(eid, {}).get(key)} for eid, row in new.items()}
+        changed = {eid: row for eid, row in changed.items() if row}
+        stand = self._given_standings(r, info, held, enrolled, standings, people, plan)
+        if not changed and not stand and not plan.problems:
+            plan.problems.append({"code": "NOTHING_CHANGED", "message": "Không có gì thay đổi để lưu."})
+        cells = sum(len(row) for row in changed.values())
+        removed = sum(v is None for row in changed.values() for v in row.values())
+        plan.effects = [f"Lưu {cells - removed} điểm" + (f", xóa {removed} điểm" if removed else "") + (f", {len(stand)} ghi chú tình trạng" if stand else "")
+                        + f" của lớp {info['section_code']}. Sinh viên chưa thấy điểm này cho đến khi công bố."]
+        if sheet is not None and sheet["shared_at"] and any(components[key].kind == g.PROCESS for row in changed.values() for key in row):
+            plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu.")
+        plan.data = {"info": info, "sheet": sheet, "changed": changed, "stand": stand, "cells": cells}
+        return plan
+
+    def _given_standings(self, r: Any, info: Mapping[str, Any], held: Iterable[Any], enrolled: Mapping[str, Row], standings: Mapping[str, Row],
+                         people: Mapping[str, Mapping[str, Any]], plan: Plan) -> dict[str, tuple[str, str]]:
+        """enrolment -> (standing, why an F for absence is not applied), only the ones that change something."""
+        found: dict[str, tuple[str, str]] = {}
+        absences = self.attendance.absences(r, info)
+        for s in held:
+            if not isinstance(s, dict):
+                raise invalid("Bảng điểm gửi lên không hợp lệ.")
+            only(s, {"enrolment_id", "standing", "waiver"})
+            eid, standing = str(s.get("enrolment_id")), str(s.get("standing"))
+            if eid not in enrolled or eid in found or standing not in g.STANDINGS:
+                raise invalid("Tình trạng điểm không hợp lệ. Tải lại bảng điểm.")
+            old, name = standings.get(eid), self.who(enrolled[eid], people)
+            before = (old["standing"], old["waiver"]) if old else (g.NORMAL, "")
+            over = absences[eid].level == OVER_LIMIT
+            waiver = reason_of(s, "waiver", required=False, label=f"{name}: lý do không áp dụng điểm F")
+            if standing == g.ABSENCE_F and not over:
+                plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá 20% nên không ghi điểm F do nghỉ học."})
+            if waiver and (not over or standing == g.ABSENCE_F):
+                waiver = ""
+            if (standing, waiver) == before:
+                continue
+            if g.RECOGNISED in (standing, before[0]):
+                plan.problems.append({"code": "OFFICE_ONLY", "ref": eid, "message": f"{name}: công nhận tín chỉ do Phòng Quản lý đào tạo ghi."})
+            found[eid] = (standing, waiver)
+        return found
+
+    def _save(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        d = plan.data
+        sheet_id = self.ensure_sheet(c, d["info"]["id"], d["sheet"])
+        for eid, row in d["changed"].items():
+            self.put_marks(c, r, sheet_id, eid, row, identity.subject_id)
+        for eid, (standing, waiver) in d["stand"].items():
+            self.put_standing(c, r, sheet_id, eid, standing, waiver, identity.subject_id)
+        if d["sheet"] is not None:
+            self.k.update(c, "rec_grade_sheets", sheet_id, {})
+        return {"section_id": d["info"]["id"], "revision": (d["sheet"]["revision"] if d["sheet"] else 0) + 1,
+                "_audit": {"resource": d["info"]["id"], "marks": d["cells"], "standings": len(d["stand"])}}
+
+    # --------------------------------------------------------------------------------------------------- from a file
+    def import_preview(self, identity: IdentityContext, section_id: str, revision: int, rows: list[list[Any]]) -> Row:
+        """Marks read from a table, as a preview of `grades.save`. One wrong row and nothing can be confirmed."""
+        r = self.k.store
+        self.k.require(identity, "grades.enter")
+        info, _, scheme = self._open_sheet(r, identity, {"section_id": section_id, "revision": revision}, "grades.enter")
+        components, people = g.components_from(scheme["components"]), self.k.students()
+        problems, warnings, marks = self._read_marks(rows, components, {e["student_code"]: e for e in self.k.class_list(r, info["id"])}, people)
+        if problems:
+            return {"preview_id": None, "action": "grades.save", "label": "Nhập điểm từ tệp", "effects": [], "warnings": warnings, "problems": problems,
+                    "can_confirm": False, "expires_at": None}
+        preview = self.k.preview(identity, "grades.save", {"section_id": section_id, "revision": revision, "marks": marks, "standings": []})
+        return {**preview, "warnings": [*warnings, *preview["warnings"]]}
+
+    @staticmethod
+    def _read_marks(rows: list[list[Any]], components: Sequence[g.Component], enrolled: Mapping[str, Row],
+                    people: Mapping[str, Mapping[str, Any]]) -> tuple[list[Row], list[str], list[Row]]:
+        head = next((n for n, row in enumerate(rows[:20]) if any(plain(v) in _CODE_HEADS for v in row)), None)
+        if head is None:
+            return [{"code": "NO_CODE_COLUMN", "message": "Tệp thiếu cột “Mã sinh viên”. Điểm chỉ được ghép theo mã, không theo tên."}], [], []
+        titles = [re.sub(r"\s*\(.*\)$", "", plain(v)) for v in rows[head]]
+        columns: dict[str, int] = {}
+        for c in components:
+            at = [n for n, title in enumerate(titles) if title and title in (plain(c.label), plain(c.key))]
+            if len(at) > 1:
+                return [{"code": "COLUMN_TWICE", "row": head + 1, "message": f"Dòng {head + 1}: cột “{c.label}” xuất hiện hai lần."}], [], []
+            if at:
+                columns[c.key] = at[0]
+        if not columns:
+            return [{"code": "NO_MARK_COLUMN", "row": head + 1,
+                     "message": f"Dòng {head + 1}: không có cột điểm nào. Cần một trong các cột: {', '.join(c.label for c in components)}."}], [], []
+        problems: list[Row] = []
+        warnings = [f"Tệp không có cột “{c.label}”; điểm đã nhập của cột này giữ nguyên." for c in components if c.key not in columns]
+        code_at = next(n for n, title in enumerate(titles) if title in _CODE_HEADS)
+        name_at = next((n for n, title in enumerate(titles) if title in _NAME_HEADS), None)
+        marks: list[Row] = []
+        seen: dict[str, int] = {}
+        for no, row in enumerate(rows[head + 1:], head + 2):
+            def cell(at: int | None, row: list[Any] = row) -> Any:
+                return row[at] if at is not None and at < len(row) else None
+            code = str(cell(code_at) if cell(code_at) is not None else "").strip().lstrip("'")
+            values = {key: cell(at) for key, at in columns.items() if cell(at) not in (None, "")}
+            if not code:
+                if values:
+                    problems.append({"code": "NO_CODE", "row": no, "message": f"Dòng {no}: có điểm nhưng thiếu mã sinh viên."})
+                continue
+            if code not in enrolled:
+                problems.append({"code": "UNKNOWN_CODE", "row": no, "message": f"Dòng {no}: mã {code[:20]} không có trong danh sách lớp."})
+                continue
+            if code in seen:
+                problems.append({"code": "CODE_TWICE", "row": no, "message": f"Dòng {no}: mã {code} đã có ở dòng {seen[code]}."})
+                continue
+            seen[code] = no
+            name, listed = cell(name_at), (people.get(code) or {}).get("display_name")
+            if name and listed and plain(name) != plain(listed):
+                warnings.append(f"Dòng {no}: tên trong tệp là “{str(name)[:60]}”, hệ thống ghi “{listed}”. Điểm được ghép theo mã {code}.")
+            for key, value in values.items():
+                try:
+                    g.parse_mark(value)
+                except ValueError as exc:
+                    problems.append({"code": "BAD_MARK", "row": no, "message": f"Dòng {no}, mã {code}, {next(c.label for c in components if c.key == key)}: {exc}"})
+                    continue
+                marks.append({"enrolment_id": enrolled[code]["id"], "component_key": key, "value": value})
+        if len(seen) > MAX_PEOPLE:
+            problems.append({"code": "TOO_MANY_ROWS", "message": f"Tệp có quá {MAX_PEOPLE} sinh viên."})
+        absent = len(enrolled) - len(seen)
+        if absent and not problems:
+            warnings.append(f"{absent} sinh viên của lớp không có trong tệp; điểm của họ giữ nguyên.")
+        if not marks and not problems:
+            problems.append({"code": "NO_MARKS", "message": "Tệp không có điểm nào."})
+        return problems, warnings, marks
+
+    # -------------------------------------------------------------------------------------------- share, recognise
+    def _plan_share(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        only(payload, {"section_id"})
+        info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.enter")
+        names = [c.label for c in g.components_from(scheme["components"]) if c.kind == g.PROCESS]
+        if sheet is None or not names:
+            raise conflict("NOTHING_TO_SHARE", "Chưa có điểm quá trình nào để cho sinh viên xem.")
+        if sheet["shared_at"]:
+            raise conflict("ALREADY_SHARED", "Sinh viên đã xem được điểm quá trình của lớp này.")
+        enrolled, people = self.k.class_list(r, info["id"]), self.k.students()
+        plan = Plan(effects=[f"Sinh viên lớp {info['section_code']} xem được: {', '.join(names)}. Điểm thi và điểm học phần vẫn chờ công bố."],
+                    expect=self._expect(sheet, scheme, len(enrolled)), data={"info": info, "sheet": sheet})
+        plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Đã có điểm quá trình: {info['course_name']}",
+                         "body": f"Giảng viên lớp {info['section_code']} đã cho xem điểm quá trình. Bạn kiểm tra và phản hồi trước kỳ thi.",
+                         "link": self.k.class_link(info, "grades")} for e in enrolled if (to := self.k.account_of(e, people))]
+        return plan
+
+    def _share(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        self.k.update(c, "rec_grade_sheets", plan.data["sheet"]["id"], {"shared_at": self.k.stamp()})
+        return {"section_id": plan.data["info"]["id"], "_audit": {"resource": plan.data["info"]["id"]}}
+
+    def _plan_recognise(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        only(payload, {"section_id", "enrolment_id", "recognised", "reason"})
+        info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.publish")
+        enrolled = {e["id"]: e for e in self.k.class_list(r, info["id"])}
+        e = enrolled.get(payload.get("enrolment_id"))
+        if e is None:
+            raise missing("sinh viên trong lớp")
+        if type(payload.get("recognised")) is not bool:
+            raise invalid("Chọn công nhận hoặc bỏ công nhận tín chỉ.")
+        reason, on = reason_of(payload), payload["recognised"]
+        held = self.marks_of(r, sheet)[1].get(e["id"])
+        if on == bool(held and held["standing"] == g.RECOGNISED):
+            raise conflict("NOTHING_CHANGED", "Tình trạng của sinh viên này không đổi.")
+        name = self.who(e, self.k.students())
+        return Plan(effects=[f"Ghi công nhận tín chỉ (R) cho {name}: không cần điểm thành phần." if on else f"Bỏ công nhận tín chỉ của {name}."],
+                    expect=self._expect(sheet, scheme, len(enrolled)), data={"info": info, "sheet": sheet, "e": e, "on": on, "reason": reason})
+
+    def _recognise(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        d = plan.data
+        sheet_id = self.ensure_sheet(c, d["info"]["id"], d["sheet"])
+        self.put_standing(c, r, sheet_id, d["e"]["id"], g.RECOGNISED if d["on"] else g.NORMAL, "", identity.subject_id)
+        if d["sheet"] is not None:
+            self.k.update(c, "rec_grade_sheets", sheet_id, {})
+        return {"section_id": d["info"]["id"], "_audit": {"resource": d["info"]["id"], "enrolment": d["e"]["id"], "recognised": d["on"], "reason": d["reason"]}}
+
+    # --------------------------------------------------------------------------------------------------------- submit
+    def _plan_submit(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        only(payload, {"section_id"})
+        info, sheet, scheme = self._open_sheet(r, identity, payload, "grades.enter")
+        components, enrolled = g.components_from(scheme["components"]), self.k.class_list(r, info["id"])
+        (marks, standings), people = self.marks_of(r, sheet), self.k.students()
+        absences = self.attendance.absences(r, info)
+        plan = Plan(expect=self._expect(sheet, scheme, len(enrolled)))
+        if sheet is None or not enrolled:
+            raise conflict("NOTHING_TO_SEND", "Bảng điểm chưa có gì để gửi.")
+        for e in enrolled:
+            held = standings.get(e["id"])
+            standing, waiver = (held["standing"], held["waiver"]) if held else (g.NORMAL, "")
+            lacking = g.missing_components(components, marks.get(e["id"], {}), standing)
+            if lacking:
+                plan.problems.append({"code": "MARKS_MISSING", "ref": e["id"], "message":
+                                      f"{self.who(e, people)}: thiếu {', '.join(c.label.lower() for c in lacking)}. Nhập điểm hoặc chọn tình trạng thay điểm."})
+            if absences[e["id"]].level == OVER_LIMIT and standing not in (g.ABSENCE_F, g.RECOGNISED) and not waiver:
+                plan.problems.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message":
+                                      f"{self.who(e, people)}: vắng quá 20% (QĐ 1486 Điều 9.3). Ghi điểm F do nghỉ học, hoặc ghi lý do không áp dụng."})
+        lessons = self.k.lessons(r, info)
+        taken = self.attendance.sheets_of(r, info["id"])
+        untaken = sum(1 for x in lessons if not x.cancelled and x.session.starts_at <= self.k.now() and x.key not in taken)
+        if untaken and self.k.enabled("classes.attendance"):
+            plan.warnings.append(f"Còn {untaken} buổi đã dạy chưa điểm danh. Gửi rồi thì chỉ Phòng Quản lý đào tạo sửa được điểm danh.")
+        final = [x for x in self.k.snapshot(r).exams if x.section_id == info["id"] and x.kind == "FINAL" and x.starts_at > self.k.now()]
+        if final:
+            plan.warnings.append("Lớp chưa đến ngày thi cuối kỳ.")
+        route = self.approver_route(info)
+        to = (self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) if route == "HEAD"
+              else self.k.holders("grades.publish", without=identity.subject_id))
+        plan.effects = [f"Gửi bảng điểm {len(enrolled)} sinh viên của lớp {info['section_code']} cho "
+                        + ("trưởng bộ môn duyệt." if route == "HEAD" else "Phòng Quản lý đào tạo duyệt."),
+                        "Sau khi gửi, bạn không sửa được điểm và điểm danh nữa, trừ khi bảng điểm bị trả lại."]
+        plan.notices = [{"to": person, "kind": NOTIFY, "title": f"Bảng điểm chờ duyệt: {info['section_code']}",
+                         "body": f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đang chờ bạn duyệt.", "link": "/grades/approvals"} for person in to]
+        kept = {"grading": scheme["grading"], "components": scheme["components"], "revision": scheme["revision"]}
+        plan.data = {"info": info, "sheet": sheet, "scheme": kept, "people": len(enrolled)}
+        return plan
+
+    def _submit(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        d = plan.data
+        self.k.update(c, "rec_grade_sheets", d["sheet"]["id"], {
+            "status": SUBMITTED, "scheme": json.dumps(d["scheme"], ensure_ascii=False), "submitted_by": identity.subject_id, "submitted_at": self.k.stamp(),
+            "approved_by": None, "approved_at": None, "note": ""})
+        return {"section_id": d["info"]["id"], "status": SUBMITTED, "_audit": {"resource": d["info"]["id"], "students": d["people"]}}

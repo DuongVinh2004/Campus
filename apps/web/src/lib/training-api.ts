@@ -429,7 +429,7 @@ export const FINDING_LABEL: Record<string, string> = {
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", SECTION_NOT_OFFERED: "Lớp không mở cho bạn", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
-  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
+  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PREREQUISITE_PENDING: "Học phần tiên quyết chưa có điểm", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
   MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
   COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",

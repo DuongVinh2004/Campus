@@ -1,0 +1,136 @@
+"""Tables to and from spreadsheet files (.xlsx, and .csv for reading).
+
+A file somebody uploads is untrusted. openpyxl does not guard against XML bombs, so the archive is judged before openpyxl opens
+it: size, number of parts, unpacked size, no document type or entity in any part, no macro. Cells are read as they were typed;
+a formula comes out as its text ("=A1+1"), so whoever checks the value refuses it by its row.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import zipfile
+from collections.abc import Mapping
+from datetime import date, datetime
+from typing import Any
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from campus247.ports.campus_ops import OpsError
+
+MAX_BYTES = 1024 * 1024
+MAX_PARTS, MAX_UNPACKED = 200, 20 * 1024 * 1024
+MAX_ROWS, MAX_COLUMNS = 600, 40  # rows with the title and the heading; the caller has its own limit of people
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_RUNS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _refuse(message: str) -> OpsError:
+    return OpsError(422, "FILE_REFUSED", message)
+
+
+def safe(value: Any) -> Any:
+    """A text a spreadsheet would run as a formula is stored as plain text."""
+    return "'" + value if isinstance(value, str) and value[:1] in _RUNS else value
+
+
+def write_table(table: Mapping[str, Any]) -> bytes:
+    """{sheet, title: [lines], columns, rows, widths?} as an .xlsx file. Texts stay texts: a student code keeps its leading zeros."""
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.title = str(table["sheet"])[:31]
+    for line in table.get("title", ()):
+        sheet.append([safe(line)])
+    if table.get("title"):
+        sheet.cell(1, 1).font = Font(bold=True, size=13)
+        sheet.append([])
+    sheet.append([safe(c) for c in table["columns"]])
+    head = sheet.max_row
+    for cell in sheet[head]:
+        cell.font, cell.fill = Font(bold=True), PatternFill("solid", fgColor="E8EEF7")
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    for row in table["rows"]:
+        sheet.append([safe(v) for v in row])
+    for n, column in enumerate(table["columns"], 1):
+        longest = max([len(str(column)), *(len(str(row[n - 1] if row[n - 1] is not None else "")) for row in table["rows"])], default=8)
+        letter = get_column_letter(n)
+        sheet.column_dimensions[letter].width = min(max(longest + 2, 6), 40)
+        for cell in sheet[letter][head:]:
+            if isinstance(cell.value, str):
+                cell.number_format = "@"
+    sheet.freeze_panes = sheet.cell(head + 1, 1)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def _check_archive(data: bytes) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            parts = archive.infolist()
+            if len(parts) > MAX_PARTS or sum(p.file_size for p in parts) > MAX_UNPACKED:
+                raise _refuse("Tệp giải nén ra quá lớn. Lưu lại bảng tính chỉ có một trang rồi thử lại.")
+            if any("vbaproject" in p.filename.lower() for p in parts):
+                raise _refuse("Tệp có macro. Lưu lại dưới dạng .xlsx rồi thử lại.")
+            if any(p.flag_bits & 1 for p in parts):
+                raise _refuse("Tệp đặt mật khẩu nên không đọc được.")
+            for part in parts:
+                if part.filename.lower().endswith((".xml", ".rels", ".vml")):
+                    text = archive.read(part)
+                    # A part in UTF-16 or UTF-32 could hide the two words below; Excel writes UTF-8.
+                    if b"\x00" in text or b"<!DOCTYPE" in text or b"<!ENTITY" in text:
+                        raise _refuse("Tệp có nội dung không được phép. Mở bằng Excel, lưu lại rồi thử lại.")
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, ValueError) as exc:
+        raise _refuse("Không đọc được tệp. Hãy dùng tệp Excel (.xlsx) hoặc .csv.") from exc
+
+
+def _cell(value: Any) -> Any:
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return value.strip() if isinstance(value, str) else value
+
+
+def _csv_rows(data: bytes) -> list[list[Any]]:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise _refuse("Tệp .csv cần lưu bằng mã UTF-8.") from exc
+    if "\x00" in text:
+        raise _refuse("Không đọc được tệp. Hãy dùng tệp Excel (.xlsx) hoặc .csv.")
+    first = text.split("\n", 1)[0]
+    separator = max(";,\t", key=first.count)
+    try:
+        return [list(row) for row in csv.reader(io.StringIO(text), delimiter=separator)]
+    except csv.Error as exc:
+        raise _refuse("Tệp .csv không đúng định dạng.") from exc
+
+
+def read_table(data: bytes) -> list[list[Any]]:
+    """The cells of the first sheet, row by row; empty rows keep their place so that a row number is the one Excel shows."""
+    if not data:
+        raise _refuse("Tệp trống.")
+    if len(data) > MAX_BYTES:
+        raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 1 MB.")
+    if data[:4] != b"PK\x03\x04":
+        rows = _csv_rows(data)
+    else:
+        _check_archive(data)
+        try:
+            book = load_workbook(io.BytesIO(data), read_only=True, data_only=False, keep_links=False)
+            rows = []
+            for row in book.worksheets[0].iter_rows(max_row=MAX_ROWS + 1, max_col=MAX_COLUMNS, values_only=True):
+                rows.append(list(row))
+            book.close()
+        except OpsError:
+            raise
+        except Exception as exc:  # noqa: BLE001 -- openpyxl raises many kinds of errors for a damaged file; all mean "not readable"
+            raise _refuse("Không đọc được bảng tính. Mở bằng Excel, lưu lại rồi thử lại.") from exc
+    while rows and not any(v not in (None, "") for v in rows[-1]):
+        rows.pop()
+    if len(rows) > MAX_ROWS:
+        raise _refuse(f"Tệp có quá nhiều dòng (tối đa {MAX_ROWS}).")
+    return [[_cell(v) for v in row[:MAX_COLUMNS]] for row in rows]

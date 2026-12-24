@@ -72,7 +72,14 @@ export const FEATURE_KEYS = [
   "input.voice",
   "output.read_aloud",
   "training.office",
-  "training.registration"
+  "training.registration",
+  "classes.workspace",
+  "classes.attendance",
+  "grades.book",
+  "grades.transcript",
+  "grades.student_record",
+  "account.profile",
+  "account.management"
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
@@ -148,7 +155,14 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "input.voice": false,
   "output.read_aloud": false,
   "training.office": false,
-  "training.registration": false
+  "training.registration": false,
+  "classes.workspace": false,
+  "classes.attendance": false,
+  "grades.book": false,
+  "grades.transcript": false,
+  "grades.student_record": false,
+  "account.profile": false,
+  "account.management": false
 };
 export const NAV_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -169,7 +183,12 @@ export const NAV_FEATURE: Record<string, FeatureKey> = {
   "training": "training.office",
   "trainingApprovals": "training.office",
   "trainingAssignments": "training.office",
-  "registration": "training.registration"
+  "registration": "training.registration",
+  "classes": "classes.workspace",
+  "gradeApprovals": "grades.book",
+  "grades": "grades.transcript",
+  "studentRecords": "grades.student_record",
+  "account": "account.profile"
 };
 export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -196,5 +215,10 @@ export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "knowledge/policy-impact": "policy.impact",
   "services/procedures": "agent.procedures",
   "training": "training.office",
-  "registration": "training.registration"
+  "registration": "training.registration",
+  "classes": "classes.workspace",
+  "grades/approvals": "grades.book",
+  "grades": "grades.transcript",
+  "student-records": "grades.student_record",
+  "account": "account.profile"
 };

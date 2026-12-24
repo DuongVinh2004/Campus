@@ -10,7 +10,7 @@ nothing, by design, and say so in their docstrings.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Protocol
@@ -66,6 +66,7 @@ RULES: dict[str, tuple[str, str]] = {
     "COREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "COREQUISITE_DROP": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "PREREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
+    "PREREQUISITE_PENDING": (WARN, "QĐ 1486 Điều 3.2b"),
     "PRIOR_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "FINAL_OUTSIDE_EXAM_WEEKS": (BLOCK, "QĐ 1486 Điều 6.2"),
     "MIDTERM_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
@@ -476,8 +477,15 @@ def prerequisite_missing(course_code: str, prerequisites: Collection[str], grade
     this finds nothing (the data to judge does not exist yet), it does not pretend the prerequisite is met."""
     if grades is None:
         return []
-    return [finding("PREREQUISITE_MISSING", f"Học phần {course_code} cần học và đạt học phần tiên quyết {a}.", a)
+    return [finding("PREREQUISITE_PENDING", f"Học phần tiên quyết {a} của {course_code} chưa có điểm công bố.", a)
+            if _pending(grades, a) else finding("PREREQUISITE_MISSING", f"Học phần {course_code} cần học và đạt học phần tiên quyết {a}.", a)
             for a in sorted(prerequisites) if not grades.passed(a)]
+
+
+def _pending(grades: GradesProvider, course_code: str) -> bool:
+    """Taken, but the marks are not published yet. A provider that has no such state does not define ``pending``."""
+    pending: Callable[[str], bool] | None = getattr(grades, "pending", None)
+    return pending is not None and pending(course_code)
 
 
 def prior_missing(course_code: str, priors: Collection[str], grades: GradesProvider | None) -> list[Finding]:

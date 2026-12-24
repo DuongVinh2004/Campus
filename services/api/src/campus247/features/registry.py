@@ -12,7 +12,7 @@ KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 FORBIDDEN_NAME_PARTS = ("confirm", "auth", "verify")  # a switch must never weaken a safety check (README §2, F0 §6)
 AREAS = {"core", "chat", "assistant", "services", "campus", "learning", "knowledge", "admin", "web", "ai",
          "announcements", "policy", "agent", "proactive", "input", "output", "identity", "notifications", "tickets",
-         "rooms", "schedule", "reminders", "ops", "training"}
+         "rooms", "schedule", "reminders", "ops", "training", "classes", "grades", "account"}
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ def _learning(key, title, *patterns, **kw) -> FeatureDefinition:
 _LRN = "/v1/learning"
 FEATURES: tuple[FeatureDefinition, ...] = (
     # ---- locked core
-    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/users/me", "/v1/knowledge/platform/session"), pages=("login",), client_visible=False),
+    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/users/me", "/v1/knowledge/platform/session", "/v1/account/password"), pages=("login",), client_visible=False),
     _f("core.health", "Kiểm tra sức khỏe", "core", locked=True, api_prefixes=("/health",), client_visible=False),
     _f("core.privacy", "Quyền riêng tư", "core", locked=True, api_prefixes=("/v1/privacy/",), pages=("privacy",), nav_keys=("privacy",), client_visible=False),
     _f("core.features", "Trang bật, tắt tính năng", "core", locked=True, api_prefixes=("/v1/features", "/v1/admin/features"), pages=("admin/features",), client_visible=False),
@@ -185,6 +185,26 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
        api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
        limitation="Kiểm tiên quyết dùng bảng điểm mô phỏng (gắn nhãn); chưa nối bảng điểm thật."),
+    # ---- class records and accounts (docs/ACADEMIC_RECORDS_PLAN_20261224.md section 7.5): off until the owner turns them on.
+    # rec_* tables are created only when the API starts with classes.workspace on.
+    _f("classes.workspace", "Lớp của tôi: lớp dạy, lớp học và danh sách lớp", "classes", default=False, startup_wired=True,
+       depends_on=("training.office",), api_prefixes=("/v1/classes",), pages=("classes",), nav_keys=("classes",), jobs=("records_reminders",),
+       limitation="Lớp và danh sách lớp là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
+    _f("classes.attendance", "Điểm danh, tỉ lệ vắng và đơn xin nghỉ buổi học", "classes", default=False, depends_on=("classes.workspace",),
+       api_patterns=(r"^/v1/classes/[^/]+/(sessions/.+/)?attendance(/me)?$", r"^/v1/classes/leave-requests(/.*)?$", r"^/v1/classes/previews(/.*)?$")),
+    _f("grades.book", "Sổ điểm: nhập, duyệt, công bố", "grades", default=False, depends_on=("classes.workspace",),
+       api_prefixes=("/v1/grades",), pages=("grades/approvals",), nav_keys=("gradeApprovals",),
+       limitation="Điểm nhập ở đây chưa chuyển sang hệ thống của HUCE."),
+    _f("grades.transcript", "Kết quả học tập của sinh viên", "grades", default=False, depends_on=("grades.book",),
+       api_patterns=(r"^/v1/grades/me$",), pages=("grades",), nav_keys=("grades",),
+       limitation="Chỉ có kết quả đã công bố trong ứng dụng này, không phải bảng điểm toàn khóa của HUCE."),
+    _f("grades.student_record", "Tra hồ sơ sinh viên cho cán bộ", "grades", default=False, depends_on=("grades.transcript",),
+       api_prefixes=("/v1/student-records",), pages=("student-records",), nav_keys=("studentRecords",)),
+    _f("account.profile", "Thông tin cá nhân, đổi mật khẩu, phiên đăng nhập", "account", default=False,
+       api_prefixes=("/v1/account",), pages=("account",), nav_keys=("account",)),
+    _f("account.management", "Tạo, sửa tài khoản và cấp mật khẩu tạm", "account", default=False, depends_on=("account.profile",),
+       api_patterns=(r"^/v1/admin/accounts/(?!([^/]+/lock)?$).+",),
+       limitation="Chưa nối đăng nhập một lần (SSO) của HUCE và chưa có dịch vụ gửi email."),
 )
 
 BY_KEY: dict[str, FeatureDefinition] = {f.key: f for f in FEATURES}
