@@ -19,6 +19,10 @@ async function as(browser: Browser, username: string, path: string) {
   return page;
 }
 
+test.afterEach(async ({ browser }) => {
+  for (const context of browser.contexts()) await context.close();
+});
+
 test("a wrong password is refused, and the way to help and privacy is open without an account", async ({ page }) => {
   await signIn(page, "student", "not-this-one");
   await expect(page.getByRole("alert").filter({ hasText: "không đúng" })).toBeVisible();
@@ -69,13 +73,16 @@ test("a student books a room, sees it and cancels it", async ({ browser }) => {
   await expect(page.getByTestId("my-bookings").getByText("Đã hủy").first()).toBeVisible();
 });
 
-test("the assistant says so when it has no source, and keeps the question", async ({ browser }) => {
+test("when no answer can be written the assistant says so, and the question is not lost", async ({ browser }) => {
   const page = await as(browser, "student", "/chat");
   const box = page.getByRole("textbox", { name: "Đặt câu hỏi", exact: true });
   await box.fill("Cảnh báo học tập bao nhiêu lần thì buộc thôi học?");
   await box.press("Enter");
   await expect(page.getByText("Cảnh báo học tập bao nhiêu lần thì buộc thôi học?").first()).toBeVisible();
-  await expect(page.locator("main")).toContainText(/chưa tìm thấy|chưa đủ căn cứ|chưa trả lời được|chưa sẵn sàng/i, { timeout: 30_000 });
+  await expect(page.getByRole("log")).toContainText("Chưa nhận được câu trả lời trọn vẹn", { timeout: 30_000 });
+  await expect(page.getByRole("log").getByRole("button", { name: "Thử lại" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Cảnh báo học tập bao nhiêu lần thì buộc thôi học?" })).toBeVisible();
 });
 
 test("each account sees its own menu, and a page of another role is closed", async ({ browser }) => {
@@ -92,6 +99,7 @@ test("signing out closes the pages of the account", async ({ browser }) => {
   const page = await as(browser, "student", "/tickets");
   await page.getByRole("button", { name: /Mở mục tài khoản|Tài khoản:/ }).first().click();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.waitForURL("**/login");
   await page.goto("/tickets");
   await expect(page.getByRole("link", { name: "Đăng nhập" }).first()).toBeVisible();
   expect((await page.request.get("/v1/tickets")).status()).toBe(401);
