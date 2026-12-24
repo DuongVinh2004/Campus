@@ -89,6 +89,10 @@ sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollba
   written at that moment is cut off.
 - **Database:** a migration only adds (new table, new column that may be empty). Remove or rename in a later version, when the one that
   used it can no longer come back. That is what makes the rollback safe: it never touches the data.
+- **Accounts after a rollback:** older code does not know the accounts made or changed in the app: old passwords, roles and closed sessions count
+  again. `rollback` first prints who that is (`check_academic_records.py --before-rollback`, identifiers only); lock or reset them before people return.
+- **Commands and settings of the kit** (`/usr/local/sbin/campus247-*`, unit drop-ins, journald, logrotate, watchdog) go in with a deploy and come
+  out with its rollback.
 - **Test account:** `{"username": …, "password": …}` of a test student, mode 0600. Without `--account` the smoke test checks pages and refusals only. With it,
   one question is really asked (a fraction of a cent) and one booking is previewed, never confirmed.
 - **First time on a server installed before this script:** take `deploy.py` and `smoke.py` out of the bundle into an empty folder and run them there.
@@ -127,7 +131,7 @@ the learning database.
 
 Alerts: the channels of `/etc/campus247/alerts.env` are used by the watchdog, by the API (backup, spend, error rate, quality) and by
 the `OnFailure=` alert of the backup, compaction, restore-drill and retrieval-check jobs. **Copy backups off the server** (another host or object storage):
-a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys): protect them like the server.
+a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys, and the password hashes of the accounts kept in the main store): protect them like the server.
 
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into
 an empty root and start the stack. `restore` refuses to overwrite existing files or a non-empty database unless `--force`.

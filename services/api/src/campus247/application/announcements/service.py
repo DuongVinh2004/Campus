@@ -54,8 +54,9 @@ CREATE TABLE IF NOT EXISTS ann_previews(
   id TEXT PRIMARY KEY, actor_subject_id TEXT NOT NULL, action TEXT NOT NULL, announcement_id TEXT NOT NULL,
   payload TEXT NOT NULL DEFAULT '{}', payload_hash TEXT NOT NULL, row_version INTEGER NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
 CREATE TABLE IF NOT EXISTS ann_idempotency(
-  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, result TEXT NOT NULL, at TEXT NOT NULL, request TEXT NOT NULL DEFAULT '',
-  PRIMARY KEY(actor_subject_id, key))
+  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, result TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(actor_subject_id, key));
+CREATE TABLE IF NOT EXISTS ann_requests(
+  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, request TEXT NOT NULL, PRIMARY KEY(actor_subject_id, key))
 """
 
 STAFF = {IdentityRole.SUPPORT_OFFICER, IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN}
@@ -113,8 +114,6 @@ class AnnouncementService:
             for column in ("edited_by", "submitted_by"):  # databases made before 2026-12-23
                 if column not in present:
                     c.execute(f"ALTER TABLE ann_announcements ADD COLUMN {column} TEXT")
-            if "request" not in {column["name"] for column in c.execute("PRAGMA table_info(ann_idempotency)").fetchall()}:  # before 2026-12-24
-                c.execute("ALTER TABLE ann_idempotency ADD COLUMN request TEXT NOT NULL DEFAULT ''")
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -405,14 +404,17 @@ class AnnouncementService:
         """The answer already given for `key`. `request` (what is confirmed) must be the one the key was first used for."""
         if not key or len(key) > 200:
             raise AnnouncementError(422, "IDEMPOTENCY_KEY_REQUIRED", "Thiếu Idempotency-Key.")
-        prior = c.execute("SELECT result, request FROM ann_idempotency WHERE actor_subject_id=? AND key=?", (actor.subject_id, key)).fetchone()
-        if prior and prior["request"] not in ("", request):  # "": kept before the request was
+        prior = c.execute("""SELECT i.result, r.request FROM ann_idempotency i LEFT JOIN ann_requests r USING(actor_subject_id, key)
+                             WHERE i.actor_subject_id=? AND i.key=?""", (actor.subject_id, key)).fetchone()
+        if prior and prior["request"] not in (None, request):  # None: kept before the request was
             raise AnnouncementError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một thao tác khác. Hãy xem trước lại rồi xác nhận.")
         return json.loads(prior["result"]) if prior else None
 
     def _remember(self, actor: IdentityContext, key: str, result: dict, c, request: str) -> dict:
-        c.execute("INSERT INTO ann_idempotency(actor_subject_id, key, result, at, request) VALUES(?,?,?,?,?)",
-                  (actor.subject_id, key, json.dumps(result), _iso(self.clock()), request))
+        # What was asked is kept beside, not in a new column: code before 2026-12-24 writes this table without naming its columns, and
+        # has to work again after a rollback.
+        c.execute("INSERT INTO ann_idempotency(actor_subject_id, key, result, at) VALUES(?,?,?,?)", (actor.subject_id, key, json.dumps(result), _iso(self.clock())))
+        c.execute("INSERT INTO ann_requests(actor_subject_id, key, request) VALUES(?,?,?)", (actor.subject_id, key, request))
         return result
 
     def publish_confirm(self, actor: IdentityContext, preview_id: str, token: str, idempotency_key: str) -> dict:

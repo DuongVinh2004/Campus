@@ -60,10 +60,11 @@ class Server:
         (folder / "etc/campus247").mkdir(parents=True)
         (folder / "etc/caddy").mkdir()
         (folder / "etc/systemd/system").mkdir(parents=True)
+        (folder / "sbin").mkdir()
         (folder / "etc/campus247/campus247.env").write_text("CAMPUS247_FRONTEND_NAME=before\n", encoding="utf-8")
         (folder / "etc/caddy/Caddyfile").write_text(CADDY, encoding="utf-8")
         (folder / "opt").mkdir()
-        self.host = deploy.Host(root=folder / "opt", etc=folder / "etc", records=folder / "records", run=self.run, health=lambda: self.reading(),
+        self.host = deploy.Host(root=folder / "opt", etc=folder / "etc", sbin=folder / "sbin", records=folder / "records", run=self.run, health=lambda: self.reading(),
                                 smoke=lambda **_: self.smoke_result, sleep=lambda _: None, free=lambda _: 10**12, now=self.now, say=lambda _: None)
 
     def now(self):
@@ -81,7 +82,7 @@ class Server:
         return ""
 
     def tree(self):
-        roots = (self.host.root, self.host.etc)
+        roots = (self.host.root, self.host.etc, self.host.sbin)
         return {str(p.relative_to(r)): p.read_bytes() for r in roots for p in sorted(r.rglob("*")) if p.is_file()}
 
     def install(self, repository, tmp_path, **options):
@@ -149,6 +150,40 @@ def test_any_failure_leaves_the_server_as_it_was(tmp_path, repository, server, f
     assert server.tree() == before
     assert server.calls[-1] == "systemctl start campus247-worker" and server.calls.count("systemctl start campus247-backup.service") == 1
     assert json.loads((server.host.records / "HISTORY.jsonl").read_text(encoding="utf-8").splitlines()[-1])["result"] == "rolled back"
+
+
+def test_what_the_first_version_with_units_put_on_the_server_goes_with_it(tmp_path, repository, server):
+    """The version before has no install_units.sh to run again: its commands, timers and rotation settings come from the copy."""
+    host, system = server.host, server.host.etc / "systemd/system"
+    (host.etc / "logrotate.d").mkdir()
+    for path, text in {host.sbin / "campus247-backup": "old", host.etc / "logrotate.d/campus247": "rotate", system / "campus247-api.service": "old",
+                       system / "campus247-api.service.d/limits.conf": "own"}.items():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    before, plain = server.tree(), host.run
+
+    def run(args, env=None):
+        if "install_units.sh" in " ".join(args):
+            (host.sbin / "campus247-backup").write_text("new", encoding="utf-8")
+            (host.sbin / "campus247-rehearse").write_text("new", encoding="utf-8")
+            (system / "campus247-offsite-check.timer").write_text("new", encoding="utf-8")
+            (host.etc / "logrotate.d/campus247").unlink()
+        return plain(args, env)
+    host.run = run
+    commit(repository, {"infra/cloud/install_units.sh": "#!/bin/sh\n", "infra/cloud/systemd/campus247-offsite-check.timer": "[Timer]\n"})
+    assert server.install(repository, tmp_path) and (host.sbin / "campus247-rehearse").is_file()
+    deploy.rollback(host)
+    assert server.tree() == before and "systemctl disable --now campus247-offsite-check.timer" in server.calls
+
+
+def test_the_accounts_changed_on_the_web_are_named_before_the_version_goes_back(tmp_path, repository, server):
+    commit(repository, {"scripts/check_academic_records.py": "print()\n"})
+    assert server.install(repository, tmp_path)
+    said, plain = [], server.host.run
+    server.host.say = said.append
+    server.host.run = lambda args, env=None: "abc: mật khẩu cũ\n" if "--before-rollback" in args else plain(args, env)
+    deploy.rollback(server.host)
+    assert any("lock those" in line and "abc: mật khẩu cũ" in line for line in said)
 
 
 def test_nothing_starts_when_the_site_is_ill_the_disk_is_full_or_the_backup_fails(tmp_path, repository, server):

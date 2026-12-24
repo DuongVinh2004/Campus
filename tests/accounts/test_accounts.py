@@ -380,4 +380,6 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
     aw.reset(admin, "sv.an")
     with aw.a.store.tx() as c:
         aw.a.accounts.end_sessions(c, aw.ids["sv.binh"])  # an unlock ends the sessions and keeps the password
-    assert script.passwords_changed(aw.a.store) == [aw.ids["sv.an"]]
+        aw.a.accounts.insert(c, "acc_people", {"id": aw.ids["qldt"], "origin": "FILE", "role": "SUPPORT_OFFICER"})
+    said = dict(line.split(": ", 1) for line in script.comes_back(aw.a.store))
+    assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò cũ"}

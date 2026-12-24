@@ -7,8 +7,9 @@ Attendance marks and scores without a registration or in another class, sheets o
 results that a second computation from the scheme and the marks does not give, versions that are not one current after the other.
 Prints what it found, one line each (ids and codes, no mark), and leaves with 1 when it found anything.
 
---before-rollback: code older than the accounts page reads the account files only, so an old password works again there and the
-sessions that were ended live on. It prints the subject id of every account whose password was changed or handed out on the web.
+--before-rollback: code older than the accounts page reads the account files only, so an old password works again there, a role or
+department that was changed goes back, and the sessions that were ended live on. It prints the subject id of every such account with
+what comes back. Without web changes it prints nothing.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ _ROWS = (
     ("đơn xin nghỉ của người không ghi danh lớp đó", """SELECT x.id FROM rec_leave_requests x LEFT JOIN trn_enrolments e ON e.id = x.enrolment_id
         WHERE e.id IS NULL OR e.section_id <> x.section_id OR e.student_code <> x.student_code"""),
     ("vắng có phép trỏ tới đơn không được duyệt", """SELECT m.id FROM rec_attendance_marks m LEFT JOIN rec_leave_requests x ON x.id = m.leave_id
-        WHERE m.leave_id IS NOT NULL AND m.state = 'EXCUSED' AND (x.id IS NULL OR x.status <> 'APPROVED' OR x.enrolment_id <> m.enrolment_id)"""),
+        WHERE m.leave_id IS NOT NULL AND m.state = 'EXCUSED' AND (x.id IS NULL OR x.status <> 'APPROVED' OR x.student_code <> m.student_code)"""),
     ("điểm của người không ghi danh lớp đó", """SELECT x.id FROM rec_scores x JOIN rec_grade_sheets s ON s.id = x.sheet_id LEFT JOIN trn_enrolments e ON e.id = x.enrolment_id
         WHERE e.id IS NULL OR e.section_id <> s.section_id"""),
     ("kết quả của người không ghi danh lớp đó", """SELECT x.id FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id LEFT JOIN trn_enrolments e ON e.id = x.enrolment_id
@@ -53,30 +54,36 @@ _ROWS = (
 def check(store: Any) -> list[str]:
     """What does not add up, in words."""
     found = [f"{what}: {row['id']}" for what, sql in _ROWS for row in store.query(sql)]
-    k = Records(store, people=lambda: ())
-    infos = {i["id"]: i for i in k.classes_where(store)}
-    lessons = {section: {x.key for x in rows} for section, rows in k.lessons_of(k.snapshot(store), infos.values()).items()}
+    # The office may take a week out of a class that has been called in it (it is warned): that week still belongs to a session of the class.
+    meetings = {(x["section_id"], x["id"]) for x in store.query("SELECT id, section_id FROM trn_meetings")}
     for sheet in store.query("SELECT id, section_id, meeting_key FROM rec_attendance_sheets"):
-        if sheet["section_id"] in lessons and sheet["meeting_key"] not in lessons[sheet["section_id"]]:
+        if (sheet["section_id"], sheet["meeting_key"].rsplit(":", 1)[0]) not in meetings:
             found.append(f"sổ điểm danh của buổi không có trong lịch: {sheet['id']}")
     for row in store.query("""SELECT x.id, x.marks, x.standing, x.score_x10, x.letter, s.scheme FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id"""):
         scheme = json.loads(row["scheme"] or "{}")
+        if scheme and set(json.loads(row["marks"])) - {x["key"] for x in scheme["components"]}:
+            found.append(f"kết quả có điểm của thành phần không có trong cơ cấu: {row['id']}")
         again = g.outcome(g.components_from(scheme["components"]), json.loads(row["marks"]), row["standing"], scheme["grading"]) if scheme else None
         if again is None or (again.score_x10, again.letter) != (row["score_x10"], row["letter"]):
             found.append(f"kết quả khác với tính lại từ điểm thành phần: {row['id']}")
-    for sheet in store.query("""SELECT s.id, s.scheme, c.components, x.component_key FROM rec_grade_sheets s JOIN rec_scores x ON x.sheet_id = s.id JOIN trn_sections t ON t.id = s.section_id
-                                JOIN trn_courses k ON k.id = t.course_id LEFT JOIN rec_grade_schemes c ON c.course_code = k.code AND c.term_id = t.term_id
-                                WHERE s.status <> 'DRAFT' GROUP BY s.id, x.component_key"""):
-        kept = json.loads(sheet["scheme"])["components"] if sheet["scheme"] else json.loads(sheet["components"] or "[]")
-        if sheet["component_key"] not in {c["key"] for c in kept}:
-            found.append(f"điểm của thành phần không có trong cơ cấu: {sheet['id']} {sheet['component_key']}")
     return found
 
 
-def passwords_changed(store: Any) -> list[str]:
+def comes_back(store: Any) -> list[str]:
+    """One line for each account that older code would treat as it was before the web changed it."""
     if store.one("SELECT 1 AS x FROM sqlite_master WHERE name = 'acc_credentials'") is None:
         return []
-    return [row["id"] for row in store.query("SELECT id FROM acc_credentials WHERE password_hash IS NOT NULL ORDER BY id")]
+    found: dict[str, list[str]] = {}
+    for row in store.query("SELECT id, password_hash, sessions_valid_from FROM acc_credentials"):
+        found[row["id"]] = ["mật khẩu cũ"] * (row["password_hash"] is not None) + ["phiên đã đóng"] * (row["sessions_valid_from"] is not None)
+    for row in store.query("SELECT id, role, department_code, heads_department FROM acc_people WHERE origin = 'FILE'"):
+        found.setdefault(row["id"], []).extend(["vai trò cũ"] * (row["role"] is not None)
+                                               + ["đơn vị cũ"] * (row["department_code"] is not None or row["heads_department"] is not None))
+    # "Đăng xuất khỏi thiết bị khác"; an ordinary sign-out is kept in the revocation list that older code reads too.
+    for row in store.query("SELECT DISTINCT resource FROM ops_audit WHERE action = 'account.sessions_closed'"):
+        if "phiên đã đóng" not in found.setdefault(row["resource"], []):
+            found[row["resource"]].append("phiên đã đóng")
+    return [f"{subject}: {', '.join(what)}" for subject, what in sorted(found.items()) if what]
 
 
 def main() -> int:
@@ -87,7 +94,7 @@ def main() -> int:
     args = parser.parse_args()
     store = CampusOpsStore(args.store.resolve(strict=True))
     if args.before_rollback:
-        print("\n".join(passwords_changed(store)))
+        print("\n".join(comes_back(store)))
         return 0
     if store.one("SELECT 1 AS x FROM sqlite_master WHERE name = 'rec_results'") is None:
         print("kho này chưa có bảng lớp học phần (công tắc classes.workspace chưa bật lần nào)")

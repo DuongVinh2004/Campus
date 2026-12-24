@@ -354,3 +354,12 @@ def test_a_key_used_for_one_announcement_does_not_answer_for_another(tmp_path):
     assert svc.publish_confirm(ADMIN, one["preview_id"], one["confirmation_token"], "k")["replayed"] is True
     assert code_of(lambda: svc.publish_confirm(ADMIN, two["preview_id"], two["confirmation_token"], "k")) == "IDEMPOTENCY_KEY_REUSED"
     assert svc.publish_confirm(ADMIN, two["preview_id"], two["confirmation_token"], "k2")["id"] == second
+
+
+def test_the_version_before_can_still_write_after_a_rollback(tmp_path):
+    """Code of before 2026-12-24 writes this table without naming its columns; the data stays when the code goes back."""
+    svc, store, _ = make_service(tmp_path)
+    send(svc, OFFICER, draft())
+    with store.tx() as c:
+        c.execute("INSERT INTO ann_idempotency VALUES(?,?,?,?)", ("s", "k", "{}", "2026-12-23T00:00:00+00:00"))
+    assert count(store, "SELECT count(*) AS n FROM ann_idempotency") == 2

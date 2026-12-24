@@ -126,6 +126,7 @@ class Host:
     """The server. Everything outside the file tree goes through here, so that order and rollback are tested without one."""
     root: Path = Path("/opt/campus247")
     etc: Path = Path("/etc")
+    sbin: Path = Path("/usr/local/sbin")
     records: Path = Path("/var/backups/campus247-releases")
     user: str = "campus247"
     run: Callable[..., str] = run_command
@@ -146,7 +147,13 @@ class Host:
 
     def settings(self) -> list[Path]:
         """Files outside the tree that a deploy may change."""
-        return [self.env_file, self.caddyfile, *sorted((self.etc / "systemd/system").glob("campus247-*.*"))]
+        return [self.env_file, self.caddyfile, *self.installed_by_kit()]
+
+    def installed_by_kit(self) -> list[Path]:
+        """What install_units.sh writes: units with their drop-ins, the journal and rotation settings, the commands."""
+        units = [p for p in (self.etc / "systemd/system").rglob("*") if p.is_file() and p.relative_to(self.etc / "systemd/system").parts[0].startswith("campus247-")]
+        single = [self.etc / "systemd/journald.conf.d/campus247.conf", self.etc / "logrotate.d/campus247", self.etc / "campus247/watchdog.env"]
+        return sorted([*units, *(p for p in single if p.is_file()), *self.sbin.glob("campus247-*")])
 
     def python(self, *args: str) -> list[str]:
         return ["runuser", "-u", self.user, "--", str(self.root / ".venv/bin/python"), "-B", *args]
@@ -236,7 +243,7 @@ def save(host: Host, folder: Path, plan: dict) -> None:
                 tar.add(host.root / name, arcname=name, recursive=False)
     for path in host.settings():
         if path.is_file():
-            target = folder / "etc" / path.relative_to(host.etc)
+            target = folder / "sbin" / path.name if path.parent == host.sbin else folder / "etc" / path.relative_to(host.etc)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
     (folder / "PLAN.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
@@ -274,8 +281,19 @@ def restore(host: Host, folder: Path, units_before: int | None) -> None:
     (host.root / "RELEASE.json").unlink(missing_ok=True)
     with tarfile.open(folder / "before.tar") as tar:
         tar.extractall(host.root, filter="data")
-    for kept in (p for p in (folder / "etc").rglob("*") if p.is_file()):
-        (host.etc / kept.relative_to(folder / "etc")).write_bytes(kept.read_bytes())  # keeps the owner and mode of the file
+    if plan["units"]:  # a unit, timer or command that came with the version taken back
+        for path in host.installed_by_kit():
+            if not (folder / "sbin" / path.name if path.parent == host.sbin else folder / "etc" / path.relative_to(host.etc)).is_file():
+                if path.suffix == ".timer":
+                    host.run(["systemctl", "disable", "--now", path.name])
+                path.unlink()
+    for place, kept in [(p, k) for p in ("etc", "sbin") for k in (folder / p).rglob("*") if k.is_file()]:
+        target = (host.etc if place == "etc" else host.sbin) / kept.relative_to(folder / place)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            target.write_bytes(kept.read_bytes())  # keeps the owner and mode of the file
+        else:
+            shutil.copy2(kept, target)
     if plan["packages"]:
         sync_packages(host)
     if plan["units"]:
@@ -388,6 +406,14 @@ def rollback(host: Host) -> str:
         raise DeployError("no installed deploy to take back")
     plan = json.loads((host.records / last["stamp"] / "PLAN.json").read_text(encoding="utf-8"))
     host.say(f"taking {last['stamp']} back: {last['commit']} -> {plan['before'] or 'the version before'}")
+    check = host.root / "scripts/check_academic_records.py"
+    if check.is_file():  # asked before the files go back: the version before may not know the accounts page
+        try:
+            changed = host.run(host.python(str(check), "--before-rollback")).strip()
+        except DeployError as error:
+            changed = f"could not be read ({error})"
+        if changed:
+            host.say("accounts changed on the web; a version without the accounts page treats them as before, lock those that must stay out:\n" + changed)
     restore(host, host.records / last["stamp"], plan["units_before"])
     record(host, stamp=last["stamp"], commit=last["commit"], result="taken back by hand")
     host.say("RESULT rolled back")
