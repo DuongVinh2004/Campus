@@ -20,7 +20,7 @@ import runtime_routes as rr  # noqa: E402
 
 ALL = ("training.office", "classes.workspace", "classes.attendance", "grades.book", "grades.transcript", "grades.student_record", "account.profile", "account.management")
 # path -> the switch that opens it
-PATHS = {"/v1/classes": "classes.workspace", "/v1/classes/abc/students": "classes.workspace", "/v1/classes/abc/sessions": "classes.workspace",
+PATHS = {"/v1/classes": "classes.workspace", "/v1/classes/to-do": "classes.workspace", "/v1/classes/abc/students": "classes.workspace", "/v1/classes/abc/sessions": "classes.workspace",
          "/v1/classes/abc/attendance": "classes.attendance", "/v1/classes/abc/attendance/me": "classes.attendance",
          "/v1/classes/abc/sessions/m@1/attendance": "classes.attendance", "/v1/classes/leave-requests": "classes.attendance", "/v1/classes/previews": "classes.attendance",
          "/v1/grades/me": "grades.transcript", "/v1/grades/sections/abc": "grades.book", "/v1/grades/queue": "grades.book", "/v1/student-records": "grades.student_record",

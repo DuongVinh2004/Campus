@@ -37,6 +37,7 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("*", r"/v1/account/.*", ANY),  # one's own profile, password and sessions
     ("*", r"/v1/admin/accounts/(\{subject_id\}|import-template|import-preview|previews.*)", "account.manage"),
     ("GET", r"/v1/classes(/\{section_id\}(/students|/sessions)?)?", "classes.view"),
+    ("GET", r"/v1/classes/to-do", "classes.view"),
     ("GET", r"/v1/classes/\{section_id\}/students:export", "classes.export"),
     ("GET", r"/v1/classes/leave-requests", ("leave.request", "leave.decide")),
     ("GET", r"/v1/classes/\{section_id\}/(attendance(/me)?|sessions/\{meeting_key\}/attendance)", "attendance.view"),

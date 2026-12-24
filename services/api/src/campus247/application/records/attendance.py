@@ -226,7 +226,7 @@ class Attendance:
         if state == "UPCOMING":
             raise conflict("SESSION_NOT_STARTED", "Buổi học chưa bắt đầu nên chưa điểm danh được.")
         if state == "OFFICE" and not office:
-            raise conflict("ATTENDANCE_CLOSED", "Bảng điểm của lớp đã gửi duyệt. Cần sửa điểm danh thì liên hệ Phòng Quản lý đào tạo.")
+            raise conflict("ATTENDANCE_CLOSED", "Bảng điểm của lớp đã gửi duyệt. Cần sửa điểm danh thì liên hệ Phòng Đào tạo.")
         reason = reason_of(payload, required=office or state == "REASON")
         sheet = self.sheets_of(r, info["id"]).get(lesson.key)
         seen = number_of(payload, "revision", "Phiên bản của sổ", 0, 10**6)

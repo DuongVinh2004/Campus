@@ -54,10 +54,10 @@ class Publishing:
         if self.book.may_decide(identity, info, sheet):
             return
         if identity.subject_id in (info["lecturer_subject_id"], sheet["submitted_by"]):
-            raise OpsError(403, "OWN_CLASS", "Bạn dạy lớp này nên không tự duyệt được; Phòng Quản lý đào tạo sẽ duyệt.")
+            raise OpsError(403, "OWN_CLASS", "Bạn dạy lớp này nên không tự duyệt được; Phòng Đào tạo sẽ duyệt.")
         if self.book.approver_route(info) == "HEAD":
             raise OpsError(403, "HEAD_DECIDES", "Bảng điểm này do trưởng bộ môn duyệt.")
-        raise OpsError(403, "OFFICE_DECIDES", "Bảng điểm này do Phòng Quản lý đào tạo duyệt.")
+        raise OpsError(403, "OFFICE_DECIDES", "Bảng điểm này do Phòng Đào tạo duyệt.")
 
     def _second_person(self, identity: IdentityContext, approved_by: str | None, plan: Plan) -> bool:
         """Two people for approving and publishing. True when one person does both because nobody else can."""
@@ -80,7 +80,7 @@ class Publishing:
         info, sheet = self._sheet(r, identity, payload.get("section_id"), "grades.approve", "grades.publish")
         self._refuse_decider(identity, info, sheet)
         self._move(sheet, "approve")
-        plan = Plan(effects=[f"Duyệt bảng điểm lớp {self.k.class_name(info)}. Phòng Quản lý đào tạo sẽ công bố cho sinh viên."],
+        plan = Plan(effects=[f"Duyệt bảng điểm lớp {self.k.class_name(info)}. Phòng Đào tạo sẽ công bố cho sinh viên."],
                     expect={"sheet": sheet["revision"]}, data={"info": info, "sheet": sheet})
         plan.notices = self._office(identity, f"Bảng điểm chờ công bố: {info['section_code']}",
                                     f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đã được duyệt, chờ công bố.")
@@ -233,7 +233,7 @@ class Publishing:
                 raise invalid(f"{components[m['component_key']].label}: {exc}", "BAD_MARK") from None
         standing = payload.get("standing") or now["standing"]
         if standing not in LECTURER_STANDINGS or now["standing"] == g.RECOGNISED:
-            raise invalid("Tình trạng điểm này do Phòng Quản lý đào tạo ghi.", "OFFICE_ONLY")
+            raise invalid("Tình trạng điểm này do Phòng Đào tạo ghi.", "OFFICE_ONLY")
         outcome = g.outcome(list(components.values()), marks, standing, scheme["grading"])
         if outcome is None:
             raise invalid("Chưa đủ điểm thành phần để tính kết quả.", "MARKS_MISSING")
@@ -247,7 +247,7 @@ class Publishing:
             return f"{g.mark_text(x['score_x10']) or '–'} ({x['letter']})"
 
         plan = Plan(effects=[f"Đề nghị sửa kết quả của {name}: từ {words(before)} thành {words(after)}.",
-                             "Kết quả chỉ đổi sau khi người có thẩm quyền duyệt và Phòng Quản lý đào tạo áp dụng."],
+                             "Kết quả chỉ đổi sau khi người có thẩm quyền duyệt và Phòng Đào tạo áp dụng."],
                     expect={"result": now["version"]},
                     data={"info": info, "sheet": sheet, "now": now, "before": before, "after": after, "origin": origin, "ticket": ticket, "reason": reason})
         to = (self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) if self.book.approver_route(info) == "HEAD"
@@ -286,7 +286,7 @@ class Publishing:
                 raise conflict("ALREADY_DECIDED", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}”.")
         note, name = reason_of(payload, "note", required=not approve, label="Lý do không duyệt"), self.book.who(row, self.k.students())
         plan = Plan(effects=[f"{'Duyệt' if approve else 'Không duyệt'} đề nghị sửa điểm của {name}, lớp {info['section_code']}."
-                             + (" Phòng Quản lý đào tạo sẽ áp dụng." if approve else "")],
+                             + (" Phòng Đào tạo sẽ áp dụng." if approve else "")],
                     expect={"change": row["revision"]}, data={"row": row, "info": info, "approve": approve, "note": note})
         plan.notices = self._tell(row["proposed_by"], f"Đề nghị sửa điểm {'được duyệt' if approve else 'không được duyệt'}: {info['section_code']}",
                                   f"Đề nghị sửa điểm của lớp {info['section_code']} đã được trả lời.", self.k.class_link(info, "grades"))

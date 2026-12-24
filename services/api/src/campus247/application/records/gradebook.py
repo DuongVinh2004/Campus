@@ -237,14 +237,14 @@ class Gradebook:
         if sent:
             raise conflict("SCHEME_IN_USE", f"Bảng điểm của lớp {', '.join(sent)} đã gửi duyệt nên không đổi được cơ cấu điểm.")
         if scored and not office:
-            raise conflict("SCHEME_IN_USE", "Đã có điểm nhập theo cơ cấu này. Cần đổi thì đề nghị Phòng Quản lý đào tạo mở lại.")
+            raise conflict("SCHEME_IN_USE", "Đã có điểm nhập theo cơ cấu này. Cần đổi thì đề nghị Phòng Đào tạo mở lại.")
         words = ", ".join(f"{c.label} {c.weight_pct}%" for c in components)
         plan.effects = [f"Đặt cơ cấu điểm của {classes[0]['course_name']} trong {classes[0]['term_name']}: {words}.",
                         f"Áp dụng cho {len(classes)} lớp: {', '.join(i['section_code'] for i in classes)}."]
         if scored:
             plan.warnings.append(f"Đã có {scored} điểm nhập theo cơ cấu cũ. Giảng viên phải xem lại; điểm của thành phần bị bỏ không còn được tính.")
             plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Cơ cấu điểm đã đổi: {classes[0]['course_name']}",
-                             "body": "Phòng Quản lý đào tạo đã mở lại cơ cấu điểm. Bạn xem lại bảng điểm của lớp trước khi gửi duyệt.",
+                             "body": "Phòng Đào tạo đã mở lại cơ cấu điểm. Bạn xem lại bảng điểm của lớp trước khi gửi duyệt.",
                              "link": self.k.class_link(next(i for i in classes if i["lecturer_subject_id"] == to), "grades")}
                             for to in sorted({i["lecturer_subject_id"] for i in classes if i["lecturer_subject_id"]})]
         plan.data = {"code": code, "term_id": term_id, "grading": grading, "components": components, "had": live is not None, "reason": reason}
@@ -270,7 +270,7 @@ class Gradebook:
             raise conflict("SHEET_CLOSED", f"Bảng điểm đang ở bước “{SHEET_STATES[sheet['status']]}” nên không sửa được.")
         scheme = self.live_scheme(r, info["course_code"], info["term_id"])
         if scheme is None:
-            raise conflict("NO_SCHEME", "Học phần chưa có cơ cấu điểm. Trưởng bộ môn hoặc Phòng Quản lý đào tạo đặt cơ cấu trước khi nhập điểm.")
+            raise conflict("NO_SCHEME", "Học phần chưa có cơ cấu điểm. Trưởng bộ môn hoặc Phòng Đào tạo đặt cơ cấu trước khi nhập điểm.")
         if "revision" in payload and number_of(payload, "revision", "Phiên bản của bảng điểm", 0, 10**6) != (sheet["revision"] if sheet else 0):
             raise conflict("STALE_SHEET", "Bảng điểm vừa được lưu ở nơi khác. Tải lại để xem chỗ thay đổi rồi lưu tiếp.")
         return info, sheet, scheme
@@ -349,7 +349,7 @@ class Gradebook:
             if (standing, waiver) == before:
                 continue
             if g.RECOGNISED in (standing, before[0]):
-                plan.problems.append({"code": "OFFICE_ONLY", "ref": eid, "message": f"{name}: công nhận tín chỉ do Phòng Quản lý đào tạo ghi."})
+                plan.problems.append({"code": "OFFICE_ONLY", "ref": eid, "message": f"{name}: công nhận tín chỉ do Phòng Đào tạo ghi."})
             found[eid] = (standing, waiver)
         return found
 
@@ -507,7 +507,7 @@ class Gradebook:
         taken = self.attendance.sheets_of(r, info["id"])
         untaken = sum(1 for x in lessons if not x.cancelled and x.session.starts_at <= self.k.now() and x.key not in taken)
         if untaken and self.k.enabled("classes.attendance"):
-            plan.warnings.append(f"Còn {untaken} buổi đã dạy chưa điểm danh. Gửi rồi thì chỉ Phòng Quản lý đào tạo sửa được điểm danh.")
+            plan.warnings.append(f"Còn {untaken} buổi đã dạy chưa điểm danh. Gửi rồi thì chỉ Phòng Đào tạo sửa được điểm danh.")
         final = [x for x in self.k.snapshot(r).exams if x.section_id == info["id"] and x.kind == "FINAL" and x.starts_at > self.k.now()]
         if final:
             plan.warnings.append("Lớp chưa đến ngày thi cuối kỳ.")
@@ -515,7 +515,7 @@ class Gradebook:
         to = (self.k.heads_of(info["department_code"], without=info["lecturer_subject_id"]) if route == "HEAD"
               else self.k.holders("grades.publish", without=identity.subject_id))
         plan.effects = [f"Gửi bảng điểm {len(enrolled)} sinh viên của lớp {info['section_code']} cho "
-                        + ("trưởng bộ môn duyệt." if route == "HEAD" else "Phòng Quản lý đào tạo duyệt."),
+                        + ("trưởng bộ môn duyệt." if route == "HEAD" else "Phòng Đào tạo duyệt."),
                         "Sau khi gửi, bạn không sửa được điểm và điểm danh nữa, trừ khi bảng điểm bị trả lại."]
         plan.notices = [{"to": person, "kind": NOTIFY, "title": f"Bảng điểm chờ duyệt: {info['section_code']}",
                          "body": f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đang chờ bạn duyệt.", "link": "/grades/approvals"} for person in to]

@@ -236,7 +236,7 @@ class MyRecords:
         if view["status"] == "WAITING":
             lines.append("Giảng viên chưa công bố điểm nào của lớp này.")
         elif view["status"] == "SHARED":
-            lines.append("Đây là điểm quá trình giảng viên đã cho xem, có thể còn thay đổi. Điểm học phần có sau khi Phòng Quản lý đào tạo công bố.")
+            lines.append("Đây là điểm quá trình giảng viên đã cho xem, có thể còn thay đổi. Điểm học phần có sau khi Phòng Đào tạo công bố.")
         lines.append(self._source(f"[Điểm của lớp](/classes?id={info['id']}&tab=grades)"))
         return Answer(MARKS, "\n".join(lines), {"class": info["id"]}, (info["term_id"],))
 

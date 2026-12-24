@@ -24,6 +24,7 @@ IdentityDependency = Callable[[Request], IdentityContext]
 # tests/records/test_route_access.py asks every mounted route as every role.
 ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _C): ("classes.view",),
+    ("GET", _C + "/to-do"): ("classes.view",),
     ("GET", _C + "/leave-requests"): ("leave.request", "leave.decide"),
     ("POST", _C + "/previews"): None,
     ("POST", _C + "/previews/{preview_id}:confirm"): None,
@@ -53,6 +54,10 @@ def create_classes_router(records: AcademicRecords, write_table: WriteTable, ide
     @router.get(_C)
     def my_classes(request: Request, term_id: str | None = Query(default=None, max_length=64)):
         return _json(records.classes.mine(identity(request), term_id))
+
+    @router.get(_C + "/to-do")
+    def waiting(request: Request):
+        return _json(records.waiting.of(identity(request)))
 
     @router.get(_C + "/leave-requests")
     def leave_requests(request: Request, section_id: str | None = Query(default=None, max_length=64),

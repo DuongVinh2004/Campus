@@ -15,7 +15,7 @@ from campus247.ports.identity import IdentityContext
 
 # Exactly what a student is told about the others in the class (plan section 4.2). A field that is not here is not sent.
 CLASSMATE_FIELDS = ("no", "student_code", "display_name", "class_code")
-RELATIONS = {TEACHES: "Tôi dạy", STUDIES: "Tôi học", HEADS: "Bộ môn tôi", OFFICE: "Phòng Quản lý đào tạo"}
+RELATIONS = {TEACHES: "Tôi dạy", STUDIES: "Tôi học", HEADS: "Bộ môn tôi", OFFICE: "Phòng Đào tạo"}
 
 
 class Classes:

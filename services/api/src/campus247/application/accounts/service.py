@@ -23,7 +23,7 @@ from campus247.ports.campus_ops import CampusOpsStorePort, uuid7
 from campus247.ports.identity import IdentityContext
 
 NOTIFY = "ACCOUNT"
-ROLES = {"STUDENT": "Sinh viên", "LECTURER": "Giảng viên", "SUPPORT_OFFICER": "Cán bộ Một cửa", "TRAINING_OFFICER": "Phòng Quản lý đào tạo",
+ROLES = {"STUDENT": "Sinh viên", "LECTURER": "Giảng viên", "SUPPORT_OFFICER": "Cán bộ Một cửa", "TRAINING_OFFICER": "Phòng Đào tạo",
          "ACADEMIC_BOARD": "Ban giám hiệu"}
 FIELDS = {"username": "tên đăng nhập", "role": "vai trò", "display_name": "họ tên", "student_code": "mã sinh viên", "staff_code": "mã cán bộ",
           "class_code": "lớp", "program_code": "ngành", "cohort": "khóa", "department_code": "bộ môn", "heads_department": "trưởng bộ môn",

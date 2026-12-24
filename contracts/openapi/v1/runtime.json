@@ -7262,6 +7262,25 @@
     ]
    }
   },
+  "/v1/classes/to-do": {
+   "get": {
+    "operationId": "waiting_v1_classes_to_do_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Waiting",
+    "tags": [
+     "classes"
+    ]
+   }
+  },
   "/v1/classes/{section_id}": {
    "get": {
     "operationId": "one_class_v1_classes__section_id__get",

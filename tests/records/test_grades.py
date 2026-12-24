@@ -218,7 +218,7 @@ def test_a_head_does_not_approve_the_class_they_teach_and_two_officers_share_the
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
     sent = rw.ask("head_khmt", "grades.submit", section_id=rw.ml)
-    assert "Phòng Quản lý đào tạo" in sent["effects"][0]
+    assert "Phòng Đào tạo" in sent["effects"][0]
     rw.agree("head_khmt", sent)
     assert refused(rw.act, "head_khmt", "grades.approve", section_id=rw.ml) == (403, "OWN_CLASS")
     rw.act("qldt", "grades.approve", section_id=rw.ml)

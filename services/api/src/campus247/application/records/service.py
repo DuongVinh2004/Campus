@@ -12,6 +12,7 @@ from campus247.application.records.leave import Leave
 from campus247.application.records.publishing import Publishing
 from campus247.application.records.student_record import StudentRecords
 from campus247.application.records.transcript import Transcript
+from campus247.application.records.waiting import Waiting
 
 CLASS_ACTIONS = frozenset({"attendance.save", "leave.create", "leave.cancel", "leave.decide"})
 GRADE_ACTIONS = frozenset({"grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
@@ -28,6 +29,7 @@ class AcademicRecords:
         self.gradebook = Gradebook(k, self.attendance)
         self.publishing = Publishing(k, self.gradebook)
         self.transcript = Transcript(k, self.gradebook, self.publishing)
+        self.waiting = Waiting(k, self.classes, self.attendance, self.publishing)
         self.student_records = StudentRecords(k, self.attendance, self.transcript, contact)
         assert set(k.steps) == CLASS_ACTIONS | GRADE_ACTIONS
 
