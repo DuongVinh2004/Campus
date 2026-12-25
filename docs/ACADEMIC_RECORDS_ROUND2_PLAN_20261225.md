@@ -252,7 +252,19 @@ Nâng cấp từ bản đang chạy trên máy chủ (704c2418), lùi về bản
 
 ### 14.3 Kiểm thử
 
-_Bổ sung khi chạy trên commit cuối._
+Chạy ngày 25/12/2026, dữ liệu tạm, bộ giả thay mô hình, không gọi dịch vụ trả phí:
+
+| Bộ | Kết quả |
+|---|---|
+| Backend, đúng danh sách CI chạy (697 tệp) | 10.314 đạt, 179 bỏ qua vì cần Postgres, Redis, ClamAV hoặc tài liệu lưu riêng |
+| Web (vitest) | 1.785 đạt; `tsc` sạch |
+| Trình duyệt, chuỗi đủ vai của hai đợt | 17/17 |
+| `mypy`, `ruff`, ma trận quyền, hợp đồng OpenAPI | Đạt |
+| CI trên GitHub, PR 149 | 15/15 |
+| In danh sách thi 2 phòng, 120 thí sinh | Đủ 120, mỗi phòng bắt đầu trang mới (trước khi sửa: 16 người trên một trang) |
+| Trang thi của một sinh viên, kho 3.000 sinh viên | 0,11 giây, 27 truy vấn (trước khi sửa: 2,10 giây, 1.221 truy vấn) |
+
+Chưa đo: người dùng thật, tải nhiều người cùng lúc trên máy chủ, trình đọc màn hình thật.
 
 ### 14.4 Còn để lại
 
