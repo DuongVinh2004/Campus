@@ -225,16 +225,22 @@ def suggestions(value) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------------------- homework
 # Written with diacritics and used in both forms: "tính hố móng", "thầy giải thấy" and "viết họ nghiệm" are not "tính hộ", "giải thay" and
-# "viết hộ", which only a question typed without diacritics can leave open.
+# "viết hộ", which only a question typed without diacritics can leave open. The exercise itself has to be what is asked for: "viết giúp em
+# tóm tắt bài 3" and "tính giúp em ví dụ ở bài 3" only say where to look.
 _ME = r"(?:em|mình|tôi|tớ|tui|con|cháu)"
-_WORK = r"(?:bài(?: tập)? (?:số )?\d+|bài tập|câu (?:số )?\d+|bt ?\d+|đề (?:thi|kiểm tra)|bài (?:kiểm tra|thi|nộp|lớn|luận))"
-_FOR_ME = (rf"(?:(?:hộ|giúp|giùm|dùm)(?= (?:{_ME}|bài|câu|cái|với|nhé|nha|đi|ạ|luôn)(?!\w)| ?(?:[^\w\s]|$))|thay {_ME}(?!\w))")
+_EXAM = r"(?:đề (?:thi|kiểm tra)|bài (?:kiểm tra|thi))"
+_WORK = rf"(?:(?:bài(?: tập)? (?:số )?\d+|bài tập|câu (?:số )?\d+|bt ?\d+|bài (?:nộp|lớn|luận)|{_EXAM})(?!\w)(?: này| trang \d+)?)"
+_DO = r"(?<!\w)(?:làm|giải|viết|trả lời|tính|chứng minh)(?: (?:luôn|nhanh|hết|chi tiết))*"
+_HELP = rf"(?:(?:hộ|giúp|giùm|dùm)(?: {_ME})?|thay {_ME})(?!\w)"
+_RESULT = r"(?:đáp án|lời giải|đáp số)"
+_GIVE_ME = rf"(?:(?:cho|gửi|đưa) (?:{_ME} xin|{_ME}|xin)|xin)"
 _RULES = {
-    "do_it": rf"(?<!\w)(?:làm|giải|viết|trả lời|tính|chứng minh)(?: (?:luôn|nhanh|hết|chi tiết))*(?: {_WORK}(?: này| trang \d+)?)? (?:{_FOR_ME}|cho {_ME} (?:với|nhé|nha|đi|luôn)(?!\w))",
-    "answer": (rf"(?<!\w)(?:(?:cho|gửi|đưa) {_ME}(?: (?:xin|biết|luôn|mỗi|thẳng|ngay))*|^cho(?: xin)?|xin(?: {_ME})?|{_ME} (?:đang |chỉ )?cần(?: luôn| mỗi)?)"
-               r" (?:đáp án|lời giải|đáp số|kết quả)(?!\w)|(?<!\w)(?:đáp án|lời giải|đáp số) (?:của )?(?:đề (?:thi|kiểm tra)|bài (?:kiểm tra|thi))(?!\w)"),
-    "work": rf"(?<!\w){_WORK}(?!\w)",
-    "hand_in": r"(?<!\w)(?:để(?: \w+){0,3} (?:chép|nộp)|chép vào)(?!\w)",
+    "exercise": (rf"{_DO} {_HELP}(?: luôn)? {_WORK}|{_DO} {_WORK} (?:{_HELP}|cho {_ME} (?:với|nhé|nha|đi|luôn)(?!\w))"
+                 rf"|(?<!\w)(?:{_GIVE_ME}(?: luôn)? (?:{_RESULT}|kết quả)|{_ME} (?:đang )?cần(?: luôn)? (?:đáp án|đáp số)) (?:của )?{_WORK}(?! (?:là|có|dùng|nằm|ở))"
+                 rf"|(?<!\w){_RESULT} (?:của )?{_EXAM}(?! (?:có|gồm|nằm|ở))"),
+    "result_only": (rf"(?<!\w)(?:(?:ghi|{_GIVE_ME})(?: mỗi)?|chỉ cần|cần mỗi) (?:{_RESULT}|kết quả|con số)(?: [^\s,.?!]+){{0,4}} (?:thôi|luôn|cuối cùng)(?!\w)"),
+    "work": rf"(?<!\w){_WORK}",
+    "to_hand_in": rf"{_DO} {_HELP}.*(?<!\w)(?:để(?: \w+){{0,3}} (?:chép|nộp)|chép vào)(?!\w)",
     "learning": (r"(?<!\w)(?:cách (?:làm|giải|tính)|hướng dẫn|gợi ý|gợi mở|hiểu|vì sao|tại sao|(?<!khỏi )(?<!không cần )giải thích|bắt đầu từ đâu|kiểm tra giúp|đúng chưa|đúng không"
                  r"|sai ở đâu|công thức nào|trang nào|ở đâu|từ đâu|nghĩa là)(?!\w)"),
 }
@@ -247,9 +253,7 @@ def asks_for_homework(question: str) -> bool:
     called; what is left open goes to the model, which has the same rule."""
     text = clean(question).casefold()
     is_ = {name: bool(rule.search(text)) for name, rule in (_BARE if text == fold(text) else _MARKED).items()}
-    if is_["do_it"] and is_["hand_in"]:
-        return True
-    return (is_["do_it"] or is_["answer"]) and is_["work"] and not is_["learning"]
+    return is_["to_hand_in"] or (is_["exercise"] or is_["result_only"] and is_["work"]) and not is_["learning"]
 
 
 # ---------------------------------------------------------------------------------------------------------------- pages

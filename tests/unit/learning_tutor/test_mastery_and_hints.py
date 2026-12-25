@@ -151,7 +151,10 @@ def test_a_sentence_broken_by_the_end_of_a_line_is_checked_whole():
 @pytest.mark.parametrize("first_half, rest, answer", [
     ("Quan hệ tuyến tính giữa ứng suất và biến dạng được gọi là định luật", "Hooke, áp dụng trong giới hạn đàn hồi.", "Định luật Hooke"),
     ("Kết cấu bê tông cốt thép được thiết kế theo tiêu chuẩn TCVN", "5574:2018 do Bộ Khoa học ban hành.", "TCVN 5574:2018"),
-    ("Thép xây dựng có mô đun đàn hồi khoảng 200", "GPa.\nBê tông thì nhỏ hơn nhiều.", "200 GPa")])
+    ("Thép xây dựng có mô đun đàn hồi khoảng 200", "GPa.\nBê tông thì nhỏ hơn nhiều.", "200 GPa"),
+    ("Thép xây dựng có mô đun đàn hồi khoảng 200", "GPa, tức 200 GPa ở nhiệt độ phòng.", "200 GPa"),   # said twice
+    ("Quan hệ tuyến tính giữa ứng suất và biến dạng là định luật", "(2.1)\nHooke, áp dụng trong giới hạn đàn hồi.", "Định luật Hooke"),   # a number between
+    ("Kết cấu bê tông ở Việt Nam được thiết kế theo Tiêu chuẩn", "TCVN\n5574:2018 do Bộ Khoa học ban hành.", "Tiêu chuẩn TCVN 5574:2018")])   # three lines
 def test_an_answer_broken_by_the_end_of_a_line_is_in_no_hint(first_half, rest, answer):
     from campus247.domain.learning.tutor_hints import leaks, quotable
     page = f"Chương 2. Vật liệu xây dựng\n{first_half}\n{rest}"

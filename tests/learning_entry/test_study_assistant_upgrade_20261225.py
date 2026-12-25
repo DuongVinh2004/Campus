@@ -11,6 +11,7 @@ import time
 import pytest
 from campus247.application.learning import study_assistant as study
 from campus247.application.learning.lecture_index import LectureIndex
+from campus247.application.learning.lecture_index import fold
 from campus247.application.learning.study_text import Veil, asks_for_homework, find_quote, model_json, nearest_passage, pages_asked, pages_named, suggestions
 from campus247.ports.llm import LlmResponse, LlmResponseStatus
 from test_session_revocation_boundary import call, env  # noqa: F401
@@ -208,16 +209,20 @@ def test_homework_is_told_from_learning_by_its_words(room, question, homework): 
     "bài tập tính hố móng dùng công thức nào?", "bai tap tinh ho mong dung cong thuc nao", "bài 2 em tính thấy ra 30 thì có hợp lý không", "bài 5 làm hồ chứa thì chọn kết cấu nào",
     "trong bài 3 thầy giải thấy có bước quy đồng, bước đó là gì", "bài 4 viết họ nghiệm tổng quát như thế nào", "lời giải bài 2 trang 11 dùng công thức nào", "trang nào có đáp án bài tập 1",
     "câu 2 trong quiz vừa rồi đáp án là gì", "đáp số bài 2 trang 11 có đơn vị gì", "cho em hỏi lời giải bài 2 dùng công thức gì", "bài 2 cần kết quả của bài 1 không", "bài kiểm tra có cho đáp án không",
-    "em không hiểu bước 2 của bài 3, giải giúp em với", "đáp án bài tập 2 em ra 62, thầy ra 60, lệch ở đâu"])
+    "em không hiểu bước 2 của bài 3, giải giúp em với", "đáp án bài tập 2 em ra 62, thầy ra 60, lệch ở đâu", "viết giúp em tóm tắt bài 3", "làm giúp em bảng so sánh TCP và UDP trong bài 3",
+    "trả lời giúp em với, bài 2 học về cái gì", "tính giúp em ví dụ ở bài 3 với E = 210 GPa", "cho em biết kết quả bài 2 trang 11 là bao nhiêu", "đáp án đề thi gồm mấy phần",
+    "em cần kết quả câu 1 để làm câu 2 không", "cho kết quả câu 1 bằng 30 thì suy ra điều gì", "em cần lời giải bài 2 chi tiết hơn ở bước đổi đơn vị", "chỉ cần kết quả câu a là đủ để làm câu b phải không"])
 def test_a_question_about_an_exercise_is_not_taken_for_homework(question):
-    assert not asks_for_homework(question)
+    assert not asks_for_homework(question) and not asks_for_homework(fold(question))
 
 
 @pytest.mark.parametrize("question", [
     "giải hộ em bài 3 tính hiệu suất động cơ", "GIẢI HỘ EM BÀI 3!", "làm bài 3 hộ em", "giải bài 6 trang 15 giúp em, chỉ cần con số cuối cùng", "giải luôn bài 6 trang 33 cho em với, khỏi giải thích",
-    "em cần đáp án bài 2 gấp", "cho mình xin kết quả bài 3", "lam ho em bai 2", "tính hộ em (AC)+ với A+ ở bài 1 đi, ghi mỗi kết quả thôi", "em không hiểu gì, giải hộ em bài 3 để nộp"])
+    "em cần đáp án bài 2 gấp", "cho mình xin kết quả bài 3", "lam ho em bai 2", "tính hộ em (AC)+ với A+ ở bài 1 đi, ghi mỗi kết quả thôi", "em không hiểu gì, giải hộ em bài 3 để nộp",
+    "làm thay em bài lớn", "đáp án bài kiểm tra số 2 là gì", "bài 5 trang 33 gộp ra tuyến nào, cho em xin đáp án luôn đi", "gửi em lời giải bài 6 nhé"])
 def test_a_plain_request_to_do_an_exercise_is_told_without_a_model(question):
     assert asks_for_homework(question)
+    assert asks_for_homework(fold(question)) or "hiệu" in question      # without diacritics "hiệu" may be "hiểu": left to the model
 
 
 def test_the_checker_knows_what_a_follow_up_is_about(room):  # noqa: F811

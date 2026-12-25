@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_right
+from itertools import accumulate
 
 MIN_QUOTE_CHARS = 12
 MAX_HINT_CHARS = 600
@@ -124,14 +126,24 @@ def hint_issues(hint: str, quote: str, page_text: str, *, level: int, correct_an
 
 
 def quotable(page_text: str, answers) -> list[str]:
-    """Sentences of the page a level 1-2 hint may quote: long enough and not giving an answer away (whitespace as on the page). Two that
-    give it away only together ("... được gọi là định luật" / "Hooke, áp dụng ...", an answer broken by the end of a line) are both out."""
+    """Sentences of the page a level 1-2 hint may quote: long enough and not giving an answer away (whitespace as on the page). Those that
+    hold a piece of an answer ("... được gọi là định luật" / "Hooke, áp dụng ...", broken by the end of a line) are out as well."""
     parts = _parts(page_text)
+    long = [part for part in parts if len(part) >= MIN_QUOTE_CHARS]
+    told = {parts[i] for i in _telling(parts, answers)} | {long[i] for i in _telling(long, answers)}   # with and without the short lines between
+    return [part for part in long if part not in told]
+
+
+def _telling(parts: list[str], answers) -> set[int]:
+    """Which of these parts, read one after the other, hold an answer or a piece of one."""
     told = {i for i, part in enumerate(parts) if leaks(part, answers)}
-    for i in range(len(parts) - 1):
-        if not {i, i + 1} & told and leaks(f"{parts[i]} {parts[i + 1]}", answers):
-            told |= {i, i + 1}
-    return [part for i, part in enumerate(parts) if i not in told and len(part) >= MIN_QUOTE_CHARS]
+    told |= {j for i in range(len(parts) - 1) if not {i, i + 1} & told and leaks(f"{parts[i]} {parts[i + 1]}", answers) for j in (i, i + 1)}
+    folded = [" ".join(fold(part).split()) for part in parts]
+    text, ends = " ".join(folded), list(accumulate(len(part) + 1 for part in folded))
+    for answer in filter(None, (" ".join(fold(a).split()) for a in answers)):
+        for m in re.finditer(rf"(?<!\w){re.escape(answer)}(?!\w)", text):
+            told |= set(range(bisect_right(ends, m.start()), bisect_right(ends, m.end() - 1) + 1))
+    return told
 
 
 def _parts(text: str) -> list[str]:
