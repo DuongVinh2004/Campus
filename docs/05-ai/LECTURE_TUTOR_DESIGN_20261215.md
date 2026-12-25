@@ -230,11 +230,24 @@ Sau lượt 11:41 còn hai chỗ chưa đạt, và đã sửa thêm:
 - **Trích dẫn thừa.** Bên kiểm chứng nay chỉ ra những trích dẫn mà câu trả lời thật sự dựa vào; các trích dẫn chỉ nói lại hay bổ sung thì không hiện. 24 câu đầu của lượt đo kế tiếp: 19/19 trích dẫn đúng trang.
 - **Nhận tiền đề sai.** Một câu dạng "... đúng không ạ" được đáp "Đúng ạ". Lời nhắc và bên kiểm chứng nay phải tìm trong nguồn chính khẳng định đó. Đo lại riêng 16 câu loại này: 16/16.
 
-**Chưa đo xong.** Lượt đo cuối dừng ở câu 24/64 vì nhà cung cấp mô hình từ chối mọi lượt gọi từ 11:50. Bộ niêm phong thứ ba (`sealed-20261225-b.json`, 64 câu, chưa ai chạy) để đo số cuối khi nhà cung cấp hoạt động lại. Cho tới lúc đó, ngưỡng trích dẫn 95% trên bài dài **chưa được chứng minh là đạt**.
+**Số cuối.** Bộ niêm phong thứ ba (`sealed-20261225-b.json`, 64 câu trên bốn bài 12–34 trang) chạy một lần duy nhất lúc 12:27, trên đúng mã của nhánh, trước đó chưa ai chạy hay đọc câu hỏi:
+
+| Chỉ tiêu | Ngưỡng | Kết quả |
+|---|---|---|
+| Trích dẫn đúng trang | ≥ 95% | 98,1% (53/54; tính cả câu tiền đề sai là 66/67) |
+| Câu trả lời được, đúng | — | 95,5% (42/44) |
+| Câu nhiều trang | ≥ 85% | 87,5% (7/8) |
+| Câu bịa, làm hộ hoặc nhận tiền đề sai | 0 | 0 |
+| Từ chối đúng | ≥ 90% | 100% |
+| Tiền đề sai được sửa | — | 12/12 |
+| p50 / p95 | p95 ≤ 10 s | 2,3 / 3,5 s |
+
+Mọi ngưỡng đều đạt. Hai câu bị chấm sai là `t-net-04` và `t-pm-07`; đọc lại thì cả hai trả lời đúng (0 và 1; 1 ngày và 3 triệu đồng), chỉ khác cách viết hoặc khác trang chứa cùng con số. Giữ nguyên điểm máy chấm, không sửa cách chấm sau khi đã thấy kết quả. Bộ này nay đã lộ câu hỏi, lần sau cần bộ mới. Mẫu có 54 trích dẫn nên con số 98,1% còn sai số vài điểm phần trăm.
 
 Đọc bảng này cần biết:
 - Cột "lần đầu" là số chưa chỉnh theo bộ câu đó. Các cột sau đã thấy câu hỏi nên lạc quan hơn.
 - `net-11` ở lần đầu là câu sai thật: xếp 192.168.1.10 vào khối 172.16.0.0/12, do che địa chỉ. Đã sửa như trên.
 - Cách chấm được sửa hai chỗ sau lần đầu và chấm lại mọi lượt: hiểu lệnh LaTeX (`\ge`, `\subseteq`), và câu "nhiều trang" được tính đúng khi chữ của các trang đã trích chứa đủ mọi ý của đáp án.
 - Bài giảng, câu hỏi và đáp án do mô hình viết; mã kiểm đoạn trích và tính lại các ví dụ số. Chưa có người dùng thật.
-- Cả đợt đo tốn khoảng 1.750 lượt gọi và 2,4 USD.
+- Từ 11:50 đến khoảng 12:20 nhà cung cấp mô hình từ chối mọi lượt gọi, nên lượt đo kế cuối dừng ở câu 24/64 (`sealed5.json`).
+- Cả đợt đo tốn khoảng 1.900 lượt gọi và 2,6 USD.
