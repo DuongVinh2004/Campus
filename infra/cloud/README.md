@@ -139,11 +139,22 @@ a backup on the same disk does not survive losing the VM. Backups contain secret
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into
 an empty root and start the stack. `restore` refuses to overwrite existing files or a non-empty database unless `--force`.
 
+## Scanned lectures and PowerPoint (campus247-reader)
+
+`campus247-reader.socket` starts `campus247-reader@.service` for every single file: Poppler and Tesseract for a scanned page, LibreOffice
+for slides. Each process has a user made for it, no network, no capability, a filter on system calls, 1 GB of memory, a time limit, and
+sees none of the server's data; the file and the result travel over the socket. It refuses to work when it is not confined so. Design:
+`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`.
+
+- **Once per server:** `sudo bash infra/cloud/install_reader.sh` (Ubuntu's own packages, about 85 MB to download), then
+  `enable_lecture_assistant.py read-files` and a restart of campus247-api. Off again: `enable_lecture_assistant.py stop-reading` and a restart.
+- **When a file is not read:** `journalctl -u 'campus247-reader@*'`; `systemd-analyze security campus247-reader@x.service` shows the confinement.
+
 ## Documents and crawling (campus247-worker)
 
 Without this unit nothing that is added on the pages Tài liệu and Nguồn tự động ever moves on; both pages then say so, `/health/ready`
-shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit is not the separate OCR user planned for the learning materials
-(`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`): it reads documents of the knowledge base only, as the user `campus247`.
+shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit reads documents of the knowledge base only, as the user
+`campus247`; files of the learning materials go through campus247-reader (below).
 
 - **Memory:** the process that reads one file may use 3 GB of address space; a file that needs more fails by itself. The worker starts the next document only while more than `memory.reserve_mb` of the profile is free, runs at low priority and is the
   first to go when memory runs out. A document that was cut off is taken up again.

@@ -71,7 +71,7 @@ def test_the_kit_runs_the_background_worker_with_what_it_needs():
     enabled = next(line for line in install.splitlines() if "systemctl enable campus247-models" in line)
     failures = next(line for line in install.splitlines() if line.strip().startswith("for unit in campus247-api"))
     assert " campus247-worker " in enabled and " campus247-worker " in failures
-    assert "tesseract-ocr-vie" in install
+    assert "tesseract-ocr-vie" in (ROOT / "infra/cloud/install_reader.sh").read_text(encoding="utf-8") and "install_reader.sh" in install
 
 
 def test_units_keep_secrets_out_and_services_hardened():
@@ -538,3 +538,21 @@ def test_the_stores_that_hold_links_are_copied_before_what_they_point_to(tmp_pat
     monkeypatch.setattr(backup_tool, "learning_folders", lambda root: order.append("learning files") or ([], None, []))
     backup_tool.backup(tmp_path / "root", tmp_path / "out", None, 0)
     assert order == ["sqlite", "postgres", "learning files"]
+
+
+def test_the_reader_of_lecture_files_is_confined_installed_and_nothing_of_the_server_is_in_it():
+    service = (ROOT / "infra/cloud/campus247-reader@.service").read_text(encoding="utf-8").splitlines()
+    for line in ("DynamicUser=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "PrivateNetwork=yes", "ProtectSystem=strict", "ProtectHome=yes", "MemoryMax=1G",
+                 "MemorySwapMax=0", "SystemCallFilter=@system-service", "TemporaryFileSystem=/opt:ro /var:ro /run:ro /srv:ro /mnt:ro /media:ro"):
+        assert line in service, line
+    assert not any(line.startswith(("EnvironmentFile", "User=", "SupplementaryGroups", "ReadWritePaths")) for line in service)
+    script = next(line for line in service if line.startswith("ExecStart=")).split()[-1]
+    assert (ROOT / Path(script).relative_to("/opt/campus247")).is_file()
+    shared = next(line for line in service if line.startswith("BindReadOnlyPaths=")).split("=", 1)[1].split()
+    assert shared == [str(Path(script).parent.as_posix()), "-/var/cache/fontconfig"]
+    socket = (ROOT / "infra/cloud/campus247-reader.socket").read_text(encoding="utf-8")
+    assert "Accept=yes" in socket and "SocketMode=0660" in socket and "SocketGroup=campus247" in socket
+    install = install_scripts()
+    assert "systemctl enable campus247-reader.socket" in install and "install_reader.sh" in install
+    import deploy
+    assert deploy.matches(["infra/cloud/campus247-reader.socket"], deploy.UNITS) and deploy.matches(["infra/cloud/campus247-reader@.service"], deploy.UNITS)

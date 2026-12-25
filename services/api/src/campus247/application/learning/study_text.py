@@ -242,7 +242,8 @@ _RULES = {
     "work": rf"(?<!\w){_WORK}",
     "to_hand_in": rf"{_DO} {_HELP}.*(?<!\w)(?:để(?: \w+){{0,3}} (?:chép|nộp)|chép vào)(?!\w)",
     "learning": (r"(?<!\w)(?:cách (?:làm|giải|tính)|hướng dẫn|gợi ý|gợi mở|hiểu|vì sao|tại sao|(?<!khỏi )(?<!không cần )giải thích|bắt đầu từ đâu|kiểm tra giúp|đúng chưa|đúng không"
-                 r"|sai ở đâu|công thức nào|trang nào|ở đâu|từ đâu|nghĩa là)(?!\w)"),
+                 r"|sai ở đâu|công thức nào|trang nào|ở đâu|từ đâu|nghĩa là|gạch đầu dòng|ý chính"
+                 r"|có (?:ở |nằm )?trong (?:bài giảng|slide|tài liệu|học liệu)(?: \w+){0,2} không)(?!\w)"),
 }
 _MARKED, _BARE = ({name: re.compile(form(rule)) for name, rule in _RULES.items()} for form in (str, fold))
 

@@ -206,6 +206,7 @@ def test_homework_is_told_from_learning_by_its_words(room, question, homework): 
 
 
 @pytest.mark.parametrize("question", [
+    "viết giúp em bài 3 thành các gạch đầu dòng", "đáp án đề thi năm ngoái có trong bài giảng không",
     "bài tập tính hố móng dùng công thức nào?", "bai tap tinh ho mong dung cong thuc nao", "bài 2 em tính thấy ra 30 thì có hợp lý không", "bài 5 làm hồ chứa thì chọn kết cấu nào",
     "trong bài 3 thầy giải thấy có bước quy đồng, bước đó là gì", "bài 4 viết họ nghiệm tổng quát như thế nào", "lời giải bài 2 trang 11 dùng công thức nào", "trang nào có đáp án bài tập 1",
     "câu 2 trong quiz vừa rồi đáp án là gì", "đáp số bài 2 trang 11 có đơn vị gì", "cho em hỏi lời giải bài 2 dùng công thức gì", "bài 2 cần kết quả của bài 1 không", "bài kiểm tra có cho đáp án không",

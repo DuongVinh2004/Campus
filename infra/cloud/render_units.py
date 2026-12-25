@@ -81,8 +81,8 @@ Wants=campus247-gateway.service campus247-models.service clamav-daemon.service c
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
 # Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
-# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Its OCR and
-# PowerPoint sandboxes are Windows/WSL builds, so accessible text and slide renditions stay unconfigured here.
+# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Scanned pages and
+# PowerPoint go through campus247-reader.socket once `enable_lecture_assistant.py read-files` has put it in that config.
 Environment=CAMPUS_LEARNING_ENABLED=true
 Environment=CAMPUS247_PROFILE={profile.name}
 # Alerts raised inside the API (backup, spend, error rate, quality) go to the same channels as the watchdog's. Optional file.

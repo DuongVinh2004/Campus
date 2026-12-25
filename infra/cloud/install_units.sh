@@ -39,6 +39,12 @@ if [ "$SKIP_SERVICES" != 1 ]; then
   install -m 0644 "$ROOT/infra/cloud/campus247-retrieval-check.timer" /etc/systemd/system/
   systemctl daemon-reload
   systemctl enable --now campus247-retrieval-check.timer >/dev/null
+  # Scanned pages and PowerPoint of the learning materials: systemd starts a confined process for every file (packages: install_reader.sh).
+  install -m 0644 "$ROOT/infra/cloud/campus247-reader.socket" /etc/systemd/system/
+  install -m 0644 "$ROOT/infra/cloud/campus247-reader@.service" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable campus247-reader.socket >/dev/null
+  systemctl restart campus247-reader.socket
   # Watchdog outside the application, and an alert when a long-running unit fails for good.
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.timer" /etc/systemd/system/

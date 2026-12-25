@@ -178,7 +178,7 @@ Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra,
 - **Chưa đo trên người dùng thật.** Trên máy chủ, nhà trường đã cho phép từ 25/12/2026 (mục 9); mỗi học liệu vẫn cần giảng viên bật.
 - **PDF scan**
   - Chỉ hỏi được ở những trang đã có bản OCR được duyệt và công bố.
-  - OCR trên cloud vẫn bị chặn: root sandbox, đã ghi trong roadmap.
+  - OCR và PowerPoint trên cloud chạy từ 25/12/2026 qua `campus247-reader` (`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`, mục 0).
 - **Tô sáng đoạn trích** dùng tìm kiếm chữ của pdf.js trên 80 ký tự đầu. Nếu lớp chữ của PDF khác chữ trích (khoảng trắng quanh ký hiệu), trình đọc vẫn mở đúng trang nhưng có thể không tô sáng.
 - **Hình vẽ và bảng dạng ảnh** trong bài giảng không được đọc.
 

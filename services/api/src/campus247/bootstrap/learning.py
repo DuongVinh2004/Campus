@@ -165,7 +165,7 @@ def load_local_learning(config_path: Path, *, workspace: Path, tenant_id: str,
         if pptx['enabled']:
             if config['storage'] == 'postgres' and not schema_has("0025"):
                 raise ValueError('PowerPoint renditions require explicitly verified schema revision 0025 or a supported successor')
-            configure_learning_pptx(service, pptx, workspace=workspace)
+            configure_learning_pptx(service, pptx, workspace=workspace, blob_root=paths["blob_directory"])
     if accessible_text_offerings and (ocr := config.get("accessible_text_runtime")) is not None:
         service.accessible_text_pipeline = configure_learning_ocr(ocr, workspace=workspace, blob_root=paths["blob_directory"])
     return service, adapter
@@ -198,8 +198,35 @@ def _clamd_scanner(config):
         observer=lambda event: record("learning.scan_clamd", **{k: v for k, v in event.items() if v is not None})))
 
 
+def learning_reader(config):
+    """The socket of campus247-reader (infra/cloud): it starts a confined process for every file."""
+    from campus247_worker.learning.reader_socket import Reader
+
+    socket = config.get("socket")
+    if not isinstance(socket, str) or not socket.startswith("/run/") or ".." in Path(socket).parts:
+        raise ValueError("The reader of lecture files needs the absolute path of its socket")
+    return Reader(Path(socket))
+
+
+def checked_reader_folder(config, field, workspace, blob_root):
+    relative = Path(config[field])
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("Reader folders must stay within the workspace")
+    folder = checked_learning_path(workspace / relative, workspace)
+    if folder.is_relative_to(blob_root) or blob_root.is_relative_to(folder):
+        raise ValueError("Reader folders must be separate from immutable sources")
+    return folder
+
+
 def configure_learning_ocr(config, *, workspace, blob_root):
-    """Accept only a pinned offline OCR runtime and a separate scratch root."""
+    """Accept only a pinned offline OCR runtime, or the server's confined reader, and a separate scratch root."""
+    if isinstance(config, dict) and config.get("executor") == "reader-socket":
+        from campus247_worker.learning.accessible_text import LearningOcrPipeline
+        from campus247_worker.learning.reader_socket import ReaderOcrRunner
+
+        work_root = checked_reader_folder(config, "work_root", workspace, blob_root)
+        return LearningOcrPipeline(workspace=workspace, work_root=work_root, runner=ReaderOcrRunner(learning_reader(config)),
+                                   language=config.get("language", "vie"))
     if not isinstance(config, dict) or config.get("executor") != "wsl-bubblewrap" or not isinstance(config.get("pins"), dict):
         raise ValueError("Accessible text requires the configured isolated OCR executor")
     paths = {}
@@ -219,8 +246,16 @@ def configure_learning_ocr(config, *, workspace, blob_root):
     return LearningOcrPipeline(workspace=workspace, work_root=work_root, runner=runner, language=config.get("language", "vie"))
 
 
-def configure_learning_pptx(service, config, *, workspace):
-    """Accept only an explicit, pinned local runtime with the isolated executor."""
+def configure_learning_pptx(service, config, *, workspace, blob_root):
+    """Accept only an explicit, pinned local runtime with the isolated executor, or the server's confined reader."""
+    if config.get("executor") == "reader-socket":
+        from campus247_worker.learning.pptx import PptxConverterConfig
+        from campus247_worker.learning.reader_socket import PackagedPptxConverter, ReaderSlidesExecutor
+
+        output_root = checked_reader_folder(config, "output_root", workspace, blob_root)
+        service.pptx_converter = PackagedPptxConverter(PptxConverterConfig(workspace=workspace, output_root=output_root,
+            executable=Path("/usr/lib/libreoffice/program/soffice.bin")), ReaderSlidesExecutor(learning_reader(config)))
+        return
     if config.get('executor') != 'wsl-bubblewrap':
         raise ValueError('PowerPoint requires the configured isolated executor')
     paths = {}
