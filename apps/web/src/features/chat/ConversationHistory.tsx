@@ -4,6 +4,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, MoreHorizontal, Pencil, Pin, PinOff, Search, X } from "lucide-react";
 import { addDays, vnToday } from "@/lib/vn-date";
+import { TopicIcon, topicOf } from "@/components/brand/topics";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { sessionLoginHref } from "./local-session";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
@@ -180,7 +181,7 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
           onClick={event => {
             if (!onSelect || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault(); onSelect(item.id);
-          }}>{nameOf(item)}</a>
+          }}><TopicIcon topic={topicOf(item.title)} size={16} /><span>{nameOf(item)}</span></a>
         {typeof item.version === "number" && <button type="button" className="campus-icon-btn" aria-label={t("c3ConversationHistory.20", { title: nameOf(item) })}
           aria-expanded={menuFor === item.id} onClick={() => setMenuFor(menuFor === item.id ? null : item.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>}
         {menuFor === item.id && <div className="chat-history-menu">

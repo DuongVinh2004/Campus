@@ -1,11 +1,12 @@
 import type { FeatureKey } from "@/lib/feature-registry.generated";
 import type { Language } from "@/lib/i18n";
+import { CircleAlert, KeyRound, LockKeyhole, MessageSquareWarning, SearchCheck, type LucideIcon } from "lucide-react";
 
 /** What the help page says. Kept with the page and not in the shared texts, so no other page downloads it. */
-export interface Step { title: string; text: string; href?: string }
+export interface Step { title: string; text: string; href?: string; icon?: LucideIcon }
 type Text = Record<Language, string>;
-/** `feature`: the switch behind the page; the entry is left out while it is off. */
-type Entry = { title: Text; text: Text; href?: string; feature?: FeatureKey };
+/** `feature`: the switch behind the page; the entry is left out while it is off. `icon`: for an entry that opens no page. */
+type Entry = { title: Text; text: Text; href?: string; icon?: LucideIcon; feature?: FeatureKey };
 
 const both = (vi: string, en: string): Text => ({ vi, en });
 
@@ -113,28 +114,28 @@ export const ASSISTANT: Entry[] = [
   { href: "/chat", title: both("Hỏi thế nào cho đúng", "How to ask"),
     text: both("Hỏi một việc mỗi câu và nói rõ khóa, hệ đào tạo hoặc học kỳ nếu có. Ví dụ: “Khóa 69 cần bao nhiêu tín chỉ để tốt nghiệp ngành Kỹ thuật xây dựng?”",
       "Ask one thing at a time and name your intake, programme or term. For example: “How many credits does intake 69 need to graduate in Civil Engineering?”") },
-  { title: both("Kiểm tra câu trả lời", "Check an answer"),
+  { icon: SearchCheck, title: both("Kiểm tra câu trả lời", "Check an answer"),
     text: both("Bấm vào số nguồn để đọc đúng đoạn văn bản. Trợ lý có thể sai: việc quan trọng thì đọc văn bản gốc hoặc hỏi phòng ban.",
       "Press a source number to read the exact passage. The assistant can be wrong: for anything important, read the original or ask the office.") },
-  { title: both("Khi trợ lý không trả lời được hoặc trả lời sai", "When it cannot answer or gets it wrong"),
+  { icon: MessageSquareWarning, title: both("Khi trợ lý không trả lời được hoặc trả lời sai", "When it cannot answer or gets it wrong"),
     text: both("Bấm “Báo thiếu thông tin” hoặc đánh giá ngay dưới câu trả lời. Cán bộ đọc các báo cáo này để bổ sung tài liệu.",
       "Press “Report missing information” or rate the answer right below it. Staff read these reports to add documents.") },
 ];
 
 export const ACCOUNT: Entry[] = [
-  { title: both("Quên mật khẩu", "Forgotten password"),
+  { icon: KeyRound, title: both("Quên mật khẩu", "Forgotten password"),
     text: both("Liên hệ người đã cấp tài khoản cho bạn để nhận mật khẩu tạm; lần đăng nhập sau bạn đặt mật khẩu mới của mình. Campus 24/7 không gửi mật khẩu qua thư điện tử và không bao giờ hỏi mật khẩu của trường.",
       "Contact the person who gave you the account for a temporary password; you choose your own at the next sign-in. Campus 24/7 never e-mails passwords and never asks for your university password.") },
-  { title: both("Tài khoản bị khóa hoặc thử sai nhiều lần", "Locked account or too many attempts"),
+  { icon: LockKeyhole, title: both("Tài khoản bị khóa hoặc thử sai nhiều lần", "Locked account or too many attempts"),
     text: both("Thử sai nhiều lần thì đợi vài phút rồi thử lại. Nếu màn hình báo tài khoản đã bị khóa, chỉ quản trị hệ thống mở lại được.",
       "After too many wrong attempts, wait a few minutes and try again. If the page says the account is locked, only the system administrator can unlock it.") },
   { href: "/privacy", title: both("Dữ liệu của bạn", "Your data"),
     text: both("Xem dữ liệu nào được dùng, câu hỏi của bạn đi đâu, tải bản sao hoặc yêu cầu sửa, xóa.",
       "See which data is used and where your questions go, download a copy, or ask for a correction or deletion.") },
-  { title: both("Khi trang báo lỗi", "When a page shows an error"),
+  { icon: CircleAlert, title: both("Khi trang báo lỗi", "When a page shows an error"),
     text: both("Bấm thử lại sau ít phút. Nếu vẫn lỗi, gửi cho quản trị hệ thống mã lỗi hiện trên trang và giờ xảy ra: mã đó giúp tìm đúng dòng nhật ký.",
       "Try again after a few minutes. If it still fails, send the system administrator the error code on the page and the time: the code finds the right log line.") },
 ];
 
 export const read = (entries: Entry[], language: Language, on: (feature: FeatureKey) => boolean = () => true): Step[] =>
-  entries.filter(entry => !entry.feature || on(entry.feature)).map(entry => ({ title: entry.title[language], text: entry.text[language], href: entry.href }));
+  entries.filter(entry => !entry.feature || on(entry.feature)).map(entry => ({ title: entry.title[language], text: entry.text[language], href: entry.href, icon: entry.icon }));

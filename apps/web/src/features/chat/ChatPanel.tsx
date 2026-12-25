@@ -1,14 +1,17 @@
 import React, { useState, useRef, useEffect, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import {
-  ArrowUp, Square, ArrowRight, GraduationCap, FileText, Calendar, Building2, AlertTriangle, PanelLeft, SquarePen, Headset,
+  ArrowDown, ArrowUp, Square, ArrowRight, GraduationCap, FileText, Calendar, Building2, AlertTriangle, PanelLeft, SquarePen, Headset,
   ChevronDown, PanelsTopLeft, MessageSquare, X,
 } from "lucide-react";
+import { Mascot } from "../../components/brand/Mascot";
+import { TopicIcon } from "../../components/brand/topics";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { FeatureGate } from "../../lib/features";
 import { ImageInput } from "../input/ImageInput";
 import { VoiceInput } from "../input/VoiceInput";
+import type { CitationSourceBinding } from "./CitationSource";
 import type { FeedbackRating } from "./AnswerFeedback";
 import type { CaseKind } from "./case-intent";
 import type { AssistantBlock } from "./ChatMarkdown";
@@ -27,6 +30,8 @@ export interface ChatCitation {
   page?: string;
   /** Where in the document the quoted passage is, in words ("Điều 12 · Trang 11"). */
   place?: string;
+  /** Which stored citation it is, for the picture of its page. */
+  sourceBinding?: CitationSourceBinding;
 }
 
 export interface ChatMessage {
@@ -137,6 +142,8 @@ const OPERATIONAL_PROMPTS: { titleKey: MessageKey; prompt: string }[] = [
   { titleKey: "chat.starter.q8", prompt: "Theo Quyết định 2114, người dùng cần bảo vệ tài khoản thế nào?" },
 ];
 
+const AWAY_PX = 320;
+
 /** Where the log rests: at the bottom, but never past the latest question, so a long answer is read from its start. */
 function readingTop(log: HTMLElement): number {
   const bottom = log.scrollHeight - log.clientHeight;
@@ -177,12 +184,20 @@ export function ChatPanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const isNearBottomRef = useRef(true);
+  const [away, setAway] = useState(false); // the reader scrolled up, far enough to want a way back
 
   const handleScroll = () => {
     if (!scrollAreaRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = scrollAreaRef.current;
     const distanceToBottom = scrollHeight - (scrollTop + clientHeight);
     isNearBottomRef.current = distanceToBottom < 80 || Math.abs(scrollTop - readingTop(scrollAreaRef.current)) < 4;
+    setAway(messages.length > 0 && !isNearBottomRef.current && distanceToBottom > AWAY_PX);
+  };
+  const toLatest = () => {
+    const log = scrollAreaRef.current;
+    if (!log) return;
+    isNearBottomRef.current = true; setAway(false);
+    log.scrollTo?.({ top: log.scrollHeight, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
   useEffect(() => {
@@ -323,13 +338,15 @@ export function ChatPanel({
             {messages.length === 0 && notice}
             {messages.length === 0 && !notice && !isStreaming && (
               <div className="campus-chat-welcome">
-                <h1>{t("chat.32")}</h1>
-                <p>{t("chat.33")}</p>
+                <header>
+                  <Mascot pose="hello" size={112} />
+                  <div><h1>{t("chat.32")}</h1><p>{t("chat.33")}</p></div>
+                </header>
                 {operational ? (
                   <div className="campus-starters">
                     {STARTER_GROUPS.map((group) => (
                       <section key={group.labelKey} className="campus-starter-group">
-                        <h2>{t(group.labelKey)}</h2>
+                        <h2><TopicIcon topic={group.topic} />{t(group.labelKey)}</h2>
                         <div className="campus-prompt-suggestions">
                           {group.items.map((promptCard) => (
                             <button
@@ -388,6 +405,7 @@ export function ChatPanel({
 
         {/* Floating Bottom Composer */}
         <div className="campus-composer shrink-0 w-full px-4 pb-3 pt-1 bg-transparent z-10">
+          {away && <button type="button" className="chat-to-latest" onClick={toLatest}><ArrowDown size={18} aria-hidden="true" />{t("chatx.toLatest")}</button>}
           <div className="max-w-3xl mx-auto w-full">
             {/* The photo and voice check cards open here, above the bar, while their icons stay inside it. */}
             {composerNotice}

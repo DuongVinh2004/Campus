@@ -25,6 +25,7 @@ profile = "audit"
 "policy.impact_user_notices" = true
 "chat.evidence_receipts" = true
 "chat.evidence_ui" = true
+"chat.source_pages" = true
 "agent.procedures" = true
 "proactive.nudges" = true
 "proactive.digest" = true

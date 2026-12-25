@@ -13,9 +13,10 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { takeFirst } from "@/lib/first-request";
 import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
+import { PageMark, PageMarkContext } from "./brand/page-mark";
 import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
 
-import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import React, { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
 import { forgetOthers, forgetPerson } from "../lib/signed-out";
 import Link from "next/link";
@@ -36,6 +37,7 @@ import {
   BookOpen,
   Building2,
   Bot,
+  Brain,
   ClipboardList,
   FolderOpen,
   CalendarDays,
@@ -207,6 +209,13 @@ const PAGE_TITLES: Record<string, MessageKey> = {
   training: "nav.training", trainingApprovals: "nav.trainingApprovals", trainingAssignments: "nav.trainingAssignments",
 };
 
+// Pages the menu does not list, or lists under the account.
+const PAGE_ICONS: Record<string, typeof House | undefined> = { account: CircleUserRound, help: CircleHelp, privacy: ShieldCheck, memory: Brain };
+const pageMark = (key: string) => {
+  const icon = PAGE_ICONS[key] ?? knowledgeNavigation.find(item => item.key === key)?.icon;
+  return icon ? { icon, area: key } : null;
+};
+
 export function CampusBrand({ href = "/" }: { href?: string }) {
   const t = useT();
   return (
@@ -362,6 +371,7 @@ export function AppShell({
   useShortcuts({ "?": () => setKeysOpen(true), "[": toggleNavigation }, operational);
 
   const locked = !!signedOut && !localActor && needsAccount;
+  const mark = useMemo(() => pageMark(activeNav), [activeNav]);
   const pageTitle = title ?? t(ROLE_LABELS[userRole]?.[activeNav] ?? PAGE_TITLES[activeNav] ?? "shellx.37");
 
   const spaceLabel: MessageKey = isPublic && !operational ? "shellx.13" : ({
@@ -502,9 +512,10 @@ export function AppShell({
           <p>{t("shell.sessionEnded")}. <a href={sessionLoginHref()}>{t("shell.signInAgain")}</a></p>
         </div>}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
+          <PageMarkContext.Provider value={mark}>
           {locked ? (
             <div className="campus-page campus-narrow">
-              <header className="campus-page-heading"><div><h1>{pageTitle}</h1></div></header>
+              <header className="campus-page-heading"><div><h1><PageMark />{pageTitle}</h1></div></header>
               <div role="alert" className="campus-empty-state" data-tone={signedOut === "ended" ? "warning" : undefined}>
                 <LockKeyhole aria-hidden="true" />
                 <h2>{t(signedOut === "ended" ? "shell.sessionEnded" : "shell.signInFirst")}</h2>
@@ -513,6 +524,7 @@ export function AppShell({
               </div>
             </div>
           ) : children}
+          </PageMarkContext.Provider>
         </main>
 
         {!chat && !operational && (

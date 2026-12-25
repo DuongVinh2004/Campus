@@ -12,6 +12,8 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from runtime_pictures import MISSING, SEARCH
+
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "apps/web/src/app"
 
@@ -125,16 +127,14 @@ _PAGE_HTML = (
     "font:16px/1.6 'Be Vietnam Pro',system-ui,'Segoe UI',sans-serif}"
     "main{max-width:26rem;margin:1rem;padding:2.5rem 2rem;text-align:center;background:var(--card);border:1px solid var(--line);"
     "border-radius:1.25rem;box-shadow:0 12px 32px rgba(15,23,42,.08)}"
-    ".mark{display:inline-grid;place-items:center;width:3rem;height:3rem;border-radius:.9rem;background:var(--brand);color:#fff}"
+    ".mark{display:block;margin:-.75rem auto 0}.ground{fill:var(--line)}"
     ".code{margin:1rem 0 0;color:var(--brand-text);font-weight:600;font-size:.9rem}"
     "h1{font-size:1.5rem;font-weight:700;margin:.25rem 0 .5rem}p{margin:0;color:var(--muted)}"
     "a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.4rem;border-radius:.75rem;background:#2250D3;color:#fff;font-weight:600;text-decoration:none}"
     "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style>"
     # The theme chosen in the account menu (apps/web/src/lib/theme.tsx) wins over the system's, as on every other page.
     "<script>try{var t=localStorage.getItem('campus247_theme_v2');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head>"
-    '<body><main><span class="mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-    'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/>'
-    '<path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><p class="code">%(mark)s</p><h1>%(title)s</h1>'
+    '<body><main>%(picture)s<p class="code">%(mark)s</p><h1>%(title)s</h1>'
     '<p>%(text)s</p><a href="%(href)s">%(action)s</a></main></body></html>'
 )
 
@@ -146,14 +146,14 @@ def _page(**words: str) -> str:
     return page
 
 
-NOT_FOUND_HTML = _page(lang="vi", head="", mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
+NOT_FOUND_HTML = _page(lang="vi", head="", picture=MISSING, mark="Lỗi 404", title="Không tìm thấy trang", text="Địa chỉ này không có, hoặc trang đang tạm đóng.",
                        href="/", action="Về trang Hôm nay")
-NOT_FOUND_HTML_EN = _page(lang="en", head="", mark="Error 404", title="Page not found", text="This address does not exist, or the page is closed for now.",
+NOT_FOUND_HTML_EN = _page(lang="en", head="", picture=MISSING, mark="Error 404", title="Page not found", text="This address does not exist, or the page is closed for now.",
                           href="/", action="Back to Today")
 _RELOAD = '<meta http-equiv="refresh" content="5">'
-UNAVAILABLE_HTML = _page(lang="vi", head=_RELOAD, mark="Xin chờ một chút", title="Trang đang được cập nhật",
+UNAVAILABLE_HTML = _page(lang="vi", head=_RELOAD, picture=SEARCH, mark="Xin chờ một chút", title="Trang đang được cập nhật",
                          text="Trang sẽ tự mở lại sau vài giây.", href="", action="Tải lại")
-UNAVAILABLE_HTML_EN = _page(lang="en", head=_RELOAD, mark="One moment", title="This page is being updated",
+UNAVAILABLE_HTML_EN = _page(lang="en", head=_RELOAD, picture=SEARCH, mark="One moment", title="This page is being updated",
                             text="It opens again by itself in a few seconds.", href="", action="Reload")
 
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useFeatureCheck } from "@/lib/features";
@@ -34,7 +35,7 @@ export function KnowledgeArea({ current, title, description, children }: { curre
   }, [row, pages.length]);
   return (
     <div className="campus-knowledge kb">
-      <header className="campus-page-heading"><div><h1>{title}</h1><p>{description}</p></div></header>
+      <header className="campus-page-heading"><div><h1><PageMark />{title}</h1><p>{description}</p></div></header>
       {row && (
         <nav ref={bar} className="campus-segments tr-tabs" aria-label="Các trang quản lý nguồn tài liệu">
           {pages.map(({ key, label }) => <Link key={key} href={`/knowledge/${key}`} aria-current={key === current ? "page" : undefined}>{label}</Link>)}

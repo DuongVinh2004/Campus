@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useContext, useSyncExternalStore } from "react";
+import { Mascot } from "@/components/brand/Mascot";
 import { ChatPanel, type ChatPanelProps } from "./ChatPanel";
 import { ActorContext, DraftContext } from "./draft-store";
 import { useT } from "@/lib/i18n";
@@ -43,6 +44,7 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
   if (!key) return (
     <div key="signed-out" className="chat-signed-out">
       <section className="campus-panel">
+        <Mascot pose="hello" size={124} />
         <h1>{t("chx.title")}</h1>
         {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
             button read as two answers at once to a signed-out visitor, so one sentence now fits both. */}

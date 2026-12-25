@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AsyncState } from "@/components/AsyncState";
 import { AlertCircle, ChevronDown, DoorOpen, Info, Search, SlidersHorizontal } from "lucide-react";
@@ -208,7 +209,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     <div data-testid="room-finder" className="rooms">
       <header className="campus-page-heading">
         <div>
-          <h1>{t("rooms.1")}</h1>
+          <h1><PageMark />{t("rooms.1")}</h1>
           {(roomList === null || roomList.source === "LOCAL_SYNTHETIC") && (
             // While the list loads the note keeps its place (hidden), so nothing below jumps when it appears.
             <p role={roomList === null ? undefined : "note"} aria-hidden={roomList === null ? true : undefined} className={"campus-data-note" + (roomList === null ? " invisible" : "")}>

@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, FolderOpen, GraduationCap, LifeBuoy, ListChecks, MessageCircleQuestion } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
 import type { ServiceKind } from "../../lib/data/api/service-gateway";
 
 // Text lives in lib/i18n: the English interface showed these cards in Vietnamese.
 const services = [
-  { key: "certificate", title: "svc.certTitle", description: "svc.certDesc", needs: "svc.certNeeds", icon: BadgeCheck },
-  { key: "GRADE_APPEAL", title: "svc.appealTitle", description: "svc.appealDesc", needs: "svc.appealNeeds", icon: GraduationCap },
-  { key: "GENERAL_SUPPORT", title: "svc.supportTitle", description: "svc.supportDesc", needs: "svc.supportNeeds", icon: LifeBuoy },
-] as const satisfies readonly { key: string; title: MessageKey; description: MessageKey; needs: MessageKey; icon: unknown }[];
+  { key: "certificate", title: "svc.certTitle", description: "svc.certDesc", needs: "svc.certNeeds", icon: BadgeCheck, area: "services" },
+  { key: "GRADE_APPEAL", title: "svc.appealTitle", description: "svc.appealDesc", needs: "svc.appealNeeds", icon: GraduationCap, area: "grades" },
+  { key: "GENERAL_SUPPORT", title: "svc.supportTitle", description: "svc.supportDesc", needs: "svc.supportNeeds", icon: LifeBuoy, area: "schedule" },
+] as const satisfies readonly { key: string; title: MessageKey; description: MessageKey; needs: MessageKey; icon: unknown; area: string }[];
 
 /** `authenticated` means a student who can prepare requests; `signedIn` an account of another role, which only browses (no
  * sign-in prompts for someone already signed in). */
@@ -31,7 +32,7 @@ export function ServiceCatalog({ onChoose, authenticated, signedIn = false, load
       <ul className="services-list">
         {services.map((item) => (
           <li key={item.key} className="campus-panel">
-            <span className="services-icon" aria-hidden="true"><item.icon size={24} /></span>
+            <AreaIcon icon={item.icon} area={item.area} size={24} />
             <div>
               <h2>{t(item.title)}</h2>
               <p>{t(item.description)}</p>

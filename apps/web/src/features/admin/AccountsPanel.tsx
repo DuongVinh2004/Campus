@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Search, Users } from "lucide-react";
+import { PersonMark } from "@/components/brand/PersonMark";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { adminApi, problemMessage, type AdminAccount } from "@/lib/campus-ops-api";
 import { ROLE_LABEL } from "@/lib/role-labels";
@@ -88,7 +89,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
               <tbody>
                 {items.map((account) => (
                   <tr key={account.subject_id}>
-                    <th scope="row">{account.display_name}{account.locked && <span className="campus-pill" data-tone="danger">Đã khóa</span>}{account.locked && account.lock_reason && <small>Lý do: {account.lock_reason}</small>}</th>
+                    <th scope="row"><span className="person"><PersonMark name={account.display_name} /><span>{account.display_name}{account.locked && <span className="campus-pill" data-tone="danger">Đã khóa</span>}{account.locked && account.lock_reason && <small>Lý do: {account.lock_reason}</small>}</span></span></th>
                     <td>{account.roles.map((key) => ROLE_LABEL[key] ?? key).join(", ")}</td>
                     <td>{[account.code, account.class_code].filter(Boolean).join(", ")}</td>
                     <td>{account.username}</td>

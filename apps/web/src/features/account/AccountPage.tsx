@@ -1,5 +1,7 @@
 "use client";
 
+import { PersonMark } from "@/components/brand/PersonMark";
+import { PageMark } from "@/components/brand/page-mark";
 // /account: who the school says one is (read only, with the student code), the contact details one keeps up to date, the password
 // and the places one is signed in. With a temporary password only the change of the password is open.
 import React, { useId, useRef, useState } from "react";
@@ -24,7 +26,7 @@ export function AccountPageBody() {
   return (
     <AppShell activeNav="account">
       <div className="campus-page campus-training">
-        <header className="campus-page-heading"><div><h1>{t("nav.account")}</h1><p>{t("me.lead")}</p></div></header>
+        <header className="campus-page-heading"><div><h1><PageMark />{t("nav.account")}</h1><p>{t("me.lead")}</p></div></header>
         <Body />
       </div>
     </AppShell>
@@ -82,17 +84,17 @@ function Identity({ me }: { me: AccountProfile }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const student = me.roles.includes("STUDENT");
+  const roles = me.roles.map(role => ROLE_KEY[role] ? t(ROLE_KEY[role]) : ROLE_LABEL[role] ?? role).join(", ");
   const copy = async () => { try { await navigator.clipboard.writeText(me.code); setCopied(true); } catch { setCopied(false); } };
   return (
     <section className="campus-panel rec-panel" aria-label={t("me.identity")}>
-      <h2>{me.display_name}</h2>
+      <div className="acc-who"><PersonMark name={me.display_name} large /><div><h2>{me.display_name}</h2><p><span className="sr-only">{t("me.role")}: </span>{roles}</p></div></div>
       {me.code && (
         <p className="acc-code"><span>{t(student ? "me.studentCode" : "me.staffCode")}</span><strong>{me.code}</strong>
           <button type="button" className="campus-text-button" onClick={() => void copy()}>{copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}{t(copied ? "me.copied" : "me.copy")}</button>
           <span role="status" className="sr-only">{copied ? t("me.copied") : ""}</span></p>
       )}
       <Facts items={[
-        { label: t("me.role"), value: me.roles.map(role => ROLE_KEY[role] ? t(ROLE_KEY[role]) : ROLE_LABEL[role] ?? role).join(", ") },
         ...me.place.map(item => ({ label: PLACE[item.key] ? t(PLACE[item.key]) : item.label, value: item.value })),
         { label: t("me.birth"), value: me.birth_date ? fullDate(me.birth_date) : t("me.notRecorded") },
         ...(me.username ? [{ label: t("me.username"), value: me.username }] : []),

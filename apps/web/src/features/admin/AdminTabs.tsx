@@ -22,7 +22,7 @@ export function AdminTabs({ current, onTab }: { current: AdminTab | "features"; 
     if (open && bar.current) bar.current.scrollLeft = open.offsetLeft - bar.current.clientWidth / 2 + open.offsetWidth / 2;
   }, [current, systemAdmin]);
   return (
-    <nav ref={bar} className="campus-segments adm-tabs" aria-label="Các phần quản trị">
+    <nav ref={bar} className="campus-segments tr-tabs adm-tabs" aria-label="Các phần quản trị">
       {ADMIN_TABS.filter(({ key }) => !SYSTEM_ADMIN_TABS.has(key) || systemAdmin).map(({ key, label }) => onTab
         ? <button key={key} type="button" aria-current={current === key ? "page" : undefined} onClick={() => onTab(key)}>{label}</button>
         : <Link key={key} href={key === "figures" ? "/admin" : `/admin?tab=${key}`}>{label}</Link>)}

@@ -12,6 +12,7 @@
 @import "../styles/screens.css";
 @import "../styles/records.css";
 @import "../styles/desktop.css";
+@import "../styles/brand.css";
 
 /* Base Accessibility Reset */
 *, *::before, *::after {

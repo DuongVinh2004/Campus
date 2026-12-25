@@ -1,4 +1,5 @@
 "use client";
+import { PageMark } from "@/components/brand/page-mark";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
@@ -142,7 +143,7 @@ export function OperationalPrivacy() {
   return (
     <AppShell activeNav="privacy">
       <div className="campus-page campus-narrow">
-        <header className="campus-page-heading"><div><h1>{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
+        <header className="campus-page-heading"><div><h1><PageMark />{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
         <div className="privacy"><PrivacyNotice /><OwnData /></div>
       </div>
     </AppShell>

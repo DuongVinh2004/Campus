@@ -1,7 +1,8 @@
 "use client";
 
+import { DoneMark } from "@/components/brand/DoneMark";
 import React, { useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { ApiClientError, problemMessage, roomsApi, type BookingPreview, type Room } from "@/lib/campus-ops-api";
@@ -80,7 +81,7 @@ export function RoomBookingDialog({ room, slot, people, onClose, onPick, onBooke
       {done ? (
         <>
           <div className="campus-done" role="status">
-            <CheckCircle2 size={44} aria-hidden="true" />
+            <DoneMark size={60} />
             <p>{done.pending ? t("rooms4.6") : t("rooms3.7")} <strong>{done.code}</strong></p>
             <p>{room.display_name}<br />{dayName(slot.date, t)}, {slot.start} – {slot.end}</p>
           </div>

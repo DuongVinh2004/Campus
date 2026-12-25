@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Inbox, Lock, MessageSquareText, RefreshCw, Search } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
@@ -164,7 +165,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     <div data-testid="staff-console" className="campus-page">
       <header className="campus-page-heading">
         <div>
-          <h1>Hàng đợi hồ sơ</h1>
+          <h1><PageMark />Hàng đợi hồ sơ</h1>
           <p>{open === null || narrowed || unit ? "Nhận hồ sơ, trả lời sinh viên và báo kết quả." : open === 0 ? "Không còn hồ sơ nào đang mở." : `${open} hồ sơ đang mở${queue!.overdue > 0 ? `, ${queue!.overdue} hồ sơ đã quá hạn` : ", không hồ sơ nào quá hạn"}.`}</p>
         </div>
         {!queueForbidden && <IconButton label="Tải lại" disabled={refreshing} onClick={() => void refresh()} icon={<RefreshCw size={19} />} />}

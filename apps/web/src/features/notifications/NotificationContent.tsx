@@ -1,35 +1,23 @@
 import React from "react";
-import { Bell, BookOpen, Building2, CalendarClock, FolderOpen, Megaphone, Scale } from "lucide-react";
+import { Bell, BookOpen, Building2, CalendarClock, FolderOpen, Megaphone, Scale, type LucideIcon } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
+import { PathIcon } from "@/components/brand/path-icon";
 import { useT } from "@/lib/i18n";
 import type { AppNotification } from "@/lib/campus-ops-api";
 import { agoText, whenText } from "@/lib/vn-date";
 
-function notificationIcon(kind: string) {
-  switch (kind) {
-    case "TICKET":
-      return FolderOpen;
-    case "ROOM_BOOKING":
-      return Building2;
-    case "REMINDER":
-      return CalendarClock;
-    case "ANNOUNCEMENT":
-      return Megaphone;
-    case "POLICY_RULE":
-      return Scale;
-    case "LEARNING":
-      return BookOpen;
-    default:
-      return Bell;
-  }
-}
+const KINDS: Record<string, { icon: LucideIcon; area: string } | undefined> = {
+  TICKET: { icon: FolderOpen, area: "tickets" }, ROOM_BOOKING: { icon: Building2, area: "rooms" }, REMINDER: { icon: CalendarClock, area: "reminders" },
+  ANNOUNCEMENT: { icon: Megaphone, area: "announcements" }, POLICY_RULE: { icon: Scale, area: "knowledge" }, LEARNING: { icon: BookOpen, area: "learning" },
+};
 
 /** One notification as the list and the bell show it: what kind it is, what happened, how long ago. */
 export function NotificationContent({ item }: { item: AppNotification }) {
   const t = useT();
-  const Icon = notificationIcon(item.kind);
+  const kind = KINDS[item.kind];
   return (
     <>
-      <span className="inbox-icon" data-kind={item.kind} aria-hidden="true"><Icon size={20} /></span>
+      {kind ? <AreaIcon {...kind} /> : <PathIcon href={item.link} fallback={Bell} area="notifications" />}
       <span className="inbox-text">
         <strong>{item.title}</strong>
         <span>{item.body}</span>
