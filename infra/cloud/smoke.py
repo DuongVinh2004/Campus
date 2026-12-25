@@ -21,7 +21,10 @@ from typing import Callable, Iterator
 
 import httpx
 
-PAGES = ("/login", "/chat", "/schedule", "/rooms", "/training", "/registration", "/learning", "/knowledge/documents", "/classes", "/exams", "/teaching", "/privacy", "/staff", "/admin")
+PAGES = ("/login", "/chat", "/schedule", "/rooms", "/training", "/registration", "/learning", "/knowledge/documents", "/privacy", "/staff", "/admin")
+# A page of a feature that is switched off answers 404 on purpose (features/registry.py), so what is right depends on the switch.
+SWITCHED = {"/classes": "classes.workspace", "/grades": "grades.transcript", "/programme": "grades.programme", "/advising": "advising.workspace", "/exams": "exams.lists",
+            "/teaching": "training.teaching_changes", "/overview": "overview.weekly"}
 SIGNED_OUT = ("/v1/tickets", "/v1/training/years", "/v1/rooms")
 SESSION = "/v1/knowledge/platform/session"
 QUESTION = "Sinh viên vắng quá bao nhiêu phần trăm số tiết thì không được dự thi kết thúc học phần?"
@@ -103,6 +106,12 @@ def checks(base: str, public: str | None = None, account: dict | None = None, *,
         for page in PAGES:
             reply = client.get(page)
             yield f"trang {page}", None if reply.status_code == 200 and "<html" in reply.text else f"HTTP {reply.status_code}"
+        switches = client.get("/v1/features").json().get("features")
+        if not isinstance(switches, dict):
+            yield "danh sách công tắc", "/v1/features không trả về công tắc nào"
+        for page, feature in SWITCHED.items() if isinstance(switches, dict) else ():
+            reply, wanted = client.get(page), 200 if switches.get(feature) else 404
+            yield f"trang {page} ({'bật' if wanted == 200 else 'tắt'})", None if reply.status_code == wanted else f"HTTP {reply.status_code}, cần {wanted}"
         for path in SIGNED_OUT:
             reply = client.get(path)
             yield f"{path} khi chưa đăng nhập", None if reply.status_code == 401 else f"HTTP {reply.status_code}, cần 401"

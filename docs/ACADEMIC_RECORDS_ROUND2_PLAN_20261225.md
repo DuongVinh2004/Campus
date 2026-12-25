@@ -278,4 +278,5 @@ Chưa đo: người dùng thật, tải nhiều người cùng lúc trên máy c
 - Tám công tắc đều tắt sau khi cập nhật. Thứ tự bật: `grades.programme`, `advising.workspace`, `classes.assignments`, `exams.lists`, `exams.deferrals`, `grades.appeals`, `training.teaching_changes`, `overview.weekly`. `grades.programme` cần quy tắc cảnh báo học tập đã công bố, nếu không trang ghi "chưa xét được" kèm lý do.
 - Dữ liệu mẫu của đợt 2 nằm trong cùng lệnh `python scripts/seed_academic_records.py apply`; chạy lại không thêm dòng đã có.
 - Lùi về bản trước đợt 2: buổi dạy bù hiện là buổi nghỉ, các bảng mới nằm yên. Tiến lại thì buổi bù trở về đúng chỗ và lịch cá nhân được viết lại khi khởi động.
+- Lần cài đầu (08:01 ngày 25/12/2026) tự lùi sau 40 giây: bài kiểm sau cài đòi trang `/exams` và `/teaching` trả 200 trong khi công tắc tắt nên API cố ý trả 404. Bài kiểm nay đọc `/v1/features` rồi đòi đúng 200 hoặc 404.
 - Bài nộp dạng tệp cần dịch vụ quét mã độc; không có thì chỉ nhận bài gõ chữ.

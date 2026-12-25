@@ -457,6 +457,8 @@ def site(changes=None):
             return httpx.Response(200, json={"items": [{"id": "hall", "booking_mode": None}, {"id": "room-1", "booking_mode": "BOOK"}]})
         if key in {"GET /v1/tickets", "GET /v1/training/years", "GET /v1/rooms"}:
             return httpx.Response(401)
+        if key == "GET /v1/features":
+            return httpx.Response(200, json={"features": dict.fromkeys(smoke.SWITCHED.values(), True)})
         if key == "POST /v1/conversations":
             return httpx.Response(201, json={"id": "c1"})
         if request.url.path.endswith("messages:stream"):
@@ -495,6 +497,21 @@ def test_the_smoke_test_passes_on_a_healthy_site_and_confirms_nothing():
 def test_the_smoke_test_names_what_is_broken(change, named):
     failed, _ = smoke_run(change, ACCOUNT)
     assert len(failed) == 1 and named in failed[0]
+
+
+def test_a_page_of_a_switched_off_feature_is_right_when_it_is_not_there():
+    """25/12/2026: three such pages were asked for with 200, and a good version was taken back."""
+    off = {"GET /v1/features": httpx.Response(200, json={"features": {**dict.fromkeys(smoke.SWITCHED.values(), True), "exams.lists": False}})}
+    assert smoke_run({**off, "GET /exams": httpx.Response(404)})[0] == []
+    assert [x for x in smoke_run(off)[0] if "/exams (tắt)" in x and "cần 404" in x], "a page that is there although its feature is off"
+    assert [x for x in smoke_run({"GET /exams": httpx.Response(404)})[0] if "/exams (bật)" in x and "cần 200" in x]
+    assert "công tắc" in smoke_run({"GET /v1/features": httpx.Response(200, json={})})[0][0]
+
+
+def test_the_smoke_test_knows_which_switch_a_page_hangs_on():
+    from campus247.features.registry import FEATURES
+    pages = {f"/{page}": feature.key for feature in FEATURES for page in feature.pages}
+    assert {page: pages.get(page) for page in smoke.SWITCHED} == smoke.SWITCHED and not set(smoke.SWITCHED) & set(smoke.PAGES)
 
 
 def test_the_incident_of_19_december_is_not_healthy():
